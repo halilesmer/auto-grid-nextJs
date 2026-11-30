@@ -134,6 +134,22 @@ test.describe('AB=CD: Einstiegsregel (1126-A20.2.1.2)', () => {
     expect(closeOf(ctx, '2026-06-01T15:00').trade?.entry ?? null).toBeNull();
   });
 
+  // H4 aus UTC-Kovalen der H1-Kerzen (Brokerkerzen können am Tagesrand abweichen). Kein zweiter Umkehrweg in den echten Daten (1130-A1.6): dieser H4-Handel ist RSI-Weg.
+  frm('XAUUSD 2026-03-18 16:00 H4 Kauf, RSI-Weg: Einstieg an Level 1, Stop 2·Einstieg − TP1, später ausgestoppt', () => {
+    const ctx = ctxOf('XAUUSD', XAU);
+    const h4 = (iso: string): Candidate => analyzeAbcd(ctx, Date.parse(`${iso}:00Z`) / 1000).find((a) => a.tf === 'H4')!.candidate;
+    const c = h4('2026-03-18T20:00');
+    expect(c.side).toBe('buy');
+    expect(c.verdict).toBe('valid');
+    expect(['ABCD-17', 'ABCD-18', 'ABCD-20'].map((id) => state(c, id))).toEqual(['met', 'met', 'unmet']);
+    expect(timeOf(agg(XAU, 14400), c)).toBe('2026-03-18T16:00');
+    expect(c.trade!.entry).toBeCloseTo(4816.24, 2);
+    expect(c.trade!.entry).not.toBe(agg(XAU, 14400)[c.trade!.entryIdx!].close);
+    expect(c.trade!.stop).toBeCloseTo(4654.88, 2);
+    expect(c.trade!.status?.kind).toBe('open');
+    expect(h4('2026-03-19T19:00').trade!.status?.kind).toBe('stopped');
+  });
+
   // Der Kandidat ist am Schluss der Einstiegskerze ungültig: kein Handel (vorher ging der Handel an Level 1 ein und stand mit Urteil „ungültig“)
   frm('XAUUSD 2026-04-13 01:00 Kauf, RSI-Weg ungültig (ABCD-23): kein Handel', () => {
     const c = closeOf(ctxOf('XAUUSD', XAU), '2026-04-13T01:00');
