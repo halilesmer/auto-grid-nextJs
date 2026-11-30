@@ -53,13 +53,43 @@ export function probeFractal(bars: Bars, i: number, side: ZoneSide): FractalProb
 
 const isFractal = (p: FractalProbe): boolean => p.leftBars === N && p.rightBars === N && p.beyond === 0;
 
+/**
+ * Fraktal-Cache (1130-A1.3): ob Kerze i ein Fraktal ist, hängt nur von den Kerzen i−N bis i+N ab. Jede Ansicht `view(tf, t)` ist ein vorderer
+ * Teil derselben Reihe (dieselben Kerzenobjekte), also gilt das Ergebnis für jede längere Ansicht weiter.
+ *  - Schlüssel: die erste Kerze der Reihe (Objektidentität, WeakMap) und die Seite.
+ *  - Der Eintrag hält die Fraktale für alle Kerzen i < upto − N (`upto` = längste bisher gerechnete Ansicht), alt → neu.
+ *  - Eine kürzere Ansicht (`asOf`-Schnitt) liest den vorderen Teil der Liste; eine längere rechnet nur die neuen Kerzen.
+ *  - Ungültig bei anderen Kerzenobjekten an der ersten oder der letzten benutzten Stelle (neuer Kontext); dann beginnt er neu.
+ */
+interface FractalEntry {
+  src: Bars;
+  upto: number;
+  out: number[];
+}
+const fractalCache = new WeakMap<FormationBar, Record<ZoneSide, FractalEntry | undefined>>();
+
 /** Indizes aller Fraktale einer Seite, alt → neu (FRZ-01 bis FRZ-04) */
 export function fractalIndices(bars: Bars, side: ZoneSide): number[] {
-  const out: number[] = [];
-  for (let i = N; i < bars.length - N; i++) {
-    if (isFractal(probeFractal(bars, i, side))) out.push(i);
+  const n = bars.length;
+  if (n === 0) return [];
+  let slots = fractalCache.get(bars[0]);
+  if (!slots) fractalCache.set(bars[0], (slots = { resistance: undefined, support: undefined }));
+  let e = slots[side];
+  const at = e ? Math.min(e.upto, n) - 1 : 0;
+  if (e && (e.src[0] !== bars[0] || e.src[at] !== bars[at])) e = undefined;
+  if (!e) slots[side] = e = { src: bars, upto: 0, out: [] };
+  if (e.upto < n) {
+    // Kerzen unterhalb von upto − N sind schon entschieden; ab dort fehlten die rechten Nachbarn
+    for (let i = Math.max(N, e.upto - N); i < n - N; i++) {
+      if (isFractal(probeFractal(bars, i, side))) e.out.push(i);
+    }
+    e.upto = n;
+    e.src = bars;
   }
-  return out;
+  // Kürzere Ansicht: nur Fraktale mit i < n − N
+  let end = e.out.length;
+  while (end > 0 && e.out[end - 1] >= n - N) end--;
+  return e.out.slice(0, end);
 }
 
 type WidthRule = 'base' | 'thin' | 'wickless' | 'manipulation';
@@ -124,20 +154,77 @@ export interface ZoneScan {
   wickBreaches: number;
 }
 
-/** Läuft von `from` (erste Kerze nach der Bildung) bis zur letzten Kerze */
-export function scanZone(bars: Bars, side: ZoneSide, zone: Rect & { extreme: number }, from: number): ZoneScan {
-  let firstBreak: number | null = null;
-  let backBreak: number | null = null;
-  let wickBreaches = 0;
-  for (let k = from; k < bars.length; k++) {
+/**
+ * Rechnung von scanZone: läuft von `max(from, e.k)` bis `to` und schreibt in den Eintrag (siehe `ScanEntry`).
+ */
+function scanRange(bars: Bars, side: ZoneSide, zone: Rect & { extreme: number }, from: number, to: number, e: ScanEntry): void {
+  for (let k = Math.max(from, e.k); k < to; k++) {
     const b = bars[k];
-    if (firstBreak === null) {
-      if (closesBeyond(b, zone.extreme, side)) firstBreak = k;
-      else if (side === 'resistance' ? b.high > zone.extreme : b.low < zone.extreme) wickBreaches++;
-    } else if (backBreak === null) {
-      if (side === 'resistance' ? b.close < zone.bottom : b.close > zone.top) backBreak = k;
+    if (e.firstBreak === null) {
+      if (closesBeyond(b, zone.extreme, side)) e.firstBreak = k;
+      else if (side === 'resistance' ? b.high > zone.extreme : b.low < zone.extreme) e.breaches.push(k);
+    } else if (e.backBreak === null) {
+      if (side === 'resistance' ? b.close < zone.bottom : b.close > zone.top) e.backBreak = k;
     }
   }
+  if (to > e.k) e.k = to;
+}
+
+/**
+ * Scan-Cache (1130-A1.3). Eine Zone wird von vielen Ansichten derselben Reihe geprüft (jede Ansicht `view(tf, t)` ist ein vorderer
+ * Teil der ganzen Reihe, ihre Kerzen sind dieselben Objekte). Ergebnis und Kerzenreihe bleiben gleich, nur die Rechnung entfällt:
+ *  - Schlüssel: die Kerze `from` (Objektidentität, WeakMap, so fällt der Eintrag mit der Reihe weg) und je Zone Seite, Dochtende, top und bottom
+ *    (Zahlenvergleich, kein Text: der Aufruf läuft zehntausendfach).
+ *  - Der Eintrag hält die Prüfung bis `k` (alle Kerzen < k): erster Bruch, Rückbruch und die Indizes der Dochtverletzungen. Das ist
+ *    unabhängig vom Ende der Ansicht: ein Blick auf n Kerzen nimmt nur, was vor n liegt, und rechnet weiter, wenn k < n.
+ *  - Ungültig wird er, wenn die Kerzen nicht mehr dieselben Objekte sind (`src[j] !== bars[j]` bei `from` oder beim letzten benutzten
+ *    Index), etwa bei einem neuen Kontext oder neu gesetzter `gapBefore`; dann beginnt er neu. Kerzen werden nie verändert.
+ *  - Der `asOf`-Schnitt ist die Länge `bars.length` der Ansicht: kürzere Ansichten lesen aus dem Verlauf, ohne zu verändern.
+ */
+interface ScanEntry {
+  side: ZoneSide;
+  extreme: number;
+  top: number;
+  bottom: number;
+  src: Bars;
+  k: number;
+  firstBreak: number | null;
+  backBreak: number | null;
+  breaches: number[];
+}
+const scanCache = new WeakMap<FormationBar, ScanEntry[]>();
+
+/** Läuft von `from` (erste Kerze nach der Bildung) bis zur letzten Kerze */
+export function scanZone(bars: Bars, side: ZoneSide, zone: Rect & { extreme: number }, from: number): ZoneScan {
+  const n = bars.length;
+  if (from >= n) return { firstBreak: null, backBreak: null, wickBreaches: 0 };
+  const anchor = bars[from];
+  let list = scanCache.get(anchor);
+  if (!list) scanCache.set(anchor, (list = []));
+  let slot = -1;
+  for (let j = 0; j < list.length; j++) {
+    const c = list[j];
+    if (c.side === side && c.extreme === zone.extreme && c.top === zone.top && c.bottom === zone.bottom) {
+      slot = j;
+      break;
+    }
+  }
+  let e: ScanEntry | undefined = slot >= 0 ? list[slot] : undefined;
+  if (e && (e.src[from] !== anchor || e.src[Math.min(e.k, n) - 1] !== bars[Math.min(e.k, n) - 1])) e = undefined;
+  if (!e) {
+    e = { side, extreme: zone.extreme, top: zone.top, bottom: zone.bottom, src: bars, k: from, firstBreak: null, backBreak: null, breaches: [] };
+    if (slot >= 0) list[slot] = e;
+    else list.push(e);
+  }
+  if (e.k < n) {
+    // Länger als alle bisherigen Ansichten: weiterrechnen. Der Eintrag zeigt danach auf die längere Reihe.
+    scanRange(bars, side, zone, from, n, e);
+    e.src = bars;
+  }
+  const firstBreak = e.firstBreak !== null && e.firstBreak < n ? e.firstBreak : null;
+  const backBreak = e.backBreak !== null && e.backBreak < n ? e.backBreak : null;
+  let wickBreaches = 0;
+  while (wickBreaches < e.breaches.length && e.breaches[wickBreaches] < n) wickBreaches++;
   return { firstBreak, backBreak, wickBreaches };
 }
 
@@ -160,7 +247,25 @@ export function countTests(
   let armed = true;
   // Kleinster Gegenfraktal-Index nach dem letzten Test; er ändert sich nur mit dem letzten Test, nicht je Kerze
   let nextCounter = Infinity;
-  const counterAfter = (after: number): number => counter.reduce((min, f) => (f > after && f < min ? f : min), Infinity);
+  // Kleinstes Element > after: bei aufsteigender Liste (Ausgabe von fractalIndices oder leer) per Bisektion, sonst wie zuvor über die ganze Liste
+  let ascending = true;
+  for (let j = 1; j < counter.length; j++) {
+    if (counter[j] < counter[j - 1]) {
+      ascending = false;
+      break;
+    }
+  }
+  const counterAfter = (after: number): number => {
+    if (!ascending) return counter.reduce((min, f) => (f > after && f < min ? f : min), Infinity);
+    let lo = 0;
+    let hi = counter.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (counter[mid] > after) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo < counter.length ? counter[lo] : Infinity;
+  };
   for (let k = from; k <= to; k++) {
     if (!armed && nextCounter + N < k) armed = true;
     if (skip(k)) continue;
