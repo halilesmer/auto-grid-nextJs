@@ -688,54 +688,58 @@ test.describe('Lejant 375 px (sabit saat)', () => {
   });
 });
 
-test('Alarm: ein Zeitrahmenwechsel ist kein Übertritt, ein Live-Kurs löst ihn einmal aus', { tag: ['@ANA-20', '@UI-07'] }, async ({ page, worker }) => {
-  worker.userPrefs.admin = { ...worker.userPrefs.admin, chart_osc_scope: { mode: 'product' } }; // USR-17: this test checks per-product records
-  test.slow();
-  const latestH1 = Math.floor((Date.now() / 1000 + worker.state.brokerOffset) / 3600) * 3600;
-  const latestH4 = Math.floor((Date.now() / 1000 + worker.state.brokerOffset) / 14400) * 14400;
-  // Fallend H1 (RSI 0), steigend H4 (RSI 100): nur der Wechsel selbst springt über die Schwelle.
-  worker.state.ratesSeries = {
-    H1: Array.from({ length: 32 }, (_, index) => { const close = 2 - index * 0.01; return [latestH1 - (31 - index) * 3600, close + 0.005, close + 0.01, close - 0.01, close]; }),
-    H4: Array.from({ length: 32 }, (_, index) => { const close = 1 + index * 0.01; return [latestH4 - (31 - index) * 14400, close - 0.005, close + 0.01, close - 0.01, close]; }),
-  };
-  const { controls, context } = await openOscillatorChart(page);
-  const toasts = page.getByRole('status').filter({ hasText: msg('cw.alarmTriggered', { indicator: 'RSI', value: '55' }) });
-  await controls.getByRole('button', { name: msg('cw.indicatorActions', { indicator: 'RSI' }) }).click();
-  await page.getByRole('button', { name: msg('cw.indicatorAlarm') }).click();
-  await page.getByRole('spinbutton', { name: msg('cw.alarmValue') }).fill('55');
-  await page.getByRole('button', { name: msg('cw.alarmSave') }).click();
-  await expect.poll(async () => (await storedDocument(page, context)).alarms.length).toBe(1);
+// Der Test braucht ein Werktagsfenster: am Montagmorgen (Wochenendlücke der Mock-Kerzen) bleiben nur 4 verschiedene RSI-Werte; feste Uhr, Beilage 2026-11-30 im Journal
+test.describe('Alarm bei fester Werktagsuhr', () => {
+  test.use({ fakeNow: '2026-11-27T10:40:00Z' });
+  test('Alarm: ein Zeitrahmenwechsel ist kein Übertritt, ein Live-Kurs löst ihn einmal aus', { tag: ['@ANA-20', '@UI-07'] }, async ({ page, worker }) => {
+    worker.userPrefs.admin = { ...worker.userPrefs.admin, chart_osc_scope: { mode: 'product' } }; // USR-17: this test checks per-product records
+    test.slow();
+    const latestH1 = Math.floor((Date.now() / 1000 + worker.state.brokerOffset) / 3600) * 3600;
+    const latestH4 = Math.floor((Date.now() / 1000 + worker.state.brokerOffset) / 14400) * 14400;
+    // Fallend H1 (RSI 0), steigend H4 (RSI 100): nur der Wechsel selbst springt über die Schwelle.
+    worker.state.ratesSeries = {
+      H1: Array.from({ length: 32 }, (_, index) => { const close = 2 - index * 0.01; return [latestH1 - (31 - index) * 3600, close + 0.005, close + 0.01, close - 0.01, close]; }),
+      H4: Array.from({ length: 32 }, (_, index) => { const close = 1 + index * 0.01; return [latestH4 - (31 - index) * 14400, close - 0.005, close + 0.01, close - 0.01, close]; }),
+    };
+    const { controls, context } = await openOscillatorChart(page);
+    const toasts = page.getByRole('status').filter({ hasText: msg('cw.alarmTriggered', { indicator: 'RSI', value: '55' }) });
+    await controls.getByRole('button', { name: msg('cw.indicatorActions', { indicator: 'RSI' }) }).click();
+    await page.getByRole('button', { name: msg('cw.indicatorAlarm') }).click();
+    await page.getByRole('spinbutton', { name: msg('cw.alarmValue') }).fill('55');
+    await page.getByRole('button', { name: msg('cw.alarmSave') }).click();
+    await expect.poll(async () => (await storedDocument(page, context)).alarms.length).toBe(1);
 
-  await expect.poll(() => rsiValue(page)).toBeLessThan(55);
-  await page.getByTestId('timeframe-H4').click();
-  await expect.poll(() => rsiValue(page)).toBeGreaterThan(55);
-  await expect(toasts).toHaveCount(0);
-  expect((await storedDocument(page, context)).alarms[0].armed).toBe(true);
+    await expect.poll(() => rsiValue(page)).toBeLessThan(55);
+    await page.getByTestId('timeframe-H4').click();
+    await expect.poll(() => rsiValue(page)).toBeGreaterThan(55);
+    await expect(toasts).toHaveCount(0);
+    expect((await storedDocument(page, context)).alarms[0].armed).toBe(true);
 
-  // Ohne feste Reihe liefert der Mock eine laufende Kerze, in die Live-Preise einfließen. Am Wochenende (Brokerzeit,
-  // also ab Freitag 21:00 UTC) gäbe es sie ohne ratesAllDays nicht.
-  worker.state.ratesSeries = null;
-  worker.state.ratesAllDays = true;
-  await page.goto(`/chart?account=${DEMO_ID}&symbol=USOUSD&tf=H1&range=last7`);
-  await page.goto(CHART_URL);
-  await expect(page.getByTestId('chart-workspace')).toHaveAttribute('data-context', context);
-  await expect.poll(() => worker.openSockets).toBeGreaterThan(0);
-  await expect.poll(() => rsiValue(page).then(Number.isFinite)).toBe(true);
-  const push = (price: number) => worker.pushMetrics({ account_id: DEMO_ID, symbol: 'EURUSD', price, market_open: true });
-  // FreeChartPanel verwirft Live-Kurse ab 20 % Abstand zum letzten Schluss. Die Mock-Kerzen schließen je nach Uhrzeit
-  // zwischen 94,7 und 99,3, darum müssen beide Kurse zwischen 79,5 und 113,6 liegen.
-  await expect.poll(async () => { push(80); return rsiValue(page); }).toBeLessThan(55);
-  expect((await storedDocument(page, context)).alarms[0].armed).toBe(true);
-  await expect.poll(async () => { push(112); return rsiValue(page); }).toBeGreaterThan(55);
-  await expect(toasts).toHaveCount(1);
-  await expect.poll(async () => (await storedDocument(page, context)).alarms[0].armed).toBe(false);
+    // Ohne feste Reihe liefert der Mock eine laufende Kerze, in die Live-Preise einfließen. Am Wochenende (Brokerzeit,
+    // also ab Freitag 21:00 UTC) gäbe es sie ohne ratesAllDays nicht.
+    worker.state.ratesSeries = null;
+    worker.state.ratesAllDays = true;
+    await page.goto(`/chart?account=${DEMO_ID}&symbol=USOUSD&tf=H1&range=last7`);
+    await page.goto(CHART_URL);
+    await expect(page.getByTestId('chart-workspace')).toHaveAttribute('data-context', context);
+    await expect.poll(() => worker.openSockets).toBeGreaterThan(0);
+    await expect.poll(() => rsiValue(page).then(Number.isFinite)).toBe(true);
+    const push = (price: number) => worker.pushMetrics({ account_id: DEMO_ID, symbol: 'EURUSD', price, market_open: true });
+    // FreeChartPanel verwirft Live-Kurse ab 20 % Abstand zum letzten Schluss. Die Mock-Kerzen schließen je nach Uhrzeit
+    // zwischen 94,7 und 99,3, darum müssen beide Kurse zwischen 79,5 und 113,6 liegen.
+    await expect.poll(async () => { push(80); return rsiValue(page); }).toBeLessThan(55);
+    expect((await storedDocument(page, context)).alarms[0].armed).toBe(true);
+    await expect.poll(async () => { push(112); return rsiValue(page); }).toBeGreaterThan(55);
+    await expect(toasts).toHaveCount(1);
+    await expect.poll(async () => (await storedDocument(page, context)).alarms[0].armed).toBe(false);
 
-  // Einmalig: erneutes Über- und Unterschreiten meldet nichts mehr, der Alarm bleibt gespeichert.
-  push(80); await expect.poll(() => rsiValue(page)).toBeLessThan(55);
-  push(112); await expect.poll(() => rsiValue(page)).toBeGreaterThan(55);
-  await expect(toasts).toHaveCount(1);
-  await page.reload();
-  await expect.poll(async () => (await storedDocument(page, context)).alarms).toHaveLength(1);
+    // Einmalig: erneutes Über- und Unterschreiten meldet nichts mehr, der Alarm bleibt gespeichert.
+    push(80); await expect.poll(() => rsiValue(page)).toBeLessThan(55);
+    push(112); await expect.poll(() => rsiValue(page)).toBeGreaterThan(55);
+    await expect(toasts).toHaveCount(1);
+    await page.reload();
+    await expect.poll(async () => (await storedDocument(page, context)).alarms).toHaveLength(1);
+  });
 });
 
 test('Bereichseinstellungen und Alarme bleiben im Chart-Kontext; alte Dokumente laden unverändert', { tag: ['@ANA-20', '@UI-07'] }, async ({ page, worker }) => {
