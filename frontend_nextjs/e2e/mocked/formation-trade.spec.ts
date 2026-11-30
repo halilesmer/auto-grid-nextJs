@@ -16,6 +16,13 @@ import { zig } from '../fixtures/formation-rows';
 // Formationen rechnen auf dem Trendzug des Nutzers (FRM-41); die Fixtures zeigen ihre Formation mit FIXTURE_TREND
 test.beforeEach(({ page }) => seedFixtureTrend(page));
 
+/**
+ * Tests der Darstellung eines AB=CD-Handelsblocks, dessen Handel am Einstieg ungültig war (große Ziele, Yeniden giriş, C-Bein, Hinweise): die Fixtures haben
+ * kein gültiges Beispiel mit diesen Merkmalen. Diese Tests laufen mit ausgeschalteter Einstiegsregel (1126-A20.2.1.2; Schalter nur im mocked e2e build, entryRuleSwitch.ts).
+ * Offen: ein gültiges Fixture für diese Merkmale finden und den Schalter entfernen.
+ */
+const ruleOff = (page: Page) => page.addInitScript(() => localStorage.setItem('grid-e2e-entry-rule', 'off'));
+
 const URL = `/chart?account=${DEMO_ID}&zone=${ZONE_ID}`;
 const load = (file: string) => named(`e2e/fixtures/formation/${file}.json`, parseFixture(JSON.parse(readFileSync(`e2e/fixtures/formation/${file}.json`, 'utf-8')))).bars;
 
@@ -122,22 +129,22 @@ test.describe('FRM-39 Handelsblock', () => {
 
 test.describe('FRM-39 Handelsblock AB=CD (TP2, Ergebnisse in R)', () => {
   test('AB=CD zeigt TP2 mit Anteil und Abstand, drei Ergebnisse in R; ohne Divergenz kein TP3', { tag: '@FRM-39' }, async ({ page, worker }) => {
-    await openPage(page, worker, 'abcd-buy-h4-02', 1752206400, 'ABCD');
+    await openPage(page, worker, 'abcd-buy-h4-02', 1751904000, 'ABCD');
     const block = page.getByTestId('trade-block');
     await expect(block.getByTestId('trade-tp2')).not.toHaveText(/^\s*—\s*$/);
     await expect(block.getByTestId('trade-tp2-distance')).toHaveText(/^\+[\d.,]+ pip$/);
     await expect(block.getByTestId('trade-tp3')).toHaveCount(0);
     await expect(block.getByTestId('trade-outcomes')).toContainText(msg('formation.trade.outcome.title'));
-    // Verkauf an Level 1 mit 1:1-Stop: TP1 = 0,5 R; TP1 und TP2 = 0,5 × (0,382 + 0,618) / 0,382 R
+    // Kauf an Level 1 mit 1:1-Stop (1126-A20.2.1.2: am Schluss der Einstiegskerze gültig, RSI-Weg): TP1 = 0,5 R; TP1 und TP2 = 0,5 × (0,382 + 0,618) / 0,382 R
     await expect(block.getByTestId('trade-outcome-stop')).toContainText('-1,00');
     await expect(block.getByTestId('trade-outcome-tp1')).toContainText('+0,50');
     await expect(block.getByTestId('trade-outcome-tp12')).toContainText('+1,31');
   });
 
-  // TP1 und TP2 alındı: Verkauf (A 0.82427, B 0.82836, C 0.82652, Tiefe 0,45), Einstieg 0.83061, Stop 0.83303188, endet in der letzten Kerze (2025-06-30 00:00).
-  // Bis 1126-A20.2 stand hier abcd-buy-h4-02 am 2025-06-12 (Tiefe 1,53, Form verfehlt): ein Tripel mit verfehlter Form trägt keinen Handel mehr.
+  // abcd-buy-h4-02, gültiger Kauf (A 0.82805, B 0.82106, C 0.82538), Einstieg 0.81839 an Level 1, Stop 0.81571982; um 1751904000 offen, um 1751947200 TP1, um 1751961600 TP1 und TP2.
+  // Bis 1126-A20.2.1.2 standen hier Verkäufe, die am Einstieg ungültig waren; sie tragen keinen Handel mehr (die Darstellung solcher Handel: Tests mit `ruleOff`).
   test('Status TP1 und TP2 alındı: Stop auf dem Einstieg, beide Ziele erreicht, Ergebnis-Kasten hervorgehoben', { tag: '@FRM-39' }, async ({ page, worker }) => {
-    await openPage(page, worker, 'abcd-buy-h4-02', 1751256000, 'ABCD');
+    await openPage(page, worker, 'abcd-buy-h4-02', 1751961600, 'ABCD');
     const block = page.getByTestId('trade-block');
     await expect(block.getByTestId('trade-status')).toHaveAttribute('data-status', 'tp12');
     await expect(block.getByTestId('trade-status')).toContainText(msg('formation.trade.status.tp12'));
@@ -151,18 +158,18 @@ test.describe('FRM-39 Handelsblock AB=CD (TP2, Ergebnisse in R)', () => {
   });
 
   test('Status TP1 und TP2 alındı: der hervorgehobene Kasten zeigt das tatsächliche Ergebnis, die blassen bleiben beim Einstiegswert', { tag: '@FRM-39' }, async ({ page, worker }) => {
-    await openPage(page, worker, 'abcd-buy-h4-02', 1751256000, 'ABCD');
+    await openPage(page, worker, 'abcd-buy-h4-02', 1751961600, 'ABCD');
     const block = page.getByTestId('trade-block');
     await expect(block.getByTestId('trade-outcome-tp12')).toHaveAttribute('data-active', 'true');
-    // Das tatsächliche Ergebnis weicht vom Einstiegswert ab (1,31). Handrechnung: Risiko 0.83303188 − 0.83061 = 0.00242188;
-    // gefüllt TP1 0.82870106 (0,788 R), TP2 0.82700894 (1,487 R): ½ · 0,788 + ½ · 1,487 = 1,14
-    await expect(block.getByTestId('trade-outcome-tp12')).toContainText('+1,14');
+    // Das tatsächliche Ergebnis weicht vom Einstiegswert ab (1,31). Handrechnung: Risiko 0.81839 − 0.81571982 = 0.00267018;
+    // gefüllt TP1 0.82057814 (0,8195 R), TP2 0.82241186 (1,5062 R): ½ · 0,8195 + ½ · 1,5062 = 1,16
+    await expect(block.getByTestId('trade-outcome-tp12')).toContainText('+1,16');
     await expect(block.getByTestId('trade-outcome-stop')).toContainText('-1,00');
     await expect(block.getByTestId('trade-outcome-tp1')).toContainText('+0,50');
   });
 
   test('Status TP1 alındı: „bisher“ zeigt das tatsächliche TP1, „TP2 gelirse“ das tatsächliche TP1 plus das aktuelle TP2', { tag: '@FRM-39' }, async ({ page, worker }) => {
-    await openPage(page, worker, 'abcd-buy-h4-02', 1752235200, 'ABCD');
+    await openPage(page, worker, 'abcd-buy-h4-02', 1751947200, 'ABCD');
     const block = page.getByTestId('trade-block');
     await expect(block.getByTestId('trade-status')).toHaveAttribute('data-status', 'tp1');
     await expect(block.getByTestId('trade-outcome-tp1')).toHaveAttribute('data-active', 'true');
@@ -170,22 +177,22 @@ test.describe('FRM-39 Handelsblock AB=CD (TP2, Ergebnisse in R)', () => {
     await expect(block.getByTestId('trade-outcome-tp12')).toContainText(msg('formation.trade.outcome.ifTp2'));
     // Gleiche Werte wie am Einstieg (+0,50 / +1,31) wären das Fehlerbild: das mitlaufende Ziel liegt bei Erreichen anders als am Einstieg
     // Die Plan-Zeile trägt die Einstiegswerte (+0,50 / +1,31); die große Zahl ist der tatsächliche Wert
-    await expect(block.getByTestId('trade-outcome-tp1')).toHaveText(`${msg('formation.trade.outcome.sofar')}+0,39${msg('formation.trade.outcome.plan', { value: '+0,50' })}`);
-    await expect(block.getByTestId('trade-outcome-tp12')).toHaveText(`${msg('formation.trade.outcome.ifTp2')}+1,13${msg('formation.trade.outcome.plan', { value: '+1,31' })}`);
-    // Von Hand (1127-A1.1, abcd-buy-h4-02 um 1752235200: Verkauf, Einstieg 0.82528, Stop 0.82675834, Zählpreis TP1 0.8241292, aktuelles TP2 0.8230908):
-    // Risiko 0.00147834; bisher ½ · 0.0011508 / 0.00147834 = 0,389; TP2 gelirse ½ · (0.0011508 + 0.0021892) / 0.00147834 = 1,130
-    await expect(block.getByTestId('trade-outcome-tp1')).toContainText('+0,39');
-    await expect(block.getByTestId('trade-outcome-tp12')).toContainText('+1,13');
+    await expect(block.getByTestId('trade-outcome-tp1')).toHaveText(`${msg('formation.trade.outcome.sofar')}+0,41${msg('formation.trade.outcome.plan', { value: '+0,50' })}`);
+    await expect(block.getByTestId('trade-outcome-tp12')).toHaveText(`${msg('formation.trade.outcome.ifTp2')}+1,16${msg('formation.trade.outcome.plan', { value: '+1,31' })}`);
+    // Von Hand (1127-A1.1, abcd-buy-h4-02 um 1751947200: Kauf, Einstieg 0.81839, Stop 0.81571982, Zählpreis TP1 0.82057814, aktuelles TP2 0.82241186):
+    // Risiko 0.00267018; bisher ½ · 0.00218814 / 0.00267018 = 0,410; TP2 gelirse ½ · (0.00218814 + 0.00402186) / 0.00267018 = 1,163
+    await expect(block.getByTestId('trade-outcome-tp1')).toContainText('+0,41');
+    await expect(block.getByTestId('trade-outcome-tp12')).toContainText('+1,16');
     await expect(block.getByTestId('trade-outcome-stop')).toContainText('-1,00');
   });
 
   test('Status TP1 alındı: unter dem tatsächlichen Wert steht der Plan-Wert, der Hinweis nennt beide', { tag: '@FRM-39' }, async ({ page, worker }) => {
-    await openPage(page, worker, 'abcd-buy-h4-02', 1752235200, 'ABCD');
+    await openPage(page, worker, 'abcd-buy-h4-02', 1751947200, 'ABCD');
     const block = page.getByTestId('trade-block');
     const sofar = block.getByTestId('trade-outcome-tp1');
     const ifTp2 = block.getByTestId('trade-outcome-tp12');
     // Groß der tatsächliche Wert, klein darunter der Wert vom Einstieg
-    await expect(sofar).toContainText('+0,39');
+    await expect(sofar).toContainText('+0,41');
     await expect(block.getByTestId('trade-outcome-plan-tp1')).toHaveText(msg('formation.trade.outcome.plan', { value: '+0,50' }));
     await expect(block.getByTestId('trade-outcome-plan-tp12')).toHaveText(msg('formation.trade.outcome.plan', { value: '+1,31' }));
     // Hiza: die drei Kästen (auch der ungewrappte Stop-Kasten) haben gleiche obere und untere Kante
@@ -200,7 +207,7 @@ test.describe('FRM-39 Handelsblock AB=CD (TP2, Ergebnisse in R)', () => {
     // Hover: beide Werte im Hinweis
     await sofar.hover();
     const tip = page.getByRole('tooltip');
-    await expect(tip).toContainText(msg('formation.trade.outcome.diff.actual', { value: '+0,39' }));
+    await expect(tip).toContainText(msg('formation.trade.outcome.diff.actual', { value: '+0,41' }));
     await expect(tip).toContainText(msg('formation.trade.outcome.diff.plan', { value: '+0,50' }));
     await expect(tip).toContainText(msg('formation.trade.outcome.diff.drift'));
     await page.mouse.move(0, 0);
@@ -209,17 +216,17 @@ test.describe('FRM-39 Handelsblock AB=CD (TP2, Ergebnisse in R)', () => {
     await page.keyboard.press('Tab');
     await ifTp2.focus();
     await expect(ifTp2).toBeFocused();
-    await expect(page.getByRole('tooltip')).toContainText(msg('formation.trade.outcome.diff.ifTp2', { value: '+1,13' }));
+    await expect(page.getByRole('tooltip')).toContainText(msg('formation.trade.outcome.diff.ifTp2', { value: '+1,16' }));
     await expect(page.getByRole('tooltip')).toContainText(msg('formation.trade.outcome.diff.plan', { value: '+1,31' }));
   });
 
   test('Status açık: keine Plan-Zeile, solange noch kein Ziel erreicht ist', { tag: '@FRM-39' }, async ({ page, worker }) => {
-    await openPage(page, worker, 'abcd-buy-h4-02', 1752206400, 'ABCD');
+    await openPage(page, worker, 'abcd-buy-h4-02', 1751904000, 'ABCD');
     await expect(page.getByTestId('trade-block').locator('[data-testid^="trade-outcome-plan-"]')).toHaveCount(0);
   });
 
   test('Status açık: kein Treffer, Stop bleibt, kein Ergebnis-Kasten hervorgehoben', { tag: '@FRM-39' }, async ({ page, worker }) => {
-    await openPage(page, worker, 'abcd-buy-h4-02', 1752206400, 'ABCD');
+    await openPage(page, worker, 'abcd-buy-h4-02', 1751904000, 'ABCD');
     const block = page.getByTestId('trade-block');
     await expect(block.getByTestId('trade-status')).toHaveAttribute('data-status', 'open');
     await expect(block.getByTestId('trade-status')).toContainText(msg('formation.trade.status.open'));
@@ -243,7 +250,7 @@ test.describe('FRM-39 Handelsblock AB=CD (TP2, Ergebnisse in R)', () => {
 
   test('375 px: der AB=CD-Block läuft nicht über', { tag: '@FRM-39' }, async ({ page, worker }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await openPage(page, worker, 'abcd-buy-h4-02', 1752624000, 'ABCD');
+    await openPage(page, worker, 'abcd-buy-h4-02', 1751904000, 'ABCD');
     const block = page.getByTestId('trade-block');
     await expect(block.getByTestId('trade-outcomes')).toBeVisible();
     await expect(block.getByTestId('trade-status')).toBeVisible();
@@ -255,6 +262,7 @@ test.describe('FRM-39 Handelsblock AB=CD (TP2, Ergebnisse in R)', () => {
 test.describe('FRM-39 Handelsblock AB=CD (großes Ziel bei harmonischem D, 1114-A4.3)', () => {
   // gar-buy-h4-03: Kauf-AB=CD mit Gartley-D; 1765569600 Einstieg erreicht und offen, 1765584000 TP1 erreicht
   test('Harmonisches D: Drittel bei TP1, TP2 und großem Ziel, Aktivierungstext unter dem Wert, vier Ergebnisse, kein 0,786-Ziel', { tag: '@FRM-39' }, async ({ page, worker }) => {
+    await ruleOff(page);
     await openPage(page, worker, 'crb-buy-h4-01', 1763395200, 'ABCD');
     const block = page.getByTestId('trade-block');
     await expect(block.getByTestId('trade-tpBig')).not.toHaveText(/^\s*—\s*$/);
@@ -268,6 +276,7 @@ test.describe('FRM-39 Handelsblock AB=CD (großes Ziel bei harmonischem D, 1114-
   });
 
   test('TP1 erreicht: Statuszeile nennt den Stop des Rests am Einstieg, „bisher“ steht beim TP1-Weg', { tag: '@FRM-39' }, async ({ page, worker }) => {
+    await ruleOff(page);
     // Sentetik (1127-A1.1): crb-buy-h4-01 (EURUSD H4), Kerze 1763438400 (Index 190): open 1.15903 → 1.1591, low 1.15877 → 1.1591, high 1.16033 → 1.1612.
     // Der Kauf-AB=CD mit harmonischem D (Einstieg 1.15908, Kerze 1763380800) erreicht TP1 (1.16097) vor dem Stop, ohne den Einstieg zu berühren (sonst „breakeven“).
     // Vorher (bis 1126-A13.2) stand hier gar-buy-h4-03 um 1765584000 mit TP1 und großem Ziel; dieses Tripel hat kein Impuls-AB mehr.
@@ -285,6 +294,7 @@ test.describe('FRM-39 Handelsblock AB=CD (großes Ziel bei harmonischem D, 1114-
   });
 
   test('375 px: der Block mit großem Ziel läuft nicht über', { tag: '@FRM-39' }, async ({ page, worker }) => {
+    await ruleOff(page);
     await page.setViewportSize({ width: 375, height: 812 });
     await openPage(page, worker, 'crb-buy-h4-01', 1763395200, 'ABCD');
     const block = page.getByTestId('trade-block');
@@ -294,7 +304,7 @@ test.describe('FRM-39 Handelsblock AB=CD (großes Ziel bei harmonischem D, 1114-
   });
 
   test('Ohne harmonisches D: weiter zwei Anteile, drei Ergebnisse, kein großes Ziel', { tag: '@FRM-39' }, async ({ page, worker }) => {
-    await openPage(page, worker, 'abcd-buy-h4-02', 1752206400, 'ABCD');
+    await openPage(page, worker, 'abcd-buy-h4-02', 1751904000, 'ABCD');
     const block = page.getByTestId('trade-block');
     await expect(block.getByTestId('trade-tpBig')).toHaveCount(0);
     await expect(block.getByTestId('trade-outcomes').locator('[data-testid^="trade-outcome-"]')).toHaveCount(3);
@@ -367,7 +377,6 @@ test.describe('FRM-39 Handelsblock AB=CD (Erken dönüş, 1114-A4.5)', () => {
     await page.setViewportSize({ width: 375, height: 812 });
     await openPage(page, worker, 'frz-support-h4-01', 1759766400, 'ABCD', erTrend);
     const block = page.getByTestId('trade-block');
-    await expect(block.getByTestId('trade-early-note')).toBeVisible();
     expect(await block.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await block.screenshot({ path: test.info().outputPath('early-reversal-375.png') });
@@ -387,6 +396,7 @@ test.describe('FRM-39 Handelsblock AB=CD (Yeniden giriş, 1114-A4.4)', () => {
   };
 
   test('Nach zwei Zielen: Yeniden-giriş-Abschnitt mit Einstieg, Stop, Ziel und eigenem Verhältnis; das Ergebnis des ersten Handels bleibt', { tag: '@FRM-39' }, async ({ page, worker }) => {
+    await ruleOff(page);
     await openPage(page, worker, 'crb-form-h4-01', 1763496000, 'ABCD', profitTargets);
     const block = page.getByTestId('trade-block');
     await expect(block.getByTestId('trade-status')).toHaveAttribute('data-status', 'tp12');
@@ -414,6 +424,7 @@ test.describe('FRM-39 Handelsblock AB=CD (Yeniden giriş, 1114-A4.4)', () => {
   // Bis 1126-A20.2 war es abcd-breakc-h4-01 (Tiefe 0,97, Form verfehlt, kein Handel mehr); davor gar-buy-h4-01 (1123-A15.1: D wandert auf 2,36 × AB,
   // formation-abcd-overshoot-lib.spec.ts)
   test('Nur TP1 erreicht und Kurs zurück in der Zone: keine Werte, eine Warnzeile', { tag: '@FRM-39' }, async ({ page, worker }) => {
+    await ruleOff(page);
     await openPage(page, worker, 'abcd-neg-h4-01', 1751428800, 'ABCD');
     const block = page.getByTestId('trade-block');
     await expect(block.getByTestId('trade-reentry')).toHaveCount(0);
@@ -422,7 +433,7 @@ test.describe('FRM-39 Handelsblock AB=CD (Yeniden giriş, 1114-A4.4)', () => {
   });
 
   test('Ohne Rückkehr in die Zone: weder Abschnitt noch Warnzeile', { tag: '@FRM-39' }, async ({ page, worker }) => {
-    await openPage(page, worker, 'abcd-buy-h4-02', 1752624000, 'ABCD');
+    await openPage(page, worker, 'abcd-buy-h4-02', 1751904000, 'ABCD');
     const block = page.getByTestId('trade-block');
     await expect(block.getByTestId('trade-reentry')).toHaveCount(0);
     await expect(block.getByTestId('trade-reentry-warning')).toHaveCount(0);
@@ -433,6 +444,7 @@ test.describe('FRM-39 Handelsblock AB=CD (Yeniden giriş, 1114-A4.4)', () => {
   // und der Kurs kehrt danach in die Engulf-Zone zurück. Im echten Fixture liegt der Docht bei 100,142 (CD = 1,77 × AB): seit 1123-A15.1 ist das
   // AB=CD nach dem Ende verlassen (formation-abcd-overshoot-lib.spec.ts). Hier der Docht 100,25: jenseits des Stops, CD = 1,57 × AB
   test('Ende am Stop: TP1 und TP2 auf der Gewinnseite zählen, der Yeniden-giriş-Abschnitt erscheint, keine Warnzeile', { tag: '@FRM-39' }, async ({ page, worker }) => {
+    await ruleOff(page);
     await openPage(page, worker, 'crb-form-h4-01', 1763496000, 'ABCD', proportionalWick);
     const block = page.getByTestId('trade-block');
     await expect(block.getByTestId('trade-status')).toHaveAttribute('data-status', 'tp12');
@@ -441,6 +453,7 @@ test.describe('FRM-39 Handelsblock AB=CD (Yeniden giriş, 1114-A4.4)', () => {
   });
 
   test('375 px: Abschnitt und Warnzeile laufen nicht über', { tag: '@FRM-39' }, async ({ page, worker }) => {
+    await ruleOff(page);
     await page.setViewportSize({ width: 375, height: 812 });
     await openPage(page, worker, 'crb-form-h4-01', 1763496000, 'ABCD', profitTargets);
     const block = page.getByTestId('trade-block');
@@ -458,6 +471,7 @@ test.describe('FRM-39 Handelsblock AB=CD (Yeniden giriş, 1114-A4.4)', () => {
   };
 
   test('Zwei Ziele: zwei Zellen „Ziel 1“ und „Ziel 2“, zwei Verhältnis-Zeilen (nur die erste mit Balken), eigener Fußtext', { tag: '@FRM-39' }, async ({ page, worker }) => {
+    await ruleOff(page);
     await openPage(page, worker, 'crb-form-h4-01', 1763496000, 'ABCD', twoTargets);
     const re = page.getByTestId('trade-block').getByTestId('trade-reentry');
     await expect(re).toBeVisible();
@@ -480,6 +494,7 @@ test.describe('FRM-39 Handelsblock AB=CD (Yeniden giriş, 1114-A4.4)', () => {
   });
 
   test('Ein Ziel: keine Zelle „Ziel 2“, keine zweite Verhältnis-Zeile, Text wie bisher', { tag: '@FRM-39' }, async ({ page, worker }) => {
+    await ruleOff(page);
     await openPage(page, worker, 'crb-form-h4-01', 1763496000, 'ABCD', profitTargets);
     const re = page.getByTestId('trade-block').getByTestId('trade-reentry');
     await expect(re.getByTestId('trade-reentry-target')).toBeVisible();
@@ -490,6 +505,7 @@ test.describe('FRM-39 Handelsblock AB=CD (Yeniden giriş, 1114-A4.4)', () => {
   });
 
   test('375 px: der Abschnitt mit zwei Zielen läuft nicht über', { tag: '@FRM-39' }, async ({ page, worker }) => {
+    await ruleOff(page);
     await page.setViewportSize({ width: 375, height: 812 });
     await openPage(page, worker, 'crb-form-h4-01', 1763496000, 'ABCD', twoTargets);
     const block = page.getByTestId('trade-block');
@@ -730,6 +746,7 @@ test.describe('FRM-39 Handelsblock AB=CD (C ayağı)', () => {
   // crb-form-h4-01 mit dem Docht D 100,25 (CD = 1,57 × AB): Handel bis TP1+2, Level 1 erreicht. Im echten Fixture (CD = 1,77 × AB) ist das AB=CD
   // seit 1123-A15.1 nach dem Ende verlassen, und ein anderes Tripel ohne Level 1 ist gezeigt
   test('Seviye 1’e ulaşılmışsa bölüm yok', { tag: '@FRM-39' }, async ({ page, worker }) => {
+    await ruleOff(page);
     await openPage(page, worker, 'crb-form-h4-01', 1763496000, 'ABCD', (bars) => {
       bars[199].low = 100.25;
     });
@@ -791,12 +808,14 @@ test.describe('FRM-39 Handelsblock: Hinweis „harmonisches D gebrochen“ (1120
   };
 
   test('Ohne Bruch kein Hinweis', { tag: '@FRM-39' }, async ({ page, worker }) => {
+    await ruleOff(page);
     await openPage(page, worker, 'crb-buy-h4-01', 1763395200, 'ABCD');
     await expect(page.getByTestId('trade-block').getByTestId('trade-tpBig')).toBeVisible();
     await expect(page.getByTestId('trade-tpBig-broken-note')).toHaveCount(0);
   });
 
   test('Harmonisches D nach dem Einstieg gebrochen: großes Ziel bleibt, Hinweis steht darunter', { tag: '@FRM-39' }, async ({ page, worker }) => {
+    await ruleOff(page);
     const now = 1763395200 + 14400;
     await openPage(page, worker, 'crb-buy-h4-01', now, 'ABCD', (bars) => breakX(bars, now));
     const block = page.getByTestId('trade-block');

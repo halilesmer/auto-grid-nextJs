@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
+import { entryRuleOn } from '@/lib/formation/entryRuleSwitch';
 import { useAccounts } from '@/components/account/hooks/useAccounts';
 import { useAlarmAccount } from '@/hooks/useAlarmAccount';
 import { loadAll } from '@/hooks/useMarketRates';
@@ -99,7 +100,7 @@ async function scanSymbol(accountId: string, symbol: string, to: number, signal:
   const last: Bar | undefined = m15?.bars[m15.bars.length - 1];
   if (!m15 || !last) return { formed: [], hits: [], gap: 'missing' };
   const at = scanTime(last.time, m15.liveFrom === last.time);
-  const hits = scanFormations(new FormationContext(symbol, input, { trend: useAnalysisPrefsStore.getState().trend }), at);
+  const hits = scanFormations(new FormationContext(symbol, input, { trend: useAnalysisPrefsStore.getState().trend, entryRule: entryRuleOn() }), at);
   spent.ms += performance.now() - started;
   return { formed: formedHits(hits), hits, gap };
 }

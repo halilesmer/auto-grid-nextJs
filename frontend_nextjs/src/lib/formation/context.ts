@@ -44,10 +44,13 @@ function markGaps(bars: readonly FormationBar[], missing: readonly GapRange[]): 
 
 export class FormationContext {
   readonly symbol: string;
+  /** Einstiegsregel der AB=CD-Suche (1126-A20.2.1.2); nur der mocked e2e build schaltet sie für Tests der Handelsblock-Darstellung aus (`entryRuleOn`) */
+  readonly entryRule: boolean;
   private readonly full = new Map<TrendTimeframe, TimeframeView>();
 
-  constructor(symbol: string, input: ContextInput, options: { trend?: TrendSettings } = {}) {
+  constructor(symbol: string, input: ContextInput, options: { trend?: TrendSettings; entryRule?: boolean } = {}) {
     this.symbol = symbol;
+    this.entryRule = options.entryRule ?? true;
     const trend = usableTrendSettings(options.trend ?? DEFAULT_TREND_SETTINGS);
     for (const tf of [...CONTEXT_TIMEFRAMES, 'W1'] as const) {
       const given = input[tf];

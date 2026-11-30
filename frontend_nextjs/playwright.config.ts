@@ -40,6 +40,8 @@ const mockedServer = {
     NEXT_DIST_DIR: '.next-e2e',
     NEXT_PUBLIC_API_URL: MOCK_API,
     NEXT_PUBLIC_WORKER_API_KEY: E2E_API_KEY,
+    // Schalter nur für den mocked e2e build: Tests der Handelsblock-Darstellung schalten die AB=CD-Einstiegsregel aus (src/lib/formation/entryRuleSwitch.ts)
+    NEXT_PUBLIC_E2E_SWITCHES: '1',
     // Mocked tests must not inherit a developer's real VPS SSH configuration.
     VPS_SSH_HOST: '',
     NEXT_TELEMETRY_DISABLED: '1',

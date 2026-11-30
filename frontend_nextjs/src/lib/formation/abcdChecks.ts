@@ -1129,7 +1129,7 @@ function proportionLost(c: Candidate, last: number, bars: readonly FormationBar[
  */
 export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRule?: boolean } = {}): AbcdAnalysis[] {
   // `entryRule: false` misst die Suchmechanik (Vorrang, Verborgen, Hayalet, Proportion) ohne die Einstiegsregel 1126-A20.2.1.2; nur für Tests dieser Mechanik
-  const withEntryRule = options.entryRule ?? true;
+  const withEntryRule = options.entryRule ?? ctx.entryRule;
   const tfs = ctx.timeframes();
   const base = tfs.length > 0 ? buildEnv(ctx, t, tfs[0]) : null;
   if (!base) return [];

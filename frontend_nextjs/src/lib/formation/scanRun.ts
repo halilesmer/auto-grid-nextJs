@@ -9,6 +9,8 @@ export interface ScanRequest {
   input: ContextInput;
   at: number;
   trend: TrendSettings;
+  /** Einstiegsregel der AB=CD-Suche; ohne Angabe an */
+  entryRule?: boolean;
 }
 
 /** Letzte ATR (> 0) je Zeiteinheit zum Suchzeitpunkt: die Seite braucht vom Kontext nur sie (Band bei 1,5 ATR) */
@@ -21,7 +23,7 @@ export type ScanResponse =
 export function runScan(request: ScanRequest): ScanResponse {
   const started = performance.now();
   try {
-    const context = new FormationContext(request.symbol, request.input, { trend: request.trend });
+    const context = new FormationContext(request.symbol, request.input, { trend: request.trend, entryRule: request.entryRule });
     const hits = scanFormations(context, request.at);
     const atr: ScanAtr = {};
     for (const tf of context.timeframes()) {
