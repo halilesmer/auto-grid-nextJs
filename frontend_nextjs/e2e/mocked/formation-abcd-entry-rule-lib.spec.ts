@@ -92,15 +92,17 @@ test.describe('AB=CD: Einstiegsregel (1126-A20.2.1.2)', () => {
     expect(timeOf(XAU, c)).toBe('2026-10-07T15:00');
   });
 
-  frm('XAUUSD 2026-10-09 07:00 Verkauf, RSI-Weg: der Handel bleibt, wenn der Kandidat später ungültig wird (ABCD-22, ABCD-23 nach dem Einstieg)', () => {
+  frm('XAUUSD 2026-10-09 07:00 Verkauf, RSI-Weg: Liste und Urteil bleiben am Einstieg, auch wenn ABCD-22 und ABCD-23 später greifen würden (1130-A1.1)', () => {
     const ctx = ctxOf('XAUUSD', XAU);
     const atEntry = closeOf(ctx, '2026-10-09T07:00');
     expect(atEntry.side).toBe('sell');
     expect(atEntry.verdict).toBe('valid');
     expect(atEntry.trade!.entry).toBeCloseTo(4186.73, 2);
     const later = closeOf(ctx, '2026-10-09T09:00');
-    expect(later.verdict).toBe('invalid');
-    expect(later.invalidBy).toEqual(expect.arrayContaining(['ABCD-22', 'ABCD-23']));
+    // Entscheidung 1130-A1.1: die ganze Liste friert am Einstieg ein (vorher: `invalid` durch ABCD-22 und ABCD-23)
+    expect(later.verdict).toBe('valid');
+    expect(later.invalidBy).toEqual(atEntry.invalidBy);
+    expect(later.checks.map((c) => [c.id, c.state])).toEqual(atEntry.checks.map((c) => [c.id, c.state]));
     // der Handelsblock bleibt wie beim Einstieg
     expect([later.trade!.entry, later.trade!.stop, later.trade!.entryIdx]).toEqual([atEntry.trade!.entry, atEntry.trade!.stop, atEntry.trade!.entryIdx]);
   });
@@ -114,6 +116,22 @@ test.describe('AB=CD: Einstiegsregel (1126-A20.2.1.2)', () => {
     const end = closeOf(ctx, '2026-06-03T00:00');
     expect(end.trade!.status?.kind).toBe('tp12');
     expect(['ABCD-17', 'ABCD-18'].map((id) => state(end, id))).toEqual(['met', 'met']);
+  });
+
+  // 1130-A1.1: nach dem Einstieg friert die ganze Liste samt Urteil ein; die späteren Kerzen ändern nur den Handelsblock
+  frm('EURUSD 2026-06-01 16:00 Kauf: am 3. Juni 12:00 ist das Urteil gültig und die Liste wie am Einstieg (vorher ungültig durch ABCD-19, ABCD-21, ABCD-22)', () => {
+    const ctx = ctxOf('EURUSD', EUR);
+    const atEntry = closeOf(ctx, '2026-06-01T16:00');
+    const later = closeOf(ctx, '2026-06-03T12:00');
+    expect(atEntry.verdict).toBe('valid');
+    expect(later.verdict).toBe('valid');
+    expect(later.invalidBy).toEqual([]);
+    expect(later.checks.map((c) => [c.id, c.state, c.kind])).toEqual(atEntry.checks.map((c) => [c.id, c.state, c.kind]));
+    expect(['ABCD-14', 'ABCD-15'].map((id) => state(later, id))).toEqual(['met', 'met']);
+    expect(['ABCD-19', 'ABCD-21', 'ABCD-22'].map((id) => state(later, id))).toEqual(['unmet', 'unmet', 'unmet']);
+    expect(later.trade!.status?.kind).toBe('tp12');
+    // vor der Einstiegskerze gibt es noch keinen Einstieg
+    expect(closeOf(ctx, '2026-06-01T15:00').trade?.entry ?? null).toBeNull();
   });
 
   // Der Kandidat ist am Schluss der Einstiegskerze ungültig: kein Handel (vorher ging der Handel an Level 1 ein und stand mit Urteil „ungültig“)
