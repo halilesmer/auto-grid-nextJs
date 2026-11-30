@@ -38,7 +38,17 @@ Before: 3 Jun 12:00 close = `invalid` by ABCD-19, ABCD-21, ABCD-22 (ABCD-14 and 
 - `formation-trade.spec.ts` (@FRM-39): no change needed in this run (see PR check list).
 
 ## Cost
-Work counters, three page runs (golden spec, warm, 5 rounds, old and new alternate): `abcdFull` 3 and 3, `trendSteps` equal, scan time equal within noise (new 320 to 370 ms, old 360 to 450 ms at load 6 to 7; second pair 360 to 670 and 390 to 600 ms under higher load). The page runs of the mock series have no entered candidate that is not on the last candle, so they do not test the extra measurement. The extra measurement runs once per shown, entered candidate with an entry before the last candle (and once more if the trade ended: the second D freeze). `ABCD_FULL_MAX` 20 stays. A real-candle cost check is the year walk of the previous journal; not repeated here.
+**Page runs** (golden spec, three mock series, warm, 5 rounds, old and new alternate): `abcdFull` 3 and 3, `trendSteps` equal, scan time equal within noise. These runs have no entered candidate before the last candle, so they do not test the extra measurement.
+
+**Real candles, one `analyzeAbcd(ctx, t)` call at a close that shows an entered candidate** (EURUSD and XAUUSD H1 with H4 and D1 built from H1 by UTC buckets, `DEFAULT_TREND_SETTINGS`; Node, 5 rounds, old and new run one after the other, two pairs; machine load 16 to 18, with other sessions running). "warm" is a repeated call on the same context (the case of a page that scans again); "cold" is a new context for each call (includes building the views, trend and zones).
+
+| Close | warm old (ms) | warm new (ms) | extra warm | cold old (ms, rounds 2 to 5) | cold new (ms, rounds 2 to 5) | `abcdFull` old / new |
+|---|---|---|---|---|---|---|
+| EURUSD 2026-06-03 12:00 | 13 to 17 | 25 to 29 | about +12 | 509 to 553 | 526 to 576 | 4 / 6 |
+| XAUUSD 2026-07-20 12:00 | 14 to 15 | 20 to 22 | about +7 | 47 to 54 | 53 to 55 | 4 / 5 |
+| XAUUSD 2026-10-08 12:00 | 21 to 25 | 30 to 34 | about +10 | 83 to 91 | 96 to 124 | 4 / 5 |
+
+The extra work is one to two full measurements of the triple (the entry environment, and again if the trade has ended), 7 to 12 ms per call when warm, below the 20 ms line of the coordinator. Cold calls differ by 0 to 30 ms and are dominated by the context build, so the extra is inside the noise of the load. No cache for the entry environment was tried: the extra is under the line, and `ABCD_FULL_MAX` 20 is far away (6 at most). If a later change needs the time, the first idea is to take the entry environment from the `entryEnvOf` cache (`buildEnv` builds zones again for each call).
 
 ## Golden record (`formation-scan-golden.json`)
 19 of 828 hashes changed (18 scan hashes and 1 walk hash `walk:but-sell-h4-01`, 13 of its 120 steps). All changes are ABCD hits; no other formation and no trade block differs (checked by comparing the full hit lists before and after: 0 non-ABCD differences, 0 trade differences). Classes, with a real example:
