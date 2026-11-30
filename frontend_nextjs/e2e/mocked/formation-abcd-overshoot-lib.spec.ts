@@ -28,7 +28,7 @@ const CHART_TREND = { ...CHART_TREND_HL2, rule: 'welle' as const, changeCloses: 
 const ctxOf = (list: FormationBar[]) => new FormationContext('XAUUSD', { M15: { bars: list, missing: [] } }, { trend: CHART_TREND });
 const ctx = ctxOf(bars);
 /** Kandidat zum Zeitpunkt `iso` = Schluss der letzten Kerze */
-const candidateIn = (c: FormationContext, iso: string): Candidate => analyzeAbcd(c, at(iso)).find((a) => a.tf === 'M15')!.candidate;
+const candidateIn = (c: FormationContext, iso: string): Candidate => analyzeAbcd(c, at(iso), { entryRule: false }).find((a) => a.tf === 'M15')!.candidate;
 const candidateAt = (iso: string): Candidate => candidateIn(ctx, iso);
 /** Dieselben Kerzen, die Stop-Kerze 14:30 mit anderem Tief und Schluss (Grenzfälle der Regel) */
 const withStopCandle = (low: number, close: number): FormationBar[] =>
@@ -94,7 +94,7 @@ test.describe('AB=CD: verlorene Proportion beendet die Formation (1123-A)', () =
     const fx = named(path, parseFixture(JSON.parse(readFileSync(path, 'utf-8'))));
     const rows = fx.bars.filter((b) => b.time + 14400 <= now);
     const fctx = new FormationContext(fx.symbol, { H4: { bars: rows, missing: [] } }, { trend: trendOf(fx.bars) });
-    return analyzeAbcd(fctx, now).find((a) => a.tf === 'H4')?.candidate;
+    return analyzeAbcd(fctx, now, { entryRule: false }).find((a) => a.tf === 'H4')?.candidate;
   };
 
   frm('crb-form-h4-01: D-Docht im laufenden Handel 1,77 × AB; das Ende (TP1+2) einmal gezeigt, danach verlassen, kein Yeniden giriş', () => {
@@ -127,7 +127,7 @@ test.describe('AB=CD: verlorene Proportion beendet die Formation (1123-A)', () =
       const fctx = new FormationContext(fx.symbol, { [tf]: { bars: fx.bars, missing: [] } }, { trend: trendOf(fx.bars) });
       const sec = { M15: 900, H1: 3600, H4: 14400, D1: 86400 }[tf];
       for (let i = 40; i < fx.bars.length; i += 8) {
-        const c = analyzeAbcd(fctx, fx.bars[i].time + sec).find((a) => a.tf === tf)?.candidate;
+        const c = analyzeAbcd(fctx, fx.bars[i].time + sec, { entryRule: false }).find((a) => a.tf === tf)?.candidate;
         if (!c?.points.A || !c.points.D || c.trade?.status) continue;
         seen++;
         expect(cdOverAb(c), `${f} ${i}`).toBeLessThanOrEqual(ABCD_PARAMS.maxCdAb);

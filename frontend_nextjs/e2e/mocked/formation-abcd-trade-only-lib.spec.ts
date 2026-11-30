@@ -40,7 +40,7 @@ for (const file of readdirSync(FX).filter((f) => f.endsWith('.json')).sort()) {
         const i = Math.floor((fx.bars.length - 1) * share);
         if (i < 60) continue;
         const env = buildEnv(ctx, fx.bars[i].time + dur, tf)!;
-        const atEntry = entryEnvOf(ctx, tf);
+        const atEntry = entryEnvOf(ctx, tf, true);
         for (const p of selectOrder(env.trends.get(tf)!.pivots)) {
           expect(readByChoice(tradeOnlyOf(env, p, pip, atEntry)), `${file}@${share}`).toBe(readByChoice(evaluate(env, p, undefined, pip, atEntry)));
           compared++;

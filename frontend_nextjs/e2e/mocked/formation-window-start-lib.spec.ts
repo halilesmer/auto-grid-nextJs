@@ -37,7 +37,7 @@ const chartCtx = (t: number) => {
 /** Kontext mit allen Kerzen der Reihe: fester Anfang */
 const allCtx = new FormationContext('XAUUSD', { M15: { bars, missing: [] } }, opts);
 
-const shownIn = (ctx: FormationContext, t: number) => analyzeAbcd(ctx, t).find((a) => a.tf === 'M15')!.candidate;
+const shownIn = (ctx: FormationContext, t: number) => analyzeAbcd(ctx, t, { entryRule: false }).find((a) => a.tf === 'M15')!.candidate;
 const tradeOf = (c: Candidate) =>
   c.side === 'buy' && c.points.A?.time === at('2026-09-22T03:00') && c.points.C?.time === at('2026-09-22T13:30') && c.trade?.entry != null && c.trade.status !== undefined
     ? { entry: c.trade.entry, status: c.trade.status.kind, ended: c.trade.status.endIdx !== undefined }

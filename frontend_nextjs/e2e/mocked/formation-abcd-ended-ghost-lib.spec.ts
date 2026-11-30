@@ -24,7 +24,7 @@ const PATH = 'e2e/fixtures/formation/bat-buy-h4-01.json';
 const fx = named(PATH, parseFixture(JSON.parse(readFileSync(PATH, 'utf-8'))));
 const bars = fx.bars as FormationBar[];
 const ctxOf = () => new FormationContext(fx.symbol, { H4: bars } as ContextInput, { trend: trendOf(fx.bars) });
-const shownIn = (ctx: FormationContext, t: number) => analyzeAbcd(ctx, t).find((a) => a.tf === 'H4')!.candidate;
+const shownIn = (ctx: FormationContext, t: number) => analyzeAbcd(ctx, t, { entryRule: false }).find((a) => a.tf === 'H4')!.candidate;
 
 const entered = (c: Candidate) => c.trade?.entry != null && c.trade.status !== undefined && c.trade.entryIdx !== undefined;
 const keyOf = (c: Candidate) => (entered(c) ? `${c.side}|${iso(bars[c.trade!.entryIdx!].time)}|${c.trade!.entry}` : null);

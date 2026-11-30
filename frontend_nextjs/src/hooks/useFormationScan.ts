@@ -8,6 +8,7 @@ import type { ContextTimeframe } from '@/lib/formation/params';
 import { formationRequests } from '@/lib/formation/requests';
 import { splitDaily } from '@/lib/formation/weekly';
 import { scanTime, type ScanHit } from '@/lib/formation/scan';
+import { entryRuleOn } from '@/lib/formation/entryRuleSwitch';
 import { runScan, type ScanAtr, type ScanRequest, type ScanResponse } from '@/lib/formation/scanRun';
 import { scanSignature } from '@/lib/formation/scanKey';
 import { trendFingerprint } from '@/lib/formation/trdPath';
@@ -115,7 +116,7 @@ export function useFormationScan(
   }, []);
   useEffect(() => {
     if (!key || at === null) return;
-    const request: ScanRequest = { id: ++requestId.current, symbol: symbol as string, input: latest.current, at, trend };
+    const request: ScanRequest = { id: ++requestId.current, symbol: symbol as string, input: latest.current, at, trend, entryRule: entryRuleOn() };
     let cancelled = false;
     const settle = (res: ScanResponse) => {
       if (cancelled) return;

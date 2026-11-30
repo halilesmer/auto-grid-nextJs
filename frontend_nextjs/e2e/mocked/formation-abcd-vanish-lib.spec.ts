@@ -25,7 +25,7 @@ const barsOf = (rows: AbcdVanishRow[]): FormationBar[] => rows.map(([time, open,
 const at = (iso: string) => Date.parse(`${iso}:00Z`) / 1000;
 
 const ctxOf = (rows: AbcdVanishRow[]) => new FormationContext('XAUUSD', { H1: { bars: barsOf(rows), missing: [] } }, { trend: DEFAULT_TREND_SETTINGS });
-const analysisAt = (iso: string, rows = XAUUSD_H1_0527_0612) => analyzeAbcd(ctxOf(rows), at(iso)).find((a) => a.tf === 'H1')!;
+const analysisAt = (iso: string, rows = XAUUSD_H1_0527_0612) => analyzeAbcd(ctxOf(rows), at(iso), { entryRule: false }).find((a) => a.tf === 'H1')!;
 const candidateAt = (iso: string): Candidate => analysisAt(iso).candidate;
 const HOUR = 3600;
 /** Punkte und Handel, wie die Suche sie zeigt */
@@ -75,7 +75,7 @@ test.describe('AB=CD: laufender Handel bleibt in der Suche', () => {
     let running = 0;
     for (let i = 60; i < rows.length; i++) {
       const t = rows[i][0] + HOUR;
-      const c = analyzeAbcd(ctx, t).find((a) => a.tf === 'H1')!.candidate;
+      const c = analyzeAbcd(ctx, t, { entryRule: false }).find((a) => a.tf === 'H1')!.candidate;
       if (prev?.trade?.status && prev.trade.entry !== null && prev.trade.status.endIdx === undefined) {
         running++;
         expect(keyOf(c), `laufender Handel ${keyOf(prev)} fehlt zur Zeit ${new Date(t * 1000).toISOString()}`).toBe(keyOf(prev));
@@ -104,8 +104,8 @@ test.describe('AB=CD: laufender Handel bleibt in der Suche', () => {
     const shared = ctxOf(rows);
     for (let i = 60; i < rows.length; i++) {
       const t = rows[i][0] + HOUR;
-      const a = analyzeAbcd(shared, t).find((x) => x.tf === 'H1')!;
-      const b = analyzeAbcd(ctxOf(rows), t).find((x) => x.tf === 'H1')!;
+      const a = analyzeAbcd(shared, t, { entryRule: false }).find((x) => x.tf === 'H1')!;
+      const b = analyzeAbcd(ctxOf(rows), t, { entryRule: false }).find((x) => x.tf === 'H1')!;
       const when = new Date(t * 1000).toISOString();
       expect(view(a.candidate), when).toEqual(view(b.candidate));
       expect(a.candidate.trade?.status, when).toEqual(b.candidate.trade?.status);

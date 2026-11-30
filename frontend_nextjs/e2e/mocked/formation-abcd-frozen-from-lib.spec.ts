@@ -121,7 +121,7 @@ const candidateAt = (iso: string): Candidate =>
     c: { time: 1778770800, price: 4710.02 },
   });
 /** Was die Suche zum Schluss der Kerze vor `iso` zeigt */
-const shownAt = (ctx: FormationContext, iso: string): Candidate => analyzeAbcd(ctx, at(iso)).find((a) => a.tf === 'H1')!.candidate;
+const shownAt = (ctx: FormationContext, iso: string): Candidate => analyzeAbcd(ctx, at(iso), { entryRule: false }).find((a) => a.tf === 'H1')!.candidate;
 const ENTRY = 4683.41;
 /** Stop = Level 1 − 0.382 × (A − Level 1), eingefroren mit `frozenFrom` = A */
 const STOP = ENTRY - 0.382 * (4718.75 - ENTRY);
@@ -184,7 +184,7 @@ test.describe('AB=CD: Ziel-Fib-Start nach dem Einstieg (XAUUSD H1, Kauf 2026-05-
     expect(atEntry.trade!.entry).toBeCloseTo(4678.93, 2);
     expect(atEntry.trade!.status?.kind).toBe('open');
     for (let t = at('2026-05-14T15:00'); t <= at('2026-05-15T13:00'); t += 3600) {
-      const c = analyzeAbcd(ctx, t).find((a) => a.tf === 'H1')!.candidate;
+      const c = analyzeAbcd(ctx, t, { entryRule: false }).find((a) => a.tf === 'H1')!.candidate;
       const iso = new Date(t * 1000).toISOString().slice(0, 16);
       expect(c.points.C?.time === 1778770800 && c.points.A?.price === 4718.75, `Tripel mit C 4710.02 gezeigt zur Zeit ${iso}`).toBe(false);
     }
@@ -232,7 +232,7 @@ frm('Ende am Stop, echte Kerzen (crb-form-h4-01): ein Docht jenseits des Stops z
   const ctx = new FormationContext(fx.symbol, { H4: bars }, { trend: fixtureTrend('crb-form-h4-01') });
   const points = { A: { time: 1763136000, price: 101.289 }, B: { time: 1763352000, price: 100.73 }, C: { time: 1763366400, price: 101.129 } };
   // 1123-A: der beendete Handel mit CD > 1.618 × AB ist nicht mehr die Wahl der Suche
-  expect(analyzeAbcd(ctx, now).find((a) => a.tf === 'H4')!.candidate.points.A?.time).not.toBe(points.A.time);
+  expect(analyzeAbcd(ctx, now, { entryRule: false }).find((a) => a.tf === 'H4')!.candidate.points.A?.time).not.toBe(points.A.time);
   const c = checkAbcdCandidate(ctx, now, { tf: 'H4', a: points.A, b: points.B, c: points.C });
   expect([c.side, c.points.C?.price, c.points.D?.price]).toEqual(['buy', 101.129, 100.142]);
   const t = c.trade!;
