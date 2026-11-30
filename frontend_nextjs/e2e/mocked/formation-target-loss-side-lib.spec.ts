@@ -218,7 +218,7 @@ const ABCD_H4: [number, number, number, number, number][] = [
 test('AB=CD alış (XAUUSD H4): stopun ötesine inen kapanışsız fitil koşan TP1’i girişin altına çekmez, TP1 kârda sayılır', { tag: '@FRM-05' }, () => {
   const at = Date.parse('2026-05-28T04:00Z') / 1000;
   const ctx = new FormationContext('XAUUSD', { H4: { bars: bars(ABCD_H4), missing: [] } }, { trend: CHART_TREND_HL2 });
-  const hit = analyzeAbcd(ctx, at).find((a) => a.tf === 'H4' && a.candidate.side === 'buy' && a.candidate.points.A?.time === 1779753600);
+  const hit = analyzeAbcd(ctx, at, { entryRule: false }).find((a) => a.tf === 'H4' && a.candidate.side === 'buy' && a.candidate.points.A?.time === 1779753600);
   expect(hit, 'AB=CD alış adayı (A 2026-05-26 00:00)').toBeDefined();
   const c = hit!.candidate;
   const t = c.trade!;
