@@ -11,7 +11,7 @@ areas: [frontend, tests]
 # AB=CD: a trade opens only when the candidate is valid at the entry candle (1126-A20.2.1.2)
 
 ## Request
-A year of XAUUSD (H1, H4, D1) opened 26 AB=CD trades and EURUSD opened 23, but only 2 and 2 of them were valid at the entry candle. The rule book allows an entry only on a valid candidate: with RSI at the extreme, at level 1; without it, after the reversal candle (ABCD-20). This change ties the trade to that entry condition. The decision is an assumption (the rule book is open on this point) of the coordinator, 1126-A20.2.1.2, with nine answers on 2026-11-30.
+A year of XAUUSD (H1, H4, D1) opened 26 AB=CD trades and EURUSD opened 23, but only 2 and 2 of them were valid at the entry candle. The rule book allows an entry only on a valid candidate: with RSI at the extreme, at level 1; without it, after the reversal candle (ABCD-20). This change ties the trade to that entry condition. The decision is an assumption: the rule book is clear on this point (Lehrregel Einstieg, E-3 (d)), so the coordinator applied its wording; Halil approved the start on 2026-11-29. Decision 1126-A20.2.1.2, with nine answers on 2026-11-30.
 
 ## Change
 - `abcdChecks.ts`, `entryChecksAt` (new): the checks that make a candidate invalid at a candle (`causesInvalid`), in cheap order with early exits: shape, ABCD-25, ABCD-26, ABCD-23, ABCD-03, RSI, ABCD-21 (counter-trend without divergence), ABCD-24, then ABCD-10 and ABCD-22. Zones are built only if ABCD-10 or ABCD-22 can decide (the zone is read only after the cheap tests: a confluence level near level 1 already satisfies ABCD-10; a close beyond level 1 ± near is the precondition for ABCD-22). ABCD-20 first looks only at the band around D; zones are used only if a strong engulf misses the band.
