@@ -670,6 +670,7 @@ function evaluateFull(
   pip: number,
   atEntry?: AtEntry,
   limit?: number,
+  forcedRule?: EntryRule,
 ): { candidate: Candidate; big: BigTarget | null; frozenFrom: AbcdPoint | null } {
   // D friert am Ende des Handels ein (1124-A2.1): zweite Messung mit D bis zur Endkerze; eigene Punkte mit D bleiben unberührt
   if (limit === undefined && dInput === undefined) {
@@ -832,7 +833,7 @@ function evaluateFull(
   const targetFrom = frozenFrom ?? from;
   // ABCD-26 nach der Einstiegskerze: ein Bruch von C ab dem Einstieg ist der Weg zum Ziel
   add('ABCD-26', flag(trendBreaksC(trend, s, reached && d ? freezeIdx : null)));
-  const rule = dInput === undefined && reached && d && atEntry?.ctx ? entryRuleOf(env, p, atEntry, true) : null;
+  const rule = forcedRule ?? (dInput === undefined && reached && d && atEntry?.ctx ? entryRuleOf(env, p, atEntry, true) : null);
   if (rule?.state === 'entered') {
     for (const [id, st] of [['ABCD-17', rule.s17], ['ABCD-18', rule.s18]] as const) checks[checks.findIndex((c) => c.id === id)] = mk(id, st ?? U, rule.rsi ?? undefined);
     const noRsiE = rule.s17 === 'unmet' && rule.s18 === 'unmet';
@@ -975,6 +976,17 @@ function evaluateFull(
   };
   if (d) points.D = { time: bars[d.idx].time, price: d.price };
   const candidate: Candidate = { code: 'ABCD', side, tf, points, checks: withDrawings, drawings, verdict, invalidBy };
+  // Decision 1130-A1.1 (Halil, 2026-11-30, A): mit Einstieg friert die ganze Liste samt Urteil am Einstiegskerzen-Stand ein; nach dem Einstieg
+  // zeigt nur der Handelsblock Neues (Schluss-Stop, Not-Stop, TP1, TP2). Messung in der Umgebung der Einstiegskerze (mit Zonen), Handel und Zeichnungen wie heute.
+  if (!forcedRule && rule?.state === 'entered' && rule.idx < last && atEntry?.ctx && atEntry.tf) {
+    const entryEnv = buildEnv(atEntry.ctx, bars[rule.idx].time + TIMEFRAME_SEC[tf], tf);
+    if (entryEnv && entryEnv.views.get(tf)!.bars.length === rule.idx + 1) {
+      const frozen = evaluateFull(entryEnv, p, undefined, pip, undefined, rule.idx, rule).candidate;
+      candidate.checks = frozen.checks.map((c) => ({ ...c, drawings: [...new Set(drawings.filter((x) => x.rules.includes(c.id)).map((x) => x.id))] }));
+      candidate.verdict = frozen.verdict;
+      candidate.invalidBy = frozen.invalidBy;
+    }
+  }
   // 1126-A20.2: hält eine Form-Bedingung nicht, gibt es keinen Handel; Prüfliste, Urteil und die Zeichnungen der Form bleiben
   if (noTrade || checks.some((c) => FORM_IDS.includes(c.id) && c.state === 'unmet')) {
     candidate.drawings = candidate.drawings.filter((x) => x.rules !== TRADE_RULES);
