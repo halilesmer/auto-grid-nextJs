@@ -54,6 +54,8 @@ export function tradeStatusOf(o: {
   targets: { tp1: number; tp2: number };
   /** Großes AB=CD-Ziel: Preis = äußerster Docht + `offset`; `activation` = A */
   big?: { offset: number; activation: number };
+  /** Äußerster Docht bis zur Einstiegskerze (Einstieg am Schluss einer späteren Kerze); ohne Angabe der Docht der Einstiegskerze */
+  extreme?: number;
 }): TradeStatus {
   const { bars, side, entry, stop, emergencyStop, from } = o;
   // Gegen die Position: Verkauf nach oben, Kauf nach unten
@@ -68,7 +70,7 @@ export function tradeStatusOf(o: {
   const onProfitSide = (level: number) => (sell ? level < entry : level > entry);
   const touchesTarget = (b: FormationBar, level: number) => onProfitSide(level) && (sell ? toward(b) <= level : toward(b) >= level);
 
-  let ext = against(bars[o.entryIdx]);
+  let ext = o.extreme ?? against(bars[o.entryIdx]);
   let kind: TradeStatusKind = 'open';
   let stopNow = stop;
   let stopMovedIdx: number | undefined;

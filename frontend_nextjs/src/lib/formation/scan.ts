@@ -65,7 +65,7 @@ const candidatesOf = (results: Results, ...forms: ScanFormation[]): Candidate[] 
 
 /** Die Rechner je Formation; ausgeführt wird die Suche über `scanFormations`, der Export dient dem Test der Weitergabe von Ergebnissen */
 export const ANALYZERS: Record<ScanFormation, (ctx: FormationContext, t: number, results: Results) => Analysis[]> = {
-  ABCD: analyzeAbcd,
+  ABCD: (ctx, t) => analyzeAbcd(ctx, t),
   GAR: analyzeGar,
   BAT: analyzeBat,
   BUT: analyzeBut,

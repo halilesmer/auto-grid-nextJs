@@ -59,6 +59,7 @@ export function recordShown(keys: ShownKeys, tf: ContextTimeframe, bars: Bars, s
  * Handel und Punkte, die die Suche zum Schluss `at` zeigte. `shownAt(env, tf, at)` ist die Suche selbst und ruft `recordShown`; ein früherer Schluss wird einmal
  * je Kontext aus den Kerzen bis dahin gerechnet, ohne Zonen (`buildEnvWithoutZones`, 1122-A41.1): welcher Handel gezeigt ist, liest keine Zone
  * (Harmoniken: Form-Bedingungen, Punkt-Ausschlüsse, Variante, Einstieg, Stand; AB=CD: Einstieg, Stop und Stand nach Level 1).
+ * AB=CD liest seit 1126-A20.2.1.2 doch Zonen (Einstiegsregel: ABCD-10, ABCD-22, ABCD-20); die Regel baut die Umgebung mit Zonen selbst (`entryRuleOf`), die Suche hier bleibt zonenfrei.
  */
 export function tradeAtOf(
   ctx: FormationContext,

@@ -157,12 +157,12 @@ interface CdtCore {
 }
 
 /** Die vier Bedingungen, auf die auch ABCD-24 baut. H2 ohne Kerze: CDT-05 und CDT-06 nicht messbar. */
-export function cdtCore(env: Env, tf: Env['tf'], es: ZoneSide, h1: CdtPoint, h2: CdtPoint | null, zone: ZoneGeometry): CdtCore {
+export function cdtCore(env: Env, tf: Env['tf'], es: ZoneSide, h1: CdtPoint, h2: CdtPoint | null, zone: ZoneGeometry, dirAt?: (idx: number) => 'up' | 'down' | null): CdtCore {
   const view = env.views.get(tf)!;
   const c05: CheckState = h2 ? flag(outward(es, h2.price) >= outward(es, nearEdge(es, zone))) : 'unmeasurable';
   let c06: CheckState = 'unmeasurable';
   if (h2) {
-    const dir = trendDirAt(env, tf, h2.idx);
+    const dir = dirAt ? dirAt(h2.idx) : trendDirAt(env, tf, h2.idx);
     c06 = dir === null ? 'unmeasurable' : flag(dir === (es === 'resistance' ? 'up' : 'down'));
   }
   const rsiAt = view.rsi[h1.idx] ?? null;
@@ -173,10 +173,10 @@ export function cdtCore(env: Env, tf: Env['tf'], es: ZoneSide, h1: CdtPoint, h2:
  * ABCD-24: AB=CD ist eigentlich ein Doppeltop/-boden, wenn mit B = H1 und D = H2 CDT-05, CDT-06 und CDT-12 gelten
  * und kein Schluss jenseits von B liegt (CDT-15 ☐). Ein ☐ der Teile gibt ☐, fehlende Daten ohne ☐ „nicht messbar“.
  */
-export function abcdIsCdt(env: Env, tf: Env['tf'], es: ZoneSide, b: CdtPoint, d: CdtPoint | null): CheckState {
+export function abcdIsCdt(env: Env, tf: Env['tf'], es: ZoneSide, b: CdtPoint, d: CdtPoint | null, dirAt?: (idx: number) => 'up' | 'down' | null): CheckState {
   const view = env.views.get(tf)!;
   const zone = zoneGeometry(view.bars, b.idx, es, tf);
-  const core = cdtCore(env, tf, es, b, d, zone);
+  const core = cdtCore(env, tf, es, b, d, zone, dirAt);
   const noClose = NEGATED[core.c15];
   const parts: CheckState[] = [core.c05, core.c06, core.c12, noClose];
   if (parts.includes('unmet')) return 'unmet';

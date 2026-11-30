@@ -660,7 +660,9 @@ test.describe('ABCD: echte Kerzen', () => {
     const c = analyzeAt('sig-diverg-h4-01', '2025-11-25T08:00');
     expect(c.side).toBe('sell');
     expect(states(c, ['ABCD-08', 'ABCD-17', 'ABCD-19', 'ABCD-20'])).toEqual([M, N, M, N]);
-    expect(c.verdict).toBe('invalid');
+    // 1126-A20.2.1.2: ohne RSI-Extrem wartet der Handel auf die Umkehrkerze (ABCD-20); bis dahin ist der Kandidat „im Aufbau“, nicht ungültig, und ohne Handel
+    expect(c.verdict).toBe('forming');
+    expect(c.trade?.entry ?? null).toBeNull();
   });
 
   // FRM-41 (2026-11-05, Formationen auf dem Trendzug des Nutzers): vorher gültig; auf dem Trendzug des Nutzers liegt am D keine Zone
@@ -677,7 +679,8 @@ test.describe('ABCD: echte Kerzen', () => {
   frm('sig-diverg-h4-01: Kauf am D ohne RSI-Extrem, der Engulf umschließt nur eine kleine Kerze (SIG-24), Zone durchbrochen', () => {
     // 1126-A13.2: das Verkaufs-Tripel hat ein AB als Korrektur (B 205.626 Gegenbewegung im Abwärtstrend); gezeigt wird dieser Kauf, dessen AB ein Impuls ist
     const shown = analyzeAt('sig-diverg-h4-01', '2025-12-02T12:00');
-    expect([shown.side, shown.points.A?.time, shown.points.C?.time, shown.trade?.status?.kind]).toEqual(['buy', 1764288000, 1764345600, 'stopped']);
+    // 1126-A20.2.1.2: der Handel ging früher am Level 1 ein; die Zone nahe Level 1 war da schon durchbrochen (ABCD-22), also gibt es keinen Handel mehr
+    expect([shown.side, shown.points.A?.time, shown.points.C?.time, shown.trade?.status?.kind]).toEqual(['buy', 1764288000, 1764345600, undefined]);
     const c = measureAt('sig-diverg-h4-01', '2025-12-02T12:00', {
       a: { time: 1764288000, price: 207.193 },
       b: { time: 1764331200, price: 206.139 },

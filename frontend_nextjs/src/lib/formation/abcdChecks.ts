@@ -29,13 +29,13 @@ import { levelPrice, legLength, type FibLeg } from './fib';
 import { ABCD_PARAMS, BAT_PARAMS, CONTEXT_TIMEFRAMES, FRZ_PARAMS, GAR_PARAMS, HARMONIC_PARAMS, type ContextTimeframe } from './params';
 import { emergencyStopOf, fibPrice, strongZoneAt, targetEnd } from './trade';
 import { tradeStatusOf } from './tradeStatus';
-import { abcdTrade, withTrade } from './tradeApply';
+import { abcdTrade, withTrade, type TradeInput } from './tradeApply';
 import type { TradeStatus } from './tradeStatus';
 import { legDir, type TrendModel } from './trd';
 import { abcdIsCdt } from './cdt';
 import { evaluate as evaluateBat } from './batChecks';
 import { evaluate as evaluateGar } from './garChecks';
-import { buildEnv, buildEnvWithoutZones, dirSide, envFor, neighborTf, type Env } from './reasons';
+import { buildEnv, buildEnvWithoutZones, dirSide, envFor, neighborTf, touches, type Env } from './reasons';
 import { reversalAt } from './reversal';
 import { earlyReversalOf, type EarlyReversal } from './earlyReversal';
 import { reentryOf } from './reentry';
@@ -44,7 +44,7 @@ import { cLegOf, lowerAbcdAt, lowerCandleAt, noPeakDivergence } from './cLeg';
 import { exemptFor, settle } from './settle';
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import { levelXA, ordered, pipOf, shapeOfX } from './xabcd';
-import { divergenceOf, engulfZones, rsiExtreme, zoneSideOf } from './sig';
+import { divergenceOf, engulfAt, engulfZones, rsiExtreme, zoneSideOf } from './sig';
 import { TRADE_RULES, type Trade, type Anchor, type Candidate, type Check, type CheckState, type Drawing, type FormationBar, type RuleKind, type RuleStatus, type Verdict } from './types';
 
 const N = FRZ_PARAMS.neighbors;
@@ -169,7 +169,7 @@ interface BigTarget {
 }
 
 /** Stellt die Umgebung zum Zeitpunkt der Einstiegskerze her; der Aufrufer wertet dort das große Ziel aus */
-type AtEntry = (entryTime: number) => Env | null;
+type AtEntry = ((entryTime: number) => Env | null) & { ctx?: FormationContext; tf?: ContextTimeframe };
 
 export function evaluate(env: Env, p: AbcdPoints, dInput: AbcdPoint | undefined, pip: number, atEntry?: AtEntry): Candidate {
   return evaluateFull(env, p, dInput, pip, atEntry).candidate;
@@ -340,6 +340,15 @@ export function tradeOnlyOf(env: Env, p: AbcdPoints, pip: number, atEntry: AtEnt
   if (d) points.D = { time: bars[d.idx].time, price: d.price };
   const bare: Candidate = { code: 'ABCD', side: s.side, tf, points, checks: [], drawings: [], verdict: 'forming' };
   if (!dReached(s) || !d || !formHolds(bars, s, env.trends.get(tf)!)) return bare;
+  // 1126-A20.2.1.2: nur ein Handel, dessen Kandidat zum Schluss der Einstiegskerze gültig ist; der Umkehrweg steigt am Schluss der Umkehrkerze ein
+  const rule = atEntry.ctx ? entryRuleOf(env, p, atEntry) : null;
+  if (atEntry.ctx && (!rule || rule.state !== 'entered')) return bare;
+  if (rule?.path === 'turn') {
+    const tt = turnTradeOf(env, p, s, rule.idx, pip, atEntry);
+    if (!tt) return bare;
+    const trade = { entry: tt.input.entry, stop: tt.input.stop, emergencyStop: null, tp1: null, reason: {}, sig29: null, status: tt.status, entryIdx: rule.idx } as unknown as Trade;
+    return { ...bare, trade };
+  }
   let level: ReturnType<typeof levelContextOf> | undefined;
   const current = () => (level ??= levelContextOf(env, p, s, undefined, pip));
   const { freezeIdx, frozenFrom, entryBig } = frozenFactsOf(env, p, s, undefined, pip, atEntry, current);
@@ -359,6 +368,299 @@ export function tradeOnlyOf(env: Env, p: AbcdPoints, pip: number, atEntry: AtEnt
   });
   const trade = { entry: input.entry, stop: input.stop, emergencyStop: null, tp1: null, reason: {}, sig29: null, status, entryIdx: freezeIdx } as unknown as Trade;
   return { ...bare, trade };
+}
+
+// 1126-A20.2.1.2: Einstiegsregel. Der Handel geht nur ein, wenn der Kandidat zum Schluss der Einstiegskerze gültig ist (kein `causesInvalid`).
+
+interface EntryChecks {
+  invalid: string | null;
+  s17: CheckState;
+  s18: CheckState;
+  rsi: number | null;
+  s20: CheckState | null;
+  waiting: boolean;
+}
+
+/** Umkehrkerze (ABCD-20) zuerst nur im Band um D (ohne Zonen); `needZones`, wenn eine starke Engulf-Kerze das Band verfehlt (eine Zone könnte sie tragen) */
+function reversalBandOnly(env: Env, tf: ContextTimeframe, side: 'buy' | 'sell', anchor: AbcdPoint, scans: readonly ContextTimeframe[]): { state: CheckState; needZones: boolean } {
+  const base = env.views.get(tf);
+  const atr = base ? (base.atr[anchor.idx] ?? null) : null;
+  if (!base || atr === null) return { state: 'unmeasurable', needZones: false };
+  const near = ABCD_PARAMS.nearAtr * atr;
+  const band: Rect = { top: anchor.price + near, bottom: anchor.price - near };
+  const from = base.bars[anchor.idx].time;
+  let unknown = false;
+  let needZones = false;
+  for (const x of scans) {
+    const view = env.views.get(x);
+    if (!view) continue;
+    for (let k = view.bars.length - 1; k >= 0 && view.bars[k].time >= from; k--) {
+      const e = engulfAt(view.bars, view.wide, k, side);
+      if (!e) continue;
+      const strong = [e.prevWide, ...(e.count === 2 ? [e.engulfWide] : [])];
+      if (strong.some((w) => w === false)) continue;
+      if (!view.bars.slice(e.prevIdx, e.idx + 1).some((b) => touches(band, b))) {
+        needZones = true;
+        continue;
+      }
+      if (strong.some((w) => w === null)) unknown = true;
+      else return { state: 'met', needZones: false };
+    }
+  }
+  return { state: unknown ? 'unmeasurable' : 'unmet', needZones };
+}
+
+/**
+ * Prüfungen, die am Schluss der letzten Kerze von `E` über „ungültig“ entscheiden (`causesInvalid` in `evaluateFull`), in billiger Reihenfolge mit frühem Ausstieg.
+ * Zonen (FRZ) nur, wenn ABCD-10, ABCD-22 oder ABCD-20 sie brauchen (`zonesOf`).
+ */
+export function entryChecksAt(E: Env, zonesOf: () => Env | null, p: AbcdPoints, withReversal: boolean, dirAt?: (idx: number) => 'up' | 'down' | null, zoneChecks = true): EntryChecks {
+  const { tf } = E;
+  const view = E.views.get(tf)!;
+  const trend = E.trends.get(tf)!;
+  const { bars } = view;
+  const last = bars.length - 1;
+  const s = shapeOf(bars, p);
+  const { es, side, d } = s;
+  let out: EntryChecks = { invalid: null, s17: U, s18: U, rsi: null, s20: null, waiting: false };
+  const fail = (id: string) => ({ ...out, invalid: id });
+  if (!d || !formHolds(bars, s, trend)) return fail('form');
+  if (timeframeExcluded(tf)) return fail('ABCD-25');
+  const reached = dReached(s);
+  if (trendBreaksC(trend, s, reached ? entryIdxOf(bars, s) : null)) return fail('ABCD-26');
+  let strong = 0;
+  let nNarrow = 0;
+  let anyFlag = false;
+  for (let k = s.c.idx + 1; k <= d.idx; k++) {
+    if (view.wide[k] !== null) anyFlag = true;
+    const toward = es === 'resistance' ? bars[k].close > bars[k].open : bars[k].close < bars[k].open;
+    if (view.wide[k] === true && toward) strong++;
+    if (view.narrow[k] === true) nNarrow++;
+  }
+  if (anyFlag && strong >= ABCD_PARAMS.wideBars && strong > nNarrow) return fail('ABCD-23');
+  let beyondB = false;
+  for (let k = s.c.idx + 1; k <= last && !beyondB; k++) if (closesBeyond(bars[k], s.b.price, es)) beyondB = true;
+  const waiting = !beyondB || !reached;
+  const rsiD = view.rsi[d.idx] ?? null;
+  const nearExtreme = (value: number) => (side === 'sell' ? value >= ABCD_PARAMS.rsiNear.sell : value <= ABCD_PARAMS.rsiNear.buy);
+  out = { ...out, waiting, rsi: rsiD, s17: rsiD === null ? U : flag(!!rsiExtreme(rsiD, side)), s18: rsiD === null ? U : flag(nearExtreme(rsiD)) };
+  const higherTf = neighborTf(E, tf, -1);
+  const higherDir = higherTf ? (E.trends.get(higherTf)?.dir ?? null) : null;
+  if (higherDir && dirSide(higherDir) !== side) {
+    const div = divergenceOf(trend, es, s.b.idx, d.idx);
+    // ABCD-21 ☑ (Gegentrend ohne Divergenz) ist dasselbe wie ABCD-19 ☐ als Pflicht
+    if (div && div.a.wave !== null && div.b.wave !== null && !div.tie) return fail('ABCD-21');
+  }
+  const cdt24 = abcdIsCdt(E, tf, es, s.b, s.d, dirAt);
+  if (cdt24 === 'met') return fail('ABCD-24');
+  const atr = view.atr[d.idx] ?? null;
+  const near = atr !== null ? ABCD_PARAMS.nearAtr * atr : null;
+  let zonesE: Env | null | undefined;
+  const Z = () => {
+    if (zonesE === undefined) {
+      zonesE = zonesOf();
+    }
+    return zonesE;
+  };
+  let need10 = !waiting && near !== null;
+  if (need10 && near !== null) {
+    const isNear = (level: number) => Math.abs(level - s.level1) <= near;
+    const bigLegs: FibLeg[] = [...E.fibs.get(tf)!.legs, ...(higherTf ? (E.fibs.get(higherTf)?.legs ?? []) : [])].filter(
+      (leg) => (leg.dir === 'up') !== (s.es === 'resistance') && legLength(leg) > s.len,
+    );
+    if (isNear(extensionPrice(s, ABCD_PARAMS.minExtension)) || bigLegs.some((leg) => isNear(levelPrice(leg, ABCD_PARAMS.confluenceLevel))) || innerLevels(trend, s).some(isNear)) need10 = false;
+  }
+  let need22 = false;
+  if (near !== null) for (let k = d.idx; k <= last && !need22; k++) if (side === 'sell' ? bars[k].close > s.level1 - near : bars[k].close < s.level1 + near) need22 = true;
+  if (zoneChecks && (need10 || need22) && near !== null) {
+    const ZE = Z();
+    const frz = ZE ? ZE.frz : { zones: [], reversed: [] };
+    const tradeZone = zoneSideOf(side);
+    const dTime = bars[d.idx].time;
+    const nearRects: Rect[] = [];
+    for (const z of [...frz.zones, ...frz.reversed]) {
+      const formedByD = z.fractalTimes.every((ft) => ft >= dTime);
+      if (z.side === tradeZone && !formedByD && gapToRect(z.rect, s.level1) <= near) nearRects.push(z.rect);
+    }
+    for (const z of engulfZones(bars, view.wide)) {
+      if (z.holds && z.side === side && z.idx < d.idx && gapToRect(z.rect, s.level1) <= near) nearRects.push(z.rect);
+    }
+    if (need10 && nearRects.length === 0) return fail('ABCD-10');
+    if (need22) {
+      const atD = [...nearRects];
+      for (const z of frz.reversed) if (z.side !== tradeZone && gapToRect(z.rect, s.level1) <= near) atD.push(z.rect);
+      const beyond = atD.some((r) => {
+        for (let k = d.idx; k <= last; k++) if (side === 'sell' ? bars[k].close > r.top : bars[k].close < r.bottom) return true;
+        return false;
+      });
+      if (beyond) return fail('ABCD-22');
+    }
+  }
+  const rsiPath = out.s17 === 'met' || out.s18 === 'met';
+  if (withReversal && !rsiPath) {
+    const lowerTf = neighborTf(E, tf, 1);
+    const scans = lowerTf ? [tf, lowerTf] : [tf];
+    const band = reversalBandOnly(E, tf, side, d, scans);
+    let st = band.state;
+    if (st !== 'met' && band.needZones) {
+      const ZE = Z();
+      st = ZE ? reversalAt(ZE, tf, side, d, scans) : st;
+    }
+    out = { ...out, s20: st };
+  }
+  return out;
+}
+
+export interface EntryRule {
+  state: 'entered' | 'waiting' | 'dead';
+  path: 'rsi' | 'turn';
+  /** Kerze, die Level 1 zuerst erreicht (HDL-14) */
+  k1: number;
+  /** entered: Einstiegskerze; dead: Kerze des Ausschlusses; waiting: zuletzt geprüfte Kerze */
+  idx: number;
+  invalid?: string;
+  /** Zustände am Einstieg (Annahme 1126-A20.2.1.2.2) */
+  s17?: CheckState;
+  s18?: CheckState;
+  rsi?: number | null;
+  s20?: CheckState | null;
+  /** Zonen-Ausschlüsse (ABCD-10, ABCD-22) geprüft bis zu dieser Kerze; beim Warten nur auf Anfrage (`exact`) */
+  zonesTo: number;
+}
+
+/** Entscheidungen der Einstiegsregel je Kontext und Tripel: hängen nur von Kerzen bis zur Entscheidung ab */
+const entryRuleStore = new WeakMap<FormationContext, Map<string, EntryRule>>();
+
+/**
+ * Einstiegsregel 1126-A20.2.1.2 eines Tripels zum Schluss der letzten Kerze von `env`: RSI am D im Extrem → Einstieg an Level 1 in der Kerze `k1`, nur wenn
+ * der Kandidat zu ihrem Schluss gültig ist; sonst wartet der Handel auf die Umkehrkerze (ABCD-20) ab `k1`, und der erste Ausschluss davor ist endgültig.
+ * null, solange Level 1 nicht erreicht ist.
+ */
+export function entryRuleOf(env: Env, p: AbcdPoints, atEntry: AtEntry, exact = false): EntryRule | null {
+  const { tf } = env;
+  const bars = env.views.get(tf)!.bars;
+  const last = bars.length - 1;
+  const s = shapeOf(bars, p);
+  const k1 = entryIdxOf(bars, s);
+  if (k1 === null) return null;
+  const ctx = atEntry.ctx!;
+  let store = entryRuleStore.get(ctx);
+  if (!store) entryRuleStore.set(ctx, (store = new Map()));
+  const key = `${tf}|${bars[p.a.idx].time}|${bars[p.b.idx].time}|${bars[p.c.idx].time}|${p.c.price}`;
+  // eine spätere Entscheidung ist zum Schluss von `last` noch offen
+  const asOfLast = (r: EntryRule): EntryRule => {
+    if (r.state !== 'waiting' && r.idx <= last) return r;
+    return { state: 'waiting', path: r.path, k1, idx: Math.min(r.idx, last), zonesTo: Math.min(r.zonesTo, last) };
+  };
+  const dur = TIMEFRAME_SEC[tf];
+  const envAt = (k: number) => buildEnvWithoutZones(ctx, bars[k].time + dur, tf);
+  // CDT-06 in ABCD-24: Trendrichtung nach den Kerzen bis D aus dem Präfix-Trend des Kontexts (gleich `formationTrend(view, idx)`, FRM-18), nicht neu gebaut
+  const dirAt = (idx: number) => envAt(idx)?.trends.get(tf)?.dir ?? null;
+  const zonesAt = (k: number) => () => buildEnv(ctx, bars[k].time + dur, tf);
+  const checksAt = (k: number, zoneChecks: boolean) => entryChecksAt(envAt(k)!, zonesAt(k), p, !zoneChecks, dirAt, zoneChecks);
+  const dead = (k: number, id: string, path: EntryRule['path'], zonesTo = k): EntryRule => ({ state: 'dead', path, k1, idx: k, invalid: id, zonesTo });
+  /** Zonen-Ausschlüsse der Kerzen nach `r.zonesTo` bis `to` in Reihenfolge; der erste ist endgültig (Annahme 1126-A20.2.1.2.1) */
+  const zonesUpTo = (r: EntryRule, to: number): EntryRule | null => {
+    for (let k = r.zonesTo + 1; k <= to; k++) {
+      const z = checksAt(k, true);
+      if (z.invalid) return dead(k, z.invalid, r.path);
+    }
+    return null;
+  };
+  let r = store.get(key);
+  if (!r) {
+    // k1: Ausschlüsse ohne Zonen, RSI am D und (Umkehrweg) ABCD-20
+    const c1 = checksAt(k1, false);
+    if (c1.invalid) r = dead(k1, c1.invalid, c1.s17 === 'met' || c1.s18 === 'met' ? 'rsi' : 'turn');
+    else if (c1.s17 === 'met' || c1.s18 === 'met') {
+      // RSI-Weg: Einstieg an Level 1 nur, wenn auch die Zonen-Ausschlüsse zum Schluss von k1 nicht greifen
+      const z = checksAt(k1, true);
+      if (z.invalid) r = dead(k1, z.invalid, 'rsi');
+      else r = { state: 'entered', path: 'rsi', k1, idx: k1, s17: c1.s17, s18: c1.s18, rsi: c1.rsi, s20: null, zonesTo: k1 };
+    } else r = { state: 'waiting', path: 'turn', k1, idx: k1 - 1, zonesTo: k1 - 1 };
+  }
+  // Umkehrweg: die erste Kerze mit ABCD-20 ☑ ohne Ausschluss davor. Ausschlüsse ohne Zonen je Kerze; die Zonen erst, wenn eine Umkehrkerze da ist
+  // (für die Wahl sind Warten und Ausschluss gleich: kein Handel), für die Anzeige (`exact`) bis zur letzten Kerze
+  for (let k = r.idx + 1; r.state === 'waiting' && k <= last; k++) {
+    const ck = checksAt(k, false);
+    if (ck.invalid) {
+      // für die Wahl genügt „kein Handel“; ob ein Zonen-Ausschluss früher kam, prüft erst die Anzeige (`exact`)
+      r = dead(k, ck.invalid, 'turn', r.zonesTo);
+    } else if (ck.s20 === 'met') {
+      r = zonesUpTo(r, k - 1) ?? (() => {
+        const z = checksAt(k, true);
+        if (z.invalid) return dead(k, z.invalid, 'turn');
+        return { state: 'entered', path: 'turn', k1, idx: k, s17: ck.s17, s18: ck.s18, rsi: ck.rsi, s20: ck.s20, zonesTo: k } as EntryRule;
+      })();
+    } else {
+      // RSI erst an einem späteren D im Extrem: der Weg bleibt die Umkehrkerze (1126-A20.2.1.2, Entscheidung 1)
+      r = { ...r, idx: k };
+    }
+    store.set(key, r);
+  }
+  store.set(key, r);
+  const view = asOfLast(r);
+  // Anzeige: wartet der Kandidat zum Schluss von `last`, entscheidet ein Zonen-Ausschluss bis dahin zwischen „im Aufbau“ und „ungültig“
+  if (exact && view.state === 'waiting' && view.zonesTo < last) {
+    const z = zonesUpTo(view, last);
+    r = z ?? { ...r, zonesTo: Math.max(r.zonesTo, last) };
+    store.set(key, r);
+    return asOfLast(r);
+  }
+  return view;
+}
+
+/** Ziel-Fib-Start an Kerze `k` mit dem D `dk` (wie `frozenAt`, aber an einer beliebigen Kerze): A bei Divergenz oder harmonischem D, sonst C */
+function fromAtK(env: Env, p: AbcdPoints, s: AbcdShape, k: number, dk: AbcdPoint, pip: number): AbcdPoint {
+  const { near, zone } = levelContextOf(env, p, s, undefined, pip);
+  const divK = divergenceOf(env.trends.get(env.tf)!, s.es, s.b.idx, k);
+  const divHolds = !!divK && divK.a.wave !== null && divK.b.wave !== null && divK.tie;
+  const harmonicK = !divHolds && near !== null && harmonicD(env, p, dk, pip, zone) === 'met';
+  return divHolds || harmonicK ? s.a : s.c;
+}
+
+/** Handel des Umkehrwegs: Einstieg am Schluss der Umkehrkerze `kt`, Stop = Abstand Einstieg → TP1 (Ziel-Fib an `kt`) gegen die Position */
+function turnTradeOf(env: Env, p: AbcdPoints, s: AbcdShape, kt: number, pip: number, atEntry: AtEntry): { input: TradeInput; frozenFrom: AbcdPoint; status: TradeStatus; big: BigTarget | null } | null {
+  const { tf } = env;
+  const view = env.views.get(tf)!;
+  const { bars } = view;
+  const Et = kt < bars.length - 1 ? atEntry(bars[kt].time) : env;
+  if (!Et) return null;
+  const st = shapeOf(Et.views.get(tf)!.bars, p);
+  if (!st.d) return null;
+  const from = fromAtK(Et, p, st, kt, st.d, pip);
+  const big = bigTargetOf(Et, p, st, levelContextOf(Et, p, st, undefined, pip).harmonic);
+  const T = ABCD_PARAMS.targets;
+  const entry = bars[kt].close;
+  const tp1At = fibPrice(from.price, st.d.price, T.tp1);
+  // liegt das Ziel schon hinter dem Schluss der Umkehrkerze (nicht auf der Gewinnseite), gibt es keinen Handel (Entscheidung 4)
+  if (s.side === 'buy' ? tp1At <= entry : tp1At >= entry) return null;
+  const stop = 2 * entry - tp1At;
+  const d = s.d!;
+  const end = targetEnd(from.price, d.price, stop);
+  const input: TradeInput = {
+    entry,
+    stop,
+    tp1: fibPrice(from.price, end, T.tp1),
+    tp1AtEntry: tp1At,
+    tp2: fibPrice(from.price, end, T.tp2),
+    tp2AtEntry: fibPrice(from.price, st.d.price, T.tp2),
+    ...(big ? { tpBig: end + big.offset, tpBigAtEntry: st.d.price + big.offset, tpBigActivation: big.activation } : {}),
+    reason: {},
+  };
+  const status = tradeStatusOf({
+    bars,
+    entryIdx: kt,
+    side: s.side,
+    entry,
+    stop,
+    emergencyStop: emergencyStopOf(stop, s.side, view.atr[kt] ?? null),
+    from: from.price,
+    targets: T,
+    extreme: st.d.price,
+    ...(big ? { big } : {}),
+  });
+  return { input, frozenFrom: from, status, big };
 }
 
 function evaluateFull(
@@ -530,6 +832,13 @@ function evaluateFull(
   const targetFrom = frozenFrom ?? from;
   // ABCD-26 nach der Einstiegskerze: ein Bruch von C ab dem Einstieg ist der Weg zum Ziel
   add('ABCD-26', flag(trendBreaksC(trend, s, reached && d ? freezeIdx : null)));
+  const rule = dInput === undefined && reached && d && atEntry?.ctx ? entryRuleOf(env, p, atEntry, true) : null;
+  if (rule?.state === 'entered') {
+    for (const [id, st] of [['ABCD-17', rule.s17], ['ABCD-18', rule.s18]] as const) checks[checks.findIndex((c) => c.id === id)] = mk(id, st ?? U, rule.rsi ?? undefined);
+    const noRsiE = rule.s17 === 'unmet' && rule.s18 === 'unmet';
+    const i20 = checks.findIndex((c) => c.id === 'ABCD-20');
+    checks[i20] = mk('ABCD-20', rule.path === 'turn' ? (rule.s20 ?? U) : checks[i20].state, undefined, noRsiE ? 'required' : 'bonus');
+  }
   const stateOf = (id: string) => checks.find((c) => c.id === id)!.state;
   // ABCD-03 und ABCD-08 warten auf den Endpunkt (im Aufbau); ABCD-07 (streng) ist durch die Toleranz von ABCD-08 ersetzt.
   // Die übrigen Pflichten zählen nur, solange kein Endpunkt wartet.
@@ -537,7 +846,7 @@ function evaluateFull(
   const causesInvalid = (c: Check) =>
     (['ABCD-21', 'ABCD-22', 'ABCD-23', 'ABCD-24', 'ABCD-25', 'ABCD-26'].includes(c.id) && c.state === 'met') ||
     (['ABCD-01', 'ABCD-02', 'ABCD-04', 'ABCD-05', 'ABCD-06'].includes(c.id) && c.state === 'unmet') ||
-    (!waiting && c.kind === 'required' && c.state === 'unmet' && c.id !== 'ABCD-07');
+    (!waiting && c.kind === 'required' && c.state === 'unmet' && c.id !== 'ABCD-07' && !(rule?.state === 'waiting' && c.id === 'ABCD-20'));
   const invalidBy = checks.filter(causesInvalid).map((c) => c.id);
   // Gleitkomma-Rauschen (Docht genau auf Level 1) zählt nicht als verfehlt
   const gap = d ? Math.max(0, outward(es, s.level1) - outward(es, d.price)) : 0;
@@ -562,7 +871,7 @@ function evaluateFull(
         })
       : null;
   const big = facts.entryBig !== undefined ? facts.entryBig : bigTargetOf(env, p, s, harmonic);
-  const input = abcdTrade({
+  let input = abcdTrade({
     from: targetFrom,
     frozenFrom,
     d: d ?? null,
@@ -575,6 +884,17 @@ function evaluateFull(
     strongZone,
     reachedRule: 'ABCD-08',
   });
+  let tradeIdx = freezeIdx;
+  let turn: ReturnType<typeof turnTradeOf> = null;
+  let noTrade = rule?.state === 'dead';
+  if (rule?.state === 'waiting') input = { entry: null, stop: null, tp1: null, reason: { entry: 'ABCD-20', stop: 'ABCD-20', tp1: 'ABCD-20' } };
+  if (rule?.state === 'entered' && rule.path === 'turn') {
+    turn = turnTradeOf(env, p, s, rule.idx, pip, atEntry!);
+    if (turn) {
+      input = { ...turn.input, ...(divState === 'met' && input.tp3 !== undefined ? { tp3: input.tp3 } : {}) };
+      tradeIdx = rule.idx;
+    } else noTrade = true;
+  }
   // 1120-A14.2: Ziel am Einstieg festgelegt, harmonisches D (ABCD-16) heute nicht mehr erfüllt → nur Hinweis
   if (big && harmonic !== 'met') input.tpBigHarmonicBroken = true;
   if (early) {
@@ -591,7 +911,7 @@ function evaluateFull(
   // kennt nur die ATR der Kerze davor; der Schluss einer Kerze (Engulf der Formations-Zeiteinheit) kennt die der Kerze selbst
   const atrAt = (i: number) => (bars.length > 0 ? (view.atr[i] ?? null) : null);
   const atrNow = atrAt(last);
-  const status =
+  const measuredStatus =
     !early && reached && d && input.entry !== null && input.stop !== null
       ? tradeStatusOf({
           bars,
@@ -605,14 +925,15 @@ function evaluateFull(
           ...(big ? { big } : {}),
         })
       : null;
+  const status = turn ? turn.status : measuredStatus;
   if (status) {
     input.status = status;
-    input.entryAtrIdx = freezeIdx - 1;
+    input.entryAtrIdx = turn ? tradeIdx : freezeIdx - 1;
   }
   // 1114-A4.4: Wiedereinstieg in die Engulf-Zone am D nach TP1 und TP2 (oder nur der Hinweis nach TP1); der erste Handel bleibt unberührt
   const reentry =
     status && d && status.tp1Fill !== undefined
-      ? reentryOf({ bars, side, dIdx: d.idx, entryIdx: freezeIdx, status, diagKey: `${s.side}|${bars[s.a.idx]?.time}|${bars[s.b.idx]?.time}|${bars[s.c.idx]?.time}`, engulfZones: engulfZones(bars, view.wide), zones: [...env.frz.zones, ...env.frz.reversed] })
+      ? reentryOf({ bars, side, dIdx: d.idx, entryIdx: tradeIdx, status, diagKey: `${s.side}|${bars[s.a.idx]?.time}|${bars[s.b.idx]?.time}|${bars[s.c.idx]?.time}`, engulfZones: engulfZones(bars, view.wide), zones: [...env.frz.zones, ...env.frz.reversed] })
       : null;
   if (reentry?.kind === 'reentry') {
     input.reentry = { entry: reentry.entry, stop: reentry.stop, emergencyStop: emergencyStopOf(reentry.stop, side, atrAt(reentry.idx - 1)), target: reentry.target, target2: reentry.target2 };
@@ -636,7 +957,7 @@ function evaluateFull(
     });
     if (cLeg) input.cLeg = cLeg;
   }
-  const drawings = drawingsOf(env, s, reached, divState === 'met', targetFrom, secondLevels.find(isNear), input.stop, freezeIdx, status, early, input.tpBig ?? null, early ? null : input.entry);
+  const drawings = drawingsOf(env, s, reached, divState === 'met', turn ? turn.frozenFrom : targetFrom, secondLevels.find(isNear), input.stop, tradeIdx, status, early, input.tpBig ?? null, early ? null : input.entry);
   const withDrawings = checks.map((c) => ({
     ...c,
     drawings: [...new Set(drawings.filter((x) => x.rules.includes(c.id)).map((x) => x.id))],
@@ -644,7 +965,7 @@ function evaluateFull(
 
   let verdict: Verdict = 'valid';
   if (invalidBy.length > 0) verdict = 'invalid';
-  else if (waiting) verdict = 'forming';
+  else if (waiting || rule?.state === 'waiting') verdict = 'forming';
   verdict = settle(verdict, withDrawings, exemptFor('ABCD', withDrawings));
 
   const points: Candidate['points'] = {
@@ -655,13 +976,13 @@ function evaluateFull(
   if (d) points.D = { time: bars[d.idx].time, price: d.price };
   const candidate: Candidate = { code: 'ABCD', side, tf, points, checks: withDrawings, drawings, verdict, invalidBy };
   // 1126-A20.2: hält eine Form-Bedingung nicht, gibt es keinen Handel; Prüfliste, Urteil und die Zeichnungen der Form bleiben
-  if (checks.some((c) => FORM_IDS.includes(c.id) && c.state === 'unmet')) {
+  if (noTrade || checks.some((c) => FORM_IDS.includes(c.id) && c.state === 'unmet')) {
     candidate.drawings = candidate.drawings.filter((x) => x.rules !== TRADE_RULES);
     return { candidate, big, frozenFrom };
   }
   const traded = withTrade(candidate, env, tf, input, false);
   // Einstiegskerze für den Vorrang laufender Handel in `analyzeAbcd` (1122-A1.3)
-  if (status && traded.trade) traded.trade = { ...traded.trade, entryIdx: freezeIdx };
+  if (status && traded.trade) traded.trade = { ...traded.trade, entryIdx: tradeIdx };
   return { candidate: traded, big, frozenFrom };
 }
 
@@ -733,10 +1054,14 @@ function unmeasurable(tf: ContextTimeframe): Candidate {
 }
 
 /** Umgebung zum Ende der Einstiegskerze (Schlusszeit = Beginn + Dauer der Zeiteinheit) für das eingefrorene große Ziel */
-export function entryEnvOf(ctx: FormationContext, tf: ContextTimeframe): AtEntry {
+export function entryEnvOf(ctx: FormationContext, tf: ContextTimeframe, withEntryRule = false): AtEntry {
   // Ohne Zonen (1122-A41.1): am Einstieg zählen nur das große Ziel und der Stop-Anker (A oder C); beide hängen an Divergenz und harmonischem D
   // (Urteil von Gartley/Bat, deren Zonenzeilen nur Bonus sind), nicht an Zonen. Wie `tradeAtOf`: in einer Suche einmal je Zeitpunkt gerechnet
-  return (entryTime) => buildEnvWithoutZones(ctx, entryTime + TIMEFRAME_SEC[tf], tf);
+  const f = ((entryTime: number) => buildEnvWithoutZones(ctx, entryTime + TIMEFRAME_SEC[tf], tf)) as AtEntry;
+  // Einstiegsregel (1126-A20.2.1.2) nur in der Suche; eigene Punkte (`checkAbcdCandidate`) behalten den Einstieg an Level 1
+  if (withEntryRule) f.ctx = ctx;
+  f.tf = tf;
+  return f;
 }
 
 /**
@@ -802,7 +1127,9 @@ function proportionLost(c: Candidate, last: number, bars: readonly FormationBar[
  * deren Einstieg im Verlaufsfenster liegt (`HISTORY_DAYS`, 1122-A1.4 a); die Suche endet bei einem C, das ein weiteres Fenster davor liegt.
  * Unter mehreren gilt der zuerst eingegangene, bei gleicher Einstiegskerze der jüngste.
  */
-export function analyzeAbcd(ctx: FormationContext, t: number): AbcdAnalysis[] {
+export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRule?: boolean } = {}): AbcdAnalysis[] {
+  // `entryRule: false` misst die Suchmechanik (Vorrang, Verborgen, Hayalet, Proportion) ohne die Einstiegsregel 1126-A20.2.1.2; nur für Tests dieser Mechanik
+  const withEntryRule = options.entryRule ?? true;
   const tfs = ctx.timeframes();
   const base = tfs.length > 0 ? buildEnv(ctx, t, tfs[0]) : null;
   if (!base) return [];
@@ -824,7 +1151,7 @@ export function analyzeAbcd(ctx: FormationContext, t: number): AbcdAnalysis[] {
       recordShown(keys, tf, bars, null);
       return { shown: null, picked: null };
     }
-    const atEntry = entryEnvOf(ctx, tf);
+    const atEntry = entryEnvOf(ctx, tf, withEntryRule);
     const last = bars.length - 1;
     const pointsKey = (p: AbcdPoints) => `${tf}|${bars[p.a.idx].time}|${bars[p.b.idx].time}|${bars[p.c.idx].time}`;
     // je Tripel einmal gemessen; für die Wahl genügt der Handel (`tradeOnlyOf`), voll gemessen wird nur das Ergebnis
@@ -892,7 +1219,10 @@ export function analyzeAbcd(ctx: FormationContext, t: number): AbcdAnalysis[] {
     // gleiche Einstiegskerze: das jüngere Tripel zuerst (Reihenfolge der Suche)
     queue.sort((x, y) => x.entryIdx - y.entryIdx || x.order - y.order);
     let found: Candidate | null = null;
-    for (const { p, key } of queue) {
+    let foundOrder = 0;
+    for (const { p, key, entryIdx: lowerBound, order } of queue) {
+      // 1126-A20.2.1.2: die Einstiegskerze aus der Form (`k1`) ist nur die frühestmögliche; der Umkehrweg steigt später ein
+      if (found && lowerBound > found.trade!.entryIdx!) break;
       const candidate = candidateFor(p);
       if (!enteredTrade(candidate)) continue;
       const endIdx = candidate.trade!.status!.endIdx;
@@ -910,8 +1240,11 @@ export function analyzeAbcd(ctx: FormationContext, t: number): AbcdAnalysis[] {
       // die übrigen Tripel derselben Einstiegskerze zuerst messen: ein beendeter, beim Einstieg gezeigter steht dann in `endedOf`
       for (const q of queue) if (q.entryIdx === entryIdx) candidateFor(q.p);
       if (ghost(candidate)) continue;
-      found = candidate;
-      break;
+      const e = candidate.trade!.entryIdx!;
+      if (!found || e < found.trade!.entryIdx! || (e === found.trade!.entryIdx! && order < foundOrder)) {
+        found = candidate;
+        foundOrder = order;
+      }
     }
     if (picked && ghost(picked)) {
       picked = null;

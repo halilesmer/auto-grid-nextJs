@@ -27,7 +27,7 @@ type Tf = 'H1' | 'M15';
 const barsOf = (rows: AbcdVanishRow[]): FormationBar[] => rows.map(([time, open, high, low, close]) => ({ time, open, high, low, close }));
 const at = (iso: string) => Date.parse(`${iso}:00Z`) / 1000;
 const ctxOf = (tf: Tf, rows: AbcdVanishRow[]) => new FormationContext('XAUUSD', { [tf]: { bars: barsOf(rows), missing: [] } }, { trend: { ...DEFAULT_TREND_SETTINGS, legMeasure: 'off' } });
-const candidateAt = (ctx: FormationContext, tf: Tf, iso: string): Candidate => analyzeAbcd(ctx, at(iso)).find((a) => a.tf === tf)!.candidate;
+const candidateAt = (ctx: FormationContext, tf: Tf, iso: string): Candidate => analyzeAbcd(ctx, at(iso), { entryRule: false }).find((a) => a.tf === tf)!.candidate;
 /** A, B, C (Zeiten) und Stand, wie die Suche sie zeigt */
 const view = (c: Candidate) => ({
   side: c.side,
@@ -81,7 +81,7 @@ test.describe('AB=CD: nächstbester Kandidat nach Regel B (1122-A1.4 b)', () => 
   const H4 = 4 * 3600;
   const shownAt = (iso: string, cut: boolean) => {
     const b = cut ? bars.filter((x) => x.time + H4 <= at(iso)) : bars;
-    return analyzeAbcd(new FormationContext('EURUSD', { H4: b }, { trend: FIXTURE_TREND }), at(iso)).find((a) => a.tf === 'H4')!.candidate;
+    return analyzeAbcd(new FormationContext('EURUSD', { H4: b }, { trend: FIXTURE_TREND }), at(iso), { entryRule: false }).find((a) => a.tf === 'H4')!.candidate;
   };
   frm('b) Trägt das einzige gültige Tripel einen nicht gezeigten Handel, zeigt die Suche die letzten drei Wendepunkte, aus Kerzen bis zur Zeit', () => {
     for (const iso of ['2025-07-14T16:00', '2025-07-14T20:00', '2025-07-15T00:00']) {
