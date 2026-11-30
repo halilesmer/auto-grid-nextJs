@@ -42,7 +42,7 @@ Work counters, three page runs (golden spec, warm, 5 rounds, old and new alterna
 
 ## Golden record (`formation-scan-golden.json`)
 19 of 828 hashes changed (18 scan hashes and 1 walk hash `walk:but-sell-h4-01`, 13 of its 120 steps). All changes are ABCD hits; no other formation and no trade block differs (checked by comparing the full hit lists before and after: 0 non-ABCD differences, 0 trade differences). Classes, with a real example:
-- 9, verdict `invalid` to `valid` (the exclusion came after the entry): `bat-buy-h4-01@0.6`: sell A 18 Nov 2025 12:00 was `invalid` by ABCD-23, at the entry ABCD-23 is ☐. Other causes in this class: ABCD-22 (`but-buy-h4-01@0.4`, `enc-form-h4-01@0.4`, `t618-sell-h4-01@1`), ABCD-10 (`cdt-top-h4-02@1#default`), ABCD-22 and ABCD-23 (`trd-ref-d1-gbpcad@0.4#default`).
+- 9, verdict `invalid` to `valid` (the exclusion came after the entry): `bat-buy-h4-01@0.6`: sell A 18 Nov 2025 04:00 UTC was `invalid` by ABCD-23, at the entry ABCD-23 is ☐. Other causes in this class: ABCD-22 (`but-buy-h4-01@0.4`, `enc-form-h4-01@0.4`, `t618-sell-h4-01@1`), ABCD-10 (`cdt-top-h4-02@1#default`), ABCD-22 and ABCD-23 (`trd-ref-d1-gbpcad@0.4#default`).
 - 9, verdict stays `valid`, list differs from the entry (bonus and measured values): `cyp-buy-h4-01@0.8`: ABCD-19 unmet to met (bonus), ABCD-22 and ABCD-13 values at the entry. `sig-rsi-h4-01@1#default` and `trd-line-d1-01@0.6`: ABCD-07 shows its entry state (☐; ABCD-07 is replaced by ABCD-08 and never makes a candidate invalid).
 - Walk `but-sell-h4-01`: 13 steps differ; one verdict change `invalid` to `valid` (ABCD-22), the rest are list values.
 Check values like ABCD-11 (distance) differ in most cases, because the list is measured at the entry candle.
