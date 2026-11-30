@@ -160,28 +160,32 @@ test('Legende bleibt in 375 px ohne horizontales Scrollen', { tag: ['@ANA-22', '
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
-test('Hover-Werte lösen keinen Alarm aus; der Alarm gilt für den letzten Wert', { tag: ['@ANA-22', '@ANA-20'] }, async ({ page, worker }) => {
-  test.slow();
-  void worker;
-  await openChart(page);
-  const context = (await page.getByTestId('chart-workspace').getAttribute('data-context'))!;
-  const armed = () => page.evaluate(key => JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').documents[key].alarms.map((alarm: { armed: boolean }) => alarm.armed), context);
-  await rowOf(page, 'RSI').getByRole('button', { name: msg('cw.indicatorActions', { indicator: 'RSI' }) }).click();
-  await page.getByRole('button', { name: msg('cw.indicatorAlarm') }).click();
-  await page.getByRole('spinbutton', { name: msg('cw.alarmValue') }).fill('50');
-  await page.getByRole('button', { name: msg('cw.alarmSave') }).click();
-  await expect.poll(armed).toEqual([true]);
-  // Sweep over the whole chart: the hovered RSI passes 50 several times, the latest value does not move.
-  const pane = await paneBox(page, 0);
-  const seen = new Set<string>();
-  for (let step = 1; step < 40; step++) {
-    await page.mouse.move(pane.x + pane.width * step / 40, pane.y + pane.height * 0.5);
-    await page.waitForTimeout(30);
-    seen.add(await rsiText(page));
-  }
-  expect(seen.size).toBeGreaterThan(5);
-  await expect(page.getByRole('status').filter({ hasText: msg('cw.alarmTriggered', { indicator: 'RSI', value: '50' }) })).toHaveCount(0);
-  expect(await armed()).toEqual([true]);
+// Der Test braucht ein Werktagsfenster: am Montagmorgen (Wochenendlücke der Mock-Kerzen) bleiben nur 4 verschiedene RSI-Werte; feste Uhr, Beilage 2026-11-30 im Journal
+test.describe('Alarm bei fester Werktagsuhr', () => {
+  test.use({ fakeNow: '2026-11-27T10:40:00Z' });
+  test('Hover-Werte lösen keinen Alarm aus; der Alarm gilt für den letzten Wert', { tag: ['@ANA-22', '@ANA-20'] }, async ({ page, worker }) => {
+    test.slow();
+    void worker;
+    await openChart(page);
+    const context = (await page.getByTestId('chart-workspace').getAttribute('data-context'))!;
+    const armed = () => page.evaluate(key => JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').documents[key].alarms.map((alarm: { armed: boolean }) => alarm.armed), context);
+    await rowOf(page, 'RSI').getByRole('button', { name: msg('cw.indicatorActions', { indicator: 'RSI' }) }).click();
+    await page.getByRole('button', { name: msg('cw.indicatorAlarm') }).click();
+    await page.getByRole('spinbutton', { name: msg('cw.alarmValue') }).fill('50');
+    await page.getByRole('button', { name: msg('cw.alarmSave') }).click();
+    await expect.poll(armed).toEqual([true]);
+    // Sweep over the whole chart: the hovered RSI passes 50 several times, the latest value does not move.
+    const pane = await paneBox(page, 0);
+    const seen = new Set<string>();
+    for (let step = 1; step < 40; step++) {
+      await page.mouse.move(pane.x + pane.width * step / 40, pane.y + pane.height * 0.5);
+      await page.waitForTimeout(30);
+      seen.add(await rsiText(page));
+    }
+    expect(seen.size).toBeGreaterThan(5);
+    await expect(page.getByRole('status').filter({ hasText: msg('cw.alarmTriggered', { indicator: 'RSI', value: '50' }) })).toHaveCount(0);
+    expect(await armed()).toEqual([true]);
+  });
 });
 
 test('Der System-Bereich RSI(7) hat eine Legendenzeile; Ausblenden geht in jedem Bereich', { tag: ['@ANA-22', '@UI-07'] }, async ({ page, worker }) => {
