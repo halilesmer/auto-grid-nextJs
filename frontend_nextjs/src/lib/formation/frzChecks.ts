@@ -466,11 +466,16 @@ export function analyzeFrz(ctx: FormationContext, t: number, options: FrzOptions
     if (!m.allowed || m.view.bars.length === 0) continue;
     for (const side of ['resistance', 'support'] as const) {
       zones.push(...m.selected[side].map((g) => toZone(model, m, g, 'original')));
+      // Auswahl nur über den Scan (Bruch ohne Rückbruch); Tests und Rücktests (makeGroup) rechnen nur die gewählten Zonen (1130-A1.3)
       const broken = m.frIdx[side]
-        .map((idx) => makeGroup(m, side, [{ idx, geom: zoneGeometry(m.view.bars, idx, side, tf) }], false, null))
-        .filter((g) => g.scan.firstBreak !== null && g.scan.backBreak === null)
-        .sort((a, b) => b.scan.firstBreak! - a.scan.firstBreak! || b.outer.idx - a.outer.idx)
-        .slice(0, FRZ_PARAMS.zonesPerSide[tf]);
+        .map((idx) => {
+          const geom = zoneGeometry(m.view.bars, idx, side, tf);
+          return { idx, geom, scan: scanZone(m.view.bars, side, geom, idx + N + 1) };
+        })
+        .filter((c) => c.scan.firstBreak !== null && c.scan.backBreak === null)
+        .sort((a, b) => b.scan.firstBreak! - a.scan.firstBreak! || b.idx - a.idx)
+        .slice(0, FRZ_PARAMS.zonesPerSide[tf])
+        .map((c) => makeGroup(m, side, [{ idx: c.idx, geom: c.geom }], false, null));
       reversed.push(...broken.map((g) => toZone(model, m, g, 'reversed')));
     }
   }
