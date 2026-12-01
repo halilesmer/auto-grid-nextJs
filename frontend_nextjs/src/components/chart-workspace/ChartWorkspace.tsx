@@ -34,6 +34,7 @@ import { DrawingToolbar } from './DrawingToolbar';
 import { ChartGestureLayer, type ZoomSnapshot } from './ChartGestureLayer';
 import { DockSurface } from './dock/DockSurface';
 import { DrawingPriorityContext, useToolGrace } from './drawingPriority';
+import { useMagnetCrosshair } from './useMagnetCrosshair';
 import { FibSettingsDialog, SaveTemplateModal } from './FibSettingsDialog';
 import { DrawingContextMenu } from './DrawingContextMenu';
 import { DrawingFloatingToolbar } from './DrawingFloatingToolbar';
@@ -187,6 +188,7 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
   const ownDocument = useMemo(() => ownIndicators === stored.indicators ? stored : { ...stored, indicators: ownIndicators }, [ownIndicators, stored]);
   const appearance = useChartWorkspaceStore(useShallow(s => s.preview ?? s.appearance));
   const magnet = appearance.magnet as MagnetMode, keepDrawing = appearance.keepDrawing;
+  useMagnetCrosshair(binding, manager, magnet);
   const sharedDocument = state.documents[drawingKey];
   const doc = useMemo(() => drawingKey === context.key || !sharedDocument ? ownDocument : { ...ownDocument, drawings: sharedDocument.drawings, images: sharedDocument.images }, [drawingKey, context.key, sharedDocument, ownDocument]);
   const effectiveIndicators = useMemo(() => preferences.indicatorsHidden ? [] : doc.indicators.filter(v => (v.id !== 'initial-RSI' || showRsi) && (!isSystemRsi(v) || (doc.overlays.rsi ?? true))), [doc.indicators, doc.overlays, showRsi, preferences.indicatorsHidden]);
