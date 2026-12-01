@@ -1,38 +1,49 @@
 'use client';
 
 import { Tooltip } from '@/components/ui/tooltip';
-import { CountBadge, idle, segment } from '@/components/formation/FormationForms';
+import { CountBadge } from '@/components/formation/FormationForms';
 import { useT, type MessageKey } from '@/i18n';
-import { CONTEXT_TIMEFRAMES, type ContextTimeframe } from '@/lib/formation/params';
-import { formedSummary, timeframeCount, type FormedBySymbol, type ScanFormation } from '@/lib/formation/scan';
+import { CONTEXT_TIMEFRAMES } from '@/lib/formation/params';
+import { formedSummary, timeframeCount, type FavoritesScope, type FavoritesTf, type FormedBySymbol, type ScanFormation } from '@/lib/formation/scan';
 import { cn } from '@/lib/utils';
 
-/** Kurznamen wie bei TradingView; intern bleiben es die Zeiteinheiten der Erkennung */
-const TF_LABEL: Record<ContextTimeframe, string> = { M15: '15m', H1: '1h', H4: '4h', D1: 'D' };
-const TF_ORDER = [...CONTEXT_TIMEFRAMES].reverse();
+/** Kurznamen wie bei TradingView; intern bleiben es die Zeiteinheiten der Erkennung. „ALL“ = Knopf „Hepsi“ (alle vier). */
+const TF_LABEL: Record<Exclude<FavoritesTf, 'ALL'>, string> = { M15: '15m', H1: '1h', H4: '4h', D1: 'D' };
+const TF_ORDER: readonly FavoritesTf[] = ['ALL', ...[...CONTEXT_TIMEFRAMES].reverse()];
 
-/** Zeitraum-Zeile der Favoriten: schwarze Leiste, die Zahl = Favoriten mit einer gebildeten Formation im Zeitraum. Filtert ohne neue Anfragen. */
-export function FavoritesTimeframes({ results, tf, onTimeframe }: {
+/**
+ * Alle Knöpfe der Favoriten haben eine Form (Entwurf 01.12., wie die Zeitraum-Auswahl des Charts): gedrückt = Akzentfläche, volle Schrift
+ * und eine 2-px-Linie in `primary` am unteren Rand; nicht gedrückt = Kartenfläche, gedämpfte Schrift.
+ */
+const base = 'relative inline-flex shrink-0 cursor-pointer items-center text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
+const look = (pressed: boolean) =>
+  pressed ? 'bg-accent text-accent-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary' : 'bg-card text-muted-foreground hover:text-foreground';
+/** Einzelner Knopf mit eigenem Rahmen („Zorunlu şartlar“, Formationen) */
+const chip = (pressed: boolean) => cn(base, 'h-7 overflow-hidden rounded-lg border border-border px-2', look(pressed));
+
+const tfLabel = (t: ReturnType<typeof useT>, tf: FavoritesTf) => (tf === 'ALL' ? t('formation.fav.tf.all') : TF_LABEL[tf]);
+
+/**
+ * Zeitraum-Zeile der Favoriten: „Hepsi“ und die vier Zeiträume als ein Streifen (fünf einzelne Knöpfe passen nicht in die Leiste).
+ * Die Zahl = Favoriten mit einer Formation im Zeitraum (mit „Zorunlu şartlar“ nur gültige). Filtert ohne neue Anfragen.
+ */
+export function FavoritesTimeframes({ results, scope, onTimeframe }: {
   results: FormedBySymbol;
-  tf: ContextTimeframe;
-  onTimeframe: (tf: ContextTimeframe) => void;
+  scope: FavoritesScope;
+  onTimeframe: (tf: FavoritesTf) => void;
 }) {
   const t = useT();
   return (
     <div role="group" aria-label={t('formation.tf.label')} className="pointer-events-auto flex h-[38px] min-w-0 items-center lg:h-auto" data-testid="favorites-timeframes">
-      <div className="flex items-center gap-0.5 rounded-full bg-neutral-900 p-0.5 text-white">
+      <div className="flex h-7 max-w-full items-stretch overflow-x-auto rounded-lg border border-border bg-card [&>span+span]:border-l [&>span+span]:border-border">
         {TF_ORDER.map((x) => {
-          const count = timeframeCount(results, x);
+          const count = timeframeCount(results, { ...scope, tf: x });
+          const label = tfLabel(t, x);
+          const hint = x === 'ALL' ? t('formation.fav.tf.all.hint', { count }) : t('formation.fav.tf.hint', { tf: label, count });
           return (
-            <Tooltip key={x} content={t('formation.fav.tf.hint', { tf: TF_LABEL[x], count })} role="presentation">
-              <button
-                type="button"
-                aria-pressed={x === tf}
-                data-testid={`fav-tf-${x}`}
-                onClick={() => onTimeframe(x)}
-                className={cn(segment, 'h-6 rounded-full px-2.5 text-[11px]', x === tf ? 'bg-neutral-600 text-white' : 'text-neutral-300 hover:bg-neutral-700 hover:text-white')}
-              >
-                {TF_LABEL[x]}
+            <Tooltip key={x} content={hint} role="presentation">
+              <button type="button" aria-pressed={x === scope.tf} data-testid={`fav-tf-${x}`} onClick={() => onTimeframe(x)} className={cn(base, 'px-[5px]', look(x === scope.tf))}>
+                {label}
                 <CountBadge count={count} active={false} />
               </button>
             </Tooltip>
@@ -43,33 +54,40 @@ export function FavoritesTimeframes({ results, tf, onTimeframe }: {
   );
 }
 
-/** Formations-Zeile der Favoriten: nur Formationen, die im Zeitraum in mindestens einem Favoriten gebildet sind; die Zahl = Produkte. */
-export function FavoritesForms({ results, tf, filter, onForm }: {
+/** Knopf „Zorunlu şartlar“: gedrückt zählen nur Formationen, deren Pflichtregeln alle erfüllt sind (gültig); losgelassen auch die im Aufbau */
+export function FavoritesOnlyValid({ pressed, onToggle }: { pressed: boolean; onToggle: () => void }) {
+  const t = useT();
+  return (
+    <Tooltip content={t('formation.fav.onlyValid.hint')} role="presentation">
+      <button type="button" aria-pressed={pressed} data-testid="fav-only-valid" onClick={onToggle} className={chip(pressed)}>
+        {t('formation.fav.onlyValid')}
+      </button>
+    </Tooltip>
+  );
+}
+
+/** Formations-Zeile der Favoriten: nur Formationen, die im Umfang in mindestens einem Favoriten stehen; die Zahl = Produkte. */
+export function FavoritesForms({ results, scope, filter, onForm }: {
   results: FormedBySymbol;
-  tf: ContextTimeframe;
+  scope: FavoritesScope;
   filter: ScanFormation | null;
   onForm: (form: ScanFormation) => void;
 }) {
   const t = useT();
-  const summary = formedSummary(results, tf);
+  const summary = formedSummary(results, scope);
   return (
-    <div role="group" aria-label={t('formation.form.label')} className="flex min-h-[30px] flex-wrap items-center gap-0.5 px-2 py-0.5" data-testid="favorites-forms">
+    <div role="group" aria-label={t('formation.form.label')} className="flex min-h-[30px] flex-wrap items-center gap-1 px-2 pb-2 pt-0.5" data-testid="favorites-forms">
       {summary.length === 0 ? (
-        <p className="text-[11px] text-muted-foreground" data-testid="favorites-forms-empty">{t('formation.fav.noForms')}</p>
+        <p className="text-[11px] text-muted-foreground" data-testid="favorites-forms-empty">{t(scope.tf === 'ALL' ? 'formation.fav.noForms.all' : 'formation.fav.noForms')}</p>
       ) : (
         summary.map(({ form, symbols }) => {
           const name = t(`formation.form.${form}` as MessageKey);
+          const hint = scope.tf === 'ALL' ? t('formation.fav.form.all.hint', { form: name, count: symbols.length }) : t('formation.fav.form.hint', { form: name, count: symbols.length });
           return (
-            <Tooltip key={form} content={t('formation.fav.form.hint', { form: name, count: symbols.length })} role="presentation">
-              <button
-                type="button"
-                aria-pressed={form === filter}
-                data-testid={`fav-form-${form}`}
-                onClick={() => onForm(form)}
-                className={cn(segment, 'h-6 text-[11px]', form === filter ? 'bg-primary text-primary-foreground' : idle)}
-              >
+            <Tooltip key={form} content={hint} role="presentation">
+              <button type="button" aria-pressed={form === filter} data-testid={`fav-form-${form}`} onClick={() => onForm(form)} className={chip(form === filter)}>
                 {name}
-                <CountBadge count={symbols.length} active={form === filter} />
+                <CountBadge count={symbols.length} active={false} />
               </button>
             </Tooltip>
           );
