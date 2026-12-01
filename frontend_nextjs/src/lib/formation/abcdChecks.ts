@@ -574,6 +574,55 @@ export interface EntryRule {
   zonesTo: number;
 }
 
+/** Schluss jenseits einer Zone am D (ABCD-22), je Kontext und Tripel: bis `to` geprüfte Kerzen und ob einer dabei war (1130-A1.5) */
+const closeBeyondStore = new WeakMap<FormationContext, Map<string, { to: number; hit: boolean }>>();
+
+/**
+ * ABCD-22 bleibt ☑ (1130-A1.5): ein Schluss jenseits der Zone am D ist ein Ereignis (Schlussstopp). Geprüft wird jede Kerze von k1 (Level 1 erreicht)
+ * bis vor der letzten, je in ihrer eigenen Umgebung (Zonen und D wie an dieser Kerze); die letzte misst `evaluateFull` selbst. Das Ergebnis hängt nur
+ * von Kerzen bis dahin ab und wächst je Suche um die neuen Kerzen. Nicht erfasst: Schlüsse vor k1 (nur das heutige D misst sie).
+ */
+function closedBeyondEarlier(env: Env, p: AbcdPoints, ctx: FormationContext): boolean {
+  const { tf } = env;
+  const bars = env.views.get(tf)!.bars;
+  const last = bars.length - 1;
+  const k1 = entryIdxOf(bars, shapeOf(bars, p));
+  if (k1 === null) return false;
+  let store = closeBeyondStore.get(ctx);
+  if (!store) closeBeyondStore.set(ctx, (store = new Map()));
+  const key = `${tf}|${bars[p.a.idx].time}|${bars[p.b.idx].time}|${bars[p.c.idx].time}|${p.c.price}`;
+  const st = store.get(key) ?? { to: k1 - 1, hit: false };
+  const dur = TIMEFRAME_SEC[tf];
+  for (let k = st.to + 1; k < last && !st.hit; k++) {
+    const sk = shapeOf(bars, p, undefined, k);
+    const dk = sk.d;
+    if (!dk) continue;
+    const atr = env.views.get(tf)!.atr[dk.idx] ?? null;
+    if (atr === null) continue;
+    const near = ABCD_PARAMS.nearAtr * atr;
+    const close = bars[k].close;
+    // wie `need22` in `entryChecksAt`: nur ein Schluss nahe oder jenseits von Level 1 braucht die Zonen
+    if (!(sk.side === 'sell' ? close > sk.level1 - near : close < sk.level1 + near)) continue;
+    const Ek = buildEnv(ctx, bars[k].time + dur, tf);
+    if (!Ek) continue;
+    const tradeZone = zoneSideOf(sk.side);
+    const dTime = bars[dk.idx].time;
+    const rects: Rect[] = [];
+    for (const z of [...Ek.frz.zones, ...Ek.frz.reversed]) {
+      if (z.side === tradeZone && !z.fractalTimes.every((ft) => ft >= dTime) && gapToRect(z.rect, sk.level1) <= near) rects.push(z.rect);
+    }
+    const vk = Ek.views.get(tf)!;
+    for (const z of engulfZones(vk.bars, vk.wide)) {
+      if (z.holds && z.side === sk.side && z.idx < dk.idx && gapToRect(z.rect, sk.level1) <= near) rects.push(z.rect);
+    }
+    for (const z of Ek.frz.reversed) if (z.side !== tradeZone && gapToRect(z.rect, sk.level1) <= near) rects.push(z.rect);
+    if (rects.some((r) => (sk.side === 'sell' ? close > r.top : close < r.bottom))) st.hit = true;
+  }
+  st.to = Math.max(st.to, last - 1);
+  store.set(key, st);
+  return st.hit;
+}
+
 /** Entscheidungen der Einstiegsregel je Kontext und Tripel: hängen nur von Kerzen bis zur Entscheidung ab */
 const entryRuleStore = new WeakMap<FormationContext, Map<string, EntryRule>>();
 
@@ -821,7 +870,11 @@ function evaluateFull(
     }
   }
   const zonesAtD = [...nearZones, ...broken];
-  if (!d || zonesAtD.length === 0) {
+  // 1130-A1.5: ein Schluss jenseits der Zone ist ein Ereignis; war er an einer früheren Kerze in deren Umgebung da, bleibt ABCD-22 ☑
+  const stuck = dInput === undefined && atEntry?.ctx ? closedBeyondEarlier(env, p, atEntry.ctx) : false;
+  if (stuck) {
+    add('ABCD-22', 'met');
+  } else if (!d || zonesAtD.length === 0) {
     add('ABCD-22', U);
   } else {
     const closedBeyond = zonesAtD.some((z) => {
