@@ -39,7 +39,7 @@ const TONE_COLOR: Record<Exclude<Tone, 'side'>, string> = {
 
 /** The drawing of a formation lies over the whole chart (the one chart, 1107-A21): its hit areas must not swallow the wheel, so it goes on to the chart below (zoom) */
 function forwardWheel(e: React.WheelEvent) {
-  const under = document.elementsFromPoint(e.clientX, e.clientY).find((el) => !el.closest('[data-testid="formation-overlay"]'));
+  const under = document.elementsFromPoint(e.clientX, e.clientY).find((el) => !el.closest('[data-testid="formation-overlay"], [data-testid="formation-d-badges"]'));
   under?.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY, deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey }));
 }
 
@@ -160,7 +160,7 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: D
     <g data-testid="formation-d-arrow" data-state={model.state} data-side={model.side}>
       {/* Hover-Fläche liegt unten: die Treffer von Linie, Pfeil und Etikett (Menü) darüber */}
       {model.state !== 'open' && (
-        <g data-testid="formation-d-arrow-hit" data-tooltip-scope style={{ pointerEvents: 'all' }}>
+        <g data-testid="formation-d-arrow-hit" data-tooltip-scope style={{ pointerEvents: 'all' }} onWheel={forwardWheel}>
           <foreignObject x={hit.x} y={hit.y} width={hit.w} height={hit.h}>
             <Tooltip content={tipContent} side="bottom" className="block size-full">
               <span className="block size-full" aria-label={aria} />
@@ -172,7 +172,7 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: D
         <g data-testid="formation-d-level" data-strength={level.strength} opacity={faint ? 0.55 : 1}>
           <line x1={level.x1} x2={level.x2} y1={level.y} y2={level.y} stroke={levelColor} strokeWidth={levelWidth} strokeDasharray={levelDash} />
           <text x={level.x1 + 6} y={level.y - 6 + (level.labelDy ?? 0)} fontSize={11} fontWeight={600} fill={levelColor} {...halo}>{level.label}</text>
-          {!invalid && <line x1={level.x1} x2={level.x2} y1={level.y} y2={level.y} stroke="transparent" strokeWidth={14} style={hitStyle} data-testid="entry-hit" onContextMenu={e => onMenu('context', e, 'entry')} onDoubleClick={e => onMenu('double', e, 'entry')} />}
+          {!invalid && <line x1={level.x1} x2={level.x2} y1={level.y} y2={level.y} stroke="transparent" strokeWidth={14} style={hitStyle} data-testid="entry-hit" onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'entry')} onDoubleClick={e => onMenu('double', e, 'entry')} />}
         </g>
       )}
       {reason && (
@@ -193,7 +193,7 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: D
         </g>
       )}
       {/* D? halkasının menü isabeti (A1.4): hover alanının üstünde, ok isabetinin altında, çizimdeki halka başka bir SVG'de */}
-      {dRing && opts.dq === 'entry' && <circle cx={dRing.x} cy={dRing.y} r={10} fill="none" style={{ pointerEvents: toolActive ? 'none' : 'all' }} data-testid="ring-hit" onContextMenu={e => onMenu('context', e, 'ring')} onDoubleClick={e => onMenu('double', e, 'ring')} />}
+      {dRing && opts.dq === 'entry' && <circle cx={dRing.x} cy={dRing.y} r={10} fill="none" style={{ pointerEvents: toolActive ? 'none' : 'all' }} data-testid="ring-hit" onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'ring')} onDoubleClick={e => onMenu('double', e, 'ring')} />}
       {arrow && dist.visible && (() => {
         const a = Math.atan2(arrow.y2 - arrow.y1, arrow.x2 - arrow.x1);
         const p1 = [arrow.x2 - 10 * Math.cos(a - 0.45), arrow.y2 - 10 * Math.sin(a - 0.45)];
@@ -203,7 +203,7 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: D
             <line x1={arrow.x1} y1={arrow.y1} x2={arrow.x2 - Math.cos(a) * 8} y2={arrow.y2 - Math.sin(a) * 8} stroke={arrowColor} strokeWidth={dist.width} strokeDasharray={arrowDash} strokeLinecap="round" className={arrowDash ? 'd-arrow-flow' : undefined} />
             <polygon points={`${arrow.x2},${arrow.y2} ${p1.join(',')} ${p2.join(',')}`} fill={arrowColor} />
             {arrowLabel && <text data-testid="formation-d-arrow-pips" x={arrowLabel.x} y={arrowLabel.y} textAnchor="end" fontSize={11} fontWeight={700} fill={arrowColor} {...halo}>{arrowLabel.text}</text>}
-            <line x1={arrow.x1} y1={arrow.y1} x2={arrow.x2} y2={arrow.y2} stroke="transparent" strokeWidth={14} style={hitStyle} data-testid="distance-hit" onContextMenu={e => onMenu('context', e, 'distance')} onDoubleClick={e => onMenu('double', e, 'distance')} />
+            <line x1={arrow.x1} y1={arrow.y1} x2={arrow.x2} y2={arrow.y2} stroke="transparent" strokeWidth={14} style={hitStyle} data-testid="distance-hit" onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'distance')} onDoubleClick={e => onMenu('double', e, 'distance')} />
           </g>
         );
       })()}
@@ -216,14 +216,14 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: D
             <rect x={x} y={top} width={tag.w} height={tag.h} rx={4} fill="var(--card)" stroke={tag.border} strokeWidth={1.3} />
             <text x={x + 9} y={top + 15} fontSize={11} fontWeight={700} fill={tag.color}>{tag.main}</text>
             <text x={x + 9} y={top + 29} fontSize={11} fontWeight={500} fill="var(--muted-foreground)">{tag.sub}</text>
-            <foreignObject x={x} y={top} width={tag.w} height={tag.h} style={{ pointerEvents: toolActive ? 'none' : 'all' }} onContextMenu={e => onMenu('context', e, 'status')} onDoubleClick={e => onMenu('double', e, 'status')}>
+            <foreignObject x={x} y={top} width={tag.w} height={tag.h} style={{ pointerEvents: toolActive ? 'none' : 'all' }} onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'status')} onDoubleClick={e => onMenu('double', e, 'status')}>
               <Tooltip content={tipContent} side="bottom" className="block size-full"><span className="block size-full" aria-label={aria} /></Tooltip>
             </foreignObject>
           </g>
         );
       })()}
       {showPill && (
-        <g data-testid="formation-d-pill" data-main={pill.main} style={{ pointerEvents: toolActive ? 'none' : 'all' }} onContextMenu={e => onMenu('context', e, 'status')} onDoubleClick={e => onMenu('double', e, 'status')}>
+        <g data-testid="formation-d-pill" data-main={pill.main} style={{ pointerEvents: toolActive ? 'none' : 'all' }} onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'status')} onDoubleClick={e => onMenu('double', e, 'status')}>
           <rect x={pillX} y={pill.y - 11} width={pillW} height={22} rx={11} fill="var(--card)" stroke={pill.color} strokeWidth={1.4} />
           <text x={pillX + 9} y={pill.y + 4} fontSize={11} fontWeight={700} fill={pill.color}>{pill.main}</text>
           <text x={pillX + 9 + pill.main.length * CHAR_PX + 8} y={pill.y + 4} fontSize={10.5} fontWeight={600} fill={pill.color}>{pill.badge}</text>

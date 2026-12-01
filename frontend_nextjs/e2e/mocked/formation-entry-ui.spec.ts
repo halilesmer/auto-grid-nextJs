@@ -83,6 +83,18 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
     await expect(tag(page)).toHaveAttribute('data-main', '▲ AL girişi');
   });
 
+  test('Mausrad über der Giriş çizgisi, dem Pfeil und dem Schild zoomt den Chart (Treffer-Flächen schlucken das Rad nicht)', { tag: '@FRM-49' }, async ({ page, worker }) => {
+    await openPage(page, worker);
+    const chart = page.getByTestId('analysis-chart');
+    for (const id of ['entry-hit', 'distance-hit']) {
+      const before = await chart.getAttribute('data-visible-logical');
+      const p = await pointOn(page.getByTestId(id));
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.wheel(0, -400);
+      await expect.poll(() => chart.getAttribute('data-visible-logical'), id).not.toBe(before);
+    }
+  });
+
   test('Doppelklick auf die Giriş çizgisi öffnet das Menü der Marke; „Seviyenin kaynağını yaz“ schaltet die Quelle; Neuladen behält es; „Varsayılana dön“ stellt her', { tag: '@FRM-49' }, async ({ page, worker }) => {
     await openPage(page, worker);
     await dbl(page, page.getByTestId('entry-hit'));
