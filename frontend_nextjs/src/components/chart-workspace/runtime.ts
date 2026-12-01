@@ -15,9 +15,38 @@ import type { Appearance } from '@/lib/chart-workspace/settings';
 export const ownColor = (color: string) => canvasColor(color, name => (typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue(name)));
 
 export interface ChartBinding { chart: IChartApi; candles: ISeriesApi<'Candlestick'>; host: HTMLDivElement; defaultMargins?: () => { top: number; bottom: number }; isDisposed: () => boolean; onDispose: (callback: () => void) => () => void; dispose: () => void }
+/**
+ * Fadenkreuz und Preisetikett bleiben immer sichtbar (TradingView): Liegt eine Formation oder Zeichnung als SVG/DOM über dem Chart,
+ * meldet lightweight-charts „Zeiger verlassen“ und löscht das Fadenkreuz. Darum setzen wir es dort selbst aus der Zeigerposition.
+ */
+function keepCrosshairOverOverlays(chart: IChartApi, candles: ISeriesApi<'Candlestick'>, host: HTMLElement): () => void {
+  let ours = false;
+  const move = (e: PointerEvent) => {
+    if (e.pointerType === 'touch' || e.buttons) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (!target || target instanceof HTMLCanvasElement || !host.contains(target) || target.closest('button,input,select,textarea,a,[role="dialog"],[role="menu"]')) {
+      if (ours) { ours = false; try { chart.clearCrosshairPosition(); } catch { /* Chart schon entfernt */ } }
+      return;
+    }
+    try {
+      const rect = host.getBoundingClientRect();
+      const x = e.clientX - rect.left - chart.priceScale('left').width(), y = e.clientY - rect.top;
+      const pane = chart.paneSize(0);
+      if (x < 0 || y < 0 || x > pane.width || y > pane.height) return;
+      const time = chart.timeScale().coordinateToTime(x), price = candles.coordinateToPrice(y);
+      if (time === null || price === null) return;
+      chart.setCrosshairPosition(price, time, candles);
+      ours = true;
+    } catch { /* Chart schon entfernt */ }
+  };
+  window.addEventListener('pointermove', move, true);
+  return () => window.removeEventListener('pointermove', move, true);
+}
 export function createChartBinding(chart: IChartApi, candles: ISeriesApi<'Candlestick'>, host: HTMLDivElement, defaultMargins?: ChartBinding['defaultMargins']): ChartBinding {
   const callbacks = new Set<() => void>();
   let disposed = false;
+  const stopCrosshair = keepCrosshairOverOverlays(chart, candles, host);
+  callbacks.add(stopCrosshair);
   return { chart, candles, host, defaultMargins, isDisposed: () => disposed,
     onDispose(callback) { if (disposed) { callback(); return () => {}; } callbacks.add(callback); return () => { callbacks.delete(callback); }; },
     dispose() { if (disposed) return; disposed = true; for (const callback of callbacks) callback(); callbacks.clear(); },
@@ -66,6 +95,8 @@ export function publishVisibleRange(chart: IChartApi, hosts: HTMLElement[]): () 
   return () => scale.unsubscribeVisibleLogicalRangeChange(publish);
 }
 
+/** Fadenkreuz wie TradingView: gestrichelt = lange Striche (LargeDashed), nicht die kurzen von lightweight-charts. */
+export function crosshairLineStyle(v: string) { return v === 'dashed' ? LineStyle.LargeDashed : lineStyle(v); }
 export function lineStyle(v: string) { if (v === 'dashed') return LineStyle.Dashed; if (v === 'dotted') return LineStyle.Dotted; return LineStyle.Solid; }
 function scaleMode(v: string) { if (v === 'log') return PriceScaleMode.Logarithmic; if (v === 'percent') return PriceScaleMode.Percentage; return PriceScaleMode.Normal; }
 export function appearanceColors(a: Appearance) {
@@ -145,7 +176,7 @@ export function applyAppearance(binding: ChartBinding, a: Appearance, digits: nu
   chart.applyOptions({
     layout: { background: { type: ColorType.Solid, color: c.background }, textColor: c.text, fontSize: a.fontSize, panes: { separatorColor: a.separator || (a.preset === 'classic' ? c.text : c.separator), separatorHoverColor: withAlpha(c.primary, 0.5), enableResize: true } },
     grid: { vertLines: { visible: a.gridV, color: a.gridColor || c.grid }, horzLines: { visible: a.gridH, color: a.gridColor || c.grid } },
-    crosshair: { mode: a.crosshair ? CrosshairMode.Normal : CrosshairMode.Hidden, vertLine: { color: a.crosshairColor || c.crosshair, style: lineStyle(a.crosshairStyle), labelBackgroundColor: c.crosshairLabel }, horzLine: { color: a.crosshairColor || c.crosshair, style: lineStyle(a.crosshairStyle), labelBackgroundColor: c.crosshairLabel } },
+    crosshair: { mode: a.crosshair ? CrosshairMode.Normal : CrosshairMode.Hidden, vertLine: { width: 1, color: a.crosshairColor || c.crosshair, style: crosshairLineStyle(a.crosshairStyle), labelBackgroundColor: c.crosshairLabel }, horzLine: { width: 1, color: a.crosshairColor || c.crosshair, style: crosshairLineStyle(a.crosshairStyle), labelBackgroundColor: c.crosshairLabel } },
     leftPriceScale: { visible: a.side === 'left', borderColor: a.axisColor || c.border }, rightPriceScale: { visible: a.side !== 'left', borderColor: a.axisColor || c.border }, timeScale: { borderColor: a.axisColor || c.border },
   });
   candles.applyOptions({

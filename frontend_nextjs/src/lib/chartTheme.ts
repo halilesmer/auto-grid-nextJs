@@ -48,8 +48,8 @@ export function readChartColors(): ChartColors {
     grid: withAlpha(token('--border'), 0.55),
     border: token('--border'),
     separator: token('--chart-separator'),
-    crosshair: withAlpha(primary, 0.45),
-    crosshairLabel: primary,
+    crosshair: '#9598a1', // TradingView-Grau
+    crosshairLabel: '#4c525e',
     up: token('--success'),
     down: token('--danger'),
     primary,
