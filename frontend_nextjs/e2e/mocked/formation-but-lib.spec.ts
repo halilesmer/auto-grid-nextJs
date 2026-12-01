@@ -226,6 +226,31 @@ test.describe('BUT: Abgrenzung, Urteil und Zeichnungen', () => {
     expect(cand.verdict).toBe('forming');
   });
 
+  // 1201-A2.1 / 1201-A3: "B gerät nicht gerecht" = BUT-02 ☐ oder BUT-03 ☑ → die Suche zeigt dann keine Butterfly (kein Punkt, kein Urteil)
+  frm('Suche: B nur an 0.7 (BUT-02 ☐) → keine Butterfly, ohne Punkte', () => {
+    const cand = analyzeBut(ctxOf({ H4: B_SHALLOW }), END).find((a) => a.tf === 'H4')!.candidate;
+    expect(Object.keys(cand.points)).toEqual([]);
+    expect(cand.checks.every((x) => x.state === U)).toBe(true);
+  });
+
+  frm('Suche: B an 0.9 (BUT-03 ☑, berührt 0.886) → keine Butterfly, ohne Punkte', () => {
+    const cand = analyzeBut(ctxOf({ H4: B_DEEP }), END).find((a) => a.tf === 'H4')!.candidate;
+    expect(Object.keys(cand.points)).toEqual([]);
+  });
+
+  frm('Suche: eigene Punkte mit B an 0.7 bleiben messbar: BUT-02 ☐ und ungültig', () => {
+    const c = run({ H4: B_SHALLOW });
+    expect([state(c, 'BUT-02'), c.verdict, Object.keys(c.points).length]).toEqual([N, 'invalid', 5]);
+  });
+
+  frm('Suche: hält B der neuesten Basis nicht, wird eine ältere Basis mit gehaltenem B gezeigt', () => {
+    // Wendepunkte 100, 130, 106, 113.2, 91.8, 110: die älteste Basis verfehlt nur BUT-04 (C an 0.3), hat aber ein gehaltenes B (0.8);
+    // die neueren Basen haben je ein verfehltes B. Gleicher Stand der Verfehlungen: ohne die B-Regel gewönne die jüngste Basis.
+    const cand = analyzeBut(ctxOf({ H4: harmonic([100, 130, 106, 113.2, 91.8, 110]) }), END).find((a) => a.tf === 'H4')!.candidate;
+    expect(cand.points.X?.price).toBe(100);
+    expect(cand.points.B?.price).toBe(106);
+  });
+
   frm('Kein Blick in die Zukunft: mit späteren Kerzen im Kontext ist das Ergebnis zum Zeitpunkt t dasselbe', () => {
     for (const bars of [AT.c + 3, AT.d! + 1, AT.d! + 4]) {
       const full = analyzeBut(ctxOf({ H4: BASE }), bars * H4).find((a) => a.tf === 'H4')!;
@@ -251,6 +276,16 @@ const analyzeAt = (name: string, iso: string): Candidate => {
   const ctx = new FormationContext(fixture.symbol, { H4: fixture.bars }, { trend: trendOf(fixture.bars) });
   return analyzeBut(ctx, at(iso)).find((a) => a.tf === 'H4')!.candidate;
 };
+/** Eigene Punkte aus Docht-Spitzen der Fixture (Kauf: X, B, D am Tief; A, C am Hoch), wie die Suche sie vor der B-Regel (1201-A2.1) zeigte */
+const manualAt = (name: string, iso: string, t: { X: string; A: string; B: string; C: string; D: string }): Candidate => {
+  const fixture = loadFixture(name);
+  const ctx = new FormationContext(fixture.symbol, { H4: fixture.bars }, { trend: trendOf(fixture.bars) });
+  const pt = (k: keyof typeof t, wick: 'high' | 'low') => {
+    const bar = fixture.bars.find((x) => x.time === at(t[k]))!;
+    return { time: bar.time, price: bar[wick] };
+  };
+  return checkButCandidate(ctx, at(iso), { tf: 'H4', x: pt('X', 'low'), a: pt('A', 'high'), b: pt('B', 'low'), c: pt('C', 'high'), d: pt('D', 'low') });
+};
 const states = (c: Candidate, ids: string[]) => ids.map((id) => state(c, id));
 const time = (c: Candidate, point: string) => new Date(c.points[point].time * 1000).toISOString().slice(0, 16);
 const times = (c: Candidate) => ['X', 'A', 'B', 'C', 'D'].map((p) => time(c, p));
@@ -259,15 +294,19 @@ const CORE = ['BUT-01', 'BUT-02', 'BUT-03', 'BUT-04', 'BUT-05', 'BUT-06', 'BUT-0
 test.describe('BUT: echte Kerzen', () => {
   // B liegt seit der Docht-Regel (Halil 2026-11-13) am tiefsten Docht 0.93007 der Kerze 2026-01-12 08:00 statt am Pivot 0.93014 (00:00): 0.905 statt 0.879 von X → A, über 0.886 (BUT-03 ☑).
   // Bleibt als Negativfall bewusst „ungültig“ (1113-A17.2): das gültige Kauf-Gegenstück auf echten Kerzen ist but-buy-h4-02.
-  frm('but-buy-h4-01: Kauf-Butterfly, B am tiefsten Docht bei 0.905 (über 0.886, BUT 03 ☑), D bei 1.37, ist ungültig', () => {
-    const c = analyzeAt('but-buy-h4-01', '2026-01-14T12:00');
+  // 1201-A2.1: die Suche zeigt diese Butterfly nicht mehr (B 0.905 berührt 0.886); eigene Punkte werden weiter gemessen und bleiben ungültig.
+  frm('but-buy-h4-01: Kauf-Butterfly, B am tiefsten Docht bei 0.905 (über 0.886, BUT 03 ☑), D bei 1.37: eigene Punkte ungültig, die Suche zeigt sie nicht', () => {
+    const c = manualAt('but-buy-h4-01', '2026-01-14T12:00', { X: '2026-01-09T00:00', A: '2026-01-09T16:00', B: '2026-01-12T08:00', C: '2026-01-12T12:00', D: '2026-01-13T00:00' });
     expect(c.side).toBe('buy');
-    expect(times(c)).toEqual(['2026-01-09T00:00', '2026-01-09T16:00', '2026-01-12T08:00', '2026-01-12T12:00', '2026-01-13T00:00']);
     expect(states(c, CORE)).toEqual([M, M, M, M, N, M, M]);
     expect(states(c, ['BUT-08', 'BUT-09', 'BUT-10', 'BUT-11', 'BUT-12', 'BUT-13', 'BUT-14'])).toEqual([M, N, M, M, N, N, N]);
     expect(find(c, 'BUT-02').value!).toBeCloseTo((0.93254 - 0.93007) / (0.93254 - 0.92981), 3);
     expect(find(c, 'BUT-07').value!).toBeCloseTo((0.93254 - 0.9288) / (0.93254 - 0.92981), 3);
     expect(c.verdict).toBe('invalid');
+    // die Suche zeigt weder diese Punkte noch eine andere Basis mit verfehltem B
+    const shown = analyzeAt('but-buy-h4-01', '2026-01-14T12:00');
+    expect(Object.keys(shown.points).length === 0 || (state(shown, 'BUT-02') === M && state(shown, 'BUT-03') === N)).toBe(true);
+    expect(shown.points.X?.time).not.toBe(c.points.X.time);
   });
 
   // 1113-A17.2: gültiger Kauf auf echten Kerzen (GBPUSD H4, Reihe unverändert aus der Fixture cyp-sell-h4-01, Trend-Standard FIXTURE_TREND).
@@ -315,24 +354,25 @@ test.describe('BUT: echte Kerzen', () => {
     expect(c.verdict).toBe('valid');
   });
 
-  frm('but-bad-h4-01: Negativ – B weit jenseits von X (BUT 03 ☑), die Butterfly ist ungültig', () => {
-    const c = analyzeAt('but-bad-h4-01', '2025-11-06T00:00');
+  frm('but-bad-h4-01: Negativ – B weit jenseits von X (BUT 03 ☑): eigene Punkte ungültig, die Suche zeigt die Butterfly nicht', () => {
+    const c = manualAt('but-bad-h4-01', '2025-11-06T00:00', { X: '2025-10-31T12:00', A: '2025-11-03T08:00', B: '2025-11-03T16:00', C: '2025-11-04T00:00', D: '2025-11-04T08:00' });
     expect(c.side).toBe('buy');
     expect(states(c, ['BUT-01', 'BUT-02', 'BUT-03', 'BUT-04', 'BUT-05'])).toEqual([M, M, M, M, N]);
     expect(find(c, 'BUT-02').value!).toBeGreaterThan(0.886);
     expect(c.verdict).toBe('invalid');
+    const shown = analyzeAt('but-bad-h4-01', '2025-11-06T00:00');
+    expect(Object.keys(shown.points).length === 0 || (state(shown, 'BUT-02') === M && state(shown, 'BUT-03') === N)).toBe(true);
   });
 
-  frm('but-bad-h4-01: der beim Einstieg gezeigte Handel bleibt derselbe, obwohl der Trend den C-Wendepunkt vor die Einstiegskerze verschiebt (1122-A3.2)', () => {
-    const iso = (c: Candidate) => new Date(c.points.C.time * 1000).toISOString().slice(0, 16);
-    // Einstiegskerze 11-04 04:00: zu ihrem Schluss zeigt die Suche den Handel mit C am Wendepunkt 11-03 20:00
-    const atEntry = analyzeAt('but-bad-h4-01', '2025-11-04T08:00');
-    expect(atEntry.trade?.entry).toBeCloseTo(100.093, 3);
-    expect(iso(atEntry)).toBe('2025-11-03T20:00');
-    // später liegt der Wendepunkt bei 11-04 00:00 (X, A, B gleich): eine andere Basis, aber derselbe Handel, und die Suche zeigt ihn weiter
-    const later = analyzeAt('but-bad-h4-01', '2025-11-06T00:00');
-    expect(iso(later)).toBe('2025-11-04T00:00');
-    expect([later.side, later.points.X.time, later.trade?.entry, later.trade?.entryIdx]).toEqual([atEntry.side, atEntry.points.X.time, atEntry.trade?.entry, atEntry.trade?.entryIdx]);
+  // Dieser Fall (1122-A3.2: der beim Einstieg gezeigte Handel bleibt derselbe) war eine Butterfly mit B über 0.886. Seit 1201-A2.1 zeigt die Suche sie nie:
+  // weder beim Einstieg (11-04 08:00) noch später. Die Regel „beim Einstieg gezeigt = später gezeigt“ prüfen die Harmonik-Spezifikationen
+  // (formation-harmonic-shown-at-entry-lib, formation-harmonic-base-freeze-lib) mit Formationen ohne diese B-Regel; die Erwartung hier ist neu, nicht gelockert.
+  frm('but-bad-h4-01: B weit jenseits von X: die Suche zeigt die Butterfly weder beim Einstieg noch später (1201-A2.1)', () => {
+    for (const iso of ['2025-11-04T08:00', '2025-11-06T00:00']) {
+      const shown = analyzeAt('but-bad-h4-01', iso);
+      expect(shown.trade, iso).toBeUndefined();
+      expect(Object.keys(shown.points).length === 0 || (state(shown, 'BUT-02') === M && state(shown, 'BUT-03') === N), iso).toBe(true);
+    }
   });
 
   frm('but-bad-h4-02: Negativ – C nur an 0.264 von A → B (BUT 04 ☐), die Butterfly ist ungültig', () => {
