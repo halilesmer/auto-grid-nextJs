@@ -9,13 +9,20 @@ const STORAGE_KEY = 'grid-robot-formation-sidebar';
 /** Ab dieser Breite (Tailwind `lg`) schiebt die offene Leiste den Chart; darunter läge kein Chart mehr daneben */
 const WIDE_QUERY = '(min-width: 1024px)';
 
+/**
+ * Zwei Panels ab lg (1201-A1): die Karte und die Favoriten sind getrennt auf/zu. `tab` ist der letzte Karten-Reiter (nie „favorites“).
+ * Unter lg zeigt die schwebende Karte genau eines von beiden (`open`/`activeTab` unten), wie vorher.
+ */
 interface Stored {
-  open: boolean;
-  tab: SidebarTab;
+  card: boolean;
+  favorites: boolean;
+  tab: Exclude<CardTab, 'favorites'>;
+  /** Letzter Reiter der schwebenden Karte unter lg, auch „favorites“: `setOpen(true)` öffnet dort wieder (wie vor 1201-A1) */
+  floatTab: CardTab;
 }
 
 /** Stand beim ersten Rendern, auf dem Server und bei der Hydration: zu (beide müssen übereinstimmen) */
-const SERVER_SNAPSHOT: Stored = { open: false, tab: 'conditions' };
+const SERVER_SNAPSHOT: Stored = { card: false, favorites: false, tab: 'conditions', floatTab: 'conditions' };
 
 function readRaw(): string | null {
   try {
@@ -26,15 +33,25 @@ function readRaw(): string | null {
   }
 }
 
+const isCardTab = (value: unknown): value is Stored['tab'] => value === 'conditions' || value === 'overview' || value === 'trades';
+
 function parse(raw: string | null): Stored {
   try {
-    const value = JSON.parse(raw ?? 'null') as Partial<Stored> | null;
-    if (value && typeof value.open === 'boolean' && CARD_TABS.includes(value.tab as CardTab)) return { open: value.open, tab: value.tab as CardTab };
+    const value = JSON.parse(raw ?? 'null') as (Partial<Stored> & { open?: unknown; tab?: unknown }) | null;
+    if (value && typeof value.card === 'boolean' && typeof value.favorites === 'boolean' && isCardTab(value.tab)) {
+      const fallback: CardTab = value.favorites && !value.card ? 'favorites' : value.tab;
+      return { card: value.card, favorites: value.favorites, tab: value.tab, floatTab: CARD_TABS.includes(value.floatTab as CardTab) ? (value.floatTab as CardTab) : fallback };
+    }
+    // Alte Form `{open, tab}` (ein einziges Panel): weiterlesen, damit niemand seinen Stand verliert
+    if (value && typeof value.open === 'boolean' && CARD_TABS.includes(value.tab as CardTab)) {
+      const onFavorites = (value.tab as string) === 'favorites';
+      return { card: value.open && !onFavorites, favorites: value.open && onFavorites, tab: isCardTab(value.tab) ? value.tab : 'conditions', floatTab: value.tab as CardTab };
+    }
   } catch {
     // Beschädigter Eintrag: es gilt der Startwert
   }
   // Erster Besuch: ab lg offen auf „Bedingungen“, darunter zu
-  return { open: window.matchMedia(WIDE_QUERY).matches, tab: 'conditions' };
+  return { card: window.matchMedia(WIDE_QUERY).matches, favorites: false, tab: 'conditions', floatTab: 'conditions' };
 }
 
 // useSyncExternalStore verlangt denselben Snapshot, solange sich der gespeicherte Text nicht ändert
@@ -68,15 +85,28 @@ function change(next: Stored) {
   listeners.forEach((listener) => listener());
 }
 
-/** Seitenleiste vom Modus Formation von /chart (Reiter Bedingungen und Favoriten): offen/zu und gewählter Reiter bleiben im Browser. */
+/** Panels vom Modus Formation von /chart (Karte und Favoriten): je auf/zu und der letzte Karten-Reiter bleiben im Browser. */
 export function useFormationSidebar() {
   const state = useSyncExternalStore(subscribe, getSnapshot, () => SERVER_SNAPSHOT);
-  /** Ein Klick (Statuschip) auf den aktiven Reiter klappt die Karte zu, sonst öffnet er sie auf diesem Reiter */
-  const toggle = (tab: SidebarTab) => change(state.open && state.tab === tab ? { ...state, open: false } : { open: true, tab });
-  const show = (tab: SidebarTab) => change({ open: true, tab });
-  /** Ohne den Reiter zu ändern auf- oder zuklappen (Kopfzeile der Karte, Taste „Karte“) */
-  const setOpen = (open: boolean) => change({ ...state, open });
-  const selectTab = (tab: SidebarTab) => change({ ...state, tab });
-  const close = () => change({ ...state, open: false });
-  return { ...state, toggle, show, close, setOpen, selectTab };
+  // Unter lg: eine schwebende Karte mit vier Reitern; Favoriten allein zeigen den Reiter „favorites“
+  const open = state.card || state.favorites;
+  const activeTab: CardTab = state.favorites && !state.card ? 'favorites' : state.tab;
+  /** Karte ab lg: ohne den Reiter zu ändern auf- oder zuklappen (Knopf „Karte“ in der Leiste) */
+  const setCard = (card: boolean) => change({ ...state, card, floatTab: card ? state.tab : state.floatTab });
+  const setFavorites = (favorites: boolean) => change({ ...state, favorites, floatTab: favorites ? 'favorites' : state.floatTab });
+  /** Karte öffnen und auf diesen Reiter stellen (Favoriten bleiben, wie sie sind) */
+  const showCard = (tab: Stored['tab'] = state.tab) => change({ ...state, card: true, tab, floatTab: tab });
+  const selectCardTab = (tab: Stored['tab']) => change({ ...state, tab, floatTab: tab });
+  /** Statuschip: ein Klick auf den offenen Reiter klappt die Karte zu, sonst öffnet er sie auf diesem Reiter */
+  const toggleCardTab = (tab: Stored['tab']) => change({ ...state, card: !(state.card && state.tab === tab), tab, floatTab: tab });
+  // Schwebende Karte unter lg (ein Panel, vier Reiter)
+  const setOpen = (next: boolean) => {
+    if (!next) return change({ ...state, card: false, favorites: false });
+    // Öffnet auf dem letzten Reiter der schwebenden Karte, auch auf „favorites“
+    if (state.floatTab === 'favorites') change({ ...state, card: false, favorites: true });
+    else change({ ...state, card: true, favorites: false, tab: state.floatTab });
+  };
+  const selectTab = (tab: CardTab) => change(tab === 'favorites' ? { ...state, card: false, favorites: true, floatTab: tab } : { ...state, card: true, favorites: false, tab, floatTab: tab });
+  const close = () => change({ ...state, card: false, favorites: false });
+  return { cardOpen: state.card, favoritesOpen: state.favorites, cardTab: state.tab, open, tab: activeTab, setCard, setFavorites, showCard, selectCardTab, toggleCardTab, setOpen, selectTab, close };
 }
