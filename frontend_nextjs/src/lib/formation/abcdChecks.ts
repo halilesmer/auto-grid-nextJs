@@ -26,6 +26,7 @@ import {
   type AbcdShape,
 } from './abcd';
 import { levelPrice, legLength, type FibLeg } from './fib';
+import { wideAgainst } from './f2618';
 import { ABCD_PARAMS, BAT_PARAMS, CONTEXT_TIMEFRAMES, FRZ_PARAMS, GAR_PARAMS, HARMONIC_PARAMS, type ContextTimeframe } from './params';
 import { emergencyStopOf, fibPrice, strongZoneAt, targetEnd } from './trade';
 import { tradeStatusOf } from './tradeStatus';
@@ -79,6 +80,7 @@ const RULES: Record<string, [RuleKind, RuleStatus]> = {
   'ABCD-24': ['exclusion', 'confirmed'],
   'ABCD-25': ['exclusion', 'confirmed'],
   'ABCD-26': ['exclusion', 'assumption'],
+  'ABCD-27': ['exclusion', 'assumption'],
 };
 
 /** Bedingungen mit Prüfung, in der Reihenfolge des Regelwerks */
@@ -118,6 +120,47 @@ interface NearZone {
   tf: ContextTimeframe;
   /** Tests der Fraktalzone vor der D-Kerze (ohne D selbst); Engulf-Zonen haben keine Zählung */
   testsBeforeD: number;
+}
+
+/**
+ * Zonen am Level 1 des Tripels (Ort des D, ABCD-10/13): Fraktal- und Engulf-Zonen der Handelsseite im Abstand `near`, die nicht erst das D selbst bildet
+ * (Zirkelschluss). Eine Quelle für ABCD-13 und die Ausnahme des ersten Tests bei ABCD-27.
+ */
+function nearZonesOf(frz: Env['frz'], bars: readonly FormationBar[], view: NonNullable<ReturnType<Env['views']['get']>>, s: AbcdShape, near: number | null, tf: ContextTimeframe): NearZone[] {
+  const { side, d } = s;
+  const tradeZone = zoneSideOf(side);
+  const out: NearZone[] = [];
+  const dTime = d ? bars[d.idx].time : Infinity;
+  const testsBefore = (z: { rect: Rect; fractalTimes: number[] }): number => {
+    if (!d) return 0;
+    const lastFractal = Math.max(...z.fractalTimes.map((ft) => bars.findIndex((b) => b.time === ft)));
+    return countTests(bars, tradeZone, z.rect, lastFractal + N + 1, d.idx - 1, () => false, []);
+  };
+  if (near === null) return out;
+  for (const z of [...frz.zones, ...frz.reversed]) {
+    const formedByD = z.fractalTimes.every((ft) => ft >= dTime);
+    if (z.side === tradeZone && !formedByD && gapToRect(z.rect, s.level1) <= near) out.push({ rect: z.rect, tf: z.tf, testsBeforeD: testsBefore(z) });
+  }
+  for (const z of engulfZones(bars, view.wide)) {
+    const formedByD = d !== null && z.idx >= d.idx;
+    if (z.holds && z.side === side && !formedByD && gapToRect(z.rect, s.level1) <= near) out.push({ rect: z.rect, tf, testsBeforeD: 0 });
+  }
+  return out;
+}
+
+/**
+ * ABCD-27 (SIG-38): am Einstieg an Level 1 (RSI-Weg, Kerze k1 = letzte Kerze von `E`) eine volumenstarke Kerze gegen den Trade an der Berührung (k1 oder die Kerze davor,
+ * wie 2618-10). Ausnahme: der erste Test der Zone am D (ABCD-13 ☑). Der Umkehrweg ist nicht betroffen: seine letzte Kerze ist die Umkehrkerze in Trade-Richtung.
+ * Die Zonen werden nur gebaut, wenn die Kerze auffällt.
+ */
+function sig38At(E: Env, zonesOf: () => Env | null, s: AbcdShape, near: number | null, rsiPath: boolean): boolean {
+  const { tf } = E;
+  const view = E.views.get(tf)!;
+  const last = view.bars.length - 1;
+  if (!rsiPath || !dReached(s) || entryIdxOf(view.bars, s) !== last || wideAgainst(E, tf, { es: s.es }, last) !== true) return false;
+  const ZE = zonesOf();
+  const zones = nearZonesOf(ZE ? ZE.frz : { zones: [], reversed: [] }, view.bars, view, s, near, tf);
+  return !(zones.length > 0 && zones.every((z) => z.testsBeforeD === 0));
 }
 
 /** Urteil „nicht ungültig“ von Gartley und Bat je Umgebung und Form (Code + Form als Schlüssel): Level-Umfeld und Stop-Anker am Einstieg fragen dieselbe Form oft zweimal */
@@ -472,6 +515,9 @@ export function entryChecksAt(E: Env, zonesOf: () => Env | null, p: AbcdPoints, 
   }
   let need22 = false;
   if (near !== null) for (let k = d.idx; k <= last && !need22; k++) if (side === 'sell' ? bars[k].close > s.level1 - near : bars[k].close < s.level1 + near) need22 = true;
+  // ABCD-27 (SIG-38): am Einstieg an Level 1 (RSI-Weg, Kerze k1) eine volumenstarke Kerze gegen den Trade an der Berührung (k1 oder die Kerze davor).
+  // Ausnahme: der erste Test der Zone am D (ABCD-13 ☑). Der Umkehrweg ist nicht betroffen: seine letzte Kerze ist die Umkehrkerze in Trade-Richtung.
+  if (zoneChecks && sig38At(E, Z, s, near, out.s17 === 'met' || out.s18 === 'met')) return fail('ABCD-27');
   if (zoneChecks && (need10 || need22) && near !== null) {
     const ZE = Z();
     const frz = ZE ? ZE.frz : { zones: [], reversed: [] };
@@ -723,28 +769,7 @@ function evaluateFull(
   const { near, inner, isNear, harmonic } = level;
   const secondLevels = level.secondLevels();
   const tradeZone = zoneSideOf(side);
-  const nearZones: NearZone[] = [];
-  // Die Zone, die erst das D selbst bildet (fertiges Fraktal am D), zählt nicht als Ort des D (Zirkelschluss)
-  const dTime = d ? bars[d.idx].time : Infinity;
-  const testsBefore = (z: { rect: Rect; fractalTimes: number[] }): number => {
-    if (!d) return 0;
-    const lastFractal = Math.max(...z.fractalTimes.map((ft) => bars.findIndex((b) => b.time === ft)));
-    return countTests(bars, tradeZone, z.rect, lastFractal + N + 1, d.idx - 1, () => false, []);
-  };
-  if (near !== null) {
-    for (const z of [...env.frz.zones, ...env.frz.reversed]) {
-      const formedByD = z.fractalTimes.every((ft) => ft >= dTime);
-      if (z.side === tradeZone && !formedByD && gapToRect(z.rect, s.level1) <= near) {
-        nearZones.push({ rect: z.rect, tf: z.tf, testsBeforeD: testsBefore(z) });
-      }
-    }
-    for (const z of engulfZones(bars, view.wide)) {
-      const formedByD = d !== null && z.idx >= d.idx;
-      if (z.holds && z.side === side && !formedByD && gapToRect(z.rect, s.level1) <= near) {
-        nearZones.push({ rect: z.rect, tf, testsBeforeD: 0 });
-      }
-    }
-  }
+  const nearZones = nearZonesOf(env.frz, bars, view, s, near, tf);
   const higherTf = neighborTf(env, tf, -1);
   const lowerTf = neighborTf(env, tf, 1);
 
@@ -834,6 +859,12 @@ function evaluateFull(
   // ABCD-26 nach der Einstiegskerze: ein Bruch von C ab dem Einstieg ist der Weg zum Ziel
   add('ABCD-26', flag(trendBreaksC(trend, s, reached && d ? freezeIdx : null)));
   const rule = forcedRule ?? (dInput === undefined && reached && d && atEntry?.ctx ? entryRuleOf(env, p, atEntry, true) : null);
+  // ABCD-27 (SIG-38) folgt der Entscheidung der Einstiegsregel: nach dem Einstieg friert die Liste ein, spätere Kerzen ändern sie nicht
+  const rsiAtD = checks.some((c) => (c.id === 'ABCD-17' || c.id === 'ABCD-18') && c.state === 'met');
+  let state27: CheckState = U;
+  if (rule) state27 = flag(rule.state === 'dead' && rule.invalid === 'ABCD-27');
+  else if (d && reached) state27 = flag(sig38At(env, () => env, s, near, rsiAtD));
+  add('ABCD-27', state27);
   if (rule?.state === 'entered') {
     for (const [id, st] of [['ABCD-17', rule.s17], ['ABCD-18', rule.s18]] as const) checks[checks.findIndex((c) => c.id === id)] = mk(id, st ?? U, rule.rsi ?? undefined);
     const noRsiE = rule.s17 === 'unmet' && rule.s18 === 'unmet';
@@ -845,7 +876,7 @@ function evaluateFull(
   // Die übrigen Pflichten zählen nur, solange kein Endpunkt wartet.
   const waiting = stateOf('ABCD-03') === 'unmet' || stateOf('ABCD-08') === 'unmet';
   const causesInvalid = (c: Check) =>
-    (['ABCD-21', 'ABCD-22', 'ABCD-23', 'ABCD-24', 'ABCD-25', 'ABCD-26'].includes(c.id) && c.state === 'met') ||
+    (['ABCD-21', 'ABCD-22', 'ABCD-23', 'ABCD-24', 'ABCD-25', 'ABCD-26', 'ABCD-27'].includes(c.id) && c.state === 'met') ||
     (['ABCD-01', 'ABCD-02', 'ABCD-04', 'ABCD-05', 'ABCD-06'].includes(c.id) && c.state === 'unmet') ||
     (!waiting && c.kind === 'required' && c.state === 'unmet' && c.id !== 'ABCD-07' && !(rule?.state === 'waiting' && c.id === 'ABCD-20'));
   const invalidBy = checks.filter(causesInvalid).map((c) => c.id);

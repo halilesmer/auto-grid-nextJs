@@ -62,6 +62,8 @@ test.describe('AB=CD: Einstiegsregel (1126-A20.2.1.2)', () => {
     expect(c.side).toBe('buy');
     expect(c.verdict).toBe('valid');
     expect(['ABCD-17', 'ABCD-18', 'ABCD-20'].map((id) => state(c, id))).toEqual(['unmet', 'unmet', 'met']);
+    // SIG-38 gilt nur für den RSI-Weg: die Kerze 15:00 vor der Umkehrkerze ist volumenstark (2,1 ×) und fällt, der Umkehrweg bleibt unberührt (Entscheidung 1130-A1.2)
+    expect(state(c, 'ABCD-27')).toBe('unmet');
     expect(timeOf(XAU, c)).toBe('2026-07-17T16:00');
     expect(c.trade!.entry).toBe(XAU[c.trade!.entryIdx!].close);
     expect(c.trade!.entry).toBeCloseTo(3997.47, 2);
@@ -83,13 +85,19 @@ test.describe('AB=CD: Einstiegsregel (1126-A20.2.1.2)', () => {
   });
 
   // Weg des RSI: ABCD-17 und ABCD-18 ☑ am D; Einstieg an Level 1 in der Kerze, die es erreicht
-  frm('XAUUSD 2026-10-07 15:00 Kauf, RSI-Weg: Einstieg an Level 1', () => {
-    const c = closeOf(ctxOf('XAUUSD', XAU), '2026-10-07T15:00');
+  // Entscheidung 1130-A1.2 (SIG-38, ABCD-27): vorher Einstieg an Level 1 (4061.99, TP1 und TP2); die Einstiegskerze ist 5,5 × so groß wie der Mittelwert und fällt gegen den Kauf
+  frm('XAUUSD 2026-10-07 15:00 Kauf, RSI-Weg: volumenstarke Gegenkerze an Level 1 (SIG-38), kein Einstieg (Entscheidung 1130-A1.2, vorher Handel)', () => {
+    const ctx = ctxOf('XAUUSD', XAU);
+    const c = closeOf(ctx, '2026-10-07T15:00');
     expect(c.side).toBe('buy');
-    expect(c.verdict).toBe('valid');
-    expect(['ABCD-17', 'ABCD-18'].map((id) => state(c, id))).toEqual(['met', 'met']);
-    expect(c.trade!.entry).toBeCloseTo(4061.99, 2);
-    expect(timeOf(XAU, c)).toBe('2026-10-07T15:00');
+    expect(c.trade).toBeUndefined();
+    expect(c.verdict).toBe('invalid');
+    expect(c.invalidBy).toContain('ABCD-27');
+    expect(state(c, 'ABCD-27')).toBe('met');
+    // später bleibt es dabei: die Entscheidung gilt am Einstieg
+    const later = closeOf(ctx, '2026-10-07T20:00');
+    expect(later.trade).toBeUndefined();
+    expect(state(later, 'ABCD-27')).toBe('met');
   });
 
   frm('XAUUSD 2026-10-09 07:00 Verkauf, RSI-Weg: Liste und Urteil bleiben am Einstieg, auch wenn ABCD-22 und ABCD-23 später greifen würden (1130-A1.1)', () => {
@@ -107,47 +115,47 @@ test.describe('AB=CD: Einstiegsregel (1126-A20.2.1.2)', () => {
     expect([later.trade!.entry, later.trade!.stop, later.trade!.entryIdx]).toEqual([atEntry.trade!.entry, atEntry.trade!.stop, atEntry.trade!.entryIdx]);
   });
 
-  frm('EURUSD 2026-06-01 16:00 Kauf, RSI-Weg: ABCD-17 und ABCD-18 bleiben wie am Einstieg, der Handel läuft bis TP1 und TP2', () => {
+  // Entscheidung 1130-A1.2: beide früheren Handelstests dieses Falls (TP1 und TP2; Liste friert am Einstieg ein) hatten einen Handel, den SIG-38 jetzt ausschließt
+  // (Einstiegskerze 5,0 ×, gegen den Kauf). Der Fall „Liste friert ein“ steht weiter im XAUUSD-Test vom 9. Oktober (1130-A1.1).
+  frm('EURUSD 2026-06-01 16:00 Kauf, RSI-Weg: volumenstarke Gegenkerze an Level 1 (SIG-38), kein Einstieg (Entscheidung 1130-A1.2, vorher Handel bis TP1 und TP2)', () => {
     const ctx = ctxOf('EURUSD', EUR);
-    const c = closeOf(ctx, '2026-06-01T16:00');
+    for (const open of ['2026-06-01T16:00', '2026-06-03T12:00']) {
+      const c = closeOf(ctx, open);
+      expect(c.side, open).toBe('buy');
+      expect(c.trade, open).toBeUndefined();
+      expect(state(c, 'ABCD-27'), open).toBe('met');
+      expect(c.invalidBy, open).toContain('ABCD-27');
+    }
+  });
+
+  // k1−1 und k1 beide volumenstark gegen den Kauf (2,2 ×, 11,5 ×): ABCD-18 ☑, ABCD-17 ☐
+  frm('EURUSD 2026-08-28 17:00 Kauf, RSI-Weg (ABCD-18): volumenstarke Gegenkerzen an Level 1 und davor (SIG-38), kein Einstieg', () => {
+    const ctx = ctxOf('EURUSD', EUR);
+    const c = closeOf(ctx, '2026-08-28T17:00');
     expect(c.side).toBe('buy');
-    expect(r5(c.trade!.entry!)).toBe(1.16201);
-    expect(['ABCD-17', 'ABCD-18'].map((id) => state(c, id))).toEqual(['met', 'met']);
-    const end = closeOf(ctx, '2026-06-03T00:00');
-    expect(end.trade!.status?.kind).toBe('tp12');
-    expect(['ABCD-17', 'ABCD-18'].map((id) => state(end, id))).toEqual(['met', 'met']);
+    expect(c.trade).toBeUndefined();
+    expect(['ABCD-17', 'ABCD-18', 'ABCD-27'].map((id) => state(c, id))).toEqual(['unmet', 'met', 'met']);
   });
 
-  // 1130-A1.1: nach dem Einstieg friert die ganze Liste samt Urteil ein; die späteren Kerzen ändern nur den Handelsblock
-  frm('EURUSD 2026-06-01 16:00 Kauf: am 3. Juni 12:00 ist das Urteil gültig und die Liste wie am Einstieg (vorher ungültig durch ABCD-19, ABCD-21, ABCD-22)', () => {
-    const ctx = ctxOf('EURUSD', EUR);
-    const atEntry = closeOf(ctx, '2026-06-01T16:00');
-    const later = closeOf(ctx, '2026-06-03T12:00');
-    expect(atEntry.verdict).toBe('valid');
-    expect(later.verdict).toBe('valid');
-    expect(later.invalidBy).toEqual([]);
-    expect(later.checks.map((c) => [c.id, c.state, c.kind])).toEqual(atEntry.checks.map((c) => [c.id, c.state, c.kind]));
-    expect(['ABCD-14', 'ABCD-15'].map((id) => state(later, id))).toEqual(['met', 'met']);
-    expect(['ABCD-19', 'ABCD-21', 'ABCD-22'].map((id) => state(later, id))).toEqual(['unmet', 'unmet', 'unmet']);
-    expect(later.trade!.status?.kind).toBe('tp12');
-    // vor der Einstiegskerze gibt es noch keinen Einstieg
-    expect(closeOf(ctx, '2026-06-01T15:00').trade?.entry ?? null).toBeNull();
+  frm('EURUSD 2026-10-01 10:00 Kauf, RSI-Weg: Einstiegskerze 1,9 × gegen den Kauf (SIG-38), kein Einstieg', () => {
+    const c = closeOf(ctxOf('EURUSD', EUR), '2026-10-01T10:00');
+    expect(c.side).toBe('buy');
+    expect(c.trade).toBeUndefined();
+    expect(state(c, 'ABCD-27')).toBe('met');
   });
 
-  // H4 aus UTC-Kovalen der H1-Kerzen (Brokerkerzen können am Tagesrand abweichen). Kein zweiter Umkehrweg in den echten Daten (1130-A1.6): dieser H4-Handel ist RSI-Weg.
-  frm('XAUUSD 2026-03-18 16:00 H4 Kauf, RSI-Weg: Einstieg an Level 1, Stop 2·Einstieg − TP1, später ausgestoppt', () => {
+  // H4 aus UTC-Kerzen der H1-Kerzen (Brokerkerzen können am Tagesrand abweichen). Entscheidung 1130-A1.2: vorher RSI-Weg-Handel (Einstieg 4816.24, Stop 4654.88, ausgestoppt);
+  // jetzt zählt die Kerze vor der Einstiegskerze (k1−1, 12:00, 2,8 × gegen den Kauf), die Einstiegskerze selbst (16:00, 1,2 ×) ist nicht volumenstark
+  frm('XAUUSD 2026-03-18 16:00 H4 Kauf, RSI-Weg: volumenstarke Gegenkerze vor der Einstiegskerze (SIG-38, k1−1), kein Einstieg (Entscheidung 1130-A1.2, vorher Handel)', () => {
     const ctx = ctxOf('XAUUSD', XAU);
     const h4 = (iso: string): Candidate => analyzeAbcd(ctx, Date.parse(`${iso}:00Z`) / 1000).find((a) => a.tf === 'H4')!.candidate;
-    const c = h4('2026-03-18T20:00');
-    expect(c.side).toBe('buy');
-    expect(c.verdict).toBe('valid');
-    expect(['ABCD-17', 'ABCD-18', 'ABCD-20'].map((id) => state(c, id))).toEqual(['met', 'met', 'unmet']);
-    expect(timeOf(agg(XAU, 14400), c)).toBe('2026-03-18T16:00');
-    expect(c.trade!.entry).toBeCloseTo(4816.24, 2);
-    expect(c.trade!.entry).not.toBe(agg(XAU, 14400)[c.trade!.entryIdx!].close);
-    expect(c.trade!.stop).toBeCloseTo(4654.88, 2);
-    expect(c.trade!.status?.kind).toBe('open');
-    expect(h4('2026-03-19T19:00').trade!.status?.kind).toBe('stopped');
+    for (const iso of ['2026-03-18T20:00']) {
+      const c = h4(iso);
+      expect(c.side, iso).toBe('buy');
+      expect(c.trade, iso).toBeUndefined();
+      expect(c.verdict, iso).toBe('invalid');
+      expect(['ABCD-17', 'ABCD-18', 'ABCD-27'].map((id) => state(c, id)), iso).toEqual(['met', 'met', 'met']);
+    }
   });
 
   // Der Kandidat ist am Schluss der Einstiegskerze ungültig: kein Handel (vorher ging der Handel an Level 1 ein und stand mit Urteil „ungültig“)
