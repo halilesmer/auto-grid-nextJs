@@ -10,6 +10,7 @@
  * Bei einem gebildeten D (gültig mit Punkt D) und bei allen anderen Urteilen gibt es kein Modell.
  */
 import { expectedD } from './drawingLayout';
+import { ENTRY_FIB, entryLevelOf, fibLevel } from './entryLevel';
 import { FINAL_POINT, type ScanFormation } from './scan';
 import type { Candidate, Side } from './types';
 
@@ -27,8 +28,6 @@ interface FormRules {
   bBreak?: string;
   /** B-Tiefe: je Regel die Zeichnung mit dem Fib X → A, die Stelle der Stufe in `levels` und die Art (`min` = B muss mindestens bis dorthin, `max` = B darf nicht darüber hinaus) */
   bDepth?: DepthRule[];
-  /** D-Niveau als Stufe eines Fibs (Zeichnung, Stelle in `levels`, Name der Strecke) */
-  dFib?: { drawing: string; level: number; leg: string };
 }
 
 interface DepthRule {
@@ -40,14 +39,13 @@ interface DepthRule {
 }
 
 const RULES: Partial<Record<ScanFormation, FormRules>> = {
-  BUT: { bBreak: 'BUT-06', bDepth: [{ rule: 'BUT-02', drawing: 'Z-BUT-01', level: 0, leg: 'XA', kind: 'min' }], dFib: { drawing: 'Z-BUT-01', level: 2, leg: 'XA' } },
+  BUT: { bBreak: 'BUT-06', bDepth: [{ rule: 'BUT-02', drawing: 'Z-BUT-01', level: 0, leg: 'XA', kind: 'min' }] },
   // Gartley: B bis 0,618 (GAR-03), nicht tiefer als 0,786 (GAR-15); D an der AB-Ausdehnung (GAR-05)
   GAR: {
     bDepth: [
       { rule: 'GAR-03', drawing: 'Z-GAR-02', level: 1, leg: 'XA', kind: 'min' },
       { rule: 'GAR-15', drawing: 'Z-GAR-02', level: 2, leg: 'XA', kind: 'max' },
     ],
-    dFib: { drawing: 'Z-GAR-03', level: 3, leg: 'AB' },
   },
   // Bat: B bis 0,5 (BAT-05), nicht tiefer als 0,618 (BAT-14); D bei 0,886 (BAT-07)
   BAT: {
@@ -55,7 +53,6 @@ const RULES: Partial<Record<ScanFormation, FormRules>> = {
       { rule: 'BAT-05', drawing: 'Z-BAT-02', level: 0, leg: 'XA', kind: 'min' },
       { rule: 'BAT-14', drawing: 'Z-BAT-02', level: 1, leg: 'XA', kind: 'max' },
     ],
-    dFib: { drawing: 'Z-BAT-02', level: 2, leg: 'XA' },
   },
   CRB: { bBreak: 'CRB-05', bDepth: [{ rule: 'CRB-06', drawing: 'Z-CRB-01', level: 0, leg: 'XA', kind: 'min' }] },
   CYP: { bBreak: 'CYP-15', bDepth: [{ rule: 'CYP-03', drawing: 'Z-CYP-01', level: 0, leg: 'XA', kind: 'min' }] },
@@ -111,27 +108,7 @@ export interface DArrowModel {
   tip: { title: string; body: string; meta: string };
 }
 
-/** Preis eines Fib-Niveaus der Zeichnung `drawing` (Anker X → A: A + Stufe × (X − A)) */
-function fibLevel(c: Candidate, drawing: string, index: number): { price: number; ratio: number } | null {
-  const d = c.drawings.find((z) => z.id === drawing);
-  const [start, end] = d?.anchors ?? [];
-  const ratio = d?.levels?.[index];
-  if (!start || !end || ratio === undefined) return null;
-  return { price: end.price + ratio * (start.price - end.price), ratio };
-}
-
-/** D-Niveau: Fib der Formation (wenn sie eins nennt), sonst Ziellinie, Mitte der D-Zone oder Einstieg */
-function dLevelOf(c: Candidate, form: ScanFormation): { price: number; ratio: number | null } | null {
-  const rules = RULES[form];
-  if (rules?.dFib) {
-    const f = fibLevel(c, rules.dFib.drawing, rules.dFib.level);
-    if (f) return { price: f.price, ratio: Math.abs(f.ratio) };
-  }
-  const hline = c.drawings.find((d) => d.tool === 'hline')?.anchors[0]?.price;
-  const zone = c.drawings.find((d) => d.tool === 'zone')?.anchors;
-  const price = hline ?? (zone && zone.length >= 2 ? (zone[0].price + zone[1].price) / 2 : (c.trade?.entry ?? null));
-  return price === null || price === undefined ? null : { price, ratio: null };
-}
+const dLevelOf = entryLevelOf;
 
 const COLOR = { buy: 'var(--success)', sell: 'var(--danger)', warn: 'var(--warning)', bad: 'var(--danger)', target: 'var(--info)', muted: 'var(--muted-foreground)' } as const;
 
@@ -147,7 +124,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
   const dLevel = dLevelOf(c, form);
   const sideWord = text(side === 'buy' ? 'formation.dArrow.buy' : 'formation.dArrow.sell');
   const targetLabel = (ratio: number | null) =>
-    ratio !== null && rules?.dFib ? text('formation.dArrow.targetRatio', { leg: rules.dFib.leg, ratio: fmt(ratio) }) : text('formation.dArrow.target');
+    ratio !== null && ENTRY_FIB[form] ? text('formation.dArrow.targetRatio', { leg: ENTRY_FIB[form]!.leg, ratio: fmt(ratio) }) : text('formation.dArrow.target');
   const levelX1 = (() => {
     const p = c.points.X ?? c.points.A;
     const px = p ? x(p.time) : null;

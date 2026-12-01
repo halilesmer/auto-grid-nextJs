@@ -5,6 +5,7 @@
  */
 import { FINAL_POINT, type ScanFormation } from './scan';
 import type { Anchor, Candidate, Drawing } from './types';
+import { entryLevelOf } from './entryLevel';
 import type { FormationLineRole } from './lineStyle';
 
 export type Tone = 'side' | 'ratio' | 'target' | 'entry' | 'zone' | 'mark' | 'text';
@@ -63,9 +64,8 @@ export function expectedD(c: Candidate, form: ScanFormation, after?: { time: num
   if (FINAL_POINT[form] !== 'D' || c.verdict !== 'forming' || reached) return null;
   const { A, B, C } = c.points;
   if (!A || !B || !C) return null;
-  const hline = c.drawings.find((d) => d.tool === 'hline')?.anchors[0]?.price;
-  const zone = c.drawings.find((d) => d.tool === 'zone')?.anchors;
-  const price = hline ?? (zone && zone.length >= 2 ? (zone[0].price + zone[1].price) / 2 : (c.trade?.entry ?? null));
+  // Giriş seviyesi tek kaynak (D oku 1201-A1.6): önce formun Fib seviyesi, AB=CD çizgisi değil
+  const price = entryLevelOf(c, form)?.price;
   if (price === null || price === undefined) return null;
   const time = C.time + Math.max(0, B.time - A.time);
   // Abgelaufene Zeit (R1-07): das D steht frühestens eine Kerze hinter der letzten Kerze, nie zwischen geschlossenen Kerzen
