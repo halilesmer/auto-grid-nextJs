@@ -19,3 +19,9 @@ Date: 2026-12-01. Features: UI-22, FRM-29, FRM-37. Design approved by Halil the 
 - `ChartSideRail` shows two panels (`data-panel="card"` and `data-panel="favorites"`). `ChartPage` takes `panelCount` (0, 1 or 2) instead of `panelShown`.
 - `OneChart.openFavorite` closes the card on a second click of the same product (only from 1024 px). The mobile code path is unchanged.
 - Tests: the old "one panel" tests of UI-22 and FRM-37 changed to the new behaviour; new FRM-29 tests cover open, close, switch, slide to the rail, 616 px and the old storage format.
+
+## Screenshots (1440×900, dark theme)
+
+- `images/2026-12-01-card-panel-1-card-closed.png`: Favourites open, card closed.
+- `images/2026-12-01-card-panel-2-two-panels.png`: card and Favourites open. The EURUSD row has the 2 px primary line.
+- `images/2026-12-01-card-panel-3-card-only.png`: Favourites closed, card moved to the rail.
