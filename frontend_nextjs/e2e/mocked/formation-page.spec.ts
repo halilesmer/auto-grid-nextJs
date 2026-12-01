@@ -1349,6 +1349,20 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
     expect(stored).toMatchObject({ card: true, favorites: true, tab: 'conditions' });
   });
 
+  test('Unter 1024 px öffnet die schwebende Karte wieder auf ihrem letzten Reiter, auch Favoriten (1201-A1, Mobil bleibt)', { tag: '@FRM-29' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    worker.state.favorites[DEMO_ID] = ['EURUSD'];
+    await openPage(page, worker);
+    const toggle = page.getByTestId('chart-card-open');
+    await toggle.click();
+    await page.getByTestId('chart-card-tab-favorites').click();
+    await expect(page.getByTestId('chart-card-tab-favorites')).toHaveAttribute('aria-selected', 'true');
+    await toggle.click();
+    await expect(page.getByTestId('chart-card-tab-favorites')).toHaveCount(0);
+    await toggle.click();
+    await expect(page.getByTestId('chart-card-tab-favorites')).toHaveAttribute('aria-selected', 'true');
+  });
+
   test('Ein Fehler bei einem Produkt stoppt die anderen nicht und die Zeile gilt als unvollständig', { tag: '@FRM-29' }, async ({ page, worker }) => {
     worker.state.ratesErrorSymbols = ['GBPUSD'];
     await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);

@@ -1213,7 +1213,7 @@
     "e2e": {
       "datum": "2026-12-01",
       "status": "passed",
-      "tests": 22
+      "tests": 23
     },
     "unit": {
       "datum": "2026-12-01",
