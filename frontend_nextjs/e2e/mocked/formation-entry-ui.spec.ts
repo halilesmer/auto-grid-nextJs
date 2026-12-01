@@ -16,7 +16,8 @@ const H4 = 14400;
 const NOW = Date.parse('2025-11-19T04:00:00Z') / 1000;
 const fixture = named('e2e/fixtures/formation/but-buy-h4-02.json', parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/but-buy-h4-02.json', 'utf-8'))));
 
-async function openPage(page: Page, worker: MockWorker) {
+async function openPage(page: Page, worker: MockWorker, c: { fixture: typeof fixture; now: number; form: string } = { fixture, now: NOW, form: 'BUT' }) {
+  const { fixture, now: NOW, form } = c;
   const eur = worker.state.symbols.find((x) => x.name === 'EURUSD')!;
   if (!worker.state.symbols.some((x) => x.name === fixture.symbol)) worker.state.symbols = [...worker.state.symbols, { ...eur, name: fixture.symbol }];
   worker.state.settings[DEMO_ID] = { LOOP_INTERVAL_SECONDS: 2, SYMBOLS: groupZones([makeZone({ symbol: fixture.symbol })]) };
@@ -24,7 +25,7 @@ async function openPage(page: Page, worker: MockWorker) {
   const last = rows[rows.length - 1];
   worker.state.ratesSeries = { D1: [], H4: rows, H1: [], M15: [[NOW - 900, last[4], last[4], last[4], last[4]]] };
   await seedFixtureTrend(page, trendOf(fixture.bars), true);
-  await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&form=BUT&tf=H4`);
+  await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&form=${form}&tf=H4`);
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
   await expect(page.getByTestId('formation-d-arrow')).toBeVisible();
 }
@@ -73,6 +74,13 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
     await expect(page.getByTestId('formation-d-arrow-pips')).toContainText(/^\d+,\d pip$/);
     await page.mouse.move(5, 5);
     await page.screenshot({ path: test.info().outputPath('entry-default.png') });
+  });
+
+  test('Gartley: das Schild am Bildschirm zeigt die Uzantı mit Minuszeichen („AB -0,272“), nicht „AB 0,272“', { tag: '@FRM-49' }, async ({ page, worker }) => {
+    const gar = named('e2e/fixtures/formation/gar-buy-h4-01.json', parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/gar-buy-h4-01.json', 'utf-8'))));
+    await openPage(page, worker, { fixture: gar, now: Date.parse('2025-11-17T04:00:00Z') / 1000, form: 'GAR' });
+    await expect(level(page)).toContainText(/^Giriş · D = AB -0,272$/);
+    await expect(tag(page)).toHaveAttribute('data-main', '▲ AL girişi');
   });
 
   test('Doppelklick auf die Giriş çizgisi öffnet das Menü der Marke; „Seviyenin kaynağını yaz“ schaltet die Quelle; Neuladen behält es; „Varsayılana dön“ stellt her', { tag: '@FRM-49' }, async ({ page, worker }) => {

@@ -45,7 +45,7 @@ Fix: one function, `entryLevelOf` (`entryLevel.ts`), gives the price for `expect
 - `formation-line-menu.spec.ts`: the table has 12 rows (four new roles).
 
 ## Pictures
-Mock chart (E2E data), no account number on the screen. The right edge is crowded because the mock chart shows the whole series.
+Mock chart (E2E data), no account number on the screen. The view is zoomed to the formation (wheel zoom, then "latest bar").
 
 - ![Butterfly, waiting, light, 1440 px (defaults)](images/2026-12-01-d-arrow-but-wait-light-1440.png) Butterfly, waiting, light, 1440 px (defaults)
 - ![Butterfly, waiting, dark, 1920 px](images/2026-12-01-d-arrow-but-wait-dark-1920.png) Butterfly, waiting, dark, 1920 px
@@ -53,13 +53,14 @@ Mock chart (E2E data), no account number on the screen. The right edge is crowde
 - ![Butterfly, waiting, option set "today" (box, side-colored arrow, measure from close)](images/2026-12-01-d-arrow-but-wait-today-light-1440.png) Butterfly, waiting, option set "today" (box, side-colored arrow, measure from close)
 - ![Butterfly, B must break first](images/2026-12-01-d-arrow-but-bbreak-light-1440.png) Butterfly, B must break first
 - ![Butterfly, invalid (reason drawing at B stays)](images/2026-12-01-d-arrow-but-invalid-light-1440.png) Butterfly, invalid (reason drawing at B stays)
-- ![Gartley, waiting (entry AB -0.272, not AB=CD 1)](images/2026-12-01-d-arrow-gar-wait-light-1440.png) Gartley, waiting (entry AB -0.272, not AB=CD 1)
+- ![Gartley, waiting (entry AB -0,272, not AB=CD 1)](images/2026-12-01-d-arrow-gar-wait-light-1440.png) Gartley, waiting (entry AB -0,272, not AB=CD 1)
 - ![Gartley, open trade, light](images/2026-12-01-d-arrow-gar-open-light-1440.png) Gartley, open trade, light
 - ![Gartley, open trade, dark](images/2026-12-01-d-arrow-gar-open-dark-1440.png) Gartley, open trade, dark
-- ![Crab, waiting (D line now drawn: XA 1.618)](images/2026-12-01-d-arrow-crb-wait-light-1440.png) Crab, waiting (D line now drawn: XA 1.618)
-- ![Crab, B must break first with the D line and the axis price](images/2026-12-01-d-arrow-crb-open-light-1440.png) Crab, B must break first with the D line and the axis price
-- ![Cypher, trade drawings, light](images/2026-12-01-d-arrow-cyp-open-light-1440.png) Cypher, trade drawings, light
-- ![Cypher, trade drawings, dark](images/2026-12-01-d-arrow-cyp-open-dark-1440.png) Cypher, trade drawings, dark
+- ![Crab, waiting (D line now drawn: XA 1,618)](images/2026-12-01-d-arrow-crb-wait-light-1440.png) Crab, waiting (D line now drawn: XA 1,618)
+- ![Crab, B must break first, with the D line and the axis price](images/2026-12-01-d-arrow-crb-bbreak-light-1440.png) Crab, B must break first, with the D line and the axis price
+- ![Crab, open trade: stop red, targets green, tinted areas, thin gray D level, label "açık"](images/2026-12-01-d-arrow-crb-open-light-1440.png) Crab, open trade: stop red, targets green, tinted areas, thin gray D level, label "açık"
+- ![Cypher, trade drawings, light](images/2026-12-01-d-arrow-cyp-trade-light-1440.png) Cypher, trade drawings, light
+- ![Cypher, trade drawings, dark](images/2026-12-01-d-arrow-cyp-trade-dark-1440.png) Cypher, trade drawings, dark
 
 ## Open
 - Eye check of Halil in the live chart, phone not in scope (13–26 inch only).
