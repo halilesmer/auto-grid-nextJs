@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { FormationContext } from '../../src/lib/formation/context';
 import { parseFixture } from '../../src/lib/formation/fixture';
-import { analyzeBut } from '../../src/lib/formation/butChecks';
+import { analyzeBut, checkButCandidate } from '../../src/lib/formation/butChecks';
 import { analyzeGar } from '../../src/lib/formation/garChecks';
 import { analyzeCrb } from '../../src/lib/formation/crbChecks';
 import { analyzeCyp } from '../../src/lib/formation/cypChecks';
@@ -27,12 +27,18 @@ const at = (iso: string) => Date.parse(`${iso}:00Z`) / 1000;
 const ANALYZE = { BUT: analyzeBut, GAR: analyzeGar, CRB: analyzeCrb, CYP: analyzeCyp } as const;
 type Form = keyof typeof ANALYZE;
 
-function setup(form: Form, name: string, iso: string) {
+/** Eigene Punkte (Zeit, Preis) statt der Suche: die Suche zeigt eine Butterfly mit verfehltem B nicht mehr (1201-A2.1) */
+type ManualPoints = Record<'X' | 'A' | 'B' | 'C' | 'D', readonly [string, number]>;
+
+function setup(form: Form, name: string, iso: string, manual?: ManualPoints) {
   const path = `e2e/fixtures/formation/${name}.json`;
   const fixture = named(path, parseFixture(JSON.parse(readFileSync(path, 'utf-8'))));
   const ctx = new FormationContext(fixture.symbol, { H4: fixture.bars }, { trend: trendOf(fixture.bars) });
   const t = at(iso);
-  const candidate = ANALYZE[form](ctx, t).find((a) => a.tf === 'H4')!.candidate;
+  const pt = (k: keyof ManualPoints) => ({ time: at(manual![k][0]), price: manual![k][1] });
+  const candidate = manual
+    ? checkButCandidate(ctx, t, { tf: 'H4', x: pt('X'), a: pt('A'), b: pt('B'), c: pt('C'), d: pt('D') })
+    : ANALYZE[form](ctx, t).find((a) => a.tf === 'H4')!.candidate;
   const last = fixture.bars.filter((b) => b.time + H4 <= t).slice(-1)[0];
   const pip = pipOf(fixture.symbol);
   const x = (time: number) => ((time - fixture.bars[0].time) / H4) * 8;
@@ -51,7 +57,9 @@ function setup(form: Form, name: string, iso: string) {
 
 const WAIT = ['BUT', 'but-buy-h4-02', '2025-11-19T04:00'] as const;
 const BBREAK = ['BUT', 'but-buy-h4-02', '2025-10-23T16:00'] as const;
-const INVALID = ['BUT', 'but-form-h4-01', '2025-10-06T08:00'] as const;
+// B zu flach (BUT-02): die Suche zeigt das nicht mehr (1201-A2.1), die Punkte gelten als eigene Punkte
+const INVALID_POINTS: ManualPoints = { X: ['2025-10-02T08:00', 0.66239], A: ['2025-10-02T16:00', 0.65764], B: ['2025-10-03T16:00', 0.66135], C: ['2025-10-03T20:00', 0.65944], D: ['2025-10-06T04:00', 0.66129] };
+const INVALID = ['BUT', 'but-form-h4-01', '2025-10-06T08:00', INVALID_POINTS] as const;
 
 test.describe('FRM-49 Giriş çizgisi ve D oku: varsayılanlar', () => {
   frm('bekliyor: giriş çizgisi kesikli, kaynağı yazar; etiket yön + pip; ok gri ve pip yazar', () => {

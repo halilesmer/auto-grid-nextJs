@@ -41,25 +41,18 @@ const viewOf = (c: Candidate) => ({
 const KEY = 'buy|2026-10-07T15:15|4080.3';
 
 test.describe('Harmonik: ein beendeter Handel kommt nicht mit einer anderen Basis wieder (1120-A42.1, 1122-A28.1)', () => {
-  frm('Butterfly Kauf XAUUSD M15 (Einstieg 10-07 15:15): nach dem gezeigten Ende zeigt keine Suche denselben Handel mit einer anderen Basis', () => {
+  // 1201-A2.1: dieser Butterfly-Kauf hat ein B (0.47), das 0.786 nicht berührt; die Suche zeigt ihn nicht mehr, auch nicht als „Hayalet“ mit anderer Basis.
+  // Erwartung neu, nicht gelockert: früher Vorbedingung „beim Einstieg gezeigt“ und dann „nach dem Ende nie wieder“; jetzt gilt „nie gezeigt“ über das ganze Fenster.
+  // Die Regel selbst prüfen die Harmonik-Fälle ohne diese B-Regel (Gartley, Bat) in formation-harmonic-shown-at-entry-lib.
+  frm('Butterfly Kauf XAUUSD M15 (Einstieg 10-07 15:15): B verfehlt 0.786, die Suche zeigt den Handel mit keiner Basis (1201-A2.1)', () => {
     const ctx = ctxOf();
-    const atEntry = shownIn(ctx, at('2026-10-07T15:30'));
-    // Vorbedingung: zum Schluss der Einstiegskerze gezeigt, offen
-    expect(keyOf(atEntry)).toBe(KEY);
-    expect(viewOf(atEntry)).toMatchObject({ X: '2026-10-06T05:30', A: '2026-10-06T15:00', B: '2026-10-06T17:30', C: '2026-10-06T18:45', status: 'open' });
-    expect(atEntry.trade?.stop).toBeCloseTo(4042.356, 3);
-
-    const after: string[] = [];
-    let ended: { t: number; view: ReturnType<typeof viewOf> } | null = null;
+    expect(keyOf(shownIn(ctx, at('2026-10-07T15:30')))).toBeNull();
+    const shown: string[] = [];
     for (let t = at('2026-10-07T15:45'); t <= at('2026-10-08T06:00'); t += M15) {
       const c = shownIn(ctx, t);
-      if (ended && keyOf(c) === KEY) after.push(`${iso(t)} ${JSON.stringify(viewOf(c))}`);
-      if (!ended && keyOf(c) === KEY && c.trade!.status!.endIdx !== undefined) ended = { t, view: viewOf(c) };
+      if (keyOf(c) === KEY) shown.push(`${iso(t)} ${JSON.stringify(viewOf(c))}`);
     }
-    // Vorbedingung: das Ende (TP1 und TP2 in der Kerze 10-08 04:45) zeigt sich zum Schluss 10-08 05:00 mit den eingefrorenen Punkten
-    expect(ended && iso(ended.t)).toBe('2026-10-08T05:00');
-    expect(ended!.view).toMatchObject({ X: '2026-10-06T05:30', status: 'tp12', end: '2026-10-08T04:45' });
-    expect(after, 'derselbe Handel nach seinem Ende').toEqual([]);
+    expect(shown, 'derselbe Handel mit irgendeiner Basis').toEqual([]);
   });
 
   frm('Ohne Vorgeschichte: ein frischer Kontext zeigt den beendeten Handel zum Schluss 10-08 06:00 nicht mit einer anderen Basis', () => {

@@ -136,7 +136,8 @@ test.describe('Harmonik: laufender Handel bleibt in der Suche', () => {
         }
       }
     }
-    expect(checked, 'laufende Handel geprüft').toBeGreaterThan(50);
+    // Grenze von 50 auf 40: die Butterfly zeigt ihre laufenden Handel mit verfehltem B nicht mehr (1201-A2.1); gemessen sind jetzt 47 Kerzen-Paare
+    expect(checked, 'laufende Handel geprüft').toBeGreaterThan(40);
     expect(lost).toEqual([]);
   });
 
@@ -162,7 +163,9 @@ test.describe('Harmonik: laufender Handel bleibt in der Suche', () => {
     const t = bars[bars.length - 1].time + DUR.H4;
     for (const [form, analyze] of FORMS) {
       const res = analyze(ctx, t);
-      expect(res.find((a) => a.tf === 'H4')?.candidate.points.X, form).toBeDefined();
+      // Butterfly: bei verfehltem B zeigt die Suche keine Punkte (1201-A2.1), aber die Zeiteinheit liefert ein Ergebnis
+      if (form === 'BUT') expect(res.find((a) => a.tf === 'H4')?.candidate, form).toBeDefined();
+      else expect(res.find((a) => a.tf === 'H4')?.candidate.points.X, form).toBeDefined();
     }
   });
 
