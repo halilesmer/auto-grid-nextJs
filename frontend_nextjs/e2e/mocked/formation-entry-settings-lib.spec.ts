@@ -186,12 +186,18 @@ test.describe('FRM-49 Giriş çizgisi ve D oku: işlem açıkken çizimler', () 
     const ids = r.drawings({}).map((g) => g.id);
     expect(ids).toContain('D-ENTRY');
   });
-  frm('Butterfly ve Crab: giriş fitil ucunda, D seviyesi ince gri çizgi; seçenekle kapanır', () => {
-    const r = setup('CRB', 'crb-buy-h4-01', '2025-11-20T12:00');
-    if (r.candidate.trade?.entry == null) return;
-    expect(r.drawings({}).some((g) => g.id === 'D-LEVEL')).toBe(true);
-    expect(r.drawings({ dGrey: false }).some((g) => g.id === 'D-LEVEL')).toBe(false);
-  });
+  for (const [form, fixture, iso] of [['CRB', 'crb-buy-h4-01', '2025-11-20T04:00'], ['BUT', 'but-buy-h4-02', '2025-11-19T12:00']] as const) {
+    frm(`${form}: giriş fitil ucunda, D seviyesi ince gri çizgi; seçenekle kapanır`, () => {
+      const r = setup(form, fixture, iso);
+      expect(r.candidate.verdict).toBe('valid');
+      expect(r.candidate.trade?.entry).toBeTruthy();
+      const group = r.drawings({}).find((g) => g.id === 'D-LEVEL');
+      expect(group, 'D-LEVEL').toBeTruthy();
+      const line = group!.prims.find((p) => p.kind === 'line');
+      expect(line).toMatchObject({ tone: 'muted', role: 'ratio' });
+      expect(r.drawings({ dGrey: false }).some((g) => g.id === 'D-LEVEL')).toBe(false);
+    });
+  }
 });
 
 test.describe('FRM-49 Giriş çizgisi ve D oku: ayar verisi', () => {
