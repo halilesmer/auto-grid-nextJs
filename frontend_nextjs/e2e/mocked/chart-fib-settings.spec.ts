@@ -128,6 +128,12 @@ test('UI-27: die feste Vorlage setzt 24 Plätze; Vorlage speichern, anwenden, ü
   await expect(page.getByTestId('fib-save-warning')).toHaveCount(0);
   await expect(page.getByTestId('fib-save-confirm')).toHaveText(msg('fib.overwrite'));
   await page.getByTestId('fib-save-confirm').click();
+  // Var olan ad: önce ayrı onay penceresi (1201-T1.5); İptal kaydetme penceresine adı koruyarak döner, Üzerine yaz kaydeder
+  await expect(page.getByTestId('fib-overwrite-confirm')).toBeVisible();
+  await page.getByTestId('fib-overwrite-cancel').click();
+  await expect(page.getByTestId('fib-template-name')).toHaveValue('Meine');
+  await page.getByTestId('fib-save-confirm').click();
+  await page.getByTestId('fib-overwrite-ok').click();
   // Löschen mit Rückfrage
   await menu().click();
   await page.getByTestId('fib-template-delete').click();
@@ -242,6 +248,7 @@ test('UI-27: hazır şablonun üzerine yaz, uygula yeni stili verir, Orijinal ay
   await expect(page.getByTestId('fib-save-info')).toHaveText(msg('fib.overwriteBuiltin', { name: msg('fib.presetName') }));
   await expect(page.getByTestId('fib-save-confirm')).toHaveText(msg('fib.overwrite'));
   await page.getByTestId('fib-template-name').press('Enter');
+  await page.getByTestId('fib-overwrite-ok').click();
   await expect.poll(async () => (await copy())?.levels[0].visible).toBe(!presetFirstVisible);
   await expect(page.getByTestId('fib-save-dialog')).toHaveCount(0);
   // Kopya ayrı satır olmaz; hazır satır "değiştirildi" etiketi ve geri dönüş düğmesi taşır

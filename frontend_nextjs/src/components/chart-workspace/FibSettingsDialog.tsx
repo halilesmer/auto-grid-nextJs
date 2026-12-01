@@ -225,20 +225,43 @@ function TemplateRow({ name, active, onApply, onDelete }: { name: string; active
   </div>;
 }
 
-export function SaveTemplateModal({ id, names, preset = false, onClose, onSave }: { id: string; names: string[]; /** Yalnız Fibonacci'de hazır şablon var */ preset?: boolean; onClose: () => void; onSave: (name: string) => void }) {
+/** Üzerine yaz onayında gösterilen şimdiki ve yeni içerik özeti (1201-T1.4); Fibonacci özet vermez. */
+export type OverwriteSummaries = (name: string) => { current: string; next: string } | null;
+
+export function SaveTemplateModal({ id, names, preset = false, title, testPrefix = 'fib', summaries, onClose, onSave }: { id: string; names: string[]; /** Yalnız Fibonacci'de hazır şablon var */ preset?: boolean; /** Varsayılan: çizim şablonu başlığı */ title?: string; /** Test kimliklerinin öneki (Fibonacci: fib) */ testPrefix?: string; summaries?: OverwriteSummaries; onClose: () => void; onSave: (name: string) => void }) {
   const t = useT();
   const [value, setValue] = useState('');
+  const [confirming, setConfirming] = useState(false);
   const n = value.trim(), builtin = preset && isReservedName(n), exists = builtin || names.includes(n);
-  return <Modal open onClose={onClose} title={t(k('saveTitle'))} className="max-w-sm">
-    <div data-testid="fib-save-dialog" className="grid gap-3">
-      <label htmlFor={`${id}-name`} className="text-sm text-muted-foreground">{t(k('templateName'))}</label>
-      <Tooltip content={t(k('templateName.hint'))} className="w-full"><input id={`${id}-name`} autoFocus data-testid="fib-template-name" className={cn(field, 'h-9 w-full')} value={value} maxLength={80} autoComplete="off" onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && n) { e.preventDefault(); onSave(n); } }} /></Tooltip>
-      <div className="max-h-36 overflow-y-auto rounded-md border border-border" aria-label={t(k('existing'))}>{sortTr([...(preset ? [t(k('presetName'))] : []), ...names]).map(x => <Tooltip key={x} content={t(k('pickName.hint'))} className="w-full"><button type="button" className="block w-full px-3 py-1.5 text-left text-sm hover:bg-accent" onClick={() => setValue(x)}>{x}</button></Tooltip>)}</div>
-      {exists && <p className="flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground" data-testid="fib-save-info"><Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{t(k(builtin ? 'overwriteBuiltin' : 'overwriteUser'), { name: builtin ? t(k('presetName')) : n })}</p>}
-      <div className="flex justify-end gap-2">
-        <Button variant="outline" hint={t(k('saveCancel.hint'))} onClick={onClose}>{t(k('cancel'))}</Button>
-        <Button variant="primary" data-testid="fib-save-confirm" hint={t(exists ? k('overwrite.hint') : k('save.hint'))} disabled={!n} onClick={() => onSave(n)}>{t(exists ? k('overwrite') : k('save'))}</Button>
+  const shownName = builtin ? t(k('presetName')) : n;
+  const sum = exists ? summaries?.(n) ?? null : null;
+  // Var olan ad: önce ayrı onay penceresi (1201-T1.4/T1.5); İptal kaydetme penceresine adı koruyarak döner
+  const submit = () => { if (!n) return; if (exists) setConfirming(true); else onSave(n); };
+  return <>
+    <Modal open={!confirming} onClose={onClose} title={title ?? t(k('saveTitle'))} className="max-w-sm">
+      <div data-testid={`${testPrefix}-save-dialog`} className="grid gap-3">
+        <label htmlFor={`${id}-name`} className="text-sm text-muted-foreground">{t(k('templateName'))}</label>
+        <Tooltip content={t(k('templateName.hint'))} className="w-full"><input id={`${id}-name`} autoFocus data-testid={`${testPrefix}-template-name`} className={cn(field, 'h-9 w-full')} value={value} maxLength={80} autoComplete="off" onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && n) { e.preventDefault(); submit(); } }} /></Tooltip>
+        <div className="max-h-36 overflow-y-auto rounded-md border border-border" aria-label={t(k('existing'))}>{sortTr([...(preset ? [t(k('presetName'))] : []), ...names]).map(x => <Tooltip key={x} content={t(k('pickName.hint'))} className="w-full"><button type="button" className="block w-full px-3 py-1.5 text-left text-sm hover:bg-accent" onClick={() => setValue(x)}>{x}</button></Tooltip>)}</div>
+        {exists && <p className="flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground" data-testid={`${testPrefix}-save-info`}><Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{t(k(builtin ? 'overwriteBuiltin' : 'overwriteUser'), { name: shownName })}</p>}
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" hint={t(k('saveCancel.hint'))} onClick={onClose}>{t(k('cancel'))}</Button>
+          <Button variant="primary" data-testid={`${testPrefix}-save-confirm`} hint={t(exists ? k('overwrite.hint') : k('save.hint'))} disabled={!n} onClick={submit}>{t(exists ? k('overwrite') : k('save'))}</Button>
+        </div>
       </div>
-    </div>
-  </Modal>;
+    </Modal>
+    <Modal open={confirming} onClose={() => setConfirming(false)} title={t(k('overwriteConfirm.title'), { name: shownName })} className="max-w-sm">
+      <div data-testid={`${testPrefix}-overwrite-confirm`} className="grid gap-3">
+        {sum && <dl className="grid gap-2 text-sm">
+          <div><dt className="text-xs text-muted-foreground">{t(k('overwriteConfirm.current'))}</dt><dd className="text-muted-foreground" data-testid={`${testPrefix}-overwrite-current`}>{sum.current}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">{t(k('overwriteConfirm.next'))}</dt><dd data-testid={`${testPrefix}-overwrite-next`}>{sum.next}</dd></div>
+        </dl>}
+        <p className="text-sm text-muted-foreground">{t(k('overwriteConfirm.body'))}</p>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" data-testid={`${testPrefix}-overwrite-cancel`} hint={t(k('overwriteConfirm.cancel.hint'))} onClick={() => setConfirming(false)}>{t(k('cancel'))}</Button>
+          <Button variant="primary" data-testid={`${testPrefix}-overwrite-ok`} hint={t(k('overwriteConfirm.ok.hint'))} onClick={() => onSave(n)}>{t(k('overwrite'))}</Button>
+        </div>
+      </div>
+    </Modal>
+  </>;
 }

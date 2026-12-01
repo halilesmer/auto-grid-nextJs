@@ -18,6 +18,7 @@ export const CHART_PREF_KEYS = [
   'chart_fib_templates',
   'analysis_layers',
   'analysis_trend',
+  'analysis_trend_templates',
   'formation_style',
   'chart_osc_scope',
   'chart_osc_standard',
