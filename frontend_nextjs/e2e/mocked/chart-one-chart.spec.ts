@@ -237,10 +237,12 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await page.getByTestId('chart-rail-favorites').click();
     await expect(page.getByTestId('favorites-panel')).toBeVisible();
     await expect(page.getByTestId('chart-rail-favorites')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('chart-rail-card')).toHaveAttribute('aria-pressed', 'false');
+    // 1201-A1.5: card and favorites are separate; both buttons can be pressed at once
+    await expect(page.getByTestId('chart-rail-card')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('chart-panel')).toHaveCount(2);
     await page.getByTestId('chart-rail-card').click();
-    await expect(page.getByTestId('chart-panel')).toHaveAttribute('data-panel', 'card');
-    await page.getByTestId('chart-rail-card').click();
+    await expect(page.getByTestId('chart-panel')).toHaveAttribute('data-panel', 'favorites');
+    await page.getByTestId('chart-rail-favorites').click();
     await expect(page.getByTestId('chart-panel')).toHaveCount(0);
     await expect(page.getByTestId('chart-rail')).toBeVisible();
   });
@@ -249,7 +251,8 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, worker, '&symbol=EURUSD');
     await cardTab(page, 'trades').click();
-    await page.getByTestId('chart-rail-favorites').click();
+    await page.getByTestId('chart-rail-card').click();
+    await expect(cardTab(page, 'trades')).toHaveCount(0);
     await page.getByTestId('chart-rail-card').click();
     await expect(cardTab(page, 'trades')).toHaveAttribute('aria-selected', 'true');
   });
@@ -309,7 +312,6 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await expect(page.getByTestId('conditions-panel')).toBeVisible();
     await page.getByTestId('chart-rail-favorites').click();
     await expect(page.getByTestId('favorites-panel')).toBeVisible();
-    await page.getByTestId('chart-rail-card').click();
     await cardTab(page, 'overview').click();
     await expect(page.getByTestId('chart-card-overview')).toBeVisible();
     await cardTab(page, 'trades').click();

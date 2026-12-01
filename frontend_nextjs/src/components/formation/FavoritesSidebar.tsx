@@ -40,12 +40,14 @@ export function FavoritesAddButton({ onAdd }: { onAdd: () => void }) {
  * Favoriten-Reiter der Seitenleiste (FRM-29): Zeitraum-Zeile, Formations-Zeile, Tabelle. Zeitraum- und Formations-Zeile kommen als Inhalt
  * von der Seite, damit sie sich mit der Kopfleiste über dem Chart nie doppeln. Die Preise werden nur abgefragt, solange die Leiste offen ist.
  */
-export function FavoritesSidebar({ accountId, favorites, rows, activeSymbol, timeframes, forms, asOfPast = false, onPick, onToggle }: {
+export function FavoritesSidebar({ accountId, favorites, rows, activeSymbol, cardSymbol = null, timeframes, forms, asOfPast = false, onPick, onToggle }: {
   accountId: string;
   /** Alle Favoriten (für Preise und Hinweise), `rows` = die Tabelle nach Filter */
   favorites: readonly string[];
   rows: readonly string[];
   activeSymbol: string | null;
+  /** Product whose card is open beside the panel (1201-A1.8): its row gets the primary line and `aria-expanded` */
+  cardSymbol?: string | null;
   timeframes: ReactNode;
   forms: ReactNode;
   /** Die Seite zeigt einen Stand in der Vergangenheit: Favoriten bleiben live, die Marke sagt es (FRM-38) */
@@ -96,14 +98,16 @@ export function FavoritesSidebar({ accountId, favorites, rows, activeSymbol, tim
               const quote = quotes[symbol];
               const gap = gaps[symbol];
               const active = activeSymbol !== null && activeSymbol.toUpperCase() === symbol.toUpperCase();
+              const cardOpen = cardSymbol !== null && cardSymbol.toUpperCase() === symbol.toUpperCase();
               return (
-                <div key={symbol} className={cn('grid min-h-9 grid-cols-[1rem_1fr] items-center gap-x-2 px-3', active && 'bg-accent')} data-testid="favorites-row" data-symbol={symbol} data-active={active}>
+                <div key={symbol} className={cn('grid min-h-9 grid-cols-[1rem_1fr] items-center gap-x-2 px-3', active && 'bg-accent', cardOpen && 'shadow-[inset_2px_0_0_0_var(--primary)]')} data-testid="favorites-row" data-symbol={symbol} data-active={active} data-card-open={cardOpen}>
                   <FavoriteFlag symbol={symbol} active onToggle={() => onToggle(symbol)} />
                   <Tooltip content={gap ? `${t('formation.fav.row.hint', { symbol })} ${t(`formation.fav.gap.${gap}.hint` as MessageKey)}` : t('formation.fav.row.hint', { symbol })} role="presentation" className="min-w-0">
                     <button
                       type="button"
                       onClick={() => onPick(symbol)}
                       aria-current={active ? 'true' : undefined}
+                      aria-expanded={cardOpen}
                       className="grid w-full cursor-pointer grid-cols-[1fr_auto_4.5rem] items-center gap-x-2 py-1 text-left text-[11px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span className="min-w-0">

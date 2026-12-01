@@ -31,7 +31,7 @@ function NoAccountChart({ accountId, accountsKnown, pending, chrome }: { account
     <ChartPage
       title={t('nav.chart')}
       testId="chart-page"
-      panelShown={false}
+      panelCount={0}
       panel={null}
       notices={null}
       floating={null}
