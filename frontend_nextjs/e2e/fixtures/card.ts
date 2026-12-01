@@ -1,4 +1,4 @@
-/** Die Karte des Charts (1107-A21.22): ab lg das Seitenpanel hinter der rechten Leiste, darunter die schwebende Karte. Beide Tests-IDs sind nie gleichzeitig da. */
+/** Die Karte des Charts (1107-A21.22): ab lg das Seitenpanel hinter der rechten Leiste, darunter die schwebende Karte. Karte und Favoriten sind ab lg getrennte Panels (beide können offen sein, 1201-A1); `chart-panel` trägt `data-panel`. */
 import type { Locator, Page } from '@playwright/test';
 
 import { msg } from './i18n';
@@ -6,7 +6,9 @@ import { msg } from './i18n';
 export type CardTabId = 'conditions' | 'favorites' | 'overview' | 'trades';
 
 /** Der Rahmen der Karte: `chart-panel` (ab lg) oder `chart-floating-card` (darunter) */
-export const cardRoot = (page: Page): Locator => page.locator('[data-testid="chart-panel"], [data-testid="chart-floating-card"]');
+export const cardRoot = (page: Page): Locator => page.locator('[data-testid="chart-panel"][data-panel="card"], [data-testid="chart-floating-card"]');
+/** Das Favoriten-Panel ab lg (steht rechts neben der Karte, 1201-A1) */
+export const favoritesRoot = (page: Page): Locator => page.locator('[data-testid="chart-panel"][data-panel="favorites"]');
 
 /**
  * Öffnet die Karte, falls nötig, und wählt den Reiter. Ab lg: Knopf „Karte“ der Leiste (Favoriten: Knopf „Favoriten“, ein eigenes Panel statt eines Reiters);
@@ -17,13 +19,11 @@ export async function openCardTab(page: Page, id: CardTabId): Promise<Locator> {
   if (await rail.isVisible()) {
     if (id === 'favorites') {
       if ((await page.getByTestId('chart-rail-favorites').getAttribute('aria-pressed')) !== 'true') await page.getByTestId('chart-rail-favorites').click();
-      return page.getByTestId('chart-panel');
+      return favoritesRoot(page);
     }
-    const panel = page.getByTestId('chart-panel');
-    const shown = (await panel.count()) ? await panel.getAttribute('data-panel') : null;
-    if (shown !== 'card') await page.getByTestId('chart-rail-card').click();
+    if ((await page.getByTestId('chart-rail-card').getAttribute('aria-pressed')) !== 'true') await page.getByTestId('chart-rail-card').click();
     await page.getByTestId(`chart-card-tab-${id}`).click();
-    return page.getByTestId('chart-panel');
+    return cardRoot(page);
   }
   const card = page.getByTestId('chart-floating-card');
   if (!(await page.getByTestId(`chart-card-tab-${id}`).count())) {

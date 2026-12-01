@@ -1285,6 +1285,70 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
     await expect(page.getByTestId('formation-chart')).toBeVisible();
   });
 
+  // 1201-A1: the card is its own panel on the left of the favorites
+  const favRow = (page: Page, symbol: string) => page.locator(`[data-testid="favorites-row"][data-symbol="${symbol}"]`);
+  const favPick = (page: Page, symbol: string) => favRow(page, symbol).locator('button').nth(1);
+
+  test('Zeilenklick öffnet die Karte links neben den Favoriten, ein zweiter Klick auf dasselbe Produkt schließt sie (1201-A1.1, .2, .8)', { tag: '@FRM-29' }, async ({ page, worker }) => {
+    await storeSidebar(page, { open: true, tab: 'favorites' });
+    await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);
+    await expect(page.getByTestId('chart-panel')).toHaveCount(1);
+    await favPick(page, 'GBPUSD').click();
+    await expect(page.getByTestId('chart-panel')).toHaveCount(2);
+    await expect(page.getByTestId('chart-card-tab-conditions')).toHaveAttribute('aria-selected', 'true');
+    const card = (await page.locator('[data-panel="card"]').boundingBox())!;
+    const favorites = (await page.locator('[data-panel="favorites"]').boundingBox())!;
+    const rail = (await page.getByTestId('chart-rail').boundingBox())!;
+    expect(card.x + card.width).toBeLessThanOrEqual(favorites.x + 0.5);
+    expect(favorites.x + favorites.width).toBeLessThanOrEqual(rail.x + 0.5);
+    await expect(favPick(page, 'GBPUSD')).toHaveAttribute('aria-expanded', 'true');
+    await expect(favPick(page, 'EURUSD')).toHaveAttribute('aria-expanded', 'false');
+    await expect(favRow(page, 'GBPUSD')).toHaveAttribute('data-card-open', 'true');
+    // Another product: the card stays open on the same tab
+    await page.getByTestId('chart-card-tab-overview').click();
+    await favPick(page, 'EURUSD').click();
+    await expect(page).toHaveURL(/symbol=EURUSD/);
+    await expect(page.getByTestId('chart-card-tab-overview')).toHaveAttribute('aria-selected', 'true');
+    await expect(favPick(page, 'EURUSD')).toHaveAttribute('aria-expanded', 'true');
+    // The same product again: the card closes; chart and selected row stay
+    await favPick(page, 'EURUSD').click();
+    await expect(page.locator('[data-panel="card"]')).toHaveCount(0);
+    await expect(page).toHaveURL(/symbol=EURUSD/);
+    await expect(favRow(page, 'EURUSD')).toHaveAttribute('data-active', 'true');
+    await expect(favPick(page, 'EURUSD')).toHaveAttribute('aria-expanded', 'false');
+    // A closed card opens on "conditions" again
+    await favPick(page, 'EURUSD').click();
+    await expect(page.locator('[data-panel="card"]')).toHaveCount(1);
+  });
+
+  test('Schließen die Favoriten, rückt die offene Karte an die Leiste; zwei Panels machen den Chart um 616 px schmaler (1201-A1.6, .7)', { tag: '@FRM-29' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await storeSidebar(page, { open: true, tab: 'favorites' });
+    await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);
+    const mainWidth = async () => (await page.getByTestId('formation-main').boundingBox())!.width;
+    expect(await mainWidth()).toBe(1440 - 328);
+    await favPick(page, 'GBPUSD').click();
+    await expect(page.getByTestId('chart-panel')).toHaveCount(2);
+    await expect.poll(mainWidth).toBe(1440 - 616);
+    await page.getByTestId('chart-rail-favorites').click();
+    await expect(page.locator('[data-panel="favorites"]')).toHaveCount(0);
+    await expect(page.locator('[data-panel="card"]')).toHaveCount(1);
+    await expect.poll(mainWidth).toBe(1440 - 328);
+    const card = (await page.locator('[data-panel="card"]').boundingBox())!;
+    const rail = (await page.getByTestId('chart-rail').boundingBox())!;
+    expect(card.x + card.width).toBeCloseTo(rail.x, 0);
+  });
+
+  test('Der alte Speicher {open, tab} wird weiter gelesen (1201-A1)', { tag: '@FRM-29' }, async ({ page, worker }) => {
+    await storeSidebar(page, { open: true, tab: 'favorites' });
+    await openWithFavorites(page, worker, ['EURUSD']);
+    await expect(page.locator('[data-panel="favorites"]')).toHaveCount(1);
+    await expect(page.locator('[data-panel="card"]')).toHaveCount(0);
+    await page.getByTestId('chart-rail-card').click();
+    const stored = JSON.parse((await page.evaluate(() => localStorage.getItem('grid-robot-formation-sidebar')))!);
+    expect(stored).toMatchObject({ card: true, favorites: true, tab: 'conditions' });
+  });
+
   test('Ein Fehler bei einem Produkt stoppt die anderen nicht und die Zeile gilt als unvollständig', { tag: '@FRM-29' }, async ({ page, worker }) => {
     worker.state.ratesErrorSymbols = ['GBPUSD'];
     await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);
@@ -1342,6 +1406,8 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
   });
 
   test('Ohne Favoriten bleibt die Leiste wie bisher und die Seitenleiste verweist auf die Fahne', { tag: '@FRM-29' }, async ({ page, worker }) => {
+    // Karte und Favoriten stehen jetzt zusammen offen (1201-A1.7): zwei Panels brauchen 616 px, der Chart braucht ein breites Fenster
+    await page.setViewportSize({ width: 1600, height: 900 });
     await openPage(page, worker);
     await expect(page.getByTestId('formation-form-GAR')).toBeVisible();
     await showCardTab(page, 'favorites');
@@ -2388,12 +2454,13 @@ test.describe('FRM-37 Seitenleiste mit Reitern Bedingungen und Favoriten (ab lg 
     await expect(page.getByTestId('favorites-panel')).toHaveCount(0);
     await favoritesButton.click();
     await expect(page.getByTestId('favorites-panel')).toBeVisible();
-    await expect(page.getByTestId('conditions-panel')).toHaveCount(0);
+    // 1201-A1.5: the card stays open beside the favorites
+    await expect(page.getByTestId('conditions-panel')).toBeVisible();
     await expect(favoritesButton).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('favorites-add')).toBeVisible();
-    await page.getByTestId('chart-rail-card').click();
-    await expect(page.getByTestId('conditions-panel')).toBeVisible();
+    await favoritesButton.click();
     await expect(page.getByTestId('favorites-add')).toHaveCount(0);
+    await expect(page.getByTestId('conditions-panel')).toBeVisible();
     // Der Knopf „Karte“ klappt das Panel zu und wieder auf, der Reiter bleibt
     await page.getByTestId('chart-rail-card').click();
     await expect(page.getByTestId('chart-card-tab-conditions')).toHaveCount(0);
@@ -2413,10 +2480,9 @@ test.describe('FRM-37 Seitenleiste mit Reitern Bedingungen und Favoriten (ab lg 
     await chip.click();
     await expect(chip).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByTestId('conditions-panel')).toBeVisible();
-    // Auf dem Reiter Favoriten zählt der Knopf als zu und wechselt zurück zu den Bedingungen
+    // Die Favoriten sind ein eigenes Panel: sie ändern den Zustand des Knopfes nicht (1201-A1.5)
     await page.getByTestId('chart-rail-favorites').click();
-    await expect(chip).toHaveAttribute('aria-expanded', 'false');
-    await chip.click();
+    await expect(chip).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByTestId('conditions-panel')).toBeVisible();
   });
 
@@ -2466,6 +2532,7 @@ test.describe('FRM-37 Seitenleiste mit Reitern Bedingungen und Favoriten (ab lg 
     await page.reload();
     await expect(page.getByTestId('favorites-panel')).toBeVisible();
     await page.getByTestId('chart-rail-favorites').click();
+    await page.getByTestId('chart-rail-card').click();
     await page.reload();
     await expect(page.getByTestId('chart-topbar')).toBeVisible();
     await expect(page.getByTestId('chart-card-tab-conditions')).toHaveCount(0);

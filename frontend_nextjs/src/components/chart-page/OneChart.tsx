@@ -224,7 +224,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     tf: contextTf ?? 'H4',
     onDone: (result) => {
       if (!askKey || !scanSymbol) return;
-      if (phone) announceToast(scanSymbol, result, () => sidebar.show('conditions'));
+      if (phone) announceToast(scanSymbol, result, () => sidebar.showCard('conditions'));
       else setScanResult({ ...result, key: askKey });
     },
   });
@@ -342,15 +342,10 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const results = useMemo(() => Object.fromEntries(favorites.symbols.filter((s) => found[s]).map((s) => [s, found[s]])), [favorites.symbols, found]);
   // From lg the card lives in the right rail and its panel (1107-A21.22); below lg it floats over the chart as before
   const wide = useMediaQuery('(min-width: 1024px)');
-  // The button "Kart" reopens the card tab that was open last (the store holds one tab; "favorites" is the other button)
-  const lastCardTab = useRef<Exclude<CardTab, 'favorites'>>('conditions');
+  // 1201-A1.5: card and favorites open and close on their own; the button "Kart" reopens the card tab that was open last (stored in the sidebar state)
   const toggleRail = (group: 'card' | 'favorites') => {
-    if (group === 'favorites') {
-      if (sidebar.tab !== 'favorites') lastCardTab.current = sidebar.tab;
-      sidebar.toggle('favorites');
-    } else {
-      sidebar.toggle(sidebar.tab !== 'favorites' ? sidebar.tab : lastCardTab.current);
-    }
+    if (group === 'favorites') sidebar.setFavorites(!sidebar.favoritesOpen);
+    else sidebar.setCard(!sidebar.cardOpen);
   };
   const [formFilter, setFormFilter] = useState<ScanFormation | null>(null);
   const favTf: ContextTimeframe = contextTf ?? 'H4';
@@ -371,6 +366,11 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     setView({ form: next });
   };
   const openFavorite = (next: string) => {
+    // 1201-A1.2: from lg a second click on the product whose card is open closes the card; the chart and the selected row stay
+    if (wide && sidebar.cardOpen && urlSymbol?.toUpperCase() === next.toUpperCase()) {
+      sidebar.setCard(false);
+      return;
+    }
     clearSelection();
     // Favorites apply live: a click in a past view opens the product live (FRM-38)
     if (pastAt !== null) setAt(null);
@@ -379,6 +379,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     if (contextTf && nextForm) setView({ form: nextForm, tf: contextTf });
     // Unter 1024 px liegt die Karte über dem Chart
     if (window.innerWidth < 1024) sidebar.close();
+    // 1201-A1.1/.3: from lg the card opens beside the favorites (tab "conditions" if it was closed) and stays open on another product
+    else if (!sidebar.cardOpen) sidebar.showCard('conditions');
   };
   const favoriteViews = hasFavorites
     ? {
@@ -435,8 +437,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       symbol={urlSymbol}
       alarm={alarm}
       hit={hit}
-      conditionsOpen={sidebar.open && sidebar.tab === 'conditions'}
-      onToggleConditions={() => sidebar.toggle('conditions')}
+      conditionsOpen={sidebar.cardOpen && sidebar.cardTab === 'conditions'}
+      onToggleConditions={() => sidebar.toggleCardTab('conditions')}
     />
   );
   const foundBadge = foundNow && (
@@ -553,6 +555,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       favorites={favorites.symbols}
       rows={rows}
       activeSymbol={urlSymbol}
+      cardSymbol={wide && sidebar.cardOpen ? urlSymbol : null}
       timeframes={favoriteViews?.timeframes}
       forms={favoriteViews?.forms}
       asOfPast={pastAt !== null}
@@ -593,7 +596,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       title={t('nav.chart')}
       testId="chart-page"
       pageProps={{ 'data-scan-ms': scan.scanMs ?? '', 'data-scan-runs': scan.scanRuns, 'data-favorites-scan-ms': favoritesScanMs ?? '' }}
-      panelShown={wide && sidebar.open}
+      panelCount={wide ? ((sidebar.cardOpen ? 1 : 0) + (sidebar.favoritesOpen ? 1 : 0)) as 0 | 1 | 2 : 0}
       topBar={
         <ChartTopBar
           account={chrome.account}
@@ -680,10 +683,11 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
           <ChartSideRail
             title={cardTitle}
             form={cardForm}
-            open={sidebar.open}
-            tab={sidebar.tab}
+            cardOpen={sidebar.cardOpen}
+            favoritesOpen={sidebar.favoritesOpen}
+            tab={sidebar.cardTab}
             onToggle={toggleRail}
-            onTab={sidebar.selectTab}
+            onTab={sidebar.selectCardTab}
             conditions={conditionsNode}
             favorites={favoritesNode}
             favoritesAction={favoritesAdd}
