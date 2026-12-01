@@ -149,7 +149,7 @@ test('Tabelle „Formasyon-Linien“: Änderung wirkt sofort im Chart, Abbrechen
   await openPage(page, worker);
   let dialog = await openSettings(page, 'cw.overlays');
   const row = dialog.locator('[data-testid="line-style-row"][data-role="zigzag"]');
-  await expect(dialog.locator('[data-testid="line-style-row"]')).toHaveCount(8);
+  await expect(dialog.locator('[data-testid="line-style-row"]')).toHaveCount(12);
   await row.getByRole('button', { name: msg('lineStyle.width.option', { n: 4 }), exact: true }).click();
   for (const leg of await legs(page).all()) await expect(leg).toHaveAttribute('stroke-width', '4');
   await dialog.getByRole('button', { name: msg('cw.cancel'), exact: true }).click();
@@ -167,7 +167,7 @@ test('„Tüm formasyon çizgileri…“ öffnet die Einstellungen auf der Tabel
   await rightClick(page);
   await menu(page).getByRole('menuitem', { name: msg('formation.line.all'), exact: true }).click();
   await expect(menu(page)).toHaveCount(0);
-  await expect(page.getByTestId('chart-workspace-settings').locator('[data-testid="line-style-row"]')).toHaveCount(8);
+  await expect(page.getByTestId('chart-workspace-settings').locator('[data-testid="line-style-row"]')).toHaveCount(12);
 });
 
 test('375 px: Menü und Tabelle laufen nicht über', { tag: '@FRM-47' }, async ({ page, worker }) => {

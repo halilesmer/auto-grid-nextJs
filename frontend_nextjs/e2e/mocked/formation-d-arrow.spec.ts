@@ -42,7 +42,8 @@ const CASES: Case[] = [
   { state: 'invalidGarDeep', form: 'GAR', fixture: 'gar-buy-h4-02', iso: '2025-10-16T04:00', expect: { state: 'invalid', level: 'faint', arrow: false, reason: true, reasonArrow: false, word: 'fazla', pill: /^Geçersiz/ } },
   { state: 'invalidBat', form: 'BAT', fixture: 'bat-bad-h4-01', iso: '2025-10-20T20:00', expect: { state: 'invalid', level: 'faint', arrow: false, reason: true, reasonArrow: false, word: 'eksik', pill: /^Geçersiz/ } },
   { state: 'invalidBatDeep', form: 'BAT', fixture: 'bat-buy-h4-01', iso: '2025-10-15T04:00', expect: { state: 'invalid', level: 'faint', arrow: false, reason: true, reasonArrow: false, word: 'fazla', pill: /^Geçersiz/ } },
-  { state: 'done', fixture: 'but-buy-h4-02', iso: '2025-11-19T12:00', expect: { state: 'none' } },
+  // D gebildet: kein Pfeil; mit offenem Handel zeigt das Statusschild „açık · pip“ (D oku 1201-A1.2)
+  { state: 'done', fixture: 'but-buy-h4-02', iso: '2025-11-19T12:00', expect: { state: 'open' } },
 ];
 
 async function serve(worker: MockWorker, c: Case) {
@@ -69,9 +70,18 @@ async function serve(worker: MockWorker, c: Case) {
   return f;
 }
 
+/** Bugünkü görünüm (D oku 1201-A1.8): kutu, işlem yönü renkli ok, son kapanıştan ölçüm, D? en uç noktada; bu spec bu ayar takımıyla eski beş durumu denetler, yeni varsayılanlar formation-entry-ui.spec.ts'te */
+const TODAY_ENTRY = { status: 'pill', arrowColor: 'side', from: 'close', dq: 'extreme' } as const;
+
 async function open(page: Page, worker: MockWorker, c: Case) {
   const f = await serve(worker, c);
   await seedFixtureTrend(page, trendOf(f.bars), true);
+  await page.addInitScript((entry) => {
+    const key = 'grid-robot-analysis-prefs';
+    const v = JSON.parse(localStorage.getItem(key) ?? '{"state":{},"version":0}');
+    v.state = { ...v.state, entrySettings: entry };
+    localStorage.setItem(key, JSON.stringify(v));
+  }, TODAY_ENTRY);
   await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&form=${c.form ?? 'BUT'}&tf=H4`);
   await expect(page.getByTestId('chart-topbar')).toBeVisible();
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
@@ -85,9 +95,11 @@ test.describe('FRM-49 D-Pfeil auf der Seite', () => {
       await open(page, worker, c);
       const root = page.getByTestId('formation-d-arrow');
       const e = c.expect;
-      if (e.state === 'none') {
-        await expect(root).toHaveCount(0);
+      if (e.state === 'open') {
+        await expect(root).toHaveAttribute('data-state', 'open');
         await expect(page.getByTestId('formation-d-arrow-line')).toHaveCount(0);
+        await expect(page.getByTestId('formation-d-level')).toHaveCount(0);
+        await expect(page.getByTestId('formation-d-tag')).toHaveAttribute('data-sub', /^açık · [+−]\d+,\d pip$/);
         await page.screenshot({ path: test.info().outputPath(`formation-d-arrow-${c.state}.png`) });
       } else {
         await expect(root).toHaveAttribute('data-state', e.state);
@@ -122,7 +134,7 @@ test.describe('FRM-49 D-Pfeil auf der Seite', () => {
     expect(name).toBe('none');
   });
   // 1124-F11.1: die Etiketten am D (Abzeichen, „D?“, Niveau-Schrift, Grund, Ring) dürfen sich nicht überdecken
-  for (const c of CASES.filter((k) => k.expect.state !== 'none')) {
+  for (const c of CASES.filter((k) => k.expect.state !== 'open')) {
     test(`Etiketten überdecken sich nicht: ${c.state}`, { tag: '@FRM-49' }, async ({ page, worker }) => {
       await open(page, worker, c);
       await expect(page.getByTestId('formation-d-pill')).toBeVisible();
@@ -159,7 +171,7 @@ test.describe('FRM-49 D-Pfeil auf der Seite', () => {
     test(`Pfeil fließt zum Ziel: ${c.state}`, { tag: '@FRM-49' }, async ({ page, worker }) => {
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await open(page, worker, c);
-      const line = page.getByTestId('formation-d-arrow-line').locator('line');
+      const line = page.getByTestId('formation-d-arrow-line').locator('line').first();
       const name = await line.evaluate((el) => getComputedStyle(el).animationName);
       expect(name).not.toBe('none');
       // Der Versatz wird negativ: die Striche wandern in Richtung der Linie, also zum Ziel (die Linie läuft vom Schluss zum D)
@@ -179,7 +191,7 @@ test.describe('FRM-49 D-Pfeil auf der Seite', () => {
   test('reduzierte Bewegung: der Pfeil fließt nicht', { tag: '@FRM-49' }, async ({ page, worker }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await open(page, worker, CASES[0]);
-    const name = await page.getByTestId('formation-d-arrow-line').locator('line').evaluate((el) => getComputedStyle(el).animationName);
+    const name = await page.getByTestId('formation-d-arrow-line').locator('line').first().evaluate((el) => getComputedStyle(el).animationName);
     expect(name).toBe('none');
   });
 

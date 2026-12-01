@@ -10,10 +10,13 @@
  * Bei einem gebildeten D (gültig mit Punkt D) und bei allen anderen Urteilen gibt es kein Modell.
  */
 import { expectedD } from './drawingLayout';
+import { ENTRY_FIB, entryLevelOf, fibLevel } from './entryLevel';
+import type { EntrySettings } from './entrySettings';
+import { CHAR_PX } from './labelFit';
 import { FINAL_POINT, type ScanFormation } from './scan';
 import type { Candidate, Side } from './types';
 
-export type DArrowState = 'wait' | 'near' | 'bBreak' | 'invalid';
+export type DArrowState = 'wait' | 'near' | 'bBreak' | 'invalid' | 'open';
 
 /** Rest bis zum D (in Pips), ab dem der Ring blinkt */
 export const NEAR_PIPS = 5;
@@ -27,8 +30,6 @@ interface FormRules {
   bBreak?: string;
   /** B-Tiefe: je Regel die Zeichnung mit dem Fib X → A, die Stelle der Stufe in `levels` und die Art (`min` = B muss mindestens bis dorthin, `max` = B darf nicht darüber hinaus) */
   bDepth?: DepthRule[];
-  /** D-Niveau als Stufe eines Fibs (Zeichnung, Stelle in `levels`, Name der Strecke) */
-  dFib?: { drawing: string; level: number; leg: string };
 }
 
 interface DepthRule {
@@ -40,14 +41,13 @@ interface DepthRule {
 }
 
 const RULES: Partial<Record<ScanFormation, FormRules>> = {
-  BUT: { bBreak: 'BUT-06', bDepth: [{ rule: 'BUT-02', drawing: 'Z-BUT-01', level: 0, leg: 'XA', kind: 'min' }], dFib: { drawing: 'Z-BUT-01', level: 2, leg: 'XA' } },
+  BUT: { bBreak: 'BUT-06', bDepth: [{ rule: 'BUT-02', drawing: 'Z-BUT-01', level: 0, leg: 'XA', kind: 'min' }] },
   // Gartley: B bis 0,618 (GAR-03), nicht tiefer als 0,786 (GAR-15); D an der AB-Ausdehnung (GAR-05)
   GAR: {
     bDepth: [
       { rule: 'GAR-03', drawing: 'Z-GAR-02', level: 1, leg: 'XA', kind: 'min' },
       { rule: 'GAR-15', drawing: 'Z-GAR-02', level: 2, leg: 'XA', kind: 'max' },
     ],
-    dFib: { drawing: 'Z-GAR-03', level: 3, leg: 'AB' },
   },
   // Bat: B bis 0,5 (BAT-05), nicht tiefer als 0,618 (BAT-14); D bei 0,886 (BAT-07)
   BAT: {
@@ -55,7 +55,6 @@ const RULES: Partial<Record<ScanFormation, FormRules>> = {
       { rule: 'BAT-05', drawing: 'Z-BAT-02', level: 0, leg: 'XA', kind: 'min' },
       { rule: 'BAT-14', drawing: 'Z-BAT-02', level: 1, leg: 'XA', kind: 'max' },
     ],
-    dFib: { drawing: 'Z-BAT-02', level: 2, leg: 'XA' },
   },
   CRB: { bBreak: 'CRB-05', bDepth: [{ rule: 'CRB-06', drawing: 'Z-CRB-01', level: 0, leg: 'XA', kind: 'min' }] },
   CYP: { bBreak: 'CYP-15', bDepth: [{ rule: 'CYP-03', drawing: 'Z-CYP-01', level: 0, leg: 'XA', kind: 'min' }] },
@@ -79,15 +78,48 @@ export interface DArrowInput {
   pips: (n: number) => string;
   /** Kurztext der Regel (nie die ID) */
   ruleName: (id: string) => string;
+  /** Giriş çizgisi ve D oku ayarları (D oku 1201-A1.8); fehlt: bugünkü eski görünüm (D hedefi çizgisi, renkli ok, kutu) */
+  opts?: EntrySettings;
+  /** Laufender Preis (nur ohne `asOf`): Messpunkt des Pfeils bei `opts.from === 'live'`; null: letzter Schluss */
+  live?: number | null;
+}
+
+/** Durum etiketi (A1.2): am rechten Ende der Giriş çizgisi, auf der Seite, von der der Preis kommt */
+export interface EntryTag {
+  /** Rechte Kante */
+  x2: number;
+  /** Mitte der Giriş çizgisi */
+  y: number;
+  /** Etiket altta mı (Preis unter der Linie) */
+  below: boolean;
+  w: number;
+  h: number;
+  /** Senkrechte Verschiebung durch `separateLabels` */
+  dy: number;
+  main: string;
+  sub: string;
+  color: string;
+  border: string;
+  pulse: boolean;
+  faint: boolean;
 }
 
 export interface DArrowModel {
   state: DArrowState;
   side: Side;
   /** D-Niveau: Linie über den Chart, Beschriftung links */
-  level: { y: number; x1: number; x2: number; label: string; strength: 'strong' | 'faint'; /** Senkrechte Verschiebung der Schrift, wenn sie sonst eine andere überdeckt (`separateLabels`) */ labelDy?: number } | null;
+  level: { y: number; x1: number; x2: number; label: string; strength: 'strong' | 'faint'; /** Kesikli (fiyat gelmeden) */ dashed?: boolean; /** Senkrechte Verschiebung der Schrift, wenn sie sonst eine andere überdeckt (`separateLabels`) */ labelDy?: number } | null;
   /** Pfeil vom letzten Schluss zum Ziel (D-Ring oder B) */
   arrow: { x1: number; y1: number; x2: number; y2: number; color: string } | null;
+  /** Pip yazısı okun yanında */
+  arrowLabel?: { x: number; y: number; text: string } | null;
+  /** Durum etiketi (nur mit `opts`) */
+  tag?: EntryTag | null;
+  /** Beklenen D (D? halkası): tıklama alanı; Menü der Marke „ring“ */
+  dRing?: { x: number; y: number } | null;
+  /** Giriş fiyatı (Eksen etiketi) ve B fiyatı (bBreak) */
+  entryPrice?: number | null;
+  bPrice?: number | null;
   /** Ring des D (nur `near`: blinkt) */
   ring: { x: number; y: number } | null;
   /** Grund bei Ungültig (B zu flach) */
@@ -111,27 +143,7 @@ export interface DArrowModel {
   tip: { title: string; body: string; meta: string };
 }
 
-/** Preis eines Fib-Niveaus der Zeichnung `drawing` (Anker X → A: A + Stufe × (X − A)) */
-function fibLevel(c: Candidate, drawing: string, index: number): { price: number; ratio: number } | null {
-  const d = c.drawings.find((z) => z.id === drawing);
-  const [start, end] = d?.anchors ?? [];
-  const ratio = d?.levels?.[index];
-  if (!start || !end || ratio === undefined) return null;
-  return { price: end.price + ratio * (start.price - end.price), ratio };
-}
-
-/** D-Niveau: Fib der Formation (wenn sie eins nennt), sonst Ziellinie, Mitte der D-Zone oder Einstieg */
-function dLevelOf(c: Candidate, form: ScanFormation): { price: number; ratio: number | null } | null {
-  const rules = RULES[form];
-  if (rules?.dFib) {
-    const f = fibLevel(c, rules.dFib.drawing, rules.dFib.level);
-    if (f) return { price: f.price, ratio: Math.abs(f.ratio) };
-  }
-  const hline = c.drawings.find((d) => d.tool === 'hline')?.anchors[0]?.price;
-  const zone = c.drawings.find((d) => d.tool === 'zone')?.anchors;
-  const price = hline ?? (zone && zone.length >= 2 ? (zone[0].price + zone[1].price) / 2 : (c.trade?.entry ?? null));
-  return price === null || price === undefined ? null : { price, ratio: null };
-}
+const dLevelOf = entryLevelOf;
 
 const COLOR = { buy: 'var(--success)', sell: 'var(--danger)', warn: 'var(--warning)', bad: 'var(--danger)', target: 'var(--info)', muted: 'var(--muted-foreground)' } as const;
 
@@ -147,13 +159,32 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
   const dLevel = dLevelOf(c, form);
   const sideWord = text(side === 'buy' ? 'formation.dArrow.buy' : 'formation.dArrow.sell');
   const targetLabel = (ratio: number | null) =>
-    ratio !== null && rules?.dFib ? text('formation.dArrow.targetRatio', { leg: rules.dFib.leg, ratio: fmt(ratio) }) : text('formation.dArrow.target');
+    ratio !== null && ENTRY_FIB[form] ? text('formation.dArrow.targetRatio', { leg: ENTRY_FIB[form]!.leg, ratio: fmt(ratio) }) : text('formation.dArrow.target');
   const levelX1 = (() => {
     const p = c.points.X ?? c.points.A;
     const px = p ? x(p.time) : null;
     return px === null ? 0 : Math.max(0, px);
   })();
 
+  const o = input.opts ?? null;
+  const live = o && o.from === 'live' && input.live !== undefined && input.live !== null ? input.live : null;
+  const fromPrice = live ?? lastBar.close;
+  const tagOf = (priceY: number, fromY: number | null, main: string, sub: string, color: string, extra: Partial<EntryTag> = {}): EntryTag => ({
+    x2: width - 6,
+    y: priceY,
+    below: fromY !== null && fromY > priceY,
+    w: Math.max(main.length, sub.length) * CHAR_PX + 18,
+    h: 36,
+    dy: 0,
+    main,
+    sub,
+    color,
+    border: 'var(--info)',
+    pulse: false,
+    faint: false,
+    ...extra,
+  });
+  const tagSide = text(side === 'buy' ? 'formation.dArrow.tag.buy' : 'formation.dArrow.tag.sell');
   // ---- Ungültig: kein D-Pfeil, der Grund steht dort, wo er entsteht ----
   if (c.verdict === 'invalid') {
     const causes = c.invalidBy ?? [];
@@ -183,6 +214,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
       arrow: null,
       ring: null,
       pill: { x: Math.max(2, lx + 4), y: pillY, main: text('formation.dArrow.invalid'), badge: depthBadge ?? shortName, color: COLOR.bad },
+      tag: o && o.status === 'tag' && level ? tagOf(level.y, ly, tagSide, text('formation.dArrow.tag.none'), 'var(--muted-foreground)', { border: 'var(--muted-foreground)', faint: true }) : null,
     };
     if (need && depth && B && bx !== null && by !== null && ay !== null && ny !== null && missing !== null) {
       const x1 = Math.max(0, ay);
@@ -221,6 +253,29 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
     };
   }
 
+  // ---- Offener Handel (A1.2): nur das Etikett „açık · +pip“ an der Giriş çizgisi; ohne `opts` bleibt es wie bisher ohne Modell ----
+  // „açık“ nur, solange der Handel läuft (kein Stop, kein Ende bei TP2 oder am Einstieg)
+  const running = !c.trade?.status || c.trade.status.kind === 'open' || c.trade.status.kind === 'tp1';
+  if (o && running && c.verdict === 'valid' && c.trade && c.trade.entry !== null && c.trade.entry !== undefined && c.points.D) {
+    const ey = y(c.trade.entry);
+    if (ey === null) return null;
+    const pnl = (side === 'buy' ? fromPrice - c.trade.entry : c.trade.entry - fromPrice) / pip;
+    const sign = pnl < 0 ? '−' : '+';
+    return {
+      state: 'open',
+      side,
+      level: null,
+      arrow: null,
+      ring: null,
+      reason: null,
+      pill: { x: Math.max(2, lx), y: ey, main: tagSide, badge: '', color: COLOR[side] },
+      hit: { x: 0, y: 0, w: 0, h: 0 },
+      tip: { title: text('formation.dArrow.tip.open.title', { side: sideWord }), body: text('formation.dArrow.tip.open.body', { price: fmt(c.trade.entry) }), meta: text('formation.dArrow.tip.meta', { close: fmt(lastBar.close), pips: pips(Math.abs(pnl)), missing: '—' }) },
+      tag: o.status === 'none' ? null : tagOf(ey, y(fromPrice), tagSide, text('formation.dArrow.tag.open', { pips: `${sign}${pips(Math.abs(pnl))}` }), COLOR[side]),
+      entryPrice: c.trade.entry,
+    };
+  }
+
   // ---- Im Aufbau: ein erwartetes D gibt es nur dann, wenn Niveau und Zeit stehen ----
   if (c.verdict !== 'forming') return null;
   const exp = expectedD(c, form, { time: lastBar.time, step: barSec });
@@ -234,23 +289,42 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
   const breakCheck = rules?.bBreak ? c.checks.find((k) => k.id === rules.bBreak) : undefined;
   const bPending = breakCheck?.state === 'unmet';
   const missingRules = c.checks.filter((k) => k.kind === 'required' && k.state !== 'met').map((k) => ruleName(k.id));
-  const remaining = Math.abs(lastBar.close - price) / pip;
+  // A1.3: Messpunkt = laufender Preis (Standard) oder letzter Schluss; der Pfeil beginnt dort
+  const remaining = Math.abs(fromPrice - price) / pip;
+  const fromY = o ? y(fromPrice) : ly;
+  const fromX = o && live !== null ? (x(lastBar.time + barSec) ?? lx) : lx;
   const strongLevelX1 = levelX1;
+  const leg = dLevel?.leg ?? null;
+  // A1.1: Giriş çizgisi; „D hedefi“ çizgisi ihr aufgegangen. Kaynak yazısı kapalıysa yalnız „Giriş“
+  const entryLabel = o?.source && ratio !== null && leg ? text('formation.dArrow.entrySource', { leg, ratio: fmt(ratio) }) : text('formation.dArrow.entry');
+  const levelLabel = o ? entryLabel : targetLabel(ratio);
+  const lineVisible = !o || o.entryWhen === 'always';
+  const arrowText = (n: number) => (o?.pips ? text('formation.dArrow.pips', { pips: pips(n) }) : null);
+  const fromCloseNote = o && o.from === 'close' ? text('formation.dArrow.fromClose') : '';
 
   if (bPending && c.points.B) {
     const B = c.points.B;
     const by = y(B.price);
     if (by !== null) {
-      const above = ly < by;
+      const above = (fromY ?? ly) < by;
       const ty = by + (above ? -8 : 8);
+      const arrowColor = o && o.arrowColor === 'gray' ? COLOR.muted : COLOR.warn;
+      const x1 = o ? fromX : lx;
+      const y1 = o ? (fromY ?? ly) : ly;
+      const toB = Math.abs(fromPrice - B.price) / pip;
       return {
         state: 'bBreak',
         side,
-        level: { y: dy, x1: strongLevelX1, x2: width - 6, label: targetLabel(ratio), strength: 'faint' },
-        arrow: { x1: lx, y1: ly, x2: dx - 2, y2: ty, color: COLOR.warn },
+        level: lineVisible ? { y: dy, x1: strongLevelX1, x2: width - 6, label: levelLabel, strength: 'faint', dashed: true } : null,
+        arrow: { x1, y1, x2: dx - 2, y2: ty, color: arrowColor },
+        arrowLabel: o && arrowText(toB) ? { x: x1 - 8, y: (y1 + ty) / 2 + 4, text: arrowText(toB)! } : null,
         ring: null,
         reason: null,
         pill: { x: Math.max(2, dx - 12), y: by + (above ? -26 : 26), main: text('formation.dArrow.bPill', { price: fmt(B.price) }), badge: text('formation.dArrow.bBadge'), color: COLOR.warn },
+        tag: o?.status === 'tag' ? tagOf(by, fromY, text('formation.dArrow.bPill', { price: fmt(B.price) }), text('formation.dArrow.tag.bFirst'), COLOR.warn, { border: 'var(--warning)' }) : null,
+        entryPrice: price,
+        bPrice: B.price,
+        dRing: { x: dx, y: dy },
         hit: { x: Math.max(0, Math.min(lx, dx) - 150), y: Math.min(ly, by) - 44, w: Math.abs(dx - lx) + 170, h: Math.abs(by - ly) + 70 },
         tip: {
           title: text('formation.dArrow.tip.b.title'),
@@ -265,19 +339,26 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
   const color = COLOR[side];
   const above = ly < dy;
   const ty = dy + (above ? -8 : 8);
+  const arrowColor = o && o.arrowColor === 'gray' ? COLOR.muted : color;
+  const x1 = o ? fromX : lx;
+  const y1 = o ? (fromY ?? ly) : ly;
   return {
     state: near ? 'near' : 'wait',
     side,
-    level: { y: dy, x1: strongLevelX1, x2: width - 6, label: targetLabel(ratio), strength: 'strong' },
-    arrow: { x1: lx, y1: ly, x2: dx - 5, y2: ty, color },
+    level: lineVisible ? { y: dy, x1: strongLevelX1, x2: width - 6, label: levelLabel, strength: 'strong', dashed: true } : null,
+    arrow: { x1, y1, x2: dx - 5, y2: o ? dy + ((fromY ?? ly) < dy ? -8 : 8) : ty, color: arrowColor },
+    arrowLabel: o && arrowText(remaining) ? { x: x1 - 8, y: (y1 + dy) / 2 + 4, text: arrowText(remaining)! } : null,
     ring: near ? { x: dx, y: dy } : null,
     reason: null,
     pill: { x: Math.max(2, dx - 14), y: dy + (above ? 26 : -26), main: `${sideWord} ${fmt(price)}`, badge: text('formation.dArrow.badge', { pips: pips(remaining) }), color },
+    tag: o?.status === 'tag' ? tagOf(dy, fromY, tagSide, `${text(near ? 'formation.dArrow.tag.near' : 'formation.dArrow.tag.waiting', { pips: pips(remaining) })}${fromCloseNote}`, color, { pulse: near && o.pulse }) : null,
+    entryPrice: price,
+    dRing: { x: dx, y: dy },
     hit: { x: Math.max(0, Math.min(lx, dx) - 150), y: Math.min(ly, dy) - 44, w: Math.abs(dx - lx) + 170, h: Math.abs(dy - ly) + 70 },
     tip: {
       title: text(near ? 'formation.dArrow.tip.near.title' : 'formation.dArrow.tip.wait.title', { side: sideWord }),
       body: text('formation.dArrow.tip.wait.body', { price: fmt(price), side: sideWord }),
-      meta: text('formation.dArrow.tip.meta', { close: fmt(lastBar.close), pips: pips(remaining), missing: missingRules.join(', ') }),
+      meta: text('formation.dArrow.tip.meta', { close: fmt(fromPrice), pips: pips(remaining), missing: missingRules.join(', ') }),
     },
   };
 }

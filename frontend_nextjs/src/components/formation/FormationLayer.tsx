@@ -9,19 +9,21 @@ import { ruleText } from '@/lib/formation/ruleTexts';
 import { pipOf } from '@/lib/formation/xabcd';
 import { Tooltip } from '@/components/ui/tooltip';
 import { layoutDrawings, layoutExpectedD, type DLayout, type DrawingGroup, type Prim, type Tone } from '@/lib/formation/drawingLayout';
-import { UPPER_TIMEFRAME, type ScanHit } from '@/lib/formation/scan';
+import { FINAL_POINT, UPPER_TIMEFRAME, type ScanHit } from '@/lib/formation/scan';
 import { captureChart, type ChartPicture } from '@/lib/formation/shotImage';
 import type { ChartScene } from '@/components/analysis/chart/ChartCore';
 import { useChartWorkspaceStore } from '@/store/useChartWorkspaceStore';
 import { PANES_CHANGED_EVENT } from '@/components/chart-workspace/runtime';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
-import { dashOf, type FormationLineRole, type FormationStyle } from '@/lib/formation/lineStyle';
+import { canvasColor, dashOf, type FormationLineRole, type FormationStyle } from '@/lib/formation/lineStyle';
+import type { EntrySettings } from '@/lib/formation/entrySettings';
+import { MARK_OF_ROLE, type EntryMark } from '@/lib/formation/entryOptions';
 import { lineMenuAllows } from '@/lib/chart-workspace/lineMenu';
-import { FormationLineMenu } from './FormationLineMenu';
+import { FormationEntryMenu, FormationLineMenu } from './FormationLineMenu';
 import { useDrawingPriority } from '@/components/chart-workspace/drawingPriority';
 
 /** Öffnet das Linienmenü einer Rolle (Rechtsklick/Doppelklick); die Seite entscheidet, ob der Klick zählt */
-type OpenLineMenu = (kind: 'context' | 'double', event: React.MouseEvent, role: FormationLineRole) => void;
+type OpenLineMenu = (kind: 'context' | 'double', event: React.MouseEvent, role: FormationLineRole | EntryMark) => void;
 
 const TONE_COLOR: Record<Exclude<Tone, 'side'>, string> = {
   ratio: 'var(--secondary)',
@@ -30,11 +32,14 @@ const TONE_COLOR: Record<Exclude<Tone, 'side'>, string> = {
   zone: 'var(--info)',
   mark: 'var(--primary)',
   text: 'var(--foreground)',
+  stop: 'var(--danger)',
+  profit: 'var(--success)',
+  muted: 'var(--muted-foreground)',
 };
 
 /** The drawing of a formation lies over the whole chart (the one chart, 1107-A21): its hit areas must not swallow the wheel, so it goes on to the chart below (zoom) */
 function forwardWheel(e: React.WheelEvent) {
-  const under = document.elementsFromPoint(e.clientX, e.clientY).find((el) => !el.closest('[data-testid="formation-overlay"]'));
+  const under = document.elementsFromPoint(e.clientX, e.clientY).find((el) => !el.closest('[data-testid="formation-overlay"], [data-testid="formation-d-badges"]'));
   under?.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY, deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey }));
 }
 
@@ -82,6 +87,8 @@ function PrimView({ prim, side, style, onMenu, toolActive }: { prim: Prim; side:
       const spec = prim.role ? style[prim.role] : null;
       if (spec && !spec.visible) return null;
       const stroke = spec?.color || color;
+      // Giriş–stop–hedef boyaması: yalnız hafif yüzey, kenarsız ve tıklanmaz
+      if (prim.fillOnly) return <rect x={prim.x} y={prim.y} width={prim.w} height={prim.h} fill={stroke} fillOpacity={0.1} stroke="none" pointerEvents="none" data-testid="entry-fill" data-role={prim.role} />;
       const small = prim.w <= 20;
       let strokeWidth = small ? 2 : 1;
       let dash = prim.dashed ? '4 3' : undefined;
@@ -127,19 +134,45 @@ function PrimView({ prim, side, style, onMenu, toolActive }: { prim: Prim; side:
 }
 
 
-/** D-Pfeil (1124-F2): D-Niveau, Pfeil zum D (oder zu B), Grund bei Ungültig und das Abzeichen; der Hover nennt Bedingungen und Rest */
-function DArrowView({ model, aria }: { model: DArrowModel; aria: string }) {
-  const { level, arrow, ring, reason, pill, hit, tip } = model;
+/** D-Pfeil (1124-F2, D oku 1201-A1): Giriş çizgisi, uzaklık oku, durum etiketi (ya da bugünkü kutu), Grund bei Ungültig; der Hover nennt Bedingungen und Rest */
+function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: DArrowModel; aria: string; opts: EntrySettings; style: FormationStyle; onMenu: OpenLineMenu; toolActive: boolean }) {
+  const { level, arrow, arrowLabel, ring, reason, pill, hit, tip, tag, dRing } = model;
   const pillW = pillWidth(pill);
   const pillX = Math.max(2, pill.x - pillW);
   const halo = { stroke: 'var(--card)', strokeWidth: 3, strokeLinejoin: 'round' as const, paintOrder: 'stroke' as const };
   const faint = level?.strength === 'faint';
+  const invalid = model.state === 'invalid';
+  const entry = style.entry;
+  const dist = style.distance;
+  const hitStyle = { pointerEvents: toolActive ? ('none' as const) : ('stroke' as const) };
+  const tipContent = <span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{tip.title}</b>{tip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{tip.meta}</span></span>;
+  // A1.1: giriş çizgisi: Farbe, Dicke und Typ aus der Rolle; fiyat gelmeden kesikli (Ayar „Fiyat gelmeden kesikli“)
+  const levelColor = invalid ? 'var(--muted-foreground)' : entry.color || 'var(--info)';
+  const planDash = level?.dashed && opts.planDashed ? '6 4' : dashOf(entry.style);
+  const levelDash = invalid ? '5 4' : planDash;
+  const levelWidth = faint || invalid ? 1 : entry.width;
+  const showLevel = level && (invalid || entry.visible);
+  const arrowColor = dist.color || arrow?.color;
+  const arrowDash = dist.style === 'dashed' ? '6 5' : dashOf(dist.style);
+  const showTag = tag && opts.status !== 'none';
+  const showPill = opts.status === 'pill' && model.state !== 'open';
   return (
     <g data-testid="formation-d-arrow" data-state={model.state} data-side={model.side}>
-      {level && (
-        <g data-testid="formation-d-level" data-strength={level.strength} opacity={faint ? 0.5 : 1}>
-          <line x1={level.x1} x2={level.x2} y1={level.y} y2={level.y} stroke={model.state === 'invalid' ? 'var(--muted-foreground)' : 'var(--info)'} strokeWidth={faint ? 1 : 2} strokeDasharray={model.state === 'invalid' ? '5 4' : undefined} />
-          <text x={level.x1 + 6} y={level.y - 6 + (level.labelDy ?? 0)} fontSize={11} fontWeight={600} fill={model.state === 'invalid' ? 'var(--muted-foreground)' : 'var(--info)'} {...halo}>{level.label}</text>
+      {/* Hover-Fläche liegt unten: die Treffer von Linie, Pfeil und Etikett (Menü) darüber */}
+      {model.state !== 'open' && (
+        <g data-testid="formation-d-arrow-hit" data-tooltip-scope style={{ pointerEvents: 'all' }} onWheel={forwardWheel}>
+          <foreignObject x={hit.x} y={hit.y} width={hit.w} height={hit.h}>
+            <Tooltip content={tipContent} side="bottom" className="block size-full">
+              <span className="block size-full" aria-label={aria} />
+            </Tooltip>
+          </foreignObject>
+        </g>
+      )}
+      {showLevel && (
+        <g data-testid="formation-d-level" data-strength={level.strength} opacity={faint ? 0.55 : 1}>
+          <line x1={level.x1} x2={level.x2} y1={level.y} y2={level.y} stroke={levelColor} strokeWidth={levelWidth} strokeDasharray={levelDash} />
+          <text x={level.x1 + 6} y={level.y - 6 + (level.labelDy ?? 0)} fontSize={11} fontWeight={600} fill={levelColor} {...halo}>{level.label}</text>
+          {!invalid && <line x1={level.x1} x2={level.x2} y1={level.y} y2={level.y} stroke="transparent" strokeWidth={14} style={hitStyle} data-testid="entry-hit" onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'entry')} onDoubleClick={e => onMenu('double', e, 'entry')} />}
         </g>
       )}
       {reason && (
@@ -159,34 +192,46 @@ function DArrowView({ model, aria }: { model: DArrowModel; aria: string }) {
           <text x={reason.b.x + 10} y={reason.b.y + (reason.dir > 0 ? -9 : 17)} fontSize={11} fontWeight={700} fill="var(--danger)" {...halo}>{reason.b.label}</text>
         </g>
       )}
-      {arrow && (() => {
+      {/* D? halkasının menü isabeti (A1.4): hover alanının üstünde, ok isabetinin altında, çizimdeki halka başka bir SVG'de */}
+      {dRing && opts.dq === 'entry' && <circle cx={dRing.x} cy={dRing.y} r={10} fill="none" style={{ pointerEvents: toolActive ? 'none' : 'all' }} data-testid="ring-hit" onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'ring')} onDoubleClick={e => onMenu('double', e, 'ring')} />}
+      {arrow && dist.visible && (() => {
         const a = Math.atan2(arrow.y2 - arrow.y1, arrow.x2 - arrow.x1);
         const p1 = [arrow.x2 - 10 * Math.cos(a - 0.45), arrow.y2 - 10 * Math.sin(a - 0.45)];
         const p2 = [arrow.x2 - 10 * Math.cos(a + 0.45), arrow.y2 - 10 * Math.sin(a + 0.45)];
         return (
-          <g data-testid="formation-d-arrow-line" data-x2={Math.round(arrow.x2)} data-y2={Math.round(arrow.y2)}>
-            <line x1={arrow.x1} y1={arrow.y1} x2={arrow.x2 - Math.cos(a) * 8} y2={arrow.y2 - Math.sin(a) * 8} stroke={arrow.color} strokeWidth={2.2} strokeDasharray="6 5" strokeLinecap="round" className="d-arrow-flow" />
-            <polygon points={`${arrow.x2},${arrow.y2} ${p1.join(',')} ${p2.join(',')}`} fill={arrow.color} />
+          <g data-testid="formation-d-arrow-line" data-x2={Math.round(arrow.x2)} data-y2={Math.round(arrow.y2)} data-color={arrowColor}>
+            <line x1={arrow.x1} y1={arrow.y1} x2={arrow.x2 - Math.cos(a) * 8} y2={arrow.y2 - Math.sin(a) * 8} stroke={arrowColor} strokeWidth={dist.width} strokeDasharray={arrowDash} strokeLinecap="round" className={arrowDash ? 'd-arrow-flow' : undefined} />
+            <polygon points={`${arrow.x2},${arrow.y2} ${p1.join(',')} ${p2.join(',')}`} fill={arrowColor} />
+            {arrowLabel && <text data-testid="formation-d-arrow-pips" x={arrowLabel.x} y={arrowLabel.y} textAnchor="end" fontSize={11} fontWeight={700} fill={arrowColor} {...halo}>{arrowLabel.text}</text>}
+            <line x1={arrow.x1} y1={arrow.y1} x2={arrow.x2} y2={arrow.y2} stroke="transparent" strokeWidth={14} style={hitStyle} data-testid="distance-hit" onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'distance')} onDoubleClick={e => onMenu('double', e, 'distance')} />
           </g>
         );
       })()}
-      {ring && <circle data-testid="formation-d-ring-near" cx={ring.x} cy={ring.y} r={8} fill="none" stroke="var(--info)" strokeWidth={2} className="motion-safe:animate-pulse" />}
-      <g data-testid="formation-d-pill" data-main={pill.main}>
-        <rect x={pillX} y={pill.y - 11} width={pillW} height={22} rx={11} fill="var(--card)" stroke={pill.color} strokeWidth={1.4} />
-        <text x={pillX + 9} y={pill.y + 4} fontSize={11} fontWeight={700} fill={pill.color}>{pill.main}</text>
-        <text x={pillX + 9 + pill.main.length * CHAR_PX + 8} y={pill.y + 4} fontSize={10.5} fontWeight={600} fill={pill.color}>{pill.badge}</text>
-      </g>
-      <g data-testid="formation-d-arrow-hit" data-tooltip-scope style={{ pointerEvents: 'all' }}>
-        <foreignObject x={hit.x} y={hit.y} width={hit.w} height={hit.h}>
-          <Tooltip
-            content={<span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{tip.title}</b>{tip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{tip.meta}</span></span>}
-            side="bottom"
-            className="block size-full"
-          >
-            <span className="block size-full" aria-label={aria} />
-          </Tooltip>
-        </foreignObject>
-      </g>
+      {ring && <circle data-testid="formation-d-ring-near" cx={ring.x} cy={ring.y} r={8} fill="none" stroke="var(--info)" strokeWidth={2} className={opts.pulse ? 'motion-safe:animate-pulse' : undefined} />}
+      {showTag && (() => {
+        const top = tag.y + (tag.below ? 8 : -8 - tag.h) + tag.dy;
+        const x = tag.x2 - tag.w;
+        return (
+          <g data-testid="formation-d-tag" data-main={tag.main} data-sub={tag.sub} data-pulse={tag.pulse ? 'true' : 'false'} opacity={tag.faint ? 0.7 : 1} className={tag.pulse ? 'motion-safe:animate-pulse' : undefined}>
+            <rect x={x} y={top} width={tag.w} height={tag.h} rx={4} fill="var(--card)" stroke={tag.border} strokeWidth={1.3} />
+            <text x={x + 9} y={top + 15} fontSize={11} fontWeight={700} fill={tag.color}>{tag.main}</text>
+            <text x={x + 9} y={top + 29} fontSize={11} fontWeight={500} fill="var(--muted-foreground)">{tag.sub}</text>
+            <foreignObject x={x} y={top} width={tag.w} height={tag.h} style={{ pointerEvents: toolActive ? 'none' : 'all' }} onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'status')} onDoubleClick={e => onMenu('double', e, 'status')}>
+              <Tooltip content={tipContent} side="bottom" className="block size-full"><span className="block size-full" aria-label={aria} /></Tooltip>
+            </foreignObject>
+          </g>
+        );
+      })()}
+      {showPill && (
+        <g data-testid="formation-d-pill" data-main={pill.main} style={{ pointerEvents: toolActive ? 'none' : 'all' }} onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'status')} onDoubleClick={e => onMenu('double', e, 'status')}>
+          <rect x={pillX} y={pill.y - 11} width={pillW} height={22} rx={11} fill="var(--card)" stroke={pill.color} strokeWidth={1.4} />
+          <text x={pillX + 9} y={pill.y + 4} fontSize={11} fontWeight={700} fill={pill.color}>{pill.main}</text>
+          <text x={pillX + 9 + pill.main.length * CHAR_PX + 8} y={pill.y + 4} fontSize={10.5} fontWeight={600} fill={pill.color}>{pill.badge}</text>
+          <foreignObject x={pillX} y={pill.y - 11} width={pillW} height={22}>
+            <Tooltip content={tipContent} side="bottom" className="block size-full"><span className="block size-full" aria-label={aria} /></Tooltip>
+          </foreignObject>
+        </g>
+      )}
     </g>
   );
 }
@@ -235,8 +280,12 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
   const { binding, rsi } = scene;
   const appearance = useChartWorkspaceStore(s => s.preview ?? s.appearance);
   const formationStyle = useAnalysisPrefsStore(s => s.formationStyle);
+  const entry = useAnalysisPrefsStore(s => s.entrySettings);
+  // Canlı fiyat (A1.3): geçmiş görünümde yok; redraw kapanışı değil bunu okur, `running` değişince yeniden çizilir
+  const liveRef = useRef<number | null>(null);
+  useEffect(() => { liveRef.current = asOf ? null : (running?.close ?? null); }, [asOf, running]);
   const lineMenuMode = appearance.lineMenu;
-  const [lineMenu, setLineMenu] = useState<{ x: number; y: number; role: FormationLineRole } | null>(null);
+  const [lineMenu, setLineMenu] = useState<{ x: number; y: number; target: FormationLineRole | EntryMark } | null>(null);
   const closeLineMenu = useCallback(() => setLineMenu(null), []);
   // ANA-25: ein aktives Zeichenwerkzeug hat Vorrang vor der SVG-Linie. Der Treffbereich der Linie nimmt dann keinen Druck an, er geht an das Werkzeug.
   // pointer-events entscheidet beim Druck; darum folgt der Zustand dem Zeiger und dem Klick (Werkzeug wählen, Punkt setzen), nicht erst dem Druck.
@@ -253,7 +302,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
   const openLineMenu = useCallback<OpenLineMenu>((kind, event, role) => {
     if (!lineMenuAllows(lineMenuMode, kind)) return;
     event.preventDefault();
-    setLineMenu({ x: event.clientX, y: event.clientY, role });
+    setLineMenu({ x: event.clientX, y: event.clientY, target: role });
   }, [lineMenuMode]);
   const clipId = `formation-price-clip-${useId().replace(/:/g, '')}`;
   const overlayRef = useRef<SVGSVGElement>(null);
@@ -326,6 +375,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
         },
         text: (key, params) => t(key as never, { tf: hit.tf, up: UPPER_TIMEFRAME[hit.tf], ...params }),
         fmt: (n) => number(n, { maximumFractionDigits: 3 }),
+        opts: entry,
       });
       const dArrow = layoutDArrow({
         candidate: hit.candidate,
@@ -341,6 +391,8 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
         ratio: (n) => number(n, { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
         pips: (n) => number(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
         ruleName: (id) => ruleText(locale, id) ?? id,
+        opts: entry,
+        live: liveRef.current,
       });
       onPriceBottom(top);
       // Ende der letzten Kerze: halbe Kerzenbreite hinter ihrer Mitte (der logische Index zählt Kerzen und Leerstellen)
@@ -383,13 +435,37 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
     // ChartCore baut den Chart beim Unmount vor diesem Effekt ab
     const unregister = binding.onDispose(dispose);
     return () => { unregister(); dispose(); };
-  }, [binding, rsi, bars, points, hit, others, atr, symbol, locale, t, number, onPriceBottom]);
+  }, [binding, rsi, bars, points, hit, others, atr, symbol, locale, t, number, onPriceBottom, entry]);
 
   // Die Preisachse kann sich mit der laufenden Kerze oder den Einstellungen ändern: Zeichnungen folgen im nächsten Frame
   useEffect(() => {
     const frame = requestAnimationFrame(() => redrawRef.current?.());
     return () => cancelAnimationFrame(frame);
   }, [running, appearance]);
+
+  // A1.1: Giriş fiyatı (bBreak: B de; işlem açıkken: stop ve hedefler) fiyat ekseninde etiket; Farbe wird für Canvas aufgelöst, beim Abbau entfernt
+  const dArrowModel = overlay.dArrow;
+  const trade = hit.candidate.trade;
+  const axisKey = entry.axis ? [dArrowModel?.entryPrice ?? null, dArrowModel?.bPrice ?? null, trade?.entry ?? null, trade?.stop ?? null, trade?.tp1 ?? null, trade?.tp2 ?? null, dArrowModel?.state].join('|') : '';
+  useEffect(() => {
+    if (!axisKey || !visible) return;
+    const { candles } = binding;
+    const read = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name);
+    const specs: { price: number; color: string }[] = [];
+    const m = dArrowModel;
+    const entryOn = formationStyle.entry.visible;
+    if (m && m.state !== 'invalid' && m.state !== 'open' && m.entryPrice != null && entryOn) specs.push({ price: m.entryPrice, color: formationStyle.entry.color || 'var(--info)' });
+    if (m?.bPrice != null) specs.push({ price: m.bPrice, color: 'var(--warning)' });
+    const open = FINAL_POINT[hit.form] === 'D' && trade?.entry != null && hit.candidate.verdict === 'valid';
+    if (open && trade) {
+      if (entryOn) specs.push({ price: trade.entry!, color: formationStyle.entry.color || 'var(--info)' });
+      if (trade.stop != null && formationStyle.stop.visible) specs.push({ price: trade.stop, color: formationStyle.stop.color || 'var(--danger)' });
+      for (const tp of formationStyle.takeProfit.visible ? [trade.tp1, trade.tp2] : []) if (tp != null) specs.push({ price: tp, color: formationStyle.takeProfit.color || 'var(--success)' });
+    }
+    const lines = specs.map(sp => candles.createPriceLine({ price: sp.price, color: canvasColor(sp.color, read), lineVisible: false, axisLabelVisible: true, title: '' }));
+    return () => { for (const l of lines) { try { candles.removePriceLine(l); } catch { /* Chart wurde schon abgebaut */ } } };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [binding, axisKey, visible, formationStyle.entry.color, formationStyle.entry.visible, formationStyle.stop.color, formationStyle.stop.visible, formationStyle.takeProfit.color, formationStyle.takeProfit.visible, hit]);
 
   const activeSet = active ? new Set(active) : null;
   return (
@@ -440,7 +516,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
       height={overlay.priceHeight}
       style={{ pointerEvents: 'none', left: overlay.left, display: visible ? undefined : 'none' }}
     >
-      {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} />}
+      {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} opts={entry} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} />}
       {overlay.d.bands.map((b, i) => (
         <g key={`band-${i}`} data-testid="formation-d-band">
           <rect x={b.x} y={b.top} width={Math.max(0, overlay.width - b.x)} height={Math.max(2, b.bottom - b.top)} fill="var(--info)" fillOpacity={0.14} stroke="var(--info)" strokeDasharray="6 5" />
@@ -480,7 +556,10 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
         );
       })}
     </svg>
-    {lineMenu && <FormationLineMenu x={lineMenu.x} y={lineMenu.y} role={lineMenu.role} onClose={closeLineMenu} />}
+    {lineMenu && (() => {
+      const mark = (MARK_OF_ROLE as Record<string, EntryMark | undefined>)[lineMenu.target] ?? (['entry', 'status', 'distance', 'ring', 'stops'].includes(lineMenu.target) ? (lineMenu.target as EntryMark) : null);
+      return mark ? <FormationEntryMenu x={lineMenu.x} y={lineMenu.y} mark={mark} onClose={closeLineMenu} /> : <FormationLineMenu x={lineMenu.x} y={lineMenu.y} role={lineMenu.target as FormationLineRole} onClose={closeLineMenu} />;
+    })()}
     </>
   );
 }
