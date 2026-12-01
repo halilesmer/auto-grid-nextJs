@@ -25,7 +25,7 @@ import { FormationActions } from '@/components/formation/FormationActions';
 import { FormationAskStrip } from '@/components/chart-page/FormationAskStrip';
 import { FormationAsOf, FormationAsOfSteps, useCompact } from '@/components/formation/FormationAsOf';
 import { FormationConditions } from '@/components/formation/FormationConditions';
-import { FavoritesForms, FavoritesTimeframes } from '@/components/formation/FormationFavoritesBar';
+import { FavoritesForms, FavoritesOnlyValid, FavoritesTimeframes } from '@/components/formation/FormationFavoritesBar';
 import { FormationForms, type EmptyNote } from '@/components/formation/FormationForms';
 import { FormationLayer } from '@/components/formation/FormationLayer';
 import { FormationLineTable } from '@/components/formation/FormationLineTable';
@@ -40,6 +40,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useFormationAlarm } from '@/hooks/useFormationAlarm';
 import { useFormationAsk, useFormationAskStatus, type AskResult } from '@/hooks/useFormationAsk';
 import { useFormationScan } from '@/hooks/useFormationScan';
+import { useFavoritesView } from '@/hooks/useFavoritesView';
 import { useFormationSidebar, type CardTab } from '@/hooks/useFormationSidebar';
 import { useMarketRates } from '@/hooks/useMarketRates';
 import { useSetupLayers } from '@/hooks/useSetupLayers';
@@ -55,7 +56,7 @@ import { chartWorkspaceKey, legacyDocumentsForMerge, legacyLinkFor, legacyWorksp
 import { resolveAsOf } from '@/lib/formation/asOf';
 import { drawingPriceRange, drawsZigzag } from '@/lib/formation/drawingLayout';
 import { CONTEXT_TIMEFRAMES, RSI_PARAMS, type ContextTimeframe } from '@/lib/formation/params';
-import { favoriteSymbols, FINAL_POINT, formedSummary, hitsCount, SCAN_FORMATIONS, type ScanFormation, type ScanHit } from '@/lib/formation/scan';
+import { favoriteSymbols, favoriteTarget, FINAL_POINT, formedSummary, hitsCount, SCAN_FORMATIONS, type FavoritesScope, type FavoritesTf, type ScanFormation, type ScanHit } from '@/lib/formation/scan';
 import { buildShotData, shotFileName } from '@/lib/formation/shotData';
 import { composeShot, shotBlob, type ChartPicture } from '@/lib/formation/shotImage';
 import { buildTrendPath, usableTrendSettings } from '@/lib/formation/trdPath';
@@ -349,10 +350,19 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   };
   const [formFilter, setFormFilter] = useState<ScanFormation | null>(null);
   const favTf: ContextTimeframe = contextTf ?? 'H4';
+  // "Hepsi" and "Zorunlu şartlar" stay in the browser; with a timeframe the favorites follow the chart timeframe
+  const favView = useFavoritesView();
+  const favScope = useMemo<FavoritesScope>(() => ({ tf: favView.allTimeframes ? 'ALL' : favTf, onlyValid: favView.onlyValid }), [favView.allTimeframes, favView.onlyValid, favTf]);
   // A filter that the selected timeframe does not have no longer applies
-  const filter = formFilter && formedSummary(results, favTf).some((x) => x.form === formFilter) ? formFilter : null;
-  const rows = useMemo(() => favoriteSymbols(favorites.symbols, results, favTf, filter), [favorites.symbols, results, favTf, filter]);
-  const pickFavoriteTimeframe = (next: ContextTimeframe) => {
+  const filter = formFilter && formedSummary(results, favScope).some((x) => x.form === formFilter) ? formFilter : null;
+  const rows = useMemo(() => favoriteSymbols(favorites.symbols, results, favScope, filter), [favorites.symbols, results, favScope, filter]);
+  const pickFavoriteTimeframe = (next: FavoritesTf) => {
+    // "Hepsi" filters the favorites only; the chart keeps its timeframe
+    if (next === 'ALL') {
+      favView.setAllTimeframes(true);
+      return;
+    }
+    favView.setAllTimeframes(false);
     setActive(null);
     setView({ tf: next });
   };
@@ -375,8 +385,9 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     // Favorites apply live: a click in a past view opens the product live (FRM-38)
     if (pastAt !== null) setAt(null);
     setSymbol(next);
-    const nextForm = filter ?? results[next]?.find((h) => h.tf === favTf)?.form;
-    if (contextTf && nextForm) setView({ form: nextForm, tf: contextTf });
+    // With a timeframe: its formation while the chart is on it (as before); "Hepsi": the chart timeframe if the formation is there, else the highest one with it
+    const target = favoriteTarget(results[next], favScope, filter, contextTf);
+    if (target) setView(target);
     // Unter 1024 px liegt die Karte über dem Chart
     if (window.innerWidth < 1024) sidebar.close();
     // 1201-A1.1/.3: from lg the card opens beside the favorites (tab "conditions" if it was closed) and stays open on another product
@@ -384,8 +395,9 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   };
   const favoriteViews = hasFavorites
     ? {
-        timeframes: <FavoritesTimeframes results={results} tf={favTf} onTimeframe={pickFavoriteTimeframe} />,
-        forms: <FavoritesForms results={results} tf={favTf} filter={filter} onForm={pickFavoriteForm} />,
+        timeframes: <FavoritesTimeframes results={results} scope={favScope} onTimeframe={pickFavoriteTimeframe} />,
+        onlyValid: <FavoritesOnlyValid pressed={favView.onlyValid} onToggle={favView.toggleOnlyValid} />,
+        forms: <FavoritesForms results={results} scope={favScope} filter={filter} onForm={pickFavoriteForm} />,
       }
     : null;
   const alarm = useFormationAlarm(accountId, scanSymbol);
@@ -557,6 +569,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       activeSymbol={urlSymbol}
       cardSymbol={wide && sidebar.cardOpen ? urlSymbol : null}
       timeframes={favoriteViews?.timeframes}
+      onlyValid={favoriteViews?.onlyValid}
       forms={favoriteViews?.forms}
       asOfPast={pastAt !== null}
       onPick={openFavorite}

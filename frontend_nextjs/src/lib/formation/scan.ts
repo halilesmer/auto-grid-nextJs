@@ -163,42 +163,67 @@ export function timeframeForForm(hits: readonly ScanHit[], form: ScanFormation, 
 /** Zeitpunkt der Suche: Anfang der laufenden M15-Kerze (alles davor ist geschlossen) */
 export const scanTime = (lastM15Time: number, live: boolean): number => (live ? lastM15Time : lastM15Time + 900);
 
-/** Gebildet = gültig (FRM-29); „im Aufbau“ und ungültig zählen für Favoriten nicht (countsAsHit gilt für die Einzelansicht) */
-export const isFormed = (hit: ScanHit): boolean => hit.candidate.verdict === 'valid';
-
-/** Was die Favoriten-Suche je Produkt behält: Formation und Zeitraum eines gebildeten Treffers, je Paar einmal */
+/** Was die Favoriten-Suche je Produkt behält: Formation und Zeitraum eines gezählten Treffers (wie `countsAsHit`), je Paar einmal */
 export interface FormedHit {
   form: ScanFormation;
   tf: ContextTimeframe;
+  /** Im Aufbau: zählt wie das Badge der Einzelansicht, aber nicht alle Pflichtregeln sind erfüllt. Fehlt bei gültigen Treffern, damit ältere Stände (nur gültige) gleich bleiben. */
+  forming?: true;
 }
 
+/** Gezählte Treffer, je Formation und Zeitraum einmal; hat ein Paar einen gültigen und einen Treffer im Aufbau, gilt der gültige */
 export function formedHits(hits: readonly ScanHit[]): FormedHit[] {
-  const seen = new Set<string>();
-  const out: FormedHit[] = [];
+  const byKey = new Map<string, FormedHit>();
   for (const h of hits) {
+    if (!countsAsHit(h)) continue;
     const key = `${h.form}|${h.tf}`;
-    if (!isFormed(h) || seen.has(key)) continue;
-    seen.add(key);
-    out.push({ form: h.form, tf: h.tf });
+    const valid = h.candidate.verdict === 'valid';
+    const known = byKey.get(key);
+    if (known && (!known.forming || !valid)) continue;
+    byKey.set(key, valid ? { form: h.form, tf: h.tf } : { form: h.form, tf: h.tf, forming: true });
   }
-  return out;
+  return [...byKey.values()];
 }
 
 /** Ergebnisse der Favoriten-Suche je Produkt (Schlüssel = Produktname) */
 export type FormedBySymbol = Readonly<Record<string, readonly FormedHit[]>>;
 
-/** Formationen mit mindestens einem gebildeten Treffer im Zeitraum, mit ihren Produkten (ein Produkt je Formation einmal) */
-export function formedSummary(results: FormedBySymbol, tf: ContextTimeframe): { form: ScanFormation; symbols: string[] }[] {
+/** Zeitraum der Favoriten: eine Zeiteinheit oder alle vier (Knopf „Hepsi“) */
+export type FavoritesTf = ContextTimeframe | 'ALL';
+
+/** Was die Favoriten zählen: Zeitraum und ob nur gültige Treffer gelten (Knopf „Zorunlu şartlar“, FRM-29) */
+export interface FavoritesScope {
+  tf: FavoritesTf;
+  onlyValid: boolean;
+}
+
+const inScope = (h: FormedHit, scope: FavoritesScope): boolean => (scope.tf === 'ALL' || h.tf === scope.tf) && (!scope.onlyValid || !h.forming);
+
+/** Formationen mit mindestens einem Treffer im Umfang, mit ihren Produkten (ein Produkt je Formation einmal) */
+export function formedSummary(results: FormedBySymbol, scope: FavoritesScope): { form: ScanFormation; symbols: string[] }[] {
   return SCAN_FORMATIONS.map((form) => ({
     form,
-    symbols: Object.keys(results).filter((symbol) => results[symbol].some((h) => h.form === form && h.tf === tf)),
+    symbols: Object.keys(results).filter((symbol) => results[symbol].some((h) => h.form === form && inScope(h, scope))),
   })).filter((x) => x.symbols.length > 0);
 }
 
-/** Zahl der Produkte mit mindestens einer gebildeten Formation im Zeitraum */
-export const timeframeCount = (results: FormedBySymbol, tf: ContextTimeframe): number =>
-  Object.keys(results).filter((symbol) => results[symbol].some((h) => h.tf === tf)).length;
+/** Zahl der Produkte mit mindestens einer Formation im Umfang */
+export const timeframeCount = (results: FormedBySymbol, scope: FavoritesScope): number =>
+  Object.keys(results).filter((symbol) => results[symbol].some((h) => inScope(h, scope))).length;
 
-/** Favoriten der Tabelle: im Zeitraum mit der Formation gebildet; ohne Formation alle Favoriten */
-export const favoriteSymbols = (favorites: readonly string[], results: FormedBySymbol, tf: ContextTimeframe, form: ScanFormation | null): string[] =>
-  form === null ? [...favorites] : favorites.filter((s) => results[s]?.some((h) => h.form === form && h.tf === tf));
+/** Favoriten der Tabelle: mit der Formation im Umfang; ohne Formation alle Favoriten */
+export const favoriteSymbols = (favorites: readonly string[], results: FormedBySymbol, scope: FavoritesScope, form: ScanFormation | null): string[] =>
+  form === null ? [...favorites] : favorites.filter((s) => results[s]?.some((h) => h.form === form && inScope(h, scope)));
+
+/**
+ * Klick auf einen Favoriten: Formation und Zeitraum, die der Chart öffnet. Mit `form` nur diese Formation, sonst die erste im Umfang.
+ * Der Chart-Zeitraum bleibt, wenn die Formation dort steht; sonst (nur bei „Hepsi“ möglich) der höchste Zeitraum mit Formation. Ohne Formation `null`.
+ * Mit einem Zeitraum öffnet der Klick nur, wenn der Chart auf diesem Zeitraum steht (ein Chart auf M5 bleibt, wie bisher).
+ */
+export function favoriteTarget(hits: readonly FormedHit[] | undefined, scope: FavoritesScope, form: ScanFormation | null, chartTf: ContextTimeframe | null): FormedHit | null {
+  if (scope.tf !== 'ALL' && scope.tf !== chartTf) return null;
+  const own = (hits ?? []).filter((h) => inScope(h, scope) && (form === null || h.form === form));
+  const tf = chartTf !== null && own.some((h) => h.tf === chartTf) ? chartTf : CONTEXT_TIMEFRAMES.find((x) => own.some((h) => h.tf === x));
+  const hit = own.find((h) => h.tf === tf);
+  return hit ? { form: hit.form, tf: hit.tf } : null;
+}

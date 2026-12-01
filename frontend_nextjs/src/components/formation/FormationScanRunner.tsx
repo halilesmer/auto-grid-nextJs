@@ -72,7 +72,7 @@ function compareAlarm(accountId: string, symbol: string, hits: readonly ScanHit[
   return result.notices;
 }
 
-/** Ein Produkt: vier Zeiteinheiten laden, suchen, nur gebildete Treffer behalten. Rechenzeit geht in `spent`. */
+/** Ein Produkt: vier Zeiteinheiten laden, suchen, gezählte Treffer behalten (gültig oder im Aufbau, `formedHits`). Rechenzeit geht in `spent`. */
 async function scanSymbol(accountId: string, symbol: string, to: number, signal: AbortSignal, spent: { ms: number }): Promise<{ formed: FormedHit[]; hits: ScanHit[]; gap: ScanGap | null }> {
   const requests = formationRequests(accountId, symbol, to);
   const loaded = await Promise.all(

@@ -37,10 +37,10 @@ export function FavoritesAddButton({ onAdd }: { onAdd: () => void }) {
 }
 
 /**
- * Favoriten-Reiter der Seitenleiste (FRM-29): Zeitraum-Zeile, Formations-Zeile, Tabelle. Zeitraum- und Formations-Zeile kommen als Inhalt
+ * Favoriten-Reiter der Seitenleiste (FRM-29): Zeitraum-Zeile, Knopf „Zorunlu şartlar“, Formations-Zeile, Tabelle. Die Zeilen kommen als Inhalt
  * von der Seite, damit sie sich mit der Kopfleiste über dem Chart nie doppeln. Die Preise werden nur abgefragt, solange die Leiste offen ist.
  */
-export function FavoritesSidebar({ accountId, favorites, rows, activeSymbol, cardSymbol = null, timeframes, forms, asOfPast = false, onPick, onToggle }: {
+export function FavoritesSidebar({ accountId, favorites, rows, activeSymbol, cardSymbol = null, timeframes, onlyValid, forms, asOfPast = false, onPick, onToggle }: {
   accountId: string;
   /** Alle Favoriten (für Preise und Hinweise), `rows` = die Tabelle nach Filter */
   favorites: readonly string[];
@@ -49,6 +49,8 @@ export function FavoritesSidebar({ accountId, favorites, rows, activeSymbol, car
   /** Product whose card is open beside the panel (1201-A1.8): its row gets the primary line and `aria-expanded` */
   cardSymbol?: string | null;
   timeframes: ReactNode;
+  /** Knopf „Zorunlu şartlar“ (nur gültige Formationen zählen) */
+  onlyValid: ReactNode;
   forms: ReactNode;
   /** Die Seite zeigt einen Stand in der Vergangenheit: Favoriten bleiben live, die Marke sagt es (FRM-38) */
   asOfPast?: boolean;
@@ -74,7 +76,8 @@ export function FavoritesSidebar({ accountId, favorites, rows, activeSymbol, car
               <span className="inline-flex h-[18px] items-center rounded-[5px] border border-success/40 px-1.5 text-[10px] text-success" data-testid="favorites-live-tag">{t('formation.fav.live')}</span>
             </Tooltip>
           )}
-          <div className="shrink-0 px-2 pb-1 pt-2">{timeframes}</div>
+          <div className="shrink-0 px-2 pb-0.5 pt-2">{timeframes}</div>
+          {onlyValid && <div className="shrink-0 px-2 pb-1 pt-1.5">{onlyValid}</div>}
           <div className="shrink-0 border-b border-border">{forms}</div>
           {(progress || gapCount > 0 || failed) && (
             <div className="shrink-0 space-y-0.5 px-3 py-1 text-[10px] text-muted-foreground">

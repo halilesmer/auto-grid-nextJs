@@ -7,7 +7,7 @@ export type ScanGap = 'missing' | 'error';
 interface FavoritesScanState {
   /** Konto, zu dem die Ergebnisse gehören; null = keins */
   accountId: string | null;
-  /** Gebildete Treffer je Produkt (Brokername). Enthält auch Alarm-Produkte, die keine Favoriten sind; die Favoriten-Ansichten filtern nach der Favoritenliste. */
+  /** Gezählte Treffer je Produkt (Brokername), die im Aufbau mit `forming` markiert. Enthält auch Alarm-Produkte, die keine Favoriten sind; die Favoriten-Ansichten filtern nach der Favoritenliste. */
   results: Record<string, FormedHit[]>;
   /** Produkte, deren Zahlen unvollständig sein können */
   gaps: Record<string, ScanGap>;

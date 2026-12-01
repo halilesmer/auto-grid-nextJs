@@ -1220,7 +1220,7 @@
     "e2e": {
       "datum": "2026-12-01",
       "status": "passed",
-      "tests": 23
+      "tests": 28
     },
     "unit": {
       "datum": "2026-12-01",
