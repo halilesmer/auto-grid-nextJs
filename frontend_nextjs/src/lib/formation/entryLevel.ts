@@ -34,7 +34,7 @@ export function fibLevel(c: Candidate, drawing: string, index: number): { price:
 
 export interface EntryLevel {
   price: number;
-  /** Oran der Fib-Stufe (mutlak); null, wenn das Niveau nicht aus einem Fib kommt */
+  /** Oran der Fib-Stufe mit Vorzeichen (Gartley: −0,272, wie die Fib-Zeichnung); null, wenn das Niveau nicht aus einem Fib kommt */
   ratio: number | null;
   /** Name der Strecke (XA, AB, XC); null ohne Fib */
   leg: string | null;
@@ -44,7 +44,7 @@ export function entryLevelOf(c: Candidate, form: ScanFormation): EntryLevel | nu
   const fib = ENTRY_FIB[form];
   if (fib) {
     const f = fibLevel(c, fib.drawing, fib.level);
-    if (f) return { price: f.price, ratio: Math.abs(f.ratio), leg: fib.leg };
+    if (f) return { price: f.price, ratio: f.ratio, leg: fib.leg };
   }
   const hline = c.drawings.find((d) => d.tool === 'hline')?.anchors[0]?.price;
   const zone = c.drawings.find((d) => d.tool === 'zone')?.anchors;

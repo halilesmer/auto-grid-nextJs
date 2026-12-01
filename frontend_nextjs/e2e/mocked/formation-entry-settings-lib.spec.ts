@@ -200,6 +200,24 @@ test.describe('FRM-49 Giriş çizgisi ve D oku: işlem açıkken çizimler', () 
   }
 });
 
+test.describe('FRM-49 Giriş çizgisi ve D oku: ABCD', () => {
+  frm('ABCD: büyük AB=CD hedefi yeşil hedef çizgisidir, stop değil (Z-ABCD-09/10)', () => {
+    const time = at('2025-11-17T12:00');
+    const candidate = {
+      verdict: 'valid', side: 'buy', points: {}, checks: [], drawings: [
+        { id: 'Z-ABCD-07', tool: 'hline', anchors: [{ time, price: 1.1 }], rules: [], side: 'buy' },
+        { id: 'Z-ABCD-09', tool: 'hline', anchors: [{ time, price: 1.3 }], rules: [], side: 'buy' },
+        { id: 'Z-ABCD-10', tool: 'label', anchors: [{ time, price: 1.3 }], label: 'bigTarget', rules: [], side: 'buy' },
+      ],
+    } as never;
+    const groups = layoutDrawings({ candidate, form: 'ABCD', width: 1000, lastBar: { time, close: 1.2 }, x: () => 100, y: (p) => 1000 - p * 500, yRsi: () => null, text: (k) => k, fmt: String, opts: DEFAULT_ENTRY_SETTINGS });
+    const tones = (id: string) => groups.find((g) => g.id === id)!.prims.map((p) => `${p.kind === 'line' ? p.role : p.kind}:${p.tone}`);
+    expect(tones('Z-ABCD-07')).toEqual(['stop:stop']);
+    expect(tones('Z-ABCD-09')).toEqual(['takeProfit:profit']);
+    expect(tones('Z-ABCD-10')).toEqual(['text:profit']);
+  });
+});
+
 test.describe('FRM-49 Giriş çizgisi ve D oku: ayar verisi', () => {
   frm('her seçenek ve her seçenek değeri için üç dilde etiket ve hint var', () => {
     const name = (k: string) => (k === 'entryWhen' ? 'when' : k);

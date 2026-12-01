@@ -112,12 +112,7 @@ function PrimView({ prim, side, style, onMenu, toolActive }: { prim: Prim; side:
       );
     }
     case 'circle':
-      // D? halkası (A1.4): çift tık / sağ tık o işaretin menüsünü açar (halkanın kendisi tıklanır, ayrı bir daire yok)
-      return prim.ring ? (
-        <circle cx={prim.x} cy={prim.y} r={prim.r} fill={prim.open ? 'none' : color} stroke={color} strokeWidth={2} style={{ pointerEvents: toolActive ? 'none' : 'all' }} data-testid="ring-hit" onContextMenu={e => onMenu('context', e, 'ring')} onDoubleClick={e => onMenu('double', e, 'ring')} />
-      ) : (
-        <circle cx={prim.x} cy={prim.y} r={prim.r} fill={prim.open ? 'none' : color} stroke={color} strokeWidth={2} />
-      );
+      return <circle cx={prim.x} cy={prim.y} r={prim.r} fill={prim.open ? 'none' : color} stroke={color} strokeWidth={2} />;
     case 'text':
       return (
         <text
@@ -141,7 +136,7 @@ function PrimView({ prim, side, style, onMenu, toolActive }: { prim: Prim; side:
 
 /** D-Pfeil (1124-F2, D oku 1201-A1): Giriş çizgisi, uzaklık oku, durum etiketi (ya da bugünkü kutu), Grund bei Ungültig; der Hover nennt Bedingungen und Rest */
 function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: DArrowModel; aria: string; opts: EntrySettings; style: FormationStyle; onMenu: OpenLineMenu; toolActive: boolean }) {
-  const { level, arrow, arrowLabel, ring, reason, pill, hit, tip, tag } = model;
+  const { level, arrow, arrowLabel, ring, reason, pill, hit, tip, tag, dRing } = model;
   const pillW = pillWidth(pill);
   const pillX = Math.max(2, pill.x - pillW);
   const halo = { stroke: 'var(--card)', strokeWidth: 3, strokeLinejoin: 'round' as const, paintOrder: 'stroke' as const };
@@ -197,6 +192,8 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: D
           <text x={reason.b.x + 10} y={reason.b.y + (reason.dir > 0 ? -9 : 17)} fontSize={11} fontWeight={700} fill="var(--danger)" {...halo}>{reason.b.label}</text>
         </g>
       )}
+      {/* D? halkasının menü isabeti (A1.4): hover alanının üstünde, ok isabetinin altında, çizimdeki halka başka bir SVG'de */}
+      {dRing && opts.dq === 'entry' && <circle cx={dRing.x} cy={dRing.y} r={10} fill="none" style={{ pointerEvents: toolActive ? 'none' : 'all' }} data-testid="ring-hit" onContextMenu={e => onMenu('context', e, 'ring')} onDoubleClick={e => onMenu('double', e, 'ring')} />}
       {arrow && dist.visible && (() => {
         const a = Math.atan2(arrow.y2 - arrow.y1, arrow.x2 - arrow.x1);
         const p1 = [arrow.x2 - 10 * Math.cos(a - 0.45), arrow.y2 - 10 * Math.sin(a - 0.45)];
@@ -210,7 +207,7 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: D
           </g>
         );
       })()}
-      {ring && <circle data-testid="formation-d-ring-near" cx={ring.x} cy={ring.y} r={8} fill="none" stroke="var(--info)" strokeWidth={2} className="motion-safe:animate-pulse" />}
+      {ring && <circle data-testid="formation-d-ring-near" cx={ring.x} cy={ring.y} r={8} fill="none" stroke="var(--info)" strokeWidth={2} className={opts.pulse ? 'motion-safe:animate-pulse' : undefined} />}
       {showTag && (() => {
         const top = tag.y + (tag.below ? 8 : -8 - tag.h) + tag.dy;
         const x = tag.x2 - tag.w;
@@ -456,18 +453,19 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
     const read = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name);
     const specs: { price: number; color: string }[] = [];
     const m = dArrowModel;
-    if (m && m.state !== 'invalid' && m.state !== 'open' && m.entryPrice != null && m.level) specs.push({ price: m.entryPrice, color: formationStyle.entry.color || 'var(--info)' });
+    const entryOn = formationStyle.entry.visible;
+    if (m && m.state !== 'invalid' && m.state !== 'open' && m.entryPrice != null && entryOn) specs.push({ price: m.entryPrice, color: formationStyle.entry.color || 'var(--info)' });
     if (m?.bPrice != null) specs.push({ price: m.bPrice, color: 'var(--warning)' });
     const open = FINAL_POINT[hit.form] === 'D' && trade?.entry != null && hit.candidate.verdict === 'valid';
     if (open && trade) {
-      specs.push({ price: trade.entry!, color: formationStyle.entry.color || 'var(--info)' });
-      if (trade.stop != null) specs.push({ price: trade.stop, color: formationStyle.stop.color || 'var(--danger)' });
-      for (const tp of [trade.tp1, trade.tp2]) if (tp != null) specs.push({ price: tp, color: formationStyle.takeProfit.color || 'var(--success)' });
+      if (entryOn) specs.push({ price: trade.entry!, color: formationStyle.entry.color || 'var(--info)' });
+      if (trade.stop != null && formationStyle.stop.visible) specs.push({ price: trade.stop, color: formationStyle.stop.color || 'var(--danger)' });
+      for (const tp of formationStyle.takeProfit.visible ? [trade.tp1, trade.tp2] : []) if (tp != null) specs.push({ price: tp, color: formationStyle.takeProfit.color || 'var(--success)' });
     }
     const lines = specs.map(sp => candles.createPriceLine({ price: sp.price, color: canvasColor(sp.color, read), lineVisible: false, axisLabelVisible: true, title: '' }));
     return () => { for (const l of lines) { try { candles.removePriceLine(l); } catch { /* Chart wurde schon abgebaut */ } } };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [binding, axisKey, visible, formationStyle.entry.color, formationStyle.stop.color, formationStyle.takeProfit.color, hit]);
+  }, [binding, axisKey, visible, formationStyle.entry.color, formationStyle.entry.visible, formationStyle.stop.color, formationStyle.stop.visible, formationStyle.takeProfit.color, formationStyle.takeProfit.visible, hit]);
 
   const activeSet = active ? new Set(active) : null;
   return (

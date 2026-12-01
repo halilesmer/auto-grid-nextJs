@@ -115,6 +115,8 @@ export interface DArrowModel {
   arrowLabel?: { x: number; y: number; text: string } | null;
   /** Durum etiketi (nur mit `opts`) */
   tag?: EntryTag | null;
+  /** Beklenen D (D? halkası): tıklama alanı; Menü der Marke „ring“ */
+  dRing?: { x: number; y: number } | null;
   /** Giriş fiyatı (Eksen etiketi) ve B fiyatı (bBreak) */
   entryPrice?: number | null;
   bPrice?: number | null;
@@ -252,7 +254,9 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
   }
 
   // ---- Offener Handel (A1.2): nur das Etikett „açık · +pip“ an der Giriş çizgisi; ohne `opts` bleibt es wie bisher ohne Modell ----
-  if (o && c.verdict === 'valid' && c.trade && c.trade.entry !== null && c.trade.entry !== undefined && c.points.D) {
+  // „açık“ nur, solange der Handel läuft (kein Stop, kein Ende bei TP2 oder am Einstieg)
+  const running = !c.trade?.status || c.trade.status.kind === 'open' || c.trade.status.kind === 'tp1';
+  if (o && running && c.verdict === 'valid' && c.trade && c.trade.entry !== null && c.trade.entry !== undefined && c.points.D) {
     const ey = y(c.trade.entry);
     if (ey === null) return null;
     const pnl = (side === 'buy' ? fromPrice - c.trade.entry : c.trade.entry - fromPrice) / pip;
@@ -320,6 +324,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
         tag: o?.status === 'tag' ? tagOf(by, fromY, text('formation.dArrow.bPill', { price: fmt(B.price) }), text('formation.dArrow.tag.bFirst'), COLOR.warn, { border: 'var(--warning)' }) : null,
         entryPrice: price,
         bPrice: B.price,
+        dRing: { x: dx, y: dy },
         hit: { x: Math.max(0, Math.min(lx, dx) - 150), y: Math.min(ly, by) - 44, w: Math.abs(dx - lx) + 170, h: Math.abs(by - ly) + 70 },
         tip: {
           title: text('formation.dArrow.tip.b.title'),
@@ -348,6 +353,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
     pill: { x: Math.max(2, dx - 14), y: dy + (above ? 26 : -26), main: `${sideWord} ${fmt(price)}`, badge: text('formation.dArrow.badge', { pips: pips(remaining) }), color },
     tag: o?.status === 'tag' ? tagOf(dy, fromY, tagSide, `${text(near ? 'formation.dArrow.tag.near' : 'formation.dArrow.tag.waiting', { pips: pips(remaining) })}${fromCloseNote}`, color, { pulse: near && o.pulse }) : null,
     entryPrice: price,
+    dRing: { x: dx, y: dy },
     hit: { x: Math.max(0, Math.min(lx, dx) - 150), y: Math.min(ly, dy) - 44, w: Math.abs(dx - lx) + 170, h: Math.abs(dy - ly) + 70 },
     tip: {
       title: text(near ? 'formation.dArrow.tip.near.title' : 'formation.dArrow.tip.wait.title', { side: sideWord }),

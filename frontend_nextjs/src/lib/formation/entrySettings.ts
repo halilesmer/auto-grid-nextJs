@@ -48,7 +48,8 @@ export const DEFAULT_ENTRY_SETTINGS: EntrySettings = {
   dGrey: true,
 };
 
-const ENUMS: { [K in keyof EntrySettings]?: readonly EntrySettings[K][] } = {
+/** Seçenekleri enum olanlar ve değerleri (tek kaynak; menü ve ayar bloğu da bunu kullanır) */
+export const ENTRY_CHOICES: { [K in keyof EntrySettings]?: readonly EntrySettings[K][] } = {
   entryWhen: ['always', 'open'],
   status: ['tag', 'pill', 'none'],
   arrowColor: ['gray', 'side'],
@@ -62,7 +63,7 @@ export function sanitizeEntrySettings(raw: unknown): EntrySettings {
   const out: Record<string, unknown> = {};
   for (const key of Object.keys(DEFAULT_ENTRY_SETTINGS) as (keyof EntrySettings)[]) {
     const def = DEFAULT_ENTRY_SETTINGS[key];
-    const choices = ENUMS[key] as readonly unknown[] | undefined;
+    const choices = ENTRY_CHOICES[key] as readonly unknown[] | undefined;
     const v = r[key];
     const valid = choices ? choices.includes(v) : typeof v === 'boolean';
     out[key] = valid ? v : def;

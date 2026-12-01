@@ -104,6 +104,17 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
     await expect(page.getByTestId('chart-workspace-settings').getByTestId('entry-block')).toBeVisible();
   });
 
+  test('D? halkası: Doppelklick auf den Treffer öffnet das Menü der Marke „D? halkası“', { tag: '@FRM-49' }, async ({ page, worker }) => {
+    await openPage(page, worker);
+    const ring = page.getByTestId('ring-hit');
+    await expect(ring).toHaveCount(1);
+    const box = (await ring.boundingBox())!;
+    await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(menu(page)).toContainText(msg('formation.entry.mark.ring'));
+    await menu(page).getByRole('menuitemradio', { name: msg('formation.entry.dq.extreme'), exact: true }).click();
+    await expect(page.getByTestId('ring-hit')).toHaveCount(0);
+  });
+
   test('Ayar bloğu: beş Gruppe; Statusschild auf Kasten stellen und Abbrechen macht es rückgängig, Übernehmen behält es', { tag: '@FRM-49' }, async ({ page, worker }) => {
     await openPage(page, worker);
     await page.getByTestId('workspace-settings').click();

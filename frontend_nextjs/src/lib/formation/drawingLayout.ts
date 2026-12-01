@@ -263,8 +263,13 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
         if (!p || p.px === null || p.py === null) return prims;
         if (isTrade(d)) {
           // Giriş mavi, Stop kırmızı (A1.5); çizgi stili rolden gelir
+          // Z-ABCD-09 ist das große AB=CD-Ziel (ein Ziel, kein Stop)
           const entry = d.label === 'entry';
-          prims.push({ kind: 'line', x1: right(p.px), y1: p.py, x2: width - 6, y2: p.py, tone: entry ? 'entry' : 'stop', role: entry ? 'entry' : 'stop' });
+          const big = d.id === 'Z-ABCD-09';
+          let tone: Tone = 'stop';
+          let role: FormationLineRole = 'stop';
+          if (entry) { tone = 'entry'; role = 'entry'; } else if (big) { tone = 'profit'; role = 'takeProfit'; }
+          prims.push({ kind: 'line', x1: right(p.px), y1: p.py, x2: width - 6, y2: p.py, tone, role });
           return prims;
         }
         prims.push({ kind: 'line', x1: right(p.px), y1: p.py, x2: width - 6, y2: p.py, tone: d.label === 'entry' ? 'entry' : 'target', role: 'target', dotted: true });
@@ -301,7 +306,7 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
         const key = p1 ? 'formation.draw.stop' : single;
         let labelTone: Tone = 'target';
         if (d.label === 'entry') labelTone = 'entry';
-        else if (isTrade(d)) labelTone = 'stop';
+        else if (isTrade(d)) labelTone = d.label === 'bigTarget' ? 'profit' : 'stop';
         prims.push({ kind: 'text', x: width - 6, y: p0.py - 4, text: text(key), tone: labelTone, anchor: 'end' });
         if (p1 && p1.py !== null) prims.push({ kind: 'text', x: width - 6, y: p1.py - 4, text: text('formation.draw.target'), tone: isTrade(d) ? 'profit' : 'target', anchor: 'end' });
         return prims;

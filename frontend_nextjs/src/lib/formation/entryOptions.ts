@@ -9,14 +9,7 @@ export type EntryMark = 'entry' | 'status' | 'distance' | 'ring' | 'stops';
 
 export const ENTRY_MARKS: readonly EntryMark[] = ['entry', 'status', 'distance', 'ring', 'stops'];
 
-/** Seçenekleri enum olanlar ve değerleri */
-export const ENTRY_CHOICES: { [K in keyof EntrySettings]?: readonly EntrySettings[K][] } = {
-  entryWhen: ['always', 'open'],
-  status: ['tag', 'pill', 'none'],
-  arrowColor: ['gray', 'side'],
-  from: ['live', 'close'],
-  dq: ['entry', 'extreme'],
-};
+export { ENTRY_CHOICES } from './entrySettings';
 
 /** Hangi işaret hangi anahtarları taşır; sıra ekranda görünen sıradır */
 export const MARK_OPTIONS: Record<EntryMark, (keyof EntrySettings)[]> = {
