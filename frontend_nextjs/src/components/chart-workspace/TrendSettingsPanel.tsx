@@ -1,13 +1,19 @@
 'use client';
 
+import { useId, useState } from 'react';
+import { Check, ChevronDown, Save, Trash2 } from 'lucide-react';
+import ConfirmModal from '@/components/ConfirmModal';
 import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuGroup, DropdownMenuItem, useDropdownClose } from '@/components/ui/dropdown-menu';
 import { InputField } from '@/components/ui/InputField';
 import { NumberInput } from '@/components/ui/NumberInput';
-import { FieldLabel } from '@/components/ui/tooltip';
+import { FieldLabel, Tooltip } from '@/components/ui/tooltip';
+import { SaveTemplateModal } from './FibSettingsDialog';
 import { useFormat, useT, type MessageKey } from '@/i18n';
 import { DEFAULT_TREND_SETTINGS, EWO_SOURCES, LEG_MEASURES, LEG_MULTS, TREND_LIMITS, TREND_RULES, ruleHasNoSize, type EwoSource, type LegMeasure, type TrendRule, type TrendSettings } from '@/lib/formation/params';
 import { useTrendConfirm } from '@/hooks/useTrendConfirm';
 import { ewoPairValid, legSummary, trendFingerprint } from '@/lib/formation/trdPath';
+import { templateEqualTo, trendSummaryParts } from '@/lib/formation/trendTemplates';
 import { cn } from '@/lib/utils';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 
@@ -50,9 +56,44 @@ function IntField({ name, value, limit, onCommit }: { name: 'ewoFast' | 'ewoSlow
   );
 }
 
+type Formatter = ReturnType<typeof useFormat>;
+type Translate = ReturnType<typeof useT>;
+
+/** Menü satırının özeti: kural · boyut · EWO · ATR · renk değişimi · uzun bacak (1201-T1.3). Aynı metin ipucunda ve üzerine yaz onayında görünür. */
+export function trendSummaryText(s: TrendSettings, t: Translate, fmt: Formatter): string {
+  const p = trendSummaryParts(s);
+  return [
+    t(`cw.trend.rule.${p.rule}` as MessageKey),
+    p.minSize === null ? null : t('cw.trend.template.sum.minSize', { value: fmt.number(p.minSize) }),
+    p.ewo && t('cw.trend.template.sum.ewo', { fast: p.ewo.fast, slow: p.ewo.slow, source: t(`cw.trend.template.sum.src.${p.ewo.source}` as MessageKey) }),
+    t('cw.trend.template.sum.atr', { value: p.atrPeriod }),
+    t(`cw.trend.closes.${p.changeCloses}` as MessageKey),
+    p.leg && t(`cw.trend.leg.summary.${p.leg.kind}` as MessageKey, { value: fmt.number(p.leg.value, { maximumFractionDigits: 3 }) }),
+  ].filter(Boolean).join(' · ');
+}
+
+function TemplateRow({ name, summary, active, onApply, onDelete }: { name: string; summary: string; active: boolean; onApply: () => void; onDelete: () => void }) {
+  const t = useT(), close = useDropdownClose();
+  return (
+    <div className="group flex items-center" data-testid="trend-template-row" data-active={active}>
+      <div className="min-w-0 flex-1">
+        <DropdownMenuItem data-testid="trend-template-apply" icon={<Check className={cn('size-4', !active && 'opacity-0')} aria-hidden="true" />} hint={`${summary}. ${t('cw.trend.template.apply.hint')}`} onSelect={onApply}>
+          <span className="block truncate">{name}</span>
+          <span className="block truncate text-[11px] text-muted-foreground" data-testid="trend-template-summary">{summary}</span>
+        </DropdownMenuItem>
+      </div>
+      <Tooltip content={t('cw.trend.template.delete.hint')}>
+        <button type="button" data-testid="trend-template-delete" aria-label={t('cw.trend.template.delete', { name })} className="rounded-md p-1.5 text-muted-foreground hover:bg-danger/10 hover:text-danger focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100" onClick={() => { close(); onDelete(); }}>
+          <Trash2 className="size-4" aria-hidden="true" />
+        </button>
+      </Tooltip>
+    </div>
+  );
+}
+
 /** Einstellungen des Trendzugs; Linie und Formationen rechnen damit; gespeichert im Browser. */
 export function TrendSettingsPanel() {
-  const t = useT(), fmt = useFormat();
+  const t = useT(), fmt = useFormat(), id = useId();
   const draft = useAnalysisPrefsStore((st) => st.trendDraft);
   const applied = useAnalysisPrefsStore((st) => st.trend);
   const setTrend = useAnalysisPrefsStore((st) => st.setTrend);
@@ -63,8 +104,21 @@ export function TrendSettingsPanel() {
   // Nur im Modus Formation rechnen Formationen, Suche und Alarm mit den Werten: dort bestätigt der Nutzer (FRM-42). In Setup und Frei gilt jede Änderung sofort, auf der angewendeten Einstellung; ein offener Entwurf aus Formation wird dort weder gezeigt noch angewendet (R1-03).
   const confirm = useTrendConfirm();
   const s = confirm ? draft : applied;
-  const set = <K extends keyof TrendSettings>(key: K, value: TrendSettings[K]) => (confirm ? setTrend : setAppliedTrend)({ [key]: value });
+  const templates = useAnalysisPrefsStore((st) => st.trendTemplates);
+  const saveTemplate = useAnalysisPrefsStore((st) => st.saveTrendTemplate);
+  const deleteTemplate = useAnalysisPrefsStore((st) => st.deleteTrendTemplate);
+  const applyTemplate = useAnalysisPrefsStore((st) => st.applyTrendTemplate);
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  // Tek seçili ad (Fibonacci penceresi gibi, en çok bir ✓): null = henüz seçilmedi, açılışta değerleri aynı olan ilk şablon; '' = seçili yok
+  const [picked, setPicked] = useState<string | null>(null);
+  const set = <K extends keyof TrendSettings>(key: K, value: TrendSettings[K]) => { setPicked(''); (confirm ? setTrend : setAppliedTrend)({ [key]: value }); };
   const dirty = confirm && trendFingerprint(s) !== trendFingerprint(applied);
+  // ✓ yalnız seçili şablonun değerleri hâlâ panelle aynıysa durur (başka sekme ya da Geri al değeri değiştirmiş olabilir)
+  const stillSame = !!picked && !!templates[picked] && trendFingerprint(templates[picked]) === trendFingerprint(s);
+  const current = picked === null ? templateEqualTo(templates, s) : (stillSame && picked) || '';
+  const names = Object.keys(templates).sort((a, b) => a.localeCompare(b, 'tr'));
+  const apply = (name: string) => { setPicked(name); if (confirm) applyTemplate(name); else setAppliedTrend(templates[name]); };
   const legApplied = legSummary(applied);
   const appliedText = [
     t(`cw.trend.rule.${applied.rule}` as MessageKey),
@@ -79,7 +133,7 @@ export function TrendSettingsPanel() {
         <p><b className="font-semibold">{t('cw.trend.confirm.title')}</b><br /><span className="text-muted-foreground">{t('cw.trend.confirm.body', { applied: appliedText })}</span></p>
         <div className="flex flex-wrap gap-1.5">
           <Button size="sm" variant="primary" hint={t('cw.trend.confirm.apply.hint')} data-testid="trend-confirm-apply" onClick={applyTrend}>{t('cw.trend.confirm.apply')}</Button>
-          <Button size="sm" variant="outline" hint={t('cw.trend.confirm.revert.hint')} data-testid="trend-confirm-revert" onClick={revertTrend}>{t('cw.trend.confirm.revert')}</Button>
+          <Button size="sm" variant="outline" hint={t('cw.trend.confirm.revert.hint')} data-testid="trend-confirm-revert" onClick={() => { setPicked(null); revertTrend(); }}>{t('cw.trend.confirm.revert')}</Button>
         </div>
       </div>
     )}
@@ -143,7 +197,21 @@ export function TrendSettingsPanel() {
         )}
         {s.legMeasure === 'off' && <p className="text-xs text-muted-foreground" data-testid="trend-leg-off-note">{t('cw.trend.legMeasure.off.note')}</p>}
       </div>
-      <div><Button size="sm" variant="outline" hint={t('cw.trend.reset.hint')} data-testid="trend-reset" onClick={() => { if (confirm) reset(); else setAppliedTrend(DEFAULT_TREND_SETTINGS); }}>{t('cw.trend.reset')}</Button></div>
+      <div className="flex flex-wrap items-center gap-2">
+        <DropdownMenu label={t('cw.trend.template')} hint={t('cw.trend.template.hint')} side="top" align="left" size="sm" floating panelClassName="max-h-[60dvh] w-72 sm:w-[22rem] max-w-[calc(100vw-2rem)] overflow-y-auto" triggerProps={{ 'data-testid': 'trend-template-menu' }} icon={<span className="inline-flex items-center gap-2">{t('cw.trend.template')}<ChevronDown className="size-3.5" aria-hidden="true" /></span>}>
+          <DropdownMenuGroup>
+            <DropdownMenuItem data-testid="trend-template-save-as" icon={<Save className="size-4" aria-hidden="true" />} hint={t('cw.trend.template.saveAs.hint')} onSelect={() => setSaveOpen(true)}>{t('cw.trend.template.saveAs')}</DropdownMenuItem>
+          </DropdownMenuGroup>
+          <DropdownMenuGroup className="max-h-64 overflow-y-auto">
+            {names.length === 0
+              ? <p className="px-2 py-1.5 text-xs text-muted-foreground" data-testid="trend-template-empty">{t('cw.trend.template.empty')}</p>
+              : names.map((n) => <TemplateRow key={n} name={n} summary={trendSummaryText(templates[n], t, fmt)} active={current === n} onApply={() => apply(n)} onDelete={() => setDeleting(n)} />)}
+          </DropdownMenuGroup>
+        </DropdownMenu>
+        <Button size="sm" variant="outline" hint={t('cw.trend.reset.hint')} data-testid="trend-reset" onClick={() => { setPicked(''); if (confirm) reset(); else setAppliedTrend(DEFAULT_TREND_SETTINGS); }}>{t('cw.trend.reset')}</Button>
+      </div>
+      {saveOpen && <SaveTemplateModal id={id} names={names} title={t('cw.trend.template.saveTitle')} testPrefix="trend" summaries={(n) => templates[n] ? { current: trendSummaryText(templates[n], t, fmt), next: trendSummaryText(s, t, fmt) } : null} onClose={() => setSaveOpen(false)} onSave={(n) => { saveTemplate(n, s); setPicked(n); setSaveOpen(false); }} />}
+      {deleting && <ConfirmModal open title={t('cw.trend.template.deleteTitle')} message={t('cw.trend.template.deleteMessage', { name: deleting })} confirmHint={t('cw.trend.template.deleteConfirm.hint')} variant="danger" onClose={() => setDeleting(null)} onConfirm={() => { deleteTemplate(deleting); if (picked === deleting) setPicked(''); setDeleting(null); }} />}
     </div>
   );
 }

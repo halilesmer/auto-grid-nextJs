@@ -361,6 +361,13 @@
       "tests": 24
     }
   },
+  "ANA-30": {
+    "e2e": {
+      "datum": "2026-12-01",
+      "status": "passed",
+      "tests": 5
+    }
+  },
   "BKT-01": {
     "unit": {
       "datum": "2026-11-17",

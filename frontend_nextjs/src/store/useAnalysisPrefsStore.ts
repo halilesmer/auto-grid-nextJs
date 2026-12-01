@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { DEFAULT_TREND_SETTINGS, type TrendSettings } from '@/lib/formation/params';
 import { sanitizeTrendSettings } from '@/lib/formation/trdPath';
+import { encodeTrendTemplates, parseTrendTemplates, type TrendTemplates } from '@/lib/formation/trendTemplates';
 import { writeChartPref } from '@/lib/chart-workspace/chartPrefs';
 import { DEFAULT_FORMATION_STYLE, sanitizeFormationStyle, type FormationLineRole, type FormationStyle, type LineStyleSpec } from '@/lib/formation/lineStyle';
 
@@ -42,6 +43,13 @@ interface AnalysisPrefsState extends AnalysisPrefs {
   setTrend: (patch: Partial<TrendSettings>) => void;
   /** Änderung außerhalb von Formation (Setup, Frei): gilt sofort für die angewendeten Einstellungen. Ein offener Entwurf behält seine Änderungen und übernimmt nur diese Felder, damit er nichts zurückdreht (R1-03) */
   setAppliedTrend: (patch: Partial<TrendSettings>) => void;
+  /** Kullanıcının trend şablonları (1201-T1): worker'da `analysis_trend_templates`; hazır şablon yok */
+  trendTemplates: TrendTemplates;
+  /** Adla kaydeder (var olan ad üzerine yazılır); `settings` panelde görünen taslaktır */
+  saveTrendTemplate: (name: string, settings: TrendSettings) => void;
+  deleteTrendTemplate: (name: string) => void;
+  /** Şablonu taslağa koyar (FRM-42: çizgi değişir, formasyonlar "Yeniden ara" ile); `applyTrend` çağrılmaz */
+  applyTrendTemplate: (name: string) => void;
   resetTrend: () => void;
   /** Entwurf übernehmen: Formationen, Suche und Alarm rechnen neu */
   applyTrend: () => void;
@@ -53,7 +61,7 @@ interface AnalysisPrefsState extends AnalysisPrefs {
   /** Eine Rolle (oder alle) auf die Vorgabe zurücksetzen */
   resetFormationStyle: (role?: FormationLineRole) => void;
   /** S7: kullanıcı tercihlerinden (worker) gelen değeri uygular; kullanıcı eylemleri `writeChartPref` yolunu kullanır. */
-  applyPrefs: (patch: { layers?: Partial<AnalysisPrefs> & { showTrend?: boolean }; trend?: unknown; formationStyle?: unknown }) => void;
+  applyPrefs: (patch: { layers?: Partial<AnalysisPrefs> & { showTrend?: boolean }; trend?: unknown; trendTemplates?: unknown; formationStyle?: unknown }) => void;
   previewBackup: AnalysisPrefs | null;
   /** Stil der Formationslinien beim Öffnen der Chart-Einstellungen: Abbrechen stellt ihn wieder her */
   styleBackup: FormationStyle | null;
@@ -108,6 +116,22 @@ export const useAnalysisPrefsStore = create<AnalysisPrefsState>()(
         // Yazma reddedildiyse (tercihler yüklenmedi) çizgi de entwurfu de değişmez
         if (sameSettings(get().trend, trend)) set({ trend: get().trend, trendDraft: sameSettings(draft, get().trend) ? get().trend : draft });
       },
+      trendTemplates: {},
+      saveTrendTemplate: (name, settings) => {
+        const n = name.trim();
+        if (!n) return;
+        const next = { ...get().trendTemplates, [n]: sanitizeTrendSettings(settings) };
+        writeChartPref('analysis_trend_templates', encodeTrendTemplates(next), () => set({ trendTemplates: next }));
+      },
+      deleteTrendTemplate: name => {
+        const next = { ...get().trendTemplates };
+        delete next[name];
+        writeChartPref('analysis_trend_templates', encodeTrendTemplates(next), () => set({ trendTemplates: next }));
+      },
+      applyTrendTemplate: name => {
+        const template = get().trendTemplates[name];
+        if (template) set({ trendDraft: sanitizeTrendSettings(template) });
+      },
       resetTrend: () => set({ trendDraft: DEFAULT_TREND_SETTINGS }),
       applyTrend: () => { const trend = get().trendDraft; writeChartPref('analysis_trend', { trend }, () => set({ trend })); },
       revertTrend: () => set({ trendDraft: get().trend }),
@@ -154,6 +178,7 @@ export const useAnalysisPrefsStore = create<AnalysisPrefsState>()(
           next.trend = sameSettings(stored, cur.trend) ? cur.trend : stored;
           next.trendDraft = sameSettings(cur.trendDraft, cur.trend) ? next.trend : cur.trendDraft;
         }
+        if (patch.trendTemplates !== undefined) next.trendTemplates = parseTrendTemplates(patch.trendTemplates);
         if (patch.formationStyle !== undefined) next.formationStyle = sanitizeFormationStyle(patch.formationStyle);
         set(next);
       },
@@ -172,13 +197,13 @@ export const useAnalysisPrefsStore = create<AnalysisPrefsState>()(
       partialize: (s) => {
         const out = { ...DEFAULTS };
         for (const key of Object.keys(DEFAULTS) as (keyof AnalysisPrefs)[]) out[key] = (s.previewBackup ?? s)[key];
-        return { ...out, showTrend: s.showTrend, trend: s.trend, formationStyle: s.styleBackup ?? s.formationStyle };
+        return { ...out, showTrend: s.showTrend, trend: s.trend, trendTemplates: s.trendTemplates, formationStyle: s.styleBackup ?? s.formationStyle };
       },
       // Wie ThemeSync: erst nach der Hydration lesen (rehydrate() in OneChart und FormationScanRunner), sonst SSR-Abweichung
       skipHydration: true,
       // Nur bekannte boolesche Felder übernehmen (alter/kaputter Speicherstand)
       merge: (persisted, current) => {
-        const p = (persisted ?? {}) as Partial<Record<keyof AnalysisPrefs | 'showTrend' | 'trend' | 'formationStyle', unknown>>;
+        const p = (persisted ?? {}) as Partial<Record<keyof AnalysisPrefs | 'showTrend' | 'trend' | 'trendTemplates' | 'formationStyle', unknown>>;
         const next = { ...current };
         if (typeof p.showTrend === 'boolean') next.showTrend = p.showTrend;
         // Gleiche Werte: das Objekt bleibt, sonst startet jede Auswahlprüfung der Seite die Suche neu (R1-05)
@@ -187,6 +212,7 @@ export const useAnalysisPrefsStore = create<AnalysisPrefsState>()(
         // Ein ungespeicherter Entwurf überlebt das erneute Lesen (anderer Tab schreibt, Ansicht öffnet): sonst verschwindet die Bestätigungsleiste ohne Zutun des Nutzers (R1-04)
         const dirty = !sameSettings(current.trendDraft, current.trend);
         next.trendDraft = dirty ? current.trendDraft : next.trend;
+        next.trendTemplates = parseTrendTemplates({ templates: p.trendTemplates });
         next.formationStyle = sanitizeFormationStyle(p.formationStyle);
         for (const key of Object.keys(DEFAULTS) as (keyof AnalysisPrefs)[]) {
           if (typeof p[key] === 'boolean') next[key] = p[key] as boolean;

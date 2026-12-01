@@ -8,11 +8,18 @@ import { Tooltip, type HintContent } from './tooltip';
 
 const CloseContext = createContext<() => void>(() => {});
 
+/** Ziel liegt in einem anderen Dialog als dem, der das Menü selbst enthält (Modal, per Portal an body, z. B. „Speichern unter“ aus einem Panel): das Menü darf dabei nicht schließen und damit sein Panel samt Dialog-Zustand entfernen (1201-T1). */
+const DIALOG = '[role="dialog"][aria-modal="true"]';
+const inOtherDialog = (target: EventTarget | null, own: Element | null) => {
+  const dialog = target instanceof Element ? target.closest(DIALOG) : null;
+  return dialog !== null && dialog !== (own?.closest(DIALOG) ?? null);
+};
+
 /** Das Panel selbst. Beim Schließen läuft die Ausblend-Animation (~320 ms); in dieser Zeit nimmt es keine Zeigerereignisse mehr an, sonst fängt ein schon geschlossenes Panel Klicks auf darunterliegende Bedienelemente ab (plan 1106-A4.16.2). */
 function MenuPanel({ panelRef, popover, className, children }: { panelRef: React.RefObject<HTMLDivElement | null>; popover: boolean; className: string; children: ReactNode }) {
   const present = useIsPresent();
   return (
-    <motion.div ref={panelRef} popover={popover ? 'manual' : undefined} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className={cn(className, !present && 'pointer-events-none')}>
+    <motion.div ref={panelRef} data-dropdown-panel popover={popover ? 'manual' : undefined} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className={cn(className, !present && 'pointer-events-none')}>
       {children}
     </motion.div>
   );
@@ -109,9 +116,11 @@ export function DropdownMenu({
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
+      if (inOtherDialog(e.target, ref.current)) return;
       if (ref.current && !ref.current.contains(e.target as Node) && !panelRef.current?.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
+      if (inOtherDialog(e.target, ref.current)) return;
       // Im Textfeld und in der Auswahlliste des Panels bleiben Pos1/Ende und Pfeile beim Cursor
       if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) && (ref.current?.contains(document.activeElement) || panelRef.current?.contains(document.activeElement))) {
         const buttons = Array.from(panelRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
@@ -122,6 +131,8 @@ export function DropdownMenu({
         e.preventDefault(); buttons[next]?.focus(); return;
       }
       if (e.key !== 'Escape') return;
+      // Ein offenes Menü im eigenen Panel (z. B. „Şablon“ im Trend-Panel) schließt zuerst allein
+      if (panelRef.current?.querySelector('[data-dropdown-panel]')) return;
       e.preventDefault(); e.stopPropagation();
       setOpen(false);
       // Fokus zurück auf den Auslöser, sonst verliert die Tastatur ihre Position

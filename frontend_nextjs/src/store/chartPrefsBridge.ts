@@ -8,6 +8,7 @@ import {
 } from '@/lib/chart-workspace/chartPrefs';
 import { encodeOscStandard, parseOscScope, parseOscStandard } from '@/lib/chart-workspace/oscStandard';
 import { DEFAULT_TREND_SETTINGS } from '@/lib/formation/params';
+import { encodeTrendTemplates } from '@/lib/formation/trendTemplates';
 import { DEFAULT_FORMATION_STYLE } from '@/lib/formation/lineStyle';
 import { layersOf, useAnalysisPrefsStore } from './useAnalysisPrefsStore';
 import { useChartWorkspaceStore } from './useChartWorkspaceStore';
@@ -33,6 +34,7 @@ export function currentChartPref(key: ChartPrefKey): Record<string, unknown> {
     case 'chart_fib_templates': return encodeFibTemplates(s.drawingTemplates);
     case 'analysis_layers': return layersOf(an());
     case 'analysis_trend': return { trend: an().trend };
+    case 'analysis_trend_templates': return encodeTrendTemplates(an().trendTemplates);
     case 'formation_style': return { style: an().formationStyle };
     case 'chart_osc_scope': return { mode: s.oscScope };
     case 'chart_osc_standard': return encodeOscStandard(s.oscStandard);
@@ -60,6 +62,7 @@ export function applyChartPref(key: ChartPrefKey, value: Record<string, unknown>
     }
     case 'analysis_layers': an().applyPrefs({ layers: value as never }); break;
     case 'analysis_trend': an().applyPrefs({ trend: value.trend }); break;
+    case 'analysis_trend_templates': an().applyPrefs({ trendTemplates: value }); break;
     case 'formation_style': an().applyPrefs({ formationStyle: value.style }); break;
     case 'chart_osc_scope': ws().applyPrefs({ oscScope: parseOscScope(value) }); break;
     case 'chart_osc_standard': ws().applyPrefs({ oscStandard: parseOscStandard(value) }); break;
@@ -72,7 +75,8 @@ export function defaultChartPref(key: ChartPrefKey): Record<string, unknown> {
     case 'chart_appearance': return { appearance: encodeAppearance(DEFAULT_APPEARANCE) };
     case 'chart_appearance_templates':
     case 'chart_drawing_templates':
-    case 'chart_fib_templates': return { templates: {} };
+    case 'chart_fib_templates':
+    case 'analysis_trend_templates': return { templates: {} };
     case 'chart_dock': return { dock: defaultDockLayout() };
     case 'chart_favorites': return { favorites: ['trend-line', 'horizontal-line', 'fib-retracement'] };
     case 'chart_indicator_defaults': return { defaults: {} };
