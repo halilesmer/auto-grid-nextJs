@@ -43,11 +43,13 @@ test.describe('AB=CD: Form verfehlt → kein Handel (1126-A20.2)', () => {
     expect(c.verdict).toBe('forming');
   });
 
-  frm('Positivkontrolle: gültige Tiefe (0,658) behält den Handel (XAUUSD 2026-10-08 07:00, Verkauf, Einstieg 4061.99, TP1)', () => {
+  // Entscheidung 1130-A1.2: dieser Handel (Einstieg 4061.99, TP1) geht nicht mehr ein, weil SIG-38 (ABCD-27) die volumenstarke Gegenkerze an Level 1 ausschließt.
+  // Die Kontrolle bleibt: die Form hält (gültige Tiefe 0,658), das Tripel wird weiter gezeigt, und es ist ohne Handel (ABCD-27, daneben ABCD-10).
+  frm('Positivkontrolle: gültige Tiefe (0,658) hält die Form (XAUUSD 2026-10-08 07:00): das Tripel bleibt, nur ABCD-27 (SIG-38) schließt den Handel aus', () => {
     const c = shown(ctxOf('XAUUSD', XAU), '2026-10-08T07:00Z');
     expect(abc(c)).toEqual([4226.26, 4103.82, 4184.43]);
-    expect(c.trade?.entry).toBe(4061.99);
-    expect(c.trade?.status?.kind).toBe('tp1');
+    expect(c.invalidBy).toContain('ABCD-27');
+    expect(c.trade).toBeUndefined();
   });
 
   frm('1123-A bleibt: ein Tripel mit gültiger Form und ohne Einstieg (gar-buy-h4-01, im Aufbau) wird weiter gezeigt', () => {

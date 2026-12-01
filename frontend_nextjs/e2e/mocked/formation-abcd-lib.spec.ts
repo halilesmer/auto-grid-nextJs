@@ -111,6 +111,10 @@ const Z_THROUGH = zig([140, 100, 130, 110, 143], 8, 0);
 /** Wie oben, D 133: der Kurs bleibt mehr als eine Zonenhöhe unter der Zone (kein Test) */
 const Z_BELOW = zig([140, 100, 130, 110, 133], 8, 0);
 const ZABC = { a: 10, b: 18, c: 26 };
+/** ABCD-27: wie Z_BELOW (Zone 140 auf Level 1, der Kurs bleibt bei 133), dann eine volumenstarke Aufwärtskerze (Spanne 7,2 ≥ 1,5 × Mittel) in die Zone: erster Test, D = Einstiegskerze */
+const Z_FIRST_TEST = [...Z_BELOW, [132.8, 139.9, 132.7, 139.7] as Row];
+/** Dieselbe Kerze ohne Zone am Level 1 (A 100, B 130, C 110, Level 1 140) */
+const NO_ZONE_WIDE = [...zig([100, 130, 110, 133], 8, 0), [132.8, 139.9, 132.7, 139.7] as Row];
 /** Tageskerzen: Widerstand bei 140 (Fraktal-Hoch) */
 const D1_ZONE = zig([140, 100, 125], 4);
 /** Tageskerzen weit weg vom Level 1 */
@@ -413,6 +417,27 @@ const CASES: Case[] = [
     name: 'Nur eine volumenstarke Kerze im D-Bein',
     candidate: () => run({ H4: WIDE1 }, WIDE_AT),
     expect: { 'ABCD-23': N },
+  },
+  {
+    name: 'ABCD-27 (SIG-38): RSI-Weg, die Kerze an Level 1 ist volumenstark und läuft gegen den Trade',
+    // zum Schluss der Kerze 24 (Einstiegskerze k1), D noch nicht weitergelaufen
+    candidate: () => run({ H4: WIDE2 }, { a: 20, b: 22, c: 23 }, { t: 25 * H4 }),
+    expect: { 'ABCD-17': M, 'ABCD-27': M },
+  },
+  {
+    name: 'ABCD-27 (SIG-38): ohne Zone am D schließt die volumenstarke Gegenkerze an Level 1 aus',
+    candidate: () => run({ H4: NO_ZONE_WIDE }, ABC),
+    expect: { 'ABCD-13': U, 'ABCD-27': M },
+  },
+  {
+    name: 'ABCD-27 (SIG-38): Ausnahme beim ersten Test der Zone am D (ABCD-13 ☑), die volumenstarke Gegenkerze schließt nicht aus',
+    candidate: () => run({ H4: Z_FIRST_TEST }, ZABC),
+    expect: { 'ABCD-13': M, 'ABCD-27': N },
+  },
+  {
+    name: 'ABCD-27 (SIG-38): ohne volumenstarke Kerze an Level 1 kein Ausschluss',
+    candidate: () => run({ H4: S1 }, ABC),
+    expect: { 'ABCD-27': N },
   },
 ];
 
