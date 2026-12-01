@@ -4,16 +4,17 @@
  * Jede Gruppe trägt die Zeichnungs-ID und die Bedingungs-IDs, damit der Hover Zeile ↔ Zeichnung koppeln kann.
  */
 import { FINAL_POINT, type ScanFormation } from './scan';
-import type { Anchor, Candidate, Drawing } from './types';
+import { TRADE_RULES, type Anchor, type Candidate, type Drawing } from './types';
 import { entryLevelOf } from './entryLevel';
+import type { EntrySettings } from './entrySettings';
 import type { FormationLineRole } from './lineStyle';
 
-export type Tone = 'side' | 'ratio' | 'target' | 'entry' | 'zone' | 'mark' | 'text';
+export type Tone = 'side' | 'ratio' | 'target' | 'entry' | 'zone' | 'mark' | 'text' | 'stop' | 'profit' | 'muted';
 
 export type Prim =
   | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; tone: Tone; role: FormationLineRole; dashed?: boolean; width?: number; dotted?: boolean }
-  | { kind: 'rect'; x: number; y: number; w: number; h: number; tone: Tone; role?: FormationLineRole; dashed?: boolean }
-  | { kind: 'circle'; x: number; y: number; r: number; tone: Tone; open?: boolean }
+  | { kind: 'rect'; x: number; y: number; w: number; h: number; tone: Tone; role?: FormationLineRole; dashed?: boolean; /** Nur hafte Fläche, ohne Rand (Boyama zwischen Giriş, Stop und Hedef) */ fillOnly?: boolean }
+  | { kind: 'circle'; x: number; y: number; r: number; tone: Tone; open?: boolean; /** D? halkası: tıklanınca işaret menüsü açılır */ ring?: boolean }
   | { kind: 'text'; x: number; y: number; text: string; tone: Tone; anchor?: 'start' | 'end'; bold?: boolean };
 
 export interface DrawingGroup {
@@ -41,6 +42,8 @@ export interface LayoutInput {
   yRsi: (value: number) => number | null;
   text: (key: string, params?: Record<string, string | number>) => string;
   fmt: (n: number) => string;
+  /** Giriş çizgisi ve D oku ayarları (D oku 1201-A1.8); fehlt: bugünkü eski görünüm */
+  opts?: EntrySettings;
 }
 
 /** Zonen im RSI-Pane: ihre „Preise“ sind RSI-Werte */
@@ -76,7 +79,11 @@ const pointName = (c: Candidate, time: number, price: number): string | null =>
   Object.entries(c.points).find(([, a]) => a.time === time && a.price === price)?.[0] ?? null;
 
 export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
-  const { candidate, form, width, lastBar, barSec, stack, x, y, yRsi, text, fmt } = input;
+  const { candidate, form, width, lastBar, barSec, stack, x, y, yRsi, text, fmt, opts } = input;
+  // D oku 1201-A1.5: Stop rot, Hedefe grün, Boyama; nur Formationen, deren Endpunkt D ist, und nur mit `opts`
+  const dForm = FINAL_POINT[form] === 'D' && opts !== undefined;
+  // Handelszeichnungen tragen keine Regel-IDs (`TRADE_RULES` = leer)
+  const isTrade = (d: Drawing) => dForm && d.rules.length === 0;
   const final = candidate.points[FINAL_POINT[form]];
   // „Im Aufbau“ mit offenem Endpunkt: der Endpunkt fehlt oder ist noch nicht Teil des Zickzacks (Ziel nicht erreicht)
   const zigzag = candidate.drawings.find((d) => d.tool === 'zigzag');
@@ -88,7 +95,51 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
     const prims = primsOf(d);
     if (prims.length > 0) out.push({ id: d.id, rules: d.rules, pane: d.tool === 'rsi' || RSI_ZONES.has(d.id) ? 'rsi' : 'price', prims });
   }
+  if (dForm && opts) out.push(...tradeExtras(opts));
   return separateLabels(mergeLabels(out));
+
+  /** Açık işlemde ek çizimler: Cypher girişi, D seviyesi ince gri çizgi (Butterfly, Crab), giriş–stop–hedef boyaması (A1.1, A1.5) */
+  function tradeExtras(o: EntrySettings): DrawingGroup[] {
+    const trade = candidate.trade;
+    const entry = trade?.entry;
+    if (!trade || entry === null || entry === undefined) return [];
+    const entryDrawing = candidate.drawings.find((d) => d.tool === 'hline' && d.label === 'entry');
+    // Beginn der Linien: Berührungskerze (Giriş çizgisi); Cypher: die D-Kerze im Marker Z-CYP-06
+    const startTime = entryDrawing?.anchors[0]?.time ?? candidate.drawings.find((d) => d.id === 'Z-CYP-06')?.anchors[1]?.time;
+    const sx = startTime === undefined ? null : x(startTime);
+    const ey = y(entry);
+    if (sx === null || ey === null) return [];
+    const extras: DrawingGroup[] = [];
+    const x1 = Math.min(width, Math.max(sx, 0));
+    if (!entryDrawing && form === 'CYP') {
+      extras.push({ id: 'D-ENTRY', rules: TRADE_RULES, pane: 'price', prims: [
+        { kind: 'line', x1, y1: ey, x2: width - 6, y2: ey, tone: 'entry', role: 'entry' },
+        { kind: 'text', x: width - 6, y: ey - 4, text: text('formation.draw.entry'), tone: 'entry', anchor: 'end' },
+      ] });
+    }
+    const level = entryLevelOf(candidate, form);
+    if (o.dGrey && (form === 'BUT' || form === 'CRB') && level && Math.abs(level.price - entry) > 1e-9) {
+      const ly = y(level.price);
+      if (ly !== null) {
+        const name = level.ratio !== null && level.leg ? text('formation.draw.dLevel', { leg: level.leg, ratio: fmt(level.ratio) }) : text('formation.draw.dLevelPlain');
+        extras.push({ id: 'D-LEVEL', rules: TRADE_RULES, pane: 'price', prims: [
+          { kind: 'line', x1, y1: ly, x2: width - 6, y2: ly, tone: 'muted', role: 'ratio' },
+          { kind: 'text', x: x1 + 6, y: ly + 13, text: name, tone: 'muted' },
+        ] });
+      }
+    }
+    if (o.fill) {
+      const prims: Prim[] = [];
+      const band = (price: number | null | undefined, tone: Tone, role: FormationLineRole) => {
+        const py = price === null || price === undefined ? null : y(price);
+        if (py !== null) prims.push({ kind: 'rect', x: x1, y: Math.min(ey, py), w: Math.max(0, width - 6 - x1), h: Math.max(1, Math.abs(ey - py)), tone, role, fillOnly: true });
+      };
+      band(trade.stop, 'stop', 'stop');
+      band(trade.tp2 ?? trade.tp1, 'profit', 'takeProfit');
+      if (prims.length > 0) extras.push({ id: 'D-FILL', rules: TRADE_RULES, pane: 'price', prims });
+    }
+    return extras;
+  }
 
   /** Beschriftung der Zone: erste Stelle (links/rechts, innen/außen), an der sie keinen Formationspunkt verdeckt */
   function zoneLabelSpot(label: string, z: { x1: number; x2: number; top: number; bottom: number }) {
@@ -130,7 +181,9 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
         // Gemessener, aber vom Urteil gehaltener Endpunkt: wie ein bestätigter Punkt an der Bruchkerze (durchgezogen, Name ohne „?“);
         // ein Zug, der die Bruchkerze schon enthält (Zielweg), zeichnet nichts dazu
         const held = candidate.heldPoint;
-        if (forming && held) {
+        // A1.4: D? halkası giriş çizgisine taşınır, ölçülen en uç nokta gri nokta olur
+        const entryDq = opts?.dq === 'entry' && forming && held !== undefined && expectedD(candidate, form, barSec ? { time: lastBar.time, step: barSec } : undefined) !== null;
+        if (forming && held && !entryDq) {
           const hx = x(held.time);
           const hy = y(held.price);
           if (last && hx !== null && hy !== null && !ok.some((p) => p.a.time === held.time)) {
@@ -148,7 +201,7 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
         if (forming && last && exp && ex !== null && ey !== null) {
           const dx = Math.min(width - 8, Math.max(ex, last.px));
           prims.push({ kind: 'line', x1: last.px, y1: last.py, x2: dx, y2: ey, tone: 'side', role: 'expected', dashed: true, width: 2 });
-          prims.push({ kind: 'circle', x: dx, y: ey, r: 5, tone: 'side', open: true });
+          prims.push({ kind: 'circle', x: dx, y: ey, r: 5, tone: 'side', open: true, ring: true });
           // Name unter/über dem Ring, Preis auf der anderen Seite am rechten Rand; nahe am Rand steht der Name links vom Ring
           const below = ey > last.py;
           const edge = dx > width - 40;
@@ -157,6 +210,14 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
           const priceY = ey + (below ? -9 : 17);
           const hitsStack = stack != null && priceY - 12 < stack.bottom && priceY + 4 > stack.top;
           prims.push({ kind: 'text', x: hitsStack ? Math.min(width - 4, stack.left - 6) : width - 4, y: priceY, text: fmt(exp.price), tone: 'side', anchor: 'end', bold: true });
+          if (entryDq && held && opts?.extreme) {
+            const hx = x(held.time);
+            const hy = y(held.price);
+            if (hx !== null && hy !== null) {
+              prims.push({ kind: 'circle', x: hx, y: hy, r: 3.5, tone: 'muted' });
+              prims.push({ kind: 'text', x: hx - 14, y: hy + (candidate.side === 'sell' ? -9 : 17), text: text(candidate.side === 'sell' ? 'formation.draw.highest' : 'formation.draw.lowest'), tone: 'muted' });
+            }
+          }
         } else if (forming && last && ly !== null) {
           if (lx !== null) {
             prims.push({ kind: 'line', x1: last.px, y1: last.py, x2: lx, y2: ly, tone: 'side', role: 'expected', dashed: true, width: 2 });
@@ -179,6 +240,18 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
           const price = fibLevelPrice([start.a, end.a, from?.a], level);
           const py = y(price);
           if (py === null) continue;
+          if (isTrade(d)) {
+            // Negatif seviye = stop (Cypher), pozitif = hedef; Hedef 1 ve Hedef 2 yeşil (A1.5)
+            const stop = level < 0;
+            const k = d.levels.filter((l) => l >= 0).indexOf(level);
+            const pair = d.levels.filter((l) => l >= 0).length === 2;
+            const targetName = pair ? text(k === 0 ? 'formation.draw.target1' : 'formation.draw.target2') : `${legName}${fmt(level)}`;
+            const name = stop ? text('formation.draw.stop') : targetName;
+            const t: Tone = stop ? 'stop' : 'profit';
+            prims.push({ kind: 'line', x1: right(lineStart), y1: py, x2: width - 6, y2: py, tone: t, role: stop ? 'stop' : 'takeProfit' });
+            prims.push({ kind: 'text', x: width - 6, y: py - 4, text: name, tone: t, anchor: 'end' });
+            continue;
+          }
           const tone: Tone = d.rules.length === 0 ? 'target' : 'ratio';
           prims.push({ kind: 'line', x1: right(lineStart), y1: py, x2: width - 6, y2: py, tone, role: tone === 'target' ? 'target' : 'ratio', dotted: true });
           prims.push({ kind: 'text', x: width - 6, y: py - 4, text: `${legName}${fmt(level)}`, tone, anchor: 'end' });
@@ -188,6 +261,12 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
       case 'hline': {
         const p = pts[0];
         if (!p || p.px === null || p.py === null) return prims;
+        if (isTrade(d)) {
+          // Giriş mavi, Stop kırmızı (A1.5); çizgi stili rolden gelir
+          const entry = d.label === 'entry';
+          prims.push({ kind: 'line', x1: right(p.px), y1: p.py, x2: width - 6, y2: p.py, tone: entry ? 'entry' : 'stop', role: entry ? 'entry' : 'stop' });
+          return prims;
+        }
         prims.push({ kind: 'line', x1: right(p.px), y1: p.py, x2: width - 6, y2: p.py, tone: d.label === 'entry' ? 'entry' : 'target', role: 'target', dotted: true });
         return prims;
       }
@@ -220,8 +299,11 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
         if (!p0 || p0.py === null) return prims;
         const single = d.label ? (`formation.draw.${d.label}` as const) : 'formation.draw.levelOne';
         const key = p1 ? 'formation.draw.stop' : single;
-        prims.push({ kind: 'text', x: width - 6, y: p0.py - 4, text: text(key), tone: d.label === 'entry' ? 'entry' : 'target', anchor: 'end' });
-        if (p1 && p1.py !== null) prims.push({ kind: 'text', x: width - 6, y: p1.py - 4, text: text('formation.draw.target'), tone: 'target', anchor: 'end' });
+        let labelTone: Tone = 'target';
+        if (d.label === 'entry') labelTone = 'entry';
+        else if (isTrade(d)) labelTone = 'stop';
+        prims.push({ kind: 'text', x: width - 6, y: p0.py - 4, text: text(key), tone: labelTone, anchor: 'end' });
+        if (p1 && p1.py !== null) prims.push({ kind: 'text', x: width - 6, y: p1.py - 4, text: text('formation.draw.target'), tone: isTrade(d) ? 'profit' : 'target', anchor: 'end' });
         return prims;
       }
       case 'marker': {

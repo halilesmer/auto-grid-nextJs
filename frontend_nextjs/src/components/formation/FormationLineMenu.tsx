@@ -7,6 +7,8 @@ import { useT, type MessageKey } from '@/i18n';
 import { requestChartSettings } from '@/lib/chart-workspace/settingsRequest';
 import type { FormationLineRole } from '@/lib/formation/lineStyle';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
+import { MARK_OPTIONS, MARK_ROLES, type EntryMark } from '@/lib/formation/entryOptions';
+import { EntryOptionRows } from './EntryOptionControls';
 
 export const lineRoleLabel = (role: FormationLineRole): MessageKey => `formation.line.role.${role}`;
 
@@ -26,6 +28,36 @@ export function FormationLineMenu({ x, y, role, onClose }: { x: number; y: numbe
       <ContextMenuItem hint={t('formation.line.hide.hint')} onSelect={() => patch({ visible: false })}>{t('formation.line.hide')}</ContextMenuItem>
       <ContextMenuItem hint={t('formation.line.reset.hint')} keepOpen onSelect={() => reset(role)}>{t('formation.line.reset')}</ContextMenuItem>
       <ContextMenuItem hint={t('formation.line.all.hint')} onSelect={() => requestChartSettings('overlays')}>{t('formation.line.all')}</ContextMenuItem>
+    </ContextMenu>
+  );
+}
+
+/** Menü eines Giriş- oder D-oku-İşareti (D oku 1201-A1.8): dieselbe Menü-Bauweise wie die Linienmenüs, dazu die Schalter der Marke */
+export function FormationEntryMenu({ x, y, mark, onClose }: { x: number; y: number; mark: EntryMark; onClose: () => void }) {
+  const t = useT();
+  const style = useAnalysisPrefsStore(s => s.formationStyle);
+  const setStyle = useAnalysisPrefsStore(s => s.setFormationStyle);
+  const setEntry = useAnalysisPrefsStore(s => s.setEntrySettings);
+  const reset = useAnalysisPrefsStore(s => s.resetEntrySettings);
+  const roles = MARK_ROLES[mark];
+  const title = t(`formation.entry.mark.${mark}` as MessageKey);
+  const canHide = roles.length > 0 || mark === 'status';
+  const hide = () => { for (const r of roles) setStyle(r, { visible: false }); if (mark === 'status') setEntry({ status: 'none' }); };
+  return (
+    <ContextMenu x={x} y={y} label={title} onClose={onClose} data-testid="line-menu">
+      <ContextMenuLabel>{title}</ContextMenuLabel>
+      {roles.map(r => (
+        <div key={r}>
+          {roles.length > 1 && <ContextMenuLabel>{t(r === 'stop' ? 'formation.entry.stopColor' : 'formation.entry.targetColor')}</ContextMenuLabel>}
+          <LineStyleControls spec={style[r]} onChange={p => setStyle(r, p)} auto="theme" />
+        </div>
+      ))}
+      <ContextMenuSeparator />
+      <EntryOptionRows keys={MARK_OPTIONS[mark]} variant="menu" />
+      <ContextMenuSeparator />
+      {canHide && <ContextMenuItem hint={t('formation.entry.hide.hint')} onSelect={hide}>{t('formation.entry.hide')}</ContextMenuItem>}
+      <ContextMenuItem hint={t('formation.entry.reset.mark.hint')} keepOpen onSelect={() => reset(MARK_OPTIONS[mark], roles)}>{t('formation.entry.reset.mark')}</ContextMenuItem>
+      <ContextMenuItem hint={t('formation.entry.all.hint')} onSelect={() => requestChartSettings('overlays')}>{t('formation.entry.all')}</ContextMenuItem>
     </ContextMenu>
   );
 }

@@ -10,6 +10,7 @@ import { encodeOscStandard, parseOscScope, parseOscStandard } from '@/lib/chart-
 import { DEFAULT_TREND_SETTINGS } from '@/lib/formation/params';
 import { encodeTrendTemplates } from '@/lib/formation/trendTemplates';
 import { DEFAULT_FORMATION_STYLE } from '@/lib/formation/lineStyle';
+import { DEFAULT_ENTRY_SETTINGS } from '@/lib/formation/entrySettings';
 import { layersOf, useAnalysisPrefsStore } from './useAnalysisPrefsStore';
 import { useChartWorkspaceStore } from './useChartWorkspaceStore';
 
@@ -35,7 +36,7 @@ export function currentChartPref(key: ChartPrefKey): Record<string, unknown> {
     case 'analysis_layers': return layersOf(an());
     case 'analysis_trend': return { trend: an().trend };
     case 'analysis_trend_templates': return encodeTrendTemplates(an().trendTemplates);
-    case 'formation_style': return { style: an().formationStyle };
+    case 'formation_style': return { style: an().formationStyle, entry: an().entrySettings };
     case 'chart_osc_scope': return { mode: s.oscScope };
     case 'chart_osc_standard': return encodeOscStandard(s.oscStandard);
   }
@@ -63,7 +64,7 @@ export function applyChartPref(key: ChartPrefKey, value: Record<string, unknown>
     case 'analysis_layers': an().applyPrefs({ layers: value as never }); break;
     case 'analysis_trend': an().applyPrefs({ trend: value.trend }); break;
     case 'analysis_trend_templates': an().applyPrefs({ trendTemplates: value }); break;
-    case 'formation_style': an().applyPrefs({ formationStyle: value.style }); break;
+    case 'formation_style': an().applyPrefs({ formationStyle: value.style, entrySettings: value.entry }); break;
     case 'chart_osc_scope': ws().applyPrefs({ oscScope: parseOscScope(value) }); break;
     case 'chart_osc_standard': ws().applyPrefs({ oscStandard: parseOscStandard(value) }); break;
   }
@@ -83,7 +84,7 @@ export function defaultChartPref(key: ChartPrefKey): Record<string, unknown> {
     case 'chart_drawing_defaults': return { defaults: {} };
     case 'analysis_layers': return { showTrend: false, showZoneLines: true, showZoneCard: true, showLevels: true, showTrades: true, showOrders: true, showPauses: true, showHistory: true, showFractals: true, showGaps: true };
     case 'analysis_trend': return { trend: DEFAULT_TREND_SETTINGS };
-    case 'formation_style': return { style: DEFAULT_FORMATION_STYLE };
+    case 'formation_style': return { style: DEFAULT_FORMATION_STYLE, entry: DEFAULT_ENTRY_SETTINGS };
     case 'chart_osc_scope': return { mode: 'standard' };
     case 'chart_osc_standard': return {};
   }

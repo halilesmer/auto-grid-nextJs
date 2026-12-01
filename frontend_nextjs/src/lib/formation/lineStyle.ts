@@ -2,7 +2,7 @@
  * Stil der Formationslinien (Plan 1105-A7/A8, S1): je Rolle Farbe, Typ, Dicke und Sichtbarkeit.
  * Leere Farbe heißt Themefarbe der Rolle (bei den Trendrollen: Kerzenfarbe). Reine Daten, ohne React.
  */
-export const FORMATION_LINE_ROLES = ['trendUp', 'trendDown', 'zigzag', 'expected', 'neck', 'ratio', 'target', 'zone'] as const;
+export const FORMATION_LINE_ROLES = ['trendUp', 'trendDown', 'zigzag', 'expected', 'neck', 'ratio', 'target', 'zone', 'entry', 'distance', 'stop', 'takeProfit'] as const;
 export type FormationLineRole = (typeof FORMATION_LINE_ROLES)[number];
 
 export type LineKind = 'solid' | 'dashed' | 'dotted';
@@ -30,6 +30,11 @@ export const DEFAULT_FORMATION_STYLE: FormationStyle = {
   ratio: { color: '', style: 'dotted', width: 1, visible: true },
   target: { color: '', style: 'dotted', width: 1, visible: true },
   zone: { color: '', style: 'dashed', width: 1, visible: true },
+  // D oku 1201-A1: boş renk = Themefarbe (Giriş mavi, Stop kırmızı, Hedef yeşil); Uzaklık oku rengini `EntrySettings.arrowColor` seçer
+  entry: { color: '', style: 'solid', width: 2, visible: true },
+  distance: { color: '', style: 'dashed', width: 2, visible: true },
+  stop: { color: '', style: 'solid', width: 1, visible: true },
+  takeProfit: { color: '', style: 'solid', width: 1, visible: true },
 };
 
 /** SVG-/Canvas-Strichmuster des Typs; durchgezogen: keines */

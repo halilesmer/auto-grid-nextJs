@@ -120,19 +120,26 @@ interface ContextMenuItemProps {
   /** Menü nach der Wahl offen lassen (z. B. „Varsayılana dön“, deren Wirkung man sehen will) */
   keepOpen?: boolean;
   tone?: 'default' | 'danger';
+  /** Wahlpunkt: `checked` setzt die Rolle `menuitemcheckbox` (Schalter) oder `menuitemradio` (`radio`) und ein Häkchen */
+  checked?: boolean;
+  radio?: boolean;
 }
 
 /** Eintrag im Aussehen von `DropdownMenuItem`, als `menuitem` */
-export function ContextMenuItem({ children, hint, onSelect, keepOpen = false, tone = 'default' }: ContextMenuItemProps) {
+export function ContextMenuItem({ children, hint, onSelect, keepOpen = false, tone = 'default', checked, radio = false }: ContextMenuItemProps) {
   const close = useContext(CloseContext);
+  const checkRole = radio ? 'menuitemradio' : 'menuitemcheckbox';
+  const itemRole = checked === undefined ? 'menuitem' : checkRole;
   return (
     <Tooltip content={hint} className="w-full">
       <button
         type="button"
-        role="menuitem"
+        role={itemRole}
+        aria-checked={checked}
         onClick={() => { if (!keepOpen) close(); onSelect(); }}
         className={cn('flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-left text-sm transition', tone === 'danger' ? 'text-danger hover:bg-danger/10' : 'text-foreground hover:bg-accent')}
       >
+        {checked !== undefined && <span aria-hidden="true" className="w-3 shrink-0 text-xs">{checked ? '✓' : ''}</span>}
         <span className="min-w-0 truncate">{children}</span>
       </button>
     </Tooltip>

@@ -65,6 +65,18 @@ export function separateLabels(model: DArrowModel, badges: readonly DBadge[], he
   });
   const badgeRects = out.map(rectOf);
 
+  // Durum etiketi (A1.2) pill'in yerini alır: aynı kuralla dikey kayar
+  if (model.tag) {
+    const tg = model.tag;
+    const top = tg.y + (tg.below ? 8 : -8 - tg.h);
+    const tagRect: Rect = { x: tg.x2 - tg.w, y: top, w: tg.w, h: tg.h };
+    const levelRect0: Rect | null = level ? textRect(level.x1 + 6, level.y - 6, level.label, 'start') : null;
+    const dy = freeShift(tagRect, [...fixed, ...out.map(rectOf), ...(levelRect0 ? [levelRect0] : [])], height, 12);
+    const moved = { ...tagRect, y: tagRect.y + dy };
+    const levelDy0 = levelRect0 ? freeShift(levelRect0, [...fixed, ...out.map(rectOf), moved], height, 14) : 0;
+    return { model: { ...model, tag: { ...tg, dy }, level: level ? { ...level, labelDy: levelDy0 } : null }, badges: out };
+  }
+
   const w = pillWidth(model.pill);
   const pillX = Math.max(2, model.pill.x - w);
   const pillRect: Rect = { x: pillX, y: model.pill.y - 11, w, h: 22 };

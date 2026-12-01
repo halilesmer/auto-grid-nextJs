@@ -8,6 +8,7 @@ import { useT } from '@/i18n';
 import { FORMATION_LINE_ROLES } from '@/lib/formation/lineStyle';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { lineRoleLabel } from './FormationLineMenu';
+import { FormationEntryBlock } from './FormationEntryBlock';
 
 /**
  * Tabelle „Formasyon çizgileri“ in den Chart-Einstellungen (Abschnitt Auto-Grid-Anzeigen): je Rolle eine Zeile mit denselben
@@ -19,6 +20,7 @@ export function FormationLineTable() {
   const set = useAnalysisPrefsStore(s => s.setFormationStyle);
   const reset = useAnalysisPrefsStore(s => s.resetFormationStyle);
   return (
+    <>
     <section aria-label={t('formation.line.table')} className="mt-6 first:mt-0">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <Tooltip content={t('formation.line.table.hint')}><h4 tabIndex={0} className="cursor-help text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('formation.line.table')}</h4></Tooltip>
@@ -39,5 +41,7 @@ export function FormationLineTable() {
         ))}
       </div>
     </section>
+    <FormationEntryBlock />
+    </>
   );
 }
