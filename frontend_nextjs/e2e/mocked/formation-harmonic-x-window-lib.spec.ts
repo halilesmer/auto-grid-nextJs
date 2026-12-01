@@ -44,16 +44,17 @@ const tradeOf = (c: Candidate) =>
     : null;
 
 const CASES = [
-  { form: 'BUT', analyze: analyzeBut, entry: 4080.33, end: at('2026-11-09T02:45') },
-  { form: 'CRB', analyze: analyzeCrb, entry: 4135.07, end: at('2026-11-09T22:00') },
+  // Butterfly: B verfehlt 0.786 auf dieser Basis, die Suche zeigt sie seit 1201-A2.1 nie; der Fall der gleichen Basis läuft mit der Crab weiter
+  { form: 'BUT', analyze: analyzeBut, entry: 4080.33, end: at('2026-11-09T02:45'), hidden: true },
+  { form: 'CRB', analyze: analyzeCrb, entry: 4135.07, end: at('2026-11-09T22:00'), hidden: false },
 ] as const;
 
 const FROM = at('2026-11-06T20:00');
 const TO = at('2026-11-09T23:00');
 
 test.describe('Laufender Harmonischer: X verlässt das Verlaufsfenster, der Einstieg nicht (1114-A4, 1122-A1.4 a)', () => {
-  for (const { form, analyze, entry, end } of CASES) {
-    frm(`${form} Verkauf XAUUSD M15 (Einstieg ${entry}): läuft weiter, nachdem X das Fenster verließ, und zeigt sein Ende einmal`, () => {
+  for (const { form, analyze, entry, end, hidden } of CASES) {
+    frm(`${form} Verkauf XAUUSD M15 (Einstieg ${entry}): ${hidden ? 'wird nie gezeigt (B verfehlt 0.786, 1201-A2.1)' : 'läuft weiter, nachdem X das Fenster verließ, und zeigt sein Ende einmal'}`, () => {
       test.setTimeout(300_000);
       const wrong: string[] = [];
       let outsideX = 0;
@@ -62,7 +63,9 @@ test.describe('Laufender Harmonischer: X verlässt das Verlaufsfenster, der Eins
         if (!bars.some((b) => b.time + M15 === t)) continue;
         if (X < t - HISTORY_DAYS.M15 * DAY) outsideX++;
         const own = tradeOf(analyze(chartCtx(t), t).find((a) => a.tf === 'M15')!.candidate);
-        if (t < end) {
+        if (hidden) {
+          if (own) wrong.push(`${iso(t)} gezeigt`);
+        } else if (t < end) {
           if (!own || own.ended) wrong.push(`${iso(t)} fehlt`);
           else expect(own.entry).toBeCloseTo(entry, 6);
         } else if (t === end) {

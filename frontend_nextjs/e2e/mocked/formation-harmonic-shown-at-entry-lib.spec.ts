@@ -79,10 +79,12 @@ function lostRunning(form: Form, name: string, fromIso: string, toIso: string): 
 }
 
 test.describe('Harmonik: beim Einstieg gezeigt = Ergebnis der Suche zu jenem Schluss', () => {
-  frm('Auslassen: bat-sell-h4-01, der als nächstbeste Basis beim Einstieg gezeigte Butterfly-Verkauf bleibt, bis er endet', () => {
+  // 1201-A2.1: der Butterfly-Verkauf dieses Falls hat ein B, das 0.786 nicht berührt; die Suche zeigt ihn nicht mehr, weder beim Einstieg noch später.
+  // Erwartung neu, nicht gelockert: früher „bleibt, bis er endet“. Die Regel (beim Einstieg gezeigt = später gezeigt) prüfen die übrigen Fälle dieser Datei mit Gartley und Bat.
+  frm('Auslassen: bat-sell-h4-01, der Butterfly-Verkauf mit verfehltem B wird weder beim Einstieg noch später gezeigt (1201-A2.1)', () => {
     const { fx, shown } = walk('BUT', 'bat-sell-h4-01', '2025-12-09T12:00', '2025-12-10T04:00');
-    expect(tradeOf(shown(at('2025-12-09T12:00')), fx.bars)).toBe('sell 2025-12-09T08:00 182.139');
-    expect(tradeOf(shown(at('2025-12-10T04:00')), fx.bars), 'gezeigter laufender Handel fehlt').toBe('sell 2025-12-09T08:00 182.139');
+    expect(tradeOf(shown(at('2025-12-09T12:00')), fx.bars)).toBeNull();
+    expect(tradeOf(shown(at('2025-12-10T04:00')), fx.bars)).toBeNull();
     expect(lostRunning('BUT', 'bat-sell-h4-01', '2025-12-05T00:00', '2025-12-16T00:00')).toEqual([]);
     expect(shownLate('BUT', 'bat-sell-h4-01', '2025-12-05T00:00', '2025-12-16T00:00')).toEqual([]);
   });

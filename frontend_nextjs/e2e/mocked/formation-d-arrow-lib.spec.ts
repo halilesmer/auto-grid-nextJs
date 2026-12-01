@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { FormationContext } from '../../src/lib/formation/context';
 import { parseFixture } from '../../src/lib/formation/fixture';
-import { analyzeBut } from '../../src/lib/formation/butChecks';
+import { analyzeBut, checkButCandidate } from '../../src/lib/formation/butChecks';
 import { analyzeGar } from '../../src/lib/formation/garChecks';
 import { analyzeBat } from '../../src/lib/formation/batChecks';
 import { layoutDArrow, MIN_REASON_ARROW_PX, NEAR_PIPS, type DArrowModel } from '../../src/lib/formation/dArrow';
@@ -24,13 +24,26 @@ const at = (iso: string) => Date.parse(`${iso}:00Z`) / 1000;
 type Form = 'BUT' | 'GAR' | 'BAT';
 const ANALYZE = { BUT: analyzeBut, GAR: analyzeGar, BAT: analyzeBat } as const;
 
-function modelAt(name: string, iso: string, opts: { lang?: Lang; close?: (price: number | null) => number; width?: number; form?: Form } = {}) {
+/** Eigene Punkte (Zeit und Preis) statt der Suche: die Suche zeigt eine Butterfly mit verfehltem B nicht mehr (1201-A2.1) */
+type ManualPoint = readonly [time: string, price: number];
+interface ManualBut {
+  X: ManualPoint;
+  A: ManualPoint;
+  B: ManualPoint;
+  C: ManualPoint;
+  D: ManualPoint;
+}
+
+function modelAt(name: string, iso: string, opts: { lang?: Lang; close?: (price: number | null) => number; width?: number; form?: Form; manual?: ManualBut } = {}) {
   const form = opts.form ?? 'BUT';
   const path = `e2e/fixtures/formation/${name}.json`;
   const fixture = named(path, parseFixture(JSON.parse(readFileSync(path, 'utf-8'))));
   const ctx = new FormationContext(fixture.symbol, { H4: fixture.bars }, { trend: trendOf(fixture.bars) });
   const t = at(iso);
-  const candidate = ANALYZE[form](ctx, t).find((a) => a.tf === 'H4')!.candidate;
+  const pointAt = (key: 'X' | 'A' | 'B' | 'C' | 'D') => ({ time: at(opts.manual![key][0]), price: opts.manual![key][1] });
+  const candidate = opts.manual
+    ? checkButCandidate(ctx, t, { tf: 'H4', x: pointAt('X'), a: pointAt('A'), b: pointAt('B'), c: pointAt('C'), d: pointAt('D') })
+    : ANALYZE[form](ctx, t).find((a) => a.tf === 'H4')!.candidate;
   const closed = fixture.bars.filter((b) => b.time + H4 <= t);
   const last = closed[closed.length - 1];
   const lang = opts.lang ?? 'tr';
@@ -170,9 +183,13 @@ test.describe('FRM-49 D-Pfeil', () => {
   });
 
   // Lang: B liegt weit vom Niveau (37,8 Pips, Pfeil mit Schrift). Kurz: nur 0,2 Pips (Koordinator 1124-F2): kein Pfeil, die Pips stehen in der Zeile der Linie
-  for (const [kind, fixture, iso] of [['lang', 'but-buy-h4-02', '2025-10-13T20:00'], ['kurz', 'but-form-h4-01', '2025-10-06T08:00']] as const) {
+  // Seit 1201-A2.1 zeigt die Suche keine Butterfly mit B unter 0.786 mehr; der Grund am B gilt für eigene Punkte (checkButCandidate), dieselben Punkte wie früher in der Suche
+  const LANG_MANUAL: ManualBut = { X: ['2025-10-10T12:00', 1.32612], A: ['2025-10-10T16:00', 1.33703], B: ['2025-10-13T00:00', 1.33223], C: ['2025-10-13T04:00', 1.33627], D: ['2025-10-13T08:00', 1.33144] };
+  const KURZ_MANUAL: ManualBut = { X: ['2025-10-02T08:00', 0.66239], A: ['2025-10-02T16:00', 0.65764], B: ['2025-10-03T16:00', 0.66135], C: ['2025-10-03T20:00', 0.65944], D: ['2025-10-06T04:00', 0.66129] };
+  const OTHER_MANUAL: ManualBut = { X: ['2025-10-13T00:00', 1.33223], A: ['2025-10-13T04:00', 1.33627], B: ['2025-10-13T08:00', 1.33144], C: ['2025-10-13T16:00', 1.33382], D: ['2025-10-14T00:00', 1.3325] };
+  for (const [kind, fixture, iso, manual] of [['lang', 'but-buy-h4-02', '2025-10-13T20:00', LANG_MANUAL], ['kurz', 'but-form-h4-01', '2025-10-06T08:00', KURZ_MANUAL]] as const) {
     frm(`ungültig, B zu flach (BUT-02), ${kind}: kein D-Pfeil, kein Ring; Grund am B mit roter Linie und Pips`, () => {
-      const r = modelAt(fixture, iso);
+      const r = modelAt(fixture, iso, { manual });
       expect(r.candidate.verdict).toBe('invalid');
       expect(r.candidate.invalidBy).toEqual(['BUT-02']);
       const m = needModel(r.model);
@@ -213,7 +230,7 @@ test.describe('FRM-49 D-Pfeil', () => {
   }
 
   frm('ungültig aus anderem Grund: nur das Abzeichen „Geçersiz“ mit Regel, kein Pfeil, kein Ring, kein Grundbild', () => {
-    const r = modelAt('but-buy-h4-02', '2025-10-14T04:00');
+    const r = modelAt('but-buy-h4-02', '2025-10-14T04:00', { manual: OTHER_MANUAL });
     expect(r.candidate.verdict).toBe('invalid');
     expect(r.candidate.invalidBy).toEqual(['BUT-03']);
     const m = needModel(r.model);
