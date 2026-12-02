@@ -3,7 +3,7 @@ date: 2026-12-02
 author: Claude
 type: decision
 status: open
-pr: []
+pr: [716]
 features: [FRM-51, FRM-29]
 areas: [frontend]
 ---
