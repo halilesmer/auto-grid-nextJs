@@ -16,6 +16,7 @@ Grid Robot: an algorithmic grid-trading bot for MetaTrader 5. Monorepo with two 
 | `.claude/rules/worker.md` | Before worker work: VPS setup, API key and roles, routes, process model, persistence. Loads by itself for `worker_python/**`. |
 | `.claude/rules/frontend.md` | Before frontend work: worker connection, pages, state, i18n, tooltips, design first. Loads by itself for `frontend_nextjs/**`. |
 | `.claude/rules/tests.md` | Before you write or change tests: tiers, tags, mock worker, live tests. |
+| `.claude/rules/public-address.md` | Before you set up or change the public address of the worker: tunnel, DNS record, domain. |
 | `hooks/RULES.md` | Push and merge (§1), compatibility (§2), live test protocol (§3), catalog and precheck (§4), tooltips (§5), new rules (§6), journal (§7), debugging (§8), reviews (§9–10). |
 | `docs/proje_dosya_krokisi.md` | Architecture map (Turkish). Read it before larger changes; parts are stale, verify against the code. |
 | `docs/journal/` | Before you change an area: `grep -l ENG-21 docs/journal/20*.md`. |
