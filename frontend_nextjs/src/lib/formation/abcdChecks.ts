@@ -39,7 +39,7 @@ import { evaluate as evaluateGar } from './garChecks';
 import { buildEnv, buildEnvWithoutZones, dirSide, envFor, neighborTf, touches, type Env } from './reasons';
 import { reversalAt } from './reversal';
 import { earlyReversalOf, type EarlyReversal } from './earlyReversal';
-import { reentryOf } from './reentry';
+import { reentryOf, reentryWindowOpen } from './reentry';
 import { enteredTrade, entryInHistory, finishedBefore, hiddenOf, historyStart, pointsKey as shownPointsKey, recordShown, shownKeysOf, tradeAtOf, tradeKey } from './shownTrade';
 import { cLegOf, lowerAbcdAt, lowerCandleAt, noPeakDivergence } from './cLeg';
 import { exemptFor, settle } from './settle';
@@ -1194,6 +1194,21 @@ function earlierCs(bars: readonly FormationBar[], p: AbcdPoints): AbcdPoints[] {
 }
 
 /**
+ * AB=CD beendet (1202-A3.1, die einzige Definition für Suche und Aufzeichnung): ein Handel, der vor der Kerze `last` endete (`finishedBefore`), außer
+ * TP1 und TP2 sind genommen (`tp12`) und das Fenster des Wiedereinstiegs ist offen (`reentryWindowOpen`, 1114-A4.4: eine Engulf-Zone am D ist nicht
+ * verbraucht). Dann ist ein neuer Handel möglich und das AB=CD bleibt aktuell, wie der offene Rest beim großen Ziel. Stop und Rest am Einstieg
+ * (`stopped`, `breakeven`) und alle drei Ziele (`tp123`) enden immer. `wide` sind die breiten Kerzen der Ansicht (für die Engulf-Zonen).
+ */
+export function abcdFinishedBefore(c: Candidate, last: number, bars: readonly FormationBar[], wide: Parameters<typeof engulfZones>[1]): boolean {
+  if (!finishedBefore(c, last)) return false;
+  const status = c.trade!.status!;
+  if (status.kind !== 'tp12' || !c.points.D) return true;
+  const dTime = c.points.D.time;
+  const dIdx = bars.findIndex((b) => b.time === dTime);
+  return dIdx < 0 || !reentryWindowOpen({ bars, side: c.side, dIdx, status, engulfZones: engulfZones(bars, wide) });
+}
+
+/**
  * 1123-A (Entscheidung b1, Halil 2026-11-23): ein beendeter Handel, dessen D-Bein weiter als `ABCD_PARAMS.maxCdAb` × AB läuft, hat die
  * Proportion verloren; das AB=CD wird nicht mehr gewählt. Gemessen erst nach der Endkerze (das Ende zeigt sich einmal, 1120-A42.1); ein
  * laufender Handel ist nie betroffen (Vorrang 1122-A1.3). Vor dem Einstieg kann D nicht über Level 1 hinaus sein (Einstieg an Level 1).
@@ -1213,7 +1228,7 @@ function proportionLost(c: Candidate, last: number, bars: readonly FormationBar[
 
 /**
  * Sucht je geladener Zeiteinheit (hoch → tief) die Punkte A, B, C in der Reihenfolge von `selectOrder` und misst D.
- * Ein Handel, der vor der letzten Kerze endete (`finishedBefore`, 1202-A3.1), wird nicht mehr gewählt, ebenso ein Tripel mit verlorener Proportion
+ * Ein Handel, der vor der letzten Kerze endete (`abcdFinishedBefore`, 1202-A3.1; nach TP2 mit offenem Fenster des Wiedereinstiegs nicht), wird nicht mehr gewählt, ebenso ein Tripel mit verlorener Proportion
  * (`proportionLost`, 1123-A); es gilt die nächste in der Reihenfolge oder keine (Halil 2026-12-02: „tarama her zaman güncel formasyonu arar“).
  * Ein eingegangener Handel, der zum Schluss seiner Einstiegskerze nicht gezeigt war, wird nie gezeigt: trägt die Wahl einen solchen Handel, gilt die
  * nächste in der Reihenfolge ohne ihn (1122-A1.4 b, wie 1122-A3.2 der Harmoniken). „Gezeigt“ ist das Ergebnis dieser Suche zu jenem Schluss (nach
@@ -1285,9 +1300,11 @@ export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRu
       const sameOutcome = (e: { stop: number | null; endTime: number }) => c.trade!.stop === e.stop && endIdx !== undefined && bars[endIdx].time === e.endTime;
       return atEntryPoints !== shownPointsKey(c) && list.some((e) => e.points === atEntryPoints && e.endTime < bars[last].time && !sameOutcome(e));
     };
-    // Beendeter Handel (1202-A3.1): vor der letzten Kerze beendet, wird das Tripel nicht mehr gewählt; es gilt das nächste in der Reihenfolge oder keins.
-    // Ein Ende in der letzten Kerze zeigt sich einmal (1120-A42.1). Vorher fiel ein beendeter Handel nur mit verlorener Proportion (1123-A) weg
-    const gone = (c: Candidate) => finishedBefore(c, last) || proportionLost(c, last, bars, pointsOf.get(c));
+    // Beendeter Handel (1202-A3.1, `abcdFinishedBefore`): vor der letzten Kerze beendet, wird das Tripel nicht mehr gewählt; es gilt das nächste in der
+    // Reihenfolge oder keins. Offenes Fenster des Wiedereinstiegs nach TP2: bleibt (1114-A4.4). Ein Ende in der letzten Kerze zeigt sich einmal (1120-A42.1).
+    // Vorher fiel ein beendeter Handel nur mit verlorener Proportion (1123-A) weg
+    const wide = env.views.get(tf)!.wide;
+    const gone = (c: Candidate) => abcdFinishedBefore(c, last, bars, wide) || proportionLost(c, last, bars, pointsOf.get(c));
     let picked: Candidate | null = null;
     for (const p of order) {
       const c = candidateFor(p);
