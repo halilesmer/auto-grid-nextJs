@@ -13,6 +13,7 @@ import type { Page, Route, WebSocketRoute } from '@playwright/test';
 import type { LiveData, Metrics } from '../../src/store/types';
 import { defaultState, groupZones, type CsvImportRow, type MockState, type MockUser, type StoredAccount } from './data';
 import { E2E_API_KEY, E2E_USER_KEY, MOCK_API } from './env';
+import { handleFormationHistory } from './formation-history-mock';
 
 type Json = Record<string, unknown>;
 
@@ -539,6 +540,7 @@ export class MockWorker {
     if (seg[0] === 'logs' && seg[1] === 'download') return seg[2] ?? null;
     if (seg[0] === 'accounts' && seg[2] === 'media') return seg[1];
     if (['settings', 'ui-state', 'symbols', 'logs', 'favorites'].includes(seg[0]) && seg.length === 2) return seg[1];
+    if (seg[0] === 'formation-history' && (seg.length === 2 || seg.length === 3)) return seg[1];
     if (seg[0] === 'ui-prefs' && (seg.length === 2 || seg.length === 3)) return seg[1];
     if (seg[0] === 'market' && seg.length === 3) return seg[1];
     if (seg[0] === 'history' && seg.length === 3) return seg[1];
@@ -1155,6 +1157,9 @@ export class MockWorker {
       return ok({ events, languages: ['de', 'en', 'tr'], stale: this.newsStale, available: this.newsAvailable, source: 'mt5', generated_at: '2026-11-10T12:00:00Z' });
     }
 
+    if (seg[0] === 'formation-history' && (seg.length === 2 || seg.length === 3)) {
+      return handleFormationHistory(s.formationHistory, (id) => s.accounts.some((a) => String(a.id) === id), method, seg, url.searchParams, body as Record<string, unknown> | null);
+    }
     if (seg[0] === 'favorites') {
       // Wie favorites.py: GET liefert die Liste, PUT ersetzt sie (Tippfehler im Inhalt = 422)
       const id = seg[1];

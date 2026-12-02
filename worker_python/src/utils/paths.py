@@ -52,6 +52,11 @@ def get_favorites_path(account_id: str) -> str:
     return os.path.join(_ensure_configs_dir(), f"favorites_{safe_account_id(account_id)}.json")
 
 
+def get_formation_history_db_path() -> str:
+    """data/formation_history.sqlite: formasyon geçmiş kaydı (FRM-54). Hesaplar aynı dosyada, hesap numarası sütunda."""
+    return os.path.join(_ensure_data_dir(), "formation_history.sqlite")
+
+
 # ══════════════════════════════════════════════════════════
 # 2. SİSTEM DURUMU / HAFIZA (data/) — Kaynağı MT5, adı Account ID
 # ══════════════════════════════════════════════════════════
