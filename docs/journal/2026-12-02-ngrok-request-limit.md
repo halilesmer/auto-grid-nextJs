@@ -13,13 +13,14 @@ areas: [frontend, worker, ops]
 ## Problem
 On 2026-12-02 the worker URL answers each request with HTTP 403 and the ngrok error page `ERR_NGROK_727` (monthly HTTP request limit reached). axios shows this as "Network Error" (first seen in `useAccounts.ts:26` and `FormationScanRunner.tsx:242`). The worker is not available until the limit resets or the plan changes.
 
-The ngrok free plan allows 20,000 HTTP requests per month (ngrok docs, "Free plan limits"; a separate cap is 4,000/min). That is an average of 0.46 requests per minute for the full month. The month started on 2026-12-01, so the browsers used more than 20,000 requests in less than two days (more than 7 per minute without a stop).
+The ngrok free plan allows 20,000 HTTP requests per month (ngrok docs, "Free plan limits"; a separate cap is 4,000/min). That is an average of 0.46 requests per minute for the full month. The tunnel watchdog on the VPS got the first 403 at 2026-12-02 12:28 (VPS time). So more than 20,000 requests went through the tunnel in about 36.5 hours after the start of the month (more than 9 per minute on average).
 
 ## Method
-The worker is not available, so all measurements are on the frontend:
+The worker is not available through ngrok. Measurements:
 1. Code reading: each `setInterval`, `setTimeout` loop, polling and retry in `frontend_nextjs/src`, with its interval, endpoint and page.
 2. Request count: a temporary Playwright spec (not committed) against the mocked worker (`e2e/fixtures/mock-worker.ts`), with the dev server on port 3000 and the connection set to the mock. `page.clock` runs 3 simulated minutes of warm-up and then 30 simulated minutes in steps of 5 s. Each request to the mock is counted by method and path. A route aborts each request to an ngrok or Vercel host (0 such requests).
 3. Other clients: launchd agents, the dev panel, scheduled tasks, live tests.
+4. After approval: the uvicorn access lines in `worker_console.log` on the VPS (5 MB plus one rotated file, back to 2026-11-26), read over SSH, not through ngrok. Client addresses were only used as anonymous labels.
 
 ## Measurement (one tab, per minute)
 3 favorites, 30 simulated minutes after 3 minutes of warm-up. "Per month" = per minute × 43,200 for a tab that is open all the time (the free plan allows 20,000).
@@ -61,21 +62,48 @@ Notes on the measurement:
 | System and VPS (`useWorkerSystem.ts`, `useVps.ts`) | system endpoints | 15 s (3–4 s after a restart) | settings dialog, system section | yes |
 | Retries (`useFavorites.ts`, `useChartContext.ts`, scan account list) | favorites, accounts | 10 s on error | as above | no |
 | Broker clock (`useBrokerClock.ts`) | `GET /market/{id}/clock` | 60 s on error | as above | no |
+| Tunnel watchdog on the VPS (`tunnel_watchdog.ps1`) | public ngrok URL `/api/system/platform` | 5 min | no browser, all the time | – |
 
-Not a source: the launchd agents `grid-frontend` (only `next dev`), `grid-main-sync` and `grid-devpanel` (only `git fetch`); no scheduled task calls the worker. Live tests (`run.sh live`) load pages and so add the page rates for some minutes; the transcripts since 2026-11-30 show no regular runs.
+Not a source on the Mac: the launchd agents `grid-frontend` (only `next dev`), `grid-main-sync` and `grid-devpanel` (only `git fetch`); no scheduled task calls the worker. Live tests (`run.sh live`) load pages and so add the page rates for some minutes; the transcripts since 2026-11-30 show no regular runs.
+
+## Verification: VPS access log
+Window 2026-12-01 16:00 to 2026-12-02 12:28 (VPS time). Before 16:00 on 2026-12-01 only the tunnel watchdog sent requests (about 190).
+
+| Requests | Count | Share |
+|---|---|---|
+| `GET /market/{id}/rates` | 7,594 | 48.5 % |
+| `OPTIONS /market/{id}/rates` (preflight) | 4,750 | 30.4 % |
+| `GET /market/{id}/quotes` | 845 | 5.4 % |
+| `GET /news/events` | 806 | 5.2 % |
+| `GET /system/platform` (browser) | 565 | 3.6 % |
+| `GET /system/platform` (tunnel watchdog) | 238 | 1.5 % |
+| other (deals, symbols, accounts, clock, prefs, WebSocket, preflights) | about 850 | 5.4 % |
+| **Total in the access log** | **15,650** | |
+
+Findings:
+- **The access log does not show `/api/logs`.** `_NoisyEndpointFilter` in `worker_python/main.py` drops these lines. The log shows about 15,840 requests for the full period, and ngrok counted more than 20,000. So at least about 4,200 requests were most probably `/api/logs` polls and their preflights (log viewer, live trades).
+- **The favorites scan is the largest visible consumer.** One browser of the Mac (one IPv6 client, its address changes each few hours) was open all night. From 00:00 to 05:00 each hour has 387 or 388 requests from it. Of these, 176 are `GET /rates`: 11 favorites × 4 timeframes × 4 M15 candles. Each one has a preflight, because the scan URL comes back after 15 minutes and the preflight cache of the worker is 600 s (Starlette default). With quotes and the connection check, that is about 390 per hour or 9,300 per day for one browser that is left open. For the window: about 7,200 requests (46 %).
+- **The rest of `/rates` (about 5,100) is the chart.** In the day hours, each symbol on the chart has `GET /rates` for D1, H4, H1 and M15 about once per minute (formation timeframes and tail refresh). News and quotes come about 2 times per minute: two tabs were open.
+- **The tunnel watchdog uses 43 % of the free plan by itself.** `tunnel_watchdog.ps1` (scheduled task, each 5 minutes) checks the public ngrok URL `/api/system/platform`: 288 requests per day, about 8,600 per month, also when nobody uses the app.
+- **The watchdog does not know the quota error.** Since 12:28 it reads the 403 as a broken tunnel and stops ngrok each 5 minutes (59 times until 17:23). That does not repair a quota error.
+- **No error loop.** At night each favorite and timeframe has exactly 4 requests per hour. The scan retry after an error (7.9 per minute per favorite in the measurement) did not happen in this window.
+- The mock measurement used 3 favorites and found `/logs` as the largest source. The real account has 11 favorites, so the scan is larger than in the measurement. `/logs` is not visible in the real log, so its real share is not known (at least about 4,200).
 
 ## Analysis
-- The limit is 0.46 requests per minute for the full month. One visible tab of any page except `/stats` uses it 20 to 45 times faster. So the limit was not used by one defect: normal use of the app is enough.
-- Example that fits the observed date (an estimate, the open tabs on 2026-12-01 are not known): one `/chart` tab visible for 8 h (about 9,800) and hidden for 16 h (about 6 loops × 1/min because of throttling, about 5,800), plus a hidden dashboard tab (about 2/min, about 2,900). That is about 18,500 per day, so the limit is used on day 2.
-- Each browser (Chrome on the Mac, the Claude browser pane, the phone, a Vercel preview) has its own Web Lock and its own `localStorage`. So the favorites scan and news alerts run once per browser, and all other loops run once per tab.
-- Largest consumers, in order: (1) `GET /logs` polling: 12/min per chart tab and 6/min per dashboard tab. The WebSocket already streams `METRICS` and `LOG` lines, so most of this polling repeats data. (2) The favorites scan retry after an error: 7.9/min per failing favorite, without a stop and in each browser. One symbol that the broker always refuses is enough. (3) The connection check (2/min) and the news button (1/min, 2/min with preflight) on each visible tab.
-- Even when proposals 2 to 5 are applied, a visible chart tab still sends about 6 to 8 requests per minute (the formation tails stay). With 8 h use per day that is about 100,000 per month. So frontend changes alone cannot keep the app under 20,000 per month. Only a tunnel without a request limit removes the outage risk.
+- The limit is 0.46 requests per minute for the full month. The watchdog alone uses 0.2 per minute. One browser that stays open uses about 6.5 per minute only for the favorites scan with 11 favorites.
+- So the free plan cannot carry the app: even with all frontend proposals, the scan of 11 favorites without preflights still needs about 180 requests per hour (about 130,000 per month) while a browser is open.
+- Each browser (Chrome on the Mac, the Claude browser pane, the phone, a Vercel preview) has its own Web Lock and `localStorage`. The scan and news alerts run once per browser; all other loops run once per tab.
 
 ## Proposals (not applied, waiting for approval)
-1. **Tunnel without a request limit (decision for Halil).** Replace the ngrok free tunnel with a tunnel that has no monthly request limit, or with a paid plan. A paid plan with 100,000 requests is still below the use estimated above. Gain: removes the outage. Confidence: high that the free limit cannot be kept with daily use; the choice of the tunnel needs a separate check of current terms.
-2. **Pause polling in hidden tabs** (`document.visibilityState`): `LogViewer`, `useLiveTrades`, `NewsButton`, the `sharedRates` tick, `useDealsHistory`, `useFavoriteQuotes`. On `visibilitychange` to visible: one refresh at once. Gain: about 2 to 7/min per hidden tab (more in browsers that do not throttle). Confidence: high (code read; Chrome throttling is the known behaviour). No visible UI change.
-3. **Live trades and log viewer from the WebSocket.** While the socket is open, poll `GET /logs` at most every 60 s (only as a fallback); keep 5 s/10 s only without a socket. Positions and orders need a worker change (the socket sends `METRICS`, not the position lists). Gain: about 10/min per chart tab and 5/min per dashboard tab. Confidence: medium (worker change needed; log lines from the socket must be checked to be complete).
-4. **Backoff for the favorites scan after an error:** 30 s, 1, 2, 4, 8 min, then the next M15 candle. Gain: 7.9/min to at most 0.3/min per failing favorite (measured 23.6/min for 3 favorites). Confidence: high (measured). No visible UI change.
-5. **Connection check only without traffic:** a successful worker response counts as a check; probe only when no response came for 5 min, and on focus. Round `from` of `GET /news/events` to the minute so the preflight is cached. Gain: about 2 to 3/min per visible tab. Confidence: high.
+Ranked by the real gain.
 
-Verification that can change this analysis: the access lines of `worker_console.log` on the VPS (uvicorn access log, 5 MB plus one rotated file) show the real requests of 2026-12-01 and 2026-12-02 by endpoint. They can be read over SSH (`vps.ps1 logs worker`, page `/vps`), not through ngrok. Not done yet: it needs Halil's approval.
+1. **Tunnel without a request limit (decision for Halil, 1202-A12.1).** Replace the ngrok free tunnel with a tunnel that has no monthly request limit, or with a paid plan. A paid plan with 100,000 requests is still below the measured use. Gain: removes the outage. Confidence: high (measured). The choice of the tunnel needs a separate check of current terms.
+2. **Tunnel watchdog without the public URL (1202-A12.7).** Check the tunnel through the local ngrok agent API (`127.0.0.1:4040/api/tunnels`), or check the public URL at most once per hour. When the answer has the header `ngrok-error-code: ERR_NGROK_727`, do not stop ngrok. Gain: about 8,600 per month (43 % of the free plan). Confidence: high (measured).
+3. **Longer preflight cache (1202-A12.8).** `CORSMiddleware(max_age=7200)` in `worker_python/main.py` (Chrome caps the value at 2 h). Gain: the scan preflights go from 1 per request to 1 per 2 h per URL, about 45 % of the scan, about 4,000 per day for one open browser. Confidence: high for the scan, medium for the chart (its tail URL changes with each new candle).
+4. **Scan the higher timeframes less often (1202-A12.9, decision for Halil).** M15 each candle, H1 each hour, H4 each 4 hours, D1 once per day, instead of all four each 15 minutes. Gain: about 67 % of the scan requests. Risk: the running H1/H4/D1 candle in the scan is older (up to its own period). Alternative with more work: the worker runs the scan and the browser asks once per M15 candle for the result.
+5. **Pause polling in hidden tabs (1202-A12.2)**: `LogViewer`, `useLiveTrades`, `NewsButton`, the `sharedRates` tick, `useDealsHistory`, `useFavoriteQuotes`. On `visibilitychange` to visible: one refresh at once. The scan and news alerts stay (they must work in the background). Gain: the unseen `/logs` share and the chart tails of hidden tabs. Confidence: high.
+6. **Live trades and log viewer from the WebSocket (1202-A12.3).** While the socket is open, poll `GET /logs` at most each 60 s. Positions and orders need a worker change. Gain: up to 10 per minute per chart tab. Confidence: medium.
+7. **Connection check from traffic and news `from` rounded to the minute (1202-A12.5).** Gain: about 2 to 3 per minute per visible tab. Confidence: high.
+8. **Backoff for the scan after an error (1202-A12.4).** Not seen in the real window, but measured at 7.9 per minute per failing favorite. Confidence: high.
+
+No visible UI change in 2 to 8. 4 changes how fresh the higher timeframes of the scan are.
