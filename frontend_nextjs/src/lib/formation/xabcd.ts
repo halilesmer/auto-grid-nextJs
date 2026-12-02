@@ -11,7 +11,7 @@ import type { FormationContext } from './context';
 import { closesBeyond, outward, probeFractal, wickEnd, type Rect, type ZoneSide } from './frz';
 import { CONTEXT_TIMEFRAMES, HARMONIC_PARAMS, FRZ_PARAMS, type ContextTimeframe } from './params';
 import { buildEnv, dirSide, envFor, neighborTf, type Env } from './reasons';
-import { enteredTrade, entryInHistory, frozenOf, hiddenOf, historyStart, pointsKey, recordShown, shownKeysOf, tradeAtOf, tradeKey } from './shownTrade';
+import { enteredTrade, entryInHistory, finishedBefore, frozenOf, hiddenOf, historyStart, pointsKey, recordShown, shownKeysOf, tradeAtOf, tradeKey } from './shownTrade';
 import { reversalAt } from './reversal';
 import { engulfZones, rsiExtreme, trailingRun, divergenceOf, zoneSideOf } from './sig';
 import type { Pivot, TrendModel } from './trd';
@@ -401,6 +401,9 @@ function candidateOfBase(env: Env, tf: ContextTimeframe, bars: Bars, h: Omit<His
  * wenigsten `misses`, dann der jüngste.
  * Endete die beim Einstieg gezeigte Basis eines Handels vor der letzten Kerze, gilt derselbe Handel (gleicher Schlüssel) auf einer anderen Basis als
  * verborgen: der beendete Handel kommt nicht mit anderem Stop wieder (das Ende zeigt sich einmal, 1120-A42.1; Basis friert am Einstieg ein, 1122-A28.1).
+ * Ein Handel, der vor der letzten Kerze endete (Stop, alle Ziele, Rest am Einstieg; `finishedBefore`), ist keine Basis der Suche mehr, auch nicht als beste Basis:
+ * die Suche zeigt die nächstbeste Basis oder keine (1202-A3.1, Halil 2026-12-02: „tarama her zaman güncel formasyonu arar“). Vorher fiel nur der Vorrang weg, und die
+ * beste Basis trug den beendeten Handel weiter („gültig“ mit „Stop oldu“).
  * `drop` (nur die Butterfly, 1202-A1.1): Kandidaten, die nie gezeigt werden sollen. Sie scheiden schon in der Auswahl aus (beste Basis, Vorrang eines laufenden Handels),
  * damit eine ausgeschlossene Basis mit Handel keine gleichzeitig gültige Basis verdrängt. Ohne `drop` bleibt alles wie bisher.
  */
@@ -439,15 +442,18 @@ export function analyzeXabcd(
       if (!c) measured.set(b.c.idx, (c = candidateOf(env, tf, bars, pivots, b, evaluate, pip)));
       return c;
     };
-    const top = bestRecent(pivots, candidateFor, misses, drop);
     const last = bars.length - 1;
+    // Beendeter Handel (1202-A3.1): vor der letzten Kerze beendet, ist er keine gültige Basis mehr; die Suche zeigt die nächstbeste Basis oder keine.
+    // Ein Handel, der in der letzten Kerze endet, bleibt: das Ende zeigt sich einmal (1120-A42.1)
+    const gone = (c: Candidate) => finishedBefore(c, last) || (drop?.(c) ?? false);
+    const top = bestRecent(pivots, candidateFor, misses, gone);
     // leere Zeiteinheit (keine Kerzen geladen): kein Schlüssel, keine Verlaufssuche
     if (last < 0) return top?.candidate ?? null;
     // Eingegangener Handel, der zum Schluss seiner Einstiegskerze nicht gezeigt war (1122-A3.2); Einstieg in der letzten Kerze: nicht verborgen
     const hidden = hiddenOf(tf, bars, tradeAt);
     // derselbe Handel mit den Punkten, die zum Schluss seiner Einstiegskerze gezeigt waren (C und X frieren am Einstieg ein, 1121-A2.1)
     const frozen = frozenOf(tf, bars, tradeAt);
-    const hiddenOrDropped = drop ? (c: Candidate) => hidden(c) || drop(c) : hidden;
+    const hiddenOrDropped = (c: Candidate) => hidden(c) || gone(c);
     const bestShown = top && hidden(top.candidate) ? bestRecent(pivots, candidateFor, misses, hiddenOrDropped) : top;
     const recent = new Set(selectBases(pivots).map((b) => b.c.idx));
     const windowStart = historyStart(tf, at);

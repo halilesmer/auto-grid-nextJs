@@ -31,6 +31,15 @@ const NONE: Shown = { key: null, points: null };
 /** Handel eingegangen (Einstieg mit Stand und Einstiegskerze) */
 export const enteredTrade = (c: Candidate): boolean => c.trade?.entry != null && c.trade.status !== undefined && c.trade.entryIdx !== undefined;
 
+/**
+ * Eingegangener Handel, der vor der Kerze `last` endete (`status.endIdx`: Stop, Rest am Einstieg, TP2 bzw. großes Ziel; 1202-A3.1). `open` und `tp1`
+ * haben kein Ende (der Rest ist offen), ebenso TP2 mit großem AB=CD-Ziel. Ein Ende in der letzten Kerze zählt nicht: es zeigt sich einmal (1120-A42.1).
+ */
+export const finishedBefore = (c: Candidate, last: number): boolean => {
+  const endIdx = c.trade?.status?.endIdx;
+  return enteredTrade(c) && endIdx !== undefined && endIdx < last;
+};
+
 /** Eingegangener Handel als Schlüssel: Seite, Einstiegskerze, Einstieg; der Preis trennt Basen mit einem Einstieg in derselben Kerze. Sonst `null`. */
 export const tradeKey = (c: Candidate, bars: Bars): string | null => (enteredTrade(c) ? `${c.side}|${bars[c.trade!.entryIdx!].time}|${c.trade!.entry}` : null);
 

@@ -40,7 +40,7 @@ import { buildEnv, buildEnvWithoutZones, dirSide, envFor, neighborTf, touches, t
 import { reversalAt } from './reversal';
 import { earlyReversalOf, type EarlyReversal } from './earlyReversal';
 import { reentryOf } from './reentry';
-import { enteredTrade, entryInHistory, hiddenOf, historyStart, pointsKey as shownPointsKey, recordShown, shownKeysOf, tradeAtOf, tradeKey } from './shownTrade';
+import { enteredTrade, entryInHistory, finishedBefore, hiddenOf, historyStart, pointsKey as shownPointsKey, recordShown, shownKeysOf, tradeAtOf, tradeKey } from './shownTrade';
 import { cLegOf, lowerAbcdAt, lowerCandleAt, noPeakDivergence } from './cLeg';
 import { exemptFor, settle } from './settle';
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
@@ -1213,7 +1213,8 @@ function proportionLost(c: Candidate, last: number, bars: readonly FormationBar[
 
 /**
  * Sucht je geladener Zeiteinheit (hoch → tief) die Punkte A, B, C in der Reihenfolge von `selectOrder` und misst D.
- * Ein beendeter Handel mit verlorener Proportion (`proportionLost`, 1123-A) wird nicht mehr gewählt; es gilt die nächste in der Reihenfolge.
+ * Ein Handel, der vor der letzten Kerze endete (`finishedBefore`, 1202-A3.1), wird nicht mehr gewählt, ebenso ein Tripel mit verlorener Proportion
+ * (`proportionLost`, 1123-A); es gilt die nächste in der Reihenfolge oder keine (Halil 2026-12-02: „tarama her zaman güncel formasyonu arar“).
  * Ein eingegangener Handel, der zum Schluss seiner Einstiegskerze nicht gezeigt war, wird nie gezeigt: trägt die Wahl einen solchen Handel, gilt die
  * nächste in der Reihenfolge ohne ihn (1122-A1.4 b, wie 1122-A3.2 der Harmoniken). „Gezeigt“ ist das Ergebnis dieser Suche zu jenem Schluss (nach
  * Auslassen und Vorrang, `shownTrade.ts`); die Identität des Handels hat keine Wendepunkte (1122-A1.4 c).
@@ -1284,10 +1285,13 @@ export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRu
       const sameOutcome = (e: { stop: number | null; endTime: number }) => c.trade!.stop === e.stop && endIdx !== undefined && bars[endIdx].time === e.endTime;
       return atEntryPoints !== shownPointsKey(c) && list.some((e) => e.points === atEntryPoints && e.endTime < bars[last].time && !sameOutcome(e));
     };
+    // Beendeter Handel (1202-A3.1): vor der letzten Kerze beendet, wird das Tripel nicht mehr gewählt; es gilt das nächste in der Reihenfolge oder keins.
+    // Ein Ende in der letzten Kerze zeigt sich einmal (1120-A42.1). Vorher fiel ein beendeter Handel nur mit verlorener Proportion (1123-A) weg
+    const gone = (c: Candidate) => finishedBefore(c, last) || proportionLost(c, last, bars, pointsOf.get(c));
     let picked: Candidate | null = null;
     for (const p of order) {
       const c = candidateFor(p);
-      if (!hidden(c) && !proportionLost(c, last, bars, pointsOf.get(c))) {
+      if (!hidden(c) && !gone(c)) {
         picked = c;
         break;
       }
@@ -1346,7 +1350,7 @@ export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRu
       picked = null;
       for (const p of order) {
         const c = candidateFor(p);
-        if (!hidden(c) && !ghost(c) && !proportionLost(c, last, bars, pointsOf.get(c))) {
+        if (!hidden(c) && !ghost(c) && !gone(c)) {
           picked = c;
           break;
         }
