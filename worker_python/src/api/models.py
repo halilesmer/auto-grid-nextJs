@@ -1,5 +1,7 @@
-from pydantic import BaseModel, Field, field_validator
-from typing import Optional
+import json
+import re
+from pydantic import BaseModel, Field, field_validator, model_validator
+from typing import Literal, Optional
 
 
 class AccountModel(BaseModel):
@@ -71,3 +73,111 @@ class FavoritesModel(BaseModel):
             if item not in seen:
                 seen.append(item)
         return seen
+
+
+
+# ── FRM-54: Formasyon geçmiş kaydı ───────────────────────────────────────
+HISTORY_FORMS = ("ABCD", "GAR", "BAT", "BUT", "CRB", "CYP", "CDT", "LIB", "OBO", "TDF", "2618")
+HISTORY_SET_KEY = re.compile(r"^[A-Za-z0-9_.:|/+-]{1,200}$")
+HISTORY_JSON_MAX = 4000  # points, run, settings: sıkıştırılmış JSON boyutu (bayt)
+
+_Number = Field(allow_inf_nan=False)
+
+
+def _small_json(value: object, name: str) -> object:
+    if len(json.dumps(value, separators=(",", ":")).encode("utf-8")) > HISTORY_JSON_MAX:
+        raise ValueError(f"{name} too large")
+    return value
+
+
+class HistoryTradeModel(BaseModel):
+    """Bir girilmiş işlem; `key` = form|tf|symbol|side|entryTime|entry (istemci kurar)."""
+    key: str = Field(min_length=1, max_length=300)
+    symbol: str = Field(min_length=1, max_length=40)
+    form: Literal["ABCD", "GAR", "BAT", "BUT", "CRB", "CYP", "CDT", "LIB", "OBO", "TDF", "2618"]
+    tf: Literal["M15", "H1", "H4", "D1"]
+    side: Literal["buy", "sell"]
+    rule_version: int = Field(ge=1, le=10000)
+    points: dict
+    entry: float = Field(allow_inf_nan=False)
+    stop: float = Field(allow_inf_nan=False)
+    tp1: Optional[float] = Field(default=None, allow_inf_nan=False)
+    tp2: Optional[float] = Field(default=None, allow_inf_nan=False)
+    tp_big: Optional[float] = Field(default=None, allow_inf_nan=False)
+    run: Optional[dict] = None
+    entry_time: int = Field(ge=0)
+    valid_at: int = Field(ge=0)
+    status: Literal["open", "tp1", "tp12", "tp123", "stopped", "breakeven"]
+    big_open: bool = False
+    reentry_open: bool = False
+    end_time: Optional[int] = Field(default=None, ge=0)
+    stop_by: Optional[Literal["close", "wick"]] = None
+    result_r: Optional[float] = Field(default=None, allow_inf_nan=False)
+    partial: bool = False
+    checked_to: int = Field(ge=0)
+
+    @field_validator("symbol")
+    @classmethod
+    def _symbol(cls, value: str) -> str:
+        if value != value.strip():
+            raise ValueError("symbol must not have outer spaces")
+        return value
+
+    @field_validator("points", "run")
+    @classmethod
+    def _json_size(cls, value, info):
+        return value if value is None else _small_json(value, info.field_name)
+
+    @model_validator(mode="after")
+    def _consistent(self):
+        ended = self.status in ("stopped", "tp123", "breakeven") or (self.status == "tp12" and not self.big_open and not self.reentry_open)
+        if ended and self.end_time is None:
+            raise ValueError("an ended trade needs end_time")
+        if (self.big_open or self.reentry_open) and self.status != "tp12":
+            raise ValueError("big_open and reentry_open are only valid with tp12")
+        if self.end_time is not None and self.end_time < self.entry_time:
+            raise ValueError("end_time before entry_time")
+        return self
+
+
+class HistorySyncModel(BaseModel):
+    """Bir ürünün tarama sonucu: kayıtlar ve taranan aralık. `complete_to` = verinin eksiksiz olduğu son an."""
+    set_key: str
+    settings: dict
+    symbol: str = Field(min_length=1, max_length=40)
+    versions: dict[str, int] = Field(min_length=1, max_length=len(HISTORY_FORMS))
+    scanned_from: int = Field(ge=0)
+    scanned_to: int = Field(ge=0)
+    complete_to: int = Field(ge=0)
+    trades: list[HistoryTradeModel] = Field(max_length=500)
+
+    @field_validator("set_key")
+    @classmethod
+    def _set_key(cls, value: str) -> str:
+        if not HISTORY_SET_KEY.match(value):
+            raise ValueError("invalid set_key")
+        return value
+
+    @field_validator("settings")
+    @classmethod
+    def _settings(cls, value: dict) -> dict:
+        return _small_json(value, "settings")  # type: ignore[return-value]
+
+    @field_validator("versions")
+    @classmethod
+    def _versions(cls, value: dict[str, int]) -> dict[str, int]:
+        for form, version in value.items():
+            if form not in HISTORY_FORMS or not 1 <= version <= 10000:
+                raise ValueError("invalid versions")
+        return value
+
+    @model_validator(mode="after")
+    def _range(self):
+        if not self.scanned_from <= self.complete_to <= self.scanned_to:
+            raise ValueError("need scanned_from <= complete_to <= scanned_to")
+        for t in self.trades:
+            if t.symbol != self.symbol:
+                raise ValueError("trade symbol differs from request symbol")
+            if t.form not in self.versions:
+                raise ValueError("trade form missing in versions")
+        return self
