@@ -140,7 +140,8 @@ const BAT_M15: [number, number, number, number, number][] = [
 
 test('Bat alış: girişi geçen derin fitil koşan TP1’i girişin altına çekmez', { tag: '@FRM-07' }, () => {
   const ctx = new FormationContext('XAUUSD', { M15: { bars: bars(BAT_M15), missing: [] } }, { trend: CHART_TREND_HL2 });
-  const at = Date.parse('2026-04-08T00:00Z') / 1000;
+  // zum Schluss der Endkerze (TP2 17:30): danach ist der beendete Handel kein Kandidat mehr (1202-A3.1), sein Ende zeigt sich einmal (1120-A42.1)
+  const at = Date.parse('2026-04-07T17:45Z') / 1000;
   const bat = analyzeBat(ctx, at).find((h) => h.tf === 'M15' && h.candidate.side === 'buy' && h.candidate.points.A?.time === 1775574900);
   expect(bat, 'Bat alış adayı (A 2026-04-07 15:15)').toBeDefined();
   const c = bat!.candidate;

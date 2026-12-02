@@ -51,6 +51,33 @@ export function reentryOf(o: ReentryInput): ReentryResult | null {
   return r;
 }
 
+/**
+ * Engulf-Zonen des Wiedereinstiegs (die einzige Definition): Zonen der Handelsseite, die vor dem D entstanden und die Kerze des D berühren (`atD`, Anzahl),
+ * und davon die nicht verbrauchten (`open`, engste ferne Kante zuerst). Verbraucht: irgendeine Kerze seit der Zone hat jenseits der fernen Kante geschlossen.
+ */
+function reentryZones(o: Pick<ReentryInput, 'bars' | 'side' | 'dIdx' | 'engulfZones'>): { atD: number; open: EngulfZone[] } {
+  const { bars, side } = o;
+  const dBar = bars[o.dIdx];
+  if (!dBar) return { atD: 0, open: [] };
+  const sell = side === 'sell';
+  const far = (r: { top: number; bottom: number }) => (sell ? r.top : r.bottom);
+  const out = (p: number) => (sell ? p : -p);
+  const closedBeyond = (b: FormationBar, r: { top: number; bottom: number }) => out(b.close) > out(far(r));
+  const candidates = o.engulfZones
+    .filter((z) => z.side === side && z.idx < o.dIdx && touches(z.rect, dBar))
+    .sort((p, q) => out(far(p.rect)) - out(far(q.rect)));
+  return { atD: candidates.length, open: candidates.filter((zone) => !bars.slice(zone.idx + 1).some((b) => closedBeyond(b, zone.rect))) };
+}
+
+/**
+ * Fenster des Wiedereinstiegs offen (1202-A3.1 mit 1114-A4.4): TP1 und TP2 des ersten Handels sind erreicht und eine Engulf-Zone am D ist nicht verbraucht.
+ * Dann ist ein neuer Handel möglich, das AB=CD bleibt aktuell, auch wenn sein erster Handel beendet ist. Eine Berührung braucht es dafür nicht.
+ */
+export function reentryWindowOpen(o: Pick<ReentryInput, 'bars' | 'side' | 'dIdx' | 'status' | 'engulfZones'>): boolean {
+  const tp2Taken = o.status.tp2Fill !== undefined && o.status.tp2Idx !== undefined;
+  return tp2Taken && reentryZones(o).open.length > 0;
+}
+
 function reentryRun(o: ReentryInput, mark: (exit: string) => void): ReentryResult | null {
   const { bars, side, status } = o;
   const sell = side === 'sell';
@@ -68,18 +95,9 @@ function reentryRun(o: ReentryInput, mark: (exit: string) => void): ReentryResul
   }
 
   const far = (r: { top: number; bottom: number }) => (sell ? r.top : r.bottom);
-  const out = (p: number) => (sell ? p : -p);
-  const closedBeyond = (b: FormationBar, r: { top: number; bottom: number }) => out(b.close) > out(far(r));
-
-  // Zonen der Handelsseite, die das D berührt; engste ferne Kante zuerst
-  const candidates = o.engulfZones
-    .filter((z) => z.side === side && z.idx < o.dIdx && touches(z.rect, dBar))
-    .sort((p, q) => out(far(p.rect)) - out(far(q.rect)));
-
-  mark(candidates.length === 0 ? 'noZoneAtD' : 'allZonesConsumed');
-  for (const zone of candidates) {
-    // Verbraucht: irgendeine Kerze seit der Zone hat jenseits der fernen Kante geschlossen
-    if (bars.slice(zone.idx + 1).some((b) => closedBeyond(b, zone.rect))) continue;
+  const { atD, open } = reentryZones(o);
+  mark(atD === 0 ? 'noZoneAtD' : 'allZonesConsumed');
+  for (const zone of open) {
     mark('noTouchAfterTp');
     for (let k = after + 1; k < bars.length; k++) {
       if (!touches(zone.rect, bars[k])) continue;

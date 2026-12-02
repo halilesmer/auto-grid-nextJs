@@ -435,13 +435,13 @@ const analyzeAt = (name: string, iso: string): Candidate => {
 };
 /**
  * Prüft Punkte, die die Suche vor 1122-A3.2 zeigte: ihr Handel war beim Einstieg nicht gezeigt, die Suche zeigt die Basis seitdem nicht mehr.
- * Gemessen werden dieselben Bedingungen; zusätzlich gilt, dass die Suche den Handel nicht zeigt, sondern `instead`.
+ * Gemessen werden dieselben Bedingungen; zusätzlich gilt, dass die Suche den Handel nicht zeigt, sondern `instead` (`null`: keine Basis, 1202-A3.1).
  */
 const checkHiddenAt = (
   name: string,
   iso: string,
   p: Record<'X' | 'A' | 'B' | 'C' | 'D', [string, number]>,
-  instead: { side: 'buy' | 'sell'; X: string; entry: number | null },
+  instead: { side: 'buy' | 'sell'; X: string; entry: number | null } | null,
 ): Candidate => {
   const fixture = loadFixture(name);
   const ctx = new FormationContext(fixture.symbol, { H4: fixture.bars }, { trend: trendOf(fixture.bars) });
@@ -450,8 +450,9 @@ const checkHiddenAt = (
   const shown = analyzeCyp(ctx, at(iso)).find((r) => r.tf === 'H4')!.candidate;
   expect(c.trade?.entryIdx, 'Handel eingegangen').toBeDefined();
   expect(shown.side === c.side && shown.points.X?.time === c.points.X?.time && shown.trade?.entry === c.trade?.entry, 'Suche zeigt den Handel').toBe(false);
-  // an seiner Stelle die nächstbeste Basis
-  expect({ side: shown.side, X: shown.points.X?.time, entry: shown.trade?.entry ?? null }).toEqual({ ...instead, X: at(instead.X), entry: instead.entry === null ? null : expect.closeTo(instead.entry, 5) });
+  // an seiner Stelle die nächstbeste Basis oder keine
+  if (instead === null) expect({ X: shown.points.X?.time, entry: shown.trade?.entry ?? null }).toEqual({ X: undefined, entry: null });
+  else expect({ side: shown.side, X: shown.points.X?.time, entry: shown.trade?.entry ?? null }).toEqual({ ...instead, X: at(instead.X), entry: instead.entry === null ? null : expect.closeTo(instead.entry, 5) });
   return c;
 };
 const states = (c: Candidate, ids: string[]) => ids.map((id) => state(c, id));
@@ -474,7 +475,8 @@ test.describe('CYP: echte Kerzen', () => {
   });
 
   frm('cyp-sell-h4-01: Negativ – Verkauf-Cypher, C schließt jenseits 1.414 (CYP 11) und ist ungültig', () => {
-    const c = analyzeAt('cyp-sell-h4-01', '2025-11-10T08:00');
+    // zum Schluss der Endkerze (Rest am Einstieg 11-06 16:00): danach ist der beendete Handel kein Kandidat mehr (1202-A3.1), sein Ende zeigt sich einmal (1120-A42.1)
+    const c = analyzeAt('cyp-sell-h4-01', '2025-11-06T20:00');
     expect(c.side).toBe('sell');
     expect(states(c, CORE)).toEqual([M, M, M, M, M, M]);
     expect(state(c, 'CYP-11')).toBe(M);
@@ -543,12 +545,13 @@ test.describe('CYP: echte Kerzen', () => {
   });
 
   frm('cyp-lib-h4-01: Verkauf-Cypher; das gewählte P3 der Libra ist noch kein fertiges Fraktal (LIB-04), darum CYP 10 ☐; ohne RSI am C ungültig, darum LIB 09 nicht messbar', () => {
-    const c = analyzeAt('cyp-lib-h4-01', '2025-12-30T20:00');
+    // zum Schluss der Endkerze (TP2 12-29 12:00): danach ist der beendete Handel kein Kandidat mehr (1202-A3.1), sein Ende zeigt sich einmal (1120-A42.1)
+    const c = analyzeAt('cyp-lib-h4-01', '2025-12-29T16:00');
     expect(c.side).toBe('sell');
     expect(states(c, ['CYP-05', 'CYP-06', 'CYP-07', 'CYP-09', 'CYP-10'])).toEqual([M, N, M, N, N]);
     expect(c.verdict).toBe('invalid');
     const fixture = loadFixture('cyp-lib-h4-01');
-    const lib = analyzeLib(new FormationContext(fixture.symbol, { H4: fixture.bars }, { trend: trendOf(fixture.bars) }), at('2025-12-30T20:00')).find((a) => a.tf === 'H4')!.candidate;
+    const lib = analyzeLib(new FormationContext(fixture.symbol, { H4: fixture.bars }, { trend: trendOf(fixture.bars) }), at('2025-12-29T16:00')).find((a) => a.tf === 'H4')!.candidate;
     expect(state(lib, 'LIB-09')).toBe(U);
   });
 
@@ -560,7 +563,9 @@ test.describe('CYP: echte Kerzen', () => {
       B: ['2025-12-08T00:00', 1.16329],
       C: ['2025-12-08T08:00', 1.16717],
       D: ['2025-12-09T16:00', 1.16146],
-    }, { side: 'sell', X: '2025-12-05T16:00', entry: 1.16503482 });
+    }, null);
+    // 1202-A3.1: an seiner Stelle zeigte die Suche bis dahin einen Verkaufs-Cypher (X 12-05 16:00, Einstieg 1.16503482), dessen Handel mit TP2 in der Kerze
+    // 12-09 12:00 endete; ein beendeter Handel ist kein Kandidat mehr, eine andere Basis gibt es nicht
     expect(c.side).toBe('buy');
     // die Libra ist `forming` (E 1.16386, kein K, LIB-12 ☐): ihr Einstieg zählt noch nicht
     expect(states(c, ['CYP-05', 'CYP-07', 'CYP-09', 'CYP-10'])).toEqual([M, M, M, N]);
@@ -572,11 +577,11 @@ test.describe('CYP: echte Kerzen', () => {
 /** Echte Fälle (Fixture, Zeitpunkt), die zur Abdeckung zählen */
 const REAL_RUNS: [string, string][] = [
   ['cyp-buy-h4-01', '2025-12-17T00:00'],
-  ['cyp-sell-h4-01', '2025-11-10T08:00'],
+  ['cyp-sell-h4-01', '2025-11-06T20:00'],
   ['cyp-bad-h4-01', '2025-12-11T16:00'],
   ['cyp-bad-h4-02', '2025-11-26T00:00'],
   ['cyp-bad-h4-03', '2025-12-05T20:00'],
-  ['cyp-lib-h4-01', '2025-12-30T20:00'],
+  ['cyp-lib-h4-01', '2025-12-29T16:00'],
   ['cyp-lib-h4-02', '2025-12-11T08:00'],
 ];
 
