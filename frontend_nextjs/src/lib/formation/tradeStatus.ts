@@ -41,8 +41,45 @@ export interface TradeStatus {
   bigActive?: boolean;
 }
 
-export function tradeStatusOf(o: {
-  bars: FormationBar[];
+/** Eingaben von `tradeStatusOf` ohne Kerzen: genug, um den Stand später auf neuen Kerzen nachzurechnen (Formationsverlauf, 1202-A3.6.2); die Einstiegskerze als Öffnungszeit */
+export interface TradeRun {
+  entryTime: number;
+  side: Side;
+  entry: number;
+  stop: number;
+  emergencyStop: number | null;
+  from: number;
+  targets: { tp1: number; tp2: number };
+  big?: { offset: number; activation: number };
+  extreme?: number;
+}
+
+/** Stand → seine Eingaben (`runOf`); ändert das Ergebnis nicht */
+const runs = new WeakMap<TradeStatus, TradeRun>();
+
+/** Eingaben, mit denen `tradeStatusOf` diesen Stand rechnete; fehlt bei einem Stand, der nicht aus `tradeStatusOf` kommt */
+export const runOf = (status: TradeStatus): TradeRun | undefined => runs.get(status);
+
+type StatusInput = Parameters<typeof statusOf>[0];
+
+export function tradeStatusOf(o: StatusInput): TradeStatus {
+  const status = statusOf(o);
+  runs.set(status, {
+    entryTime: o.bars[o.entryIdx].time,
+    side: o.side,
+    entry: o.entry,
+    stop: o.stop,
+    emergencyStop: o.emergencyStop,
+    from: o.from,
+    targets: o.targets,
+    ...(o.big ? { big: o.big } : {}),
+    ...(o.extreme === undefined ? {} : { extreme: o.extreme }),
+  });
+  return status;
+}
+
+function statusOf(o: {
+  bars: readonly FormationBar[];
   /** Einfrierkerze: der Einstieg; abgelaufen werden die Kerzen danach */
   entryIdx: number;
   side: Side;

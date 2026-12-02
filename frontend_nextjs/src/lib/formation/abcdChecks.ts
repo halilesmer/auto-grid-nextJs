@@ -40,7 +40,7 @@ import { buildEnv, buildEnvWithoutZones, dirSide, envFor, neighborTf, touches, t
 import { reversalAt } from './reversal';
 import { earlyReversalOf, type EarlyReversal } from './earlyReversal';
 import { reentryOf, reentryWindowOpen } from './reentry';
-import { enteredTrade, entryInHistory, finishedBefore, hiddenOf, historyStart, pointsKey as shownPointsKey, recordShown, shownKeysOf, tradeAtOf, tradeKey } from './shownTrade';
+import { enteredTrade, entryInHistory, finishedBefore, hiddenOf, historyStart, noteTrade, pointsKey as shownPointsKey, recordShown, shownKeysOf, tradeAtOf, tradeKey, tradeLedgerOf, type LedgerTrade } from './shownTrade';
 import { cLegOf, lowerAbcdAt, lowerCandleAt, noPeakDivergence } from './cLeg';
 import { exemptFor, settle } from './settle';
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
@@ -1173,6 +1173,22 @@ const noPriority = new WeakMap<FormationContext, Map<string, number>>();
  */
 const endedTradesStore = new WeakMap<FormationContext, Map<string, { points: string; stop: number | null; endTime: number }[]>>();
 
+/** Tripel eines gemessenen AB=CD-Kandidaten (nur Handel, `tradeOnlyOf`): für die volle Messung des Formationsverlaufs (`abcdFullAt`) */
+const tripleOf = new WeakMap<Candidate, AbcdPoints>();
+
+/**
+ * Volle Messung (Urteil, Prüfliste, Handelsblock) eines Handels aus dem Handelsbuch zum Zeitpunkt `at`, wie die Suche sie für den gezeigten Kandidaten rechnet
+ * (mit Zonen und Einstiegsregel). `null`, wenn das Tripel nicht bekannt ist oder die Kerzen zu `at` es nicht tragen.
+ */
+export function abcdFullAt(ctx: FormationContext, trade: LedgerTrade, at: number): Candidate | null {
+  const p = tripleOf.get(trade.candidate);
+  const env = p ? buildEnv(ctx, at, trade.tf) : null;
+  if (!p || !env) return null;
+  // die Kerzen eines Kontexts beginnen zu jeder Zeit mit derselben Kerze (`FormationContext.at`): die Indizes des Tripels gelten weiter
+  if (env.views.get(trade.tf)!.bars.length <= p.c.idx) return null;
+  return evaluate(env, p, undefined, pipOf(ctx.symbol), entryEnvOf(ctx, trade.tf, ctx.entryRule));
+}
+
 /** Schlüsselraum der AB=CD-Suche in den gezeigten Handeln je Kontext (`shownKeysOf`) */
 const ABCD_SCOPE = {};
 
@@ -1253,6 +1269,8 @@ export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRu
   let endedTrades = endedTradesStore.get(ctx);
   if (!endedTrades) endedTradesStore.set(ctx, (endedTrades = new Map()));
   const endedOf = endedTrades;
+  // Handelsbuch der eingegangenen Handel (Formationsverlauf, 1202-A3): nur notiert, die Suche liest ihn nicht
+  const ledger = tradeLedgerOf(ctx, 'ABCD');
 
   /** Gezeigter Kandidat der Zeiteinheit zum Zeitpunkt `at` und die Wahl ohne Vorrang; merkt sich den gezeigten Handel */
   const search = (env: Env, tf: ContextTimeframe, at: number, full: boolean): { shown: Candidate | null; picked: Candidate | null } => {
@@ -1275,6 +1293,8 @@ export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRu
       if (!c) {
         measured.set(key, (c = tradeOnlyOf(env, p, pip, atEntry)));
         pointsOf.set(c, p);
+        tripleOf.set(c, p);
+        noteTrade(ledger, tf, bars, c);
         noteEnded(c);
       }
       return c;
@@ -1374,15 +1394,20 @@ export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRu
       }
     }
     const shown = found ?? picked;
-    recordShown(keys, tf, bars, shown);
-    if (!full) return { shown, picked };
+    if (!full) {
+      // zu einem früheren Schluss nur der Handel, kein Urteil
+      recordShown(keys, tf, bars, shown, null);
+      return { shown, picked };
+    }
     const fullOf = (c: Candidate | null) => (c ? evaluate(env, pointsOf.get(c)!, undefined, pip, atEntry) : null);
     const shownFull = fullOf(shown);
+    recordShown(keys, tf, bars, shown, shownFull?.verdict ?? null);
     return { shown: shownFull, picked: picked === shown ? shownFull : fullOf(picked) };
   };
   /** Suche zu einem früheren Schluss: nur der gezeigte Handel zählt (`recordShown`) */
   const shownAt = (env: Env, tf: ContextTimeframe, at: number) => search(env, tf, at, false);
   const tradeAt = tradeAtOf(ctx, keys, shownAt);
+  ledger.tradeAt = tradeAt;
 
   return tfs.map((tf) => {
     const { shown, picked } = search(envFor(base, ctx, t, tf), tf, t, true);

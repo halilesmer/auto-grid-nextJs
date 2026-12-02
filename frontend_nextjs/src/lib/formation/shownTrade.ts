@@ -16,17 +16,22 @@ import { HISTORY_DAYS, type ContextTimeframe } from './params';
 import { DAY_SEC } from '@/lib/serverTime';
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import { buildEnvWithoutZones, type Env } from './reasons';
-import type { Candidate, FormationBar } from './types';
+import type { Candidate, FormationBar, Verdict } from './types';
 
 type Bars = readonly FormationBar[];
 /** Gezeigter Handel (Schlüssel) und seine Punkte zu einem Schluss */
 export interface Shown {
   key: string | null;
   points: string | null;
+  /**
+   * Urteil des gezeigten Kandidaten, so wie die Suche es zu diesem Schluss rechnete (Formationsverlauf, 1202-A3.17); `null` ohne Kandidat oder wenn die
+   * Suche kein Urteil rechnete (AB=CD zu einem früheren Schluss: nur der Handel)
+   */
+  verdict: Verdict | null;
 }
 /** `${tf}|${Schlusszeit}` → gezeigter Handel und Punkte */
 export type ShownKeys = Map<string, Shown>;
-const NONE: Shown = { key: null, points: null };
+const NONE: Shown = { key: null, points: null, verdict: null };
 
 /** Handel eingegangen (Einstieg mit Stand und Einstiegskerze) */
 export const enteredTrade = (c: Candidate): boolean => c.trade?.entry != null && c.trade.status !== undefined && c.trade.entryIdx !== undefined;
@@ -58,10 +63,11 @@ export function shownKeysOf(ctx: FormationContext, scope: object): ShownKeys {
   return keys;
 }
 
-/** Merkt den gezeigten Handel zum Schluss der letzten Kerze */
-export function recordShown(keys: ShownKeys, tf: ContextTimeframe, bars: Bars, shown: Candidate | null): void {
+/** Merkt den gezeigten Handel zum Schluss der letzten Kerze; `verdict` überschreibt das Urteil des Kandidaten (`null`: nicht gerechnet) */
+export function recordShown(keys: ShownKeys, tf: ContextTimeframe, bars: Bars, shown: Candidate | null, verdict?: Verdict | null): void {
   if (bars.length === 0) return;
-  keys.set(`${tf}|${bars[bars.length - 1].time + TIMEFRAME_SEC[tf]}`, shown ? { key: tradeKey(shown, bars), points: pointsKey(shown) } : NONE);
+  const id = `${tf}|${bars[bars.length - 1].time + TIMEFRAME_SEC[tf]}`;
+  keys.set(id, shown ? { key: tradeKey(shown, bars), points: pointsKey(shown), verdict: verdict === undefined ? shown.verdict : verdict } : NONE);
 }
 
 /**
@@ -105,3 +111,54 @@ export const historyStart = (tf: ContextTimeframe, at: number): number => at - H
 /** Einstieg eines eingegangenen Handels im Verlaufsfenster (1122-A1.4 a: das Fenster gilt ab dem Einstieg, nicht ab einem Wendepunkt) */
 export const entryInHistory = (tf: ContextTimeframe, bars: Bars, c: Candidate, at: number): boolean =>
   enteredTrade(c) && bars[c.trade!.entryIdx!].time >= historyStart(tf, at);
+
+/**
+ * Handelsbuch der eingegangenen Handel (Formationsverlauf, 1202-A3): jede Suche notiert jeden eingegangenen Handel, den sie misst (Basis, Tripel), mit
+ * Zeiteinheit, Einstiegs- und Endkerze. Ein Handel ist Formation, Zeiteinheit, Handels-Schlüssel und Punkte; es bleibt die jüngste Messung. Die Suche liest
+ * den Handelsbuch nicht: ihr Ergebnis bleibt gleich. `history.ts` liest daraus, welche Einstiegsschlüsse zu prüfen sind.
+ */
+export interface LedgerTrade {
+  tf: ContextTimeframe;
+  /** Kandidat der jüngsten Messung */
+  candidate: Candidate;
+  /** `tradeKey` */
+  key: string;
+  /** `pointsKey` */
+  points: string;
+  /** Öffnungszeit der Einstiegskerze */
+  entryTime: number;
+  /** Öffnungszeit der Endkerze; `null`, solange der Handel zur Messung lief */
+  endTime: number | null;
+  /** Öffnungszeit der letzten Kerze der Messung */
+  measuredTo: number;
+}
+
+/** Handelsbuch einer Formation in einem Kontext: Handel und die Suche früherer Schlüsse (`tradeAt`) des letzten Laufs */
+export interface TradeLedger {
+  trades: Map<string, LedgerTrade>;
+  tradeAt: ((tf: ContextTimeframe, at: number) => Shown) | null;
+}
+
+const ledgers = new WeakMap<FormationContext, Map<string, TradeLedger>>();
+
+/** Handelsbuch je Kontext und Formation (`scope` = Code der Formation, z. B. `GAR`) */
+export function tradeLedgerOf(ctx: FormationContext, scope: string): TradeLedger {
+  let byForm = ledgers.get(ctx);
+  if (!byForm) ledgers.set(ctx, (byForm = new Map()));
+  let ledger = byForm.get(scope);
+  if (!ledger) byForm.set(scope, (ledger = { trades: new Map(), tradeAt: null }));
+  return ledger;
+}
+
+/** Notiert einen gemessenen Kandidaten, wenn er einen eingegangenen Handel trägt; eine ältere Messung ersetzt keine jüngere */
+export function noteTrade(ledger: TradeLedger, tf: ContextTimeframe, bars: Bars, c: Candidate): void {
+  if (!enteredTrade(c) || bars.length === 0) return;
+  const key = tradeKey(c, bars)!;
+  const points = pointsKey(c);
+  const id = `${tf}|${key}|${points}`;
+  const measuredTo = bars[bars.length - 1].time;
+  const known = ledger.trades.get(id);
+  if (known && known.measuredTo >= measuredTo) return;
+  const endIdx = c.trade!.status!.endIdx;
+  ledger.trades.set(id, { tf, candidate: c, key, points, entryTime: bars[c.trade!.entryIdx!].time, endTime: endIdx === undefined ? null : bars[endIdx].time, measuredTo });
+}
