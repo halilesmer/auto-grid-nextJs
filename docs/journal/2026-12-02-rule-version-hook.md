@@ -27,7 +27,7 @@ Halil, 2026-12-02 (1202-A3.6.3): the formation history stores each trade with th
 ## Why
 - Escape line `Rule-Version: unchanged <FORM> — <reason>`: without it, each refactor of a shared file would raise five versions and force a re-scan. It only counts when the golden hashes of that formation are unchanged. Golden key prefixes `abcd`, `gar`, `bat`, `but`, `crb`, `cyp`, `cdt`, `lib`, `obo`, `tdf`, `f2618` map to one formation; `sig`, `frz`, `trd`, `fib`, `page` count for all; `enc`, `kei`, `t618` are not in the scan and are ignored.
 - `ruleVersion.ts` is in no list. This PR adds it under `lib/formation/`, and the check passes on it (tested).
-- Not in the lists: `scan.ts`. It wires GAR and BAT results into CYP and LIB, but no analyzer imports it. A change there must raise the versions by hand.
+- `scan.ts` is in every list although no analyzer imports it. It decides which results an analyzer gets (`ANALYZERS`: CYP and LIB get GAR, BAT and CYP) and holds the summary functions of Favoriler. A change there that does not alter behavior passes with the escape line, because the golden hashes stay equal. The lib test requires the file in every list (Halil's coordinator, 2026-12-02).
 
 ## Verification
 - `rule-version-check` shell test: 9 cases (file changed and version same: 1; version raised: 0; escape line and golden same: 0; escape line and golden changed: 1; only `ruleVersion.ts` changed: 0).

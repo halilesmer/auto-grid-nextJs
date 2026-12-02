@@ -64,6 +64,10 @@ test.describe('RULE_FILES / RULE_VERSION', () => {
     });
   }
 
+  test('scan.ts steht in der Liste jeder Formation (ANALYZERS bestimmt, welche Ergebnisse ein Rechner bekommt)', { tag: '@SYS-19' }, () => {
+    for (const form of SCAN_FORMATIONS) expect(RULE_FILES[form], form).toContain(REPO(`${FORM_DIR}/scan.ts`));
+  });
+
   test('jede Datei der Listen gibt es, und ruleVersion.ts zählt nicht als Erkennungsdatei', { tag: '@SYS-19' }, () => {
     for (const form of SCAN_FORMATIONS) {
       for (const f of RULE_FILES[form]) expect(existsSync(join('..', f)), `${form}: ${f} fehlt`).toBe(true);

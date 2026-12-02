@@ -24,6 +24,7 @@ export const RULE_VERSION: Record<ScanFormation, number> = {
 /**
  * Dateien, deren Änderung die Erkennung einer Formation ändern kann: der Import-Abschluss ihres Rechners (Datei <form>Checks.ts) ohne reine Typ-Importe.
  * Gemeinsame Dateien (xabcd.ts, shownTrade.ts, trade*.ts, params.ts, trd*.ts …) stehen in mehreren Listen.
+ * scan.ts steht in jeder Liste, ohne dass ein Rechner sie importiert: Dort steht, welche Ergebnisse ein Rechner bekommt (ANALYZERS: Cypher und Libra erhalten Gartley, Bat und Cypher).
  * Der Test e2e/mocked/formation-rule-files-lib.spec.ts hält die Liste fest: Ein Import, der in keiner Liste steht, bricht ihn.
  */
 export const RULE_FILES: Record<ScanFormation, string[]> = {
@@ -42,6 +43,7 @@ export const RULE_FILES: Record<ScanFormation, string[]> = {
     'frontend_nextjs/src/lib/formation/params.ts',
     'frontend_nextjs/src/lib/formation/reasons.ts',
     'frontend_nextjs/src/lib/formation/reversal.ts',
+    'frontend_nextjs/src/lib/formation/scan.ts',
     'frontend_nextjs/src/lib/formation/settle.ts',
     'frontend_nextjs/src/lib/formation/shownTrade.ts',
     'frontend_nextjs/src/lib/formation/sig.ts',
@@ -77,6 +79,7 @@ export const RULE_FILES: Record<ScanFormation, string[]> = {
     'frontend_nextjs/src/lib/formation/reasons.ts',
     'frontend_nextjs/src/lib/formation/reentry.ts',
     'frontend_nextjs/src/lib/formation/reversal.ts',
+    'frontend_nextjs/src/lib/formation/scan.ts',
     'frontend_nextjs/src/lib/formation/settle.ts',
     'frontend_nextjs/src/lib/formation/shownTrade.ts',
     'frontend_nextjs/src/lib/formation/sig.ts',
@@ -105,6 +108,7 @@ export const RULE_FILES: Record<ScanFormation, string[]> = {
     'frontend_nextjs/src/lib/formation/params.ts',
     'frontend_nextjs/src/lib/formation/reasons.ts',
     'frontend_nextjs/src/lib/formation/reversal.ts',
+    'frontend_nextjs/src/lib/formation/scan.ts',
     'frontend_nextjs/src/lib/formation/settle.ts',
     'frontend_nextjs/src/lib/formation/shownTrade.ts',
     'frontend_nextjs/src/lib/formation/sig.ts',
@@ -133,6 +137,7 @@ export const RULE_FILES: Record<ScanFormation, string[]> = {
     'frontend_nextjs/src/lib/formation/params.ts',
     'frontend_nextjs/src/lib/formation/reasons.ts',
     'frontend_nextjs/src/lib/formation/reversal.ts',
+    'frontend_nextjs/src/lib/formation/scan.ts',
     'frontend_nextjs/src/lib/formation/settle.ts',
     'frontend_nextjs/src/lib/formation/shownTrade.ts',
     'frontend_nextjs/src/lib/formation/sig.ts',
@@ -162,6 +167,7 @@ export const RULE_FILES: Record<ScanFormation, string[]> = {
     'frontend_nextjs/src/lib/formation/params.ts',
     'frontend_nextjs/src/lib/formation/reasons.ts',
     'frontend_nextjs/src/lib/formation/reversal.ts',
+    'frontend_nextjs/src/lib/formation/scan.ts',
     'frontend_nextjs/src/lib/formation/settle.ts',
     'frontend_nextjs/src/lib/formation/shownTrade.ts',
     'frontend_nextjs/src/lib/formation/sig.ts',
@@ -191,6 +197,7 @@ export const RULE_FILES: Record<ScanFormation, string[]> = {
     'frontend_nextjs/src/lib/formation/params.ts',
     'frontend_nextjs/src/lib/formation/reasons.ts',
     'frontend_nextjs/src/lib/formation/reversal.ts',
+    'frontend_nextjs/src/lib/formation/scan.ts',
     'frontend_nextjs/src/lib/formation/settle.ts',
     'frontend_nextjs/src/lib/formation/shownTrade.ts',
     'frontend_nextjs/src/lib/formation/sig.ts',
@@ -225,6 +232,7 @@ export const RULE_FILES: Record<ScanFormation, string[]> = {
     'frontend_nextjs/src/lib/formation/params.ts',
     'frontend_nextjs/src/lib/formation/reasons.ts',
     'frontend_nextjs/src/lib/formation/reversal.ts',
+    'frontend_nextjs/src/lib/formation/scan.ts',
     'frontend_nextjs/src/lib/formation/settle.ts',
     'frontend_nextjs/src/lib/formation/shownTrade.ts',
     'frontend_nextjs/src/lib/formation/sig.ts',
@@ -253,6 +261,7 @@ export const RULE_FILES: Record<ScanFormation, string[]> = {
     'frontend_nextjs/src/lib/formation/params.ts',
     'frontend_nextjs/src/lib/formation/reasons.ts',
     'frontend_nextjs/src/lib/formation/reversal.ts',
+    'frontend_nextjs/src/lib/formation/scan.ts',
     'frontend_nextjs/src/lib/formation/settle.ts',
     'frontend_nextjs/src/lib/formation/sig.ts',
     'frontend_nextjs/src/lib/formation/sigChecks.ts',
@@ -284,6 +293,7 @@ export const RULE_FILES: Record<ScanFormation, string[]> = {
     'frontend_nextjs/src/lib/formation/params.ts',
     'frontend_nextjs/src/lib/formation/reasons.ts',
     'frontend_nextjs/src/lib/formation/reversal.ts',
+    'frontend_nextjs/src/lib/formation/scan.ts',
     'frontend_nextjs/src/lib/formation/settle.ts',
     'frontend_nextjs/src/lib/formation/shownTrade.ts',
     'frontend_nextjs/src/lib/formation/sig.ts',
@@ -315,6 +325,7 @@ export const RULE_FILES: Record<ScanFormation, string[]> = {
     'frontend_nextjs/src/lib/formation/params.ts',
     'frontend_nextjs/src/lib/formation/reasons.ts',
     'frontend_nextjs/src/lib/formation/reversal.ts',
+    'frontend_nextjs/src/lib/formation/scan.ts',
     'frontend_nextjs/src/lib/formation/settle.ts',
     'frontend_nextjs/src/lib/formation/shownTrade.ts',
     'frontend_nextjs/src/lib/formation/sig.ts',
@@ -344,6 +355,7 @@ export const RULE_FILES: Record<ScanFormation, string[]> = {
     'frontend_nextjs/src/lib/formation/params.ts',
     'frontend_nextjs/src/lib/formation/reasons.ts',
     'frontend_nextjs/src/lib/formation/reversal.ts',
+    'frontend_nextjs/src/lib/formation/scan.ts',
     'frontend_nextjs/src/lib/formation/settle.ts',
     'frontend_nextjs/src/lib/formation/shownTrade.ts',
     'frontend_nextjs/src/lib/formation/sig.ts',
