@@ -623,7 +623,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
         />
       }
       surface={
-        <div className="absolute inset-0" data-testid="free-chart-panel" onContextMenu={chartAlarm.onContextMenu}>
+        <div className="absolute inset-0" data-testid="free-chart-panel" data-alarm-symbol={accepted ?? ''} onContextMenu={chartAlarm.onContextMenu}>
           {shownData && accepted && mergedKey === contextKey && (
             <ChartView
               key={contextKey}
