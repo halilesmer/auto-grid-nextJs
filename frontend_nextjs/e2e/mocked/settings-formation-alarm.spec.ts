@@ -30,7 +30,7 @@ test.describe('USR-15 Formasyon alarmı: Übernahme', () => {
     const legacy = { active: false, prefs: { events: { valid: true, target: false }, forms: ['ABCD', 'GAR'], system: false, sound: true }, enabled: [`${DEMO_ID}|EURUSD`], favoritesEnabled: [DEMO_ID], memory: {}, history: {}, account: DEMO_ID };
     await seedLocal(page, { [KEY]: JSON.stringify(legacy) });
     await dashboard.open(DEMO_ID);
-    await expect.poll(() => worker.userPrefs.admin?.formation_alarm).toEqual({ active: false, events: { valid: true, target: false }, forms: ['ABCD', 'GAR'], system: false, sound: true });
+    await expect.poll(() => worker.userPrefs.admin?.formation_alarm).toEqual({ active: false, events: { watch: false, valid: true, target: false }, forms: ['ABCD', 'GAR'], system: false, sound: true });
     // Das lokale Exemplar verliert nur die persönlichen Felder
     await expect.poll(async () => (await local(page, KEY))?.prefs).toBeUndefined();
     const rest = await local(page, KEY);

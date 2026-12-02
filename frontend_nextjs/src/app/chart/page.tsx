@@ -21,7 +21,7 @@ import { useT } from '@/i18n';
  */
 function NoAccountChart({ accountId, accountsKnown, pending, chrome }: { accountId: string | null; accountsKnown: boolean; pending: boolean; chrome: ChartChrome }) {
   const t = useT();
-  const alarm = useFormationAlarm(null, null);
+  const alarm = useFormationAlarm(null);
   let alert: ReactNode = null;
   // Kontoliste lädt noch (1119-A9.1): kein Hinweis „Konto wählen/nicht gefunden“, sondern ein schlichtes „lädt“
   if (pending) alert = <div className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground" role="status" data-testid="chart-loading">{t('chart.loading.accounts')}</div>;
@@ -35,7 +35,7 @@ function NoAccountChart({ accountId, accountsKnown, pending, chrome }: { account
       panel={null}
       notices={null}
       floating={null}
-      topBar={<ChartTopBar loading={pending} account={chrome.account} target={null} timeframes={null} range={chrome.range} tools={<FormationAlarmMenu symbol={null} alarm={alarm} pastView={false} loading={pending} />} />}
+      topBar={<ChartTopBar loading={pending} account={chrome.account} target={null} timeframes={null} range={chrome.range} tools={<FormationAlarmMenu alarm={alarm} pastView={false} loading={pending} />} />}
       surface={alert}
     />
   );

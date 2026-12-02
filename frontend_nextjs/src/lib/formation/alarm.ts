@@ -3,21 +3,47 @@
  * Reine Funktion (kein React, kein Speicher). Gemeldet wird nur der Übergang „wird gültig“ und „Zielpunkt erreicht“,
  * nie ein Zustand, der weiter besteht. Ein Treffer ist durch Symbol, Formation, Zeiteinheit, Richtung und die
  * Zeiten seiner Punkte ohne den Zielpunkt bestimmt; der Zielpunkt gehört nicht zum Schlüssel, weil er erst später erscheint.
+ * Dritter Übergang „Takip“ (FRM-51): die Formation tritt in Takip ein (`watchesHit`) und ist noch nicht gültig.
  */
-import { FINAL_POINT, type ScanFormation, type ScanHit } from './scan';
+import { FINAL_POINT, watchesHit, type ScanFormation, type ScanHit } from './scan';
 import type { Side } from './types';
 
-export type AlarmEvent = 'valid' | 'target';
+export type AlarmEvent = 'watch' | 'valid' | 'target';
+export const ALARM_EVENTS: readonly AlarmEvent[] = ['watch', 'valid', 'target'];
+
+/** Kanäle einer Meldung: Systemmeldung des Browsers und Ton (die Karte in der App gibt es immer) */
+export interface AlarmChannels {
+  system: boolean;
+  sound: boolean;
+}
+export const NO_CHANNELS: AlarmChannels = { system: false, sound: false };
+
+/** Eine Zeile der Alarm-Matrix: Stufen und Kanäle eines Kapitels („Alle Favoriten“ oder ein Produkt) */
+export interface AlarmRule extends AlarmChannels {
+  events: Record<AlarmEvent, boolean>;
+}
 
 export interface AlarmSettings {
   events: Record<AlarmEvent, boolean>;
   forms: readonly ScanFormation[];
+  /** Kanäle der Meldungen dieses Aufrufs; fehlt = keine Zusatzkanäle */
+  channels?: AlarmChannels;
+}
+
+/** Name der Meldung für Texte: beide Stufen „gültig“ und „Zielpunkt“ → both, sonst die wichtigste Stufe */
+export function eventName(events: readonly AlarmEvent[]): 'both' | AlarmEvent {
+  if (events.includes('valid') && events.includes('target')) return 'both';
+  if (events.includes('target')) return 'target';
+  if (events.includes('valid')) return 'valid';
+  return 'watch';
 }
 
 /** Was zu einem Treffer schon bekannt oder gemeldet ist: gültig gewesen, Zielpunkt gesehen */
 export interface Seen {
   valid: boolean;
   target: boolean;
+  /** In Takip gewesen. Fehlt in Ständen von vor FRM-51: dann gilt der Stand der nächsten Suche still als bekannt (keine Meldungsflut) */
+  watch?: boolean;
 }
 
 export type AlarmMemory = Record<string, Seen>;
@@ -29,6 +55,7 @@ export interface AlarmNotice {
   tf: ScanHit['tf'];
   side: Side;
   events: AlarmEvent[];
+  channels: AlarmChannels;
 }
 
 /** Höchstzahl gemerkter Treffer je Symbol; ältere fallen heraus */
@@ -59,17 +86,23 @@ export function evaluateAlarm(
   for (const hit of hits) {
     if (hit.candidate.verdict === 'invalid') continue;
     const key = hitKey(symbol, hit);
-    const before = touched[key] ?? memory[key] ?? { valid: false, target: false };
+    const known = touched[key] ?? memory[key];
+    const before = known ?? { valid: false, target: false };
+    const watching = watchesHit(hit);
+    // Alter Stand ohne `watch`: der heutige Zustand gilt als schon bekannt; erst ein späterer Eintritt in Takip meldet
+    const beforeWatch = known ? (known.watch ?? watching) : false;
     const now: Seen = {
       valid: before.valid || hit.candidate.verdict === 'valid',
       target: before.target || FINAL_POINT[hit.form] in hit.candidate.points,
+      watch: beforeWatch || watching,
     };
     touched[key] = now;
     if (baseline || !settings.forms.includes(hit.form)) continue;
     const events: AlarmEvent[] = [];
+    if (watching && !beforeWatch && !before.valid && settings.events.watch) events.push('watch');
     if (now.valid && !before.valid && settings.events.valid) events.push('valid');
     if (now.target && !before.target && settings.events.target) events.push('target');
-    if (events.length > 0) notices.push({ key, symbol, form: hit.form, tf: hit.tf, side: hit.candidate.side, events });
+    if (events.length > 0) notices.push({ key, symbol, form: hit.form, tf: hit.tf, side: hit.candidate.side, events, channels: settings.channels ?? NO_CHANNELS });
   }
   // Berührte Schlüssel wandern ans Ende, so bleiben beim Kürzen die jüngsten
   const merged: AlarmMemory = { ...memory };

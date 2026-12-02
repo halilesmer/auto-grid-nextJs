@@ -1,8 +1,9 @@
 'use client';
 
 import { useBarLoading } from '@/components/chart-page/ChartTopBarLoading';
-import { useState } from 'react';
-import { Bell, BellOff, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { useRef, useState, type UIEvent } from 'react';
+import { Bell, BellOff, TrendingDown, TrendingUp } from 'lucide-react';
+import { AlarmMatrix } from '@/components/formation/AlarmMatrix';
 import AnimatedTabs from '@/components/ui/animated-tabs';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, useDropdownClose } from '@/components/ui/dropdown-menu';
@@ -10,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tooltip } from '@/components/ui/tooltip';
 import type { useFormationAlarm } from '@/hooks/useFormationAlarm';
 import { useFormat, useT, type MessageKey } from '@/i18n';
+import { eventName } from '@/lib/formation/alarm';
 import { HISTORY_LIMIT, type HistoryEntry } from '@/lib/formation/alarmHistory';
 import { ruleHasNoSize } from '@/lib/formation/params';
 import { SCAN_FORMATIONS } from '@/lib/formation/scan';
@@ -46,7 +48,7 @@ function TrendRow() {
         </Button>
       </div>
       {open && (
-        <div className="max-h-72 overflow-y-auto rounded-md border border-border" data-testid="formation-alarm-trend-panel">
+        <div className="alarm-scroll max-h-72 overflow-y-auto rounded-md border border-border" data-testid="formation-alarm-trend-panel">
           <TrendSettingsPanel />
         </div>
       )}
@@ -73,13 +75,12 @@ function HistoryList({ alarm }: { alarm: Alarm }) {
     );
   }
   return (
-    <ul aria-label={t('formation.alarm.history.list')} className="-mx-3 flex max-h-80 flex-col overflow-y-auto border-y border-border" data-testid="formation-alarm-history">
+    <ul aria-label={t('formation.alarm.history.list')} className="-mx-3 alarm-scroll flex max-h-80 flex-col overflow-y-auto border-y border-border" data-testid="formation-alarm-history">
       {history.map((entry, i) => {
         const form = t(`formation.form.${entry.form}` as MessageKey);
         const buy = entry.side === 'buy';
         const SideIcon = buy ? TrendingUp : TrendingDown;
-        const both = entry.events.length === 2;
-        const event = both ? 'both' : entry.events[0];
+        const event = eventName(entry.events);
         return (
           <li key={entry.id} className="border-b border-border last:border-b-0">
             {startsGroup(history, i) && (
@@ -128,14 +129,23 @@ function HistoryList({ alarm }: { alarm: Alarm }) {
  * <Produkt>“, den weiteren Alarm-Produkten, den Ereignissen, den Formationen und den Kanälen. Das Banner sagt dauerhaft,
  * dass der Alarm auf jeder Seite läuft, solange die App offen ist. Ohne Konto, für das der Alarm sucht, zeigt das Menü nur den Grund der Ruhe.
  */
-export function FormationAlarmMenu({ symbol, alarm, pastView = false, loading = false }: { symbol: string | null; alarm: Alarm; pastView?: boolean; /** Die Kontoliste lädt (1119-A19.1): auf dem Desktop blass und gesperrt */ loading?: boolean }) {
+export function FormationAlarmMenu({ alarm, pastView = false, loading = false }: { alarm: Alarm; pastView?: boolean; /** Die Kontoliste lädt (1119-A19.1): auf dem Desktop blass und gesperrt */ loading?: boolean }) {
   const t = useT();
   const barLoading = useBarLoading(loading);
   let menuHint = t(pastView ? 'formation.alarm.menu.past.hint' : 'formation.alarm.menu.hint');
   if (barLoading) menuHint = t('chart.loading.control.hint');
   const fmt = useFormat();
   const [tab, setTab] = useState<'settings' | 'history'>('history');
-  const { prefs, enabled, favoritesEnabled, extras, status, permission, history, account } = alarm;
+  // Rollbalken erscheinen beim Scrollen und verschwinden kurz danach (Klasse alarm-scroll)
+  const timers = useRef(new WeakMap<Element, ReturnType<typeof setTimeout>>());
+  const revealScrollbar = (e: UIEvent<HTMLElement>) => {
+    const el = e.target as HTMLElement;
+    if (!el.classList.contains('alarm-scroll')) return;
+    el.dataset.scrolling = '1';
+    clearTimeout(timers.current.get(el));
+    timers.current.set(el, setTimeout(() => delete el.dataset.scrolling, 900));
+  };
+  const { prefs, status, history, account } = alarm;
   // Kein Konto, mit dem der Alarm suchen darf (und die Seite hat keins): das Menü nennt nur den Grund
   const rest = !alarm.pageAccount && account.state !== 'ok' ? account.state : null;
   const on = alarm.active;
@@ -152,7 +162,6 @@ export function FormationAlarmMenu({ symbol, alarm, pastView = false, loading = 
       {on && (active || rest !== null) && <span className={cn('absolute -right-1 -top-1 size-2 rounded-full border border-background', dot)} aria-hidden="true" />}
     </span>
   );
-  const blocked = permission === 'denied';
   const runningText = t(status.lastRunAt === null ? 'formation.alarm.status.running' : 'formation.alarm.status.active', { time: status.lastRunAt === null ? '' : fmt.time(status.lastRunAt), ready: status.ready, total: status.total });
   const activeText = active ? runningText : t('formation.alarm.status.off');
   const remembered = account.source === 'remembered' ? t('formation.alarm.status.remembered', { account: account.label }) : '';
@@ -167,10 +176,10 @@ export function FormationAlarmMenu({ symbol, alarm, pastView = false, loading = 
       size="icon-sm"
       align="left"
       className="max-lg:mr-1"
-      panelClassName="w-80 max-w-[calc(100vw-1rem)]"
+      panelClassName="w-[520px] max-w-[calc(100vw-1rem)]"
       triggerProps={{ 'data-testid': 'formation-alarm', 'data-enabled': String(active), 'data-keep': '', disabled: pastView || barLoading, ...(barLoading ? { 'aria-busy': true } : {}) }}
     >
-      <div className="flex flex-col gap-3 p-3" data-testid="formation-alarm-panel">
+      <div className="flex flex-col gap-3 p-3" data-testid="formation-alarm-panel" onScrollCapture={revealScrollbar}>
         <div className="flex flex-col gap-0.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-semibold">{t('formation.alarm.menu')}</span>
@@ -194,8 +203,8 @@ export function FormationAlarmMenu({ symbol, alarm, pastView = false, loading = 
             activeTab={tab}
             onChange={(id) => setTab(id as 'settings' | 'history')}
             tabs={[
-              { id: 'settings', label: t('formation.alarm.tab.settings'), hint: t('formation.alarm.tab.settings.hint') },
               { id: 'history', label: history.length > 0 ? `${t('formation.alarm.tab.history')} (${history.length})` : t('formation.alarm.tab.history'), hint: t('formation.alarm.tab.history.hint') },
+              { id: 'settings', label: t('formation.alarm.tab.settings'), hint: t('formation.alarm.tab.settings.hint') },
             ]}
           />
           {tab === 'history' ? (
@@ -209,46 +218,8 @@ export function FormationAlarmMenu({ symbol, alarm, pastView = false, loading = 
               </div>
             </>
           ) : (
-            <div className={cn('flex flex-col gap-3', !on && 'opacity-60')} data-testid="formation-alarm-settings" data-dimmed={String(!on)}>
-          <div className="flex flex-col gap-2">
-            <Switch
-              id="formation-alarm-favorites"
-              checked={favoritesEnabled}
-              onChange={alarm.setFavorites}
-              label={t('formation.alarm.favorites')}
-              description={t('formation.alarm.favorites.note', { count: alarm.favoriteCount })}
-              hint={t('formation.alarm.favorites.hint')}
-            />
-            <Switch
-              id="formation-alarm-enabled"
-              checked={enabled}
-              onChange={alarm.setEnabled}
-              disabled={!symbol}
-              label={t('formation.alarm.enable', { symbol: symbol ?? '' })}
-              hint={t('formation.alarm.enable.hint')}
-            />
-          </div>
-          {extras.length > 0 && (
-            <div className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">{t('formation.alarm.extras')}</span>
-              <div className="flex flex-wrap gap-1">
-                {extras.map((extra) => (
-                  <Tooltip key={extra} content={t('formation.alarm.extra.remove.hint')} role="presentation">
-                    <button
-                      type="button"
-                      aria-label={t('formation.alarm.extra.remove', { symbol: extra })}
-                      data-testid={`formation-alarm-extra-${extra}`}
-                      onClick={() => alarm.removeExtra(extra)}
-                      className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-[5px] border border-border px-1.5 text-xs hover:bg-accent"
-                    >
-                      {extra}
-                      <X size={11} aria-hidden="true" />
-                    </button>
-                  </Tooltip>
-                ))}
-              </div>
-            </div>
-          )}
+            <div className={cn('alarm-scroll -mx-1 flex max-h-[calc(100dvh-22rem)] min-h-40 flex-col gap-3 overflow-y-auto px-1', !on && 'opacity-60')} data-testid="formation-alarm-settings" data-dimmed={String(!on)}>
+          <AlarmMatrix alarm={alarm} />
           <p className="rounded-md border border-info/30 bg-info/10 px-2 py-1.5 text-xs text-foreground" data-testid="formation-alarm-banner">
             {t('formation.alarm.pageOnly')}
           </p>
@@ -257,11 +228,6 @@ export function FormationAlarmMenu({ symbol, alarm, pastView = false, loading = 
               {t('formation.alarm.incomplete', { symbols: status.incomplete.join(', ') })}
             </p>
           )}
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-xs text-muted-foreground">{t('formation.alarm.events')}</legend>
-            <Switch id="formation-alarm-valid" checked={prefs.events.valid} onChange={(on) => alarm.setEvent('valid', on)} label={t('formation.alarm.event.valid')} hint={t('formation.alarm.event.valid.hint')} />
-            <Switch id="formation-alarm-target" checked={prefs.events.target} onChange={(on) => alarm.setEvent('target', on)} label={t('formation.alarm.event.target')} hint={t('formation.alarm.event.target.hint')} />
-          </fieldset>
           <div role="group" aria-label={t('formation.alarm.forms')} className="flex flex-col gap-1">
             <span className="text-xs text-muted-foreground">{t('formation.alarm.forms')}</span>
             <div className="flex flex-wrap gap-1">
@@ -284,19 +250,6 @@ export function FormationAlarmMenu({ symbol, alarm, pastView = false, loading = 
               })}
             </div>
           </div>
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-xs text-muted-foreground">{t('formation.alarm.channels')}</legend>
-            <Switch
-              id="formation-alarm-system"
-              checked={prefs.system && !blocked}
-              onChange={alarm.setSystem}
-              disabled={permission === 'unsupported' || blocked}
-              label={t('formation.alarm.channel.system')}
-              hint={t('formation.alarm.channel.system.hint')}
-            />
-            {blocked && <p className="text-xs text-muted-foreground" data-testid="formation-alarm-blocked">{t('formation.alarm.system.blocked')}</p>}
-            <Switch id="formation-alarm-sound" checked={prefs.sound} onChange={alarm.setSound} label={t('formation.alarm.channel.sound')} hint={t('formation.alarm.channel.sound.hint')} />
-          </fieldset>
             </div>
           )}
           </>

@@ -24,7 +24,6 @@ export function FormationActions({
   shotReady,
   makeShotImage,
   shotFileName,
-  symbol,
   alarm,
   hit,
   conditionsOpen,
@@ -42,8 +41,6 @@ export function FormationActions({
   shotReady: boolean;
   makeShotImage: () => Promise<Blob>;
   shotFileName: string;
-  /** Symbol des Alarms (null: kein Alarm möglich) */
-  symbol: string | null;
   alarm: ComponentProps<typeof FormationAlarmMenu>['alarm'];
   hit: ScanHit | null;
   conditionsOpen: boolean;
@@ -56,7 +53,7 @@ export function FormationActions({
       {showAsOf && enabled && <FormationAsOfSteps pastAt={pastAt} tfSec={tfSec} now={now} onChange={onAsOf} />}
       {showAsOf && <FormationAsOf pastAt={pastAt} now={now} onChange={onAsOf} disabledHint={off?.asOf} />}
       <FormationShotMenu ready={shotReady} makeImage={makeShotImage} fileName={shotFileName} disabledHint={off?.shot} />
-      <FormationAlarmMenu symbol={symbol} alarm={alarm} pastView={pastAt !== null} />
+      <FormationAlarmMenu alarm={alarm} pastView={pastAt !== null} />
       <FormationStatusChip hit={hit} open={conditionsOpen} onToggle={onToggleConditions} />
     </>
   );

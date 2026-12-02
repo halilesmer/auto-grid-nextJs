@@ -123,7 +123,7 @@ test('Mit aktivem Zeichenwerkzeug öffnet auch ein Doppelklick auf die Linie kei
   await expect(menu(page)).toHaveCount(0);
 });
 
-test('Auf leerer Chart-Fläche öffnet sich kein Menü und das Browsermenü bleibt', { tag: '@ANA-24' }, async ({ page, worker }) => {
+test('Auf leerer Chart-Fläche öffnet sich kein Indikator-Menü; es öffnet das Alarm-Menü des Produkts (1202-A3)', { tag: '@ANA-24' }, async ({ page, worker }) => {
   void worker;
   await openChart(page);
   await page.evaluate(() => {
@@ -138,7 +138,9 @@ test('Auf leerer Chart-Fläche öffnet sich kein Menü und das Browsermenü blei
   await page.mouse.move(x, y);
   await page.mouse.click(x, y, { button: 'right' });
   await expect(menu(page)).toHaveCount(0);
-  expect(await page.evaluate(() => (window as unknown as { __prevented: boolean[] }).__prevented)).toEqual([false]);
+  // Das Ereignis gehört dem Alarm-Menü der freien Fläche (Entwurf M12), nicht dem Browser
+  await expect(page.getByTestId('symbol-alarm-menu')).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __prevented: boolean[] }).__prevented)).toEqual([true]);
 });
 
 test('Doppelklick-Menü öffnet an der Klickstelle, auch im unteren Bereich (RSI)', { tag: '@ANA-24' }, async ({ page, worker }) => {

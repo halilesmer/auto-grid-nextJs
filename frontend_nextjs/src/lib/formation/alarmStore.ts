@@ -2,7 +2,8 @@
  * Gespeicherte Einstellungen und gemerkter Stand des Formationsalarms (localStorage, ein Eintrag für alle Konten).
  * Ohne React-Bezug außer `subscribe`/`snapshot`/`serverSnapshot` für `useSyncExternalStore`.
  */
-import type { AlarmMemory } from './alarm';
+import type { AlarmMemory, AlarmRule } from './alarm';
+import { parseRule } from './alarmScope';
 import { parseHistory, type HistoryEntry } from './alarmHistory';
 import { ALARM_STORAGE_KEY, DEFAULT_PERSONAL, parsePersonal, personalValue, samePersonal, type AlarmPersonal, type AlarmPrefs } from './alarmPersonal';
 import { alarmLabel, useUserPrefsStore } from '@/store/useUserPrefsStore';
@@ -25,6 +26,8 @@ export interface Stored {
   personalLoaded: boolean;
   /** Schalter je Konto und Symbol: `${konto}|${symbol}` */
   enabled: string[];
+  /** Zeilen der Produkte mit eigenem Alarm: Stufen und Kanäle je `${konto}|${symbol}`. Ein Produkt in `enabled` ohne Eintrag erbt „Alle Favoriten“ (bis die Übernahme sie einträgt). */
+  rules: Record<string, AlarmRule>;
   /** Konten, für die alle Favoriten gemeldet werden */
   favoritesEnabled: string[];
   memory: Record<string, AlarmMemory>;
@@ -37,12 +40,16 @@ export interface Stored {
 /** Die Felder je Konto (im Browser gespeichert) */
 type LocalPart = Omit<Stored, 'active' | 'prefs' | 'personalLoaded'>;
 
-const LOCAL_DEFAULTS: LocalPart = { enabled: [], favoritesEnabled: [], memory: {}, history: {}, account: null };
+const LOCAL_DEFAULTS: LocalPart = { enabled: [], rules: {}, favoritesEnabled: [], memory: {}, history: {}, account: null };
 
 export const DEFAULTS: Stored = { ...DEFAULT_PERSONAL, personalLoaded: false, ...LOCAL_DEFAULTS };
 
-const isSeen = (value: unknown): value is { valid: boolean; target: boolean } =>
-  typeof value === 'object' && value !== null && typeof (value as { valid?: unknown }).valid === 'boolean' && typeof (value as { target?: unknown }).target === 'boolean';
+// `watch` fehlt in Ständen von vor FRM-51: erlaubt, `evaluateAlarm` nimmt dann den Stand der nächsten Suche still auf
+const isSeen = (value: unknown): value is { valid: boolean; target: boolean; watch?: boolean } => {
+  if (typeof value !== 'object' || value === null) return false;
+  const x = value as { valid?: unknown; target?: unknown; watch?: unknown };
+  return typeof x.valid === 'boolean' && typeof x.target === 'boolean' && (x.watch === undefined || typeof x.watch === 'boolean');
+};
 
 /** Gespeicherte Daten stammen aus dem Browser und können fehlen oder veraltet sein: alles wird geprüft, Fehlendes nimmt den Standard */
 export function parseLocal(raw: string | null): LocalPart {
@@ -57,7 +64,13 @@ export function parseLocal(raw: string | null): LocalPart {
     const valid = parseHistory(entries);
     if (valid.length > 0) history[accountId] = valid;
   }
+  const rules: Stored['rules'] = {};
+  for (const [scope, value] of Object.entries((typeof data.rules === 'object' && data.rules !== null ? data.rules : {}) as Record<string, unknown>)) {
+    const rule = parseRule(value);
+    if (rule) rules[scope] = rule;
+  }
   return {
+    rules,
     enabled: Array.isArray(data.enabled) ? data.enabled.filter((x): x is string => typeof x === 'string') : [],
     favoritesEnabled: Array.isArray(data.favoritesEnabled) ? data.favoritesEnabled.filter((x): x is string => typeof x === 'string') : [],
     memory,
@@ -106,7 +119,7 @@ export function snapshot(): Stored {
  * Alte persönliche Felder im Browser-Eintrag bleiben bis zur Übernahme stehen (sie sind deren Quelle).
  */
 export function save(next: Stored) {
-  const part: LocalPart = { enabled: next.enabled, favoritesEnabled: next.favoritesEnabled, memory: next.memory, history: next.history, account: next.account };
+  const part: LocalPart = { enabled: next.enabled, rules: next.rules, favoritesEnabled: next.favoritesEnabled, memory: next.memory, history: next.history, account: next.account };
   local = part;
   try {
     let old: Record<string, unknown> = {};

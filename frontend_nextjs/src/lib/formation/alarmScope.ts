@@ -1,0 +1,68 @@
+/**
+ * Zeilen der Alarm-Matrix (1202-A3): „Alle Favoriten“ und je Produkt eine eigene Zeile. Reine Funktionen ohne React und Speicher.
+ * Die Zeile „Alle Favoriten“ ist `prefs` (Ereignisse, Systemmeldung, Ton; Worker). Die Produktzeilen liegen je Konto im Browser (`rules`).
+ */
+import { ALARM_EVENTS, type AlarmEvent, type AlarmRule } from './alarm';
+import type { AlarmPrefs } from './alarmPersonal';
+
+export const FAVORITES_ROW = 'favorites';
+
+/** Die Spalten der Matrix in ihrer Reihenfolge: drei Stufen, dann zwei Kanäle */
+export const RULE_FIELDS = ['watch', 'valid', 'target', 'system', 'sound'] as const;
+export type RuleField = (typeof RULE_FIELDS)[number];
+
+export const favoritesRule = (prefs: AlarmPrefs): AlarmRule => ({ events: { ...prefs.events }, system: prefs.system, sound: prefs.sound });
+
+export function getField(rule: AlarmRule, field: RuleField): boolean {
+  return field === 'system' || field === 'sound' ? rule[field] : rule.events[field];
+}
+
+export function setField(rule: AlarmRule, field: RuleField, on: boolean): AlarmRule {
+  return field === 'system' || field === 'sound' ? { ...rule, [field]: on } : { ...rule, events: { ...rule.events, [field]: on } };
+}
+
+/** Die Stufe „Hepsi“: alle fünf Felder gesetzt, keins gesetzt oder ein Teil (mixed) */
+export type AllState = 'all' | 'none' | 'mixed';
+
+export function allState(rules: readonly AlarmRule[], locked: readonly RuleField[] = []): AllState {
+  const values = rules.flatMap((rule) => RULE_FIELDS.filter((f) => !locked.includes(f)).map((f) => getField(rule, f)));
+  if (values.length === 0 || values.every((v) => !v)) return 'none';
+  return values.every((v) => v) ? 'all' : 'mixed';
+}
+
+/** „Hepsi“ setzt alle Felder; gesperrte Felder (Systemmeldung ohne Erlaubnis des Browsers) bleiben, wie sie sind */
+export function setAll(rule: AlarmRule, on: boolean, locked: readonly RuleField[] = []): AlarmRule {
+  return RULE_FIELDS.filter((f) => !locked.includes(f)).reduce((next, f) => setField(next, f, on), rule);
+}
+
+export const isAlarmEvent = (value: unknown): value is AlarmEvent => ALARM_EVENTS.includes(value as AlarmEvent);
+
+/** Gespeicherte Produktzeile aus dem Browser: Fehlendes ist aus */
+export function parseRule(value: unknown): AlarmRule | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const v = value as { events?: Record<string, unknown>; system?: unknown; sound?: unknown };
+  const events = typeof v.events === 'object' && v.events !== null ? v.events : {};
+  return { events: { watch: events.watch === true, valid: events.valid === true, target: events.target === true }, system: v.system === true, sound: v.sound === true };
+}
+
+export interface RuleSources {
+  accountId: string;
+  /** Produkte mit eigener Zeile (Schlüssel `${konto}|${produkt}` aus `enabled`) */
+  own: readonly string[];
+  /** Eigene Zeilen je Schlüssel `${konto}|${produkt}`; ein Produkt in `own` ohne Eintrag erbt die Zeile „Alle Favoriten“ */
+  rules: Readonly<Record<string, AlarmRule>>;
+  favoritesEnabled: boolean;
+  favoriteSymbols: ReadonlySet<string>;
+  prefs: AlarmPrefs;
+}
+
+/**
+ * Die Regel, die für ein Produkt gilt (Entwurf M12): hat das Produkt eine eigene Zeile, gilt nur sie, auch wenn es Favorit ist; sonst, bei
+ * eingeschaltetem „Alle Favoriten“, die Zeile der Favoriten; sonst keine. Dieselbe Formation wird so nie von zwei Zeilen gemeldet.
+ */
+export function effectiveRule(symbol: string, src: RuleSources): AlarmRule | null {
+  const scope = `${src.accountId}|${symbol}`;
+  if (src.own.includes(scope)) return src.rules[scope] ?? favoritesRule(src.prefs);
+  if (src.favoritesEnabled && src.favoriteSymbols.has(symbol)) return favoritesRule(src.prefs);
+  return null;
+}

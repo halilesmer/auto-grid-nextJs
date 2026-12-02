@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { noPriceClock } from '../fixtures/no-price-clock';
 import { chartReady } from '../fixtures/chart-ready';
+import { rightClickChartCanvas } from '../fixtures/chart-alarm';
 import type { Page } from '@playwright/test';
 import { parseFixture } from '../../src/lib/formation/fixture';
 import { SCAN_FORMATIONS } from '../../src/lib/formation/scan';
@@ -1033,12 +1034,17 @@ test.describe('FRM-27 Formationsalarm', () => {
   };
   /** `only`: Formationen, die gemeldet werden; die übrigen werden abgewählt */
   const enable = async (page: Page, only: string[] = []) => {
-    await openAlarm(page);
-    await page.getByRole('switch', { name: msg('formation.alarm.enable', { symbol: 'EURUSD' }) }).click();
-    for (const form of only.length > 0 ? SCAN_FORMATIONS.filter((x) => !only.includes(x)) : []) {
-      await page.getByTestId(`formation-alarm-form-${form}`).click();
+    // Seit 1202-A3 legt man den Alarm eines Produkts per Rechtsklick auf die freie Chartfläche an (Menü „Alarm oluştur“)
+    await rightClickChartCanvas(page);
+    await page.getByRole('menuitem', { name: new RegExp(`^${msg('formation.alarm.ctx.create')}`) }).click();
+    await page.getByTestId('symbol-alarm-create').click();
+    if (only.length > 0) {
+      await openAlarm(page);
+      for (const form of SCAN_FORMATIONS.filter((x) => !only.includes(x))) {
+        await page.getByTestId(`formation-alarm-form-${form}`).click();
+      }
+      await page.keyboard.press('Escape');
     }
-    await page.keyboard.press('Escape');
     await expect(page.getByTestId('formation-alarm')).toHaveAttribute('data-enabled', 'true');
   };
   const ratesCalls = (worker: MockWorker) => worker.callsTo('GET', /\/market\/.*\/rates$/).length;
@@ -1863,8 +1869,8 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await page.getByRole('switch', { name: msg('formation.alarm.favorites') }).click();
     await expect(page.getByRole('switch', { name: msg('formation.alarm.favorites') })).toBeChecked();
     expect((await stored()).favoritesEnabled).toContain(DEMO_ID);
-    await page.getByRole('switch', { name: msg('formation.alarm.channel.system') }).click();
-    await expect(page.getByRole('switch', { name: msg('formation.alarm.channel.system') })).toBeChecked();
+    await page.getByTestId('alarm-cell-favorites-system').click();
+    await expect(page.getByTestId('alarm-cell-favorites-system')).toHaveAttribute('aria-checked', 'true');
     // Die Systemmeldung gehört dem Benutzer und liegt im Worker (USR-15)
     await expect.poll(() => (worker.userPrefs.admin?.formation_alarm as { system?: boolean } | undefined)?.system).toBe(true);
   });

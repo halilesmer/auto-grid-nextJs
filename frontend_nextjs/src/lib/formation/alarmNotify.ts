@@ -5,9 +5,8 @@
  */
 import { toast } from '@/components/ui/animated-toast';
 import { t, type MessageKey } from '@/i18n';
-import type { AlarmNotice } from './alarm';
+import { eventName, type AlarmNotice } from './alarm';
 import type { HistoryBatch } from './alarmHistory';
-import type { AlarmPrefs } from './alarmStore';
 import { FINAL_POINT } from './scan';
 
 /** Ab so vielen Meldungen in einem Durchlauf kommt eine Sammelmeldung statt einer Karte je Treffer */
@@ -24,7 +23,7 @@ const NAMED_SYMBOLS = 3;
 export const notificationPermission = (): NotificationPermission | 'unsupported' => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission);
 
 /** Adresse der Chartseite für einen Alarm: mit Notice zeigt sie Produkt, Formation und Zeiteinheit, ohne nur die Seite des Kontos (kein `mode`, 1107-A21) */
-export function formationUrl(accountId: string, notice?: AlarmNotice): string {
+export function formationUrl(accountId: string, notice?: Pick<AlarmNotice, 'symbol' | 'form' | 'tf'>): string {
   const params = new URLSearchParams({ account: accountId });
   if (notice) {
     params.set('symbol', notice.symbol);
@@ -35,7 +34,7 @@ export function formationUrl(accountId: string, notice?: AlarmNotice): string {
 }
 
 function eventKey(notice: AlarmNotice, prefix: 'notice' | 'system'): MessageKey {
-  const name = notice.events.length === 2 ? 'both' : notice.events[0];
+  const name = eventName(notice.events);
   return `formation.alarm.${prefix}.${name}` as MessageKey;
 }
 
@@ -115,14 +114,19 @@ function systemTitle(notice: AlarmNotice | undefined, line: Line): string {
   return notice ? t(eventKey(notice, 'system'), { symbol: notice.symbol }) : line.title;
 }
 
-export function announce(accountId: string, notices: AlarmNotice[], options: { sinceOpening: boolean; prefs: AlarmPrefs; navigate: (url: string) => void }) {
+/**
+ * `quiet` (andere Tabs): nur die Karte, Systemmeldung und Ton löst der Tab mit dem Web Lock aus.
+ * Die Kanäle kommen aus der Zeile, die den Treffer meldet (`notice.channels`): eine Systemmeldung je Treffer, bei einer Sammelmeldung eine, sobald ein Treffer sie will.
+ */
+export function announce(accountId: string, notices: AlarmNotice[], options: { sinceOpening: boolean; quiet?: boolean; navigate: (url: string) => void }) {
   if (notices.length === 0) return;
-  const { sinceOpening, prefs, navigate } = options;
+  const { sinceOpening, quiet = false, navigate } = options;
   const single = batchOf(notices.length, sinceOpening) === 'single';
-  const system = prefs.system && notificationPermission() === 'granted';
+  const allowed = !quiet && notificationPermission() === 'granted';
   for (const [i, line] of lines(accountId, notices, sinceOpening).entries()) {
     toast[line.kind](line.title, { duration: 10_000, userDuration: true, action: line.action ? { ...line.action, onClick: () => navigate(line.url) } : undefined });
-    if (system) void showSystem(systemTitle(single ? notices[i] : undefined, line), line.body, line.tag, line.url);
+    const wantsSystem = single ? notices[i].channels.system : notices.some((notice) => notice.channels.system);
+    if (allowed && wantsSystem) void showSystem(systemTitle(single ? notices[i] : undefined, line), line.body, line.tag, line.url);
   }
-  if (prefs.sound) beep();
+  if (!quiet && notices.some((notice) => notice.channels.sound)) beep();
 }
