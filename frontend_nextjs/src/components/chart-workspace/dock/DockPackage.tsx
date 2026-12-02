@@ -1,5 +1,6 @@
 'use client';
 
+import { useResetConfirm } from '@/components/ResetConfirm';
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpToLine, GripVertical, Move, RotateCcw, FoldHorizontal, Rows2 } from 'lucide-react';
@@ -22,6 +23,7 @@ function setShrink(el: HTMLElement, on: boolean) { if (on) el.dataset.shrink = '
 
 export function DockPackage({ id, children, className, shrink = false, testId }: { id: PackageId; children: ReactNode; className?: string; shrink?: boolean; testId?: string }) {
   const t = useT(), dock = useDock();
+  const { confirmReset, resetDialog } = useResetConfirm();
   // Kutu bir kez kurulur (istemcide); portal yalnız hidrasyondan sonra çizilir
   const mounted = useSyncExternalStore(subscribeNone, () => true, () => false);
   const [wrap] = useState<HTMLDivElement | null>(() => {
@@ -90,7 +92,7 @@ export function DockPackage({ id, children, className, shrink = false, testId }:
             <DropdownMenuItem icon={<FoldHorizontal className="size-4" aria-hidden="true" />} hint={t('cw.tbPack.hint')} disabled={!info.canPack} data-testid="dock-pack" onSelect={() => dock.act(id, 'pack')}>{t('cw.tbPack')}</DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuGroup>
-            <DropdownMenuItem icon={<RotateCcw className="size-4" aria-hidden="true" />} hint={t(info.isDefault ? 'cw.tbReset.auto.hint' : 'cw.tbReset.hint')} disabled={info.isDefault} data-testid="dock-reset" onSelect={() => dock.act(id, 'reset')}>{t('cw.tbReset')}</DropdownMenuItem>
+            <DropdownMenuItem icon={<RotateCcw className="size-4" aria-hidden="true" />} hint={t(info.isDefault ? 'cw.tbReset.auto.hint' : 'cw.tbReset.hint')} disabled={info.isDefault} data-testid="dock-reset" onSelect={() => confirmReset('toolbar', 'now', () => dock.act(id, 'reset'))}>{t('cw.tbReset')}</DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenu>
       )}
@@ -98,6 +100,7 @@ export function DockPackage({ id, children, className, shrink = false, testId }:
         {children}
         <DockOverflow content={content} up={up} label={name}>{children}</DockOverflow>
       </div>
+      {resetDialog}
     </div>, wrap,
   );
 }

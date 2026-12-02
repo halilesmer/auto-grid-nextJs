@@ -1,5 +1,6 @@
 'use client';
 
+import { useResetConfirm } from '@/components/ResetConfirm';
 import { useId, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, Info, Pencil, RotateCcw, Save, Trash2, X } from 'lucide-react';
 import type { Drawing } from 'lightweight-charts-drawing';
@@ -8,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DropdownMenu, DropdownMenuGroup, DropdownMenuItem, useDropdownClose } from '@/components/ui/dropdown-menu';
 import { Modal } from '@/components/ui/modal';
+import { WindowGrip } from '@/components/ui/window-move';
 import { FieldLabel, Tooltip } from '@/components/ui/tooltip';
 import { useT, type MessageKey } from '@/i18n';
 import { PRESET_ID, FIB_TEXT_MAX, presetStyleOf, userTemplateNames, isReservedName, joinColor, splitColor, presetFibStyle, coeffText, factoryFibStyle, FIB_FONT_SIZES, fibStyleEqual, FIB_KIND, normalizeFibStyle, type FibStyle } from '@/lib/chart-workspace/fibStyle';
@@ -55,6 +57,7 @@ export interface FibSettingsDialogProps {
 
 export function FibSettingsDialog({ drawing, initialTab = 'style', scaleLog, locked, barTimes, stepSec, onPreview, onCommit, onCancel }: FibSettingsDialogProps) {
   const t = useT(), id = useId();
+  const { confirmReset, resetDialog } = useResetConfirm();
   const label = (n: string) => n === PRESET_ID ? t(k('presetName')) : n;
   const templates = useChartWorkspaceStore(s => s.drawingTemplates[FIB_KIND]);
   const store = useChartWorkspaceStore.getState;
@@ -103,9 +106,10 @@ export function FibSettingsDialog({ drawing, initialTab = 'style', scaleLog, loc
   const title = name.trim() || t(k('title'));
 
   return <>
-    <Modal open onClose={requestClose} dismissible={!saveOpen && !deleting && !closing} chrome={false} label={title} className="flex h-[min(760px,92dvh)] max-w-lg flex-col p-0">
+    <Modal open windowId="fib-settings" onClose={requestClose} dismissible={!saveOpen && !deleting && !closing} chrome={false} label={title} className="flex h-[min(760px,92dvh)] max-w-lg flex-col p-0">
+      {resetDialog}
       <div className="flex min-h-0 flex-1 flex-col" data-testid="fib-settings">
-        <div className="flex items-center gap-2 px-5 pt-4">
+        <div data-window-header className="flex items-center gap-2 px-5 pt-4"><WindowGrip className="-ml-2" />
           {renaming
             ? <input autoFocus aria-label={t(k('objectName'))} data-testid="fib-name" className={cn(field, 'h-9 min-w-0 flex-1 text-base font-semibold')} value={name} maxLength={60} onChange={e => rename(e.target.value)} onBlur={() => setRenaming(false)} onKeyDown={e => { if (e.key === 'Enter') setRenaming(false); }} />
             : <h2 className="min-w-0 truncate text-lg font-semibold" data-testid="fib-title">{title}</h2>}
@@ -189,12 +193,12 @@ export function FibSettingsDialog({ drawing, initialTab = 'style', scaleLog, loc
           <DropdownMenu label={t(k('template'))} hint={t(locked ? k('locked') : k('template.hint'))} side="top" align="left" size="sm" panelClassName="max-h-[60dvh] w-72 sm:w-[26rem] max-w-[calc(100vw-2rem)] overflow-y-auto" triggerProps={{ disabled: locked, 'data-testid': 'fib-template-menu' }} icon={<span className="inline-flex items-center gap-2">{t(k('template'))}<ChevronDown className="size-3.5" aria-hidden="true" /></span>}>
             <DropdownMenuGroup>
               <DropdownMenuItem data-testid="fib-save-as" icon={<Save className="size-4" aria-hidden="true" />} hint={t(k('saveAs.hint'))} onSelect={() => setSaveOpen(true)}>{t(k('saveAs'))}</DropdownMenuItem>
-              <DropdownMenuItem data-testid="fib-apply-defaults" icon={<RotateCcw className="size-4" aria-hidden="true" />} hint={t(k('applyDefaults.hint'))} onSelect={() => adopt(factoryFibStyle(), '')}>{t(k('applyDefaults'))}</DropdownMenuItem>
+              <DropdownMenuItem data-testid="fib-apply-defaults" icon={<RotateCcw className="size-4" aria-hidden="true" />} hint={t(k('applyDefaults.hint'))} onSelect={() => confirmReset('fib', 'later', () => adopt(factoryFibStyle(), ''))}>{t(k('applyDefaults'))}</DropdownMenuItem>
             </DropdownMenuGroup>
             <div className="my-1 border-t border-border" role="separator" />
             <DropdownMenuGroup className="max-h-56 overflow-y-auto">
               {[PRESET_ID, ...userNames].sort((a, b) => label(a).localeCompare(label(b), 'tr')).map(n => n === PRESET_ID
-                ? <div key={n} className="flex flex-wrap items-center gap-1" data-testid="fib-template-preset-row"><div className="min-w-0 flex-1"><DropdownMenuItem data-testid="fib-template-preset" icon={<Check className={cn('size-4', applied !== n && 'opacity-0')} aria-hidden="true" />} hint={t(k(hasCopy ? 'applyPresetChanged.hint' : 'applyPreset.hint'))} onSelect={() => adopt(presetStyleOf(user), n)}><span className="flex items-center gap-2">{label(n)}<span className="rounded-full border border-border px-1.5 text-[11px] text-muted-foreground">{t(k(hasCopy ? 'changed' : 'builtin'))}</span></span></DropdownMenuItem></div>{hasCopy && <PresetReset onReset={() => { store().deleteDrawingTemplate(PRESET_ID); if (applied === PRESET_ID) adopt(presetFibStyle(), PRESET_ID); }} />}</div>
+                ? <div key={n} className="flex flex-wrap items-center gap-1" data-testid="fib-template-preset-row"><div className="min-w-0 flex-1"><DropdownMenuItem data-testid="fib-template-preset" icon={<Check className={cn('size-4', applied !== n && 'opacity-0')} aria-hidden="true" />} hint={t(k(hasCopy ? 'applyPresetChanged.hint' : 'applyPreset.hint'))} onSelect={() => adopt(presetStyleOf(user), n)}><span className="flex items-center gap-2">{label(n)}<span className="rounded-full border border-border px-1.5 text-[11px] text-muted-foreground">{t(k(hasCopy ? 'changed' : 'builtin'))}</span></span></DropdownMenuItem></div>{hasCopy && <PresetReset onReset={() => confirmReset('preset', 'now', () => { store().deleteDrawingTemplate(PRESET_ID); if (applied === PRESET_ID) adopt(presetFibStyle(), PRESET_ID); })} />}</div>
                 : <TemplateRow key={n} name={n} active={applied === n} onApply={() => adopt(normalizeFibStyle(user[n]), n)} onDelete={() => setDeleting(n)} />)}
             </DropdownMenuGroup>
           </DropdownMenu>
@@ -238,7 +242,7 @@ export function SaveTemplateModal({ id, names, preset = false, title, testPrefix
   // Var olan ad: önce ayrı onay penceresi (1201-T1.4/T1.5); İptal kaydetme penceresine adı koruyarak döner
   const submit = () => { if (!n) return; if (exists) setConfirming(true); else onSave(n); };
   return <>
-    <Modal open={!confirming} onClose={onClose} title={title ?? t(k('saveTitle'))} className="max-w-sm">
+    <Modal kind="question" open={!confirming} onClose={onClose} title={title ?? t(k('saveTitle'))} className="max-w-sm">
       <div data-testid={`${testPrefix}-save-dialog`} className="grid gap-3">
         <label htmlFor={`${id}-name`} className="text-sm text-muted-foreground">{t(k('templateName'))}</label>
         <Tooltip content={t(k('templateName.hint'))} className="w-full"><input id={`${id}-name`} autoFocus data-testid={`${testPrefix}-template-name`} className={cn(field, 'h-9 w-full')} value={value} maxLength={80} autoComplete="off" onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && n) { e.preventDefault(); submit(); } }} /></Tooltip>
@@ -250,7 +254,7 @@ export function SaveTemplateModal({ id, names, preset = false, title, testPrefix
         </div>
       </div>
     </Modal>
-    <Modal open={confirming} onClose={() => setConfirming(false)} title={t(k('overwriteConfirm.title'), { name: shownName })} className="max-w-sm">
+    <Modal kind="question" open={confirming} onClose={() => setConfirming(false)} title={t(k('overwriteConfirm.title'), { name: shownName })} className="max-w-sm">
       <div data-testid={`${testPrefix}-overwrite-confirm`} className="grid gap-3">
         {sum && <dl className="grid gap-2 text-sm">
           <div><dt className="text-xs text-muted-foreground">{t(k('overwriteConfirm.current'))}</dt><dd className="text-muted-foreground" data-testid={`${testPrefix}-overwrite-current`}>{sum.current}</dd></div>

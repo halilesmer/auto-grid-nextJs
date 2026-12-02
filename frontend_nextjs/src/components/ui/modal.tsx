@@ -7,6 +7,7 @@ import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useT } from '@/i18n';
 import { Tooltip } from './tooltip';
+import { WindowControlsProvider, WindowGrip, useMovableWindow } from './window-move';
 
 interface ModalProps {
   open: boolean;
@@ -22,6 +23,10 @@ interface ModalProps {
   label?: string;
   /** Telefonda (sm altı) tam ekran: kenar boşluğu, yuvarlak köşe ve kenarlık yok. */
   mobileFull?: boolean;
+  /** Konumu bu tarayıcıda hatırlanan pencerenin sabit kimliği (başlık metni değil). Yoksa konum yalnız bu açılışta geçerlidir. */
+  windowId?: string;
+  /** `question`: onay ve kaydet/üzerine yaz soruları; açan pencerenin ortasında açılır, konum hatırlamaz, tamamen ekranda kalır. */
+  kind?: 'window' | 'question';
 }
 
 // Escape'i bir alt öğe işlediyse (alan düzenlemesi geri alındı) `claimEscape` ile işaretler; pencere o olayda kapanmaz.
@@ -34,6 +39,8 @@ export function claimEscape(e: { preventDefault: () => void; nativeEvent: Event 
 
 // Açık pencereler (en üstteki sonda): Escape ve Tab yalnız en üsttekine gider (iç içe pencerelerde ikisi birden kapanmasın)
 const openStack: string[] = [];
+// Açık pencerelerin öğeleri: soru penceresi açan pencerenin ortasını buradan bulur
+const windowEls = new Map<string, HTMLElement>();
 
 // Odak izi: pencere açılınca odağın nereden geldiği (otomatik odaklanan bir alt öğe odağı çalmış olsa da) bilinir
 let focusNow: Element | null = null;
@@ -49,12 +56,31 @@ const FOCUSABLE = ['a[href]', 'button:not([disabled])', 'input:not([disabled])',
 const focusables = (root: HTMLElement) =>
   Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.closest('fieldset[disabled]') && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
 
-export function Modal({ open, onClose, title, icon, children, className, dismissible = true, chrome = true, label, mobileFull = false }: ModalProps) {
+export function Modal({ open, onClose, title, icon, children, className, dismissible = true, chrome = true, label, mobileFull = false, windowId, kind = 'window' }: ModalProps) {
   const t = useT();
   // Anker bleibt an der Einbaustelle, um den Portal-Container zu bestimmen (erst im Browser vorhanden)
   const [anchor, setAnchor] = useState<HTMLSpanElement | null>(null);
   const id = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
+
+  const downOnBackdrop = useRef(false);
+  const move = useMovableWindow({
+    elRef: dialogRef,
+    windowId,
+    kind,
+    active: open && anchor !== null,
+    getParent: () => {
+      const at = openStack.indexOf(id);
+      const parentId = at >= 0 ? openStack[at - 1] : openStack[openStack.length - 1];
+      return parentId ? (windowEls.get(parentId) ?? null) : null;
+    },
+  });
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!open || !el) return;
+    windowEls.set(id, el);
+    return () => { if (windowEls.get(id) === el) windowEls.delete(id); };
+  });
 
   // Escape: yalnız en üstteki pencere kapanır; açık bir alt öğe (alan, liste) Escape'i kendisi işlediyse (`claimEscape`) pencere kapanmaz
   useEffect(() => {
@@ -140,14 +166,15 @@ export function Modal({ open, onClose, title, icon, children, className, dismiss
         createPortal(
         <AnimatePresence>
           {open && (
-            <div className={cn('fixed inset-0 flex items-center justify-center', mobileFull ? 'sm:p-4' : 'p-4', inFullscreen ? 'z-[100]' : 'z-[60]')}>
+            <div onPointerDownCapture={() => { downOnBackdrop.current = false; }} className={cn('fixed inset-0 flex items-center justify-center', mobileFull ? 'sm:p-4' : 'p-4', inFullscreen ? 'z-[100]' : 'z-[60]')}>
               <motion.div
                 className="absolute inset-0 bg-overlay"
                 data-testid="modal-backdrop"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                onClick={dismissible ? onClose : undefined}
+                onPointerDown={() => { downOnBackdrop.current = true; }}
+                onClick={dismissible ? () => { if (downOnBackdrop.current) onClose(); downOnBackdrop.current = false; } : undefined}
               />
               <motion.div
                 ref={dialogRef}
@@ -156,18 +183,22 @@ export function Modal({ open, onClose, title, icon, children, className, dismiss
                 aria-label={label}
                 tabIndex={-1}
                 onKeyDown={onDialogKeyDown}
+                {...move.handlers}
+                style={move.style}
                 initial={{ opacity: 0, y: 12, scale: 0.97 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.98 }}
                 transition={{ type: 'spring', bounce: 0.1, duration: 0.3 }}
                 className={cn(
-                  'relative w-full max-w-md rounded-xl outline-none border border-border bg-popover p-6 text-popover-foreground shadow-2xl shadow-black/15 dark:shadow-black/60',
+                  'relative w-full max-w-md cursor-grab rounded-xl outline-none border border-border bg-popover p-6 text-popover-foreground shadow-2xl shadow-black/15 dark:shadow-black/60',
                   mobileFull && 'max-sm:h-dvh max-sm:max-w-none max-sm:rounded-none max-sm:border-0',
                   className,
                 )}
               >
+                <WindowControlsProvider value={move.controls}>
                 {chrome && (title || dismissible) && (
-                  <div className="mb-4 flex items-center gap-3">
+                  <div data-window-header className="mb-4 flex items-center gap-3">
+                    <WindowGrip className="-ml-2" />
                     {icon}
                     {title && <h3 className="flex-1 text-base font-semibold tracking-tight">{title}</h3>}
                     {dismissible && (
@@ -185,6 +216,7 @@ export function Modal({ open, onClose, title, icon, children, className, dismiss
                   </div>
                 )}
                 {children}
+                </WindowControlsProvider>
               </motion.div>
             </div>
           )}

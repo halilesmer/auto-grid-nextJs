@@ -9,6 +9,7 @@ import type { FormationLineRole } from '@/lib/formation/lineStyle';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { MARK_OPTIONS, MARK_ROLES, type EntryMark } from '@/lib/formation/entryOptions';
 import { EntryOptionRows } from './EntryOptionControls';
+import { useResetConfirm } from '@/components/ResetConfirm';
 
 export const lineRoleLabel = (role: FormationLineRole): MessageKey => `formation.line.role.${role}`;
 
@@ -20,15 +21,19 @@ export function FormationLineMenu({ x, y, role, onClose }: { x: number; y: numbe
   const reset = useAnalysisPrefsStore(s => s.resetFormationStyle);
   const patch = useCallback((p: Parameters<typeof set>[1]) => set(role, p), [set, role]);
   const title = t('formation.line.menu', { role: t(lineRoleLabel(role)) });
+  const { confirmReset, resetDialog, asking } = useResetConfirm(onClose);
   return (
-    <ContextMenu x={x} y={y} label={title} onClose={onClose} data-testid="line-menu">
+    <>
+    {!asking && <ContextMenu x={x} y={y} label={title} onClose={onClose} data-testid="line-menu">
       <ContextMenuLabel>{title}</ContextMenuLabel>
       <LineStyleControls spec={spec} onChange={patch} auto={role === 'trendUp' || role === 'trendDown' ? 'candle' : 'theme'} />
       <ContextMenuSeparator />
       <ContextMenuItem hint={t('formation.line.hide.hint')} onSelect={() => patch({ visible: false })}>{t('formation.line.hide')}</ContextMenuItem>
-      <ContextMenuItem hint={t('formation.line.reset.hint')} keepOpen onSelect={() => reset(role)}>{t('formation.line.reset')}</ContextMenuItem>
+      <ContextMenuItem hint={t('formation.line.reset.hint')} keepOpen onSelect={() => confirmReset('line', 'now', () => reset(role))}>{t('formation.line.reset')}</ContextMenuItem>
       <ContextMenuItem hint={t('formation.line.all.hint')} onSelect={() => requestChartSettings('overlays')}>{t('formation.line.all')}</ContextMenuItem>
-    </ContextMenu>
+    </ContextMenu>}
+    {resetDialog}
+    </>
   );
 }
 
@@ -43,8 +48,10 @@ export function FormationEntryMenu({ x, y, mark, onClose }: { x: number; y: numb
   const title = t(`formation.entry.mark.${mark}` as MessageKey);
   const canHide = roles.length > 0 || mark === 'status';
   const hide = () => { for (const r of roles) setStyle(r, { visible: false }); if (mark === 'status') setEntry({ status: 'none' }); };
+  const { confirmReset, resetDialog, asking } = useResetConfirm(onClose);
   return (
-    <ContextMenu x={x} y={y} label={title} onClose={onClose} data-testid="line-menu">
+    <>
+    {!asking && <ContextMenu x={x} y={y} label={title} onClose={onClose} data-testid="line-menu">
       <ContextMenuLabel>{title}</ContextMenuLabel>
       {roles.map(r => (
         <div key={r}>
@@ -56,8 +63,10 @@ export function FormationEntryMenu({ x, y, mark, onClose }: { x: number; y: numb
       <EntryOptionRows keys={MARK_OPTIONS[mark]} variant="menu" />
       <ContextMenuSeparator />
       {canHide && <ContextMenuItem hint={t('formation.entry.hide.hint')} onSelect={hide}>{t('formation.entry.hide')}</ContextMenuItem>}
-      <ContextMenuItem hint={t('formation.entry.reset.mark.hint')} keepOpen onSelect={() => reset(MARK_OPTIONS[mark], roles)}>{t('formation.entry.reset.mark')}</ContextMenuItem>
+      <ContextMenuItem hint={t('formation.entry.reset.mark.hint')} keepOpen onSelect={() => confirmReset('entryMark', 'now', () => reset(MARK_OPTIONS[mark], roles))}>{t('formation.entry.reset.mark')}</ContextMenuItem>
       <ContextMenuItem hint={t('formation.entry.all.hint')} onSelect={() => requestChartSettings('overlays')}>{t('formation.entry.all')}</ContextMenuItem>
-    </ContextMenu>
+    </ContextMenu>}
+    {resetDialog}
+    </>
   );
 }

@@ -139,7 +139,7 @@ export function CsvImportDialog({ open, accountId, defaultSymbol, onClose, onImp
   };
 
   return (
-    <Modal open={open} onClose={close} title={t('csv.dialog.title')} className="max-w-lg" dismissible={!busy}>
+    <Modal windowId="csv-import" open={open} onClose={close} title={t('csv.dialog.title')} className="max-w-lg" dismissible={!busy}>
       <div className="space-y-4" data-testid="csv-import-dialog">
         <p className="text-xs leading-relaxed text-muted-foreground">{t('csv.format')}</p>
         <p className="text-xs leading-relaxed text-muted-foreground" data-testid="csv-timezone-notice">{t('csv.timezone')}</p>

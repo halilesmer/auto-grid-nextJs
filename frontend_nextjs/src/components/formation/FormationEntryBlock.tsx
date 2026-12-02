@@ -10,6 +10,7 @@ import type { FormationLineRole } from '@/lib/formation/lineStyle';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { EntryOptionRows } from './EntryOptionControls';
 import { lineRoleLabel } from './FormationLineMenu';
+import { useResetConfirm } from '@/components/ResetConfirm';
 
 /**
  * Grafik ayarlarında „Giriş ve D oku“ bloğu (D oku 1201-A1.8): bütün seçenekler, çizgi tablosunun yanında. Menüyle aynı liste (`entryOptions.ts`).
@@ -23,6 +24,7 @@ export function FormationEntryBlock() {
   const style = useAnalysisPrefsStore(s => s.formationStyle);
   const setStyle = useAnalysisPrefsStore(s => s.setFormationStyle);
   const resetAll = useAnalysisPrefsStore(s => s.resetEntrySettings);
+  const { confirmReset, resetDialog } = useResetConfirm();
   const group = (id: 'entry' | 'status' | 'distance' | 'ring' | 'open', roles: FormationLineRole[], keys: (keyof typeof MARK_OPTIONS)[]) => (
     <div key={id} data-testid="entry-group" data-group={id} className="min-w-0 rounded-lg border border-border p-3">
       <Tooltip content={t(`formation.entry.group.${id}.hint` as MessageKey)}>
@@ -46,7 +48,7 @@ export function FormationEntryBlock() {
     <section aria-label={t('formation.entry.block')} data-testid="entry-block" className="mt-6">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <Tooltip content={t('formation.entry.block.hint')}><h4 tabIndex={0} className="cursor-help text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('formation.entry.block')}</h4></Tooltip>
-        <Button size="sm" variant="ghost" hint={t('formation.entry.reset.hint')} onClick={() => resetAll()}>{t('formation.entry.reset')}</Button>
+        <Button size="sm" variant="ghost" hint={t('formation.entry.reset.hint')} onClick={() => confirmReset('entry', 'later', () => resetAll())}>{t('formation.entry.reset')}</Button>
       </div>
       <div className="grid gap-2">
         {group('entry', ['entry'], ['entry'])}
@@ -55,6 +57,7 @@ export function FormationEntryBlock() {
         {group('ring', [], ['ring'])}
         {group('open', ['stop', 'takeProfit'], ['stops'])}
       </div>
+      {resetDialog}
     </section>
   );
 }

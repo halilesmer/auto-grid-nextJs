@@ -64,7 +64,7 @@ export function TransferDialog({ zone, onClose }: { zone: ZoneSettings; onClose:
   const numbers = setupNumbers(ready ? state.zones : []);
   const allowed = ready && !state.error && Boolean(symbol) && Boolean(me) && (!targetId || matching.some((z) => z.id === targetId));
 
-  return <Modal open onClose={onClose} title={t('backtest.transfer.title')}>
+  return <Modal windowId="backtest-transfer" open onClose={onClose} title={t('backtest.transfer.title')}>
     <div className="space-y-4" data-testid="bt-transfer-dialog">
       <p className="text-sm text-muted-foreground">{t('backtest.transfer.notice')}</p>
       <AccountDropdown activeAccount={accounts.find((a) => String(a.id) === accountId) ?? null} accounts={accounts} selectedAccount={accountId} onSelect={(id) => { setAccountId(id); setTargetId(''); }} />

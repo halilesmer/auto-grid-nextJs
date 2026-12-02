@@ -1,5 +1,6 @@
 'use client';
 
+import { useResetConfirm } from '@/components/ResetConfirm';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDownToLine, ArrowUpToLine, Check, ChevronDown, ChevronRight, ChevronUp, Copy, Eye, EyeOff, Layers, ListTree, Lock, LockOpen, RotateCcw, Settings2, Trash2 } from 'lucide-react';
 import type { Drawing, DrawingManager } from 'lightweight-charts-drawing';
@@ -44,6 +45,7 @@ export function DrawingContextMenu({ drawing, position, manager, allLocked, onCl
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const { confirmReset, resetDialog, asking } = useResetConfirm(onClose);
   const [place, setPlace] = useState(position);
   const isFib = drawing.kind === FIB_KIND;
   const frozen = allLocked || !!drawing.locked;
@@ -67,7 +69,7 @@ export function DrawingContextMenu({ drawing, position, manager, allLocked, onCl
   const apply = (s: ReturnType<typeof normalizeFibStyle>) => done(() => manager.update({ ...fresh(), style: { ...fresh().style, ...s } } as Drawing));
   const templateEntries: Entry[] = isFib ? [
     { id: 'tpl-preset', testId: 'ctx-template-preset', label: user[PRESET_ID] ? `${t('fib.presetName')} (${t('fib.changed')})` : t('fib.presetName'), hint: t(k('applyTemplate.hint')), icon: <Check size={14} className={active(presetStyleOf(user)) ? '' : 'opacity-0'} />, disabled: frozen, onSelect: apply(presetStyleOf(user)) },
-    ...(user[PRESET_ID] ? [{ id: 'tpl-preset-reset', testId: 'ctx-template-preset-reset', label: t('fib.presetReset'), hint: t('fib.presetReset.hint'), icon: <RotateCcw size={14} />, disabled: frozen, onSelect: () => { store().deleteDrawingTemplate(PRESET_ID); onClose(); } }] : []),
+    ...(user[PRESET_ID] ? [{ id: 'tpl-preset-reset', testId: 'ctx-template-preset-reset', label: t('fib.presetReset'), hint: t('fib.presetReset.hint'), icon: <RotateCcw size={14} />, disabled: frozen, onSelect: () => confirmReset('preset', 'now', () => store().deleteDrawingTemplate(PRESET_ID)) }] : []),
     ...userTemplateNames(user).sort((a, b) => a.localeCompare(b, 'tr')).map(n => ({ id: `tpl-${n}`, testId: 'ctx-template-user', label: n, hint: t(k('applyTemplate.hint')), icon: <Check size={14} className={active(normalizeFibStyle(user[n])) ? '' : 'opacity-0'} />, disabled: frozen, onSelect: apply(normalizeFibStyle(user[n])) })),
     { id: 'tpl-save', testId: 'ctx-template-save', label: t(k('saveTemplate')), hint: t(k('saveTemplate.hint')), icon: <Copy size={14} />, onSelect: () => setSaving(true) },
   ] : [];
@@ -97,7 +99,7 @@ export function DrawingContextMenu({ drawing, position, manager, allLocked, onCl
   }, [position, open]);
   useEffect(() => { panel.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus(); }, []);
   useEffect(() => {
-    if (saving) return;
+    if (saving || asking) return;
     const down = (e: PointerEvent) => { if (!panel.current?.contains(e.target as Node)) onClose(); };
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); return; }
@@ -111,8 +113,9 @@ export function DrawingContextMenu({ drawing, position, manager, allLocked, onCl
     const blur = () => onClose();
     document.addEventListener('pointerdown', down, true); window.addEventListener('keydown', key, true); window.addEventListener('blur', blur); window.addEventListener('resize', blur);
     return () => { document.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true); window.removeEventListener('blur', blur); window.removeEventListener('resize', blur); };
-  }, [saving, onClose]);
+  }, [saving, asking, onClose]);
 
+  if (asking) return <>{resetDialog}</>;
   if (saving) return <SaveTemplateModal id={id} names={userTemplateNames(user)} preset onClose={onClose} onSave={n => { store().saveDrawingTemplate(n, normalizeFibStyle(fresh().style)); onClose(); }} />;
 
   const row = (e: Entry, nested = false): ReactNode => <div key={e.id}>

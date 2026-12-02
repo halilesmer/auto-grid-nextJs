@@ -20,7 +20,7 @@ export function SetupEditor({ setup, symbolDetails, onClose }: {
     setZone((current) => current[field as keyof ZoneSettings] === value ? current : { ...current, [field]: value });
   }, []);
   const valid = Boolean(zone.symbol && symbolDetails[zone.symbol.toUpperCase()]);
-  return <Modal open onClose={onClose} title={t('backtest.setups.edit')}
+  return <Modal windowId="backtest-setup-editor" open onClose={onClose} title={t('backtest.setups.edit')}
     className="max-h-[95dvh] max-w-4xl overflow-y-auto max-sm:h-dvh max-sm:max-h-dvh max-sm:rounded-none max-sm:p-3">
     <div data-testid="bt-setup-editor" className="space-y-4">
       <p className="text-sm text-muted-foreground">{t('backtest.source.unsaved')}</p>

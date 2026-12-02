@@ -302,7 +302,8 @@ export default function ConnectionDialog() {
   return (
     <>
       <Modal
-        open={open}
+        windowId="connection"
+                open={open}
         onClose={hide}
         title={t('connection.dialog.title')}
         icon={

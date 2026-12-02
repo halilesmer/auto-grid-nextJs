@@ -3,7 +3,7 @@ date: 2026-12-01
 author: Claude
 type: change
 status: done
-pr: []
+pr: [712]
 features: [FRM-49, FRM-44, FRM-50]
 areas: [frontend]
 ---

@@ -1,5 +1,6 @@
 'use client';
 
+import { useResetConfirm } from '@/components/ResetConfirm';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cacheImage, decodeImage, DrawingManager, OVERLAY_SPECS, factoryStyleFor, setDefaultStyleOverride, setImageReader, type Drawing, type DrawingKind, type DrawingStyle, type MagnetMode, type TableCellRef } from 'lightweight-charts-drawing';
 import { CrosshairMode, type UTCTimestamp } from 'lightweight-charts';
@@ -94,6 +95,7 @@ interface Props {
 
 export function ChartWorkspace({ context, binding, interactionReady = true, bars, missing, timeframeSec, digits, until, countdownNow, priceClockOffsetSec = null, children, overlays, toolbarActions, viewActions, systemPanes, systemSeries, showRsi = true, className = '', overlayLayout = false, fullscreenOfPage = false }: Props) {
   const t = useT(), fmt = useFormat();
+  const { confirmReset, resetDialog } = useResetConfirm();
   // Auf /chart (Formation) (overlayLayout) sind die Werkzeuge Pillen wie die Zeitrahmen-Knöpfe der Kopfleiste; „Ansicht zurücksetzen“ und „Indikatoren“ nur als Symbol
   const iconSize = overlayLayout ? 'icon-xs' : 'icon-sm';
   const root = useRef<HTMLDivElement>(null), manager = useRef<DrawingManager | null>(null), renderer = useRef<IndicatorRenderer | null>(null);
@@ -628,11 +630,12 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
       const indicators = lost ? [system, ...next] : next, base = lost && (current.overlays.rsi ?? true) ? applySystemLayer(current, 'rsi', false) : current;
       saveDocument({ ...base, indicators, alarms: current.alarms.filter(alarm => indicators.some(item => item.id === alarm.indicatorId)) });
     }} />}
-    {alarmTarget && <Modal open onClose={() => setAlarmTarget(null)} title={t('cw.indicatorAlarm')}><div className="grid gap-3 sm:grid-cols-2"><InputField label={t('cw.alarmDirection')} hint={t('cw.alarmDirection.hint')}><select className={fieldClass} value={alarmDirection} onChange={event => setAlarmDirection(event.target.value as 'above' | 'below')}><option value="above">{t('cw.alarmAbove')}</option><option value="below">{t('cw.alarmBelow')}</option></select></InputField><InputField label={t('cw.alarmValue')} hint={t('cw.alarmValue.hint')}><input className={fieldClass} type="number" onKeyDown={handleDecimalKeyDown} onPaste={handleDecimalPaste} value={alarmValue} onChange={event => setAlarmValue(event.target.value)} /></InputField></div><div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="primary" hint={t('cw.alarmSave.hint')} disabled={!alarmValue || !Number.isFinite(Number(alarmValue))} onClick={addAlarm}>{t('cw.alarmSave')}</Button>{doc.alarms.filter(alarm => alarm.indicatorId === alarmTarget.id).map(alarm => <Button key={alarm.id} size="sm" variant="ghost" hint={t('cw.alarmDelete.hint')} onClick={() => saveDocument({ ...documentRef.current, alarms: documentRef.current.alarms.filter(item => item.id !== alarm.id) })}>{alarm.direction === 'above' ? '≥' : '≤'} {fmt.number(alarm.value)}{alarm.armed ? '' : ` · ${t('cw.alarmFired')}`} · {t('cw.alarmDelete')}</Button>)}</div></Modal>}
-    {indicatorInfo && <Modal open onClose={() => setIndicatorInfo(null)} title={`${names.get(indicatorInfo.indicator.id) ?? indicatorInfo.indicator.kind} · ${t(indicatorInfo.formula ? 'cw.indicatorSource' : 'cw.indicatorInfo')}`}>
+    {resetDialog}
+    {alarmTarget && <Modal windowId="indicator-alarm" open onClose={() => setAlarmTarget(null)} title={t('cw.indicatorAlarm')}><div className="grid gap-3 sm:grid-cols-2"><InputField label={t('cw.alarmDirection')} hint={t('cw.alarmDirection.hint')}><select className={fieldClass} value={alarmDirection} onChange={event => setAlarmDirection(event.target.value as 'above' | 'below')}><option value="above">{t('cw.alarmAbove')}</option><option value="below">{t('cw.alarmBelow')}</option></select></InputField><InputField label={t('cw.alarmValue')} hint={t('cw.alarmValue.hint')}><input className={fieldClass} type="number" onKeyDown={handleDecimalKeyDown} onPaste={handleDecimalPaste} value={alarmValue} onChange={event => setAlarmValue(event.target.value)} /></InputField></div><div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="primary" hint={t('cw.alarmSave.hint')} disabled={!alarmValue || !Number.isFinite(Number(alarmValue))} onClick={addAlarm}>{t('cw.alarmSave')}</Button>{doc.alarms.filter(alarm => alarm.indicatorId === alarmTarget.id).map(alarm => <Button key={alarm.id} size="sm" variant="ghost" hint={t('cw.alarmDelete.hint')} onClick={() => saveDocument({ ...documentRef.current, alarms: documentRef.current.alarms.filter(item => item.id !== alarm.id) })}>{alarm.direction === 'above' ? '≥' : '≤'} {fmt.number(alarm.value)}{alarm.armed ? '' : ` · ${t('cw.alarmFired')}`} · {t('cw.alarmDelete')}</Button>)}</div></Modal>}
+    {indicatorInfo && <Modal windowId="indicator-info" open onClose={() => setIndicatorInfo(null)} title={`${names.get(indicatorInfo.indicator.id) ?? indicatorInfo.indicator.kind} · ${t(indicatorInfo.formula ? 'cw.indicatorSource' : 'cw.indicatorInfo')}`}>
       <p className="mb-2 text-sm text-muted-foreground">{t(indicatorInfo.formula ? 'cw.indicatorSourceReadOnly' : 'cw.indicatorInfoText')}</p>
       {indicatorInfo.formula
-        ? <pre className="max-h-[50dvh] overflow-auto rounded-lg bg-muted p-3 text-xs" data-testid="indicator-formula">{indicatorFormula(indicatorInfo.indicator)}</pre>
+        ? <pre data-selectable className="max-h-[50dvh] overflow-auto rounded-lg bg-muted p-3 text-xs" data-testid="indicator-formula">{indicatorFormula(indicatorInfo.indicator)}</pre>
         : <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm" data-testid="indicator-info">
           <dt className="text-muted-foreground">{t('cw.period')}</dt><dd>{fmt.number(indicatorInfo.indicator.period)}</dd>
           {['EWO', 'MACD'].includes(indicatorInfo.indicator.kind) && <><dt className="text-muted-foreground">{t('cw.slow')}</dt><dd>{fmt.number(indicatorInfo.indicator.slow)}</dd></>}
@@ -640,7 +643,7 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
           {indicatorInfo.indicator.kind !== 'ATR' && <><dt className="text-muted-foreground">{t('cw.source')}</dt><dd>{indicatorInfo.indicator.source}</dd></>}
         </dl>}
     </Modal>}
-    {binding && !binding.isDisposed() && selected.length > 0 && drawings.some(d => selected.includes(d.id)) && <DrawingFloatingToolbar drawings={drawings.filter(d => selected.includes(d.id))} manager={manager} binding={binding} root={root} overlayLayout={overlayLayout} allLocked={locked} hidden={dragging}
+    {binding && !binding.isDisposed() && selected.length > 0 && drawings.some(d => selected.includes(d.id)) && <DrawingFloatingToolbar confirmReset={confirmReset} drawings={drawings.filter(d => selected.includes(d.id))} manager={manager} binding={binding} root={root} overlayLayout={overlayLayout} allLocked={locked} hidden={dragging}
       onChange={checkpoint} onRemove={() => { removeDrawings(false); binding.host.focus({ preventScroll: true }); }}
       onSettings={d => { if (d.kind === FIB_KIND) { setFibTab('style'); setFibEdit(d); } else { setActiveObject(d.id); setTreeSection('drawings'); setIndicatorsOpen(true); } }}
       onSaveTemplate={d => setTplModal({ type: 'save', drawing: d })} onDeleteTemplate={(name, kind) => setTplModal({ type: 'delete', name, kind })}
@@ -656,6 +659,6 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
       onPreview={next => { if (!locked) manager.current?.update(next); }}
       onCommit={next => { if (!locked) { manager.current?.update(next); checkpoint(); } setFibEdit(null); setFibTab('style'); }}
       onCancel={initial => { if (!locked) manager.current?.update(initial); setFibEdit(null); setFibTab('style'); }} />}
-    {editor && <Modal open onClose={() => { if (editor.cell) manager.current?.endTableEdit(); setEditor(null); }} title={t(editor.cell ? 'cw.cell' : 'cw.text')}><InputField label={t('cw.text')} hint={t('cw.text.hint')}><textarea className={fieldClass} value={editor.text} onChange={e => setEditor({ ...editor, text: e.target.value })} /></InputField><Button className="mt-3" variant="primary" hint={t('cw.apply.hint')} onClick={() => { if (locked) return; if (editor.cell) { manager.current?.setTableCellText(editor.drawing.id, editor.cell, editor.text); manager.current?.endTableEdit(); } else manager.current?.update({ ...editor.drawing, text: editor.text }); checkpoint(); setEditor(null); }}>{t('cw.apply')}</Button></Modal>}
+    {editor && <Modal windowId="drawing-text-editor" open onClose={() => { if (editor.cell) manager.current?.endTableEdit(); setEditor(null); }} title={t(editor.cell ? 'cw.cell' : 'cw.text')}><InputField label={t('cw.text')} hint={t('cw.text.hint')}><textarea className={fieldClass} value={editor.text} onChange={e => setEditor({ ...editor, text: e.target.value })} /></InputField><Button className="mt-3" variant="primary" hint={t('cw.apply.hint')} onClick={() => { if (locked) return; if (editor.cell) { manager.current?.setTableCellText(editor.drawing.id, editor.cell, editor.text); manager.current?.endTableEdit(); } else manager.current?.update({ ...editor.drawing, text: editor.text }); checkpoint(); setEditor(null); }}>{t('cw.apply')}</Button></Modal>}
   </div>;
 }

@@ -8,6 +8,7 @@ import { dialogTab, openDrawings } from '../fixtures/chart-dialog';
 import { formationRequests } from '../../src/lib/formation/requests';
 import { openCardTab } from '../fixtures/card';
 import { chartReady } from '../fixtures/chart-ready';
+import { confirmReset } from '../fixtures/reset';
 
 // These tests are about the chart itself. The side bar of the one chart starts open from 1024 px and takes 288 px (1107-A21, U4-4a): closed, the chart has its old width
 // `range=7d` was no preset: it fell back to the default range (30 days), which is "All" since 1107-A21. The tests mean seven days: `range=last7`.
@@ -95,6 +96,7 @@ test('Vorlagenmenü speichert eine Vorlage, setzt zurück und lädt sie wieder',
   await expect(templateName).toBeFocused();
   await modal.getByRole('button', { name: msg('cw.saveTemplate'), exact: true }).click();
   await modal.getByRole('button', { name: msg('cw.reset'), exact: true }).click();
+  await confirmReset(page);
   await expect(names).toBeChecked();
   await menu.click();
   await modal.getByRole('button', { name: 'Ohne Namen', exact: true }).click();
@@ -125,6 +127,7 @@ test('Zurückgesetzte Darstellung bleibt je Symbol gespeichert, der Zoom nicht (
   await page.getByTestId('workspace-settings').click();
   await page.getByRole('dialog').getByRole('button', { name: msg('cw.template'), exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: msg('cw.reset'), exact: true }).click();
+  await confirmReset(page);
   await page.getByRole('button', { name: msg('cw.apply'), exact: true }).click();
   await expect.poll(look).toBe('');
 

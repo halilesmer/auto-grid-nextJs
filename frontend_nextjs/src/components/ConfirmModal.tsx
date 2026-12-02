@@ -85,6 +85,7 @@ export default function ConfirmModal({
 
   return (
     <Modal
+      kind="question"
       open={open}
       onClose={onClose}
       dismissible={showCancel && !loading}

@@ -1,5 +1,6 @@
 'use client';
 
+import { WindowGrip } from '@/components/ui/window-move';
 import { useState, type KeyboardEvent } from 'react';
 import { Bell, ChartCandlestick, ChevronLeft, ChevronRight, ExternalLink, Lock, Palette, Bot, Link2, Server, Users, X, type LucideIcon } from 'lucide-react';
 import { VERSION } from '@/app/version';
@@ -193,6 +194,7 @@ export default function SettingsDialog() {
   return (
     <>
       <Modal
+        windowId="app-settings"
         open={open}
         onClose={hide}
         chrome={false}
@@ -207,8 +209,8 @@ export default function SettingsDialog() {
               section ? 'max-md:hidden' : 'max-md:flex-1',
             )}
           >
-            <div className="flex items-center justify-between border-b border-border py-3 pl-5 pr-3 md:border-0 md:px-4 md:pb-2 md:pt-6">
-              <h2 className="text-[22px] font-bold md:text-xl">{t('sdlg.title')}</h2>
+            <div data-window-header className="flex items-center justify-between border-b border-border py-3 pl-5 pr-3 md:border-0 md:px-4 md:pb-2 md:pt-6">
+              <div className="flex items-center gap-2"><WindowGrip className="-ml-1" /><h2 className="text-[22px] font-bold md:text-xl">{t('sdlg.title')}</h2></div>
               <CloseButton className="md:hidden" />
             </div>
             <nav aria-label={t('sdlg.nav.aria')} className="flex flex-col gap-1 px-4 pb-6 pt-2" data-testid="settings-nav">

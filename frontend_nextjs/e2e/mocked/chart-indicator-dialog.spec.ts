@@ -7,6 +7,7 @@ import { msg } from '../fixtures/i18n';
 import { DEMO_ID, expect, test } from '../fixtures/test';
 import { parseIndicators, visibilityFromSeconds } from '../../src/lib/chart-workspace/indicatorStorage';
 import { calculateIndicator, newIndicator, sourceValue, visibleAtInterval, DEFAULT_VISIBILITY } from '../../src/lib/chart-workspace/indicators';
+import { confirmReset } from '../fixtures/reset';
 
 const FREE = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
 const STORAGE = 'grid-robot-chart-workspaces-v1';
@@ -115,6 +116,7 @@ test('UI-19: Görünürlük – Saat-Bereich blendet auf H4 aus; Varsayılanlar:
   await field(page, 'ind.rsiLength').fill('9');
   await dialog(page).getByRole('button', { name: msg('ind.defaults'), exact: true }).click();
   await page.getByRole('button', { name: msg('ind.reset'), exact: true }).click();
+  await confirmReset(page);
   await expect(field(page, 'ind.rsiLength')).toHaveValue('7');
   // Save as default: a new RSI starts from it
   await field(page, 'ind.rsiLength').fill('9');

@@ -9,6 +9,7 @@ import { groupZones, makeZone } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
 import { named, seedFixtureTrend, trendOf } from '../fixtures/formation-trend';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
+import { confirmReset } from '../fixtures/reset';
 
 const URL = `/chart?account=${DEMO_ID}&zone=${ZONE_ID}&form=ABCD`;
 const FORMING_NOW = 1761192000;
@@ -96,7 +97,10 @@ test('Doppelklick öffnet dasselbe Menü; „Bu çizgiyi gizle“ blendet die Ro
   await expect(menu(page)).toBeVisible();
   await menu(page).getByRole('menuitemradio', { name: msg('lineStyle.width.option', { n: 4 }), exact: true }).click();
   await menu(page).getByRole('menuitem', { name: msg('formation.line.reset'), exact: true }).click();
+  await confirmReset(page);
   for (const leg of await legs(page).all()) await expect(leg).toHaveAttribute('stroke-width', '2');
+  await expect(menu(page)).toHaveCount(0); // 1201-A2.10: das Menü schließt vor der Frage
+  await doubleClick(page);
   await menu(page).getByRole('menuitem', { name: msg('formation.line.hide'), exact: true }).click();
   await expect(menu(page)).toHaveCount(0);
   await expect(legs(page)).toHaveCount(0);

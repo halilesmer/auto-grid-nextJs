@@ -40,7 +40,8 @@ export function AddSymbolDialog({ open, onClose, existingSymbols, symbolDetails,
 
   return (
     <Modal
-      open={open}
+      windowId="add-symbol"
+            open={open}
       onClose={close}
       title={t('zone.panel.add')}
       icon={

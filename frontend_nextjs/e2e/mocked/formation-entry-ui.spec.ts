@@ -3,6 +3,7 @@
  * Echte Butterfly-Kerzen (but-buy-h4-02, D wartet) aus dem Mock-Worker.
  * FRM-49 D-Pfeil vor dem D
  */
+import { confirmReset } from '../fixtures/reset';
 import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { parseFixture } from '../../src/lib/formation/fixture';
@@ -107,7 +108,7 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
     await expect(level(page)).toContainText(/^Giriş$/);
     await dbl(page, page.getByTestId('entry-hit'));
     await menu(page).getByRole('menuitem', { name: msg('formation.entry.reset.mark'), exact: true }).click();
-    await page.keyboard.press('Escape');
+    await confirmReset(page);
     await expect(level(page)).toContainText('Giriş · D = XA 1,272');
   });
 

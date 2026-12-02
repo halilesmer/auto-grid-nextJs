@@ -1718,7 +1718,7 @@ kategorien:
           - "Playwright-Test e2e/mocked/modal-backdrop.spec.ts (@UI-21) ausführen."
           - "/chart öffnen, Indikatoren → RSI → Ayarlar, in hellem und dunklem Theme: der Chart hinter dem Dialog ist scharf und nicht abgedunkelt; ein Klick neben den Dialog schließt ihn."
           - "Dashboard → Kontomenü → Konto hinzufügen: auch hinter dem Kontoformular ist die Seite scharf und nicht abgedunkelt."
-        erwartet: "Kein Dialog macht die Seite dahinter unscharf oder dunkler; Schließen durch Klick daneben und Escape funktioniert weiter."
+        erwartet: "Kein Dialog macht die Seite dahinter unscharf oder dunkler; Schließen durch Klick daneben (nur wenn Drücken und Klick beide auf dem Hintergrund waren, UI-32) und Escape funktioniert weiter."
 
       - id: UI-22
         titel: "One chart without modes"
@@ -1826,6 +1826,17 @@ kategorien:
           - "Playwright-Test e2e/mocked/chart-formation-toggle.spec.ts (@UI-31) ausführen."
           - "/chart öffnen, den gewählten Formationsknopf zweimal anklicken: Zeichnung weg, Rahmen und durchgestrichenes Auge, Badge bleibt; nach dem Neuladen bleibt sie weg; zweiter Klick: wieder da."
         erwartet: "Der Klick auf den gewählten Knopf schaltet die Zeichnung um, das Badge bleibt, der Zustand überlebt das Neuladen, ein anderer Knopf zeigt seine Zeichnung."
+
+      - id: UI-32
+        titel: "Fenster lassen sich verschieben; Zurücksetzen fragt zuerst"
+        beschreibung: "Halil 2026-12-01 (Plan 1201-A2): jedes Fenster (gemeinsames Modal mit allen 18 Nutzern, ConfirmModal, Kontoformular als natives dialog) lässt sich an jeder leeren Stelle ziehen: Titel, Ränder, Fußzeile, Texte. Nicht ziehbar sind Knöpfe, Links, Eingabefelder, Schieber, Farbfelder, Scrollleisten, contenteditable und auswählbarer Text (data-selectable, z. B. API-Schlüssel); weniger als 4 px Bewegung zählt als Klick. Links im Titel steht ein Griff mit sechs Punkten (Tooltip: Verschieben, Doppelklick zentriert, Pfeiltasten 16 px, mit Umschalt 64 px, Pos1 zentriert). Die Position gilt pro Fenster-ID (nicht Titeltext) in diesem Browser (localStorage grid-robot-window-positions), nicht im Worker. Mindestens die Titelzeile bleibt im Bild (senkrecht ganz, waagerecht mindestens 140 px); beim Verkleinern des Browserfensters und beim Öffnen gilt die Regel erneut. Doppelklick auf den Titel zentriert und löscht die gemerkte Position. Rückfragen (ConfirmModal, Vorlage speichern/überschreiben, kind=question) öffnen sich in der Mitte des öffnenden Fensters, merken nichts und liegen immer ganz im Bild. Schließen durch Klick daneben nur, wenn Drücken und Klick beide auf dem Hintergrund waren; ein außerhalb losgelassener Zug schließt nicht. Unter 640 px Breite bleibt alles fest. Jedes „Auf Standard zurücksetzen“ fragt zuerst (A2.10): Chart-Einstellungen Vorlagenmenü und Werkzeugleiste, Dock-Gruppenmenü, Formationslinien (Menü, Tabelle, Alle) und Einstieg/D-Pfeil (Block und Markenmenü), Trendlinienmenü und Trend-Einstellungen, Indikator-Einstellungen, Fibonacci-Vorlagenmenü, „Orijinal ayarlara dön“ (Fenster, schwebende Leiste, Kontextmenü) und der Standard-Knopf der schwebenden Leiste. „Als Standard speichern“ fragt nicht. Der Hintergrund bleibt durchsichtig (UI-21)."
+        code: [frontend_nextjs/src/components/ui/modal.tsx, frontend_nextjs/src/components/ui/window-move.tsx, frontend_nextjs/src/lib/windowPosition.ts, frontend_nextjs/src/components/ResetConfirm.tsx, frontend_nextjs/src/components/ConfirmModal.tsx, frontend_nextjs/src/components/account/components/AccountFormDialog.tsx]
+        tiers: [e2e]
+        pruefung:
+          - "Playwright-Test e2e/mocked/movable-windows.spec.ts (@UI-32) ausführen."
+          - "/chart öffnen, Chart-Einstellungen: das Fenster an einer leeren Stelle an den rechten Rand ziehen, Vorlage → Zurücksetzen: die Rückfrage liegt über dem Fenster und ganz im Bild; Vazgeç ändert nichts."
+          - "Fenster verschieben, Seite neu laden, Einstellungen wieder öffnen: gleiche Stelle; Doppelklick auf den Titel zentriert."
+        erwartet: "Fenster bleiben mit dem Titel im Bild und merken ihre Stelle pro Browser; Rückfragen erscheinen beim öffnenden Fenster; jedes Zurücksetzen auf Standard fragt vorher."
 
   # ---------------------------------------------------------------------------
   - id: ANA
