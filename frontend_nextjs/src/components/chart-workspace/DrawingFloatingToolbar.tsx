@@ -1,5 +1,6 @@
 'use client';
 
+import type { ConfirmResetFn } from '@/components/ResetConfirm';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Baseline, GripVertical, LayoutGrid, Lock, LockOpen, MoreHorizontal, PaintBucket, PenLine, RotateCcw, Save, Settings2, Trash2, Type, X } from 'lucide-react';
 import { factoryStyleFor, type Drawing, type DrawingManager, type DrawingStyle } from 'lightweight-charts-drawing';
@@ -30,6 +31,8 @@ function stripColors(ds: readonly Drawing[], fill: boolean): string[] {
 const gradient = (colors: readonly string[]) => colors.length === 1 ? colors[0] : `linear-gradient(90deg,${colors.map((c, i) => `${c} ${i / colors.length * 100}% ${(i + 1) / colors.length * 100}%`).join(',')})`;
 
 export interface DrawingFloatingToolbarProps {
+  /** Sıfırlama sorusunu çalışma alanı açar: çubuk seçim kalkınca kaybolur, soru onunla gitmemeli */
+  confirmReset: ConfirmResetFn;
   drawings: readonly Drawing[];
   /** Refs: yalnız efekt ve olay işleyicilerinde okunur */
   manager: RefObject<DrawingManager | null>;
@@ -51,7 +54,7 @@ export interface DrawingFloatingToolbarProps {
 }
 
 /** Seçili çizimin yüzen araç çubuğu (plan 1110-A4.13, UI-29). Düğme listesi türe göre (floatingBar.ts). */
-export function DrawingFloatingToolbar({ drawings, manager, binding, root: rootRef, overlayLayout, allLocked, hidden, onChange, onRemove, onSettings, onMore, onSaveTemplate, onDeleteTemplate }: DrawingFloatingToolbarProps) {
+export function DrawingFloatingToolbar({ drawings, manager, binding, root: rootRef, overlayLayout, allLocked, hidden, onChange, onRemove, onSettings, onMore, onSaveTemplate, onDeleteTemplate, confirmReset }: DrawingFloatingToolbarProps) {
   const t = useT();
   const bar = useRef<HTMLDivElement>(null);
   const saved = useChartWorkspaceStore(s => s.floatingBar);
@@ -198,14 +201,14 @@ export function DrawingFloatingToolbar({ drawings, manager, binding, root: rootR
     if (open.id === 'template') return pop(list(<>
       {isFib && <div className="flex items-center gap-1" data-testid="fbar-template-preset-row">
         <div className="min-w-0 flex-1">{item('preset', userTemplates?.[PRESET_ID] ? `${t('fib.presetName')} (${t('fib.changed')})` : t('fib.presetName'), t(k('template.preset.hint')), undefined, 'fbar-template-preset', () => applyTemplate(presetStyleOf(userTemplates)))}</div>
-        {userTemplates?.[PRESET_ID] && <PresetReset testId="fbar-template-preset-reset" onReset={() => { useChartWorkspaceStore.getState().deleteDrawingTemplate(PRESET_ID, kind); setOpen(null); }} />}
+        {userTemplates?.[PRESET_ID] && <PresetReset testId="fbar-template-preset-reset" onReset={() => confirmReset('preset', 'now', () => { useChartWorkspaceStore.getState().deleteDrawingTemplate(PRESET_ID, kind); setOpen(null); })} />}
       </div>}
       {templates.map(n => <div key={n} className="group flex items-center" data-testid="fbar-template-row">
         <div className="min-w-0 flex-1">{item(n, n, t(k('template.user.hint')), activeName(userTemplates?.[n] ?? {}) || undefined, 'fbar-template-user', () => applyTemplate(templateStyleOf(kind, userTemplates?.[n])))}</div>
         <Button size="icon-xs" variant="ghost" className="shrink-0 text-muted-foreground hover:text-danger" data-testid="fbar-template-delete" aria-label={t('fib.deleteTemplate', { name: n })} hint={t('fib.deleteTemplate.hint')} onClick={() => { onDeleteTemplate(n, kind); setOpen(null); }}><X size={14} /></Button>
       </div>)}
       <Button size="sm" variant="ghost" className="justify-start gap-2" data-testid="fbar-template-save" hint={t('ctx.saveTemplate.hint')} onClick={() => { if (first) onSaveTemplate(first); setOpen(null); }}><Save size={14} />{t('ctx.saveTemplate')}</Button>
-      <Button size="sm" variant="ghost" className="justify-start gap-2" data-testid="fbar-template-defaults" hint={t('fib.applyDefaults.hint')} onClick={() => applyFactory()}><RotateCcw size={14} />{t('fib.applyDefaults')}</Button>
+      <Button size="sm" variant="ghost" className="justify-start gap-2" data-testid="fbar-template-defaults" hint={t('fib.applyDefaults.hint')} onClick={() => confirmReset('fib', 'now', () => applyFactory())}><RotateCcw size={14} />{t('fib.applyDefaults')}</Button>
     </>));
     return null;
   };

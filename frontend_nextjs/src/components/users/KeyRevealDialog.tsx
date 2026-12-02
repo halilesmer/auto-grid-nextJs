@@ -39,6 +39,7 @@ export default function KeyRevealDialog({ issued, onClose }: { issued: IssuedKey
 
   return (
     <Modal
+      windowId="key-reveal"
       open={Boolean(issued)}
       onClose={onClose}
       title={t('users.key.title', { name: issued?.user.name ?? '' })}
@@ -49,7 +50,7 @@ export default function KeyRevealDialog({ issued, onClose }: { issued: IssuedKey
       }
       className="max-w-lg"
     >
-      <div className="space-y-4" data-testid="key-reveal">
+      <div className="space-y-4" data-testid="key-reveal" data-selectable>
         <Alert tone="warning">{t('users.key.warning')}</Alert>
 
         <InputField label={t('users.key.field')} hint={t('users.key.field.hint')}>

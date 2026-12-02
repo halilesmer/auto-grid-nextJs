@@ -1,4 +1,5 @@
 'use client';
+import { useResetConfirm } from '@/components/ResetConfirm';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Eye, EyeOff, GraduationCap, RotateCcw, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -24,6 +25,7 @@ const LIMIT = 20;
  * the settings were opened (a new indicator stays, with its default look), OK keeps it.
  */
 export function IndicatorDialog({ values, favorites, focusId = null, onChange, onClose, timeframeSec, drawingsPanel, drawingCount, initialSection = 'indicators' }: { initialSection?: Section; values: Indicator[]; favorites: Indicator['kind'][]; focusId?: string | null; onChange: (v: Indicator[]) => void; onClose: () => void; timeframeSec: number; drawingsPanel: ReactNode; drawingCount: number }) {
+  const { confirmReset, resetDialog } = useResetConfirm();
   const t = useT(), fmt = useFormat(), defaults = useChartWorkspaceStore(s => s.indicatorDefaults), saveDefault = useChartWorkspaceStore(s => s.saveIndicatorDefault);
   const [editing, setEditing] = useState<string | null>(focusId);
   const [tab, setTab] = useState<TabId>('inputs');
@@ -52,7 +54,7 @@ export function IndicatorDialog({ values, favorites, focusId = null, onChange, o
       { id: 'indicators', label: `${t('cw.tab.indicators')} · ${fmt.number(values.length)}`, hint: t('cw.tab.indicators.hint') },
       { id: 'drawings', label: `${t('cw.tab.drawings')} · ${fmt.number(drawingCount)}`, hint: t('cw.tab.drawings.hint') },
     ];
-    return <Modal open onClose={onClose} title={t('cw.indicatorsAndDrawings')} className="max-h-[90dvh] max-w-4xl overflow-y-auto">
+    return <Modal windowId="indicators" open onClose={onClose} title={t('cw.indicatorsAndDrawings')} className="max-h-[90dvh] max-w-4xl overflow-y-auto">
       <AnimatedTabs tabs={sections} activeTab={section} onChange={id => setSection(id as Section)} className="mb-4" />
       {section === 'drawings' ? drawingsPanel : <div data-testid="indicator-list">
         {favorites.length > 0 && <div className="mb-3"><p className="mb-2 text-sm font-medium">{t('cw.favoriteIndicators')}</p><div className="flex flex-wrap gap-2">{favorites.map(kind => <Button key={kind} size="sm" hint={t(values.length >= LIMIT ? 'cw.indicatorLimit.hint' : 'cw.add.hint')} disabled={values.length >= LIMIT} onClick={() => add(kind)}><span aria-hidden="true">★ </span>{kind}</Button>)}</div></div>}
@@ -74,7 +76,7 @@ export function IndicatorDialog({ values, favorites, focusId = null, onChange, o
     { id: 'visibility', label: t('ind.tab.visibility'), hint: t('ind.tab.visibility.hint') },
   ];
   const props = { indicator: current, update: (change: Partial<Indicator>) => update(current.id, change), timeframeSec, tones };
-  return <Modal open onClose={cancel} title={current.kind} className="flex max-h-[90dvh] max-w-md flex-col" >
+  return <Modal windowId="indicator-settings" open onClose={cancel} title={current.kind} className="flex max-h-[90dvh] max-w-md flex-col" >
     <div className="-mx-6 -mb-6 flex min-h-0 flex-1 flex-col" data-indicator={current.kind} data-indicator-id={current.id} data-testid="indicator-settings">
       <div className="px-6"><AnimatedTabs tabs={tabs} activeTab={tab} onChange={id => setTab(id as TabId)} /></div>
       <div className="max-h-[60dvh] min-h-[22rem] overflow-y-auto px-6 py-4">
@@ -85,7 +87,7 @@ export function IndicatorDialog({ values, favorites, focusId = null, onChange, o
       <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-6 py-3">
         <DropdownMenu label={t('ind.defaults')} hint={t('ind.defaults.hint')} side="top" align="left" size="sm" panelClassName="w-60" icon={<span>{t('ind.defaults')} ▾</span>}>
           <DropdownMenuGroup>
-            <DropdownMenuItem icon={<RotateCcw className="size-4" aria-hidden="true" />} hint={t('ind.reset.hint')} onSelect={() => reset(current)}>{t('ind.reset')}</DropdownMenuItem>
+            <DropdownMenuItem icon={<RotateCcw className="size-4" aria-hidden="true" />} hint={t('ind.reset.hint')} onSelect={() => confirmReset('indicator', 'later', () => reset(current))}>{t('ind.reset')}</DropdownMenuItem>
             {hasRulebookSettings(current) && <DropdownMenuItem icon={<GraduationCap className="size-4" aria-hidden="true" />} hint={t('ind.rulebook.hint')} onSelect={() => update(current.id, withRulebookSettings(current))} data-testid="indicator-rulebook">{t('ind.rulebook')}</DropdownMenuItem>}
             <DropdownMenuItem icon={<Save className="size-4" aria-hidden="true" />} hint={t('ind.saveDefault.hint')} onSelect={() => saveDefault(current)}>{t('ind.saveDefault')}</DropdownMenuItem>
           </DropdownMenuGroup>
@@ -93,5 +95,6 @@ export function IndicatorDialog({ values, favorites, focusId = null, onChange, o
         <div className="flex gap-2"><Button variant="outline" hint={t('ind.cancel.hint')} onClick={cancel}>{t('cw.cancel')}</Button><Button variant="primary" hint={t('ind.ok.hint')} onClick={onClose}>{t('ind.ok')}</Button></div>
       </div>
     </div>
+    {resetDialog}
   </Modal>;
 }

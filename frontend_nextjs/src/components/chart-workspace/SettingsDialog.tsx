@@ -1,5 +1,6 @@
 'use client';
 
+import { useResetConfirm } from '@/components/ResetConfirm';
 import { useId, useState, type ReactNode } from 'react';
 import { AlignLeft, CandlestickChart, Check, ChevronDown, Layers, Paintbrush, RotateCcw, Ruler, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -65,6 +66,7 @@ const SECTION_ICONS: Record<Section, LucideIcon> = { symbol: CandlestickChart, s
 
 export function SettingsDialog({ initialSection = 'symbol', toolbarResettable = false, initialAppearance, onApply, onClose, overlayContent, rollbackOverlays, commitOverlays, countdownAvailable, priceClockAvailable, ohlcAvailable, defaultMargins }: { initialSection?: Section; toolbarResettable?: boolean; initialAppearance: Appearance; onApply: (appearance: Appearance) => void; onClose: () => void; overlayContent?: ReactNode; rollbackOverlays: () => void; commitOverlays: () => void; countdownAvailable: boolean; priceClockAvailable: boolean; ohlcAvailable: boolean; defaultMargins?: { top: number; bottom: number } }) {
   const t = useT(), s = useChartWorkspaceStore();
+  const { confirmReset, resetDialog } = useResetConfirm();
   const saved = s.preview ?? initialAppearance;
   const a = !saved.marginsSet && defaultMargins ? { ...saved, marginTop: defaultMargins.top * 100, marginBottom: defaultMargins.bottom * 100 } : saved;
   const [section, setSection] = useState<Section>(initialSection);
@@ -105,7 +107,7 @@ export function SettingsDialog({ initialSection = 'symbol', toolbarResettable = 
   const chooseTemplate = (v: string) => { setTemplate(v); s.setPreview(s.templates[v] ?? { ...DEFAULT_APPEARANCE, border: v === 'classic', preset: v === 'classic' ? 'classic' : 'auto' }); };
   const templateLabel = (v: string) => (v === 'auto' || v === 'classic' ? t(`cw.${v}`) : v);
   const templateHint = (v: string) => (v === 'auto' || v === 'classic' ? t(`cw.${v}.hint`) : t('cw.template.hint'));
-  return <Modal open onClose={cancel} title={t('cw.settings')} className="flex h-[min(640px,90dvh)] max-w-3xl flex-col">
+  return <Modal windowId="chart-settings" open onClose={cancel} title={t('cw.settings')} className="flex h-[min(640px,90dvh)] max-w-3xl flex-col">
     <div className="-mx-6 -mb-6 flex min-h-0 flex-1 flex-col border-t border-border" data-testid="chart-workspace-settings">
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
         <nav className="flex shrink-0 gap-2 overflow-x-auto border-b border-border p-3 sm:w-56 sm:flex-col sm:overflow-x-visible sm:border-b-0 sm:border-r" aria-label={t('cw.settings')}>{sections.map(tab => { const Icon = SECTION_ICONS[tab]; return <Button key={tab} variant="ghost" wrapperClassName="shrink-0 sm:w-full" className={cn('h-10 w-full justify-start gap-3 px-3 text-sm', tab === section && 'bg-accent font-semibold text-foreground')} aria-pressed={tab === section} hint={t(`cw.${tab}.hint`)} onClick={() => setSection(tab)}><Icon className="size-[18px] shrink-0" aria-hidden="true" />{t(`cw.${tab}`)}</Button>; })}</nav>
@@ -115,12 +117,13 @@ export function SettingsDialog({ initialSection = 'symbol', toolbarResettable = 
         <DropdownMenu label={t('cw.template')} hint={t('cw.template.hint')} side="top" align="left" size="sm" panelClassName="max-h-[70dvh] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto" icon={<span className="inline-flex items-center gap-2">{t('cw.template')}<ChevronDown className="size-3.5" aria-hidden="true" /></span>}>
           <DropdownMenuGroup className="max-h-48 overflow-y-auto">{['auto', 'classic', ...Object.keys(s.templates)].map(v => <DropdownMenuItem key={v} icon={<Check className={cn('size-4', v !== template && 'opacity-0')} aria-hidden="true" />} hint={templateHint(v)} onSelect={() => chooseTemplate(v)}>{templateLabel(v)}</DropdownMenuItem>)}</DropdownMenuGroup>
           <DropdownMenuGroup className="grid gap-2 p-3"><InputField label={t('cw.templateName')} hint={t('cw.templateName.hint')}><input className={fieldClass} value={name} maxLength={80} onChange={e => setName(e.target.value)} /></InputField><Button size="sm" variant="outline" hint={t('cw.saveTemplate.hint')} disabled={!name.trim()} onClick={() => { s.saveTemplate(name, saved); setTemplate(name.trim()); }}>{t('cw.saveTemplate')}</Button></DropdownMenuGroup>
-          <DropdownMenuGroup><DropdownMenuItem icon={<RotateCcw className="size-4" aria-hidden="true" />} hint={t('cw.reset.hint')} onSelect={() => { setTemplate('auto'); s.setPreview({ ...DEFAULT_APPEARANCE }); }}>{t('cw.reset')}</DropdownMenuItem></DropdownMenuGroup>
+          <DropdownMenuGroup><DropdownMenuItem icon={<RotateCcw className="size-4" aria-hidden="true" />} hint={t('cw.reset.hint')} onSelect={() => confirmReset('appearance', 'later', () => { setTemplate('auto'); s.setPreview({ ...DEFAULT_APPEARANCE }); })}>{t('cw.reset')}</DropdownMenuItem></DropdownMenuGroup>
         </DropdownMenu>
         {/* UI-16 (1105-A5.8.4): sofort wirksam, unabhängig von Übernehmen/Abbrechen; dieselbe Aktion steht unten im Griff-Menü jeder Gruppe */}
-        {toolbarResettable && <Button size="sm" variant="ghost" data-testid="settings-toolbar-reset" hint={t(toolbarAuto ? 'cw.tbReset.auto.hint' : 'cw.tbReset.hint')} disabled={toolbarAuto} onClick={() => s.resetDockLayout()}><RotateCcw className="size-3.5" aria-hidden="true" />{t('cw.tbReset')}</Button>}
+        {toolbarResettable && <Button size="sm" variant="ghost" data-testid="settings-toolbar-reset" hint={t(toolbarAuto ? 'cw.tbReset.auto.hint' : 'cw.tbReset.hint')} disabled={toolbarAuto} onClick={() => confirmReset('toolbar', 'now', () => s.resetDockLayout())}><RotateCcw className="size-3.5" aria-hidden="true" />{t('cw.tbReset')}</Button>}
         <div className="ml-auto flex gap-2"><Button variant="outline" hint={t('cw.cancel.hint')} onClick={cancel}>{t('cw.cancel')}</Button><Button variant="primary" hint={t('cw.apply.hint')} onClick={() => { onApply(saved); s.setPreview(null); commitOverlays(); onClose(); }}>{t('cw.apply')}</Button></div>
       </div>
     </div>
+    {resetDialog}
   </Modal>;
 }

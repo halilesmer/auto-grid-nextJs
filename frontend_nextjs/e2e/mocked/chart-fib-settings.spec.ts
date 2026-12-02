@@ -9,6 +9,7 @@ import { openDrawings } from '../fixtures/chart-dialog';
 import { chartReady, hideFormationDrawings } from '../fixtures/chart-ready';
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, expect, test } from '../fixtures/test';
+import { confirmReset } from '../fixtures/reset';
 
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
 const KEY = 'grid-robot-chart-workspaces-v1';
@@ -115,6 +116,7 @@ test('UI-27: die feste Vorlage setzt 24 Plätze; Vorlage speichern, anwenden, ü
   // Fabrikwerte, dann die gespeicherte Vorlage wieder anwenden
   await menu().click();
   await page.getByTestId('fib-apply-defaults').click();
+  await confirmReset(page);
   await expect(levelBoxes(page).first().getByLabel(msg('fib.coeff'), { exact: true })).toHaveValue('0');
   await expect(levelBoxes(page).nth(1).getByLabel(msg('fib.coeff'), { exact: true })).toHaveValue('0.236');
   await menu().click();
@@ -259,6 +261,7 @@ test('UI-27: hazır şablonun üzerine yaz, uygula yeni stili verir, Orijinal ay
   await expect(page.getByTestId('fib-template-preset').locator('svg').first()).not.toHaveClass(/opacity-0/); // 1124-A7.1.4: Haken steht auf der festen Zeile
   // Fabrikwerte, sonra hazır şablonu uygula: kullanıcının kopyası gelir
   await page.getByTestId('fib-apply-defaults').click();
+  await confirmReset(page);
   await menu().click();
   await page.getByTestId('fib-template-preset').click();
   await expect(levelBoxes(page)).toHaveCount(24);
@@ -266,6 +269,7 @@ test('UI-27: hazır şablonun üzerine yaz, uygula yeni stili verir, Orijinal ay
   // Orijinal ayarlara dön: kopya silinir, hazır set geri
   await menu().click();
   await page.getByTestId('fib-template-preset-reset').click();
+  await confirmReset(page);
   await expect.poll(copy).toBeNull();
   await expect(first()).toBeChecked({ checked: presetFirstVisible });
   await menu().click();

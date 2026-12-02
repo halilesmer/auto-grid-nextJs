@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test';
 import { chartReady, hideFormationDrawings } from '../fixtures/chart-ready';
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, expect, test } from '../fixtures/test';
+import { confirmReset } from '../fixtures/reset';
 
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
 const KEY = 'grid-robot-chart-workspaces-v1';
@@ -157,7 +158,13 @@ test('UI-29: geänderte hazır şablon: Kopie ersetzt sie, nicht als eigene Zeil
   await expect(page.getByTestId('fbar-template-preset')).toContainText(msg('fib.changed'));
   await expect(page.getByTestId('fbar-template-user')).toHaveText('Alt');
   await page.getByTestId('fbar-template-preset-reset').click();
+  await confirmReset(page);
   await expect.poll(() => page.evaluate((key) => Object.keys(JSON.parse(localStorage.getItem(key) || '{}').drawingTemplates?.['fib-retracement'] ?? {}), KEY)).toEqual(['Alt']);
+  // Das Fragefenster nimmt den Fokus aus dem Arbeitsbereich: die Auswahl fällt weg (wie bei jedem Fenster), also die Zeichnung neu wählen
+  await page.mouse.move((x1 + x2) / 2 - box.width * .01, y1 + 80);
+  await page.waitForTimeout(150);
+  await page.mouse.click((x1 + x2) / 2 - box.width * .01, y1 + 80);
+  await expect(bar(page)).toBeVisible();
   await page.getByTestId('fbar-template').click();
   await expect(page.getByTestId('fbar-template-preset')).not.toContainText(msg('fib.changed'));
   await expect(page.getByTestId('fbar-template-preset-reset')).toHaveCount(0);

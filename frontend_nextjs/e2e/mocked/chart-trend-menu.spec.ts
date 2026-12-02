@@ -12,6 +12,7 @@ import { named, seedFixtureTrend, trendOf } from '../fixtures/formation-trend';
 import { nearestDistance } from '../../src/lib/chart/trendHit';
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
+import { confirmReset } from '../fixtures/reset';
 
 const bars = parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/trd-up-d1-01.json', 'utf-8'))).bars;
 const D1_SERIES = bars.map((b) => [b.time, b.open, b.high, b.low, b.close]);
@@ -165,18 +166,19 @@ test.describe('ANA-25 Trendlinie: Menü per Rechtsklick und Doppelklick', () => 
     });
   }
 
-  test('„Varsayılana dön“ stellt Farbe, Typ und Dicke beider Richtungen her und lässt das Menü offen', { tag: '@ANA-25' }, async ({ page, worker }) => {
+  test('„Varsayılana dön“ fragt zuerst (Menü schließt), stellt dann Farbe, Typ und Dicke beider Richtungen her', { tag: '@ANA-25' }, async ({ page, worker }) => {
     await open(page, worker);
     await rightClick(page);
     await menu(page).getByRole('menuitemradio', { name: msg('lineStyle.width.option', { n: 4 }), exact: true }).click();
     await menu(page).getByRole('menuitemradio', { name: msg('lineStyle.type.dotted'), exact: true }).click();
     await expect(chart(page)).toHaveAttribute('data-trend-width', '4');
     await menu(page).getByRole('menuitem', { name: msg('trendLine.reset'), exact: true }).click();
+    await confirmReset(page);
     await expect(chart(page)).toHaveAttribute('data-trend-width', '2');
     await expect(chart(page)).toHaveAttribute('data-trend-width-down', '2');
     await expect(chart(page)).toHaveAttribute('data-trend-style', 'solid');
     await expect(chart(page)).toHaveAttribute('data-trend-color', ',');
-    await expect(menu(page)).toBeVisible();
+    await expect(menu(page)).toHaveCount(0); // 1201-A2.10: das Menü schließt vor der Frage
   });
 
   test('Doppelklick öffnet dasselbe Menü; ein Klick außerhalb schließt es', { tag: '@ANA-25' }, async ({ page, worker }) => {

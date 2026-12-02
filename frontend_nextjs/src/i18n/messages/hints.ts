@@ -213,6 +213,8 @@ const existingHints = defineArea(
     // --- Ortak arayüz ---
     'ui.hint': 'Bilgi',
     'ui.close.hint': 'Pencereyi kapatır.',
+    'ui.window.move.hint': 'Pencereyi taşır: sürükleyin ya da pencerenin boş bir yerinden tutun. Çift tık ortalar; ok tuşları 16 piksel (Shift ile 64 piksel) kaydırır, Home ortalar.',
+    'reset.confirm.ok.hint': 'Ayarları varsayılan değerlere döndürür.',
     'ui.dismiss.hint': 'Bu bildirimi kapatır.',
 
     // --- VPS ---
@@ -923,6 +925,8 @@ const existingHints = defineArea(
     // --- Shared UI ---
     'ui.hint': 'Info',
     'ui.close.hint': 'Closes the window.',
+    'ui.window.move.hint': 'Moves the window: drag it, or grab any empty spot. Double-click centers it; arrow keys move 16 pixels (64 with Shift), Home centers.',
+    'reset.confirm.ok.hint': 'Sets the settings back to their default values.',
     'ui.dismiss.hint': 'Dismisses this notification.',
 
     // --- VPS ---
@@ -1633,6 +1637,8 @@ const existingHints = defineArea(
     // --- Gemeinsame UI ---
     'ui.hint': 'Info',
     'ui.close.hint': 'Schließt das Fenster.',
+    'ui.window.move.hint': 'Verschiebt das Fenster: ziehen oder an einer leeren Stelle greifen. Doppelklick zentriert, Pfeiltasten verschieben um 16 Pixel (mit Umschalt 64), Pos1 zentriert.',
+    'reset.confirm.ok.hint': 'Setzt die Einstellungen auf ihre Standardwerte zurück.',
     'ui.dismiss.hint': 'Blendet diese Meldung aus.',
 
     // --- VPS ---

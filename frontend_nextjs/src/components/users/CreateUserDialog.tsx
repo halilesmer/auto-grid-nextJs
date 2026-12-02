@@ -39,7 +39,7 @@ export default function CreateUserDialog({
   };
 
   return (
-    <Modal open={open} onClose={onClose} dismissible={!busy} title={t('users.create.title')}>
+    <Modal windowId="create-user" open={open} onClose={onClose} dismissible={!busy} title={t('users.create.title')}>
       <form
         className="space-y-4"
         data-testid="create-user-dialog"

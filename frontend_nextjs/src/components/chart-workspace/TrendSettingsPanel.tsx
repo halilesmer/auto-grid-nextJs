@@ -1,5 +1,6 @@
 'use client';
 
+import { useResetConfirm } from '@/components/ResetConfirm';
 import { useId, useState } from 'react';
 import { Check, ChevronDown, Save, Trash2 } from 'lucide-react';
 import ConfirmModal from '@/components/ConfirmModal';
@@ -103,6 +104,7 @@ export function TrendSettingsPanel() {
   const revertTrend = useAnalysisPrefsStore((st) => st.revertTrend);
   // Nur im Modus Formation rechnen Formationen, Suche und Alarm mit den Werten: dort bestätigt der Nutzer (FRM-42). In Setup und Frei gilt jede Änderung sofort, auf der angewendeten Einstellung; ein offener Entwurf aus Formation wird dort weder gezeigt noch angewendet (R1-03).
   const confirm = useTrendConfirm();
+  const { confirmReset, resetDialog } = useResetConfirm();
   const s = confirm ? draft : applied;
   const templates = useAnalysisPrefsStore((st) => st.trendTemplates);
   const saveTemplate = useAnalysisPrefsStore((st) => st.saveTrendTemplate);
@@ -208,10 +210,11 @@ export function TrendSettingsPanel() {
               : names.map((n) => <TemplateRow key={n} name={n} summary={trendSummaryText(templates[n], t, fmt)} active={current === n} onApply={() => apply(n)} onDelete={() => setDeleting(n)} />)}
           </DropdownMenuGroup>
         </DropdownMenu>
-        <Button size="sm" variant="outline" hint={t('cw.trend.reset.hint')} data-testid="trend-reset" onClick={() => { setPicked(''); if (confirm) reset(); else setAppliedTrend(DEFAULT_TREND_SETTINGS); }}>{t('cw.trend.reset')}</Button>
+        <Button size="sm" variant="outline" hint={t('cw.trend.reset.hint')} data-testid="trend-reset" onClick={() => confirmReset('trendSettings', confirm ? 'later' : 'now', () => { setPicked(''); if (confirm) reset(); else setAppliedTrend(DEFAULT_TREND_SETTINGS); })}>{t('cw.trend.reset')}</Button>
       </div>
       {saveOpen && <SaveTemplateModal id={id} names={names} title={t('cw.trend.template.saveTitle')} testPrefix="trend" summaries={(n) => templates[n] ? { current: trendSummaryText(templates[n], t, fmt), next: trendSummaryText(s, t, fmt) } : null} onClose={() => setSaveOpen(false)} onSave={(n) => { saveTemplate(n, s); setPicked(n); setSaveOpen(false); }} />}
       {deleting && <ConfirmModal open title={t('cw.trend.template.deleteTitle')} message={t('cw.trend.template.deleteMessage', { name: deleting })} confirmHint={t('cw.trend.template.deleteConfirm.hint')} variant="danger" onClose={() => setDeleting(null)} onConfirm={() => { deleteTemplate(deleting); if (picked === deleting) setPicked(''); setDeleting(null); }} />}
+      {resetDialog}
     </div>
   );
 }

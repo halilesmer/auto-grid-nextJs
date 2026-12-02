@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { DEMO_ID, test, expect } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
+import { confirmReset } from '../fixtures/reset';
 
 // Taşınabilir araç grupları (UI-16, 1105-A5.8, journal 2026-11-05-toolbar-groups). UI-17 (1106-A1, S2) ile paketler yuvalara taşındı:
 // bu dosya UI-16'nın davranışını (tutamaç, menü, sürükle-bırak, serbest alan, 375 px) yeni modelde doğrular; yuva ve ok menüsü testleri chart-dock.spec.ts'te.
@@ -116,6 +117,7 @@ test('"Yerleşimi sıfırla" ayarlar diyaloğunda ve tutamaç menüsünde varsay
   const reset = page.getByTestId('settings-toolbar-reset');
   await expect(reset).toBeEnabled();
   await reset.click();
+  await confirmReset(page);
   await expect(reset).toBeDisabled();
   // Die Speicherung läuft nach dem Klick asynchron (persist): abwarten statt sofort lesen
   const readStored = () => page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}'), storageKey);
@@ -129,6 +131,7 @@ test('"Yerleşimi sıfırla" ayarlar diyaloğunda ve tutamaç menüsünde varsay
   await expect(group(page, 'window')).toHaveAttribute('data-zone', 'free');
   await handle(page, 'window').click();
   await page.getByTestId('dock-reset').click();
+  await confirmReset(page);
   await expect(row(page, 'bottom').locator('[data-dock-pkg="window"]')).toBeVisible();
   expect((await stored(page)).free).toEqual({});
 });

@@ -67,7 +67,8 @@ export default function UpdateModal({
   const t = useT();
   return (
     <Modal
-      open={isOpen && !!updateResult}
+      windowId="update"
+            open={isOpen && !!updateResult}
       onClose={onClose}
       title={t('update.title')}
       icon={

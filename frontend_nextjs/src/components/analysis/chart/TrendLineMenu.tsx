@@ -1,5 +1,6 @@
 'use client';
 
+import { useResetConfirm } from '@/components/ResetConfirm';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { IChartApi, MouseEventParams, Time } from 'lightweight-charts';
 import { useDrawingPriority, useToolGrace } from '@/components/chart-workspace/drawingPriority';
@@ -33,15 +34,19 @@ function TrendLineMenu({ x, y, onClose, onSettings }: { x: number; y: number; on
     if (Object.keys(shared).length) set('trendDown', shared);
   }, [set]);
   const patchDown = useCallback((p: Partial<LineStyleSpec>) => set('trendDown', { color: p.color }), [set]);
+  const { confirmReset, resetDialog, asking } = useResetConfirm(onClose);
   return (
-    <ContextMenu x={x} y={y} label={t('trendLine.menu')} onClose={onClose} data-testid="trend-menu">
+    <>
+    {!asking && <ContextMenu x={x} y={y} label={t('trendLine.menu')} onClose={onClose} data-testid="trend-menu">
       <ContextMenuLabel>{t('trendLine.menu')}</ContextMenuLabel>
       <LineStyleControls spec={up} onChange={patchUp} auto="candle" colorLabel="trendLine.up" />
       <LineStyleControls spec={down} onChange={patchDown} auto="candle" colorLabel="trendLine.down" colorOnly />
       <ContextMenuSeparator />
-      <ContextMenuItem hint={t('trendLine.reset.hint')} keepOpen onSelect={() => { reset('trendUp'); reset('trendDown'); }}>{t('trendLine.reset')}</ContextMenuItem>
+      <ContextMenuItem hint={t('trendLine.reset.hint')} keepOpen onSelect={() => confirmReset('trendLine', 'now', () => { reset('trendUp'); reset('trendDown'); })}>{t('trendLine.reset')}</ContextMenuItem>
       <ContextMenuItem hint={t('trendLine.settings.hint')} onSelect={onSettings}>{t('trendLine.settings')}</ContextMenuItem>
-    </ContextMenu>
+    </ContextMenu>}
+    {resetDialog}
+    </>
   );
 }
 
@@ -107,7 +112,7 @@ export function TrendLineMenuHost({ chart, host, lineMenu }: HostProps) {
   return (
     <>
       {menu && <TrendLineMenu x={menu.x} y={menu.y} onClose={close} onSettings={() => setSettings(true)} />}
-      <Modal open={settings} onClose={() => setSettings(false)} title={t('trendLine.settings.title')} className="max-h-[90dvh] max-w-[420px] overflow-y-auto p-2">
+      <Modal windowId="trend-line-settings" open={settings} onClose={() => setSettings(false)} title={t('trendLine.settings.title')} className="max-h-[90dvh] max-w-[420px] overflow-y-auto p-2">
         <TrendSettingsPanel />
       </Modal>
     </>

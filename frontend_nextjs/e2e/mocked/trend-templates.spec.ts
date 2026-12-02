@@ -11,6 +11,7 @@ import { prefBytes, MAX_PREF_BYTES } from '../../src/lib/chart-workspace/chartPr
 import { encodeTrendTemplates, parseTrendTemplates, templateEqualTo, trendSummaryParts } from '../../src/lib/formation/trendTemplates';
 import { DEMO_ID, expect, test, type MockWorker } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
+import { confirmReset } from '../fixtures/reset';
 
 type Pref = { templates: Record<string, Record<string, number | string>> };
 const KEY = 'analysis_trend_templates';
@@ -108,6 +109,7 @@ test.describe('ANA-30 Trend-Vorlagen: Panel', () => {
 
     // Anwenden ist ein Entwurf: die Linie zeigt ihn, angewendet wird erst mit „Yeniden ara“
     await page.getByTestId('trend-reset').click();
+    await confirmReset(page);
     await expect(page.getByTestId('trend-ewoFast')).toHaveValue(String(DEFAULT_TREND_SETTINGS.ewoFast));
     await page.getByTestId('trend-template-menu').click();
     await page.getByTestId('trend-template-row').filter({ hasText: 'NZD H1' }).getByTestId('trend-template-apply').click();

@@ -9,6 +9,7 @@ import { parseFixture } from '../../src/lib/formation/fixture';
 import { formationRequests } from '../../src/lib/formation/requests';
 import { DEMO_ID, expect, test, type MockWorker } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
+import { confirmReset } from '../fixtures/reset';
 
 const bars = parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/trd-up-d1-01.json', 'utf-8'))).bars;
 const D1_SERIES = bars.map((b) => [b.time, b.open, b.high, b.low, b.close]);
@@ -150,6 +151,7 @@ test.describe('ANA-21 Trendzug im Chart', () => {
     const again = await openSettings(page);
     await expect(again.getByTestId('trend-minSize')).toHaveValue('1');
     await again.getByTestId('trend-reset').click();
+    await confirmReset(page);
     await expect(chart(page)).toHaveAttribute('data-trend', base ?? '');
     // Entwurf und Bestätigen (UI-22): gespeichert wird erst mit „Anwenden“
     await page.getByTestId('trend-confirm-apply').click();
@@ -282,6 +284,7 @@ test.describe('ANA-29 Langer Schenkel im Trend-Panel', () => {
     await expect(again.getByTestId('trend-legMeasure')).toHaveValue('bars');
     await expect(again.getByTestId('trend-legBars')).toHaveValue('120');
     await again.getByTestId('trend-reset').click();
+    await confirmReset(page);
     await expect(again.getByTestId('trend-legMeasure')).toHaveValue('mult');
     await expect(again.getByTestId('trend-legMult').getByRole('button', { name: '2,618' })).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('trend-confirm-apply').click();

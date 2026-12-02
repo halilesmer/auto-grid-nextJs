@@ -70,7 +70,7 @@ export function PresetPanel({ saveSetup, onClose, onTransfer }: {
   };
   const canName = name.trim().length > 0 && name.trim().length <= 80;
 
-  return <Modal open onClose={onClose} title={t('backtest.presets.title')} className="max-h-[90dvh] max-w-2xl overflow-y-auto">
+  return <Modal windowId="backtest-presets" open onClose={onClose} title={t('backtest.presets.title')} className="max-h-[90dvh] max-w-2xl overflow-y-auto">
     <div className="space-y-4" data-testid="bt-presets">
       <p className="text-sm text-muted-foreground">{t('backtest.presets.notice')}</p>
       {ready && state.error && <Alert tone="danger" title={state.error} />}

@@ -3,6 +3,7 @@
 import { Download, ExternalLink, Loader2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Modal } from '@/components/ui/modal';
+import { WindowGrip } from '@/components/ui/window-move';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useFormat, useT } from '@/i18n';
 import { cn } from '@/lib/utils';
@@ -40,10 +41,11 @@ export function MediaPreviewDialog({ preview, onClose }: { preview: PreviewState
   };
 
   return (
-    <Modal open={preview !== null} onClose={onClose} chrome={false} label={item?.name} className="flex h-[calc(100dvh-2rem)] max-w-5xl flex-col overflow-hidden p-0 sm:h-[min(720px,calc(100dvh-2rem))]">
+    <Modal windowId="media-preview" open={preview !== null} onClose={onClose} chrome={false} label={item?.name} className="flex h-[calc(100dvh-2rem)] max-w-5xl flex-col overflow-hidden p-0 sm:h-[min(720px,calc(100dvh-2rem))]">
       {preview && item && (
         <div data-testid="media-preview-dialog" className="flex min-h-0 flex-1 flex-col" onKeyDown={(e) => e.stopPropagation()}>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border py-2.5 pl-4 pr-2.5">
+          <div data-window-header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border py-2.5 pl-4 pr-2.5">
+            <WindowGrip className="-ml-2" />
             <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-muted">
               <KindIcon kind={item.kind} />
             </span>
@@ -127,6 +129,7 @@ export function MediaPreviewDialog({ preview, onClose }: { preview: PreviewState
               <div className={cn('flex flex-1 p-4', actual ? 'overflow-auto' : 'items-center justify-center overflow-hidden')}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- blob: URL, next/image gerekmez */}
                 <img
+                  draggable={false}
                   src={ready.url}
                   alt={item.name}
                   data-testid="media-preview-image"
@@ -140,6 +143,7 @@ export function MediaPreviewDialog({ preview, onClose }: { preview: PreviewState
             )}
             {ready && item.kind === 'note' && (
               <pre
+                data-selectable
                 data-testid="media-preview-note"
                 className="m-0 flex-1 overflow-auto whitespace-pre-wrap break-words p-5 font-mono text-[13px] leading-relaxed text-foreground"
               >

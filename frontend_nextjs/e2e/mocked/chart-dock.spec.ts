@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { DEMO_ID, test, expect } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
+import { confirmReset } from '../fixtures/reset';
 
 // Serbest paket yerleşimi, S2: yuvalar, ok menüsü, yumuşak bırakma, klavye (UI-17, plan 1106-A1, journal 2026-11-06-free-package-layout)
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
@@ -140,6 +141,7 @@ test('Tutamaç menüsü: Boşluğu kapat, Sola al, Sağa al ve Yerleşimi sıfı
   await handle(page, 'view').click();
   await expect(page.getByTestId('dock-reset')).toBeEnabled();
   await page.getByTestId('dock-reset').click();
+  await confirmReset(page);
   await expect.poll(async () => (await stored(page)).bottom).toEqual(['view', 'indicators', 'edit', 'window']);
   await expect(page.getByText(msg('cw.tbHandle'), { exact: true })).toHaveCount(0);
 });
