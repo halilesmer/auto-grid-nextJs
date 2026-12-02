@@ -171,21 +171,20 @@ function drawingsOf(env: Env, tf: ContextTimeframe, s: XabcdShape, reached: bool
 
 const empty = (tf: ContextTimeframe): Candidate => unmeasurable('BUT', tf, BUT_CHECK_IDS, RULES);
 
-/** B gerät nicht: BUT-02 ☐ (0.786 nicht berührt) oder BUT-03 ☑ (0.886 berührt). Dann zeigt die Suche keine Butterfly (1201-A2.1, 1201-A3) */
-const bFails = (cand: Candidate): boolean => cand.checks.some((k) => (k.id === 'BUT-02' && k.state === 'unmet') || (k.id === 'BUT-03' && k.state === 'met'));
+/** Urteil „ungültig“: ein Pflicht-Bedingung (BUT-01, 02, 04) ist ☐ oder ein Punkt-Ausschluss (BUT-03, 05) ist ☑. B, das nicht gerät, ist ein Sonderfall (1201-A2.1) */
+const isInvalid = (cand: Candidate): boolean => cand.verdict === 'invalid';
 
-/** Eine Basis mit verfehltem B steht hinter jeder Basis mit gehaltenem B, wie viele Verfehlungen diese auch hat */
-const B_PENALTY = 100;
-
+/** Verfehlungen der Form und der Punkt-Ausschlüsse; eine gültige oder im Aufbau stehende Basis hat 0, die Sucheauswahl nimmt also nur noch Basen ohne Verfehlung */
 const misses = (cand: Candidate): number =>
-  cand.checks.filter((k) => (FORM_IDS.includes(k.id) && k.state === 'unmet') || (POINT_EXCLUSIONS.includes(k.id) && k.state === 'met')).length + (bFails(cand) ? B_PENALTY : 0);
+  cand.checks.filter((k) => (FORM_IDS.includes(k.id) && k.state === 'unmet') || (POINT_EXCLUSIONS.includes(k.id) && k.state === 'met')).length;
 
 /**
  * Sucht je geladener Zeiteinheit (hoch → tief) die letzten Punkte X, A, B, C und misst D.
- * Gerät B bei der besten Basis nicht, gibt es für die Zeiteinheit keine Butterfly (leer, ohne Punkte). `checkButCandidate` bleibt unberührt.
+ * Eine Butterfly mit Urteil „ungültig“ zeigt die Suche nie (1202-A1.1, Halil: „A, hiç gösterilmesin“): `isInvalid` scheidet sie schon in der Auswahl aus,
+ * auch als Basis eines laufenden Handels. So verdrängt eine ungültige Basis mit Handel keine gültige Basis; gibt es keine, ist das Ergebnis leer (ohne Punkte).
+ * Wartende Bedingungen (BUT-06, BUT-07) ergeben „im Aufbau“ und bleiben sichtbar. `checkButCandidate` bleibt unberührt.
  */
-export const analyzeBut = (ctx: FormationContext, t: number): ButAnalysis[] =>
-  analyzeXabcd(ctx, t, evaluate, misses, empty).map((a) => (bFails(a.candidate) ? { tf: a.tf, candidate: empty(a.tf) } : a));
+export const analyzeBut = (ctx: FormationContext, t: number): ButAnalysis[] => analyzeXabcd(ctx, t, evaluate, misses, empty, isInvalid);
 
 /** Prüft eigene Punkte; ist eine Kerze nicht geschlossen oder nicht geladen, sind die Prüfungen nicht messbar */
 export const checkButCandidate = (ctx: FormationContext, t: number, input: ButPointsInput): Candidate => checkXabcd(ctx, t, input, evaluate, empty);

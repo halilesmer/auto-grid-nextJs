@@ -401,6 +401,8 @@ function candidateOfBase(env: Env, tf: ContextTimeframe, bars: Bars, h: Omit<His
  * wenigsten `misses`, dann der jüngste.
  * Endete die beim Einstieg gezeigte Basis eines Handels vor der letzten Kerze, gilt derselbe Handel (gleicher Schlüssel) auf einer anderen Basis als
  * verborgen: der beendete Handel kommt nicht mit anderem Stop wieder (das Ende zeigt sich einmal, 1120-A42.1; Basis friert am Einstieg ein, 1122-A28.1).
+ * `drop` (nur die Butterfly, 1202-A1.1): Kandidaten, die nie gezeigt werden sollen. Sie scheiden schon in der Auswahl aus (beste Basis, Vorrang eines laufenden Handels),
+ * damit eine ausgeschlossene Basis mit Handel keine gleichzeitig gültige Basis verdrängt. Ohne `drop` bleibt alles wie bisher.
  */
 export function analyzeXabcd(
   ctx: FormationContext,
@@ -408,6 +410,7 @@ export function analyzeXabcd(
   evaluate: Evaluate,
   missesOf: (c: Candidate) => number,
   empty: (tf: ContextTimeframe) => Candidate,
+  drop?: (c: Candidate) => boolean,
 ): XabcdAnalysis[] {
   const misses = (c: Candidate) => missesOf(rankSource.get(c) ?? c);
   const tfs = ctx.timeframes();
@@ -436,7 +439,7 @@ export function analyzeXabcd(
       if (!c) measured.set(b.c.idx, (c = candidateOf(env, tf, bars, pivots, b, evaluate, pip)));
       return c;
     };
-    const top = bestRecent(pivots, candidateFor, misses);
+    const top = bestRecent(pivots, candidateFor, misses, drop);
     const last = bars.length - 1;
     // leere Zeiteinheit (keine Kerzen geladen): kein Schlüssel, keine Verlaufssuche
     if (last < 0) return top?.candidate ?? null;
@@ -444,7 +447,8 @@ export function analyzeXabcd(
     const hidden = hiddenOf(tf, bars, tradeAt);
     // derselbe Handel mit den Punkten, die zum Schluss seiner Einstiegskerze gezeigt waren (C und X frieren am Einstieg ein, 1121-A2.1)
     const frozen = frozenOf(tf, bars, tradeAt);
-    const bestShown = top && hidden(top.candidate) ? bestRecent(pivots, candidateFor, misses, hidden) : top;
+    const hiddenOrDropped = drop ? (c: Candidate) => hidden(c) || drop(c) : hidden;
+    const bestShown = top && hidden(top.candidate) ? bestRecent(pivots, candidateFor, misses, hiddenOrDropped) : top;
     const recent = new Set(selectBases(pivots).map((b) => b.c.idx));
     const windowStart = historyStart(tf, at);
     // Basen aus den Wendepunkten JEDER früheren Kerze im Fenster: zeichnet der Trend B, C oder den Wendepunkt vor X nach dem Einstieg um,
@@ -519,7 +523,7 @@ export function analyzeXabcd(
       const sameOutcome = (e: EndedTrade) => c.trade!.stop === e.stop && c.trade!.status!.endIdx === e.endIdx;
       return atEntry !== pointsKey(c) && list.some((e) => e.points === atEntry && !sameOutcome(e));
     };
-    const skip = (c: Candidate) => hidden(c) || ghost(c);
+    const skip = (c: Candidate) => hiddenOrDropped(c) || ghost(c);
     const best = bestShown && ghost(bestShown.candidate) ? bestRecent(pivots, candidateFor, misses, skip) : bestShown;
     // der zuerst eingegangene nicht verborgene Handel; `hidden` (rechnet frühere Schlüsse) nur, bis er gefunden ist
     open.sort((x, y) => x.entryIdx - y.entryIdx);
