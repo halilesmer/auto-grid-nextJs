@@ -6,6 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { noPriceClock } from '../fixtures/no-price-clock';
+import { chartReady } from '../fixtures/chart-ready';
 import type { Page } from '@playwright/test';
 import { parseFixture } from '../../src/lib/formation/fixture';
 import { SCAN_FORMATIONS } from '../../src/lib/formation/scan';
@@ -464,6 +465,36 @@ test.describe('FRM-45 Schalter Formasyon çizimleri', () => {
 });
 
 test.describe('FRM-20 Chart-Overlay und Hover', () => {
+  // 1202-A2: lightweight-charts meldet keine Änderung der Preisachse. Bis 1202 folgte das Overlay nur Zeitachse und Größe:
+  // nach einem Zug an der Preisachse standen die Punkte X–D an den alten Pixeln, bis etwas anderes neu zeichnete.
+  test('Zug an der Preisachse: die Punkte der Formation folgen sofort den Kerzen', { tag: '@FRM-20' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openPage(page, worker, `${URL}&form=GAR`);
+    await chartReady(page);
+    const points = page.getByTestId('formation-overlay').locator('circle:not([fill="none"])');
+    expect(await points.count()).toBeGreaterThan(1);
+    const ys = () => points.evaluateAll((els) => els.map((e) => Number(e.getAttribute('cy'))));
+    const before = await ys();
+    const box = (await page.getByTestId('analysis-chart').boundingBox())!;
+    // Die rechte Preisachse sind die letzten ~60 px des Charts (chart-price-scale.spec.ts)
+    const x = box.x + box.width - 25, y = box.y + box.height * 0.3;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 120, { steps: 12 });
+    await page.mouse.up();
+    await page.mouse.move(2, 2);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    const dragged = await ys();
+    expect(Math.max(...dragged.map((v, i) => Math.abs(v - before[i]))), 'the points move with the new scale').toBeGreaterThan(10);
+    // Wahrheit: eine Änderung der Darstellung (Cursor) zeichnet das Overlay sicher neu; die Punkte stehen schon dort
+    await page.getByRole('button', { name: msg('cw.rail.cursor') }).click();
+    await page.getByRole('button', { name: msg('cw.rail.arrow'), exact: true }).click();
+    await page.waitForTimeout(400);
+    const redrawn = await ys();
+    dragged.forEach((v, i) => expect(Math.abs(v - redrawn[i])).toBeLessThanOrEqual(1));
+    await page.screenshot({ path: test.info().outputPath('formation-price-axis-drag.png') });
+  });
+
   test('ABCD im Aufbau: gestrichelter Weg, offener Kreis mit „?“, mögliche Zone, keine Umkehrkerzen-Marke', { tag: '@FRM-20' }, async ({ page, worker }) => {
     await openPage(page, worker, `${URL}&form=ABCD`, FORMING_NOW);
     await expect(page.getByTestId('candidate-item').getByTestId('verdict-pill')).toHaveAttribute('data-verdict', 'forming');

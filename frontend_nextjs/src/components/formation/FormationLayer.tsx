@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import type { ISeriesPrimitive, Time } from 'lightweight-charts';
 import { TIMEFRAME_SEC, type Bar } from '@/lib/analysis/candles';
 import { useFormat, useLocale, useT } from '@/i18n';
 import { layoutDArrow, type DArrowModel } from '@/lib/formation/dArrow';
@@ -404,6 +405,20 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
     chart.timeScale().subscribeSizeChange(redraw);
+    // 1202-A2: Die Preisachse meldet keine Änderung (Zug an der Achse, Mumlar dikey, setVisibleRange). Die Bibliothek ruft aber vor dem
+    // Neuzeichnen updateAllViews jeder Serien-Primitive auf: zwei feste Preise zeigen, ob sich Bereich, Modus oder Höhe geändert haben.
+    let scaleKey = '';
+    let scaleFrame = 0;
+    const scaleWatch: ISeriesPrimitive<Time> = {
+      updateAllViews: () => {
+        const key = `${candles.priceToCoordinate(lastBar.close)}|${candles.priceToCoordinate(lastBar.close * 1.01)}`;
+        if (key === scaleKey) return;
+        scaleKey = key;
+        cancelAnimationFrame(scaleFrame);
+        scaleFrame = requestAnimationFrame(redraw);
+      },
+    };
+    candles.attachPrimitive(scaleWatch);
     redrawRef.current = redraw;
     const observer = new ResizeObserver(redraw);
     observer.observe(host);
@@ -427,6 +442,8 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
       cancelAnimationFrame(frame);
       cancelAnimationFrame(redrawFrame);
       cancelAnimationFrame(panesFrame);
+      cancelAnimationFrame(scaleFrame);
+      try { candles.detachPrimitive(scaleWatch); } catch { /* Chart wurde schon abgebaut */ }
       host.removeEventListener(PANES_CHANGED_EVENT, panesChanged);
       observer.disconnect();
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(redraw);
