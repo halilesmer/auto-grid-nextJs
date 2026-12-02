@@ -217,6 +217,23 @@ check_journal_entry() {
   return 0
 }
 
+# Kural sürümü (SYS-19, hooks/RULES.md §11): Formasyon algılama dosyası değiştiyse RULE_VERSION artmalı.
+# stdin: itilen yerel commit SHA'ları. Asıl iş scripts/features/rule-version-check.mjs'te (CI aynı betiği çalıştırır).
+# origin/main ya da node yoksa sessizce atlar (CI yine yakalar).
+check_rule_versions() {
+  local sha out
+  command -v node >/dev/null 2>&1 || { while read -r _; do :; done; return 0; }
+  git -C "$ROOT" rev-parse --verify -q origin/main >/dev/null 2>&1 || { while read -r _; do :; done; return 0; }
+  while read -r sha; do
+    [ -z "$sha" ] && continue
+    if ! out="$(cd "$ROOT" && node scripts/features/rule-version-check.mjs --base origin/main --head "$sha" 2>&1)"; then
+      err "Kural sürümü: ${sha:0:9}"
+      echo "$out" | sed 's/^/    /' >&2
+    fi
+  done
+  return 0
+}
+
 # Sonuç özeti; hata varsa 1 döner
 finish_checks() {
   if [ "$ERRORS" -gt 0 ]; then
