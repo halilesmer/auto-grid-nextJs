@@ -11,7 +11,7 @@ import type { FormationContext } from './context';
 import { closesBeyond, outward, probeFractal, wickEnd, type Rect, type ZoneSide } from './frz';
 import { CONTEXT_TIMEFRAMES, HARMONIC_PARAMS, FRZ_PARAMS, type ContextTimeframe } from './params';
 import { buildEnv, dirSide, envFor, neighborTf, type Env } from './reasons';
-import { enteredTrade, entryInHistory, finishedBefore, frozenOf, hiddenOf, historyStart, pointsKey, recordShown, shownKeysOf, tradeAtOf, tradeKey } from './shownTrade';
+import { enteredTrade, entryInHistory, finishedBefore, frozenOf, hiddenOf, historyStart, noteTrade, pointsKey, recordShown, shownKeysOf, tradeAtOf, tradeKey, tradeLedgerOf } from './shownTrade';
 import { reversalAt } from './reversal';
 import { engulfZones, rsiExtreme, trailingRun, divergenceOf, zoneSideOf } from './sig';
 import type { Pivot, TrendModel } from './trd';
@@ -430,6 +430,8 @@ export function analyzeXabcd(
   if (!notEnteredByScope) notEnteredStore.set(ctx, (notEnteredByScope = new WeakMap()));
   let notEntered = notEnteredByScope.get(evaluate);
   if (!notEntered) notEnteredByScope.set(evaluate, (notEntered = new Map()));
+  // Defter der eingegangenen Handel (Formationsverlauf, 1202-A3): nur notiert, die Suche liest ihn nicht
+  const ledger = tradeLedgerOf(ctx, empty(tfs[0]).code);
 
   /** Gezeigter Kandidat der Zeiteinheit zum Zeitpunkt `at`; merkt sich seinen Handel als Schlüssel */
   const shownAt = (env: Env, tf: ContextTimeframe, at: number): Candidate | null => {
@@ -439,7 +441,10 @@ export function analyzeXabcd(
     const measured = new Map<number, Candidate>();
     const candidateFor = (b: XabcdBase) => {
       let c = measured.get(b.c.idx);
-      if (!c) measured.set(b.c.idx, (c = candidateOf(env, tf, bars, pivots, b, evaluate, pip)));
+      if (!c) {
+        measured.set(b.c.idx, (c = candidateOf(env, tf, bars, pivots, b, evaluate, pip)));
+        noteTrade(ledger, tf, bars, c);
+      }
       return c;
     };
     const last = bars.length - 1;
@@ -493,6 +498,7 @@ export function analyzeXabcd(
         cacheable = (xi > 0 ? pivots[xi - 1].idx : null) === h.prev && pivots[xi].side === h.xSide && pivots[xi + 1].side === h.aSide;
       }
       const candidate = h.current ? candidateFor(h.base) : candidateOfBase(env, tf, bars, h, evaluate, pip);
+      if (!h.current) noteTrade(ledger, tf, bars, candidate);
       xabcdWork.bases++;
       const endIdx = candidate.trade?.status?.endIdx;
       const entryIdx = candidate.trade?.entryIdx;
@@ -550,6 +556,7 @@ export function analyzeXabcd(
   // Handel, den die Suche zu einem früheren Schluss zeigte: ohne Zonen gerechnet, einmal je Kontext. Zonen lesen in den Harmoniken nur Bonus-Zeilen
   // (Zone am D, Umkehr der tieferen Zeiteinheit) und SIG-29; der gezeigte Handel hängt an Form-Bedingungen, Punkt-Ausschlüssen, Variante, Einstieg, Stand
   const tradeAt = tradeAtOf(ctx, keys, (e, tf, at) => shownAt(e, tf, at));
+  ledger.tradeAt = tradeAt;
   return tfs.map((tf) => ({ tf, candidate: shownAt(envFor(base, ctx, t, tf), tf, t) ?? empty(tf) }));
 }
 
