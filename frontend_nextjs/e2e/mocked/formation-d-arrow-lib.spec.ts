@@ -34,6 +34,11 @@ interface ManualBut {
   D: ManualPoint;
 }
 
+// Eigene Punkte der ungültigen Butterflys (Aufzeichnung der früheren Suche): die Suche zeigt ungültige Butterflys nicht mehr (1202-A1.1)
+const LANG_MANUAL: ManualBut = { X: ['2025-10-10T12:00', 1.32612], A: ['2025-10-10T16:00', 1.33703], B: ['2025-10-13T00:00', 1.33223], C: ['2025-10-13T04:00', 1.33627], D: ['2025-10-13T08:00', 1.33144] };
+const KURZ_MANUAL: ManualBut = { X: ['2025-10-02T08:00', 0.66239], A: ['2025-10-02T16:00', 0.65764], B: ['2025-10-03T16:00', 0.66135], C: ['2025-10-03T20:00', 0.65944], D: ['2025-10-06T04:00', 0.66129] };
+const OTHER_MANUAL: ManualBut = { X: ['2025-10-13T00:00', 1.33223], A: ['2025-10-13T04:00', 1.33627], B: ['2025-10-13T08:00', 1.33144], C: ['2025-10-13T16:00', 1.33382], D: ['2025-10-14T00:00', 1.3325] };
+
 function modelAt(name: string, iso: string, opts: { lang?: Lang; close?: (price: number | null) => number; width?: number; form?: Form; manual?: ManualBut } = {}) {
   const form = opts.form ?? 'BUT';
   const path = `e2e/fixtures/formation/${name}.json`;
@@ -184,9 +189,6 @@ test.describe('FRM-49 D-Pfeil', () => {
 
   // Lang: B liegt weit vom Niveau (37,8 Pips, Pfeil mit Schrift). Kurz: nur 0,2 Pips (Koordinator 1124-F2): kein Pfeil, die Pips stehen in der Zeile der Linie
   // Seit 1201-A2.1 zeigt die Suche keine Butterfly mit B unter 0.786 mehr; der Grund am B gilt für eigene Punkte (checkButCandidate), dieselben Punkte wie früher in der Suche
-  const LANG_MANUAL: ManualBut = { X: ['2025-10-10T12:00', 1.32612], A: ['2025-10-10T16:00', 1.33703], B: ['2025-10-13T00:00', 1.33223], C: ['2025-10-13T04:00', 1.33627], D: ['2025-10-13T08:00', 1.33144] };
-  const KURZ_MANUAL: ManualBut = { X: ['2025-10-02T08:00', 0.66239], A: ['2025-10-02T16:00', 0.65764], B: ['2025-10-03T16:00', 0.66135], C: ['2025-10-03T20:00', 0.65944], D: ['2025-10-06T04:00', 0.66129] };
-  const OTHER_MANUAL: ManualBut = { X: ['2025-10-13T00:00', 1.33223], A: ['2025-10-13T04:00', 1.33627], B: ['2025-10-13T08:00', 1.33144], C: ['2025-10-13T16:00', 1.33382], D: ['2025-10-14T00:00', 1.3325] };
   for (const [kind, fixture, iso, manual] of [['lang', 'but-buy-h4-02', '2025-10-13T20:00', LANG_MANUAL], ['kurz', 'but-form-h4-01', '2025-10-06T08:00', KURZ_MANUAL]] as const) {
     frm(`ungültig, B zu flach (BUT-02), ${kind}: kein D-Pfeil, kein Ring; Grund am B mit roter Linie und Pips`, () => {
       const r = modelAt(fixture, iso, { manual });
@@ -249,13 +251,14 @@ test.describe('FRM-49 D-Pfeil', () => {
 
   frm('Texte in tr, en und de: kein Schlüssel bleibt roh, keine Regel-ID im Text', () => {
     for (const lang of ['tr', 'en', 'de'] as Lang[]) {
-      for (const [name, iso] of [['but-buy-h4-02', '2025-11-19T04:00'], ['but-buy-h4-02', '2025-10-23T16:00'], ['but-buy-h4-02', '2025-10-13T20:00'], ['but-form-h4-01', '2025-10-06T08:00'], ['but-buy-h4-02', '2025-10-14T04:00']] as const) {
-        const m = needModel(modelAt(name, iso, { lang }).model);
+      // die drei ungültigen Fälle laufen mit eigenen Punkten (1202-A1.1: die Suche zeigt sie nicht mehr); die Texte bleiben dieselben
+      for (const [name, iso, manual] of [['but-buy-h4-02', '2025-11-19T04:00'], ['but-buy-h4-02', '2025-10-23T16:00'], ['but-buy-h4-02', '2025-10-13T20:00', LANG_MANUAL], ['but-form-h4-01', '2025-10-06T08:00', KURZ_MANUAL], ['but-buy-h4-02', '2025-10-14T04:00', OTHER_MANUAL]] as const) {
+        const m = needModel(modelAt(name, iso, { lang, manual }).model);
         const all = [m.pill.main, m.pill.badge, m.tip.title, m.tip.body, m.tip.meta, m.level?.label ?? '', m.reason?.lineLabel ?? '', m.reason?.arrowLabel?.text ?? ''].join(' ');
         expect(all, `${lang} ${iso}`).not.toMatch(/formation\.dArrow|BUT-\d\d/);
       }
     }
-    const de = needModel(modelAt('but-buy-h4-02', '2025-10-13T20:00', { lang: 'de' }).model);
+    const de = needModel(modelAt('but-buy-h4-02', '2025-10-13T20:00', { lang: 'de', manual: LANG_MANUAL }).model);
     expect(de.pill.main).toBe('Ungültig');
     const en = needModel(modelAt('but-buy-h4-02', '2025-11-19T04:00', { lang: 'en' }).model);
     expect(en.pill.main).toMatch(/^BUY /);
