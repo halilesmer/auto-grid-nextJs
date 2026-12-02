@@ -72,4 +72,7 @@ check_compat_warnings <<< "$ALL_FILES"
 # 6) Proje günlüğü: kod değişen branch'te docs/journal kaydı var mı (engellemez)
 check_journal_entry < <(printf '%s\n' "${LOCAL_SHAS[@]}")
 
+# 7) Kural sürümü: algılama dosyası değiştiyse RULE_VERSION artmış mı (SYS-19)
+check_rule_versions < <(printf '%s\n' "${LOCAL_SHAS[@]}")
+
 finish_checks
