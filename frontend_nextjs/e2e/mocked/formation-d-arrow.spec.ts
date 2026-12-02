@@ -36,9 +36,11 @@ const CASES: Case[] = [
   { state: 'wait', fixture: 'but-buy-h4-02', iso: '2025-11-19T04:00', expect: { state: 'wait', level: 'strong', arrow: true, ring: false, pill: /^AL / } },
   { state: 'near', fixture: 'but-buy-h4-02', iso: '2025-11-19T04:00', nearPips: 3, expect: { state: 'near', level: 'strong', arrow: true, ring: true, pill: /^AL / } },
   { state: 'bBreak', fixture: 'but-buy-h4-02', iso: '2025-10-23T16:00', expect: { state: 'bBreak', level: 'faint', arrow: true, ring: false, pill: /^B / } },
-  // 1201-A2.1: B zu flach (BUT-02) zeigt die Suche nicht mehr: die Seite zeigt hier eine andere Basis mit gehaltenem B, ungültig aus anderem Grund (nur Abzeichen, kein Grund am B). Der Grund am B gilt für eigene Punkte (formation-d-arrow-lib.spec.ts)
-  { state: 'invalidShort', fixture: 'but-form-h4-01', iso: '2025-10-06T08:00', expect: { state: 'invalid', level: 'faint', arrow: false, reason: false, pill: /^Geçersiz/ } },
-  { state: 'invalid', fixture: 'but-sell-h4-01', iso: '2026-01-27T20:00', expect: { state: 'invalid', level: 'faint', arrow: false, reason: false, pill: /^Geçersiz/ } },
+  // 1202-A1.1: die Suche zeigt eine ungültige Butterfly nie (bis 1201 zeigte die Seite hier das Abzeichen „Geçersiz“). `invalidShort`: die Seite zeigt jetzt eine andere,
+  // nicht ungültige Basis (B-Bruch fehlt) statt der ungültigen. `invalid`: die Seite zeigt eine nicht ungültige Basis mit laufendem Handel (Statusschild „açık“, kein Pfeil).
+  // Der Grund am B und das Abzeichen „Geçersiz“ der Butterfly gelten für eigene Punkte (formation-d-arrow-lib.spec.ts, `checkButCandidate`).
+  { state: 'invalidShort', fixture: 'but-form-h4-01', iso: '2025-10-06T08:00', expect: { state: 'bBreak', level: 'faint', arrow: true, ring: false, pill: /^B / } },
+  { state: 'invalid', fixture: 'but-sell-h4-01', iso: '2026-01-27T20:00', expect: { state: 'open' } },
   { state: 'invalidGar', form: 'GAR', fixture: 'gar-buy-h4-01', iso: '2025-11-21T04:00', expect: { state: 'invalid', level: 'faint', arrow: false, reason: true, reasonArrow: false, word: 'eksik', pill: /^Geçersiz/ } },
   { state: 'invalidGarDeep', form: 'GAR', fixture: 'gar-buy-h4-02', iso: '2025-10-16T04:00', expect: { state: 'invalid', level: 'faint', arrow: false, reason: true, reasonArrow: false, word: 'fazla', pill: /^Geçersiz/ } },
   { state: 'invalidBat', form: 'BAT', fixture: 'bat-bad-h4-01', iso: '2025-10-20T20:00', expect: { state: 'invalid', level: 'faint', arrow: false, reason: true, reasonArrow: false, word: 'eksik', pill: /^Geçersiz/ } },

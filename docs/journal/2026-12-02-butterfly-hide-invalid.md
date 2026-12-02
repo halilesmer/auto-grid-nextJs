@@ -36,5 +36,10 @@ Removed. `misses` counts the unmet form rules and the met point exclusions, the 
 `formation-but-lib.spec.ts` (@FRM-13): new cases: C 0.9 (BUT-05), C 0.3 and C 0.005 under the 0.382 level (BUT-04), B 0.9, B 0.7 give a result without points and the same points are `invalid` with the right `invalidBy` through `checkButCandidate`; BUT-01 + BUT-05 together; a pending Butterfly (D short, no close under B) stays `forming` with points; an older valid base is shown when the newer bases are invalid (this one was green before, it guards the ranking). Red first for the 3 new hiding cases. BUT-01 alone has no hand-made series in the search; it is covered by the golden record and the real-candle cases.
 Changed, with the reason: `but-bad-h4-02` (C 0.264) was shown as invalid by the search; it now measures the same points through `checkButCandidate` (sell, `manualAt` got a `sell` option) and asserts that the search shows another, not invalid base. `formation-d-arrow-lib` (text in tr, en, de): three cases used invalid Butterflies from the search; they now use the existing hand-typed points (`LANG_MANUAL`, `KURZ_MANUAL`, `OTHER_MANUAL`, moved to module level) with the same checks. No expectation was loosened.
 
+Page spec `formation-d-arrow.spec.ts` (FRM-49): the first precheck had 3 red cases (`invalidShort`, `invalid`, and the label-overlap case of `invalid`). On the page the search now shows another, not invalid base: `invalidShort` shows a Butterfly that waits for the B break (state `bBreak`), `invalid` shows a running trade of a valid base (state `open`, status tag only). The expectations follow the new picture; the badge "Geçersiz" and the reason at B stay covered for hand-typed points in `formation-d-arrow-lib.spec.ts`.
+
+## Precheck
+`precheck.sh`: catalog, worker, lint, tsc green; e2e 5018 run, 3 red (the page cases above, fixed), 1 flaky (`chart-hover.spec.ts:54`, ANA-22, passed on retry; no Butterfly code in it). After the fix `formation-d-arrow.spec.ts` ran alone: 23 passed. No second full precheck; CI runs the whole set.
+
 ## Not verified
-- By eye on the chart. - Tests of pages that need the web server ran in `precheck.sh` (see the PR).
+By eye on the chart.
