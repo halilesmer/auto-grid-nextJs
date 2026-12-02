@@ -8,20 +8,20 @@ import { formedSummary, timeframeCount, type FavoritesMode, type FavoritesScope,
 import { cn } from '@/lib/utils';
 
 /** Kurznamen wie bei TradingView; intern bleiben es die Zeiteinheiten der Erkennung. „ALL“ = Knopf „Hepsi“ (alle vier). */
-const TF_LABEL: Record<Exclude<FavoritesTf, 'ALL'>, string> = { M15: '15m', H1: '1h', H4: '4h', D1: 'D' };
-const TF_ORDER: readonly FavoritesTf[] = ['ALL', ...[...CONTEXT_TIMEFRAMES].reverse()];
+export const TF_LABEL: Record<Exclude<FavoritesTf, 'ALL'>, string> = { M15: '15m', H1: '1h', H4: '4h', D1: 'D' };
+export const TF_ORDER: readonly FavoritesTf[] = ['ALL', ...[...CONTEXT_TIMEFRAMES].reverse()];
 
 /**
  * Alle Knöpfe der Favoriten haben eine Form (Entwurf 01.12., wie die Zeitraum-Auswahl des Charts): gedrückt = Akzentfläche, volle Schrift
  * und eine 2-px-Linie in `primary` am unteren Rand; nicht gedrückt = Kartenfläche, gedämpfte Schrift.
  */
-const base = 'relative inline-flex shrink-0 cursor-pointer items-center text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
-const look = (pressed: boolean) =>
+export const base = 'relative inline-flex shrink-0 cursor-pointer items-center text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
+export const look = (pressed: boolean) =>
   pressed ? 'bg-accent text-accent-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary' : 'bg-card text-muted-foreground hover:text-foreground';
 /** Einzelner Knopf mit eigenem Rahmen („Zorunlu şartlar“, „Takip“, Formationen) */
-const chip = (pressed: boolean) => cn(base, 'h-7 overflow-hidden rounded-lg border border-border px-2', look(pressed));
+export const chip = (pressed: boolean) => cn(base, 'h-7 overflow-hidden rounded-lg border border-border px-2', look(pressed));
 
-const tfLabel = (t: ReturnType<typeof useT>, tf: FavoritesTf) => (tf === 'ALL' ? t('formation.fav.tf.all') : TF_LABEL[tf]);
+export const tfLabel = (t: ReturnType<typeof useT>, tf: FavoritesTf) => (tf === 'ALL' ? t('formation.fav.tf.all') : TF_LABEL[tf]);
 
 /**
  * Zeitraum-Zeile der Favoriten: „Hepsi“ und die vier Zeiträume als ein Streifen (fünf einzelne Knöpfe passen nicht in die Leiste).
@@ -58,7 +58,7 @@ export function FavoritesTimeframes({ results, scope, onTimeframe }: {
  * Knöpfe „Zorunlu şartlar“ und „Takip“ (FRM-29, FRM-51): höchstens einer ist gedrückt, ein Klick lässt den anderen los.
  * „Zorunlu şartlar“: nur gültige Formationen; „Takip“: noch nicht gültige mit C-Punkt und mindestens 3 erfüllten Pflichtregeln; beide los: alle gezählten.
  */
-export function FavoritesModes({ mode, onToggle }: { mode: FavoritesMode; onToggle: (mode: Exclude<FavoritesMode, 'all'>) => void }) {
+export function FavoritesModes({ mode, onToggle, onHistory, historyOpen = false }: { mode: FavoritesMode; onToggle: (mode: Exclude<FavoritesMode, 'all'>) => void; onHistory?: () => void; historyOpen?: boolean }) {
   const t = useT();
   return (
     <div className="flex items-center gap-1.5" data-testid="favorites-modes">
@@ -72,6 +72,13 @@ export function FavoritesModes({ mode, onToggle }: { mode: FavoritesMode; onTogg
           {t('formation.fav.watch')}
         </button>
       </Tooltip>
+      {onHistory && (
+        <Tooltip content={t('formation.fav.history.hint')} role="presentation">
+          <button type="button" aria-haspopup="dialog" aria-expanded={historyOpen} data-testid="fav-history" onClick={onHistory} className={chip(historyOpen)}>
+            {t('formation.fav.history')}
+          </button>
+        </Tooltip>
+      )}
     </div>
   );
 }
