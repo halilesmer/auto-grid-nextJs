@@ -113,9 +113,9 @@ export const entryInHistory = (tf: ContextTimeframe, bars: Bars, c: Candidate, a
   enteredTrade(c) && bars[c.trade!.entryIdx!].time >= historyStart(tf, at);
 
 /**
- * Defter der eingegangenen Handel (Formationsverlauf, 1202-A3): jede Suche notiert jeden eingegangenen Handel, den sie misst (Basis, Tripel), mit
+ * Handelsbuch der eingegangenen Handel (Formationsverlauf, 1202-A3): jede Suche notiert jeden eingegangenen Handel, den sie misst (Basis, Tripel), mit
  * Zeiteinheit, Einstiegs- und Endkerze. Ein Handel ist Formation, Zeiteinheit, Handels-Schlüssel und Punkte; es bleibt die jüngste Messung. Die Suche liest
- * den Defter nicht: ihr Ergebnis bleibt gleich. `history.ts` liest daraus, welche Einstiegsschlüsse zu prüfen sind.
+ * den Handelsbuch nicht: ihr Ergebnis bleibt gleich. `history.ts` liest daraus, welche Einstiegsschlüsse zu prüfen sind.
  */
 export interface LedgerTrade {
   tf: ContextTimeframe;
@@ -133,7 +133,7 @@ export interface LedgerTrade {
   measuredTo: number;
 }
 
-/** Defter einer Formation in einem Kontext: Handel und die Suche früherer Schlüsse (`tradeAt`) des letzten Laufs */
+/** Handelsbuch einer Formation in einem Kontext: Handel und die Suche früherer Schlüsse (`tradeAt`) des letzten Laufs */
 export interface TradeLedger {
   trades: Map<string, LedgerTrade>;
   tradeAt: ((tf: ContextTimeframe, at: number) => Shown) | null;
@@ -141,7 +141,7 @@ export interface TradeLedger {
 
 const ledgers = new WeakMap<FormationContext, Map<string, TradeLedger>>();
 
-/** Defter je Kontext und Formation (`scope` = Code der Formation, z. B. `GAR`) */
+/** Handelsbuch je Kontext und Formation (`scope` = Code der Formation, z. B. `GAR`) */
 export function tradeLedgerOf(ctx: FormationContext, scope: string): TradeLedger {
   let byForm = ledgers.get(ctx);
   if (!byForm) ledgers.set(ctx, (byForm = new Map()));

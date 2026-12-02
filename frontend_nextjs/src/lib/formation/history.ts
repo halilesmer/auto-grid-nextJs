@@ -5,18 +5,23 @@
  * - Ein Handel zählt, wenn die Suche ihn zum Schluss seiner Einstiegskerze zeigte (`Shown` mit gleichem Handels-Schlüssel und gleichen Punkten) und das Urteil
  *   dort `valid` war (1202-A3.17: das Urteil, das der Nutzer in jenem Moment sah). Nur eingegangene Handel (1202-A3.18).
  * - Die Suche wird nicht je Schluss gerechnet: je `HISTORY_DAYS` der kürzesten Zeiteinheit ein Lauf von `scanFormations`. Der Lauf notiert jeden gemessenen
- *   eingegangenen Handel im Defter (`tradeLedgerOf`); daraus kommen die Einstiegsschlüsse, deren gezeigten Handel `tradeAt` nachrechnet.
+ *   eingegangenen Handel im Handelsbuch (`tradeLedgerOf`); daraus kommen die Einstiegsschlüsse, deren gezeigten Handel `tradeAt` nachrechnet.
  * - Erste Ausgabe: nur AB=CD und die fünf Harmoniken (1202-A3.16); die übrigen Formationen haben keinen Stand nach dem Einstieg.
  */
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import { DAY_SEC } from '@/lib/serverTime';
 import { abcdFullAt } from './abcdChecks';
 import type { FormationContext } from './context';
+import { wideRange } from './indicators';
 import { HISTORY_DAYS, type ContextTimeframe } from './params';
+import { reentryWindowOpen } from './reentry';
+import { RULE_VERSION } from './ruleVersion';
 import { scanFormations, type ScanFormation } from './scan';
 import { tradeLedgerOf, type LedgerTrade } from './shownTrade';
-import { runOf, type TradeRun } from './tradeStatus';
-import type { Candidate, Verdict } from './types';
+import { engulfZones } from './sig';
+import { realizedOutcomesOf } from './trade';
+import { runOf, tradeStatusOf, type TradeRun, type TradeStatus, type TradeStatusKind } from './tradeStatus';
+import type { Anchor, Candidate, FormationBar, Side, Verdict } from './types';
 
 /** Formationen der Aufzeichnung (1202-A3.16): nur sie rechnen einen Stand nach dem Einstieg (`run`) */
 export const HISTORY_FORMS = ['ABCD', 'GAR', 'BAT', 'BUT', 'CRB', 'CYP'] as const satisfies readonly ScanFormation[];
@@ -53,7 +58,7 @@ export function sliceEnds(ctx: FormationContext, from: number, to: number): numb
   return ends;
 }
 
-/** Ein Handel aus dem Defter, wie die Suche ihn zum Schluss seiner Einstiegskerze zeigte; sonst `null` */
+/** Ein Handel aus dem Handelsbuch, wie die Suche ihn zum Schluss seiner Einstiegskerze zeigte; sonst `null` */
 function shownAtEntry(ctx: FormationContext, form: HistoryForm, trade: LedgerTrade, tradeAt: NonNullable<ReturnType<typeof tradeLedgerOf>['tradeAt']>): ShownTrade | null {
   const validAt = trade.entryTime + TIMEFRAME_SEC[trade.tf];
   const shown = tradeAt(trade.tf, validAt);
@@ -69,10 +74,15 @@ function shownAtEntry(ctx: FormationContext, form: HistoryForm, trade: LedgerTra
 
 /**
  * Alle Handel, deren Einstiegskerze in (from, to] schloss und die die Suche zu diesem Schluss zeigte, mit dem Urteil von dort. Vorher sucht je Abschnitt
- * ein Lauf von `scanFormations` (er füllt den Defter). Ein Kontext darf vorher und nachher für andere Zeiten suchen: der Defter merkt sich die jüngste
+ * ein Lauf von `scanFormations` (er füllt den Handelsbuch). Ein Kontext darf vorher und nachher für andere Zeiten suchen: der Handelsbuch merkt sich die jüngste
  * Messung, `tradeAt` rechnet nur mit Kerzen bis zum Schluss.
  */
 export function shownTrades(ctx: FormationContext, from: number, to: number): ShownTrade[] {
+  return collectShown(ctx, from, to, from);
+}
+
+/** Wie `shownTrades`, aber mit Einstiegsschluss ab `validFrom` (ausschließlich): der Lauf von `from` her misst auch früher eingegangene Handel */
+function collectShown(ctx: FormationContext, from: number, to: number, validFrom: number): ShownTrade[] {
   for (const t of sliceEnds(ctx, from, to)) scanFormations(ctx, t);
   const out: ShownTrade[] = [];
   for (const form of HISTORY_FORMS) {
@@ -80,10 +90,145 @@ export function shownTrades(ctx: FormationContext, from: number, to: number): Sh
     if (!ledger.tradeAt) continue;
     for (const trade of ledger.trades.values()) {
       const validAt = trade.entryTime + TIMEFRAME_SEC[trade.tf];
-      if (validAt <= from || validAt > to) continue;
+      if (validAt <= validFrom || validAt > to) continue;
       const shown = shownAtEntry(ctx, form, trade, ledger.tradeAt);
       if (shown) out.push(shown);
     }
   }
   return out.sort((a, b) => a.validAt - b.validAt || a.form.localeCompare(b.form) || a.tf.localeCompare(b.tf) || a.key.localeCompare(b.key));
+}
+
+/** Aufgezeichneter Handel, Felder wie `HistoryTradeModel` des Workers (`worker_python/src/api/models.py`, FRM-54) */
+export interface HistoryRecord {
+  /** `form|tf|symbol|side|Einstiegszeit|Einstieg` */
+  key: string;
+  symbol: string;
+  form: HistoryForm;
+  tf: ContextTimeframe;
+  side: Side;
+  rule_version: number;
+  points: Record<string, Anchor>;
+  entry: number;
+  stop: number;
+  tp1: number | null;
+  tp2: number | null;
+  tp_big: number | null;
+  /** Eingaben für `recheck` */
+  run: TradeRun;
+  entry_time: number;
+  valid_at: number;
+  status: TradeStatusKind;
+  big_open: boolean;
+  reentry_open: boolean;
+  end_time: number | null;
+  stop_by: 'close' | 'wick' | null;
+  result_r: number | null;
+  partial: boolean;
+  checked_to: number;
+}
+
+/**
+ * Beendet (1202-A3.1, dieselbe Tafel wie der Worker): Stop, Rest am Einstieg und alle drei Ziele enden immer; TP2 endet nur ohne offenes großes Ziel
+ * und ohne offenes Fenster des Wiedereinstiegs (1114-A4.4). Offen und TP1 sind nie beendet.
+ */
+export const isEnded = (status: TradeStatusKind, bigOpen: boolean, reentryOpen: boolean): boolean =>
+  status === 'stopped' || status === 'tp123' || status === 'breakeven' || (status === 'tp12' && !bigOpen && !reentryOpen);
+
+/** Ergebnis in R eines beendeten Handels (`realizedOutcomesOf`: Zählpreise der Ziele, Stop −1); `null` ohne Zielwerte */
+export function resultR(rec: Pick<HistoryRecord, 'entry' | 'stop' | 'tp1' | 'tp2' | 'tp_big' | 'side'>, status: TradeStatus): number | null {
+  if (rec.tp1 === null) return null;
+  const outcomes = realizedOutcomesOf(
+    { entry: rec.entry, stop: rec.stop, tp1: rec.tp1, tp2: rec.tp2 ?? undefined, tp2AtEntry: rec.tp2 ?? undefined, ...(rec.tp_big === null ? {} : { tpBig: rec.tp_big, tpBigAtEntry: rec.tp_big }) },
+    rec.side,
+    status,
+  );
+  if (!outcomes) return null;
+  const r = { stopped: outcomes.stop, open: null, tp1: null, breakeven: outcomes.tp1, tp12: outcomes.tp12, tp123: outcomes.tp123 ?? null }[status.kind];
+  return r !== null && Number.isFinite(r) ? r : null;
+}
+
+/** Stand, Flaggen, Endzeit, Stop-Art und Ergebnis zu den Kerzen `bars` (1202-A3.6.2: kein Neufinden der Formation, nur `tradeStatusOf` mit den Eingaben des Handels) */
+export function recheck(rec: HistoryRecord, bars: readonly FormationBar[]): HistoryRecord | null {
+  const entryIdx = bars.findIndex((b) => b.time === rec.run.entryTime);
+  if (entryIdx < 0) return null;
+  const { run } = rec;
+  const status = tradeStatusOf({
+    bars: bars as FormationBar[],
+    entryIdx,
+    side: run.side,
+    entry: run.entry,
+    stop: run.stop,
+    emergencyStop: run.emergencyStop,
+    from: run.from,
+    targets: run.targets,
+    ...(run.big ? { big: run.big } : {}),
+    ...(run.extreme === undefined ? {} : { extreme: run.extreme }),
+  });
+  const bigOpen = status.kind === 'tp12' && run.big !== undefined && status.endIdx === undefined;
+  // Wiedereinstieg: nur AB=CD, nur nach TP2 (ohne großes Ziel endet TP2 den Handel), solange eine Engulf-Zone am D nicht verbraucht ist
+  const d = rec.points.D;
+  const dIdx = d ? bars.findIndex((b) => b.time === d.time) : -1;
+  const reentryOpen =
+    rec.form === 'ABCD' && status.kind === 'tp12' && status.endIdx !== undefined && dIdx >= 0 && reentryWindowOpen({ bars, side: rec.side, dIdx, status, engulfZones: engulfZones(bars, wideRange(bars)) });
+  const ended = isEnded(status.kind, bigOpen, reentryOpen);
+  return {
+    ...rec,
+    status: status.kind,
+    big_open: bigOpen,
+    reentry_open: reentryOpen,
+    end_time: status.endIdx === undefined ? null : bars[status.endIdx].time,
+    stop_by: status.stopBy ?? null,
+    result_r: ended ? resultR(rec, status) : null,
+    checked_to: bars[bars.length - 1].time + TIMEFRAME_SEC[rec.tf],
+  };
+}
+
+/** Datensatz eines gezeigten Handels zum Stand der Kerzen `bars` (Kerzen der Zeiteinheit bis zum Prüfzeitpunkt); `null`, wenn die Einstiegskerze fehlt */
+export function toRecord(shown: ShownTrade, symbol: string, bars: readonly FormationBar[], partial = false): HistoryRecord | null {
+  const trade = shown.candidate.trade!;
+  const { run } = shown;
+  const base: HistoryRecord = {
+    key: `${shown.form}|${shown.tf}|${symbol}|${shown.key}`,
+    symbol,
+    form: shown.form,
+    tf: shown.tf,
+    side: shown.candidate.side,
+    rule_version: RULE_VERSION[shown.form],
+    points: shown.candidate.points,
+    entry: run.entry,
+    stop: run.stop,
+    tp1: trade.tp1AtEntry ?? trade.tp1 ?? null,
+    tp2: trade.tp2AtEntry ?? trade.tp2 ?? null,
+    tp_big: trade.tpBigAtEntry ?? null,
+    run,
+    entry_time: shown.entryTime,
+    valid_at: shown.validAt,
+    status: 'open',
+    big_open: false,
+    reentry_open: false,
+    end_time: null,
+    stop_by: null,
+    result_r: null,
+    partial,
+    checked_to: shown.validAt,
+  };
+  return recheck(base, bars);
+}
+
+/**
+ * Aufzeichnung für (from, to] eines Produkts: gültig gezeigte Handel (Urteil `valid` zum Schluss der Einstiegskerze, 1202-A3.17) mit Einstiegsschluss im
+ * Fenster oder mit Ende im Fenster (1202-A3.6.1), im Stand zu `to`. Ein früher eingegangener Handel, der im Fenster endete, gehört dazu; einer, der
+ * vor `from` endete oder bei `to` noch vor dem Fenster eingegangen und offen ist, nicht (ihn führt die frühere Aufzeichnung per `recheck` weiter).
+ */
+export function historyTrades(ctx: FormationContext, from: number, to: number): HistoryRecord[] {
+  const out: HistoryRecord[] = [];
+  for (const shown of collectShown(ctx, from, to, -Infinity)) {
+    if (shown.verdict !== 'valid') continue;
+    const bars = ctx.view(shown.tf, to)?.bars;
+    const rec = bars ? toRecord(shown, ctx.symbol, bars) : null;
+    if (!rec) continue;
+    const endedIn = isEnded(rec.status, rec.big_open, rec.reentry_open) && rec.end_time !== null && rec.end_time > from;
+    if (shown.validAt > from || endedIn) out.push(rec);
+  }
+  return out;
 }

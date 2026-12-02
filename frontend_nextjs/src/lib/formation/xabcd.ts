@@ -430,7 +430,7 @@ export function analyzeXabcd(
   if (!notEnteredByScope) notEnteredStore.set(ctx, (notEnteredByScope = new WeakMap()));
   let notEntered = notEnteredByScope.get(evaluate);
   if (!notEntered) notEnteredByScope.set(evaluate, (notEntered = new Map()));
-  // Defter der eingegangenen Handel (Formationsverlauf, 1202-A3): nur notiert, die Suche liest ihn nicht
+  // Handelsbuch der eingegangenen Handel (Formationsverlauf, 1202-A3): nur notiert, die Suche liest ihn nicht
   const ledger = tradeLedgerOf(ctx, empty(tfs[0]).code);
 
   /** Gezeigter Kandidat der Zeiteinheit zum Zeitpunkt `at`; merkt sich seinen Handel als Schlüssel */

@@ -1177,7 +1177,7 @@ const endedTradesStore = new WeakMap<FormationContext, Map<string, { points: str
 const tripleOf = new WeakMap<Candidate, AbcdPoints>();
 
 /**
- * Volle Messung (Urteil, Prüfliste, Handelsblock) eines Handels aus dem Defter zum Zeitpunkt `at`, wie die Suche sie für den gezeigten Kandidaten rechnet
+ * Volle Messung (Urteil, Prüfliste, Handelsblock) eines Handels aus dem Handelsbuch zum Zeitpunkt `at`, wie die Suche sie für den gezeigten Kandidaten rechnet
  * (mit Zonen und Einstiegsregel). `null`, wenn das Tripel nicht bekannt ist oder die Kerzen zu `at` es nicht tragen.
  */
 export function abcdFullAt(ctx: FormationContext, trade: LedgerTrade, at: number): Candidate | null {
@@ -1269,7 +1269,7 @@ export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRu
   let endedTrades = endedTradesStore.get(ctx);
   if (!endedTrades) endedTradesStore.set(ctx, (endedTrades = new Map()));
   const endedOf = endedTrades;
-  // Defter der eingegangenen Handel (Formationsverlauf, 1202-A3): nur notiert, die Suche liest ihn nicht
+  // Handelsbuch der eingegangenen Handel (Formationsverlauf, 1202-A3): nur notiert, die Suche liest ihn nicht
   const ledger = tradeLedgerOf(ctx, 'ABCD');
 
   /** Gezeigter Kandidat der Zeiteinheit zum Zeitpunkt `at` und die Wahl ohne Vorrang; merkt sich den gezeigten Handel */

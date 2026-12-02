@@ -1,5 +1,5 @@
 /**
- * Formationsverlauf aus der Suche (1202-A3, PR 3, FRM-54): `shownTrades` liest die zum Schluss ihrer Einstiegskerze gezeigten Handel aus dem Defter
+ * Formationsverlauf aus der Suche (1202-A3, PR 3, FRM-54): `shownTrades` liest die zum Schluss ihrer Einstiegskerze gezeigten Handel aus dem Handelsbuch
  * der Suche (`tradeLedgerOf`) und rechnet je `HISTORY_DAYS` nur einen Suchlauf.
  *
  * Gleichwertigkeit (die eigentliche Richtigkeitsprüfung): ein langsamer, aber sicherer Weg ruft `scanFormations` zu JEDEM Schluss im Fenster und nimmt
@@ -14,12 +14,14 @@ import { expect, test } from '@playwright/test';
 import { TIMEFRAME_SEC } from '../../src/lib/analysis/candles';
 import { FormationContext } from '../../src/lib/formation/context';
 import { parseFixture } from '../../src/lib/formation/fixture';
-import { HISTORY_FORMS, shownTrades } from '../../src/lib/formation/history';
+import { HISTORY_FORMS, historyTrades, isEnded, recheck, shownTrades, type HistoryRecord } from '../../src/lib/formation/history';
+import { tradeLedgerOf } from '../../src/lib/formation/shownTrade';
+import { runOf } from '../../src/lib/formation/tradeStatus';
 import type { ContextTimeframe, TrendSettings } from '../../src/lib/formation/params';
 import { scanFormations, type ScanFormation } from '../../src/lib/formation/scan';
 import { enteredTrade, pointsKey, tradeKey } from '../../src/lib/formation/shownTrade';
 import type { FormationBar } from '../../src/lib/formation/types';
-import { H4, barsOf, mirror, plain, zig } from '../fixtures/formation-rows';
+import { D1, H4, barsOf, mirror, plain, zig, type Row } from '../fixtures/formation-rows';
 import { CHART_TREND_HL2, FIXTURE_TREND, named, trendOf } from '../fixtures/formation-trend';
 import { XAUUSD_M15_0925_1008 } from '../fixtures/formation-ghost-xau-rows';
 import { EURUSD_H1_0817_0831, EURUSD_H4_0720_0914, type VanishRow } from '../fixtures/formation-vanish-rows';
@@ -94,7 +96,18 @@ const synthetic = (name: string, rows: Parameters<typeof barsOf>[0], entryRule =
   return { name, symbol: 'TEST', input: { H4: bars }, trend: FIXTURE_TREND, from: bars[20].time + H4, to: bars[bars.length - 1].time + H4, entryRule };
 };
 
+// Cypher (CYP-01 ☑, valid) aus formation-cyp-lib.spec.ts: X 100, A 130, B 115, C 139, D 108.35 mit D1-Aufwärtstrend; flacher Vorlauf, Fall bis zum Stop
+const cypRows = (points: number[], tail: number): Row[] => [...Array.from({ length: 40 }, () => plain(points[0] + 2.2, points[0] + 2.2)), ...zig(points, [10, 4, 14, 8], tail)];
+const cypher = (name: string, rows: Row[]): Series => {
+  const bars = barsOf(rows, H4);
+  const d1 = barsOf(zig([100, 120, 110, 140, 125, 160], 8, 3), D1);
+  return { name, symbol: 'TEST', input: { H4: bars, D1: d1 }, trend: FIXTURE_TREND, from: bars[30].time + H4, to: bars[bars.length - 1].time + H4 };
+};
+const CYP_ROWS = cypRows([100, 130, 115, 139, 108.35], 3);
+
 const SERIES: (() => Series)[] = [
+  () => cypher('Cypher Kauf', CYP_ROWS),
+  () => cypher('Cypher Verkauf (Spiegel)', mirror(CYP_ROWS)),
   () => single('EURUSD H1', 'EURUSD', 'H1', rowsToBars(EURUSD_H1_0817_0831), CHART_TREND_HL2, 0.35),
   () => single('EURUSD H4', 'EURUSD', 'H4', rowsToBars(EURUSD_H4_0720_0914), CHART_TREND_HL2, 0.35),
   () => single('XAUUSD M15', 'XAUUSD', 'M15', rowsToBars(XAUUSD_M15_0925_1008), CHART_TREND_HL2, 0.35),
@@ -106,20 +119,117 @@ const SERIES: (() => Series)[] = [
   ...['crb-deep-h4-02', 'but-buy-h4-01', 'crb-buy-h4-01', 'but-sell-h4-01', 'but-bad-h4-02', 'bat-sell-h4-01', 'abcd-neg-h4-01', 'abcd-buy-h4-02', 'gar-sell-h4-01'].map((n) => () => fixture(n)),
 ];
 
-test.describe('Formationsverlauf: gezeigte Handel aus dem Defter (1202-A3)', () => {
-  history('Gleichwertigkeit: Defter und ein Suchlauf je Verlaufsfenster liefern dieselben Handel wie die Suche zu jedem Schluss', () => {
+test.describe('Formationsverlauf: gezeigte Handel aus dem Handelsbuch (1202-A3)', () => {
+  history('Gleichwertigkeit: Handelsbuch und ein Suchlauf je Verlaufsfenster liefern dieselben Handel wie die Suche zu jedem Schluss', () => {
     test.setTimeout(300_000);
-    const counts = { all: 0, valid: 0, perForm: {} as Record<string, number> };
+    const counts = { all: 0, valid: 0, cypValid: 0, perForm: {} as Record<string, number> };
     for (const make of SERIES) {
       const s = make();
       const want = oracle(s);
       expect(fast(s), s.name).toEqual(want);
       counts.all += want.length;
       counts.valid += want.filter((k) => k.endsWith('|valid')).length;
+      counts.cypValid += want.filter((k) => k.startsWith('CYP|') && k.endsWith('|valid')).length;
       for (const k of want) counts.perForm[k.split('|')[0]] = (counts.perForm[k.split('|')[0]] ?? 0) + 1;
     }
     // Vorbedingung: die Reihen tragen gezeigte Handel, gültige darunter, und jede Formation der Aufzeichnung kommt vor
     expect(counts.valid, 'gültige Handel').toBeGreaterThan(5);
+    expect(counts.cypValid, 'gültige Cypher').toBeGreaterThan(0);
     expect(Object.keys(counts.perForm).sort(), 'Formationen').toEqual([...HISTORY_FORMS].sort());
+  });
+});
+
+/** Felder, in denen der Stand eines Handels übereinstimmen muss (ohne `checked_to`: das hängt am Prüfzeitpunkt) */
+const stateOf = (r: HistoryRecord) => ({ key: r.key, status: r.status, big_open: r.big_open, reentry_open: r.reentry_open, end_time: r.end_time, stop_by: r.stop_by, result_r: r.result_r, valid_at: r.valid_at });
+
+const barsTo = (s: Series, tf: ContextTimeframe, t: number) => s.input[tf]!.filter((b) => b.time + TIMEFRAME_SEC[tf] <= t);
+
+test.describe('Formationsverlauf: Aufzeichnung (1202-A3)', () => {
+  history('historyTrades: gültige Handel mit Einstiegsschluss im Fenster = die gültigen Handel der Suche zu jedem Schluss', () => {
+    test.setTimeout(300_000);
+    let valid = 0;
+    for (const make of SERIES) {
+      const s = make();
+      const want = oracle(s).filter((k) => k.endsWith('|valid')).map((k) => k.split('|').slice(0, 5).join('|')).sort();
+      const got = historyTrades(contextOf(s), s.from, s.to)
+        .filter((r) => r.valid_at > s.from)
+        .map((r) => `${r.form}|${r.tf}|${r.key.split('|').slice(3).join('|')}`)
+        .sort();
+      // Schlüssel des Workers: form|tf|symbol|side|Einstiegszeit|Einstieg; die Suche: form|tf|side|Einstiegszeit|Einstieg
+      expect(got, s.name).toEqual(want);
+      valid += want.length;
+    }
+    expect(valid, 'gültige Handel').toBeGreaterThan(5);
+  });
+
+  history('artig = einmalig: [a,b] und [b,c] mit recheck der offenen Handel ergeben [a,c]', () => {
+    test.setTimeout(300_000);
+    let compared = 0;
+    for (const make of SERIES) {
+      const s = make();
+      const mid = s.from + Math.floor((s.to - s.from) / 2 / 900) * 900;
+      const whole = historyTrades(contextOf(s), s.from, s.to);
+      const first = historyTrades(contextOf(s), s.from, mid);
+      const second = historyTrades(contextOf(s), mid, s.to);
+      // Zusammenführen wie die Synchronisation: je Schlüssel der jüngere Prüfstand, offene Handel danach mit `recheck` bis `to` nachgerechnet
+      const merged = new Map<string, HistoryRecord>();
+      for (const r of [...first, ...second]) {
+        const known = merged.get(r.key);
+        if (!known || r.checked_to >= known.checked_to) merged.set(r.key, r);
+      }
+      const joined = [...merged.values()]
+        .map((r) => (isEnded(r.status, r.big_open, r.reentry_open) ? r : recheck(r, barsTo(s, r.tf, s.to))!))
+        .map(stateOf)
+        .sort((a, b) => a.key.localeCompare(b.key));
+      expect(joined, s.name).toEqual(whole.map(stateOf).sort((a, b) => a.key.localeCompare(b.key)));
+      compared += whole.length;
+    }
+    expect(compared, 'verglichene Handel').toBeGreaterThan(5);
+  });
+
+  history('recheck: der Stand aus den gespeicherten Eingaben gleicht dem Stand der vollen Analyse (trade.status)', () => {
+    test.setTimeout(300_000);
+    let compared = 0;
+    let withTargets = 0;
+    for (const make of SERIES) {
+      const s = make();
+      const ctx = contextOf(s);
+      shownTrades(ctx, s.from, s.to);
+      for (const form of HISTORY_FORMS) {
+        for (const tr of tradeLedgerOf(ctx, form).trades.values()) {
+          const status = tr.candidate.trade!.status!;
+          const run = runOf(status);
+          expect(run, `${s.name} ${form} ${tr.key}: Eingaben fehlen`).toBeDefined();
+          // die Messung reichte bis zur Kerze `measuredTo`: der Stand aus den Eingaben muss auf denselben Kerzen derselbe sein
+          const bars = barsTo(s, tr.tf, tr.measuredTo + TIMEFRAME_SEC[tr.tf]);
+          const rec = recheck({ run: run!, form, tf: tr.tf, side: tr.candidate.side, points: tr.candidate.points } as HistoryRecord, bars);
+          expect(rec, `${s.name} ${form} ${tr.key}`).not.toBeNull();
+          expect({ status: rec!.status, end: rec!.end_time, by: rec!.stop_by }, `${s.name} ${form} ${tr.key}`).toEqual({
+            status: status.kind,
+            end: status.endIdx === undefined ? null : bars[status.endIdx].time,
+            by: status.stopBy ?? null,
+          });
+          compared++;
+          if (status.tp1Fill !== undefined) withTargets++;
+        }
+      }
+    }
+    expect(compared, 'verglichene Handel').toBeGreaterThan(100);
+    expect(withTargets, 'Handel mit erreichtem Ziel').toBeGreaterThan(5);
+  });
+
+  history('isEnded: Stop, Rest am Einstieg und alle Ziele enden; TP2 nur ohne offenes großes Ziel und ohne offenes Wiedereinstiegs-Fenster (1202-A3.1)', () => {
+    const table: [Parameters<typeof isEnded>[0], boolean, boolean, boolean][] = [
+      ['open', false, false, false],
+      ['tp1', false, false, false],
+      ['tp12', false, false, true],
+      ['tp12', true, false, false],
+      ['tp12', false, true, false],
+      ['tp12', true, true, false],
+      ['tp123', false, false, true],
+      ['stopped', false, false, true],
+      ['breakeven', false, false, true],
+    ];
+    for (const [status, bigOpen, reentryOpen, ended] of table) expect(isEnded(status, bigOpen, reentryOpen), `${status} big=${bigOpen} reentry=${reentryOpen}`).toBe(ended);
   });
 });
