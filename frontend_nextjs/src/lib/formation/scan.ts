@@ -15,7 +15,7 @@ import { analyzeObo } from './oboChecks';
 import { analyzeTdf } from './tdfChecks';
 import type { FormationContext } from './context';
 import { shareEnv } from './reasons';
-import { CONTEXT_TIMEFRAMES, NEAR_MISS_MAX_MISSING, type ContextTimeframe } from './params';
+import { CONTEXT_TIMEFRAMES, NEAR_MISS_MAX_MISSING, WATCH_MIN_REQUIRED_MET, type ContextTimeframe } from './params';
 import { checkScore } from './score';
 import type { Candidate, CheckState } from './types';
 
@@ -163,26 +163,49 @@ export function timeframeForForm(hits: readonly ScanHit[], form: ScanFormation, 
 /** Zeitpunkt der Suche: Anfang der laufenden M15-Kerze (alles davor ist geschlossen) */
 export const scanTime = (lastM15Time: number, live: boolean): number => (live ? lastM15Time : lastM15Time + 900);
 
-/** Was die Favoriten-Suche je Produkt behält: Formation und Zeitraum eines gezählten Treffers (wie `countsAsHit`), je Paar einmal */
+/**
+ * Takip (FRM-51, 1202-A1): weder gültig noch ungültig, mindestens `WATCH_MIN_REQUIRED_MET` Pflichtregeln erfüllt und, wenn die Formation
+ * einen C-Punkt hat, steht C (wie der vorletzte Punkt von `countsAsHit`). Formationen ohne C (Libra, Kopf-Schulter, …) zählen nur die Regeln (1202-A1.2).
+ */
+export function watchesHit(hit: ScanHit): boolean {
+  if (hit.candidate.verdict !== 'forming') return false;
+  if (PENULTIMATE_POINT[hit.form].points.includes('C') && !countsAsHit(hit)) return false;
+  return checkScore(hit.candidate).requiredMet >= WATCH_MIN_REQUIRED_MET;
+}
+
+/** Was die Favoriten-Suche je Produkt behält: Formation und Zeitraum eines gezählten Treffers (wie `countsAsHit`) oder eines Takip-Treffers, je Paar einmal */
 export interface FormedHit {
   form: ScanFormation;
   tf: ContextTimeframe;
   /** Im Aufbau: zählt wie das Badge der Einzelansicht, aber nicht alle Pflichtregeln sind erfüllt. Fehlt bei gültigen Treffern, damit ältere Stände (nur gültige) gleich bleiben. */
   forming?: true;
+  /** Ein Treffer dieses Paars gehört zu Takip (`watchesHit`) */
+  watch?: true;
+  /** Nur Takip: das Paar hat keinen gezählten Treffer (Formation ohne C, deren vorletzter Punkt fehlt) */
+  watchOnly?: true;
 }
 
-/** Gezählte Treffer, je Formation und Zeitraum einmal; hat ein Paar einen gültigen und einen Treffer im Aufbau, gilt der gültige */
+/** Gezählte und Takip-Treffer, je Formation und Zeitraum einmal; hat ein Paar einen gültigen und einen Treffer im Aufbau, gilt der gültige */
 export function formedHits(hits: readonly ScanHit[]): FormedHit[] {
-  const byKey = new Map<string, FormedHit>();
+  const byKey = new Map<string, { form: ScanFormation; tf: ContextTimeframe; valid: boolean; counted: boolean; watch: boolean }>();
   for (const h of hits) {
-    if (!countsAsHit(h)) continue;
+    const counted = countsAsHit(h);
+    const watch = watchesHit(h);
+    if (!counted && !watch) continue;
     const key = `${h.form}|${h.tf}`;
-    const valid = h.candidate.verdict === 'valid';
-    const known = byKey.get(key);
-    if (known && (!known.forming || !valid)) continue;
-    byKey.set(key, valid ? { form: h.form, tf: h.tf } : { form: h.form, tf: h.tf, forming: true });
+    const known = byKey.get(key) ?? { form: h.form, tf: h.tf, valid: false, counted: false, watch: false };
+    known.valid ||= h.candidate.verdict === 'valid';
+    known.counted ||= counted;
+    known.watch ||= watch;
+    byKey.set(key, known);
   }
-  return [...byKey.values()];
+  return [...byKey.values()].map(({ form, tf, valid, counted, watch }) => ({
+    form,
+    tf,
+    ...(valid ? {} : { forming: true as const }),
+    ...(watch ? { watch: true as const } : {}),
+    ...(counted ? {} : { watchOnly: true as const }),
+  }));
 }
 
 /** Ergebnisse der Favoriten-Suche je Produkt (Schlüssel = Produktname) */
@@ -191,13 +214,22 @@ export type FormedBySymbol = Readonly<Record<string, readonly FormedHit[]>>;
 /** Zeitraum der Favoriten: eine Zeiteinheit oder alle vier (Knopf „Hepsi“) */
 export type FavoritesTf = ContextTimeframe | 'ALL';
 
-/** Was die Favoriten zählen: Zeitraum und ob nur gültige Treffer gelten (Knopf „Zorunlu şartlar“, FRM-29) */
+/** Welche Treffer die Favoriten zählen: nur gültige (Knopf „Zorunlu şartlar“, FRM-29), nur Takip (Knopf „Takip“, FRM-51) oder alle gezählten (beide losgelassen) */
+export type FavoritesMode = 'valid' | 'watch' | 'all';
+
+/** Was die Favoriten zählen: Zeitraum und Art der Treffer */
 export interface FavoritesScope {
   tf: FavoritesTf;
-  onlyValid: boolean;
+  mode: FavoritesMode;
 }
 
-const inScope = (h: FormedHit, scope: FavoritesScope): boolean => (scope.tf === 'ALL' || h.tf === scope.tf) && (!scope.onlyValid || !h.forming);
+const IN_MODE: Record<FavoritesMode, (h: FormedHit) => boolean> = {
+  valid: (h) => !h.forming,
+  watch: (h) => h.watch === true,
+  all: (h) => h.watchOnly !== true,
+};
+const inMode = (h: FormedHit, mode: FavoritesMode): boolean => IN_MODE[mode](h);
+const inScope = (h: FormedHit, scope: FavoritesScope): boolean => (scope.tf === 'ALL' || h.tf === scope.tf) && inMode(h, scope.mode);
 
 /** Formationen mit mindestens einem Treffer im Umfang, mit ihren Produkten (ein Produkt je Formation einmal) */
 export function formedSummary(results: FormedBySymbol, scope: FavoritesScope): { form: ScanFormation; symbols: string[] }[] {

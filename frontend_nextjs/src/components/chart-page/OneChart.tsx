@@ -25,7 +25,7 @@ import { FormationActions } from '@/components/formation/FormationActions';
 import { FormationAskStrip } from '@/components/chart-page/FormationAskStrip';
 import { FormationAsOf, FormationAsOfSteps, useCompact } from '@/components/formation/FormationAsOf';
 import { FormationConditions } from '@/components/formation/FormationConditions';
-import { FavoritesForms, FavoritesOnlyValid, FavoritesTimeframes } from '@/components/formation/FormationFavoritesBar';
+import { FavoritesForms, FavoritesModes, FavoritesTimeframes } from '@/components/formation/FormationFavoritesBar';
 import { FormationForms, type EmptyNote } from '@/components/formation/FormationForms';
 import { FormationLayer } from '@/components/formation/FormationLayer';
 import { FormationLineTable } from '@/components/formation/FormationLineTable';
@@ -350,9 +350,9 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   };
   const [formFilter, setFormFilter] = useState<ScanFormation | null>(null);
   const favTf: ContextTimeframe = contextTf ?? 'H4';
-  // "Hepsi" and "Zorunlu şartlar" stay in the browser; with a timeframe the favorites follow the chart timeframe
+  // "Hepsi" and the pressed button ("Zorunlu şartlar" or "Takip") stay in the browser; with a timeframe the favorites follow the chart timeframe
   const favView = useFavoritesView();
-  const favScope = useMemo<FavoritesScope>(() => ({ tf: favView.allTimeframes ? 'ALL' : favTf, onlyValid: favView.onlyValid }), [favView.allTimeframes, favView.onlyValid, favTf]);
+  const favScope = useMemo<FavoritesScope>(() => ({ tf: favView.allTimeframes ? 'ALL' : favTf, mode: favView.mode }), [favView.allTimeframes, favView.mode, favTf]);
   // A filter that the selected timeframe does not have no longer applies
   const filter = formFilter && formedSummary(results, favScope).some((x) => x.form === formFilter) ? formFilter : null;
   const rows = useMemo(() => favoriteSymbols(favorites.symbols, results, favScope, filter), [favorites.symbols, results, favScope, filter]);
@@ -396,7 +396,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const favoriteViews = hasFavorites
     ? {
         timeframes: <FavoritesTimeframes results={results} scope={favScope} onTimeframe={pickFavoriteTimeframe} />,
-        onlyValid: <FavoritesOnlyValid pressed={favView.onlyValid} onToggle={favView.toggleOnlyValid} />,
+        modes: <FavoritesModes mode={favView.mode} onToggle={favView.toggleMode} />,
         forms: <FavoritesForms results={results} scope={favScope} filter={filter} onForm={pickFavoriteForm} />,
       }
     : null;
@@ -569,7 +569,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       activeSymbol={urlSymbol}
       cardSymbol={wide && sidebar.cardOpen ? urlSymbol : null}
       timeframes={favoriteViews?.timeframes}
-      onlyValid={favoriteViews?.onlyValid}
+      modes={favoriteViews?.modes}
       forms={favoriteViews?.forms}
       asOfPast={pastAt !== null}
       onPick={openFavorite}
