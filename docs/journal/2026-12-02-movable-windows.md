@@ -3,7 +3,7 @@ date: 2026-12-02
 author: Claude
 type: change
 status: done
-pr: []
+pr: [717]
 features: [UI-32, UI-21]
 areas: [frontend]
 ---
