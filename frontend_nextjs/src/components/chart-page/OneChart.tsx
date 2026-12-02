@@ -26,6 +26,7 @@ import { FormationAskStrip } from '@/components/chart-page/FormationAskStrip';
 import { FormationAsOf, FormationAsOfSteps, useCompact } from '@/components/formation/FormationAsOf';
 import { FormationConditions } from '@/components/formation/FormationConditions';
 import { FavoritesForms, FavoritesModes, FavoritesTimeframes } from '@/components/formation/FormationFavoritesBar';
+import { FormationHistoryWindow } from '@/components/formation/FormationHistoryWindow';
 import { FormationForms, type EmptyNote } from '@/components/formation/FormationForms';
 import { FormationLayer } from '@/components/formation/FormationLayer';
 import { FormationLineTable } from '@/components/formation/FormationLineTable';
@@ -54,7 +55,8 @@ import { buildChartData, CHART_TIMEFRAME_SEC, CHART_TIMEFRAMES, dataTimeframeOf,
 import { hasFormations } from '@/lib/chart/chartUrl';
 import { matchesFormationRsi } from '@/lib/chart-workspace/indicators';
 import { chartWorkspaceKey, legacyDocumentsForMerge, legacyLinkFor, legacyWorkspaceKeys, mergeLegacyDocuments } from '@/lib/chart-workspace/legacyKeys';
-import { resolveAsOf } from '@/lib/formation/asOf';
+import { formatAt, resolveAsOf } from '@/lib/formation/asOf';
+import type { HistoryRow } from '@/lib/formation/historyView';
 import { drawingPriceRange, drawsZigzag } from '@/lib/formation/drawingLayout';
 import { CONTEXT_TIMEFRAMES, RSI_PARAMS, type ContextTimeframe } from '@/lib/formation/params';
 import { favoriteSymbols, favoriteTarget, FINAL_POINT, formedSummary, hitsCount, SCAN_FORMATIONS, type FavoritesScope, type FavoritesTf, type ScanFormation, type ScanHit } from '@/lib/formation/scan';
@@ -394,10 +396,22 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     // 1201-A1.1/.3: from lg the card opens beside the favorites (tab "conditions" if it was closed) and stays open on another product
     else if (!sidebar.cardOpen) sidebar.showCard('conditions');
   };
+  // Fenster „Geçmiş“ (1202-A3): Favoriler-Liste bleibt, das Fenster liest die Aufzeichnung des Kontos
+  const [historyOpen, setHistoryOpen] = useState(false);
+  // 1202-A3.22: Klick auf eine Zeile öffnet den Chart in der Zeiteinheit der Formation, zum Schluss der Endkerze; die Karte öffnet wie bei einem Favoriten
+  const openHistoryRow = (row: HistoryRow, closeAt: number) => {
+    setHistoryOpen(false);
+    clearSelection();
+    setSymbol(row.symbol);
+    setView({ form: row.form, tf: row.tf });
+    setAt(formatAt(closeAt));
+    if (window.innerWidth < 1024) sidebar.close();
+    else if (!sidebar.cardOpen) sidebar.showCard('conditions');
+  };
   const favoriteViews = hasFavorites
     ? {
         timeframes: <FavoritesTimeframes results={results} scope={favScope} onTimeframe={pickFavoriteTimeframe} />,
-        modes: <FavoritesModes mode={favView.mode} onToggle={favView.toggleMode} />,
+        modes: <FavoritesModes mode={favView.mode} onToggle={favView.toggleMode} onHistory={() => setHistoryOpen((v) => !v)} historyOpen={historyOpen} />,
         forms: <FavoritesForms results={results} scope={favScope} filter={filter} onForm={pickFavoriteForm} />,
       }
     : null;
@@ -562,6 +576,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   ) : (
     <p className="px-3 py-2 text-xs text-muted-foreground" data-testid="conditions-off-tf">{t('chart.formation.offTf')}</p>
   );
+  const historyWindow = <FormationHistoryWindow open={historyOpen} onClose={() => setHistoryOpen(false)} accountId={accountId} symbols={favorites.symbols} offsetSec={offsetSec} onPick={openHistoryRow} />;
   const favoritesAdd = <FavoritesAddButton onAdd={() => document.querySelector<HTMLInputElement>('[data-testid="formation-symbol"] input')?.focus()} />;
   const favoritesNode = (
     <FavoritesSidebar
@@ -607,6 +622,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   if (hit) finalPoint = hit.candidate.points[FINAL_POINT[hit.form]] ? 'done' : 'open';
 
   return (
+    <>
     <ChartPage
       title={t('nav.chart')}
       testId="chart-page"
@@ -713,5 +729,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
         ) : null
       }
     />
+    {historyWindow}
+    </>
   );
 }

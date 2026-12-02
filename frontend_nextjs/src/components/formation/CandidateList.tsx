@@ -1,8 +1,9 @@
 'use client';
 
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Minus, X } from 'lucide-react';
 import { Tooltip } from '@/components/ui/tooltip';
-import { useT, type MessageKey } from '@/i18n';
+import { useFormat, useT, type MessageKey } from '@/i18n';
+import { endedLabelOf, type EndedLabel } from '@/lib/formation/historyView';
 import type { ScanHit } from '@/lib/formation/scan';
 import type { Verdict } from '@/lib/formation/types';
 import { cn } from '@/lib/utils';
@@ -19,6 +20,26 @@ export function VerdictPill({ verdict, testId = 'verdict-pill' }: { verdict: Ver
     <span data-testid={testId} data-verdict={verdict} className={cn('whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs', PILL[verdict])}>
       {t(`formation.verdict.${verdict}` as MessageKey)}
     </span>
+  );
+}
+
+const ENDED_ICON = { stop: X, breakeven: Minus, tp12: Check, tp123: Check } as const;
+
+/** Bitmiş işlemin etiketi (1202-A3): geçerli formasyonda "geçerli" yerine "bitti · sonuç"; işaret ve sözcük taşır, yalnız renk değil */
+export const endedOf = (hit: ScanHit): EndedLabel | null => (hit.candidate.verdict === 'valid' ? endedLabelOf(hit.candidate) : null);
+
+export function EndedPill({ ended, withResult = true, testId = 'ended-pill' }: { ended: EndedLabel; withResult?: boolean; testId?: string }) {
+  const t = useT();
+  const format = useFormat();
+  const Icon = ENDED_ICON[ended.kind];
+  const r = withResult && ended.r !== null ? ` ${format.number(ended.r, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' })}` : '';
+  return (
+    <Tooltip content={t('formation.hist.ended.hint')} role="presentation">
+      <span data-testid={testId} data-ended={ended.kind} className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs', ended.kind === 'stop' ? 'border-danger/40 bg-danger/10 text-danger' : 'border-success/40 bg-success/10 text-success')}>
+        <Icon size={10} strokeWidth={3} aria-hidden="true" />
+        {t('formation.ended')} · {t(`formation.hist.result.${ended.kind}` as MessageKey)}{r}
+      </span>
+    </Tooltip>
   );
 }
 
@@ -45,7 +66,7 @@ export function CandidateList({ hits, selected, onSelect }: { hits: readonly Sca
             >
               {buy ? <ArrowUp size={12} aria-hidden="true" className="text-success" /> : <ArrowDown size={12} aria-hidden="true" className="text-danger" />}
               <span>{t(`formation.side.${hit.candidate.side}` as MessageKey)}</span>
-              <VerdictPill verdict={hit.candidate.verdict} />
+              {endedOf(hit) ? <EndedPill ended={endedOf(hit)!} withResult={false} testId="candidate-ended" /> : <VerdictPill verdict={hit.candidate.verdict} />}
               {veto && (
                 <span data-testid="veto-badge" className="whitespace-nowrap rounded-full border border-danger/40 bg-danger/10 px-2 py-0.5 text-xs text-danger">
                   {t('formation.mark.veto')}

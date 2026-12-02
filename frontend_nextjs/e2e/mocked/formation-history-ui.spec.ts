@@ -1,0 +1,185 @@
+/**
+ * FRM-55: Fenster „Geçmiş“ der Favoriten (1202-A3, PR 4): Zeilen aus der Aufzeichnung des Workers, Kopf mit Einstellungs-Menge, Fuß mit Stand und „kısmi“,
+ * Zeilenklick öffnet den Chart zum Schluss der Endkerze, Worker nicht erreichbar zeigt die Kopie des Browsers (getrennt vom leeren Zustand).
+ * Die Aufzeichnung steht im Mock-Worker (formation-history-mock.ts); die Kursoren stehen am Ende der Kerzen, die Seite sucht dann nichts nach.
+ */
+import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
+import { parseFixture } from '../../src/lib/formation/fixture';
+import { HISTORY_FORMS } from '../../src/lib/formation/history';
+import { setKeyOf } from '../../src/lib/formation/historyView';
+import { groupZones, makeZone } from '../fixtures/data';
+import { msg } from '../fixtures/i18n';
+import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
+import { named, seedFixtureTrend, trendOf } from '../fixtures/formation-trend';
+import { noPriceClock } from '../fixtures/no-price-clock';
+import { openCardTab } from '../fixtures/card';
+
+const URL = `/chart?account=${DEMO_ID}&zone=${ZONE_ID}`;
+const NOW = Date.UTC(2025, 10, 17, 12) / 1000;
+const bars = named('e2e/fixtures/formation/gar-buy-h4-01.json', parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/gar-buy-h4-01.json', 'utf-8')))).bars;
+const rows = bars.filter((b) => b.time + 14400 <= NOW).map((b) => [b.time, b.open, b.high, b.low, b.close]);
+const TREND = trendOf(bars);
+const SET = setKeyOf({ trend: TREND, entryRule: true });
+const DAY = 86400;
+
+const trade = (key: string, over: Record<string, unknown>) => ({
+  key, symbol: 'EURUSD', form: 'BUT', tf: 'H4', side: 'buy', rule_version: 1, points: {}, entry: 1.1, stop: 1.09, tp1: 1.11, tp2: 1.12, tp_big: null, run: null,
+  entry_time: NOW - 9 * DAY, valid_at: NOW - 9 * DAY + 14400, status: 'stopped', big_open: false, reentry_open: false, end_time: NOW - 8 * DAY, stop_by: 'close', result_r: -1, partial: false, checked_to: NOW, ended: true, updated_at: 1, ...over,
+});
+
+function seed(worker: MockWorker, trades: Record<string, unknown>[], partial = false) {
+  worker.state.settings[DEMO_ID] = { LOOP_INTERVAL_SECONDS: 2, SYMBOLS: groupZones([makeZone({ symbol: 'EURUSD' })]) };
+  worker.state.ratesSeries = { D1: [], H4: rows, H1: [], M15: [[NOW - 900, 1, 1, 1, 1]] };
+  worker.state.favorites[DEMO_ID] = ['EURUSD'];
+  worker.state.formationHistory[DEMO_ID] = {
+    [SET]: {
+      settings: { trend: TREND, entryRule: true }, created_at: Date.now() - 120_000, last_used_at: Date.now() - 120_000,
+      trades: Object.fromEntries(trades.map((t) => [t.key as string, t])) as never,
+      cursors: HISTORY_FORMS.map((form) => ({ symbol: 'EURUSD', form, rule_version: 99, scanned_from: NOW - 10 * DAY, scanned_to: NOW, partial_from: partial ? NOW - DAY : null })),
+    },
+  };
+}
+
+async function open(page: Page, worker: MockWorker) {
+  await seedFixtureTrend(page, trendOf(bars), true);
+  await page.goto(URL);
+  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-favorites-scan-ms', /^\d+$/);
+  await openCardTab(page, 'favorites');
+  void worker;
+}
+const history = (page: Page) => page.getByTestId('formation-history');
+const toggle = (page: Page) => page.getByTestId('fav-history').click();
+
+test.beforeEach(({ page }) => noPriceClock(page));
+
+test.describe('FRM-55 Geçmiş', () => {
+  test('Zeilen mit Ergebnis, Enddatum, alter Regelversion; Fuß mit Stand und kısmi; Favoritenliste bleibt', { tag: '@FRM-55' }, async ({ page, worker }) => {
+    seed(worker, [
+      trade('a', { end_time: NOW - 8 * DAY }),
+      trade('b', { form: 'GAR', tf: 'H1', side: 'sell', status: 'tp12', result_r: 1.31, end_time: NOW - 5 * DAY, stop_by: null, rule_version: 1 }),
+      trade('c', { form: 'BAT', status: 'breakeven', result_r: 0.5, end_time: NOW - 3 * DAY, stop_by: null }),
+      trade('d', { key: 'd', status: 'open', ended: false, end_time: null, result_r: null }),
+    ], true);
+    await open(page, worker);
+    await expect(page.getByTestId('favorites-row')).toHaveCount(1);
+    await expect(page.getByTestId('fav-only-valid')).toBeVisible();
+    await expect(page.getByTestId('fav-watch')).toBeVisible();
+    await toggle(page);
+    await expect(history(page)).toBeVisible();
+    // Bitmiş üç satır, açık olan görünmez; en yeni bitiş üstte
+    const rowsEl = page.getByTestId('history-row');
+    await expect(rowsEl).toHaveCount(3);
+    await expect(rowsEl.nth(0)).toHaveAttribute('data-key', 'c');
+    await expect(rowsEl.nth(0).getByTestId('history-result')).toHaveAttribute('data-kind', 'breakeven');
+    await expect(rowsEl.nth(1).getByTestId('history-result')).toHaveAttribute('data-kind', 'tp12');
+    await expect(rowsEl.nth(1).getByTestId('history-result')).toContainText('+1,31');
+    await expect(rowsEl.nth(2).getByTestId('history-result')).toContainText(msg('formation.hist.result.stop'));
+    await expect(rowsEl.nth(2).getByTestId('history-result')).toContainText(/[-−]1,00/);
+    // Alle Kopf-Elemente der Zeitraum-Leiste mit Zahlen; eine Formation filtert
+    await expect(page.getByTestId('history-tf-ALL')).toContainText('3');
+    await expect(page.getByTestId('history-tf-H1')).toContainText('1');
+    await page.getByTestId('history-form-GAR').click();
+    await expect(rowsEl).toHaveCount(1);
+    await page.getByTestId('history-form-GAR').click();
+    await expect(rowsEl).toHaveCount(3);
+    await expect(page.getByTestId('history-partial')).toContainText(msg('formation.hist.partial', { count: 1 }).split('1')[0]);
+    await expect(page.getByTestId('history-updated')).toContainText(/2/);
+    // Fenster schließen: Favoriten bleiben
+    await page.getByTestId('history-close').click();
+    await expect(history(page)).toHaveCount(0);
+    await expect(page.getByTestId('favorites-row')).toHaveCount(1);
+  });
+
+  test('Eine Zeile mit älterer Regelversion trägt die Marke', { tag: '@FRM-55' }, async ({ page, worker }) => {
+    seed(worker, [trade('old', { rule_version: 0 })]);
+    await open(page, worker);
+    await toggle(page);
+    await expect(page.getByTestId('history-old-rule')).toHaveText(msg('formation.hist.old'));
+  });
+
+  test('Klick auf eine Zeile öffnet den Chart zum Schluss der Endkerze (?at=)', { tag: '@FRM-55' }, async ({ page, worker }) => {
+    const end = NOW - 5 * DAY;
+    seed(worker, [trade('a', { end_time: end - (end % 3600), tf: 'H1' })]);
+    await open(page, worker);
+    await toggle(page);
+    await page.getByTestId('history-row').click();
+    await expect(history(page)).toHaveCount(0);
+    await expect.poll(() => new globalThis.URL(page.url()).searchParams.get('at')).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+    const params = new globalThis.URL(page.url()).searchParams;
+    expect(params.get('tf')?.toUpperCase()).toBe('H1');
+    expect(params.get('form')).toBe('BUT');
+  });
+
+  test('Leer und Fehler sind getrennt; ohne Worker bleibt die Kopie des Browsers', { tag: '@FRM-55' }, async ({ page, worker }) => {
+    seed(worker, []);
+    await open(page, worker);
+    await toggle(page);
+    await expect(page.getByTestId('history-empty')).toHaveText(msg('formation.hist.empty'));
+    await expect(page.getByTestId('history-error')).toHaveCount(0);
+    await page.getByTestId('history-close').click();
+    // Worker fällt aus, keine Kopie: Fehler, nicht „leer“
+    worker.overrides.set(`GET /api/formation-history/${DEMO_ID}/sets`, { status: 500, body: { detail: 'down' } });
+    worker.overrides.set(`GET /api/formation-history/${DEMO_ID}`, { status: 500, body: { detail: 'down' } });
+    await page.evaluate(() => localStorage.removeItem('grid-robot-formation-history'));
+    await page.reload();
+    await openCardTab(page, 'favorites');
+    await toggle(page);
+    await expect(page.getByTestId('history-error')).toHaveText(msg('formation.hist.unreachable.none'));
+    await expect(page.getByTestId('history-empty')).toHaveCount(0);
+  });
+
+  test('Worker fällt nach dem ersten Lesen aus: Kopie und Warnung', { tag: '@FRM-55' }, async ({ page, worker }) => {
+    seed(worker, [trade('a', {})]);
+    await open(page, worker);
+    await toggle(page);
+    await expect(page.getByTestId('history-row')).toHaveCount(1);
+    await expect(history(page)).toHaveAttribute('data-status', 'ready');
+    await page.getByTestId('history-close').click();
+    worker.overrides.set(`GET /api/formation-history/${DEMO_ID}/sets`, { status: 500, body: { detail: 'down' } });
+    worker.overrides.set(`GET /api/formation-history/${DEMO_ID}`, { status: 500, body: { detail: 'down' } });
+    await toggle(page);
+    await expect(page.getByTestId('history-unreachable')).toHaveText(msg('formation.hist.unreachable'));
+    await expect(page.getByTestId('history-row')).toHaveCount(1);
+  });
+
+  test('Ohne Kursor sucht das Fenster 10 Tage, schreibt per sync und merkt den Kursor; Fortschritt und Fuß', { tag: '@FRM-55' }, async ({ page, worker }) => {
+    seed(worker, []);
+    worker.state.formationHistory[DEMO_ID] = {};
+    await page.clock.setFixedTime(new Date(NOW * 1000));
+    await open(page, worker);
+    await toggle(page);
+    await expect(history(page)).toHaveAttribute('data-status', 'ready');
+    const syncs = worker.callsTo('POST', /formation-history\/.*\/sync$/);
+    expect(syncs.length).toBeGreaterThan(0);
+    const body = syncs[syncs.length - 1].body as { symbol: string; scanned_from: number; scanned_to: number; versions: Record<string, number> };
+    expect(body.symbol).toBe('EURUSD');
+    expect(body.scanned_to - body.scanned_from).toBeGreaterThanOrEqual(9 * DAY);
+    expect(Object.keys(body.versions).sort()).toEqual([...HISTORY_FORMS].sort());
+    const set = worker.state.formationHistory[DEMO_ID][SET];
+    expect(set.cursors.length).toBe(HISTORY_FORMS.length);
+    expect(set.cursors.every((c) => c.scanned_to > c.scanned_from)).toBe(true);
+    // Zweites Öffnen: die Kursoren stehen am Ende, nichts Neues zu suchen
+    const before = worker.callsTo('POST', /formation-history\/.*\/sync$/).length;
+    await page.getByTestId('history-close').click();
+    await toggle(page);
+    await expect(history(page)).toHaveAttribute('data-status', 'ready');
+    expect(worker.callsTo('POST', /formation-history\/.*\/sync$/).length).toBe(before);
+  });
+
+  test('Karte: beendete gültige Formation zeigt „bitti · stop“ statt „geçerli“, mit Zeichen und Wort', { tag: '@FRM-55' }, async ({ page, worker }) => {
+    const butBars = named('e2e/fixtures/formation/but-buy-h4-02.json', parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/but-buy-h4-02.json', 'utf-8')))).bars;
+    const at = 1763582400; // 2025-11-19 20:00: Butterfly gültig, Stop am Schluss dieser Kerze
+    const until = at + 14400 * 12;
+    worker.state.settings[DEMO_ID] = { LOOP_INTERVAL_SECONDS: 2, SYMBOLS: groupZones([makeZone({ symbol: 'EURUSD' })]) };
+    worker.state.ratesSeries = { D1: [], H4: butBars.filter((b) => b.time + 14400 <= until).map((b) => [b.time, b.open, b.high, b.low, b.close]), H1: [], M15: [[until - 900, 1, 1, 1, 1]] };
+    await seedFixtureTrend(page, trendOf(butBars), true);
+    await page.goto(`${URL}&form=BUT&at=2025-11-19T20:00`);
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+    await openCardTab(page, 'conditions');
+    const pill = page.getByTestId('candidate-ended');
+    await expect(pill).toHaveAttribute('data-ended', 'stop');
+    await expect(pill).toContainText(`${msg('formation.ended')} · ${msg('formation.hist.result.stop')}`);
+    await expect(page.getByTestId('candidate-item').getByTestId('verdict-pill')).toHaveCount(0);
+  });
+});
