@@ -4,7 +4,7 @@
 > Aktualisieren: `scripts/features/run.sh` (oder in Claude Code `/feature-test`).
 > Manuelles Ergebnis eintragen: `scripts/features/run.sh sign ENG-13 bestanden`.
 
-**Stand:** 2026-12-02 · **254/291** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
+**Stand:** 2026-12-02 · **255/292** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
 
 Legende: 🧪 unit · 🔌 api · 🖥️ e2e (gemockt) · 🌐 live (DEMO-Konto) · 👤 manuell — ✅ bestanden · ❌ fehlgeschlagen · 🐞 bekannter Fehler (xfail) · ⏭️ übersprungen · ⏳ noch kein Ergebnis
 
@@ -29,7 +29,7 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
 | 13 | **UI** – Oberfläche | 31/31 |
 | 14 | **ANA** – Analyse (Chart, Statistik, Backtest) | 26/30 |
 | 15 | **BKT** – Backtest (Musterlösungen, Nachbau, Rechner) | 20/31 |
-| 16 | **FRM** – Formationserkennung | 45/47 |
+| 16 | **FRM** – Formationserkennung | 46/48 |
 | 17 | **NWS** – Nachrichten (Wirtschaftskalender) | 1/3 |
 | 18 | **TLS** – Werkzeuge (Rechner) | 1/1 |
 
@@ -1309,6 +1309,10 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - Plan 1124-A2.1 und 1124-F2.6. Endet der Handel einer Harmonik (Gartley, Bat, Butterfly, Crab, Cypher) oder von AB=CD vor der letzten Kerze (Stop, Rest am Einstieg, TP2), friert D an der Endkerze ein: D ist der äußerste Docht von C bis einschließlich der Endkerze (`evaluateFrozenD` in xabcd.ts, zweite Messung in abcdChecks.ts). Spätere Kerzen ändern D und alles, was an D hängt (D-Wert der Fib-Bedingung, ATR-Abstände, Zone, RSI, Divergenz, Umkehr in der tieferen Zeiteinheit), nicht mehr. Läuft der Handel, folgt D weiter dem äußersten Docht. Gartley, Bat, Butterfly, Crab und AB=CD zeichnen eine blaue gepunktete Einstiegslinie am „Giriş“-Preis des Handelsblocks (Butterfly und Crab: Docht der Berührungskerze, Gartley und Bat: Einstiegslevel, AB=CD: Level 1) von der Einstiegskerze bis zum rechten Rand, mit der Beschriftung „Giriş“ (tr), „Entry“ (en), „Einstieg“ (de) am rechten Rand. Cypher zeichnet keine eigene Einstiegslinie. Seit D oku 1201-A1 zeichnet auch Cypher bei offenem Handel eine Giriş çizgisi (`D-ENTRY` im Layout), und Butterfly/Crab zeigen das D-Niveau zusätzlich als dünne graue Linie.
   - **Prüfung:** Playwright-Test e2e/mocked/formation-d-freeze.spec.ts (@FRM-50) ausführen (je Formation, Kauf und Verkauf: nach dem Stop bleiben D, Punkte und alle Prüfungen an D stehen, auch wenn spätere Kerzen einen tieferen Docht haben; läuft der Handel, wandert D mit; Einstiegslinie und Beschriftung am Einstiegspreis, gleicher Beginn wie die Stop-Linie).
   - **Erwartet:** Nach dem Ende des Handels ändert sich D nicht mehr; die Einstiegslinie steht am Einstiegspreis des Handelsblocks.
+- [x] **FRM-51** Favoriten: Knopf Takip — 🖥️ e2e ✅ 2026-12-02
+  - Plan 1202-A1. Neben „Zorunlu şartlar“ steht in der Favoriten-Seitenleiste der Knopf „Takip“ (en Watch, de Beobachten), gleiche Form. Höchstens einer der beiden ist gedrückt: ein Klick drückt ihn und lässt den anderen los, ein zweiter Klick lässt ihn los; beide los zählen wie bisher alle gezählten Treffer (gültig oder im Aufbau mit vorletztem Punkt). Mit Takip zählen nur Treffer, die weder gültig noch ungültig sind, mindestens 3 erfüllte Pflichtregeln haben (inaktive Regeln zählen nicht, `checkScore`) und, wenn die Formation einen C-Punkt hat (ABCD, Gartley, Bat, Butterfly, Crab, Cypher), C gesetzt haben (`watchesHit` in scan.ts); Formationen ohne C (Libra, Kopf-Schulter, CDT, Trendfortsetzung, 2618) brauchen nur die 3 Regeln (1202-A1.2). Gültige stehen nur unter „Zorunlu şartlar“, ungültige nirgends. Die Suche merkt je Formation und Zeitraum, ob ein Takip-Treffer da ist (`watch`), und Paare, die nur Takip haben (`watchOnly`), zählen ohne Knopf nicht. Zeitraum-Zeile, Formations-Zeile, Tabelle und Zeilenklick folgen dem gedrückten Knopf. Der Browser merkt die Wahl (localStorage grid-robot-favorites-view, Feld mode: valid, watch oder all); ein älterer Eintrag mit onlyValid gilt weiter (an = valid, aus = all).
+  - **Prüfung:** Playwright-Test e2e/mocked/formation-favorites-watch-lib.spec.ts (@FRM-51) ausführen (Takip nur im Aufbau mit C und mindestens 3 Pflichtregeln, inaktive und Bonusregeln zählen nicht, ohne C nur die Regeln, gültige und ungültige nie, Markierung je Paar, Filter je Knopf). → Playwright-Test e2e/mocked/formation-page.spec.ts (@FRM-51) ausführen (Takip drückt und lässt Zorunlu şartlar los, zählt nur Takip-Formationen, zweiter Klick lässt los, Wahl bleibt nach dem Neuladen, alter Eintrag onlyValid aus gilt als beide los). → Auf dem DEMO-Konto mit Favoriten Takip drücken und die gezeigten Formationen mit der Checkliste der Einzelansicht vergleichen (C gesetzt, mindestens 3 Pflichtregeln erfüllt, nicht gültig).
+  - **Erwartet:** Takip zeigt nur noch nicht gültige Formationen mit fertigem C-Bein (wenn die Formation eins hat) und mindestens 3 erfüllten Pflichtregeln; Zorunlu şartlar und Takip sind nie zugleich gedrückt.
 
 ## 17. NWS – Nachrichten (Wirtschaftskalender)
 

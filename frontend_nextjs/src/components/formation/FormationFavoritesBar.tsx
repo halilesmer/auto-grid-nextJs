@@ -4,7 +4,7 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { CountBadge } from '@/components/formation/FormationForms';
 import { useT, type MessageKey } from '@/i18n';
 import { CONTEXT_TIMEFRAMES } from '@/lib/formation/params';
-import { formedSummary, timeframeCount, type FavoritesScope, type FavoritesTf, type FormedBySymbol, type ScanFormation } from '@/lib/formation/scan';
+import { formedSummary, timeframeCount, type FavoritesMode, type FavoritesScope, type FavoritesTf, type FormedBySymbol, type ScanFormation } from '@/lib/formation/scan';
 import { cn } from '@/lib/utils';
 
 /** Kurznamen wie bei TradingView; intern bleiben es die Zeiteinheiten der Erkennung. „ALL“ = Knopf „Hepsi“ (alle vier). */
@@ -18,14 +18,14 @@ const TF_ORDER: readonly FavoritesTf[] = ['ALL', ...[...CONTEXT_TIMEFRAMES].reve
 const base = 'relative inline-flex shrink-0 cursor-pointer items-center text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
 const look = (pressed: boolean) =>
   pressed ? 'bg-accent text-accent-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary' : 'bg-card text-muted-foreground hover:text-foreground';
-/** Einzelner Knopf mit eigenem Rahmen („Zorunlu şartlar“, Formationen) */
+/** Einzelner Knopf mit eigenem Rahmen („Zorunlu şartlar“, „Takip“, Formationen) */
 const chip = (pressed: boolean) => cn(base, 'h-7 overflow-hidden rounded-lg border border-border px-2', look(pressed));
 
 const tfLabel = (t: ReturnType<typeof useT>, tf: FavoritesTf) => (tf === 'ALL' ? t('formation.fav.tf.all') : TF_LABEL[tf]);
 
 /**
  * Zeitraum-Zeile der Favoriten: „Hepsi“ und die vier Zeiträume als ein Streifen (fünf einzelne Knöpfe passen nicht in die Leiste).
- * Die Zahl = Favoriten mit einer Formation im Zeitraum (mit „Zorunlu şartlar“ nur gültige). Filtert ohne neue Anfragen.
+ * Die Zahl = Favoriten mit einer Formation im Zeitraum (mit „Zorunlu şartlar“ nur gültige, mit „Takip“ nur Takip). Filtert ohne neue Anfragen.
  */
 export function FavoritesTimeframes({ results, scope, onTimeframe }: {
   results: FormedBySymbol;
@@ -54,15 +54,25 @@ export function FavoritesTimeframes({ results, scope, onTimeframe }: {
   );
 }
 
-/** Knopf „Zorunlu şartlar“: gedrückt zählen nur Formationen, deren Pflichtregeln alle erfüllt sind (gültig); losgelassen auch die im Aufbau */
-export function FavoritesOnlyValid({ pressed, onToggle }: { pressed: boolean; onToggle: () => void }) {
+/**
+ * Knöpfe „Zorunlu şartlar“ und „Takip“ (FRM-29, FRM-51): höchstens einer ist gedrückt, ein Klick lässt den anderen los.
+ * „Zorunlu şartlar“: nur gültige Formationen; „Takip“: noch nicht gültige mit C-Punkt und mindestens 3 erfüllten Pflichtregeln; beide los: alle gezählten.
+ */
+export function FavoritesModes({ mode, onToggle }: { mode: FavoritesMode; onToggle: (mode: Exclude<FavoritesMode, 'all'>) => void }) {
   const t = useT();
   return (
-    <Tooltip content={t('formation.fav.onlyValid.hint')} role="presentation">
-      <button type="button" aria-pressed={pressed} data-testid="fav-only-valid" onClick={onToggle} className={chip(pressed)}>
-        {t('formation.fav.onlyValid')}
-      </button>
-    </Tooltip>
+    <div className="flex items-center gap-1.5" data-testid="favorites-modes">
+      <Tooltip content={t('formation.fav.onlyValid.hint')} role="presentation">
+        <button type="button" aria-pressed={mode === 'valid'} data-testid="fav-only-valid" onClick={() => onToggle('valid')} className={chip(mode === 'valid')}>
+          {t('formation.fav.onlyValid')}
+        </button>
+      </Tooltip>
+      <Tooltip content={t('formation.fav.watch.hint')} role="presentation">
+        <button type="button" aria-pressed={mode === 'watch'} data-testid="fav-watch" onClick={() => onToggle('watch')} className={chip(mode === 'watch')}>
+          {t('formation.fav.watch')}
+        </button>
+      </Tooltip>
+    </div>
   );
 }
 

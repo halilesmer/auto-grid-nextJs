@@ -2,7 +2,7 @@
  * Seite /formasyon: Suche über alle Formationen und Zeiteinheiten, Zeiteinheit- und Formationsleiste mit Treffer-Badges,
  * Kandidaten-Liste, Checkliste und Chart-Overlay. Die Kerzen sind echte H4-Kerzen (e2e/fixtures/formation/gar-buy-h4-01.json),
  * die der Mock-Worker fest ausliefert; die Reihe endet am 2025-11-17 12:00 (Brokerzeit).
- * FRM-37 Seitenleiste mit Reitern · FRM-18 Leisten und Badges · FRM-19 Liste und Checkliste · FRM-20 Chart-Overlay · FRM-21 Hintergrundsuche · FRM-22 schmale Ansicht · FRM-25 freie Produktwahl · FRM-26 Bild der Formation · FRM-27 Formationsalarm · FRM-28 Favoriten-Fahne · FRM-29 Favoriten-Suche und Seitenleiste · FRM-31 laufende Kerze · FRM-32 Meldungsverlauf · FRM-35 Wave-Unterfenster · FRM-45 Schalter Formasyon çizimleri
+ * FRM-51 Favoriten-Knopf Takip · FRM-37 Seitenleiste mit Reitern · FRM-18 Leisten und Badges · FRM-19 Liste und Checkliste · FRM-20 Chart-Overlay · FRM-21 Hintergrundsuche · FRM-22 schmale Ansicht · FRM-25 freie Produktwahl · FRM-26 Bild der Formation · FRM-27 Formationsalarm · FRM-28 Favoriten-Fahne · FRM-29 Favoriten-Suche und Seitenleiste · FRM-31 laufende Kerze · FRM-32 Meldungsverlauf · FRM-35 Wave-Unterfenster · FRM-45 Schalter Formasyon çizimleri
  */
 import { readFileSync } from 'node:fs';
 import { noPriceClock } from '../fixtures/no-price-clock';
@@ -1426,6 +1426,41 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
     await expect(page.getByTestId('fav-only-valid')).toHaveAttribute('aria-pressed', 'false');
     await page.getByTestId('fav-only-valid').click();
     await expect(page.getByTestId('fav-form-BAT')).toHaveCount(0);
+  });
+
+  test('Takip lässt Zorunlu şartlar los, zählt nur Formationen im Aufbau mit C und 3 Pflichtregeln, und die Wahl bleibt', { tag: '@FRM-51' }, async ({ page, worker }) => {
+    await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);
+    const watch = page.getByTestId('fav-watch');
+    const valid = page.getByTestId('fav-only-valid');
+    await expect(watch).toHaveText(msg('formation.fav.watch'));
+    await expect(watch).toHaveAttribute('aria-pressed', 'false');
+    await watch.click();
+    await expect(watch).toHaveAttribute('aria-pressed', 'true');
+    await expect(valid).toHaveAttribute('aria-pressed', 'false');
+    // The valid Gartley of H4 belongs to Zorunlu şartlar only; the forming Bat has C and at least 3 required rules
+    await expect(page.getByTestId('fav-form-GAR')).toHaveCount(0);
+    await expect(page.getByTestId('fav-form-BAT').getByTestId('hit-badge')).toHaveText('2');
+    await expect(page.getByTestId('fav-tf-H4').getByTestId('hit-badge')).toHaveText('2');
+    expect(await page.getByTestId('fav-watch').evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(await valid.evaluate((el) => Math.round(el.getBoundingClientRect().height)));
+    await page.reload();
+    await showCardTab(page, 'favorites');
+    await expect(page.getByTestId('fav-watch')).toHaveAttribute('aria-pressed', 'true');
+    // Zorunlu şartlar releases Takip; a second click releases it, then all counted hits show
+    await page.getByTestId('fav-only-valid').click();
+    await expect(page.getByTestId('fav-watch')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('fav-form-BAT')).toHaveCount(0);
+    await page.getByTestId('fav-only-valid').click();
+    await expect(page.getByTestId('fav-only-valid')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('fav-form-GAR').getByTestId('hit-badge')).toHaveText('2');
+    await expect(page.getByTestId('fav-form-BAT').getByTestId('hit-badge')).toHaveText('2');
+  });
+
+  test('Ein gespeicherter Stand vor Takip (onlyValid aus) gilt als beide Knöpfe los', { tag: '@FRM-51' }, async ({ page, worker }) => {
+    await page.addInitScript(() => localStorage.setItem('grid-robot-favorites-view', JSON.stringify({ allTimeframes: false, onlyValid: false })));
+    await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);
+    await expect(page.getByTestId('fav-only-valid')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('fav-watch')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('fav-form-BAT').getByTestId('hit-badge')).toHaveText('2');
   });
 
   test('Alle Knöpfe der Favoriten haben eine Form: gedrückt mit Linie unten, gleich hoch', { tag: '@FRM-29' }, async ({ page, worker }) => {

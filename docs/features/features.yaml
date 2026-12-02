@@ -2968,6 +2968,17 @@ kategorien:
           - "Playwright-Test e2e/mocked/formation-d-freeze.spec.ts (@FRM-50) ausführen (je Formation, Kauf und Verkauf: nach dem Stop bleiben D, Punkte und alle Prüfungen an D stehen, auch wenn spätere Kerzen einen tieferen Docht haben; läuft der Handel, wandert D mit; Einstiegslinie und Beschriftung am Einstiegspreis, gleicher Beginn wie die Stop-Linie)."
         erwartet: Nach dem Ende des Handels ändert sich D nicht mehr; die Einstiegslinie steht am Einstiegspreis des Handelsblocks.
 
+      - id: FRM-51
+        titel: "Favoriten: Knopf Takip"
+        beschreibung: "Plan 1202-A1. Neben „Zorunlu şartlar“ steht in der Favoriten-Seitenleiste der Knopf „Takip“ (en Watch, de Beobachten), gleiche Form. Höchstens einer der beiden ist gedrückt: ein Klick drückt ihn und lässt den anderen los, ein zweiter Klick lässt ihn los; beide los zählen wie bisher alle gezählten Treffer (gültig oder im Aufbau mit vorletztem Punkt). Mit Takip zählen nur Treffer, die weder gültig noch ungültig sind, mindestens 3 erfüllte Pflichtregeln haben (inaktive Regeln zählen nicht, `checkScore`) und, wenn die Formation einen C-Punkt hat (ABCD, Gartley, Bat, Butterfly, Crab, Cypher), C gesetzt haben (`watchesHit` in scan.ts); Formationen ohne C (Libra, Kopf-Schulter, CDT, Trendfortsetzung, 2618) brauchen nur die 3 Regeln (1202-A1.2). Gültige stehen nur unter „Zorunlu şartlar“, ungültige nirgends. Die Suche merkt je Formation und Zeitraum, ob ein Takip-Treffer da ist (`watch`), und Paare, die nur Takip haben (`watchOnly`), zählen ohne Knopf nicht. Zeitraum-Zeile, Formations-Zeile, Tabelle und Zeilenklick folgen dem gedrückten Knopf. Der Browser merkt die Wahl (localStorage grid-robot-favorites-view, Feld mode: valid, watch oder all); ein älterer Eintrag mit onlyValid gilt weiter (an = valid, aus = all)."
+        code: [frontend_nextjs/src/lib/formation/scan.ts, frontend_nextjs/src/lib/formation/params.ts, frontend_nextjs/src/hooks/useFavoritesView.ts, frontend_nextjs/src/components/formation/FormationFavoritesBar.tsx, frontend_nextjs/src/components/formation/FavoritesSidebar.tsx, frontend_nextjs/src/components/chart-page/OneChart.tsx, frontend_nextjs/src/i18n/messages/formation.ts, frontend_nextjs/src/i18n/messages/hints.ts]
+        tiers: [e2e]
+        pruefung:
+          - "Playwright-Test e2e/mocked/formation-favorites-watch-lib.spec.ts (@FRM-51) ausführen (Takip nur im Aufbau mit C und mindestens 3 Pflichtregeln, inaktive und Bonusregeln zählen nicht, ohne C nur die Regeln, gültige und ungültige nie, Markierung je Paar, Filter je Knopf)."
+          - "Playwright-Test e2e/mocked/formation-page.spec.ts (@FRM-51) ausführen (Takip drückt und lässt Zorunlu şartlar los, zählt nur Takip-Formationen, zweiter Klick lässt los, Wahl bleibt nach dem Neuladen, alter Eintrag onlyValid aus gilt als beide los)."
+          - "Auf dem DEMO-Konto mit Favoriten Takip drücken und die gezeigten Formationen mit der Checkliste der Einzelansicht vergleichen (C gesetzt, mindestens 3 Pflichtregeln erfüllt, nicht gültig)."
+        erwartet: Takip zeigt nur noch nicht gültige Formationen mit fertigem C-Bein (wenn die Formation eins hat) und mindestens 3 erfüllten Pflichtregeln; Zorunlu şartlar und Takip sind nie zugleich gedrückt.
+
   # ---------------------------------------------------------------------------
   - id: NWS
     titel: Nachrichten (Wirtschaftskalender)

@@ -44,8 +44,8 @@ const results: Record<string, FormedHit[]> = {
   USDJPY: [{ form: 'ABCD', tf: 'M15', forming: true }],
   XAUUSD: [],
 };
-const valid = (tf: FavoritesScope['tf']): FavoritesScope => ({ tf, onlyValid: true });
-const all = (tf: FavoritesScope['tf']): FavoritesScope => ({ tf, onlyValid: false });
+const valid = (tf: FavoritesScope['tf']): FavoritesScope => ({ tf, mode: 'valid' });
+const all = (tf: FavoritesScope['tf']): FavoritesScope => ({ tf, mode: 'all' });
 
 frm('formedSummary nennt je Zeitraum nur Formationen mit Treffer, in Reihenfolge der Formationen, mit den Produkten', () => {
   expect(formedSummary(results, valid('H4'))).toEqual([

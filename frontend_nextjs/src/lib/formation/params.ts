@@ -519,3 +519,6 @@ export const KEI_PARAMS = {
 
 /** "Yakın" aday (1113-A4): geçersiz, en fazla bu kadar zorunlu şart eksik ve hiçbir dışlama tetiklenmemiş; şeritte görünür, rozete girmez */
 export const NEAR_MISS_MAX_MISSING = 2;
+
+/** Favorilerde "Takip" (FRM-51, 1202-A1): henüz geçerli olmayan formasyonun en az bu kadar zorunlu şartı sağlanmış olmalı */
+export const WATCH_MIN_REQUIRED_MET = 3;
