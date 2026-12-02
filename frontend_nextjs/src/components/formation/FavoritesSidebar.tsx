@@ -1,7 +1,8 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { AlertTriangle, Loader2, Plus } from 'lucide-react';
+import { AlertTriangle, Bell, Loader2, Plus } from 'lucide-react';
+import { useSymbolAlarmMenu } from '@/components/formation/SymbolAlarmMenu';
 import { FavoriteFlag } from '@/components/formation/FormationSelectors';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -64,6 +65,8 @@ export function FavoritesSidebar({ accountId, favorites, rows, activeSymbol, car
   const progress = useFavoritesScanStore((s) => s.progress);
   const { quotes, failed } = useFavoriteQuotes(accountId, favorites);
   const gapCount = favorites.filter((s) => gaps[s]).length;
+  // Rechtsklick auf eine Zeile: Alarm für das Produkt (1202-A3); die Glocke zeigt einen eigenen Alarm
+  const alarmMenu = useSymbolAlarmMenu(accountId);
 
   return (
     <aside className="flex h-full min-h-0 flex-col" data-testid="favorites-sidebar" aria-label={t('formation.fav.title')}>
@@ -103,7 +106,7 @@ export function FavoritesSidebar({ accountId, favorites, rows, activeSymbol, car
               const active = activeSymbol !== null && activeSymbol.toUpperCase() === symbol.toUpperCase();
               const cardOpen = cardSymbol !== null && cardSymbol.toUpperCase() === symbol.toUpperCase();
               return (
-                <div key={symbol} className={cn('grid min-h-9 grid-cols-[1rem_1fr] items-center gap-x-2 px-3', active && 'bg-accent', cardOpen && 'shadow-[inset_2px_0_0_0_var(--primary)]')} data-testid="favorites-row" data-symbol={symbol} data-active={active} data-card-open={cardOpen}>
+                <div key={symbol} className={cn('grid min-h-9 grid-cols-[1rem_1fr] items-center gap-x-2 px-3', active && 'bg-accent', cardOpen && 'shadow-[inset_2px_0_0_0_var(--primary)]')} data-testid="favorites-row" data-symbol={symbol} data-active={active} data-card-open={cardOpen} onContextMenu={(e) => alarmMenu.open(symbol, e)}>
                   <FavoriteFlag symbol={symbol} active onToggle={() => onToggle(symbol)} />
                   <Tooltip content={gap ? `${t('formation.fav.row.hint', { symbol })} ${t(`formation.fav.gap.${gap}.hint` as MessageKey)}` : t('formation.fav.row.hint', { symbol })} role="presentation" className="min-w-0">
                     <button
@@ -116,6 +119,13 @@ export function FavoritesSidebar({ accountId, favorites, rows, activeSymbol, car
                       <span className="min-w-0">
                         <span className="flex items-center gap-1 text-xs font-semibold">
                           <span className="truncate font-mono">{symbol}</span>
+                          {alarmMenu.has(symbol) && (
+                            <Tooltip content={t('formation.alarm.own.badge.hint')} role="presentation">
+                              <span role="img" aria-label={t('formation.alarm.own.badge')} data-testid="favorites-row-alarm">
+                                <Bell size={11} className="text-primary" />
+                              </span>
+                            </Tooltip>
+                          )}
                           {gap && (
                             <span role="img" aria-label={t('formation.fav.gap')} data-testid="favorites-row-gap" data-gap={gap}>
                               <AlertTriangle size={11} className="text-warning" />
@@ -134,6 +144,7 @@ export function FavoritesSidebar({ accountId, favorites, rows, activeSymbol, car
           </div>
         </>
       )}
+      {alarmMenu.node}
     </aside>
   );
 }

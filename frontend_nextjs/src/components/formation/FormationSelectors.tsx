@@ -1,10 +1,11 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Flag } from 'lucide-react';
+import { useMemo, useState, type MouseEvent } from 'react';
+import { Bell, Flag } from 'lucide-react';
 
 import { AccountOption, filterAccount, getAccountKey } from '@/components/account/components';
 import type { Account } from '@/components/account/types';
+import { useSymbolAlarmMenu } from '@/components/formation/SymbolAlarmMenu';
 import { Combobox, ComboboxAutocomplete } from '@/components/ui/combobox';
 import { InfoHint, Tooltip } from '@/components/ui/tooltip';
 import { useFavorites } from '@/hooks/useFavorites';
@@ -47,12 +48,15 @@ export function FavoriteFlag({ symbol, active, onToggle }: { symbol: string; act
 }
 
 /** Eigene Suche statt SymbolAutoComplete (geteilt, ohne Platz für die Fahne): übernommen wird nur ein Listeneintrag, Abbruch stellt das Produkt wieder her. */
-function SymbolSearch({ value, details, favorites, onChange, onRestore }: {
+function SymbolSearch({ value, details, favorites, onChange, onRestore, onAlarmMenu, hasAlarm }: {
   value: string;
   details: Record<string, SymbolDetail>;
   favorites: ReturnType<typeof useFavorites>;
   onChange: (symbol: string) => void;
   onRestore: () => void;
+  /** Rechtsklick auf einen Listeneintrag: Alarm-Menü des Produkts (1202-A3) */
+  onAlarmMenu: (symbol: string, event: MouseEvent) => void;
+  hasAlarm: (symbol: string) => boolean;
 }) {
   const t = useT();
   const [text, setText] = useState(value);
@@ -90,8 +94,15 @@ function SymbolSearch({ value, details, favorites, onChange, onRestore }: {
         }}
         renderItem={(s) => (
           <div className="flex flex-col">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5" onContextMenu={(e) => onAlarmMenu(s.name, e)}>
               <span className="font-mono text-xs font-semibold text-foreground">{s.name}</span>
+              {hasAlarm(s.name) && (
+                <Tooltip content={t('formation.alarm.own.badge.hint')} role="presentation">
+                  <span role="img" aria-label={t('formation.alarm.own.badge')} data-testid="symbol-row-alarm">
+                    <Bell size={11} className="text-primary" />
+                  </span>
+                </Tooltip>
+              )}
               <FavoriteFlag symbol={s.name} active={favorites.isFavorite(s.name)} onToggle={() => favorites.toggle(s.name)} />
             </div>
             {s.description && <span className="line-clamp-1 text-[10px] text-muted-foreground">{s.description}</span>}
@@ -117,6 +128,7 @@ export function FormationSymbolSelect({ accountId, value, onChange, className }:
   const t = useT();
   const details = useSymbolDetails(accountId);
   const favorites = useFavorites(accountId);
+  const alarmMenu = useSymbolAlarmMenu(accountId);
   // Ein neuer Key stellt nach abgebrochener Eingabe das Produkt wieder her
   const [revision, setRevision] = useState(0);
   const current = details[(value ?? '').toUpperCase()]?.name ?? value ?? '';
@@ -144,7 +156,10 @@ export function FormationSymbolSelect({ accountId, value, onChange, className }:
           favorites={favorites}
           onChange={onChange}
           onRestore={() => setRevision((n) => n + 1)}
+          onAlarmMenu={alarmMenu.open}
+          hasAlarm={alarmMenu.has}
         />
+        {alarmMenu.node}
         {value && details[value.toUpperCase()] && (
           <span className="absolute right-2.5 top-1/2 -translate-y-1/2">
             <FavoriteFlag symbol={current} active={favorites.isFavorite(current)} onToggle={() => favorites.toggle(current)} />

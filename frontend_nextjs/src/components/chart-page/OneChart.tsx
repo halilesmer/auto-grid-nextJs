@@ -38,6 +38,7 @@ import { useChartParams } from '@/hooks/useChartParams';
 import { useFavorites } from '@/hooks/useFavorites';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useFormationAlarm } from '@/hooks/useFormationAlarm';
+import { useChartAlarmMenu } from '@/components/formation/SymbolAlarmMenu';
 import { useFormationAsk, useFormationAskStatus, type AskResult } from '@/hooks/useFormationAsk';
 import { useFormationScan } from '@/hooks/useFormationScan';
 import { useFavoritesView } from '@/hooks/useFavoritesView';
@@ -400,7 +401,9 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
         forms: <FavoritesForms results={results} scope={favScope} filter={filter} onForm={pickFavoriteForm} />,
       }
     : null;
-  const alarm = useFormationAlarm(accountId, scanSymbol);
+  const alarm = useFormationAlarm(accountId);
+  // Rechtsklick auf die freie Chartfläche: Alarm für das Produkt des Charts (1202-A3, M12)
+  const chartAlarm = useChartAlarmMenu(accountId, accepted);
 
   // Image of the formation (shot): candles with the drawings
   const captureRef = useRef<(() => Promise<ChartPicture>) | null>(null);
@@ -446,7 +449,6 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       shotReady={shot !== null}
       makeShotImage={makeShotImage}
       shotFileName={shot ? shotFileName(shot.hit, shot.symbol, shot.scanAt) : ''}
-      symbol={urlSymbol}
       alarm={alarm}
       hit={hit}
       conditionsOpen={sidebar.cardOpen && sidebar.cardTab === 'conditions'}
@@ -621,7 +623,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
         />
       }
       surface={
-        <div className="absolute inset-0" data-testid="free-chart-panel">
+        <div className="absolute inset-0" data-testid="free-chart-panel" data-alarm-symbol={accepted ?? ''} onContextMenu={chartAlarm.onContextMenu}>
           {shownData && accepted && mergedKey === contextKey && (
             <ChartView
               key={contextKey}
@@ -665,6 +667,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
               fullscreenOfPage
             />
           )}
+          {chartAlarm.node}
         </div>
       }
       notices={null}

@@ -306,13 +306,14 @@ test('Am rechten unteren Rand geöffnet bleibt das Menü im Bild', { tag: '@FRM-
   expect(box.y + box.height).toBeLessThanOrEqual(vp.height);
 });
 
-test('Rechtsklick auf leerer Fläche: das Browsermenü wird nicht unterdrückt', { tag: '@FRM-47' }, async ({ page, worker }) => {
+test('Rechtsklick auf leerer Fläche: kein Linienmenü, dafür das Alarm-Menü des Produkts (1202-A3)', { tag: '@FRM-47' }, async ({ page, worker }) => {
   await openPage(page, worker);
   const prevented = page.evaluate(() => new Promise<boolean>(resolve => document.addEventListener('contextmenu', e => resolve(e.defaultPrevented), { once: true })));
   const box = (await page.getByTestId('formation-chart').boundingBox())!;
   await page.mouse.click(box.x + 4, box.y + 60, { button: 'right' });
-  expect(await prevented).toBe(false);
+  expect(await prevented).toBe(true);
   await expect(menu(page)).toHaveCount(0);
+  await expect(page.getByTestId('symbol-alarm-menu')).toBeVisible();
 });
 
 test('Menü-Rollen: Farb-, Typ- und Dickenwahl sind menuitemradio mit aria-checked, keine nackten Schaltflächen (R2-03)', { tag: '@FRM-47' }, async ({ page, worker }) => {

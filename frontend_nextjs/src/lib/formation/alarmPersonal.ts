@@ -9,6 +9,7 @@ import type { AlarmEvent, AlarmSettings } from './alarm';
 export const ALARM_STORAGE_KEY = 'grid-robot-formation-alarm';
 
 export interface AlarmPrefs extends AlarmSettings {
+  /** Ereignisse, Systemmeldung und Ton sind die Zeile „Alle Favoriten“ der Matrix (Produktzeilen: `rules` im Browser) */
   /** Browser-Meldung zusätzlich zur Karte im Fenster */
   system: boolean;
   sound: boolean;
@@ -22,7 +23,7 @@ export interface AlarmPersonal {
 
 export const DEFAULT_PERSONAL: AlarmPersonal = {
   active: true,
-  prefs: { events: { valid: true, target: true }, forms: SCAN_FORMATIONS, system: false, sound: false },
+  prefs: { events: { watch: false, valid: true, target: true }, forms: SCAN_FORMATIONS, system: false, sound: false },
 };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -34,7 +35,8 @@ export function parsePersonal(v: unknown): AlarmPersonal {
   return {
     active: v.active !== false,
     prefs: {
-      events: { valid: events.valid !== false, target: events.target !== false },
+      // Ältere Werte kennen „Takip“ nicht: aus, damit das Update keine neuen Meldungen auslöst
+      events: { watch: events.watch === true, valid: events.valid !== false, target: events.target !== false },
       forms: Array.isArray(v.forms) ? SCAN_FORMATIONS.filter((form) => (v.forms as unknown[]).includes(form)) : SCAN_FORMATIONS,
       system: v.system === true,
       sound: v.sound === true,

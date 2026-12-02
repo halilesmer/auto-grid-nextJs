@@ -9,7 +9,7 @@ import { DEFAULTS, parseStored } from '../../src/lib/formation/alarmStore';
 
 const frm = (name: string, body: () => void) => test(name, { tag: '@FRM-32' }, body);
 
-const notice = (n: number, events: AlarmNotice['events'] = ['valid']): AlarmNotice => ({ key: `EURUSD|GAR|H4|buy|${n}`, symbol: 'EURUSD', form: 'GAR', tf: 'H4', side: 'buy', events });
+const notice = (n: number, events: AlarmNotice['events'] = ['valid']): AlarmNotice => ({ key: `EURUSD|GAR|H4|buy|${n}`, symbol: 'EURUSD', form: 'GAR', tf: 'H4', side: 'buy', events, channels: { system: false, sound: false } });
 
 frm('Jeder Treffer einer Sammelmeldung wird ein eigener Eintrag mit Art und Zeit', () => {
   const list = historyEntries([notice(1), notice(2, ['target']), notice(3, ['valid', 'target']), notice(4)], 5000, 'since');

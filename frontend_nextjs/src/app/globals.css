@@ -379,3 +379,27 @@
 @media (prefers-reduced-motion: no-preference) {
   .d-arrow-flow { animation: d-arrow-flow 1.2s linear infinite; }
 }
+
+/* Alarm-Menü (1202-A3): Rollbalken der Listen im Menü sind in Ruhe unsichtbar und erscheinen beim Überfahren oder Scrollen.
+   Die globale Regel `* { scrollbar-color }` bleibt; diese Klasse gilt nur dort, wo sie gesetzt ist (WebKit, Firefox und Chromium). */
+.alarm-scroll {
+  scrollbar-color: transparent transparent;
+}
+.alarm-scroll:hover,
+.alarm-scroll:focus-within,
+.alarm-scroll[data-scrolling] {
+  scrollbar-color: var(--accent) transparent;
+}
+.alarm-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.alarm-scroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 4px;
+}
+.alarm-scroll:hover::-webkit-scrollbar-thumb,
+.alarm-scroll:focus-within::-webkit-scrollbar-thumb,
+.alarm-scroll[data-scrolling]::-webkit-scrollbar-thumb {
+  background: var(--accent);
+}

@@ -189,7 +189,7 @@ test.describe('ANA-25 Trendlinie: Menü per Rechtsklick und Doppelklick', () => 
     await expect(menu(page)).toHaveCount(0);
   });
 
-  test('Fern von der Linie öffnet Rechtsklick und Doppelklick kein Menü (das Browsermenü bleibt)', { tag: '@ANA-25' }, async ({ page, worker }) => {
+  test('Fern von der Linie öffnet Rechtsklick und Doppelklick kein Trend-Menü (Rechtsklick öffnet das Alarm-Menü, 1202-A3)', { tag: '@ANA-25' }, async ({ page, worker }) => {
     await open(page, worker);
     // Der Browser öffnet sein Menü nur, wenn die Seite das contextmenu-Ereignis nicht abbricht: je Ereignis `defaultPrevented` festhalten
     await page.evaluate(() => {
@@ -200,13 +200,17 @@ test.describe('ANA-25 Trendlinie: Menü per Rechtsklick und Doppelklick', () => 
     const away = await offLine(page);
     await rightClick(page, away);
     await expect(menu(page)).toHaveCount(0);
+    // Die freie Fläche gehört dem Alarm-Menü des Produkts; es schließt, bevor es weitergeht
+    await expect(page.getByTestId('symbol-alarm-menu')).toBeVisible();
+    await page.keyboard.press('Escape');
     await doubleClick(page, away);
     await expect(menu(page)).toHaveCount(0);
-    expect(await page.evaluate(() => (window as unknown as { __prevented: boolean[] }).__prevented)).toEqual([false]);
-    // Auf der Linie dagegen bricht die Seite es ab
+    expect(await page.evaluate(() => (window as unknown as { __prevented: boolean[] }).__prevented)).toEqual([true]);
+    // Auf der Linie öffnet das Trend-Menü, nicht das Alarm-Menü
     await rightClick(page);
     await expect(menu(page)).toBeVisible();
-    expect(await page.evaluate(() => (window as unknown as { __prevented: boolean[] }).__prevented)).toEqual([false, true]);
+    await expect(page.getByTestId('symbol-alarm-menu')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { __prevented: boolean[] }).__prevented)).toEqual([true, true]);
   });
 
   test('Einstellung „Çizgi menüsü“: nur Rechtsklick, nur Doppelklick, aus; bleibt nach dem Neuladen', { tag: '@ANA-25' }, async ({ page, worker }) => {

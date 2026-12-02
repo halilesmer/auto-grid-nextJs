@@ -10,7 +10,8 @@ import { useBrokerClock } from '@/hooks/useBrokerClock';
 import { useFavorites, useFavoritesLoader } from '@/hooks/useFavorites';
 import { isAbortError } from '@/lib/apiError';
 import { ratesWindow, TIMEFRAME_SEC, type Bar } from '@/lib/analysis/candles';
-import { evaluateAlarm, type AlarmMemory, type AlarmNotice } from '@/lib/formation/alarm';
+import { evaluateAlarm, type AlarmMemory, type AlarmNotice, type AlarmRule } from '@/lib/formation/alarm';
+import { effectiveRule, favoritesRule } from '@/lib/formation/alarmScope';
 import { appendHistory, historyEntries } from '@/lib/formation/alarmHistory';
 import { announce, batchOf } from '@/lib/formation/alarmNotify';
 import { save, serverSnapshot, snapshot, subscribe } from '@/lib/formation/alarmStore';
@@ -61,11 +62,13 @@ const reportedSinceOpening = new Set<string>();
 const comparedHere = new Set<string>();
 
 /** Alarm-Auswertung für ein Produkt: Stand vergleichen und merken. Ohne gemerkten Stand (Produkt neu im Alarm) merkt sie still. */
-function compareAlarm(accountId: string, symbol: string, hits: readonly ScanHit[], pending: Record<string, AlarmMemory>): AlarmNotice[] {
+function compareAlarm(accountId: string, symbol: string, hits: readonly ScanHit[], pending: Record<string, AlarmMemory>, rule: AlarmRule | null): AlarmNotice[] {
+  // Keine Zeile gilt für das Produkt (z. B. Zeile gerade entfernt): nichts vergleichen, der Stand bleibt
+  if (!rule) return [];
   const scope = `${accountId}|${symbol}`;
   const current = snapshot();
   const known = pending[scope] ?? current.memory[scope];
-  const result = evaluateAlarm(symbol, hits, known ?? {}, current.prefs, known === undefined);
+  const result = evaluateAlarm(symbol, hits, known ?? {}, { events: rule.events, forms: current.prefs.forms, channels: { system: rule.system, sound: rule.sound } }, known === undefined);
   // Der Stand wird erst mit der Meldung gespeichert (flushAlarm): schließt der Tab mitten im Durchlauf, wird nichts als gesehen gemerkt, das nie gemeldet wurde
   pending[scope] = result.memory;
   comparedHere.add(scope);
@@ -110,6 +113,8 @@ interface AlarmRun {
   symbols: ReadonlySet<string>;
   /** Die Produkte, für die der Alarm jetzt gilt (kann sich mitten im Durchlauf ändern, z. B. Glocke aus) */
   currentSymbols: () => ReadonlySet<string>;
+  /** Die Zeile der Matrix, die für ein Produkt jetzt gilt (Favoriten- oder eigene Zeile, `effectiveRule`) */
+  ruleOf: (symbol: string) => AlarmRule | null;
   navigate: (url: string) => void;
   /** Trendpfad, auf dem dieser Durchlauf vergleicht (`trendFingerprint`) */
   trendKey: string;
@@ -143,7 +148,7 @@ function flushAlarm(accountId: string, run: { notices: AlarmNotice[]; memory: Re
       history: entries.length > 0 ? { ...current.history, [accountId]: appendHistory(current.history[accountId] ?? [], entries) } : current.history,
     });
   }
-  announce(accountId, notices, { sinceOpening, prefs: snapshot().prefs, navigate: alarm.navigate });
+  announce(accountId, notices, { sinceOpening, navigate: alarm.navigate });
   // Die anderen Tabs zeigen die Karte; Systemmeldung und Ton löst nur dieser Tab aus
   if (notices.length > 0) post({ type: 'notices', accountId, notices, sinceOpening });
 }
@@ -190,7 +195,7 @@ async function scanLoop(accountId: string, symbols: string[], offsetSec: number 
           store.getState().put(accountId, symbol, formed, at, gap);
           post({ type: 'put', accountId, symbol, formed, at, gap });
           // Mit Lücke oder Fehler wird nicht verglichen: der gemerkte Stand bleibt, damit nichts verloren geht
-          if (gap === null && alarm.symbols.has(symbol)) run.notices.push(...compareAlarm(accountId, symbol, hits, run.memory));
+          if (gap === null && alarm.symbols.has(symbol)) run.notices.push(...compareAlarm(accountId, symbol, hits, run.memory, alarm.ruleOf(symbol)));
           store.getState().setProgress(accountId, { done: i + 1, total: todo.length });
           // Oberfläche zwischen zwei Produkten freigeben
           await sleep(0, signal);
@@ -281,6 +286,20 @@ export default function FormationScanRunner() {
   useEffect(() => {
     alarmKeyRef.current = alarmKey;
   }, [alarmKey]);
+  // Die Favoriten, die der Vergleich für die Zeilen der Matrix braucht (liest der Durchlauf über die Referenz)
+  const favoriteSymbolsRef = useRef<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    favoriteSymbolsRef.current = new Set(favorites.symbols);
+  }, [favorites.symbols]);
+  // Produkte mit eigenem Alarm aus der Zeit vor der Matrix erben die Zeile „Alle Favoriten“: einmal eintragen, sobald die persönlichen Felder da sind (1202-A3)
+  useEffect(() => {
+    if (!stored.personalLoaded) return;
+    const current = snapshot();
+    const missing = current.enabled.filter((scope) => current.rules[scope] === undefined);
+    if (missing.length === 0) return;
+    const inherited = favoritesRule(current.prefs);
+    save({ ...current, rules: { ...current.rules, ...Object.fromEntries(missing.map((scope) => [scope, inherited])) } });
+  }, [stored.personalLoaded, stored.enabled, stored.rules]);
   // Die Trend-Einstellungen ändern Linie und Treffer: ein Wechsel startet die Suche neu (Dependency des Laufs unten)
   const trendKey = useAnalysisPrefsStore((s) => trendFingerprint(s.trend));
   const searchedTrend = useRef<string | null>(null);
@@ -350,7 +369,7 @@ export default function FormationScanRunner() {
           const { results, gaps, doneAt, lastRunAt } = store;
           post({ type: 'snapshot', accountId, results, gaps, doneAt, lastRunAt });
         }
-        if (m.type === 'notices' && !holding) announce(accountId, m.notices, { sinceOpening: m.sinceOpening, prefs: { ...snapshot().prefs, system: false, sound: false }, navigate: (url) => router.push(url) });
+        if (m.type === 'notices' && !holding) announce(accountId, m.notices, { sinceOpening: m.sinceOpening, quiet: true, navigate: (url) => router.push(url) });
         if (m.type === 'snapshot' && !holding) store.applySnapshot(accountId, { results: m.results, gaps: m.gaps, doneAt: m.doneAt, lastRunAt: m.lastRunAt });
       };
       post({ type: 'hello', accountId });
@@ -359,6 +378,10 @@ export default function FormationScanRunner() {
     const alarm: AlarmRun = {
       symbols: asSet(alarmKey),
       currentSymbols: () => asSet(alarmKeyRef.current),
+      ruleOf: (symbol) => {
+        const now = snapshot();
+        return effectiveRule(symbol, { accountId, own: now.enabled, rules: now.rules, favoritesEnabled: now.favoritesEnabled.includes(accountId), favoriteSymbols: favoriteSymbolsRef.current, prefs: now.prefs });
+      },
       navigate: (url) => router.push(url),
       trendKey,
       currentTrendKey: () => trendFingerprint(useAnalysisPrefsStore.getState().trend),

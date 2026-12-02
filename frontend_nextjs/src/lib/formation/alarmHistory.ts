@@ -4,7 +4,7 @@
  * Löschen leert nur die Liste, sonst käme eine schon gemeldete Formation noch einmal.
  */
 import { SCAN_FORMATIONS, type ScanFormation } from './scan';
-import type { AlarmEvent, AlarmNotice } from './alarm';
+import { ALARM_EVENTS, type AlarmEvent, type AlarmNotice } from './alarm';
 import type { Stored } from './alarmStore';
 import type { Side } from './types';
 
@@ -29,7 +29,6 @@ export interface HistoryEntry {
 }
 
 const BATCHES: readonly HistoryBatch[] = ['single', 'many', 'since'];
-const EVENTS: readonly AlarmEvent[] = ['valid', 'target'];
 
 /** Ein Eintrag je Treffer; Einträge eines Durchlaufs teilen `at` und `batch` (daraus entsteht der Gruppenkopf) */
 export function historyEntries(notices: readonly AlarmNotice[], at: number, batch: HistoryBatch): HistoryEntry[] {
@@ -68,6 +67,6 @@ function isEntry(value: unknown): value is HistoryEntry {
     BATCHES.includes(x.batch as HistoryBatch) &&
     Array.isArray(x.events) &&
     x.events.length > 0 &&
-    x.events.every((event) => EVENTS.includes(event as AlarmEvent))
+    x.events.every((event) => ALARM_EVENTS.includes(event as AlarmEvent))
   );
 }

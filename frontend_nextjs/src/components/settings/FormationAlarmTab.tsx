@@ -17,7 +17,7 @@ import { ChipToggle, SettingsRow } from './parts';
  */
 export default function FormationAlarmTab() {
   const t = useT();
-  const alarm = useFormationAlarm(null, null);
+  const alarm = useFormationAlarm(null);
   const { prefs, permission } = alarm;
   const blocked = permission === 'denied';
   const hide = () => useSettingsDialogStore.getState().hide();
@@ -30,6 +30,7 @@ export default function FormationAlarmTab() {
 
       <SettingsRow label={t('sdlg.fa.events')} desc={t('sdlg.fa.events.desc')} prefKey="formation_alarm" testId="row-fa-events">
         <div className="flex flex-wrap gap-2" role="group" aria-label={t('sdlg.fa.events')}>
+          <ChipToggle testId="settings-fa-event-watch" pressed={prefs.events.watch} label={t('formation.alarm.event.watch')} hint={t('formation.alarm.event.watch.hint')} onClick={() => alarm.setEvent('watch', !prefs.events.watch)} />
           <ChipToggle testId="settings-fa-event-valid" pressed={prefs.events.valid} label={t('formation.alarm.event.valid')} hint={t('formation.alarm.event.valid.hint')} onClick={() => alarm.setEvent('valid', !prefs.events.valid)} />
           <ChipToggle testId="settings-fa-event-target" pressed={prefs.events.target} label={t('formation.alarm.event.target')} hint={t('formation.alarm.event.target.hint')} onClick={() => alarm.setEvent('target', !prefs.events.target)} />
         </div>
