@@ -2,8 +2,8 @@
 date: 2026-12-03
 author: Claude
 type: change
-status: open
-pr: []
+status: done
+pr: [730]
 features: [VPS-10, VPS-05]
 areas: [ops, worker]
 ---

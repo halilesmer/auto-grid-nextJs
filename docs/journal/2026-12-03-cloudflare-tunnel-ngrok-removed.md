@@ -3,7 +3,7 @@ date: 2026-12-03
 author: Claude
 type: change
 status: open
-pr: []
+pr: [731]
 features: [VPS-10, VPS-05, VPS-08, SYS-02, SYS-08, SYS-20]
 areas: [frontend, worker, ops, hooks]
 ---
@@ -31,3 +31,10 @@ PR 730 (see `2026-12-03-cloudflare-tunnel-worker-side.md`) put the worker behind
 - Other browsers (phone, profiles, the Claude panel) still hold the old ngrok address in `localStorage`. Halil must enter the new address in each of them. Until then they show "Not connected".
 - `frontend_nextjs/.env.local` of the main checkout still has the ngrok address as the seed value (Halil changes it; live tests must not run before).
 - Endpoints that can take longer than 125 s (`POST /api/start` and others) are a separate task (decision 1202-A12.1.6).
+
+## Status 2026-12-03 (after the merge)
+- PR 731 is merged. ngrok is removed. The tunnel is live.
+- `.env.local` of the main checkout: Halil changed it and verified it on 2026-12-03. The second point of "Open" is done.
+- The `/api/start` point (1202-A12.1.6): the UI part is done. See `2026-12-03-start-request-timeout-ui.md` (PR 739).
+- Open: Halil enters the new worker address in each other device and browser profile (1202-A12.13). It is not a code task. Status stays `open` because "Open" still has this item (`docs/journal/README.md`: `open` means an item remains).
+- Decisions on the other load items: `2026-12-02-ngrok-request-limit.md`, section "Decisions of 2026-12-03".
