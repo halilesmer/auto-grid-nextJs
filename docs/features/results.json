@@ -1752,6 +1752,13 @@
       "tests": 6
     }
   },
+  "SYS-21": {
+    "api": {
+      "datum": "2026-12-03",
+      "status": "passed",
+      "tests": 2
+    }
+  },
   "TLS-01": {
     "api": {
       "datum": "2026-11-15",

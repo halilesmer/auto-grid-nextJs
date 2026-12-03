@@ -111,3 +111,7 @@ No visible UI change in 2 to 8. 4 changes how fresh the higher timeframes of the
 ## Status 1202-A12.9 (2026-12-03)
 
 Halil accepted the cost and asked for the change. It is done in the frontend: see `2026-12-03-scan-timeframe-cadence.md`. The ngrok limit is gone; the goal is less load on the VPS, MT5 and the tunnel.
+
+## Status 1202-A12.8 (2026-12-03)
+
+Done: item 3 (`max_age=7200`); see `2026-12-03-cors-preflight-max-age.md`.
