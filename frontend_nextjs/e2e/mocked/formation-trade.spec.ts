@@ -237,12 +237,12 @@ test.describe('FRM-39 Handelsblock AB=CD (TP2, Ergebnisse in R)', () => {
   });
 
   test('Status: Harmonik und andere Formationen haben keine Statuszeile', { tag: '@FRM-39' }, async ({ page, worker }) => {
-    await openPage(page, worker, 'tdf-flag-h4-02', 1770782400, 'LIB');
+    await openPage(page, worker, 'tdf-flag-h4-02', 1770782400, 'TDF');
     await expect(page.getByTestId('trade-block').getByTestId('trade-status')).toHaveCount(0);
   });
 
   test('Harmonik und andere Formationen: keine TP2-Zelle, kein Ergebnisfeld', { tag: '@FRM-39' }, async ({ page, worker }) => {
-    await openPage(page, worker, 'tdf-flag-h4-02', 1770782400, 'LIB');
+    await openPage(page, worker, 'tdf-flag-h4-02', 1770782400, 'TDF');
     const block = page.getByTestId('trade-block');
     await expect(block.getByTestId('trade-tp2')).toHaveCount(0);
     await expect(block.getByTestId('trade-outcomes')).toHaveCount(0);

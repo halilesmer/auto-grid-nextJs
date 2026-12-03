@@ -19,6 +19,7 @@ import { tradeLedgerOf } from '../../src/lib/formation/shownTrade';
 import { RULE_VERSION } from '../../src/lib/formation/ruleVersion';
 import { runOf } from '../../src/lib/formation/tradeStatus';
 import type { ContextTimeframe, TrendSettings } from '../../src/lib/formation/params';
+import { LIB_IDENTITY } from '../../src/lib/formation/libChecks';
 import { OBO_IDENTITY } from '../../src/lib/formation/oboChecks';
 import { scanFormations, type ScanFormation } from '../../src/lib/formation/scan';
 import { enteredTrade, pointsKey, tradeKey } from '../../src/lib/formation/shownTrade';
@@ -46,6 +47,7 @@ const contextOf = (s: Series) =>
   new FormationContext(s.symbol, Object.fromEntries(Object.entries(s.input).map(([tf, bars]) => [tf, { bars, missing: [] }])), { trend: s.trend, entryRule: s.entryRule ?? true });
 
 const FORMS: readonly ScanFormation[] = HISTORY_FORMS;
+const IDENTITY: Partial<Record<ScanFormation, readonly string[]>> = { OBO: OBO_IDENTITY, LIB: LIB_IDENTITY };
 
 /** Langsamer, sicherer Weg: Suche zu jedem Schluss im Fenster; gezeigte Handel, deren Einstiegskerze die letzte ist, mit dem Urteil dieses Laufs */
 function oracle(s: Series): string[] {
@@ -58,7 +60,7 @@ function oracle(s: Series): string[] {
       if (!FORMS.includes(h.form) || !enteredTrade(h.candidate)) continue;
       const bars = s.input[h.tf]!;
       if (bars[h.candidate.trade!.entryIdx!].time + TIMEFRAME_SEC[h.tf] !== c) continue;
-      out.add(`${h.form}|${h.tf}|${tradeKey(h.candidate, bars)}|${pointsKey(h.candidate, h.form === 'OBO' ? OBO_IDENTITY : undefined)}|${h.candidate.verdict}`);
+      out.add(`${h.form}|${h.tf}|${tradeKey(h.candidate, bars)}|${pointsKey(h.candidate, IDENTITY[h.form])}|${h.candidate.verdict}`);
     }
   }
   return [...out].sort();
@@ -116,7 +118,16 @@ const oboRows = (points: number[]): Row[] => {
 const OBO_STOP = oboRows([100, 120, 108, 135, 120, 150, 121, 136, 110, 140]);
 const OBO_TARGET = oboRows([100, 120, 108, 135, 120, 150, 121, 136, 110, 90]);
 
+// LIB (1203-P1 Schritt 4): Verkauf mit Berührung in Kerze 38, danach Stop (Schluss über P2) oder das eine Ziel; Reihen wie formation-ended-trade-drop-lib.spec.ts
+const LIB_STOP = zig([100, 130, 112, 140, 105, 131, 120, 145], [8, 8, 8, 4, 8, 6, 8], 3);
+const LIB_TARGET = zig([100, 130, 112, 140, 105, 131, 100], [8, 8, 8, 4, 8, 8], 3);
+
 const SERIES: (() => Series)[] = [
+  () => synthetic('LIB Verkauf: Stop', LIB_STOP),
+  () => synthetic('LIB Kauf: Stop (Spiegel)', mirror(LIB_STOP)),
+  () => synthetic('LIB Verkauf: Ziel', LIB_TARGET),
+  () => synthetic('LIB Kauf: Ziel (Spiegel)', mirror(LIB_TARGET)),
+  ...['lib-buy-h4-01', 'lib-sell-h4-01', 'lib-gone-h4-01', 'lib-swing-h4-01', 'lib-docht-h4-01', 'lib-zigzag-h4-01'].map((n) => () => fixture(n)),
   () => synthetic('OBO Verkauf: Stop', OBO_STOP),
   () => synthetic('OBO Kauf: Stop (Spiegel)', mirror(OBO_STOP)),
   () => synthetic('OBO Verkauf: Ziel', OBO_TARGET),
@@ -152,6 +163,7 @@ test.describe('Formationsverlauf: gezeigte Handel aus dem Handelsbuch (1202-A3)'
     expect(counts.valid, 'gültige Handel').toBeGreaterThan(5);
     expect(counts.cypValid, 'gültige Cypher').toBeGreaterThan(0);
     expect(counts.perForm.OBO ?? 0, 'OBO-Handel').toBeGreaterThan(0);
+    expect(counts.perForm.LIB ?? 0, 'LIB-Handel').toBeGreaterThan(0);
     expect(Object.keys(counts.perForm).sort(), 'Formationen').toEqual([...HISTORY_FORMS].sort());
   });
 });
