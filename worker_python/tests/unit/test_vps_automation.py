@@ -488,7 +488,7 @@ def test_windows_skripte():
     "script",
     ["ops/windows/vps.ps1", "ops/windows/setup_vps.ps1", "ops/windows/bootstrap.ps1",
      "ops/windows/bootstrap-user.ps1", "ops/windows/connect-link.ps1", "ops/windows/tunnel_watchdog.ps1",
-     "cleanup_old_instances.ps1",
+     "ops/windows/setup_tunnel.ps1", "cleanup_old_instances.ps1",
      "start.bat", "run_uvicorn_watchdog.bat", "run_ngrok_watchdog.bat"],
 )
 def test_windows_skripte_sind_ascii(script):
@@ -799,6 +799,99 @@ def test_setup_legt_tunnel_aufgabe_an_und_vps_status_meldet_sie():
     assert "tunnel = Get-TaskInfo $TunnelTask" in vps and "tunnel_watchdog = Get-TunnelWatchdogState" in vps
 
 
+@pytest.mark.feature("VPS-10")
+def test_tunnel_watchdog_waehlt_cloudflared_wenn_der_dienst_existiert():
+    """1202-A12.1: Dienst cloudflared da -> Cloudflare-Tunnel (lokal /ready), sonst wie bisher ngrok."""
+    code = _ps_code("ops/windows/tunnel_watchdog.ps1")
+    assert "$TunnelService = 'cloudflared'" in code
+    body = code[code.index("function Get-TunnelMode"):code.index("function Get-TunnelHostname")]
+    assert "Get-Service -Name $TunnelService" in body and "return 'cloudflared'" in body and "return 'ngrok'" in body
+    ready = code[code.index("function Test-TunnelReady"):code.index("function Test-Platform")]
+    # /ready auf dem Metrics-Port (20241, sonst bis 20245), nur lokal; Dienst muss laufen
+    assert "20241..20245" in ready and "127.0.0.1:$port/ready" in ready
+    assert "-ne 'Running'" in ready and "StatusCode -eq 200" in ready
+    # ngrok-Kopf nur im ngrok-Modus, ERR_NGROK_334 nur im ngrok-Modus
+    assert "if ($script:Mode -eq 'ngrok') { $headers['ngrok-skip-browser-warning'] = '1' }" in code
+    assert "$script:Mode -eq 'ngrok' -and (Test-NgrokDomainTaken)" in code
+
+
+@pytest.mark.feature("VPS-10")
+def test_tunnel_watchdog_prueft_oeffentliche_adresse_selten_und_heilt_per_dienstneustart():
+    """1202-A12.1.5: oeffentliche Adresse stuendlich (Parameter, 0 = nie); Heilung = Restart-Service."""
+    code = _ps_code("ops/windows/tunnel_watchdog.ps1")
+    assert "[int]$PublicCheckMinutes = 60" in code
+    main = code[code.index("$script:Mode = Get-TunnelMode"):]
+    cf = main[:main.index("} else {\n        $domain = Get-NgrokDomain")]
+    assert "$PublicCheckMinutes -gt 0" in cf and "$state.last_public_check" in cf
+    assert "Get-UserEnv 'TUNNEL_HOSTNAME'" in code and "Test-Platform \"https://$hostname\"" in cf
+    # Erfolg merkt sich die Zeit; ein Fehlschlag nicht (naechster Lauf versucht es wieder)
+    assert "if ($publicChecked) { $state.last_public_check = ConvertTo-UtcText $now }" in main
+    # Heilung: Dienst neu starten, kein Prozess starten
+    assert "Restart-Service -Name $TunnelService -Force" in code and "'restart-tunnel'" in code
+    assert "Start-Process" not in code
+
+
+@pytest.mark.feature("VPS-10")
+def test_tunnel_watchdog_schreibt_die_tunnel_adresse_nie_ins_log():
+    """public-address.md: Host steht nur in der Benutzer-Variable, nicht im Log, nicht im Alarm-Ping."""
+    code = _ps_code("ops/windows/tunnel_watchdog.ps1")
+    assert "$target = 'Cloudflare-Tunnel'" in code
+    # Fehlertexte (z. B. DNS-Fehler) nennen den Host: er wird vor dem Log ersetzt
+    assert ".Replace($hostname, '<host>')" in code
+    for line in code.splitlines():
+        if "Write-Log" in line or "Send-Heartbeat" in line:
+            assert "$hostname" not in line and "TUNNEL_HOSTNAME'" not in line.replace("TUNNEL_HOSTNAME fehlt", "")
+
+
+@pytest.mark.feature("VPS-10")
+def test_setup_tunnel_aendert_nur_die_dienstumgebung_und_nie_das_token():
+    """1202-A12.1.3: ImagePath (enthaelt das Token) bleibt unberuehrt; Dienst wird nicht neu installiert."""
+    code = _ps_code("ops/windows/setup_tunnel.ps1")
+    assert "ImagePath" not in code and "service install" not in code and "--token" not in code
+    assert "-Name 'Environment'" in code and "-Type MultiString" in code
+    for name in ("TUNNEL_METRICS", "TUNNEL_LOGFILE", "TUNNEL_LOGLEVEL"):
+        assert name in code
+    # Metrics nur lokal, Neustart bei Absturz, Start/Stop-Recht ohne die bestehenden Rechte zu ersetzen
+    assert '"127.0.0.1:$MetricsPort"' in code and "failure $ServiceName reset= 86400" in code
+    assert "sc.exe sdset" in code and "$sddl.Contains" in code
+    # TUNNEL_HOSTNAME: unsichtbare Eingabe, Wert wird nie ausgegeben, nur als Benutzer-Variable gespeichert
+    assert "-AsSecureString" in code and "SetEnvironmentVariable('TUNNEL_HOSTNAME', $value, 'User')" in code
+    for line in code.splitlines():
+        if "Write-Host" in line or line.strip().startswith(("Ok ", "Warn ")):
+            assert "$value" not in line and "$hostname" not in line
+
+
+@pytest.mark.feature("VPS-10")
+def test_setup_vps_ruft_setup_tunnel_nur_mit_vorhandenem_dienst():
+    setup = _ps_code("ops/windows/setup_vps.ps1")
+    assert "SkipCloudflared" in setup
+    assert "Get-Service -Name 'cloudflared'" in setup and "setup_tunnel.ps1" in setup
+    # Reihenfolge: nach dem Anlegen der Aufgabe AutoGrid-Tunnel
+    assert setup.index("'AutoGrid-Tunnel'") < setup.index("setup_tunnel.ps1")
+
+
+@pytest.mark.feature("VPS-10")
+def test_vps_skript_meldet_cloudflared_ohne_adresse_und_startet_ihn_neu():
+    vps = _ps_code("ops/windows/vps.ps1")
+    info = vps[vps.index("function Get-CloudflaredInfo"):vps.index("function Get-Status")]
+    # Status nennt nur, ob die Adresse gesetzt ist, nie den Wert
+    assert "hostname_set = [bool]" in info and "-Name $TunnelService" in info and "/ready" in info
+    assert "cloudflared = Get-CloudflaredInfo" in vps
+    # Log: die Adresse wird vor der Ausgabe ersetzt
+    assert "cloudflared = 'cloudflared.log'" in vps and ".Replace($hostname.Trim(), '<host>')" in vps
+    # Aktion restart-tunnel startet nur den Dienst neu, nie git, nie Prozesse
+    assert "'restart-tunnel' { Out-Json (Invoke-RestartTunnel) }" in vps
+    body = vps[vps.index("function Invoke-RestartTunnel"):vps.index("try {\n    switch ($Action)")]
+    assert "Restart-Service -Name $TunnelService" in body and "Start-Process" not in body
+
+
+@pytest.mark.feature("VPS-05")
+def test_connect_link_nimmt_zuerst_tunnel_hostname():
+    code = _ps_code("ops/windows/connect-link.ps1")
+    body = code[code.index("function Get-PublicHost"):code.index("function ConvertTo-Base64Url")]
+    assert body.index("$Domain") < body.index("TUNNEL_HOSTNAME") < body.index("NGROK_DOMAIN") < body.index("4040")
+
+
 @pytest.mark.feature("VPS-07")
 def test_fix_elevated_stoppt_bots_und_mt5_nur_mit_stop_bots():
     """1104-K6: ohne Argument stop-bots beendet fix-elevated nichts, wenn Bot/MT5 erhoeht laufen."""
@@ -834,3 +927,17 @@ def test_gestoppte_bots_kommen_ueber_watched_bots_zurueck():
         assert wd.load_persisted() == {TEST_ACCOUNT_ID: "Auto Grid"}  # Prozess beenden aendert nichts
     finally:
         wd._watched.clear()
+
+
+@pytest.mark.feature("VPS-10")
+def test_worker_lauscht_standardmaessig_nur_lokal(monkeypatch):
+    """1202-A12.1.8: Tunnel, Watchdog und vps.ps1 nutzen 127.0.0.1:8000; WORKER_HOST oeffnet den Port wieder."""
+    import main
+
+    monkeypatch.delenv("WORKER_HOST", raising=False)
+    assert main.resolve_worker_host() == "127.0.0.1"
+    monkeypatch.setenv("WORKER_HOST", "  ")
+    assert main.resolve_worker_host() == "127.0.0.1"
+    monkeypatch.setenv("WORKER_HOST", "0.0.0.0")
+    assert main.resolve_worker_host() == "0.0.0.0"
+    assert 'host=resolve_worker_host()' in Path(WORKER_ROOT, "main.py").read_text(encoding="utf-8")

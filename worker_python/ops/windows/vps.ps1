@@ -5,7 +5,7 @@
 #
 #   status               Worker/ngrok/Bots/Version/Autostart als JSON
 #   check-update         Update-Pruefung ueber den Worker (GET /api/system/update/check)
-#   logs <worker|ngrok|update|tunnel> [zeilen]
+#   logs <worker|ngrok|update|tunnel|cloudflared> [zeilen]
 #   restart              Worker + ngrok neu starten (geplante Aufgabe AutoGrid-Start -> start.bat);
 #                        Neustart-Schleifen/Worker/ngrok mit Adminrechten werden vorher beendet
 #   fix-elevated [stop-bots]
@@ -14,6 +14,7 @@
 #                        code botsElevated; mit stop-bots beendet es auch sie (der Worker setzt die
 #                        Bots danach ohne Adminrechte fort)
 #   restart-ngrok        nur ngrok beenden; run_ngrok_watchdog.bat startet ihn nach 3 s neu
+#   restart-tunnel       Windows-Dienst cloudflared neu starten (Cloudflare-Tunnel, 1202-A12.1)
 #   update               Update ueber den laufenden Worker (POST /api/system/update); ist er
 #                        nicht erreichbar, ueber die geplante Aufgabe AutoGrid-Update
 #   update-local         NUR fuer die Aufgabe AutoGrid-Update (git pull + pip + start.bat)
@@ -42,6 +43,7 @@ $LogsDir = Join-Path $WorkerDir 'logs'
 $StartTask = 'AutoGrid-Start'
 $UpdateTask = 'AutoGrid-Update'
 $TunnelTask = 'AutoGrid-Tunnel'
+$TunnelService = 'cloudflared'
 $WorkerUrl = 'http://127.0.0.1:8000'
 
 function Out-Json($obj) {
@@ -308,6 +310,26 @@ function Get-AutoUpdateMinutes {
     return $value
 }
 
+function Get-CloudflaredInfo {
+    # Cloudflare-Tunnel (Dienst cloudflared). Die Adresse (TUNNEL_HOSTNAME) wird nie ausgegeben,
+    # nur ob sie gesetzt ist. /ready (Metrics-Port 20241-20245) = 200 heisst: mit Cloudflare verbunden.
+    $info = @{ installed = $false; status = $null; ready = $false; ready_port = $null; hostname_set = $false }
+    $svc = Get-Service -Name $TunnelService -ErrorAction SilentlyContinue
+    if (-not $svc) { return $info }
+    $info.installed = $true
+    $info.status = "$($svc.Status)"
+    $info.hostname_set = [bool][Environment]::GetEnvironmentVariable('TUNNEL_HOSTNAME', 'User')
+    if ($info.status -eq 'Running') {
+        foreach ($port in 20241..20245) {
+            try {
+                $res = Invoke-WebRequest -Uri "http://127.0.0.1:$port/ready" -TimeoutSec 3 -UseBasicParsing
+                if ($res.StatusCode -eq 200) { $info.ready = $true; $info.ready_port = $port; break }
+            } catch {}
+        }
+    }
+    return $info
+}
+
 function Get-Status {
     $worker = @{ listening = (Test-WorkerListening); reachable = $false; error = $null }
     if ($worker.listening) {
@@ -352,6 +374,7 @@ function Get-Status {
         worker_watchdog = (@(Get-CmdWindows 'run_uvicorn_watchdog.bat').Count -gt 0)
         ngrok = $ngrok
         ngrok_watchdog = (@(Get-CmdWindows 'run_ngrok_watchdog.bat').Count -gt 0)
+        cloudflared = Get-CloudflaredInfo
         bots = $bots
         # Erkennung darf den Status nie kippen (z. B. Add-Type gesperrt)
         elevated = @(try { Get-ElevatedSummary } catch { })
@@ -372,8 +395,9 @@ function Get-Logs($which, $count) {
         ngrok = 'ngrok.log'
         update = 'vps_update.log'
         tunnel = 'tunnel_watchdog.log'
+        cloudflared = 'cloudflared.log'
     }
-    if (-not $files.ContainsKey($which)) { throw "Unbekanntes Log: $which (worker|ngrok|update|tunnel)" }
+    if (-not $files.ContainsKey($which)) { throw "Unbekanntes Log: $which (worker|ngrok|update|tunnel|cloudflared)" }
     $count = [Math]::Max(10, [Math]::Min($count, 2000))
     $path = Join-Path $LogsDir $files[$which]
     if (-not (Test-Path $path)) {
@@ -382,6 +406,13 @@ function Get-Logs($which, $count) {
     # "$_": Get-Content haengt jeder Zeile PSPath/PSProvider/... an; ConvertTo-Json (PS 5.1)
     # serialisiert die mit (3 Zeilen -> ~6,7 MB JSON). Als reine Strings bleiben es Bytes.
     $content = @(Get-Content $path -Tail $count -Encoding UTF8 | ForEach-Object { "$_" })
+    if ($which -eq 'cloudflared') {
+        # cloudflared schreibt die Ziel-Adresse in sein Log; sie verlaesst den VPS nicht (public-address.md)
+        $hostname = [Environment]::GetEnvironmentVariable('TUNNEL_HOSTNAME', 'User')
+        if ($hostname) {
+            $content = @($content | ForEach-Object { $_.Replace($hostname.Trim(), '<host>') })
+        }
+    }
     return @{ ok = $true; log = $which; lines = $content }
 }
 
@@ -494,6 +525,15 @@ function Invoke-RestartNgrok {
     return @{ ok = $true; message = "ngrok beendet ($($procs.Count) Prozess(e)); der Watchdog startet ihn in ~3 s neu." }
 }
 
+function Invoke-RestartTunnel {
+    $svc = Get-Service -Name $TunnelService -ErrorAction SilentlyContinue
+    if (-not $svc) {
+        return @{ ok = $false; error = "Dienst $TunnelService fehlt (setup_tunnel.ps1 ausfuehren)." }
+    }
+    Restart-Service -Name $TunnelService -Force -ErrorAction Stop
+    return @{ ok = $true; message = "Dienst $TunnelService neu gestartet; die Verbindung steht nach wenigen Sekunden." }
+}
+
 try {
     switch ($Action) {
         'status' { Out-Json (Get-Status) }
@@ -501,6 +541,7 @@ try {
         'restart' { Out-Json (Invoke-Restart) }
         'fix-elevated' { Out-Json (Invoke-FixElevated $Arg) }
         'restart-ngrok' { Out-Json (Invoke-RestartNgrok) }
+        'restart-tunnel' { Out-Json (Invoke-RestartTunnel) }
         'check-update' { Out-Json (Invoke-CheckUpdate) }
         'update' { Out-Json (Invoke-Update) }
         'update-local' { Out-Json (Invoke-UpdateLocal) }

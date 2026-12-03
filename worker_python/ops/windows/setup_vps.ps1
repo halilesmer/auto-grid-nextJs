@@ -23,10 +23,14 @@
 #   6. Geplante Aufgaben (normaler Benutzer, OHNE hoechste Rechte):
 #        AutoGrid-Start   bei Anmeldung -> start.bat (Worker + ngrok); auch "Worker neu starten"
 #        AutoGrid-Update  nur auf Abruf -> vps.ps1 update-local (git pull + pip + start.bat)
-#   7. Tunnel-Watchdog AutoGrid-Tunnel alle 5 Minuten -> tunnel_watchdog.ps1 (prueft die oeffentliche
-#      ngrok-URL, startet ngrok neu und rebootet den VPS nach mehreren Fehlschlaegen). Laeuft mit
-#      hoechsten Rechten (fuer den Reboot) und als S4U auch ohne Sitzung (meldet ein gescheitertes
-#      Auto-Login), ruft aber nie git auf; -SkipTunnelWatchdog laesst ihn weg.
+#   7. Tunnel-Watchdog AutoGrid-Tunnel alle 5 Minuten -> tunnel_watchdog.ps1 (prueft den
+#      Cloudflare-Tunnel bzw. die oeffentliche ngrok-URL, startet den Tunnel neu und rebootet den VPS
+#      nach mehreren Fehlschlaegen). Laeuft mit hoechsten Rechten (fuer den Reboot) und als S4U auch
+#      ohne Sitzung (meldet ein gescheitertes Auto-Login), ruft aber nie git auf;
+#      -SkipTunnelWatchdog laesst ihn weg.
+#   8. Cloudflare-Tunnel: existiert der Dienst cloudflared, ruft das Skript setup_tunnel.ps1 auf
+#      (Einstellungen, Neustart bei Absturz, Rechte, TUNNEL_HOSTNAME); -SkipCloudflared laesst es weg.
+#      Der Dienst selbst wird einmal mit dem Befehl aus dem Cloudflare-Panel installiert.
 #
 # Danach: git auf dem VPS NIE als Administrator ausfuehren. Updates nur ueber das Dashboard
 # bzw. die VPS-Seite im Mac-Frontend (oder automatisch, AUTO_UPDATE_MINUTES).
@@ -37,7 +41,8 @@ param(
     [string]$User = $env:USERNAME,
     [switch]$SkipAutoLogon,
     [switch]$SkipRepoOwnership,
-    [switch]$SkipTunnelWatchdog
+    [switch]$SkipTunnelWatchdog,
+    [switch]$SkipCloudflared
 )
 
 $ErrorActionPreference = 'Stop'
@@ -278,11 +283,22 @@ if ($SkipTunnelWatchdog) {
     $tunnelTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)
     Register-ScheduledTask -TaskName 'AutoGrid-Tunnel' -Action $tunnelAction -Trigger $tunnelTrigger `
         -Principal $tunnelPrincipal -Settings $tunnelSettings -Force | Out-Null
-    Ok 'AutoGrid-Tunnel: alle 5 min oeffentliche ngrok-URL pruefen, ngrok neu starten, notfalls Reboot (auch ohne Sitzung)'
+    Ok 'AutoGrid-Tunnel: alle 5 min Tunnel pruefen (cloudflared bzw. ngrok), neu starten, notfalls Reboot (auch ohne Sitzung)'
     if (-not [Environment]::GetEnvironmentVariable('HEALTHCHECK_URL', 'User')) {
         Warn 'Kein Alarm von aussen: HEALTHCHECK_URL fehlt (z. B. Ping-Link von healthchecks.io, setx HEALTHCHECK_URL "<link>").'
     }
     Ok "Log: $WorkerDir\logs\tunnel_watchdog.log"
+}
+
+# --------------------------------------------------------------------------- 8. Cloudflare-Tunnel
+Step 'Cloudflare-Tunnel (Dienst cloudflared)'
+if ($SkipCloudflared) {
+    Warn 'uebersprungen (-SkipCloudflared)'
+} elseif (Get-Service -Name 'cloudflared' -ErrorAction SilentlyContinue) {
+    & (Join-Path $PSScriptRoot 'setup_tunnel.ps1') -User $User
+    if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { Warn "setup_tunnel.ps1 endete mit Exit $LASTEXITCODE" }
+} else {
+    Warn 'Dienst cloudflared nicht installiert - der Tunnel laeuft weiter ueber ngrok. Cloudflare-Tunnel: siehe setup_tunnel.ps1.'
 }
 
 $startup = [Environment]::GetFolderPath('Startup')
