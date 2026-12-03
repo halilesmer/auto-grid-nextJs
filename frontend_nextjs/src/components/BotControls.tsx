@@ -13,6 +13,14 @@ import { axiosInstance } from '@/lib/api';
 import { useAccountStore, useBotRuntimeStore, useLogsStore } from '@/store';
 import { getApiErrorMessage } from '@/lib/apiError';
 import { useT } from '@/i18n';
+import axios from 'axios';
+
+/**
+ * Cloudflare yanıtın başlamasını 125 sn bekler, sonra 524 döner (CORS başlığı olmadan, yani
+ * tarayıcıda yanıtsız ağ hatası). Bu sürede worker botu yine de başlatmış olabilir.
+ * Eşik, 125 sn sınırının altında kalmalı.
+ */
+const START_UNCERTAIN_AFTER_MS = 100_000;
 
 type BotState = "connecting" | "running" | "processNoMt5" | "stopped";
 
@@ -79,6 +87,7 @@ export default function BotControls() {
       pushActivity("warn", t("bot.activity.noConnection"));
     }, 180_000);
 
+    const requestedAt = performance.now();
     try {
       const res = await axiosInstance.post(
         `/start?account_id=${selectedAccount}`,
@@ -89,6 +98,16 @@ export default function BotControls() {
         pushActivity("info", t("bot.activity.processStarted"));
       }
     } catch (err) {
+      // Yanıtsız ve uzun süren istek: sonuç belli değil. Durumu canlı veri (mt5_connected,
+      // startup_error) bildirir; 180 sn'lik zamanlayıcı bağlanmayı gerekirse bırakır.
+      if (
+        axios.isAxiosError(err) &&
+        !err.response &&
+        performance.now() - requestedAt > START_UNCERTAIN_AFTER_MS
+      ) {
+        pushActivity("warn", t("bot.activity.startTimeout"));
+        return;
+      }
       setIsConnecting(false);
       setIsRunning(false);
       if (unlockTimerRef.current) clearTimeout(unlockTimerRef.current);

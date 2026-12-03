@@ -724,6 +724,13 @@
       "tests": 6
     }
   },
+  "BOT-08": {
+    "e2e": {
+      "datum": "2026-12-03",
+      "status": "passed",
+      "tests": 4
+    }
+  },
   "ENG-01": {
     "unit": {
       "datum": "2026-11-15",
