@@ -5,7 +5,8 @@
  * Ein Handel kann zwischen zwei Scans enden und erst danach wegfallen; sein letzter gesehener Stand ist dann noch „laufend“.
  * Darum zählt der Stand zur Zeit des Verschwindens. Die Neumessung nutzt nur Kerzen, die bis dahin geschlossen sind (kein Blick nach vorn).
  * Beendet ist der Handel nur, wenn seine Endkerze vor der letzten dieser Kerzen liegt; ein Handel, der in der letzten Kerze endet, muss
- * nach 1122-A1.3 noch gezeigt werden und zählt beim Verschwinden als Verstoß.
+ * nach 1122-A1.3 noch gezeigt werden und zählt beim Verschwinden als Verstoß. Ausnahme 1202-A3.2.3: in derselben Kerze ging ein Handel derselben
+ * Formation und Zeiteinheit ein (`replacedInSameCandle`); er hat den Platz, das Ende steht im Formationsverlauf.
  */
 import type { FormationContext } from '../../src/lib/formation/context';
 import { checkAbcdCandidate } from '../../src/lib/formation/abcdChecks';
@@ -52,5 +53,22 @@ export function remeasureAtVanish(ctx: FormationContext, at: number, k: Vanished
   };
 }
 
-/** Urteil beim Verschwinden: beendet (Zähler, kein Verstoß; Entscheidung 1120-A42.1), wenn schon der letzte Scan ein Ende sah oder die Neumessung es zeigt */
-export const vanishVerdict = (lastFinished: boolean, r: Remeasured): 'finished' | 'violation' => (lastFinished || r.finished ? 'finished' : 'violation');
+/**
+ * Gleiche Kerze (Entscheidung 1202-A3.2.3): der Handel endet in der letzten Kerze, und in derselben Kerze ging ein Handel derselben Formation und
+ * Zeiteinheit ein, den der Scan zeigt. Dann hat der neue Einstieg den Platz; das Ende steht im Formationsverlauf. `hits`: Ergebnis des Scans zu `at`.
+ */
+export function replacedInSameCandle(ctx: FormationContext, at: number, k: Pick<VanishedTrade, 'tf' | 'form'>, r: Remeasured, hits: readonly { form: string; tf: string; candidate: Candidate }[]): boolean {
+  const bars = buildEnv(ctx, at, k.tf)?.views.get(k.tf)?.bars ?? [];
+  const last = bars.length - 1;
+  if (last < 0 || r.finished || r.endTime !== bars[last].time) return false;
+  return hits.some((h) => h.tf === k.tf && h.form === k.form && h.candidate.trade?.entry != null && h.candidate.trade.status !== undefined && h.candidate.trade.entryIdx === last);
+}
+
+/**
+ * Urteil beim Verschwinden: beendet (Zähler, kein Verstoß; Entscheidung 1120-A42.1), wenn schon der letzte Scan ein Ende sah oder die Neumessung es zeigt;
+ * ersetzt (Zähler, kein Verstoß; 1202-A3.2.3), wenn der Handel in der letzten Kerze endet und dort ein neuer Handel derselben Formation einging (`replacedInSameCandle`)
+ */
+export function vanishVerdict(lastFinished: boolean, r: Remeasured, replaced = false): 'finished' | 'replaced' | 'violation' {
+  if (lastFinished || r.finished) return 'finished';
+  return replaced ? 'replaced' : 'violation';
+}
