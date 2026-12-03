@@ -126,13 +126,14 @@ export function tradeSearchOf(ctx: FormationContext, s: TradeSearch): TradeSearc
     };
     const skip = (c: Candidate) => gone(c) || hidden(c) || ghost(c);
     const best = ordered.find((c) => !skip(c)) ?? null;
-    // Vorrang: laufende Handel aus heutigen und früheren Basen, im Verlaufsfenster ab dem Einstieg (1122-A1.4 a)
-    const open = [...measured.recent, ...earlier].filter((c) => {
+    // Vorrang: laufende Handel aus heutigen und früheren Basen. Das Verlaufsfenster ab dem Einstieg (1122-A1.4 a) gilt nur für frühere Basen; eine heutige
+    // Basis behält ihren laufenden Handel wie in xabcd. Reihenfolge der heutigen wie `compare`: bei Gleichstand gilt die zuerst gereihte (xabcd: die jüngste)
+    const running = (c: Candidate) => {
       if (!enteredTrade(c)) return false;
       const endIdx = c.trade!.status!.endIdx;
-      const entryIdx = c.trade!.entryIdx!;
-      return entryIdx < last && (endIdx === undefined || endIdx >= last) && entryInHistory(tf, bars, c, at);
-    });
+      return c.trade!.entryIdx! < last && (endIdx === undefined || endIdx >= last);
+    };
+    const open = [...ordered.filter(running), ...earlier.filter((c) => running(c) && entryInHistory(tf, bars, c, at))];
     open.sort((x, y) => x.trade!.entryIdx! - y.trade!.entryIdx!);
     let kept: { candidate: Candidate; unmet: number; entryIdx: number; frozen: boolean } | null = null;
     for (const c of open) {
@@ -161,7 +162,8 @@ export function tradeSearchOf(ctx: FormationContext, s: TradeSearch): TradeSearc
 /**
  * Frühere Basen im Verlaufsfenster (1203-P1.5 b, wie `historicBases` der Harmoniken): die Basen, die zu einer früheren Kerze `k` galten (`basesAt(k)`,
  * nur Kerzen bis `k`), jüngste zuerst, jede einmal (`keyOf`), ohne die Basen der letzten Kerze. `at` = die jüngste Kerze, zu der die Basis galt.
- * `times` (absteigend): nur diese Kerzen (z. B. wo sich die Wendepunkte der Formation änderten); ohne Angabe jede Kerze im Fenster.
+ * `times` (absteigend): nur diese Kerzen (z. B. wo sich die Wendepunkte der Formation änderten); ohne Angabe jede Kerze im Fenster. Die erste Kerze im Fenster
+ * kommt immer dazu: eine Basis, die vor dem Fenster entstand und in das Fenster reicht, fehlt sonst (wie `inWindow` in `historicBases`).
  */
 export function earlierBases<B>(o: {
   bars: Bars;
@@ -178,8 +180,8 @@ export function earlierBases<B>(o: {
   const times = o.times ?? (function* () {
     for (let k = last - 1; k >= 0 && o.bars[k].time >= o.windowStart; k--) yield k;
   })();
-  for (const k of times) {
-    if (k >= last || k < 0 || o.bars[k].time < o.windowStart) continue;
+  const first = o.bars.findIndex((b) => b.time >= o.windowStart);
+  const visit = (k: number) => {
     tradeSelectWork.basesAt++;
     for (const b of o.basesAt(k)) {
       const key = o.keyOf(b);
@@ -187,6 +189,13 @@ export function earlierBases<B>(o: {
       seen.add(key);
       out.push({ base: b, at: k });
     }
+  };
+  let firstSeen = false;
+  for (const k of times) {
+    if (k >= last || k < 0 || o.bars[k].time < o.windowStart) continue;
+    if (k === first) firstSeen = true;
+    visit(k);
   }
+  if (!firstSeen && first >= 0 && first < last) visit(first);
   return out;
 }

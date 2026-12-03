@@ -397,7 +397,7 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
               <span className="block h-full bg-success" style={{ width: `${100 - riskShare}%` }} />
             </span>
           ) : (
-            <span className="flex-1 text-right text-[10.5px] text-muted-foreground">{t('formation.trade.crv.missing')}</span>
+            <span className="flex-1 text-right text-[10.5px] text-muted-foreground">{t(single?.crvMissing ?? 'formation.trade.crv.missing')}</span>
           )}
         </div>
         {metrics && (
@@ -751,7 +751,7 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
           className="mx-2.5 mb-2 flex items-start gap-1.5 rounded-lg border border-warning/35 bg-warning/10 px-2 py-1.5 text-[11.5px] text-warning"
         >
           <TriangleAlert size={13} aria-hidden="true" className="mt-px shrink-0" />
-          <span>{t('formation.trade.hdl02')}</span>
+          <span>{t(single?.hdl02 ?? 'formation.trade.hdl02')}</span>
         </div>
       )}
       {sig29 && (

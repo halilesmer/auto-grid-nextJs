@@ -59,6 +59,9 @@ export type StopExceptionRule = (bars: readonly FormationBar[], k: number, param
 
 const stopExceptions = new Map<string, StopExceptionRule>();
 
+/** Kennt dieser Client die Stop-Ausnahme? (ein Eintrag des Workers kann von einem neueren Client stammen) */
+export const hasStopException = (kind: string): boolean => stopExceptions.has(kind);
+
 /** Bindet eine Stop-Ausnahme an ihren Namen (das Modul der Formation, beim Laden); derselbe Name zweimal ersetzt die Regel */
 export function defineStopException(kind: string, rule: StopExceptionRule): void {
   stopExceptions.set(kind, rule);
@@ -108,8 +111,12 @@ export function tradeStatusOf(o: StatusInput): TradeStatus {
   return status;
 }
 
-/** Stand aus gespeicherten Eingaben (`runOf`) auf Kerzen `bars`; `null`, wenn die Einstiegskerze fehlt (1202-A3.6.2, `recheck`) */
+/**
+ * Stand aus gespeicherten Eingaben (`runOf`) auf Kerzen `bars`; `null`, wenn die Einstiegskerze fehlt (1202-A3.6.2, `recheck`) oder die Stop-Ausnahme diesem Client
+ * unbekannt ist (der Eintrag bleibt dann, wie er ist, statt die Suche des Produkts abzubrechen)
+ */
 export function rerun(run: TradeRun, bars: readonly FormationBar[]): TradeStatus | null {
+  if (run.stopException && !hasStopException(run.stopException.kind)) return null;
   const entryIdx = bars.findIndex((b) => b.time === run.entryTime);
   if (entryIdx < 0) return null;
   const { entryTime, ...rest } = run;

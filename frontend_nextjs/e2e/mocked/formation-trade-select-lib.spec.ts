@@ -38,15 +38,15 @@ interface Setup {
   misses: number;
 }
 
-function series(events: Record<number, Row>): FormationBar[] {
-  return barsOf(Array.from({ length: N }, (_, i) => events[i] ?? FLAT));
+function series(events: Record<number, Row>, n = N): FormationBar[] {
+  return barsOf(Array.from({ length: n }, (_, i) => events[i] ?? FLAT));
 }
 
 const closeOf = (bars: FormationBar[], idx: number) => bars[idx].time + H4;
 
 /** Sentetik formasyon: bir bağlam, kurulum listesi, `tradeSearchOf` */
-function world(events: Record<number, Row>, setups: Setup[]) {
-  const bars = series(events);
+function world(events: Record<number, Row>, setups: Setup[], n = N) {
+  const bars = series(events, n);
   const ctx = new FormationContext('TEST', { H4: { bars, missing: [] } }, { trend: FIXTURE_TREND });
   const misses = new WeakMap<Candidate, number>();
   const candidateOf = (s: Setup, env: Env): Candidate => {
@@ -124,6 +124,22 @@ select('Açık işleme öncelik: eski tabanda koşan işlem daha iyi güncel tab
   expect(w.shownAt(61)).toBe('G');
 });
 
+select('Öncelik: güncel tabandaki koşan işlem, girişi Geçmiş penceresinden önce olsa da öncelikli (xabcd gibi; pencere yalnız eski tabanlar için)', () => {
+  // H4 penceresi 120 gün = 720 mum; giriş 30. mumda, son mum 790: giriş pencerenin önünde, taban hâlâ güncel
+  const n = 800;
+  const w = world({}, [
+    { id: 'F', from: 5, to: n - 1, entryIdx: 30, misses: 1 },
+    { id: 'G', from: 41, to: n - 1, entryIdx: 9999, misses: 0 },
+  ], n);
+  expect(w.shownAt(790)).toBe('F');
+  // eski tabanda (artık güncel değil) aynı işlem: pencere dışı girişle öncelik yok
+  const old = world({}, [
+    { id: 'F', from: 5, to: 400, entryIdx: 30, misses: 1 },
+    { id: 'G', from: 41, to: n - 1, entryIdx: 9999, misses: 0 },
+  ], n);
+  expect(old.shownAt(790)).toBe('G');
+});
+
 select('Aynı mum (1202-A3.2.3): koşan işlem son mumda biter ve en iyi taban aynı mumda girer: yeni giriş gösterilir', () => {
   const w = world({ 60: TARGET }, [
     { id: 'F', from: 5, to: 40, entryIdx: 30, misses: 1 },
@@ -169,4 +185,7 @@ select('earlierBases: pencere içindeki eski tabanlar, en yeni önce, her taban 
   const basesAt = (k: number) => [{ id: `b${Math.floor(k / 10)}` }, { id: 'always' }];
   const out = earlierBases({ bars, windowStart: bars[25].time, basesAt, keyOf: (b) => b.id });
   expect(out.map((o) => [o.base.id, o.at])).toEqual([['b6', 69], ['b5', 59], ['b4', 49], ['b3', 39], ['b2', 29]]);
+  // yalnız değişim zamanları verilse de pencerenin ilk mumu bakılır: oradan pencereye uzanan taban kaçmaz
+  const sparse = earlierBases({ bars, windowStart: bars[25].time, basesAt, keyOf: (b) => b.id, times: [69] });
+  expect(sparse.map((o) => [o.base.id, o.at])).toEqual([['b6', 69], ['b2', 25]]);
 });

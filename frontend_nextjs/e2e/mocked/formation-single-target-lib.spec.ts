@@ -14,7 +14,7 @@ import { buildEnv } from '../../src/lib/formation/reasons';
 import { singleOutcomesOf } from '../../src/lib/formation/trade';
 import { withTrade } from '../../src/lib/formation/tradeApply';
 import { singleTargetView } from '../../src/lib/formation/tradeView';
-import { defineStopException, runOf, tradeStatusOf, type TradeStatus } from '../../src/lib/formation/tradeStatus';
+import { defineStopException, rerun, runOf, tradeStatusOf, type TradeStatus } from '../../src/lib/formation/tradeStatus';
 import type { Candidate, FormationBar } from '../../src/lib/formation/types';
 import { FIXTURE_TREND } from '../fixtures/formation-trend';
 import { H4, barsOf, plain, walk, type Row } from '../fixtures/formation-rows';
@@ -113,6 +113,14 @@ core('Bilinmeyen stop istisnası sessizce yok sayılmaz', () => {
   expect(() => run([plain(100, 100), plain(100, 101)], { tp1: 110 }, { stopException: { kind: 'yok', params: {} } })).toThrow(/yok/);
 });
 
+core('rerun: bu istemcinin tanımadığı istisnalı kayıt atlanır (null), tarama bozulmaz', () => {
+  const rows: Row[] = [plain(100, 100), plain(100, 101)];
+  const s = run(rows, { tp1: 110 }, { stopException: { kind: 'test-hold-until', params: { until: 3 } } });
+  const r = { ...runOf(s)!, stopException: { kind: 'yeni-istemcinin-kurali', params: {} } };
+  expect(rerun(r, bars(rows))).toBeNull();
+  expect(rerun(runOf(s)!, bars(rows))?.kind).toBe('open');
+});
+
 core('TradeRun sabit hedefi ve istisnayı taşır; Fib alanları yoktur', () => {
   const s = run([plain(100, 100), plain(100, 101)], { tp1: 110 }, { stopException: { kind: 'test-hold-until', params: { until: 3 } } });
   const r = runOf(s)!;
@@ -184,7 +192,7 @@ core('Tek hedef sonuçları: stop −1, hedef = kâr/zarar oranı', () => {
 test('Kart görünümü (tek hedef): etiket Hedef, ✓ ve gelmedi; iki hedef metinleri yok', { tag: ['@FRM-54', '@FRM-39'] }, () => {
   const view = (rows: Row[]) => singleTargetView(shownOf(run(rows, { tp1: 110 }), rows).candidate.trade!, 'buy');
   const open = view([plain(100, 100), plain(100, 104)]);
-  expect(open).toMatchObject({ label: 'formation.trade.target', state: undefined, status: 'formation.trade.status.open', sub: 'formation.trade.status.open.sub.single', crvLabel: 'formation.trade.crv.single' });
+  expect(open).toMatchObject({ label: 'formation.trade.target', state: undefined, status: 'formation.trade.status.open', sub: 'formation.trade.status.open.sub.single', crvLabel: 'formation.trade.crv.single', crvMissing: 'formation.trade.crv.missing.single', hdl02: 'formation.trade.hdl02.single' });
   expect(open.outcomes.map((o) => [o.key, o.r, o.active, o.dim])).toEqual([['stop', -1, false, false], ['target', 2, false, false]]);
   const hit = view([plain(100, 100), [100, 110.5, 99, 110]]);
   expect(hit).toMatchObject({ state: 'taken', status: 'formation.trade.status.target', sub: 'formation.trade.status.target.sub' });
@@ -219,6 +227,9 @@ core('withTrade: sabit hedefli run, Not-SL ATR mumu giriş türüne göre', () =
   const two = withTrade(cand, env, 'H4', { ...input, tp2: input.tp1 + 10 }, false, { entryIdx, fixed: true, entryBy: 'close' }).trade!;
   expect(two.single).toBeUndefined();
   expect(runOf(two.status!)?.fixed).toEqual({ tp1: input.tp1, tp2: input.tp1 + 10 });
+  // girişten önce: formasyon tek hedefi bildirir (TradeInput.single), kart "Hedef" der
+  const before = withTrade(cand, env, 'H4', { entry: null, stop: null, tp1: null, reason: {}, single: true }, false).trade!;
+  expect(before.single).toBe(true);
   // hedefsiz girişte durum yok (kayda girmez)
   const none = withTrade(cand, env, 'H4', { ...input, tp1: null }, false, { entryIdx, fixed: true, entryBy: 'close' }).trade!;
   expect(none.status).toBeUndefined();
