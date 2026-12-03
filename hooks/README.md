@@ -23,6 +23,8 @@ Bu, `git config core.hooksPath hooks` ayarlar. Claude Code hook'ları `.claude/s
 | `claude/post-edit.sh` | Claude her `Edit`/`Write` sonrası | düzenlenen dosya: `eslint` / Python sözdizimi / gizli veri | ~3 sn |
 | `claude/stop-check.sh` | Claude her tur sonunda | tüm değişiklikler: `tsc` + `eslint` + worker + gizli veri. Hata varsa Claude durmaz, düzeltir. Aynı değişiklik seti temiz geçtiyse tekrar çalışmaz. | ~5 sn |
 
+`pre-commit` ve `pre-push` push/commit eden çalışma ağacını (worktree) denetler; `core.hooksPath` ana checkout'taki `hooks/`'u gösterse de `tsc`/`eslint`/`ast` ana checkout'a bakmaz. Worktree'de `node_modules` yoksa kontrol uyarıyla atlanır; ana checkout'unkine düşülmez. Test: `hooks/test_worktree_root.sh`.
+
 Ortak mantık: `lib/checks.sh`. Hepsi taşınabilir bash (Windows'ta Git Bash); `node_modules` veya Python yoksa ilgili kontrol uyarıyla atlanır.
 
 ## Acil durumda atlamak
