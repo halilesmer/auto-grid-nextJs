@@ -107,3 +107,7 @@ Ranked by the real gain.
 8. **Backoff for the scan after an error (1202-A12.4).** Not seen in the real window, but measured at 7.9 per minute per failing favorite. Confidence: high.
 
 No visible UI change in 2 to 8. 4 changes how fresh the higher timeframes of the scan are.
+
+## Status 1202-A12.9 (2026-12-03)
+
+Halil accepted the cost and asked for the change. It is done in the frontend: see `2026-12-03-scan-timeframe-cadence.md`. The ngrok limit is gone; the goal is less load on the VPS, MT5 and the tunnel.

@@ -1052,10 +1052,12 @@ test.describe('FRM-27 Formationsalarm', () => {
   /** Der Alarm hat den Stand des Produkts gemerkt (der erste Durchlauf nach dem Einschalten ist fertig) */
   const remembered = (page: Page, symbol: string) =>
     page.waitForFunction(([key, scope]) => Boolean(JSON.parse(localStorage.getItem(key) ?? '{}').memory?.[scope]), ['grid-robot-formation-alarm', `${DEMO_ID}|${symbol}`] as const);
-  /** Neue Kerzen liefern und zur nächsten M15-Kerze springen: der app-weite Lauf prüft das Produkt neu */
+  /** Neue Kerzen liefern und zur nächsten H4-Kerze springen: der app-weite Lauf liest und prüft das Produkt neu */
   const advance = async (page: Page, worker: MockWorker, now: number) => {
     serveFixture(worker, now);
-    await page.clock.runFor(15 * 60_000);
+    // Die Suche liest H4 erst mit einer neuen H4-Kerze neu (1202-A12.9): die neuen Kerzen kommen nach einer vollen H4-Kerze an
+    await page.clock.fastForward(4 * 60 * 60_000);
+    await page.clock.runFor(1_000);
   };
 
   test('Das Menü sagt, dass der Alarm auf jeder Seite läuft, solange die App offen ist', { tag: '@FRM-27' }, async ({ page, worker }) => {
@@ -1633,9 +1635,11 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
   const remembered = (page: Page, symbol: string) =>
     page.waitForFunction(([key, scope]) => Boolean(JSON.parse(localStorage.getItem(key) ?? '{}').memory?.[scope]), [KEY, `${DEMO_ID}|${symbol}`] as const);
   /** Zur nächsten M15-Kerze mit neuen H4-Kerzen */
+  // Die Suche liest H4 erst mit einer neuen H4-Kerze neu (1202-A12.9): neue Kerzen der Fixture kommen darum nach einer vollen H4-Kerze an
   const nextSlot = async (page: Page, worker: MockWorker) => {
     serveFixture(worker, NOW);
-    await page.clock.runFor(15 * 60_000);
+    await page.clock.fastForward(4 * 60 * 60_000);
+    await page.clock.runFor(1_000);
   };
 
   test('Eine neue Formation eines Favoriten wird gemeldet, während /chart offen ist, als Karte und als Systemmeldung', { tag: '@FRM-30' }, async ({ page, worker }) => {
@@ -1987,18 +1991,31 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
 
+  /** Zählt die Ergebnisse, die die Favoriten-Suche dieses Tabs auf dem Kanal verschickt (eine Nachricht je gesuchtem Produkt). Seit 1202-A12.9 liest ein Neustart ohne neue Kerze keine Kerzen neu: die Zahl der GET-Aufrufe sagt darüber nichts mehr. */
+  const countPuts = (page: Page) =>
+    page.addInitScript(() => {
+      const w = window as unknown as { __scanPuts: number };
+      w.__scanPuts = 0;
+      new BroadcastChannel('grid-favorites-scan').onmessage = (e: MessageEvent<{ type?: string }>) => {
+        if (e.data?.type === 'put') w.__scanPuts += 1;
+      };
+    });
+  const scanPuts = (page: Page) => page.evaluate(() => (window as unknown as { __scanPuts: number }).__scanPuts);
+
   test('Eine Änderung der Trend-Einstellungen startet die Suche neu, ohne neue Kerze', { tag: '@FRM-30' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, NOW);
     await seed(page, { favoritesEnabled: [DEMO_ID] });
+    await countPuts(page);
     await page.goto(`/chart?account=${DEMO_ID}`);
     await waitForPass(worker, 1);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-favorites-scan-ms', /^\d+$/);
-    const before = ratesCalls(worker);
+    const before = await scanPuts(page);
+    expect(before).toBeGreaterThan(0);
     await page.getByTestId('trend-settings').click();
     await page.getByTestId('trend-settings-panel').getByTestId('trend-minSize').fill('1.5');
     await page.getByTestId('trend-confirm-apply').click();
-    await expect.poll(() => ratesCalls(worker), { timeout: 15_000 }).toBeGreaterThanOrEqual(before + 4);
+    await expect.poll(() => scanPuts(page), { timeout: 15_000 }).toBeGreaterThan(before);
   });
 
   test('Eine Trend-Änderung mitten im Durchlauf: der abgebrochene Durchlauf schreibt keinen Stand des alten Pfads zurück (R1-02)', { tag: '@FRM-30' }, async ({ page, worker }) => {
@@ -2057,9 +2074,11 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, NOW);
     await seed(page, { favoritesEnabled: [DEMO_ID] });
+    await countPuts(page);
     await page.goto(`/chart?account=${DEMO_ID}`);
     await waitForPass(worker, 1);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-favorites-scan-ms', /^\d+$/);
+    const putsBefore = await scanPuts(page);
     const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('grid-robot-analysis-prefs') ?? '{}').state?.trend?.minSize as number | undefined);
     const applied = await stored();
     await expect(page.getByTestId('trend-confirm')).toHaveCount(0);
@@ -2078,13 +2097,14 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await page.waitForTimeout(1500);
     expect(await stored()).toBe(applied);
     expect(ratesCalls(worker)).toBe(before);
+    expect(await scanPuts(page)).toBe(putsBefore);
     expect(await pageRuns()).toBe(runs);
     await page.getByTestId('trend-confirm-apply').click();
     await expect.poll(pageRuns, { timeout: 15_000 }).not.toBe(runs);
     await expect(strip).toHaveCount(0);
     await expect(page.getByTestId('trend-pending-dot')).toHaveCount(0);
     expect(await stored()).toBe(1.5);
-    await expect.poll(() => ratesCalls(worker), { timeout: 15_000 }).toBeGreaterThanOrEqual(before + 4);
+    await expect.poll(() => scanPuts(page), { timeout: 15_000 }).toBeGreaterThan(putsBefore);
   });
 
   const storedTrend = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('grid-robot-analysis-prefs') ?? '{}').state?.trend as { minSize: number; changeCloses: number });
