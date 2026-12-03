@@ -33,6 +33,8 @@ Decisions that apply (Halil, 2026-12-03): 1203-P1.1 a (status `target`), P1.2 (f
 ## Behavior change in an existing test
 `formation-lib-lib.spec.ts`, real series `lib-buy-h4-01` at t = 1760976000: a running trade of an earlier base (P2 1760443200, P3 1760515200, touch in candle 115, status open, LIB-02 unmet) has priority over the younger base (P2 1760688000, P3 1760932800, forming). The search now shows the running trade (verdict invalid) where it showed the forming base before. This is the effect of P1.4 c (running trade has priority, 1121-A1.3), as `obo-gone-h4-01` in PR 742.
 
+`formation-trade.spec.ts`, the two tests "Status: Harmonik und andere Formationen haben keine Statuszeile" and "Harmonik und andere Formationen: keine TP2-Zelle, kein Ergebnisfeld": they used LIB as the example of a formation without a status. LIB has one now, so they use TDF (fixture `tdf-flag-h4-02`), which has none yet. TDF must move to another example in step 7.
+
 ## Golden
 818 scan keys (110 fixtures × 4 cuts × 2 trend settings) plus 5 walk runs and 3 page runs, compared before and after with the full result of each scan (`GOLDEN_FULL_DIR`):
 - Hits of other formations: 0 differences, with one exception: CYP (below).
