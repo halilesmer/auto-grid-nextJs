@@ -30,7 +30,7 @@ import { formationRequests, LOAD_DAYS } from '../../src/lib/formation/requests';
 import { setFormationDiag, type DiagEvent } from '../../src/lib/formation/diag';
 import { scanFormations, type ScanFormation, type ScanHit } from '../../src/lib/formation/scan';
 import { analyzeAbcd } from '../../src/lib/formation/abcdChecks';
-import { remeasureAtVanish, vanishVerdict, type VanishForm } from '../fixtures/formation-vanish';
+import { remeasureAtVanish, replacedInSameCandle, vanishVerdict, type VanishForm } from '../fixtures/formation-vanish';
 import { dReached, shapeOf } from '../../src/lib/formation/abcd';
 import { cLegOf, lowerAbcdAt, lowerCandleAt, noPeakDivergence } from '../../src/lib/formation/cLeg';
 import { closesBeyond, outward, probeFractal, wickEnd, otherSide } from '../../src/lib/formation/frz';
@@ -306,7 +306,8 @@ function checkRun(tally: InstanceType<typeof Tally>, k: RunState, c: { side: Sid
  * - `entryChanged`: nach dem Einstieg (Stand oder Erken dönüş gesetzt) ändern sich Einstieg, Stop oder Einstiegsart (früher Rückkehr / normal) nicht;
  * - `candidateVanished`: ein Kandidat mit Einstieg fehlt in einem späteren Scan ganz; fällt sein erster Punkt aus dem Verlaufsfenster der Zeiteinheit
  *   (`HISTORY_DAYS`), zählt das nicht. Ob der Handel beendet war, zählt zur Zeit des Verschwindens: neu gemessen mit denselben Punkten und nur mit
- *   Kerzen bis dahin (1122-A1.3.2, `remeasureAtVanish`); die Neben-Zeiteinheiten sieht der Scan nur bei jedem Schritt;
+ *   Kerzen bis dahin (1122-A1.3.2, `remeasureAtVanish`); die Neben-Zeiteinheiten sieht der Scan nur bei jedem Schritt. Endet er in der letzten Kerze
+ *   und ging dort ein Handel derselben Formation und Zeiteinheit ein, zählt das als `replacedInSameCandle` (1202-A3.2.3), kein Verstoß;
  * - `hiddenTrades`: AB=CD-Kandidaten mit eingegangenem Handel, die ein laufender Handel derselben Zeiteinheit verdeckt (1122-A1.3, nur Zähler);
  * - die Invarianten von `checkRun` gelten auch für die Zeiteinheiten neben der Haupt-Zeiteinheit.
  */
@@ -383,17 +384,21 @@ function trackAll(tally: InstanceType<typeof Tally>, tracks: Map<string, Track>,
       // Entscheidung 1120-A42.1: ein beendeter Handel darf aus dem Rückblick fallen (die Geschichte wird nicht neu geschrieben): Zähler, kein Verstoß.
       // Beendet heißt: schon beim letzten Scan beendet oder neu gemessen zur Zeit des Verschwindens beendet (1122-A1.3.2)
       const re = k.lastFinished ? null : remeasureAtVanish(ctx, at, { tf: k.tf as ContextTimeframe, form: k.form as VanishForm, points: k.points });
-      const verdict = vanishVerdict(!!k.lastFinished, re ?? { state: null, finished: false, endTime: null });
+      const measured = re ?? { state: null, finished: false, endTime: null };
+      // 1202-A3.2.3: Ende in der letzten Kerze, und dort ging ein Handel derselben Formation und Zeiteinheit ein: der neue Einstieg hat den Platz
+      const replaced = re !== null && replacedInSameCandle(ctx, at, { tf: k.tf as ContextTimeframe, form: k.form as VanishForm }, re, all);
+      const verdict = vanishVerdict(!!k.lastFinished, measured, replaced);
       const example = { label: `${k.tf}:${k.form}`, side: k.side, symbol, tf: k.tf, key, enteredAt: iso(k.entered.at), vanishedAt: iso(at), lastSeenAt: k.lastSeenAt !== undefined ? iso(k.lastSeenAt) : null, lastState: k.lastState, stateAtVanish: re?.state ?? null, abcPrices: k.prices, entry: k.lastEntry, stop: k.lastStop, firstPoint: iso(k.firstTime), kind: JSON.parse(k.entered.fp).kind };
       if (k.firstTime < windowStart) {
         // Blinder Fleck (1122-A40): der erste Punkt liegt vor dem Verlaufsfenster; das Diagramm lädt nur so viele Kerzen. Nur Zähler, kein Verstoß.
-        const kind = verdict === 'finished' ? 'finished' : 'running';
+        const kind = verdict === 'violation' ? 'running' : 'finished';
         tally.inc(`vanishedOutsideWindow.${kind}`);
         tally.inc(`vanishedOutsideWindow.${kind}.${k.tf}.${k.form}`);
         if (kind === 'running') tally.sample('vanishedOutsideWindow.running', example);
       } else {
-        tally.inc(`vanished.${verdict === 'finished' ? 'finished' : 'running'}.${re?.state ?? k.lastState}`);
-        if (verdict === 'finished') {
+        tally.inc(`vanished.${verdict === 'violation' ? 'running' : verdict}.${re?.state ?? k.lastState}`);
+        if (verdict === 'replaced') tally.inc('replacedInSameCandle');
+        else if (verdict === 'finished') {
           tally.inc('finishedVanished');
           if (re) {
             // Zwischen zwei Scans beendet: nie mit Ende gezeigt. Haupt-Zeiteinheit: der Nutzer sieht jede Kerze, das ist ein Kandidat gegen 1120-A42.1;

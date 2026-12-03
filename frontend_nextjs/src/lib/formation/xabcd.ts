@@ -399,6 +399,10 @@ function candidateOfBase(env: Env, tf: ContextTimeframe, bars: Bars, h: Omit<His
  * zeigt sein Ende einmal (1121-A1.3, Entscheidung 1120-A42.1). Gesucht wird er unter allen Basen, deren X im Verlaufsfenster der Zeiteinheit liegt
  * (`HISTORY_DAYS`). Unter mehreren gilt der zuerst eingegangene (ein späterer Einstieg verdrängt ihn nicht), bei gleicher Einstiegskerze der mit den
  * wenigsten `misses`, dann der jüngste.
+ * Gleiche Kerze (Entscheidung 1202-A3.2.3 = B, Halil 2026-12-03: „B: yeni giriş öne“): endet der Handel mit Vorrang in der letzten Kerze und trägt die beste
+ * Basis (nicht verborgen, kein Hayalet, kein `drop`) einen Handel, der in derselben Kerze eingeht, zeigt die Suche den neuen Einstieg. Das Ende des alten
+ * Handels steht im Formationsverlauf (1202-A3). Sonst hielte das Ende die Kerze, und der neue Handel wäre nach Regel B für immer verborgen. Ohne neuen
+ * Einstieg in der Endkerze zeigt sich das Ende weiter einmal.
  * Endete die beim Einstieg gezeigte Basis eines Handels vor der letzten Kerze, gilt derselbe Handel (gleicher Schlüssel) auf einer anderen Basis als
  * verborgen: der beendete Handel kommt nicht mit anderem Stop wieder (das Ende zeigt sich einmal, 1120-A42.1; Basis friert am Einstieg ein, 1122-A28.1).
  * Ein Handel, der vor der letzten Kerze endete (Stop, alle Ziele, Rest am Einstieg; `finishedBefore`), ist keine Basis der Suche mehr, auch nicht als beste Basis:
@@ -549,7 +553,10 @@ export function analyzeXabcd(
       if (kept !== null && (kept.frozen > isFrozen || (kept.frozen === isFrozen && unmet >= kept.unmet))) continue;
       kept = { candidate: o.candidate, unmet, entryIdx: o.entryIdx, frozen: isFrozen };
     }
-    const shown = kept?.candidate ?? best?.candidate ?? null;
+    // Gleiche Kerze (1202-A3.2.3): endet der Vorrang in der letzten Kerze und trägt die beste Basis einen Handel, der in derselben Kerze eingeht, gilt
+    // der neue Einstieg; das Ende steht im Formationsverlauf
+    const sameCandle = kept !== null && kept.candidate.trade!.status!.endIdx === last && best !== null && enteredTrade(best.candidate) && best.candidate.trade!.entryIdx === last;
+    const shown = (sameCandle ? best.candidate : kept?.candidate) ?? best?.candidate ?? null;
     recordShown(keys, tf, bars, shown);
     return shown;
   };
