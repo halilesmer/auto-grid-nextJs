@@ -3,7 +3,7 @@ date: 2026-12-03
 author: Claude
 type: change
 status: done
-pr: []
+pr: [739]
 features: [BOT-08, BOT-01]
 areas: [frontend]
 ---

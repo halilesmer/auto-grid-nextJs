@@ -1,3 +1,13 @@
+---
+date: 2026-12-03
+author: Claude
+type: change
+status: done
+pr: [736]
+features: [FRM-29]
+areas: [frontend]
+---
+
 # Favorites scan reads each timeframe only after a new candle (1202-A12.9)
 
 Date: 2026-12-03. Decision: Halil, 2026-12-03. Related: `2026-12-02-ngrok-request-limit.md`.

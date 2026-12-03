@@ -3,7 +3,7 @@ date: 2026-12-03
 author: Claude
 type: change
 status: done
-pr: []
+pr: [735]
 features: [SYS-21]
 areas: [worker]
 ---
