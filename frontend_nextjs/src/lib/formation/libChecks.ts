@@ -186,13 +186,14 @@ function formStates(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase,
   const confirmed = s ? Math.min(s.p3.idx + FRZ_PARAMS.neighbors, last) : 0;
   const higher = LIB_PARAMS.needsHigherTrend.includes(tf);
   const h4 = env.trends.get('H4')?.dir ?? null;
+  const higherState: CheckState = h4 === null ? U : flag(h4 === wanted);
   return {
     'LIB-01': p2Pending ? U : flag(shapeOk),
     'LIB-02': s ? flag(broke !== null && trendAt(confirmed) === wanted) : U,
     'LIB-03': s ? tri(wideMove(view.wide, p2, s.p3)) : U,
     'LIB-04': s ? flag(fractalDone(bars, s.p3, cs)) : U,
     // Nur M15 braucht die H4-Richtung; sonst ist die Bedingung nicht anwendbar und steht als ☑ (Verstärkung)
-    'LIB-07': higher ? (h4 === null ? U : flag(h4 === wanted)) : 'met',
+    'LIB-07': higher ? higherState : 'met',
     'LIB-12': s ? flag(s.touch !== null) : U,
     'LIB-13': flag(closedBeyondP2(bars, p2, es)),
     'LIB-14': s ? flag((s.touch ? s.touch.idx : last) - s.p3.idx > LIB_PARAMS.maxBarsToTouch) : U,
