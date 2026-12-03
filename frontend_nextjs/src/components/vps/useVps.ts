@@ -22,7 +22,7 @@ const POLL_MS = 15_000;
 const FAST_POLL_MS = 4_000;
 const FAST_POLL_DURATION_MS = 90_000;
 
-type PostAction = Extract<VpsAction, 'update' | 'restart' | 'fix-elevated' | 'restart-ngrok' | 'reboot'>;
+type PostAction = Extract<VpsAction, 'update' | 'restart' | 'fix-elevated' | 'restart-tunnel' | 'reboot'>;
 
 async function callVps<T>(path: string, method: 'GET' | 'POST' = 'GET'): Promise<{ status: number; data: T }> {
   const res = await fetch(`/api/vps/${path}`, { method, cache: 'no-store' });
@@ -44,7 +44,7 @@ function errorOf(data: unknown, fallback: string): string {
 
 /**
  * `pollLogs: false` — log yalnız `selectLog` ile istenince okunur ve `setLogPolling(true)` ile durum yoklamasına katılır
- * (ayar penceresi: worker logu worker'dan gelir, SSH yalnız ngrok logu için açılır).
+ * (ayar penceresi: worker logu worker'dan gelir, SSH yalnız tünel logu için açılır).
  */
 export function useVps({ pollLogs = true }: { pollLogs?: boolean } = {}) {
   const [status, setStatus] = useState<VpsStatus | null>(null);
@@ -212,7 +212,7 @@ export const ACTION_TITLE_KEYS: Record<PostAction, MessageKey> = {
   update: 'vps.action.update',
   restart: 'vps.action.restart',
   'fix-elevated': 'vps.action.fixElevated',
-  'restart-ngrok': 'vps.action.restartNgrok',
+  'restart-tunnel': 'vps.action.restartTunnel',
   reboot: 'vps.action.reboot',
 };
 

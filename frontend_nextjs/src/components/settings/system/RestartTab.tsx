@@ -8,11 +8,11 @@ import { useT, type MessageKey } from '@/i18n';
 import { SettingsRow } from '../parts';
 import { SshBadge, SshLockNote, useBotsLine, type SystemCtx } from './shared';
 
-type Which = 'worker' | 'restart-ngrok' | 'reboot';
+type Which = 'worker' | 'restart-tunnel' | 'reboot';
 
 const CONFIRM: Record<Which, { message: MessageKey; info?: MessageKey; variant: 'warning' | 'danger'; hint: MessageKey }> = {
   worker: { message: 'vps.online.restart.message', variant: 'warning', hint: 'vps.online.restart.hint' },
-  'restart-ngrok': { message: 'vps.confirm.restartNgrok.message', variant: 'warning', hint: 'vps.action.restartNgrok.hint' },
+  'restart-tunnel': { message: 'vps.confirm.restartTunnel.message', variant: 'warning', hint: 'vps.action.restartTunnel.hint' },
   reboot: { message: 'vps.confirm.reboot.message', info: 'vps.confirm.reboot.info', variant: 'danger', hint: 'vps.action.reboot.hint' },
 };
 
@@ -81,19 +81,19 @@ export default function RestartTab({ ctx }: { ctx: SystemCtx }) {
       <SettingsRow
         label={
           <span className="inline-flex flex-wrap items-center gap-2">
-            {t('sdlg.sys.rs.ngrok')}
+            {t('sdlg.sys.rs.tunnel')}
             <SshBadge short />
           </span>
         }
-        desc={t('sdlg.sys.rs.ngrok.desc')}
+        desc={t('sdlg.sys.rs.tunnel.desc')}
       >
         <Button
           variant="warning"
-          loading={vps.busy === 'restart-ngrok'}
+          loading={vps.busy === 'restart-tunnel'}
           disabled={sshOff || busyElse}
-          hint={sshHint('vps.action.restartNgrok.hint')}
-          data-testid="sys-restart-ngrok"
-          onClick={() => setConfirm('restart-ngrok')}
+          hint={sshHint('vps.action.restartTunnel.hint')}
+          data-testid="sys-restart-tunnel"
+          onClick={() => setConfirm('restart-tunnel')}
         >
           {t('sdlg.sys.rs.btn')}
         </Button>

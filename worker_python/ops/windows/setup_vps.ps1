@@ -21,10 +21,10 @@
 #   5. Bei MT5-Terminals den Haken "Programm als Administrator ausfuehren" entfernen (sonst kann
 #      der Worker ohne Adminrechte MT5 nicht starten: -10003 "Process create failed")
 #   6. Geplante Aufgaben (normaler Benutzer, OHNE hoechste Rechte):
-#        AutoGrid-Start   bei Anmeldung -> start.bat (Worker + ngrok); auch "Worker neu starten"
+#        AutoGrid-Start   bei Anmeldung -> start.bat (Worker); auch "Worker neu starten"
 #        AutoGrid-Update  nur auf Abruf -> vps.ps1 update-local (git pull + pip + start.bat)
 #   7. Tunnel-Watchdog AutoGrid-Tunnel alle 5 Minuten -> tunnel_watchdog.ps1 (prueft den
-#      Cloudflare-Tunnel bzw. die oeffentliche ngrok-URL, startet den Tunnel neu und rebootet den VPS
+#      Cloudflare-Tunnel, startet ihn neu und rebootet den VPS
 #      nach mehreren Fehlschlaegen). Laeuft mit hoechsten Rechten (fuer den Reboot) und als S4U auch
 #      ohne Sitzung (meldet ein gescheitertes Auto-Login), ruft aber nie git auf;
 #      -SkipTunnelWatchdog laesst ihn weg.
@@ -269,7 +269,7 @@ Step 'Tunnel-Watchdog (Selbstheilung ohne Fernzugriff)'
 if ($SkipTunnelWatchdog) {
     Warn 'uebersprungen (-SkipTunnelWatchdog)'
 } else {
-    # Hoechste Rechte nur fuer shutdown /r. Das Skript startet Worker/ngrok nie selbst (nur ueber
+    # Hoechste Rechte nur fuer shutdown /r. Das Skript startet Prozesse nie selbst (nur ueber
     # AutoGrid-Start, RunLevel Limited) und ruft nie git auf - es entstehen keine Admin-Prozesse.
     # S4U: laeuft auch ohne angemeldete Sitzung und ohne gespeichertes Passwort. Mit Interactive
     # schwieg der Watchdog genau dann, wenn das Auto-Login scheiterte (2026-11-17, 1117-A1.3).
@@ -283,7 +283,7 @@ if ($SkipTunnelWatchdog) {
     $tunnelTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)
     Register-ScheduledTask -TaskName 'AutoGrid-Tunnel' -Action $tunnelAction -Trigger $tunnelTrigger `
         -Principal $tunnelPrincipal -Settings $tunnelSettings -Force | Out-Null
-    Ok 'AutoGrid-Tunnel: alle 5 min Tunnel pruefen (cloudflared bzw. ngrok), neu starten, notfalls Reboot (auch ohne Sitzung)'
+    Ok 'AutoGrid-Tunnel: alle 5 min Cloudflare-Tunnel pruefen, neu starten, notfalls Reboot (auch ohne Sitzung)'
     if (-not [Environment]::GetEnvironmentVariable('HEALTHCHECK_URL', 'User')) {
         Warn 'Kein Alarm von aussen: HEALTHCHECK_URL fehlt (z. B. Ping-Link von healthchecks.io, setx HEALTHCHECK_URL "<link>").'
     }
@@ -298,7 +298,7 @@ if ($SkipCloudflared) {
     & (Join-Path $PSScriptRoot 'setup_tunnel.ps1') -User $User
     if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { Warn "setup_tunnel.ps1 endete mit Exit $LASTEXITCODE" }
 } else {
-    Warn 'Dienst cloudflared nicht installiert - der Tunnel laeuft weiter ueber ngrok. Cloudflare-Tunnel: siehe setup_tunnel.ps1.'
+    Warn 'Dienst cloudflared nicht installiert - ohne Tunnel ist der Worker nicht erreichbar. Installation und Einrichtung: siehe setup_tunnel.ps1.'
 }
 
 $startup = [Environment]::GetFolderPath('Startup')

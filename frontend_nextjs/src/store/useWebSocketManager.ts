@@ -9,7 +9,8 @@ import { toWsUrl } from '@/lib/connectionCode';
 import { getConnection } from './useConnectionStore';
 import { t } from '@/i18n';
 
-const MAX_RETRIES = 10;
+// Bu kadar başarısız denemeden sonra wsError yazılır; denemeler HİÇ bitmez (1202-A12.1.7)
+const ERROR_AFTER_RETRIES = 10;
 const BASE_DELAY_MS = 1000;
 const MAX_DELAY_MS = 30000;
 
@@ -99,12 +100,12 @@ export function useWebSocketManager(
   }, []);
 
   const scheduleReconnect = useCallback(() => {
-    if (retryCountRef.current >= MAX_RETRIES) {
+    if (retryCountRef.current >= ERROR_AFTER_RETRIES) {
       setWsErrorRef.current(t('ws.failed'));
-      return;
     }
 
-    const delay = Math.min(BASE_DELAY_MS * 2 ** retryCountRef.current, MAX_DELAY_MS);
+    // Bekleme en çok 30 sn (üs sınırlı: 2 ** büyük sayı gereksiz büyümesin)
+    const delay = Math.min(BASE_DELAY_MS * 2 ** Math.min(retryCountRef.current, 16), MAX_DELAY_MS);
     retryCountRef.current += 1;
     incrementWsRetriesRef.current();
 
@@ -170,6 +171,28 @@ export function useWebSocketManager(
     resetWsRetriesRef.current();
     setIsConnected(false);
   }, []);
+
+  // Sekme yeniden görünür olunca ya da tarayıcı yeniden çevrimiçi olunca beklemeden dene (1202-A12.1.7).
+  // Bekleyen zamanlayıcı iptal edilir; deneme başarısız olursa onclose normal bekleme ile sürdürür.
+  useEffect(() => {
+    if (!wantsStream) return;
+    const retryNow = () => {
+      if (document.visibilityState === 'hidden') return;
+      const state = wsRef.current?.readyState;
+      if (state === WebSocket.OPEN || state === WebSocket.CONNECTING) return;
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      connectRef.current();
+    };
+    document.addEventListener('visibilitychange', retryNow);
+    window.addEventListener('online', retryNow);
+    return () => {
+      document.removeEventListener('visibilitychange', retryNow);
+      window.removeEventListener('online', retryNow);
+    };
+  }, [wantsStream]);
 
   // Hesap değişince eski soket kapanır (cleanup) ve yeni hesabın URL'siyle yenisi açılır
   useEffect(() => {

@@ -11,8 +11,8 @@ export interface IssuedKey {
 
 /**
  * Lädt die eigene Identität in den Auth-Store. Ein 404 **des Workers** = älterer Worker ohne /auth/me
- * (ein gemeinsamer Schlüssel für alles) → wie Admin behandeln. Ein 404 von ngrok (Tunnel offline) oder
- * einer fremden Seite ist kein Worker: dann bleibt `me` leer, sonst sähe ein Benutzer Admin-Oberfläche.
+ * (ein gemeinsamer Schlüssel für alles) → wie Admin behandeln. Ein 404 einer fremden Seite
+ * ist kein Worker: dann bleibt `me` leer, sonst sähe ein Benutzer Admin-Oberfläche.
  * Andere Fehler lassen `me` ebenfalls leer (nächster Versuch beim nächsten Status-Check).
  */
 export async function loadMe(): Promise<void> {
@@ -21,10 +21,9 @@ export async function loadMe(): Promise<void> {
     useAuthStore.getState().setMe(res.data);
   } catch (err) {
     if (!axios.isAxiosError(err) || err.response?.status !== 404) return;
-    const fromNgrok = Boolean(err.response.headers?.['ngrok-error-code']);
     // FastAPI antwortet auf unbekannte Pfade mit {"detail": "Not Found"}
     const fromWorker = typeof (err.response.data as { detail?: unknown } | null)?.detail === 'string';
-    if (fromWorker && !fromNgrok) useAuthStore.getState().setMe(LEGACY_ADMIN);
+    if (fromWorker) useAuthStore.getState().setMe(LEGACY_ADMIN);
   }
 }
 

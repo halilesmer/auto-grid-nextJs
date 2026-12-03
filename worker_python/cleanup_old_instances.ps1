@@ -1,4 +1,4 @@
-# Beendet alte Worker-/Watchdog-/ngrok-Instanzen, damit start.bat beliebig oft laufen kann
+# Beendet alte Worker-/Watchdog-Instanzen (und Reste des frueheren ngrok), damit start.bat beliebig oft laufen kann
 # (sonst Fehler 10048: Port 8000 belegt). Wird von start.bat aufgerufen.
 # Bot-Prozesse (bot_runner.py) und das MT5-Terminal werden NIE beendet.
 $ErrorActionPreference = 'SilentlyContinue'
@@ -14,7 +14,8 @@ function Stop-Pid($procId, $what) {
     }
 }
 
-# 1) Alte Watchdog-Fenster (sonst starten sie Server bzw. ngrok nach 3 s wieder)
+# 1) Alte Watchdog-Fenster (sonst starten sie Server bzw. ngrok nach 3 s wieder). ngrok gibt es seit
+#    dem Cloudflare-Tunnel (1202-A12.1) nicht mehr; die ngrok-Zeilen raeumen nur Altlasten auf.
 Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" |
     Where-Object { $_.CommandLine -like '*run_uvicorn_watchdog.bat*' -or $_.CommandLine -like '*run_ngrok_watchdog.bat*' } |
     ForEach-Object { Stop-Pid $_.ProcessId 'Alter Watchdog' }

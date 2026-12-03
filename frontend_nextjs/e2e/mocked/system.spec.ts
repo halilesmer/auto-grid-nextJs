@@ -43,6 +43,26 @@ test.describe('SYS Verbindung', () => {
     await expect(page.getByTestId('chart-stat-price')).toContainText(fmt().number(98.5));
   });
 
+  for (const event of ['online', 'visibilitychange'] as const) {
+    test(`WebSocket gibt nie auf und versucht es bei „${event}“ sofort neu`, { tag: '@SYS-02' }, async ({ page, worker }) => {
+      await page.goto(`/chart?account=${DEMO_ID}&tf=M15`);
+      await openCard(page);
+      await expect.poll(() => worker.openSockets).toBe(1);
+
+      // Der Worker (Tunnel) ist weg: Versuche nach 1 s, 2 s, dann wäre der nächste erst nach 4 s dran
+      worker.wsRefuse = true;
+      const before = worker.wsUrls.length;
+      worker.dropWebSockets();
+      await expect.poll(() => worker.wsUrls.length, { timeout: 8_000 }).toBeGreaterThanOrEqual(before + 2);
+      expect(worker.openSockets).toBe(0);
+
+      // Wieder erreichbar; das Ereignis stößt den Versuch an, ohne die Pause abzuwarten
+      worker.wsRefuse = false;
+      await page.evaluate((name) => (name === 'online' ? window : document).dispatchEvent(new Event(name)), event);
+      await expect.poll(() => worker.openSockets, { timeout: 1_500 }).toBe(1);
+    });
+  }
+
   test('MT5-Scanner und eigener Pfad', { tag: '@SYS-04' }, async ({ page, worker, dashboard }) => {
     await dashboard.open(null);
     await dashboard.openAccountMenu();

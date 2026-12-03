@@ -200,11 +200,11 @@ test.describe('USR-10 Saniye alanı (1115-A10 F12)', () => {
 });
 
 test.describe('USR-09 Tünel kapalı, sekmeler arası eşitleme (1115-A10 F10, F11)', () => {
-  test('F10: tünel kapalıyken (ngrok 404) yazma sessizce kaybolmaz: değer geri alınır, “Kaydedilemedi” ve “Tekrar dene” çıkar', { tag: '@USR-09' }, async ({ page, worker, dashboard }) => {
+  test('F10: worker/tünel hata verirken (502) yazma sessizce kaybolmaz: değer geri alınır, “Kaydedilemedi” ve “Tekrar dene” çıkar', { tag: '@USR-09' }, async ({ page, worker, dashboard }) => {
     worker.userPrefs.admin = { theme: { theme: 'dark' } };
     await dashboard.open(DEMO_ID);
     await openSettings(page);
-    worker.overrides.set('PUT /api/me/prefs/theme', { status: 404, body: { detail: 'tunnel' }, headers: { 'ngrok-error-code': 'ERR_NGROK_3200' } });
+    worker.overrides.set('PUT /api/me/prefs/theme', { status: 502, body: { detail: 'tunnel' } });
     await page.getByTestId('settings-theme-light').click();
     await expect(page.getByTestId('pref-status-theme')).toHaveAttribute('data-status', 'failed');
     await expect(page.getByText(msg('prefs.toast.failed')).first()).toBeVisible();

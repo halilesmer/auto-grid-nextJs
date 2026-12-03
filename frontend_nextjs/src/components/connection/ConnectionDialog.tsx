@@ -50,6 +50,8 @@ function ConnectionForm({ link, onClose, onRequestDisconnect }: {
   const [linkText, setLinkText] = useState(initial.linkText);
   const [linkInvalid, setLinkInvalid] = useState(initial.linkInvalid);
   const [fromLink, setFromLink] = useState(Boolean(initial.decoded));
+  // Düz bir adres link alanına yapıştırıldı ve Worker adresi alanına taşındı (bilgi satırı gösterilir)
+  const [plainMoved, setPlainMoved] = useState(false);
   const [url, setUrl] = useState(initial.decoded?.baseUrl ?? savedUrl);
   const [key, setKey] = useState(initial.decoded?.apiKey ?? (initial.linkText ? '' : savedKey));
   const [showKey, setShowKey] = useState(false);
@@ -93,8 +95,22 @@ function ConnectionForm({ link, onClose, onRequestDisconnect }: {
       return;
     }
     const decoded = decodeConnectionCode(text);
-    setLinkInvalid(!decoded);
-    if (!decoded) return;
+    if (!decoded) {
+      // Düz https adresi (bağlantı kodu değil): Worker adresi alanına taşı, link alanını boşalt (1202-A12.1)
+      const plain = /^https?:\/\//i.test(text.trim()) ? normalizeBaseUrl(text) : null;
+      if (plain) {
+        setLinkText('');
+        setLinkInvalid(false);
+        setUrl(plain);
+        setPlainMoved(true);
+        edited();
+        return;
+      }
+      setLinkInvalid(true);
+      return;
+    }
+    setLinkInvalid(false);
+    setPlainMoved(false);
     setUrl(decoded.baseUrl);
     setKey(decoded.apiKey);
     setFromLink(true);
@@ -155,6 +171,12 @@ function ConnectionForm({ link, onClose, onRequestDisconnect }: {
           spellCheck={false}
         />
       </InputField>
+
+      {plainMoved && (
+        <div data-testid="connection-plain-moved">
+          <Alert tone="info">{t('connection.link.plainUrl')}</Alert>
+        </div>
+      )}
 
       <InputField label={t('connection.field.url')} hint={t('connection.field.url.hint')}>
         <input
@@ -232,9 +254,7 @@ function ConnectionForm({ link, onClose, onRequestDisconnect }: {
         {tested && !tested.ok && (
           <div data-testid="connection-test-error" data-reason={tested.reason}>
             <Alert tone={tested.reason === 'unauthorized' || tested.reason === 'missingKey' ? 'warning' : 'danger'}>
-              {tested.ngrokCode
-                ? t('connection.test.unreachable.ngrok', { code: tested.ngrokCode })
-                : t(FAILURE_KEYS[tested.reason])}
+              {t(FAILURE_KEYS[tested.reason])}
               {tested.detail && (
                 <span
                   data-testid="connection-test-detail"

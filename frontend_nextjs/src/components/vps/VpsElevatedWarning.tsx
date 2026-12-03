@@ -12,9 +12,7 @@ import { useT, type MessageKey } from '@/i18n';
 
 const ROLE_KEYS: Record<string, MessageKey> = {
   'worker-loop': 'vps.role.worker-loop',
-  'ngrok-loop': 'vps.role.ngrok-loop',
   worker: 'vps.role.worker',
-  ngrok: 'vps.role.ngrok',
   bot: 'vps.role.bot',
   mt5: 'vps.role.mt5',
 };
@@ -39,7 +37,7 @@ function isBotOrMt5(p: VpsElevatedProcess) {
  * „höchsten Rechten“, start.bat per „Als Administrator ausführen“). Der normale Worker kann sie
  * weder sehen noch beenden: alte Neustart-Schleifen laufen neben den neuen weiter und starten
  * Worker/Bots wieder mit Adminrechten. Nur vps.ps1 (per SSH erhöht) kann sie beenden.
- * Zwei Gruppen: „startet neu“ (Schleifen, Worker, ngrok) und „stoppt“ (Bots, MT5, 1104-K6).
+ * Zwei Gruppen: „startet neu“ (Schleife, Worker) und „stoppt“ (Bots, MT5, 1104-K6).
  */
 export default function VpsElevatedWarning(props: Props) {
   // Eigene Komponente mit Zustand: leert sich die Liste, geht der offene Dialog samt Haken verloren

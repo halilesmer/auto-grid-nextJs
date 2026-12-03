@@ -2,31 +2,31 @@
 
 Dieses System benötigt **2 aktive Konsolenfenster** sowie MetaTrader 5 im Hintergrund.
 
-Auf dem VPS läuft nur der Worker. Das Frontend läuft lokal auf dem MacBook (`npm run dev:frontend` in `frontend_nextjs/`) oder öffentlich auf Vercel; es verbindet sich über die ngrok-Adresse und den API-Schlüssel des Workers, die im Browser eingegeben werden (Knopf „VPS verbinden“ oben rechts, oder ein Verbindungs-Link `#connect=…`) und nur dort (im `localStorage` dieses Browsers) gespeichert bleiben – nie auf dem Vercel-Server. `frontend_nextjs/.env.local` (`NEXT_PUBLIC_API_URL`/`NEXT_PUBLIC_WORKER_API_KEY`) ist nur noch der Startwert für die lokale Entwicklung, solange im Browser noch nichts gespeichert ist.
+Auf dem VPS läuft nur der Worker. Das Frontend läuft lokal auf dem MacBook (`npm run dev:frontend` in `frontend_nextjs/`) oder öffentlich auf Vercel; es verbindet sich über die Tunnel-Adresse (Cloudflare Tunnel) und den API-Schlüssel des Workers, die im Browser eingegeben werden (Knopf „VPS verbinden“ oben rechts, oder ein Verbindungs-Link `#connect=…`) und nur dort (im `localStorage` dieses Browsers) gespeichert bleiben – nie auf dem Vercel-Server. `frontend_nextjs/.env.local` (`NEXT_PUBLIC_API_URL`/`NEXT_PUBLIC_WORKER_API_KEY`) ist nur noch der Startwert für die lokale Entwicklung, solange im Browser noch nichts gespeichert ist.
 
-> **Schnellstart:** `worker_python\start.bat` öffnet beide Fenster automatisch (Worker mit Absturz-Watchdog, ohne `--reload`, plus ngrok). Die Schritte 1 und 2 unten sind der manuelle Weg.
+> **Schnellstart:** `worker_python\start.bat` öffnet das Worker-Fenster automatisch (Worker mit Absturz-Watchdog, ohne `--reload`). Der Tunnel ist der Windows-Dienst `cloudflared` und startet von selbst mit Windows (Einrichtung: Abschnitt „Cloudflare Tunnel“ unten). Schritt 1 unten ist der manuelle Weg.
 >
-> `start.bat` darf beliebig oft gestartet werden: Vorher beendet `cleanup_old_instances.ps1` alte Watchdog-, Worker- (Port 8000) und ngrok-Instanzen. Bot-Prozesse und das MT5-Terminal bleiben dabei unberührt. Beim Start ersetzt der Worker außerdem Bots, die noch mit einer älteren Code-Version laufen (z. B. nach `git pull`).
+> `start.bat` darf beliebig oft gestartet werden: Vorher beendet `cleanup_old_instances.ps1` alte Watchdog- und Worker-Instanzen (Port 8000) sowie Reste des früheren ngrok. Bot-Prozesse und das MT5-Terminal bleiben dabei unberührt. Beim Start ersetzt der Worker außerdem Bots, die noch mit einer älteren Code-Version laufen (z. B. nach `git pull`).
 >
 > **Wichtig:** `start.bat` und das MT5-Terminal mit denselben Rechten starten, am besten beide **ohne** „Als Administrator ausführen“. Prozesse und Dateien eines Admin-Prozesses kann der normale Worker weder beenden noch beschreiben.
 >
-> Laufen trotzdem Neustart-Schleifen, Worker, Bots, ngrok oder MT5 mit Adminrechten (z. B. von einer älteren Aufgabe mit „höchsten Rechten“), zeigt die Seite „VPS“ eine rote Warnung mit PID und dem Knopf **„Admin-Prozesse beenden“**: Er beendet sie per SSH und startet Worker und ngrok ohne Adminrechte neu; der Worker setzt die Bots danach fort. `cleanup_old_instances.ps1` selbst kann solche Reste nicht beenden (es sieht nicht einmal ihre Befehlszeile), schreibt sie aber ins Worker-Log (`[Cleanup] !! …`). Ein Worker mit Adminrechten warnt beim Start und macht kein `git pull`.
+> Laufen trotzdem Neustart-Schleifen, Worker, Bots oder MT5 mit Adminrechten (z. B. von einer älteren Aufgabe mit „höchsten Rechten“), zeigt die Seite „VPS“ eine rote Warnung mit PID und dem Knopf **„Admin-Prozesse beenden“**: Er beendet sie per SSH und startet den Worker ohne Adminrechte neu; der Worker setzt die Bots danach fort. `cleanup_old_instances.ps1` selbst kann solche Reste nicht beenden (es sieht nicht einmal ihre Befehlszeile), schreibt sie aber ins Worker-Log (`[Cleanup] !! …`). Ein Worker mit Adminrechten warnt beim Start und macht kein `git pull`.
 
 ---
 
 ## Schnellstart per Bootstrap (frischer VPS)
 
-Auf einem frischen Windows-VPS (noch kein Git/Python/Repo) richtet ein einziger Befehl alles ein: Git, Python 3.11 und das VC++-Redistributable installieren (falls sie fehlen), Repo klonen, Python-Umgebung + `requirements.txt`, einen `WORKER_API_KEY` erzeugen, ngrok einrichten, danach Auto-Login und die geplanten Aufgaben (wie `setup_vps.ps1`, siehe unten) und den Worker starten. Am Ende steht ein **Verbindungs-Link**, den man im Frontend öffnet oder in den Verbindungsdialog einfügt – fertig, ohne RDP-Herumklicken.
+Auf einem frischen Windows-VPS (noch kein Git/Python/Repo) richtet ein einziger Befehl alles ein: Git, Python 3.11 und das VC++-Redistributable installieren (falls sie fehlen), Repo klonen, Python-Umgebung + `requirements.txt`, einen `WORKER_API_KEY` erzeugen, danach Auto-Login und die geplanten Aufgaben (wie `setup_vps.ps1`, siehe unten) und den Worker starten. Am Ende steht ein **Verbindungs-Link**, den man im Frontend öffnet oder in den Verbindungsdialog einfügt – fertig, ohne RDP-Herumklicken.
 
 1. Per RDP anmelden, eine **Administrator-PowerShell** öffnen, dann:
    ```powershell
    irm https://raw.githubusercontent.com/halilesmer/auto-grid-nextJs/main/worker_python/ops/windows/bootstrap.ps1 | iex
    ```
-2. Das Skript fragt nach einem **ngrok-Authtoken** und einer **festen Domain** (kostenloser Account auf [dashboard.ngrok.com](https://dashboard.ngrok.com) reicht: „Your Authtoken“ bzw. „Domains → Create Domain“) sowie – außer bei `-SkipAutoLogon` – nach dem Windows-Passwort (Auto-Login nach einem Neustart, wie bei `setup_vps.ps1`).
+2. Das Skript fragt – außer bei `-SkipAutoLogon` – nach dem Windows-Passwort (Auto-Login nach einem Neustart, wie bei `setup_vps.ps1`). Den Tunnel richtet es nur ein, wenn der Dienst `cloudflared` schon installiert ist (sonst zeigt es die Anleitung, siehe „Cloudflare Tunnel“ unten).
 3. Am Ende erscheint der Verbindungs-Link (auch in der Zwischenablage): im Browser öffnen oder auf der Web-Oberfläche „VPS verbinden“ klicken und einfügen.
 4. Nur noch **MT5 fehlt** (steht auch in der Ausgabe): MetaTrader 5 des Brokers installieren und einloggen, unter Extras → Optionen → Experten „Algorithmic Trading erlauben“ und unter Community „Python integration“ anhaken, MT5 einmal neu starten. Danach das MT5-Konto in der Web-Oberfläche anlegen.
 
-Darf beliebig oft laufen (idempotent) – z. B. um `git`/Python/ngrok auf einem zweiten VPS genauso einzurichten, oder erneut, falls ein Schritt beim ersten Mal scheiterte. Mit Parametern statt `irm | iex` (z. B. eigener Repo-Pfad):
+Darf beliebig oft laufen (idempotent) – z. B. um `git`/Python auf einem zweiten VPS genauso einzurichten, oder erneut, falls ein Schritt beim ersten Mal scheiterte. Mit Parametern statt `irm | iex` (z. B. eigener Repo-Pfad):
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\bootstrap.ps1 -RepoPath C:\dev\auto-grid-nextJs -SkipAutoLogon
 ```
@@ -38,13 +38,13 @@ Das Bootstrap-Skript richtet **keinen SSH-Zugang** ein (das macht `setup_vps.ps1
 
 ## Fernsteuerung vom Mac (empfohlen)
 
-Nach einer **einmaligen** Einrichtung wird der VPS komplett vom Mac aus gesteuert: Seite **„VPS“** im lokalen Frontend (http://localhost:3000/vps). Dort gibt es Status (Worker, ngrok, Bots, Version, Autostart), „Nach Updates suchen“, „Update & Neustart“, „Worker neu starten“, „ngrok neu starten“, „VPS neu starten“ und die Logs. Kein RDP, kein Administrator-Fenster.
+Nach einer **einmaligen** Einrichtung wird der VPS komplett vom Mac aus gesteuert: Seite **„VPS“** im lokalen Frontend (http://localhost:3000/vps). Dort gibt es Status (Worker, Tunnel, Bots, Version, Autostart), „Nach Updates suchen“, „Update & Neustart“, „Worker neu starten“, „Tunnel neu starten“, „VPS neu starten“ und die Logs. Kein RDP, kein Administrator-Fenster.
 
 Was danach automatisch läuft:
-- **Nach einem Reboot:** Windows meldet sich selbst an (Auto-Login), die Aufgabe `AutoGrid-Start` startet `start.bat` (Worker + ngrok). Bots, die vorher liefen und nicht gestoppt wurden, startet der Worker wieder (auch LIVE). MT5 startet jeder Bot selbst.
+- **Nach einem Reboot:** Windows meldet sich selbst an (Auto-Login), die Aufgabe `AutoGrid-Start` startet `start.bat` (Worker); der Tunnel-Dienst `cloudflared` startet von selbst. Bots, die vorher liefen und nicht gestoppt wurden, startet der Worker wieder (auch LIVE). MT5 startet jeder Bot selbst.
 - **Updates:** Der Worker prüft alle 5 Minuten `origin/main` und aktualisiert sich selbst (git pull, bei geändertem `requirements.txt` auch `pip install`), danach Neustart. Abschalten: `setx AUTO_UPDATE_MINUTES 0`, Intervall ändern: `setx AUTO_UPDATE_MINUTES 15`. Beides ohne `/M` und ohne Worker-Neustart: Der Worker liest den Wert vor jedem Lauf aus der Registry, ein neuer Wert greift spätestens nach dem laufenden Intervall. Ob es läuft, zeigt `auto_update` in `GET /api/system/worker/status` (`enabled`, `result`, `checked_at`).
-- **Abstürze:** Worker und ngrok haben je eine Neustart-Schleife (`run_uvicorn_watchdog.bat`, `run_ngrok_watchdog.bat`).
-- **Selbstheilung (Tunnel-Watchdog):** Die Aufgabe `AutoGrid-Tunnel` (`ops/windows/tunnel_watchdog.ps1`) prüft alle 5 Minuten, ob die **öffentliche** ngrok-URL `/api/system/platform` beantwortet. Wenn nicht und der Worker lokal antwortet, beendet sie ngrok (die Neustart-Schleife startet ihn neu); antwortet auch der Worker nicht, startet sie Worker + ngrok über `AutoGrid-Start`. Antwortet auch der Worker lokal nicht, startet sie nach **3 Fehlschlägen in Folge** (~15 min) den VPS neu – höchstens einmal pro Stunde und 3-mal in 24 h, die ersten 10 Minuten nach dem Start wird nichts unternommen. Kein Reboot, wenn er nicht helfen kann: Der Worker antwortet lokal (nur der Tunnel ist weg – ein Reboot würde die Bots stoppen und hängt am Auto-Login), der VPS kommt gar nicht ins Internet, oder ngrok meldet `ERR_NGROK_334` (dieselbe Domain ist schon auf einem anderen Rechner online). Während ein Update läuft (`AutoGrid-Update` oder `git` des Workers), macht er gar nichts. Das alles ohne Fernzugriff. Die Aufgabe läuft als S4U auch ohne angemeldete Sitzung. Scheitert das Auto-Login (z. B. Windows-Passwort geändert), zählt sie das als Fehlschlag und schreibt `KEINE SITZUNG` ins Log; Worker und MT5 laufen dann nicht, bis man sich per RDP anmeldet und `setup_vps.ps1 -SkipRepoOwnership` erneut ausführt (speichert das neue Passwort). **Alarm von außen (optional):** Mit der Benutzer-Variable `HEALTHCHECK_URL` (z. B. ein Ping-Link von healthchecks.io, `setx HEALTHCHECK_URL "<link>"`) meldet der Watchdog jede erfolgreiche Prüfung dorthin und schickt bei „keine Sitzung“ oder ab 3 Fehlschlägen `<link>/fail`. Bleiben die Pings aus – auch wenn der VPS ganz tot ist –, alarmiert der Dienst per E-Mail/App. Prüft sie länger als 15 Minuten nicht mehr, zeigt die Seite „VPS“ das an. Zustand/Log: `worker_python\data\tunnel_watchdog.json`, `logs\tunnel_watchdog.log` (Seite „VPS“: ngrok-Kachel „Selbstheilung“ und Log-Tab „Tunnel“). Testlauf ohne Aktion: `powershell -ExecutionPolicy Bypass -File worker_python\ops\windows\tunnel_watchdog.ps1 -DryRun`. Abschalten: Aufgabe `AutoGrid-Tunnel` in der Aufgabenplanung deaktivieren.
+- **Abstürze:** Der Worker hat eine Neustart-Schleife (`run_uvicorn_watchdog.bat`); der Dienst `cloudflared` startet sich bei einem Absturz nach 20 s selbst neu (`setup_tunnel.ps1`).
+- **Selbstheilung (Tunnel-Watchdog):** Die Aufgabe `AutoGrid-Tunnel` (`ops/windows/tunnel_watchdog.ps1`) prüft alle 5 Minuten **lokal**, ob der Dienst `cloudflared` läuft und `http://127.0.0.1:20241/ready` mit 200 antwortet (das kostet keinen Aufruf nach außen), und die **öffentliche** Adresse (`/api/system/platform`) einmal pro Stunde (`-PublicCheckMinutes`, Standard 60, 0 = nie). Wenn nicht und der Worker lokal antwortet, startet sie den Dienst neu (`Restart-Service`); antwortet auch der Worker nicht, startet sie den Worker über `AutoGrid-Start`. Antwortet auch der Worker lokal nicht, startet sie nach **3 Fehlschlägen in Folge** (~15 min) den VPS neu – höchstens einmal pro Stunde und 3-mal in 24 h, die ersten 10 Minuten nach dem Start wird nichts unternommen. Kein Reboot, wenn er nicht helfen kann: Der Worker antwortet lokal (nur der Tunnel ist weg – ein Reboot würde die Bots stoppen und hängt am Auto-Login), oder der VPS kommt gar nicht ins Internet. Während ein Update läuft (`AutoGrid-Update` oder `git` des Workers), macht er gar nichts. Das alles ohne Fernzugriff. Die Aufgabe läuft als S4U auch ohne angemeldete Sitzung. Scheitert das Auto-Login (z. B. Windows-Passwort geändert), zählt sie das als Fehlschlag und schreibt `KEINE SITZUNG` ins Log; Worker und MT5 laufen dann nicht, bis man sich per RDP anmeldet und `setup_vps.ps1 -SkipRepoOwnership` erneut ausführt (speichert das neue Passwort). **Alarm von außen (optional):** Mit der Benutzer-Variable `HEALTHCHECK_URL` (z. B. ein Ping-Link von healthchecks.io, `setx HEALTHCHECK_URL "<link>"`) meldet der Watchdog jede erfolgreiche Prüfung dorthin und schickt bei „keine Sitzung“ oder ab 3 Fehlschlägen `<link>/fail`. Bleiben die Pings aus – auch wenn der VPS ganz tot ist –, alarmiert der Dienst per E-Mail/App. Prüft sie länger als 15 Minuten nicht mehr, zeigt die Seite „VPS“ das an. Zustand/Log: `worker_python\data\tunnel_watchdog.json`, `logs\tunnel_watchdog.log` (Seite „VPS“: Tunnel-Kachel „Selbstheilung“ und Log-Tab „Tunnel“). Testlauf ohne Aktion: `powershell -ExecutionPolicy Bypass -File worker_python\ops\windows\tunnel_watchdog.ps1 -DryRun`. Abschalten: Aufgabe `AutoGrid-Tunnel` in der Aufgabenplanung deaktivieren.
 
 > **Regel – Rechte:** `git` auf dem VPS **nie als Administrator** ausführen (auch nicht in einer Admin-PowerShell), Updates nur über das Dashboard bzw. die Seite „VPS“ (oder automatisch). Sonst gehören Dateien im Repo dem Administrator, der normale Worker kann sie nicht mehr überschreiben, und `git pull` bricht ab. Die Fernsteuerung hält sich selbst daran: Per SSH läuft nie `git`. Updates macht der Worker selbst oder die Aufgabe `AutoGrid-Update`, beide mit normalen Rechten.
 
@@ -67,7 +67,7 @@ Was danach automatisch läuft:
    - richtet Auto-Login ein und lässt das Windows-Passwort nicht mehr ablaufen (sonst passt das gespeicherte nach 42 Tagen nicht mehr; wer das Passwort selbst ändert, führt das Skript danach erneut aus),
    - entfernt bei MT5-Terminals (`terminal64.exe`) den Haken „Programm als Administrator ausführen“ und leert den Kompatibilitäts-Cache von Windows. Der Worker läuft ohne Adminrechte und startet MT5 selbst; mit dem Haken scheitert das mit `-10003` „IPC initialize failed, Process create failed“,
    - legt die Aufgaben `AutoGrid-Start` (bei Anmeldung) und `AutoGrid-Update` an, beide **ohne** höchste Rechte,
-   - legt den Tunnel-Watchdog `AutoGrid-Tunnel` an (alle 5 Minuten, siehe „Selbstheilung“ oben). Er läuft mit höchsten Rechten, nur damit der Reboot sicher klappt, und als S4U auch ohne angemeldete Sitzung; er ruft nie `git` auf und startet Worker/ngrok nie selbst, nur über `AutoGrid-Start`.
+   - legt den Tunnel-Watchdog `AutoGrid-Tunnel` an (alle 5 Minuten, siehe „Selbstheilung“ oben). Er läuft mit höchsten Rechten, nur damit der Reboot sicher klappt, und als S4U auch ohne angemeldete Sitzung; er ruft nie `git` auf und startet selbst keine Prozesse (den Worker nur über `AutoGrid-Start`, den Tunnel über die Dienstverwaltung).
 
    Optionen: `-User <Name>` (Standard: aktueller Benutzer), `-SkipAutoLogon`, `-SkipRepoOwnership`, `-SkipTunnelWatchdog`. **Bestehender VPS:** Den Tunnel-Watchdog bekommt er mit einem erneuten Lauf in einer Administrator-PowerShell: `.\setup_vps.ps1 -SkipAutoLogon -SkipRepoOwnership` (mit `-PublicKey`, falls SSH schon eingerichtet ist). Das Skript darf beliebig oft laufen, z. B. nach einer neuen MT5-Installation. Liegt `start.bat` noch im Autostart-Ordner, dort entfernen.
 3. **Firewall des VPS-Anbieters:** Port 22 (TCP) freigeben, falls der Anbieter eine eigene Firewall vor dem VPS hat. Am besten nur für die eigene IP.
@@ -80,10 +80,10 @@ Was danach automatisch läuft:
    Test: `ssh -i ~/.ssh/autogrid_vps <Benutzer>@<VPS-IP> hostname`, danach `npm run dev:frontend` neu starten und die Seite „VPS“ öffnen.
 
 Hinweise:
-- Das RDP-Fenster künftig nur **schließen**, nicht abmelden. Bei einer Abmeldung enden MT5, Worker und ngrok (sie brauchen eine angemeldete Sitzung).
+- Das RDP-Fenster künftig nur **schließen**, nicht abmelden. Bei einer Abmeldung enden MT5 und Worker (sie brauchen eine angemeldete Sitzung).
 - Die Seite „VPS“ funktioniert nur im lokalen Frontend: Die Route `/api/vps/*` antwortet nur auf `localhost` und nur, wenn `VPS_SSH_HOST` gesetzt ist. Auf Vercel zeigt sie stattdessen einen Hinweis („nur lokal“) statt eines Fehlers – die Worker-Verbindung (Dashboard, Bots) läuft dort unabhängig davon über den Verbindungsdialog.
 - **`-10003` „Process create failed“ nach einem Reboot:** `terminal64.exe` steht auf „Als Administrator ausführen“, der Worker (ohne Adminrechte) kann es nicht starten. `setup_vps.ps1` erneut ausführen (mit demselben `-PublicKey`; `-SkipAutoLogon -SkipRepoOwnership` sparen die Passwortabfrage und den Besitzer-Schritt). Wer den Registry-Eintrag unter `AppCompatFlags\Layers` von Hand löscht, muss danach `rundll32.exe apphelp.dll,ShimFlushCache` (als Administrator) ausführen, sonst bleibt der Fehler bis zum nächsten Reboot.
-- Logs auf dem VPS: `worker_python\logs\worker_console.log` (Konsole des Workers), `logs\ngrok.log`, `logs\vps_update.log` (Updates über die Aufgabe), `logs\tunnel_watchdog.log` (Selbstheilung).
+- Logs auf dem VPS: `worker_python\logs\worker_console.log` (Konsole des Workers), `logs\cloudflared.log` (Tunnel-Dienst), `logs\vps_update.log` (Updates über die Aufgabe), `logs\tunnel_watchdog.log` (Selbstheilung).
 - **Analyse-Datenbank (`worker_python\data\market.sqlite`):** Kerzen, Deal-Archiv und Zonen-Register der Analyse-Seite (ANA-04/ANA-07). Der Worker sichert sie täglich und vor jeder Migration nach `data\backups\market-JJJJMMTT.sqlite` (die 7 neuesten bleiben). Größengrenze: `setx MARKET_DB_MAX_MB 10000` (Standard; darüber werden keine neuen Kerzen gespeichert). **Wiederherstellen:** Worker stoppen, dann im Ordner `worker_python` (normale Sitzung, nicht als Administrator) `.venv\Scripts\python -c "from src.utils import market_db; market_db.restore(r'data\backups\market-JJJJMMTT.sqlite')"` ausführen und den Worker starten. Die alte Datei bleibt als `market.sqlite.broken` liegen. Geht die Datei ganz verloren, baut der Worker sie leer neu auf; Kerzen kommen bei Bedarf wieder aus MT5, nur Deals, die MT5 nicht mehr hat, fehlen dann.
 
 ---
@@ -106,13 +106,13 @@ Hinweise:
 
 - **Microsoft Visual C++ Redistributable 2015–2022 (x64):** Muss auf dem VPS installiert sein. Fehlt sie (kein `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll` in `C:\Windows\System32`), kann `llvmlite` (über `numba`) seine DLL nicht laden und `import pandas_ta` scheitert mit `OSError: Could not find/load shared object file`. Der WS-Stream rechnet RSI/MACD dann mit reinem pandas (Hinweis `[Indicators] pandas-ta kullanılamıyor …` im Worker-Log). Installation einmal per RDP: `vc_redist.x64.exe` von Microsoft (https://aka.ms/vs/17/release/vc_redist.x64.exe) per Doppelklick in der GUI als Administrator installieren, danach den Worker neu starten. **Nicht** per SSH installieren und dabei kein `git` oder `pip` als Administrator ausführen (siehe „Regel – Rechte“).
 
-- **API-Schlüssel (`WORKER_API_KEY`):** Der Worker ist über ngrok öffentlich erreichbar. Ohne Schlüssel kann jeder, der die URL kennt, Bots starten/stoppen, Einstellungen ändern oder `/api/system/update` auslösen. Beim Start ohne Schlüssel schreibt der Worker deshalb `⚠️ WARNING: WORKER_API_KEY ayarlı değil …` in die Konsole.
+- **API-Schlüssel (`WORKER_API_KEY`):** Der Worker ist über den Cloudflare Tunnel öffentlich erreichbar (er selbst lauscht nur auf `127.0.0.1:8000`; `WORKER_HOST=0.0.0.0` öffnet den Port wieder). Ohne Schlüssel kann jeder, der die URL kennt, Bots starten/stoppen, Einstellungen ändern oder `/api/system/update` auslösen. Beim Start ohne Schlüssel schreibt der Worker deshalb `⚠️ WARNING: WORKER_API_KEY ayarlı değil …` in die Konsole.
   1. Schlüssel erzeugen (z. B. auf dem Mac): `openssl rand -hex 32`
   2. Auf dem VPS dauerhaft als Benutzer-Umgebungsvariable setzen (danach `start.bat` **neu** per Doppelklick starten; bereits offene Konsolen sehen die Variable nicht):
      ```cmd
      setx WORKER_API_KEY "<schluessel>"
      ```
-  3. Im Frontend (egal ob lokal oder auf Vercel) oben rechts auf den Verbindungs-Chip klicken, „VPS verbinden“ öffnen, ngrok-Adresse und denselben Schlüssel eintragen, testen, verbinden. Adresse und Schlüssel bleiben nur im `localStorage` dieses Browsers – lokal reicht alternativ weiterhin `NEXT_PUBLIC_WORKER_API_KEY` in `frontend_nextjs/.env.local` als Startwert (`npm run dev:frontend` danach neu starten, `NEXT_PUBLIC_*`-Variablen werden nur beim Start eingelesen).
+  3. Im Frontend (egal ob lokal oder auf Vercel) oben rechts auf den Verbindungs-Chip klicken, „VPS verbinden“ öffnen, die Tunnel-Adresse und denselben Schlüssel eintragen, testen, verbinden. Adresse und Schlüssel bleiben nur im `localStorage` dieses Browsers – lokal reicht alternativ weiterhin `NEXT_PUBLIC_WORKER_API_KEY` in `frontend_nextjs/.env.local` als Startwert (`npm run dev:frontend` danach neu starten, `NEXT_PUBLIC_*`-Variablen werden nur beim Start eingelesen).
   
   Ist `WORKER_API_KEY` gesetzt, verlangt der Worker den Schlüssel bei jedem `/api/*`-Request im Header `X-API-Key` (sonst `401`) und beim WebSocket `/ws/stream` als Query-Parameter `?api_key=…` (Browser können bei WebSockets keine Header setzen; sonst wird die Verbindung abgelehnt). Ist die Variable nicht gesetzt, läuft alles wie bisher ohne Schlüssel.
   
@@ -132,19 +132,22 @@ Startet die Schnittstelle für MT5, Berechnungen und WebSockets.
 ```cmd
 cd C:\dev\auto-grid-nextJs\worker_python
 .venv\Scripts\activate
-python -m uvicorn main:app --host 0.0.0.0 --port 8000
+python -m uvicorn main:app --host 127.0.0.1 --port 8000
 oder
 .venv\Scripts\activate
-python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
-> **Erfolgskontrolle:** Zeigt am Ende `Application startup complete.` und `Uvicorn running on http://0.0.0.0:8000`.
+> **Erfolgskontrolle:** Zeigt am Ende `Application startup complete.` und `Uvicorn running on http://127.0.0.1:8000`.
 
 ---
 
-### 2. Terminal: Ngrok Tunnel
-Macht den Worker auf dem VPS über das Internet erreichbar, damit das lokale Frontend auf dem MacBook ihn ansprechen kann. `<NGROK_DOMAIN>` ist die eigene statische ngrok-Domain (Benutzer-Umgebungsvariable `NGROK_DOMAIN`, siehe `bootstrap.ps1`). `run_ngrok_watchdog.bat` hat keine Vorgabe mehr: Fehlt die Variable, startet ngrok nicht, und `logs\ngrok.log` zeigt `NGROK_DOMAIN fehlt`. Einmalig setzen mit `setx NGROK_DOMAIN <NGROK_DOMAIN>`; das ngrok-Fenster liest die Variable alle 60 s neu aus der Registry und startet dann von selbst.
+### 2. Cloudflare Tunnel (Dienst `cloudflared`)
+Macht den Worker auf dem VPS über das Internet erreichbar, damit das Frontend ihn ansprechen kann. Der Tunnel läuft als Windows-Dienst und braucht kein Terminal-Fenster. Die Adresse (eine schwer zu erratende Subdomain einer eigenen Domain) steht nie im Repo (`.claude/rules/public-address.md`).
 
-```cmd
-ngrok http 8000 --domain=<NGROK_DOMAIN>
-```
-> **Erfolgskontrolle:** Zeigt `Session Status: online` und verweist auf Port `8000`.
+Einmalig, in einer Administrator-PowerShell:
+
+1. Im Cloudflare-Panel (Zero Trust → Networks → Tunnels → Tunnel wählen → „Install and run a connector“ → Windows) den angezeigten Befehl kopieren und ausführen. Er installiert den Dienst `cloudflared` und enthält das Token – nicht in Chat, Repo oder Log kopieren. Der Tunnel zeigt auf `http://127.0.0.1:8000`.
+2. `worker_python\ops\windows\setup_tunnel.ps1` ausführen: setzt Metrics (`127.0.0.1:20241`), Log (`logs\cloudflared.log`), Neustart bei Absturz und das Start/Stop-Recht, fragt einmal nach der Adresse (`TUNNEL_HOSTNAME`, unsichtbare Eingabe) und prüft `/ready`. Das Skript installiert den Dienst nie neu und liest das Token nie.
+3. `worker_python\ops\windows\connect-link.ps1` erzeugt den Verbindungs-Link für das Frontend.
+
+> **Erfolgskontrolle:** `http://127.0.0.1:20241/ready` antwortet mit 200; die Seite „VPS“ zeigt „Mit Cloudflare verbunden“.

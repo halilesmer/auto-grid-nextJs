@@ -73,7 +73,7 @@ const workers = resolveWorkers();
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: !LIVE,
-  // Live: nacheinander, damit der VPS/ngrok nicht mit parallelen Browsern belastet wird
+  // Live: nacheinander, damit der VPS/Tunnel nicht mit parallelen Browsern belastet wird
   workers,
   forbidOnly: !!process.env.CI,
   // Eine Wiederholung in CI und in scripts/features/precheck.sh (setzt E2E_PRECHECK=1); sonst keine,

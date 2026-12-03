@@ -13,7 +13,7 @@ Worker connection: the address and API key are runtime state, not a build-time e
 
 Every worker call sends the API key: use `axiosInstance` (attaches it via an interceptor) or `getWorkerHeaders()` from `src/lib/api.ts`, never bare `axios`/`fetch`; `toWsUrl()` appends it for the WebSocket. Roles: `GET /api/auth/me` → `useAuthStore`, `useIsAdmin()`; admin-only UI (`/vps`, `/users`, the update menu) uses `AdminOnly`/`AppNav`.
 
-- Frontend HTTP calls go through `axiosInstance` in `src/lib/api.ts` (it sends the `ngrok-skip-browser-warning` header). Zone-specific calls live in `src/services/zoneApi.ts`.
+- Frontend HTTP calls go through `axiosInstance` in `src/lib/api.ts` (it attaches the API key). Zone-specific calls live in `src/services/zoneApi.ts`.
 
 ## Pages and URL model
 

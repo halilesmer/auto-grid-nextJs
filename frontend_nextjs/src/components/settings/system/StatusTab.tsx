@@ -34,11 +34,21 @@ export default function StatusTab({ ctx }: { ctx: SystemCtx }) {
   const on = (v: boolean) => (v ? t('vps.tile.on') : t('vps.tile.off'));
   const yes = (v: boolean) => (v ? t('vps.tile.yes') : t('vps.tile.no'));
   const loopState = (v: boolean) => (v ? t('vps.tile.loop.active') : t('vps.tile.loop.missing'));
-  // Tünel süreci çalışıyor ama herkese açık adres cevap vermiyor (watchdog): uyarı
+  // Tünel hizmeti bağlı ama herkese açık adres cevap vermiyor (watchdog): uyarı
   const tunnelFailing = Boolean(st?.tunnel_watchdog?.failures) && st?.tunnel_watchdog?.last_result === 'tunnel-down';
-  let ngrokTone: 'success' | 'warning' | 'danger' = 'success';
-  if (st && !st.ngrok.running) ngrokTone = 'danger';
-  else if (tunnelFailing) ngrokTone = 'warning';
+  // Üç hâl: bağlı / hizmet var ama Cloudflare bağlantısı yok / hizmet kurulu değil (eski vps.ps1'de alan yoktur)
+  const cf = st?.cloudflared;
+  let tunnelTone: 'success' | 'warning' | 'danger' = 'success';
+  let tunnelLabel = t('vps.tile.tunnel.connected');
+  if (!cf?.installed) {
+    tunnelTone = 'danger';
+    tunnelLabel = t('vps.tile.tunnel.notInstalled');
+  } else if (!cf.ready) {
+    tunnelTone = 'danger';
+    tunnelLabel = t('vps.tile.tunnel.noConnection');
+  } else if (tunnelFailing) {
+    tunnelTone = 'warning';
+  }
   const refreshing = () => {
     void worker.refresh();
     void vps.refreshStatus();
@@ -130,14 +140,10 @@ export default function StatusTab({ ctx }: { ctx: SystemCtx }) {
         </div>
       )}
 
-      <SettingsRow label={t('sdlg.sys.ngrok')} desc={t('sdlg.sys.ngrok.desc')} testId="sys-row-ngrok">
+      <SettingsRow label={t('sdlg.sys.tunnel')} desc={t('sdlg.sys.tunnel.desc')} testId="sys-row-tunnel">
         {ssh(() => (
-          <StateValue
-            tone={ngrokTone}
-            detail={st!.ngrok.public_url ? <span className="font-mono text-xs">{st!.ngrok.public_url}</span> : undefined}
-            testId="sys-ngrok-state"
-          >
-            {st!.ngrok.running ? t('vps.tile.ngrok.online') : t('vps.tile.ngrok.offline')}
+          <StateValue tone={tunnelTone} testId="sys-tunnel-state">
+            {tunnelLabel}
           </StateValue>
         ))}
       </SettingsRow>
@@ -175,8 +181,8 @@ export default function StatusTab({ ctx }: { ctx: SystemCtx }) {
       </SettingsRow>
       <SettingsRow label={t('sdlg.sys.loops')} desc={t('sdlg.sys.loops.desc')} testId="sys-row-loops">
         {ssh(() => (
-          <StateValue tone={st!.worker_watchdog && st!.ngrok_watchdog ? 'success' : 'warning'} testId="sys-loops-state">
-            {t('sdlg.sys.loops.worker', { state: loopState(st!.worker_watchdog) })} · {t('sdlg.sys.loops.ngrok', { state: loopState(st!.ngrok_watchdog) })}
+          <StateValue tone={st!.worker_watchdog ? 'success' : 'warning'} testId="sys-loops-state">
+            {t('sdlg.sys.loops.worker', { state: loopState(st!.worker_watchdog) })}
           </StateValue>
         ))}
       </SettingsRow>

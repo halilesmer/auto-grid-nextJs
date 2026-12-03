@@ -235,7 +235,7 @@ export const FETCH_TIMEOUT_MS = 120_000;
 
 /**
  * HTTP-Abruf für den Web Worker: JSON der Antwort. Antwort mit Fehlerstatus: `run.http`; kein Netz, Zeitüberschreitung
- * oder keine gültige JSON-Antwort: `run.network`. Die Kopfzeilen (X-API-Key, ngrok) baut die Seite mit getWorkerHeaders().
+ * oder keine gültige JSON-Antwort: `run.network`. Die Kopfzeilen (X-API-Key) baut die Seite mit getWorkerHeaders().
  */
 export function httpFetchJson(apiBase: string, headers: Record<string, string>): FetchJson {
   return async (path) => {

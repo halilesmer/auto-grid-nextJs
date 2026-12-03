@@ -1,7 +1,7 @@
 #Requires -RunAsAdministrator
 # Einmalige Bootstrap-Einrichtung eines frischen Windows-VPS. Installiert Git/Python 3.11/das
 # VC++-Redistributable (falls sie fehlen), klont das Repo, legt die Python-venv an, erzeugt einen
-# API-Schluessel, richtet ngrok ein, ruft danach setup_vps.ps1 auf (Auto-Login, geplante Aufgaben,
+# API-Schluessel, ruft danach setup_vps.ps1 auf (Auto-Login, geplante Aufgaben,
 # MT5-Rechte-Fix), startet den Worker und gibt zum Schluss einen Verbindungs-Link fuer die
 # Web-Oberflaeche aus (auch in der Zwischenablage).
 #
@@ -14,14 +14,15 @@
 #   powershell -ExecutionPolicy Bypass -File .\bootstrap.ps1 [-RepoPath C:\dev\auto-grid-nextJs] [-User <Name>] [-SkipAutoLogon]
 #
 # Darf beliebig oft laufen (idempotent): vorhandene Installationen/der Ordner/die venv werden
-# uebersprungen. Fragt einmal nach dem ngrok-Authtoken und einer festen Domain (kostenloser
-# Account auf dashboard.ngrok.com reicht) und, ausser bei -SkipAutoLogon, einmal nach dem
-# Windows-Passwort (siehe setup_vps.ps1, Auto-Login nach einem Neustart).
+# uebersprungen. Fragt, ausser bei -SkipAutoLogon, einmal nach dem Windows-Passwort (siehe
+# setup_vps.ps1, Auto-Login nach einem Neustart). Der Cloudflare-Tunnel (Dienst cloudflared) wird
+# einmal mit dem Befehl aus dem Cloudflare-Panel installiert; danach richtet setup_tunnel.ps1
+# ihn ein (das Token steht nie in diesem Skript, im Repo oder im Log).
 #
 # Rechte-Regel: git/pip laufen auf dem VPS nie mit Adminrechten (sonst gehoeren die Repo-Dateien
 # hinterher dem Administrator, und der normale Worker/git pull scheitert daran). Dieses Skript
 # selbst braucht Adminrechte (Systeminstallationen, Registry, geplante Aufgaben); den Repo-Klon,
-# die venv und ngrok richtet deshalb eine eigene geplante Aufgabe mit RunLevel Limited ein
+# die venv richtet deshalb eine eigene geplante Aufgabe mit RunLevel Limited ein
 # (bootstrap-user.ps1), die dieses Skript registriert, startet, abwartet und wieder entfernt.
 #
 # Datei bewusst nur ASCII: Windows PowerShell 5.1 liest Skripte ohne BOM als ANSI.
@@ -133,31 +134,11 @@ if ($vcInstalled) {
     Ok 'installiert (pandas-ta/numba brauchen sie, siehe windows_start_guide.md)'
 }
 
-# --------------------------------------------------------------------------- 4. Repo/venv/API-Key/ngrok
+# --------------------------------------------------------------------------- 4. Repo/venv/API-Key
 # Laeuft absichtlich NICHT hier (erhoeht), sondern in einer geplanten Aufgabe mit RunLevel
 # Limited (bootstrap-user.ps1) - siehe Rechte-Regel oben.
-Step 'Repo, Python-Umgebung, API-Schluessel, ngrok (als normaler Benutzer, das dauert etwas)'
-# Bei einem zweiten Lauf (idempotent) leer lassen koennen, um Vorhandenes zu behalten
-$existingDomain = [Environment]::GetEnvironmentVariable('NGROK_DOMAIN', 'User')
-$authtokenPrompt = 'ngrok-Authtoken (dashboard.ngrok.com -> Your Authtoken; kostenloser Account reicht)'
-$domainPrompt = 'Feste ngrok-Domain (dashboard.ngrok.com -> Domains -> Create Domain; kostenlos)'
-if ($existingDomain) {
-    $authtokenPrompt += ' [leer lassen = vorhandenes Authtoken behalten]'
-    $domainPrompt += " [leer lassen = $existingDomain behalten]"
-}
-$ngrokAuthtoken = (Read-Host $authtokenPrompt).Trim()
-$ngrokDomain = (Read-Host $domainPrompt).Trim()
-if (-not $ngrokDomain) { $ngrokDomain = $existingDomain }
-if (-not $ngrokDomain) { throw 'Ohne feste Domain aendert sich die Adresse bei jedem Neustart - abgebrochen.' }
-if (-not $ngrokAuthtoken -and -not $existingDomain) {
-    Warn 'Kein Authtoken angegeben - ngrok kann ohne eigenes Konto keinen Tunnel aufbauen (Schritt 6 wartet trotzdem kurz).'
-}
-
-$argsFile = Join-Path $env:TEMP "autogrid-bootstrap-args-$([guid]::NewGuid().ToString('N')).json"
-(@{ authtoken = $ngrokAuthtoken.Trim(); domain = $ngrokDomain } | ConvertTo-Json -Compress) |
-    Set-Content -Path $argsFile -Encoding utf8
+Step 'Repo, Python-Umgebung, API-Schluessel (als normaler Benutzer, das dauert etwas)'
 $account = "$env:USERDOMAIN\$User"
-& icacls.exe $argsFile /inheritance:r /grant "${account}:F" | Out-Null
 
 $resultFile = Join-Path $env:TEMP "autogrid-bootstrap-result-$([guid]::NewGuid().ToString('N')).json"
 Remove-Item $resultFile -Force -ErrorAction SilentlyContinue
@@ -171,12 +152,12 @@ $principal = New-ScheduledTaskPrincipal -UserId $account -LogonType Interactive 
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew
 $userScript = Join-Path $ScriptDir 'bootstrap-user.ps1'
-$actionArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$userScript`" -RepoPath `"$RepoPath`" -RepoUrl `"$RepoUrl`" -ResultFile `"$resultFile`" -ArgsFile `"$argsFile`""
+$actionArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$userScript`" -RepoPath `"$RepoPath`" -RepoUrl `"$RepoUrl`" -ResultFile `"$resultFile`""
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $actionArgs
 Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName $taskName
 
-Write-Host -NoNewline '    Warte auf Repo/venv/ngrok'
+Write-Host -NoNewline '    Warte auf Repo/venv'
 $deadline = (Get-Date).AddMinutes(30)
 while (-not (Test-Path $resultFile) -and (Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 3
@@ -184,7 +165,6 @@ while (-not (Test-Path $resultFile) -and (Get-Date) -lt $deadline) {
 }
 Write-Host ''
 Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
-Remove-Item $argsFile -Force -ErrorAction SilentlyContinue
 
 if (-not (Test-Path $resultFile)) {
     throw "Zeitueberschreitung: bootstrap-user.ps1 hat sich nach 30 Minuten nicht gemeldet. Log/Status: Get-ScheduledTaskInfo -TaskName $taskName (falls noch da) oder erneut ausfuehren."
@@ -201,39 +181,37 @@ if ($SkipAutoLogon) { $setupArgs += '-SkipAutoLogon' }
 & (Join-Path $ScriptDir 'setup_vps.ps1') @setupArgs
 
 # --------------------------------------------------------------------------- 6. Worker starten
-Step 'Worker + ngrok starten (Aufgabe AutoGrid-Start)'
+Step 'Worker starten (Aufgabe AutoGrid-Start)'
 Start-ScheduledTask -TaskName 'AutoGrid-Start'
 
 $workerKey = [Environment]::GetEnvironmentVariable('WORKER_API_KEY', 'User')
 $workerUp = $false
-$publicUrl = $null
 $deadline = (Get-Date).AddSeconds(90)
-while ((Get-Date) -lt $deadline -and (-not $workerUp -or -not $publicUrl)) {
+while ((Get-Date) -lt $deadline -and -not $workerUp) {
     Start-Sleep -Seconds 3
-    if (-not $workerUp) {
-        try {
-            Invoke-RestMethod -Uri 'http://127.0.0.1:8000/api/system/platform' -Headers @{ 'X-API-Key' = $workerKey } -TimeoutSec 5 -UseBasicParsing | Out-Null
-            $workerUp = $true
-        } catch {}
-    }
-    if (-not $publicUrl) {
-        try {
-            $tunnels = Invoke-RestMethod -Uri 'http://127.0.0.1:4040/api/tunnels' -TimeoutSec 3 -UseBasicParsing
-            $publicUrl = ($tunnels.tunnels | Select-Object -First 1).public_url
-        } catch {}
-    }
+    try {
+        Invoke-RestMethod -Uri 'http://127.0.0.1:8000/api/system/platform' -Headers @{ 'X-API-Key' = $workerKey } -TimeoutSec 5 -UseBasicParsing | Out-Null
+        $workerUp = $true
+    } catch {}
 }
-if ($workerUp -and $publicUrl) {
-    Ok "Worker erreichbar, Tunnel: $publicUrl"
-} else {
-    if (-not $workerUp) { Warn 'Worker antwortet noch nicht auf Port 8000 - Log: worker_python\logs\worker_console.log' }
-    if (-not $publicUrl) { Warn 'ngrok-Tunnel noch nicht sichtbar - Log: worker_python\logs\ngrok.log' }
-    Warn 'Verbindungs-Link unten testet trotzdem - bei Fehlschlag in ein paar Minuten "VPS verbinden" -> Testen erneut versuchen.'
-}
+if ($workerUp) { Ok 'Worker erreichbar (127.0.0.1:8000)' }
+else { Warn 'Worker antwortet noch nicht auf Port 8000 - Log: worker_python\logs\worker_console.log' }
 
-# --------------------------------------------------------------------------- 7. Verbindungs-Link
-Step 'Verbindungs-Link fuer die Web-Oberflaeche'
-& (Join-Path $ScriptDir 'connect-link.ps1') -FrontendUrl $FrontendUrl -Domain $ngrokDomain
+# --------------------------------------------------------------------------- 7. Cloudflare-Tunnel + Verbindungs-Link
+Step 'Cloudflare-Tunnel und Verbindungs-Link'
+if (-not (Get-Service -Name 'cloudflared' -ErrorAction SilentlyContinue)) {
+    Warn 'Der Dienst cloudflared ist noch nicht installiert. Einmalig mit dem Befehl aus dem Cloudflare-Panel installieren'
+    Warn '(Zero Trust -> Networks -> Tunnels -> Tunnel -> Install and run a connector -> Windows; Administrator-PowerShell).'
+    Warn 'Der Befehl enthaelt das Token: nicht in Chat, Repo oder Log kopieren. Danach in der Administrator-PowerShell:'
+    Warn "  $ScriptDir\setup_tunnel.ps1   und danach   $ScriptDir\connect-link.ps1"
+} else {
+    # setup_tunnel.ps1 lief schon in Schritt 5 (setup_vps.ps1 ruft es auf, sobald der Dienst existiert)
+    if ([Environment]::GetEnvironmentVariable('TUNNEL_HOSTNAME', 'User')) {
+        & (Join-Path $ScriptDir 'connect-link.ps1') -FrontendUrl $FrontendUrl
+    } else {
+        Warn 'TUNNEL_HOSTNAME fehlt - Verbindungs-Link nach setup_tunnel.ps1 mit connect-link.ps1 erzeugen.'
+    }
+}
 
 Step 'Fertig'
 Write-Host @"
@@ -244,7 +222,7 @@ Write-Host @"
       4. MT5 einmal neu starten (die Haken wirken erst danach)
     Danach das MT5-Konto in der Web-Oberflaeche anlegen (Konto hinzufuegen), sobald oben verbunden.
 
-    Das RDP-Fenster kuenftig nur schliessen, nicht abmelden (sonst stoppen MT5/Worker/ngrok).
+    Das RDP-Fenster kuenftig nur schliessen, nicht abmelden (sonst stoppen MT5 und Worker).
     Ein weiteres Geraet verbinden oder der Schluessel hat sich geaendert: connect-link.ps1 erneut
     ausfuehren (liegt unter $ScriptDir).
 "@

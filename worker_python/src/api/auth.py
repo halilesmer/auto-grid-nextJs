@@ -1,6 +1,6 @@
 """Paylaşılan gizli anahtar (API key) ile basit erişim kontrolü.
 
-Worker ngrok üzerinden internete açık olduğu için `WORKER_API_KEY` ortam değişkeni
+Worker Cloudflare Tunnel üzerinden internete açık olduğu için `WORKER_API_KEY` ortam değişkeni
 ayarlıysa her /api/* isteği `X-API-Key` başlığını, /ws/stream WebSocket'i ise
 `api_key` sorgu parametresini (tarayıcılar WS'e başlık ekleyemez) göndermek zorundadır.
 Değişken ayarlı değilse eskisi gibi herkese açık çalışır (geriye dönük uyumluluk);

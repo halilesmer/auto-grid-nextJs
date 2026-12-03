@@ -81,6 +81,9 @@ scan_secret_lines() {
     -e 'BEGIN [A-Z ]*PRIVATE KEY' \
     -e 'NGROK_AUTHTOKEN[[:space:]]*[=:][[:space:]]*["'"'"']?[A-Za-z0-9_-]{8,}' \
     -e 'authtoken[[:space:]]*:[[:space:]]*["'"'"']?[A-Za-z0-9_-]{16,}' \
+    -e 'eyJhIjoi[A-Za-z0-9+/=_-]{40,}' \
+    -e 'TUNNEL_TOKEN[[:space:]]*[=:][[:space:]]*["'"'"']?[A-Za-z0-9+/=_-]{20,}' \
+    -e '(service[[:space:]]+install|--token)[[:space:]=]+["'"'"']?[A-Za-z0-9+/=_-]{60,}' \
     -e '(^|[^A-Za-z0-9])(password|passwd|pwd)["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"'[:space:]]{4,}["'"'"']' \
     -e '(^|[^A-Za-z0-9])(api[_-]?key|secret|access[_-]?token|auth[_-]?token)["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"'][A-Za-z0-9_./+-]{16,}["'"'"']' \
     || true)"

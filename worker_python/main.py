@@ -61,7 +61,7 @@ async def _startup_maintenance():
         else:
             print(
                 "⚠️ WARNING: WORKER_API_KEY ayarlı değil - /api/* ve /ws/stream kimlik doğrulamasız, "
-                "ngrok URL'sini bilen herkes erişebilir. Bkz. docs/windows_start_guide.md"
+                "tünel adresini bilen herkes erişebilir. Bkz. docs/windows_start_guide.md"
             )
 
     # Liste burada (senkron) okunur: bakım thread'i başlamadan gelen bir /start dosyayı

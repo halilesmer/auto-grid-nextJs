@@ -1,7 +1,7 @@
 import { defineArea } from './define';
 
 // Worker-Verbindung (Adresse + API-Key im Browser): Kopf-Menü (HeaderMenu), Dialog und Leerzustand.
-// Hinweistexte (Tooltips) stehen wie überall in hints.ts. Statustexte, die der Worker/ngrok liefert, werden nicht übersetzt.
+// Hinweistexte (Tooltips) stehen wie überall in hints.ts. Statustexte, die der Worker liefert, werden nicht übersetzt.
 export default defineArea(
   {
     'connection.chip.connect': 'VPS bağla',
@@ -20,8 +20,9 @@ export default defineArea(
     'connection.field.link': 'Bağlantı linki veya kodu',
     'connection.field.link.placeholder': 'https://…/#connect=…',
     'connection.link.invalid': 'Bu metin geçerli bir bağlantı kodu değil.',
+    'connection.link.plainUrl': 'Bu bir bağlantı kodu değil, düz bir adres; Worker adresi alanına taşındı. Şimdi API anahtarını gir.',
     'connection.field.url': 'Worker adresi',
-    'connection.field.url.placeholder': 'https://alanadi.ngrok-free.dev',
+    'connection.field.url.placeholder': 'https://adres.example.com',
     'connection.field.key': 'API anahtarı',
     'connection.field.key.placeholder': 'Yönetici anahtarı veya kişisel anahtar',
     'connection.key.show': 'Anahtarı göster',
@@ -35,9 +36,9 @@ export default defineArea(
 
     'connection.test.testing': 'Test ediliyor…',
     'connection.test.ok': 'Bağlantı başarılı: {host} üzerinde worker çalışıyor ({platform}).',
-    'connection.test.invalid': 'Adres geçersiz. Örnek: https://alanadi.ngrok-free.dev',
+    'connection.test.invalid': 'Adres geçersiz. Örnek: https://adres.example.com',
     'connection.test.insecure':
-      'Bu sayfa https ile açık; tarayıcı http:// adreslerini engeller. https:// adresi (ngrok) kullan.',
+      'Bu sayfa https ile açık; tarayıcı http:// adreslerini engeller. https:// adresi kullan.',
     'connection.test.unauthorized':
       'Worker’a ulaşıldı ama API anahtarı kabul edilmedi. Kendi kullanıcı anahtarını (yöneticiden aldığın) ya da VPS’teki WORKER_API_KEY’i eksiksiz, boşluksuz gir; anahtar kaybolduysa yönetici /users sayfasında yenisini oluşturabilir.',
     'connection.test.missingKey': 'Worker bir API anahtarı istiyor ama alan boş. Yöneticiden aldığın anahtarı gir.',
@@ -45,9 +46,7 @@ export default defineArea(
       'Worker 8 saniye içinde yanıt vermedi. VPS yoğun ya da yeniden başlıyor olabilir; biraz sonra tekrar dene.',
     'connection.test.detail': 'Teknik bilgi: {detail} · {url}',
     'connection.test.unreachable':
-      'Tarayıcı worker’dan hiç yanıt alamadı. Adres doğru mu, VPS’te worker ve ngrok çalışıyor mu? Başka cihazda çalışıyorsa sebep bu bilgisayardaki VPN, proxy, firma ağı ya da reklam engelleyici olabilir.',
-    'connection.test.unreachable.ngrok':
-      'ngrok tüneli çevrimdışı ({code}). VPS’te worker ve ngrok çalışıyor mu?',
+      'Tarayıcı worker’dan hiç yanıt alamadı. Adres doğru mu, VPS’te worker ve tünel (cloudflared) çalışıyor mu? Başka cihazda çalışıyorsa sebep bu bilgisayardaki VPN, proxy, firma ağı ya da reklam engelleyici olabilir.',
     'connection.test.notWorker': 'Bu adres bir Grid Robot worker’ı gibi yanıt vermiyor.',
 
     'connection.disconnect.title': 'Bağlantı kesilsin mi?',
@@ -88,8 +87,9 @@ export default defineArea(
     'connection.field.link': 'Connection link or code',
     'connection.field.link.placeholder': 'https://…/#connect=…',
     'connection.link.invalid': 'This text is not a valid connection code.',
+    'connection.link.plainUrl': 'This is a plain address, not a connection code; it was moved to the Worker address field. Now enter the API key.',
     'connection.field.url': 'Worker address',
-    'connection.field.url.placeholder': 'https://yourname.ngrok-free.dev',
+    'connection.field.url.placeholder': 'https://address.example.com',
     'connection.field.key': 'API key',
     'connection.field.key.placeholder': 'Administrator key or personal key',
     'connection.key.show': 'Show key',
@@ -103,9 +103,9 @@ export default defineArea(
 
     'connection.test.testing': 'Testing…',
     'connection.test.ok': 'Connection successful: worker running on {host} ({platform}).',
-    'connection.test.invalid': 'The address is not valid. Example: https://yourname.ngrok-free.dev',
+    'connection.test.invalid': 'The address is not valid. Example: https://address.example.com',
     'connection.test.insecure':
-      'This page is served over https, so the browser blocks http:// addresses. Use an https:// address (ngrok).',
+      'This page is served over https, so the browser blocks http:// addresses. Use an https:// address.',
     'connection.test.unauthorized':
       'The worker answered but rejected the API key. Enter your personal user key (from the admin) or the VPS’s WORKER_API_KEY completely and without spaces; if the key is lost, the admin can create a new one on the /users page.',
     'connection.test.missingKey': 'The worker requires an API key but the field is empty. Enter the key you got from the admin.',
@@ -113,9 +113,7 @@ export default defineArea(
       'The worker did not answer within 8 seconds. The VPS may be busy or restarting; try again in a moment.',
     'connection.test.detail': 'Technical details: {detail} · {url}',
     'connection.test.unreachable':
-      'The browser got no answer at all. Is the address right, and are the worker and ngrok running on the VPS? If it works on another device, a VPN, proxy, company network or ad blocker on this computer may be blocking it.',
-    'connection.test.unreachable.ngrok':
-      'The ngrok tunnel is offline ({code}). Are the worker and ngrok running on the VPS?',
+      'The browser got no answer at all. Is the address right, and are the worker and the tunnel (cloudflared) running on the VPS? If it works on another device, a VPN, proxy, company network or ad blocker on this computer may be blocking it.',
     'connection.test.notWorker': 'This address does not answer like a Grid Robot worker.',
 
     'connection.disconnect.title': 'Disconnect?',
@@ -156,8 +154,9 @@ export default defineArea(
     'connection.field.link': 'Verbindungs-Link oder -Code',
     'connection.field.link.placeholder': 'https://…/#connect=…',
     'connection.link.invalid': 'Dieser Text ist kein gültiger Verbindungscode.',
+    'connection.link.plainUrl': 'Das ist eine einfache Adresse, kein Verbindungscode; sie wurde ins Feld Worker-Adresse übernommen. Gib jetzt den API-Key ein.',
     'connection.field.url': 'Worker-Adresse',
-    'connection.field.url.placeholder': 'https://deinname.ngrok-free.dev',
+    'connection.field.url.placeholder': 'https://adresse.example.com',
     'connection.field.key': 'API-Key',
     'connection.field.key.placeholder': 'Administrator- oder persönlicher Schlüssel',
     'connection.key.show': 'Key anzeigen',
@@ -171,9 +170,9 @@ export default defineArea(
 
     'connection.test.testing': 'Wird getestet…',
     'connection.test.ok': 'Verbindung erfolgreich: Worker läuft auf {host} ({platform}).',
-    'connection.test.invalid': 'Die Adresse ist ungültig. Beispiel: https://deinname.ngrok-free.dev',
+    'connection.test.invalid': 'Die Adresse ist ungültig. Beispiel: https://adresse.example.com',
     'connection.test.insecure':
-      'Diese Seite läuft über https, der Browser blockiert deshalb http://-Adressen. Nimm eine https://-Adresse (ngrok).',
+      'Diese Seite läuft über https, der Browser blockiert deshalb http://-Adressen. Nimm eine https://-Adresse.',
     'connection.test.unauthorized':
       'Der Worker hat geantwortet, aber den API-Key abgelehnt. Gib deinen persönlichen Benutzer-Key (vom Admin) oder den WORKER_API_KEY des VPS vollständig und ohne Leerzeichen ein; ist der Key verloren, kann der Admin auf der Seite /users einen neuen erzeugen.',
     'connection.test.missingKey': 'Der Worker verlangt einen API-Key, das Feld ist aber leer. Gib den Key ein, den du vom Admin bekommen hast.',
@@ -181,9 +180,7 @@ export default defineArea(
       'Der Worker hat nicht innerhalb von 8 Sekunden geantwortet. Der VPS ist evtl. ausgelastet oder startet neu; versuch es gleich noch einmal.',
     'connection.test.detail': 'Technische Details: {detail} · {url}',
     'connection.test.unreachable':
-      'Der Browser hat gar keine Antwort bekommen. Stimmt die Adresse, laufen Worker und ngrok auf dem VPS? Klappt es auf einem anderen Gerät, blockiert hier vermutlich VPN, Proxy, Firmennetz oder ein Werbeblocker.',
-    'connection.test.unreachable.ngrok':
-      'Der ngrok-Tunnel ist offline ({code}). Laufen Worker und ngrok auf dem VPS?',
+      'Der Browser hat gar keine Antwort bekommen. Stimmt die Adresse, laufen Worker und Tunnel (cloudflared) auf dem VPS? Klappt es auf einem anderen Gerät, blockiert hier vermutlich VPN, Proxy, Firmennetz oder ein Werbeblocker.',
     'connection.test.notWorker': 'Diese Adresse antwortet nicht wie ein Grid-Robot-Worker.',
 
     'connection.disconnect.title': 'Verbindung trennen?',

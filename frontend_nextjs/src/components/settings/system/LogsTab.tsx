@@ -11,13 +11,13 @@ import { LockedValue, SshBadge, SshLockNote, type SystemCtx } from './shared';
 type Source = VpsLog;
 const LABEL_KEYS: Record<Source, MessageKey> = {
   worker: 'vps.log.tab.worker',
-  ngrok: 'vps.log.tab.ngrok',
+  cloudflared: 'vps.log.tab.cloudflared',
   update: 'vps.log.tab.update',
   tunnel: 'vps.log.tab.tunnel',
 };
 const HINT_KEYS: Record<Source, MessageKey> = {
   worker: 'vps.log.tab.worker.hint',
-  ngrok: 'vps.log.tab.ngrok.hint',
+  cloudflared: 'vps.log.tab.cloudflared.hint',
   update: 'vps.log.tab.update.hint',
   tunnel: 'vps.log.tab.tunnel.hint',
 };
@@ -32,7 +32,7 @@ export default function LogsTab({ ctx }: { ctx: SystemCtx }) {
   const boxRef = useRef<HTMLPreElement>(null);
   const stick = useRef(true);
 
-  // Kaynak değişince ngrok logu SSH'tan okunur; worker logu worker üzerinden zaten gelir
+  // Kaynak değişince tünel logu SSH'tan okunur; worker logu worker üzerinden zaten gelir
   const { selectLog, setLogPolling } = vps;
   useEffect(() => {
     if (!viaSsh || sshLocked) return undefined;
@@ -51,7 +51,6 @@ export default function LogsTab({ ctx }: { ctx: SystemCtx }) {
   const st = vps.status;
   let missing: string | null = null;
   if (!sshLocked && st) {
-    if (source === 'ngrok' && !st.ngrok_watchdog) missing = t('vps.log.hint.ngrok');
     if (source === 'worker' && !st.worker_watchdog) missing = t('vps.log.hint.worker');
   }
 

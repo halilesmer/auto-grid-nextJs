@@ -9,7 +9,7 @@ Kural eklemek için §6'daki prosedüre bak.
 2. **[otomatik]** `VERSION` ve `frontend_nextjs/src/app/version.ts` elle değiştirilmez. Her `main` push'unda GitHub Action bump eder (`chore: auto bump version`). Merge sonrası, tekrar push etmeden önce `git pull`.
 3. **[otomatik]** Şunlar asla commit'lenmez (gitignore'a rağmen `git add -f` yapılsa bile engellenir):
    `worker_python/configs/*.json` (accounts, settings_*), `worker_python/data/`, `worker_python/logs/`, `.env*` (`.env.example` hariç), `broker_symbols.json`, `hooks/test-account.local.md`.
-4. **[otomatik]** Kodda/diff'te gizli veri yok: özel anahtar, `NGROK_AUTHTOKEN`, `password = "…"`, `api_key/secret/token = "…"` (16+ karakter). Yanlış alarm olursa değeri koddan çıkarıp env'e taşı; gerçekten gerekliyse `SKIP_HOOKS=1` ve nedenini PR'a yaz.
+4. **[otomatik]** Kodda/diff'te gizli veri yok: özel anahtar, Cloudflare Tunnel token'ı (`eyJhIjoi…`, `TUNNEL_TOKEN=`, `service install <token>`), `password = "…"`, `api_key/secret/token = "…"` (16+ karakter). Yanlış alarm olursa değeri koddan çıkarıp env'e taşı; gerçekten gerekliyse `SKIP_HOOKS=1` ve nedenini PR'a yaz.
 5. **[otomatik]** Push öncesi frontend değiştiyse `tsc --noEmit` + `eslint .` temiz olmalı; worker `.py` dosyalarında sözdizimi hatası olmamalı.
 6. **[elle]** Commit mesajı: `feat|fix|chore|docs|refactor(kapsam): kısa açıklama`.
 7. **[elle]** `--no-verify` / `SKIP_HOOKS=1` yalnızca acil durumda; kullanıldıysa PR açıklamasına yaz.
@@ -31,7 +31,7 @@ Kural eklemek için §6'daki prosedüre bak.
 Claude her seferinde aynı demo hesabı kullanır; kullanıcıdan tekrar bilgi istenmez.
 
 1. `hooks/test-account.local.md` dosyasını oku (gitignore'lu; şablon: `test-account.example.md`).
-2. Frontend: `npm run dev:frontend` (`frontend_nextjs/`) → `http://localhost:3000`. Worker VPS'te ngrok üzerinden çalışır; `frontend_nextjs/.env.local` zaten ona bakar.
+2. Frontend: `npm run dev:frontend` (`frontend_nextjs/`) → `http://localhost:3000`. Worker VPS'te Cloudflare Tunnel üzerinden çalışır; `frontend_nextjs/.env.local` zaten ona bakar.
 3. `AccountSelector`'da **worker'da zaten kayıtlı** hesabı seç (dosyadaki Hesap ID / login). Mevcut datayı kullan; yeni hesap oluşturma, hesap silme yok.
 4. **Şifre / credential hiçbir forma yazılmaz ve hiçbir dosyaya kaydedilmez.** Hesap girişi gerekiyorsa kullanıcıya bırakılır.
 5. Bot start/stop veya emir gerektiren testler yalnızca dosyada `Tür: DEMO` yazıyorsa ve kullanıcı açıkça istediyse yapılır. Şüphe varsa dur ve sor.
@@ -181,7 +181,7 @@ Purpose: a colleague, or Claude in a new session, can continue the work without 
 1. **[elle]** Write a journal entry in `docs/journal/` for each change that adds knowledge. Examples: a change of behavior, a bug fix, an open defect, a diagnosis without a code change, a decision, an approved plan for more than one PR. Do not write an entry for a typo, formatting, a dependency update or a change to documents only. Template and details: `docs/journal/README.md`.
 2. **[elle]** Put the entry in the same PR as the change. When an open point is done, the PR that does it sets `status: done`.
 3. **[elle]** Write in English, with the ASD-STE100 rules and the template (front matter, fixed sections, tables). Use prose only in "Why" and "Lessons".
-4. **[elle]** The repository is public. Do not write passwords, keys, MT5 account numbers, broker or server names, IP addresses (except `127.0.0.1` and `0.0.0.0`), host names or ngrok URLs. Write "DEMO account A".
+4. **[elle]** The repository is public. Do not write passwords, keys, MT5 account numbers, broker or server names, IP addresses (except `127.0.0.1` and `0.0.0.0`), host names or tunnel addresses (`.claude/rules/public-address.md`). Write "DEMO account A".
 5. **[elle]** An open defect in our code also gets `bekannter_fehler` in `features.yaml` and an `xfail` test (§4.4). The journal entry holds the diagnosis.
 6. **[elle]** Before you change an area, read its entries: `grep -l '<feature ID or file name>' docs/journal/20*.md`.
 7. **[otomatik-uyarı]** pre-push gives a warning when a branch changes code and has no new or changed file `docs/journal/YYYY-MM-DD-*.md`. Code means files in `worker_python/`, `frontend_nextjs/`, `hooks/`, `scripts/` and `.github/`, but not `*.md`, `package-lock.json` or `requirements*.txt`. The check compares the whole branch with `origin/main`. Thus, when the branch already has an entry, a second push gives no warning.

@@ -6,9 +6,8 @@ import { t } from '@/i18n';
 /**
  * Hesabın log/state/ayar ZIP'ini indirir.
  *
- * window.open kullanılmaz: ngrok o istekte `ngrok-skip-browser-warning` başlığını
- * görmediği için ZIP yerine uyarı sayfası döner. Blob URL'si ise hemen iptal
- * edilmez; Safari aksi halde indirmeyi sessizce iptal ediyor.
+ * window.open kullanılmaz: tarayıcı o istekte X-API-Key başlığını gönderemez. Blob URL'si ise
+ * hemen iptal edilmez; Safari aksi halde indirmeyi sessizce iptal ediyor.
  */
 export async function downloadAccountLogs(accountId: string): Promise<void> {
   const pushActivity = useLogsStore.getState().pushActivity;

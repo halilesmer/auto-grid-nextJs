@@ -121,8 +121,9 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 /** Bağlantı yok ya da worker bu uca sahip değil (eski sürüm): hata değil, değer yalnız bu oturumda kalır (dil, tema ve ipucu süreleri ayrıca önbellekte). */
 function isLocalOnly(err: unknown): boolean {
   if (err instanceof NotConnectedError) return true;
-  // Tünel kapalıyken ngrok da 404 döner (başlıkta ngrok-error-code): bu eski worker değil, gerçek hata sayılır (F10)
-  return axios.isAxiosError(err) && err.response?.status === 404 && !err.response.headers?.['ngrok-error-code'];
+  // Tünel kapalıyken Cloudflare'in hata sayfası CORS başlığı taşımaz: yanıt olarak değil ağ hatası olarak gelir,
+  // yani 404 her zaman bir sunucudan gelir (F10)
+  return axios.isAxiosError(err) && err.response?.status === 404;
 }
 
 function current(key: PrefKey): Record<string, unknown> {
@@ -287,9 +288,7 @@ export const useUserPrefsStore = create<UserPrefsState>()(() => ({
           finishLoad();
           return;
         }
-        // Tünel kapalıyken ngrok da 404 döner: bu eski worker değil, hata sayılır (yeniden denenir)
-        const tunnelDown = axios.isAxiosError(err) && !!err.response?.headers?.['ngrok-error-code'];
-        if (axios.isAxiosError(err) && err.response?.status === 404 && !tunnelDown) {
+        if (axios.isAxiosError(err) && err.response?.status === 404) {
           // Eski worker (uç yok): değerler yalnız bu oturumda kalır; yazma 404 ile yerelde biter
           useUserPrefsStore.setState({ loadState: 'ready' });
           finishLoad();

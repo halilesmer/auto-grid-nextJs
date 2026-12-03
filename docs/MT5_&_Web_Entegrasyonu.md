@@ -11,23 +11,23 @@ Sistem; geliştirme, sunucu ve arayüz olmak üzere 3 ana ayaktan oluşur. Düny
 | **Geliştirme** | MacBook | Kod yazımı, yerel testler, GitHub'a push işlemi. |
 | **Frontend** | Vercel (Next.js) | Kullanıcı arayüzünü barındırma, GitHub'dan otomatik build. |
 | **Backend** | Windows VPS | Python (FastAPI), MetaTrader 5 ve işlem mantığı. |
-| **Köprü** | Ngrok | HTTPS üzerinden VPS'e güvenli bağlantı (Domain gerektirmez). |
+| **Köprü** | Cloudflare Tunnel | HTTPS üzerinden VPS'e güvenli bağlantı (kendi alan adında, zor tahmin edilen bir alt alan adı; `.claude/rules/public-address.md`). |
 
 ## 2. Güvenlik Katmanları (Çift Katmanlı Koruma)
 
 Sistemin internete açık olması, herkesin erişebileceği anlamına gelmez.
 
 * **Frontend Koruması (Login):** Next.js tarafında basit bir şifreleme/giriş ekranı bulunur. Şifre girilmeden dashboard yüklenmez.
-* **Backend Koruması (API Key):** Vercel üzerinden VPS'e giden tüm HTTPS isteklerinin başlığında (Header) gizli bir `API_KEY` gönderilir. Dışarıdan veya Postman ile Ngrok linkine gelen isimsiz/şifresiz istekler Python tarafından `401 Unauthorized` ile doğrudan reddedilir.
+* **Backend Koruması (API Key):** Vercel üzerinden VPS'e giden tüm HTTPS isteklerinin başlığında (Header) gizli bir `API_KEY` gönderilir. Dışarıdan veya Postman ile tünel adresine gelen isimsiz/şifresiz istekler Python tarafından `401 Unauthorized` ile doğrudan reddedilir.
 
 ## 3. Geliştirme ve Canlı Test Ortamı (MacBook)
 
 MacBook'ta kod yazarken build almadan doğrudan Windows'taki gerçek MT5 verileriyle test yapılır.
 
 * MacBook'ta projeyi `npm run dev` ile başlatırsın.
-* Proje kök dizinindeki `.env.local` dosyasına VPS'te çalışan Ngrok linkini girersin:
+* Proje kök dizinindeki `.env.local` dosyasına VPS'te çalışan tünel adresini girersin:
 ```env
-NEXT_PUBLIC_API_URL=https://senin-ngrok-linkin.ngrok-free.app
+NEXT_PUBLIC_API_URL=https://tunel-adresin.example.com
 NEXT_PUBLIC_API_KEY=gizli_sifren_123
 
 ```
@@ -39,9 +39,9 @@ NEXT_PUBLIC_API_KEY=gizli_sifren_123
 
 VPS, sistemi ayakta tutan ana motordur.
 
-* **Gereksinimler:** Python, Git, MetaTrader 5 ve Ngrok kurulur.
+* **Gereksinimler:** Python, Git, MetaTrader 5 ve cloudflared (Cloudflare Tunnel) kurulur.
 * **Sunucu Başlatma:** Proje klonlanıp paketler kurulduktan sonra FastAPI şu komutla başlatılır: `uvicorn main:app --port 8000`
-* **Ngrok Köprüsü:** Terminalden `ngrok http 8000` komutu çalıştırılarak dış dünyaya güvenli HTTPS adresi açılır.
+* **Tünel:** Cloudflare Tunnel (Windows hizmeti `cloudflared`) ile dış dünyaya güvenli HTTPS adresi açılır (`docs/windows_start_guide.md`).
 * **Otomatik Güncelleme (Webhook):** Python koduna gizli bir uç nokta (örneğin `/api/update`) eklenir. MacBook'tan bu uç noktaya istek atıldığında, VPS içindeki bir bat dosyasını tetikler. Bu dosya `git pull origin main` yapar ve FastAPI sunucusunu yeniden başlatır. Böylece durduk yere bağlantı kopmaz, sadece sen istediğinde güncellenir.
 
 ## 5. Frontend CI/CD Yayını (Vercel)
@@ -52,7 +52,7 @@ Arayüzün kodlandığı kısmın otomatik güncellenmesi ve dünyaya açılmas�
 * **Root Directory:** Frontend klasörü (örneğin `frontend_nextjs`) olarak seçilir.
 * **Çevre Değişkenleri:** Vercel paneli "Environment Variables" sekmesine VPS'e bağlanan bilgiler girilir:
 ```env
-NEXT_PUBLIC_API_URL=https://senin-ngrok-linkin.ngrok-free.app
+NEXT_PUBLIC_API_URL=https://tunel-adresin.example.com
 NEXT_PUBLIC_API_KEY=gizli_sifren_123
 
 ```

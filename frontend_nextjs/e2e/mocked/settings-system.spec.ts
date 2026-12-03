@@ -34,8 +34,7 @@ const STATUS = {
   git: { branch: 'main', commit: '6e6011d0', updated_at: '2026-09-30T08:15:00.000Z' },
   worker: { listening: true, reachable: true, error: null },
   worker_watchdog: true,
-  ngrok: { running: true, public_url: 'https://example-tunnel-subdomain.ngrok-free.dev' },
-  ngrok_watchdog: true,
+  cloudflared: { installed: true, status: 'Running', ready: true, ready_port: 20241, hostname_set: true },
   bots: [{ pid: 4711, account: '12345678' }],
   mt5_terminals: 1,
   session_active: true,
@@ -93,10 +92,31 @@ test.describe('VPS und System: Status', () => {
     await expect(page.getByTestId('sys-worker-state')).toContainText(msg('sdlg.sys.worker.running'));
     await expect(page.getByTestId('sys-bots-state')).toContainText(msg('sdlg.sys.bots.value', { running: 1, stopped: 0 }).split(' ')[0]);
     await expect(page.getByTestId('sys-loop-state')).toContainText(msg('sdlg.sys.loop.on'));
-    await expect(page.getByTestId('sys-ngrok-state')).toContainText('example-tunnel-subdomain');
+    await expect(page.getByTestId('sys-tunnel-state')).toContainText(msg('vps.tile.tunnel.connected'));
     await expect(page.getByTestId('sys-autostart-state')).toContainText(msg('vps.tile.autostart.ok'));
     await expect(page.getByTestId('sys-elevated-state')).toContainText(msg('sdlg.sys.elevated.none'));
     await expect(page.getByTestId('sys-ssh-note')).toHaveCount(0);
+  });
+
+  test('Tunnel-Zeile hat drei Zustände: verbunden, keine Cloudflare-Verbindung, nicht installiert', { tag: '@VPS-01' }, async ({ page, worker }) => {
+    void worker;
+    const mock = await mockVps(page);
+    await openSystem(page);
+    const tunnel = page.getByTestId('sys-tunnel-state');
+    await expect(tunnel).toContainText(msg('vps.tile.tunnel.connected'));
+    await expect(tunnel).toHaveAttribute('data-tone', 'success');
+
+    mock.status = { ...STATUS, cloudflared: { installed: true, status: 'Running', ready: false, ready_port: null, hostname_set: true } };
+    await page.getByTestId('sys-refresh').click();
+    await expect(tunnel).toContainText(msg('vps.tile.tunnel.noConnection'));
+    await expect(tunnel).toHaveAttribute('data-tone', 'danger');
+
+    mock.status = { ...STATUS, cloudflared: { installed: false, status: null, ready: false, ready_port: null, hostname_set: false } };
+    await page.getByTestId('sys-refresh').click();
+    await expect(tunnel).toContainText(msg('vps.tile.tunnel.notInstalled'));
+    await expect(tunnel).toHaveAttribute('data-tone', 'danger');
+    // Die Adresse des Tunnels steht nirgends in der Zeile
+    await expect(page.getByTestId('sys-row-tunnel')).not.toContainText('https://');
   });
 
   test('SSH fällt aus: die Worker-Zeilen bleiben, die VPS-Zeilen nennen den Fehler', { tag: '@VPS-01' }, async ({ page, worker }) => {
@@ -106,8 +126,8 @@ test.describe('VPS und System: Status', () => {
     mock.statusCode = 502;
     await openSystem(page);
     await expect(page.getByTestId('sys-worker-state')).toContainText(msg('sdlg.sys.worker.running'));
-    await expect(page.getByTestId('sys-row-ngrok')).toContainText(msg('vps.status.unreachable'));
-    await expect(page.getByTestId('sys-row-ngrok')).toContainText('Connection timed out');
+    await expect(page.getByTestId('sys-row-tunnel')).toContainText(msg('vps.status.unreachable'));
+    await expect(page.getByTestId('sys-row-tunnel')).toContainText('Connection timed out');
   });
 
   test('Ohne VPS_SSH_HOST: Zeilen gesperrt, Hinweis nennt den Grund', { tag: '@VPS-01' }, async ({ page, worker }) => {
@@ -115,7 +135,7 @@ test.describe('VPS und System: Status', () => {
     await mockVps(page, { status: { ok: false, error: 'VPS-Steuerung deaktiviert: VPS_SSH_HOST fehlt in .env.local' }, statusCode: 404 });
     await openSystem(page, 'restart');
     await expect(page.getByTestId('sys-ssh-note').first()).toContainText('VPS_SSH_HOST');
-    await expect(page.getByTestId('sys-restart-ngrok')).toBeDisabled();
+    await expect(page.getByTestId('sys-restart-tunnel')).toBeDisabled();
     await expect(page.getByTestId('sys-restart-reboot')).toBeDisabled();
     await expect(page.getByTestId('sys-restart-worker')).toBeEnabled();
   });
@@ -126,7 +146,7 @@ test.describe('VPS und System: Status', () => {
     await page.goto('/vps');
     await expect(page.getByTestId('settings-pane')).toHaveAttribute('data-section', 'system');
     await expect(page.getByTestId('sys-worker-state')).toContainText(msg('sdlg.sys.worker.down'));
-    await expect(page.getByTestId('sys-ngrok-state')).toContainText('example-tunnel-subdomain');
+    await expect(page.getByTestId('sys-tunnel-state')).toContainText(msg('vps.tile.tunnel.connected'));
     await expect(page.getByTestId('settings-nav-users')).toHaveCount(0);
   });
 });
@@ -144,12 +164,12 @@ test.describe('VPS und System: Weiterleitung', () => {
 });
 
 test.describe('VPS und System: Aktionen', () => {
-  test('Neustart von ngrok und VPS fragt nach; Abbrechen löst nichts aus', { tag: '@VPS-02' }, async ({ page, worker }) => {
+  test('Neustart von Tunnel und VPS fragt nach; Abbrechen löst nichts aus', { tag: '@VPS-02' }, async ({ page, worker }) => {
     void worker;
     const mock = await mockVps(page);
     await openSystem(page, 'restart');
     for (const [testId, action, confirm] of [
-      ['sys-restart-ngrok', 'restart-ngrok', msg('vps.action.restartNgrok')],
+      ['sys-restart-tunnel', 'restart-tunnel', msg('vps.action.restartTunnel')],
       ['sys-restart-reboot', 'reboot', msg('vps.action.reboot')],
     ] as const) {
       await page.getByTestId(testId).click();
@@ -201,17 +221,17 @@ test.describe('VPS und System: Sperre außerhalb von localhost', () => {
     await localOnly(page);
     await openSystem(page);
     await expect(page.getByTestId('sys-ssh-note').first()).toContainText(msg('sdlg.sys.ssh.note.local').slice(0, 20));
-    await expect(page.getByTestId('sys-row-ngrok')).toContainText(msg('sdlg.sys.ssh.locked'));
+    await expect(page.getByTestId('sys-row-tunnel')).toContainText(msg('sdlg.sys.ssh.locked'));
     await expect(page.getByTestId('sys-worker-state')).toContainText(msg('sdlg.sys.worker.running'));
 
     await page.getByTestId('settings-tab-restart').click();
-    await expect(page.getByTestId('sys-restart-ngrok')).toBeDisabled();
+    await expect(page.getByTestId('sys-restart-tunnel')).toBeDisabled();
     await expect(page.getByTestId('sys-restart-reboot')).toBeDisabled();
     await expect(page.getByTestId('sys-restart-worker')).toBeEnabled();
 
     await page.getByTestId('settings-tab-logs').click();
     await expect(page.getByTestId('sys-log-output')).toContainText('Application startup complete.');
-    await page.getByTestId('sys-log-source-ngrok').click();
+    await page.getByTestId('sys-log-source-cloudflared').click();
     await expect(page.getByTestId('sys-log-output')).toContainText(msg('sdlg.sys.ssh.locked'));
     await expect(page.getByTestId('sys-log-refresh')).toBeDisabled();
   });
@@ -238,7 +258,7 @@ test.describe('VPS und System: Admin-Reste', () => {
     await expect(page.getByTestId('sys-elevated-state')).toContainText(msg('sdlg.sys.elevated.none'));
     await expect(page.getByTestId('vps-elevated')).toHaveCount(0);
 
-    mock.status = { ...STATUS, elevated: [{ pid: 5068, role: 'worker-loop', account: '' }, { pid: 5070, role: 'ngrok-loop', account: '' }] };
+    mock.status = { ...STATUS, elevated: [{ pid: 5068, role: 'worker-loop', account: '' }, { pid: 5070, role: 'worker', account: '' }] };
     await page.getByTestId('sys-refresh').click();
     await expect(page.getByTestId('vps-elevated')).toContainText(msg('vps.elevated.title', { count: 2 }));
     await expect(page.getByTestId('sys-elevated-state')).toContainText(msg('sdlg.sys.elevated.count', { count: 2 }));
@@ -280,7 +300,7 @@ test.describe('VPS und System: Admin-Reste', () => {
 });
 
 test.describe('VPS und System: Logs', () => {
-  test('Worker-Log über den Worker, ngrok-Log über SSH; Farbcodes entfernt', { tag: '@VPS-03' }, async ({ page, worker }) => {
+  test('Worker-Log über den Worker, Tunnel-Log über SSH; Farbcodes entfernt', { tag: '@VPS-03' }, async ({ page, worker }) => {
     void worker;
     const mock = await mockVps(page);
     await openSystem(page, 'logs');
@@ -288,11 +308,11 @@ test.describe('VPS und System: Logs', () => {
     await expect(output).toHaveText('INFO:     Application startup complete.');
     await expect(output).not.toContainText('\u001b');
 
-    await page.getByTestId('sys-log-source-ngrok').click();
-    await expect(output).toContainText('[ngrok] Zeile 1');
-    await expect(output).toContainText('INFO:     [ngrok] Application startup complete.');
+    await page.getByTestId('sys-log-source-cloudflared').click();
+    await expect(output).toContainText('[cloudflared] Zeile 1');
+    await expect(output).toContainText('INFO:     [cloudflared] Application startup complete.');
     await expect(output).not.toContainText('[32m');
-    expect(mock.calls).toContain('GET logs?log=ngrok&lines=300');
+    expect(mock.calls).toContain('GET logs?log=cloudflared&lines=300');
   });
 
   test('Log-Kasten scrollt in sich, die Seite nicht', { tag: '@VPS-03' }, async ({ page, worker }) => {
@@ -325,7 +345,7 @@ test.describe('VPS und System: Selbstheilung', () => {
 
     mock.status = {
       ...mock.status,
-      tunnel_watchdog: { failures: 2, check_age_minutes: 1, last_check: '2026-09-30T10:15:00Z', last_ok: '2026-09-30T10:05:00Z', last_result: 'tunnel-down', last_action: 'restart-ngrok', reboots: ['2026-09-29T03:10:00Z'] },
+      tunnel_watchdog: { failures: 2, check_age_minutes: 1, last_check: '2026-09-30T10:15:00Z', last_ok: '2026-09-30T10:05:00Z', last_result: 'tunnel-down', last_action: 'restart-tunnel', reboots: ['2026-09-29T03:10:00Z'] },
     };
     await page.getByTestId('sys-refresh').click();
     await expect(heal).toContainText(msg('vps.tile.selfHeal.failing', { n: 2 }));
@@ -593,19 +613,19 @@ test.describe('VPS und System: Korrekturen (1115-A10)', () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
-  test('F4: Update- und Tunnel-Log über SSH; Hinweis, wenn die Neustart-Schleife fehlt', { tag: '@VPS-03' }, async ({ page, worker }) => {
+  test('F4: Update-, Tunnel- und Watchdog-Log über SSH; Hinweis, wenn die Worker-Neustart-Schleife fehlt', { tag: '@VPS-03' }, async ({ page, worker }) => {
     void worker;
-    const mock = await mockVps(page, { status: { ...STATUS, ngrok_watchdog: false } });
+    const mock = await mockVps(page, { status: { ...STATUS, worker_watchdog: false } });
     await openSystem(page, 'logs');
-    for (const log of ['update', 'tunnel'] as const) {
+    for (const log of ['update', 'tunnel', 'cloudflared'] as const) {
       await page.getByTestId(`sys-log-source-${log}`).click();
       await expect(page.getByTestId('sys-log-output')).toContainText(`[${log}] Zeile 1`);
       expect(mock.calls).toContain(`GET logs?log=${log}&lines=300`);
     }
-    await page.getByTestId('sys-log-source-ngrok').click();
-    await expect(page.getByTestId('sys-log-missing')).toContainText(msg('vps.log.hint.ngrok').slice(0, 25));
-    await page.getByTestId('sys-log-source-update').click();
+    // Die SSH-Logs haben keinen Hinweis; ohne Worker-Neustart-Schleife entsteht nur kein Worker-Log
     await expect(page.getByTestId('sys-log-missing')).toHaveCount(0);
+    await page.getByTestId('sys-log-source-worker').click();
+    await expect(page.getByTestId('sys-log-missing')).toContainText(msg('vps.log.hint.worker').slice(0, 25));
   });
 
   test('F4: Update- und Tunnel-Log sind ohne localhost gesperrt', { tag: '@VPS-04' }, async ({ page, worker }) => {
@@ -622,7 +642,7 @@ test.describe('VPS und System: Korrekturen (1115-A10)', () => {
       status: {
         ...STATUS,
         git: { branch: 'feature-x', commit: 'abc12345', updated_at: '2026-09-30T08:15:00.000Z' },
-        ngrok_watchdog: false,
+        worker_watchdog: false,
         tasks: { start: { exists: true }, update: { exists: true }, tunnel: { exists: true } },
         tunnel_watchdog: { failures: 2, check_age_minutes: 1, last_check: '2026-09-30T08:00:00Z', last_ok: null, last_result: 'tunnel-down', last_action: 'wait', reboots: [] },
       },
@@ -636,7 +656,7 @@ test.describe('VPS und System: Korrekturen (1115-A10)', () => {
     await expect(page.getByTestId('sys-host-state')).toContainText('VPS-01');
     await expect(page.getByTestId('sys-host-state')).toContainText(msg('vps.uptime.hours', { h: 2, m: 5 }));
     await expect(page.getByTestId('sys-mt5-state')).toContainText('1');
-    await expect(page.getByTestId('sys-ngrok-state')).toHaveAttribute('data-tone', 'warning');
+    await expect(page.getByTestId('sys-tunnel-state')).toHaveAttribute('data-tone', 'warning');
     await expect(page.getByTestId('sys-loops-state')).toHaveAttribute('data-tone', 'warning');
     await expect(page.getByTestId('sys-loops-state')).toContainText(msg('vps.tile.loop.missing'));
   });
@@ -681,10 +701,10 @@ test.describe('VPS und System: Korrekturen (1115-A10)', () => {
       await route.fallback();
     });
     await openSystem(page, 'restart');
-    await expect(page.getByTestId('sys-restart-ngrok')).toBeDisabled();
+    await expect(page.getByTestId('sys-restart-tunnel')).toBeDisabled();
     await expect(page.getByTestId('sys-restart-reboot')).toBeDisabled();
     release();
-    await expect(page.getByTestId('sys-restart-ngrok')).toBeEnabled();
+    await expect(page.getByTestId('sys-restart-tunnel')).toBeEnabled();
     await expect(page.getByTestId('sys-restart-reboot')).toBeEnabled();
   });
 });

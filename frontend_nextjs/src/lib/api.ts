@@ -15,11 +15,10 @@ export class NotConnectedError extends Error {
   }
 }
 
-/** Worker-Header (auch für rohe `fetch`-Aufrufe): ngrok-Warnseite überspringen + API-Key, falls gesetzt. */
+/** Worker-Header (auch für rohe `fetch`-Aufrufe): API-Key, falls gesetzt. */
 export function getWorkerHeaders(): Record<string, string> {
   const { apiKey } = getConnection();
   return {
-    'ngrok-skip-browser-warning': 'true',
     ...(apiKey ? { 'X-API-Key': apiKey } : {}),
   };
 }

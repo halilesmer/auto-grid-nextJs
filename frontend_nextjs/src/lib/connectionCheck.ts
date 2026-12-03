@@ -36,7 +36,7 @@ export async function runConnectionCheck(): Promise<void> {
     }
     const before = now.status;
     const status = statusFromProbe(result);
-    now.recordCheck(status, result.ok ? undefined : { reason: result.reason, ngrokCode: result.ngrokCode });
+    now.recordCheck(status, result.ok ? undefined : { reason: result.reason });
     if (!result.ok) return;
     // Kişisel tercihler: bağlantı arızadan döndüyse ya da okuma kalıcı düşmüşse yeniden okunur. `load()` durumu hemen `loading` yapar,
     // alanlar okuma bitene kadar kilitli kalır; rol yüklemesinden ÖNCE başlar (o istek uzun sürebilir).
