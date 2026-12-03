@@ -90,6 +90,7 @@ function ConnectionForm({ link, onClose, onRequestDisconnect }: {
 
   const onLinkChange = (text: string) => {
     setLinkText(text);
+    setPlainMoved(false);
     if (!text.trim()) {
       setLinkInvalid(false);
       return;
@@ -186,6 +187,7 @@ function ConnectionForm({ link, onClose, onRequestDisconnect }: {
           value={url}
           onChange={(e) => {
             setUrl(e.target.value);
+            setPlainMoved(false);
             edited();
           }}
           onKeyDown={onEnter}

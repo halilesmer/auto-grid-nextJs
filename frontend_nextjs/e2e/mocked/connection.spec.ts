@@ -233,9 +233,16 @@ test.describe('SYS-08 Verbindungs-Link', () => {
     await dialog.getByTestId('connection-key').press('Enter');
     await expect(dialog.getByTestId('connection-test-ok')).toBeVisible();
 
-    // Beliebiger Text bleibt ungültig (auch ein Host ohne https://)
+    // Beliebiger Text bleibt ungültig (auch ein Host ohne https://); die Info-Zeile verschwindet dabei
     await dialog.getByTestId('connection-link').fill('kein-link');
     await expect(dialog).toContainText(msg('connection.link.invalid'));
+    await expect(dialog.getByTestId('connection-plain-moved')).toHaveCount(0);
+
+    // Auch wer die Adresse danach von Hand ändert, sieht die Info-Zeile nicht mehr
+    await dialog.getByTestId('connection-link').fill(`${MOCK_API}/api/`);
+    await expect(dialog.getByTestId('connection-plain-moved')).toBeVisible();
+    await dialog.getByTestId('connection-url').fill(`${MOCK_API}/x`);
+    await expect(dialog.getByTestId('connection-plain-moved')).toHaveCount(0);
   });
 
   test('Adressen und Verbindungscode (reine Funktionen)', { tag: '@SYS-08' }, () => {

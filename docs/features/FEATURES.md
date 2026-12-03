@@ -40,8 +40,8 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - **Prüfung:** Worker auf dem VPS starten (start.bat), Frontend lokal starten (npm run dev:frontend). → http://localhost:3000 öffnen.
   - **Erwartet:** Kontoliste lädt, im Log-Bereich steht der Worker als online.
   - 📝 Claude im App-Browser: /api/accounts 200 über ngrok, DEMO-Konto A im Dropdown, 'Worker online'
-- [x] **SYS-02** WebSocket-Stream + Reconnect — 🖥️ e2e ✅ 2026-11-15 · 🌐 live ✅ 2026-11-09 · 👤 manuell ✅ 2026-09-23
-  - Verbindung zu /ws/stream; Nachrichten METRICS, LIVE_DATA, LOG werden in die Stores geleitet; bei Abbruch automatischer Reconnect, der nie aufgibt – Wartezeit 1 s, 2 s, 4 s … höchstens 30 s; wird die Seite wieder sichtbar (visibilitychange) oder der Browser wieder online, wird sofort versucht (1202-A12.1.7). Nach 10 Fehlversuchen wird wsError gesetzt (noch ohne Anzeige).
+- [x] **SYS-02** WebSocket-Stream + Reconnect — 🖥️ e2e ✅ 2026-12-03 · 🌐 live ✅ 2026-11-09 · 👤 manuell ✅ 2026-09-23
+  - Verbindung zu /ws/stream; Nachrichten METRICS, LIVE_DATA, LOG werden in die Stores geleitet; bei Abbruch automatischer Reconnect, der nie aufgibt – Wartezeit 1 s, 2 s, 4 s … höchstens 30 s; wird die Seite wieder sichtbar (visibilitychange) oder der Browser wieder online, wird sofort versucht (1202-A12.1.7). Nach 10 Fehlversuchen wird wsError gesetzt (noch ohne Anzeige). Ereignisse eines alten Sockets (z. B. sein spätes onclose, während schon ein neuer offen ist) werden ignoriert; der Zustand steht als data-ws-connected am html-Element.
   - **Prüfung:** Dashboard öffnen, DevTools → Network → WS prüfen. → Worker kurz neu starten.
   - **Erwartet:** WS verbindet sich, nach dem Neustart verbindet er sich von selbst wieder.
   - 📝 Claude im App-Browser: WS offen nach ~0,1 s, 1 Nachricht/s; nach Worker-Neustart 4 Fehlversuche mit Backoff 2/4/8/16 s, dann verbunden (~60 s). Inhalt fehlerhaft → siehe MET-03
@@ -63,7 +63,7 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - Worker-Adresse und API-Key werden im Verbindungsdialog eingegeben oder per Link übernommen, mit GET /api/system/platform getestet (ok/falscher Key/unsicher/nicht erreichbar/kein Worker) und erst nach erfolgreichem Test im Browser (localStorage) gespeichert; „Verbinden“ und „Trennen“ laden die Seite neu. Ohne Verbindung zeigt die Seite eine Anleitung statt des Dashboards; NEXT_PUBLIC_API_URL/NEXT_PUBLIC_WORKER_API_KEY dienen nur als Startwert, wenn noch nichts gespeichert ist.
   - **Prüfung:** Im Browser localStorage den Eintrag grid-robot-connection löschen und neu laden. → Über den Knopf „VPS verbinden“ Adresse und Schlüssel eingeben, testen, verbinden; danach im Kopf-Menü „Verbindung ändern“ öffnen und trennen.
   - **Erwartet:** Ohne Verbindung erscheint die Anleitung statt des Dashboards; „Verbinden“ ist erst nach erfolgreichem Test klickbar und lädt danach das Dashboard; „Trennen“ führt zur Anleitung zurück.
-- [x] **SYS-08** Verbindungs-Link — 🖥️ e2e ✅ 2026-11-15
+- [x] **SYS-08** Verbindungs-Link — 🖥️ e2e ✅ 2026-12-03
   - Ein Link/Code (#connect=…, base64url-JSON {v,u,k}) füllt Adresse und Schlüssel im Dialog und testet sofort; nichts wird ohne Bestätigung gespeichert, das Fragment verschwindet sofort aus der Adresszeile. worker_python/ops/windows/connect-link.ps1 erzeugt denselben Code (Adresse aus TUNNEL_HOSTNAME). Wird eine einfache https-Adresse (ohne
   - **Prüfung:** Einen Verbindungs-Link mit gültigem Code öffnen (z. B. → Einen unvollständigen/kaputten Code öffnen.
   - **Erwartet:** Gültiger Link zeigt das Ziel im Dialog und ein erfolgreiches Testergebnis, ohne die Verbindung schon zu speichern; ungültiger Code zeigt eine Fehlermeldung.

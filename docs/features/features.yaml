@@ -42,7 +42,7 @@ kategorien:
 
       - id: SYS-02
         titel: WebSocket-Stream + Reconnect
-        beschreibung: Verbindung zu /ws/stream; Nachrichten METRICS, LIVE_DATA, LOG werden in die Stores geleitet; bei Abbruch automatischer Reconnect, der nie aufgibt – Wartezeit 1 s, 2 s, 4 s … höchstens 30 s; wird die Seite wieder sichtbar (visibilitychange) oder der Browser wieder online, wird sofort versucht (1202-A12.1.7). Nach 10 Fehlversuchen wird wsError gesetzt (noch ohne Anzeige).
+        beschreibung: Verbindung zu /ws/stream; Nachrichten METRICS, LIVE_DATA, LOG werden in die Stores geleitet; bei Abbruch automatischer Reconnect, der nie aufgibt – Wartezeit 1 s, 2 s, 4 s … höchstens 30 s; wird die Seite wieder sichtbar (visibilitychange) oder der Browser wieder online, wird sofort versucht (1202-A12.1.7). Nach 10 Fehlversuchen wird wsError gesetzt (noch ohne Anzeige). Ereignisse eines alten Sockets (z. B. sein spätes onclose, während schon ein neuer offen ist) werden ignoriert; der Zustand steht als data-ws-connected am html-Element.
         code: [frontend_nextjs/src/store/useWebSocketManager.ts, worker_python/src/api/ws_server.py]
         tiers: [e2e, live]
         pruefung:

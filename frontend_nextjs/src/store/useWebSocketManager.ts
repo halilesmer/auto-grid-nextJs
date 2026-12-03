@@ -6,13 +6,9 @@ import { useLogsStore } from './useLogsStore';
 import { useAccountStore } from './useAccountStore';
 import { Metrics, LiveData } from './types';
 import { toWsUrl } from '@/lib/connectionCode';
+import { backoffDelayMs, shouldReportWsError } from '@/lib/wsBackoff';
 import { getConnection } from './useConnectionStore';
 import { t } from '@/i18n';
-
-// Bu kadar başarısız denemeden sonra wsError yazılır; denemeler HİÇ bitmez (1202-A12.1.7)
-const ERROR_AFTER_RETRIES = 10;
-const BASE_DELAY_MS = 1000;
-const MAX_DELAY_MS = 30000;
 
 type WSMessage =
   | { type: 'METRICS'; payload: Partial<Metrics> }
@@ -100,12 +96,12 @@ export function useWebSocketManager(
   }, []);
 
   const scheduleReconnect = useCallback(() => {
-    if (retryCountRef.current >= ERROR_AFTER_RETRIES) {
+    // Denemeler HİÇ bitmez (1202-A12.1.7); yalnız belirli sayıdan sonra wsError yazılır
+    if (shouldReportWsError(retryCountRef.current)) {
       setWsErrorRef.current(t('ws.failed'));
     }
 
-    // Bekleme en çok 30 sn (üs sınırlı: 2 ** büyük sayı gereksiz büyümesin)
-    const delay = Math.min(BASE_DELAY_MS * 2 ** Math.min(retryCountRef.current, 16), MAX_DELAY_MS);
+    const delay = backoffDelayMs(retryCountRef.current);
     retryCountRef.current += 1;
     incrementWsRetriesRef.current();
 
@@ -126,16 +122,23 @@ export function useWebSocketManager(
     const ws = new WebSocket(url);
     wsRef.current = ws;
 
+    // Eski soketin gecikmiş olayları yeni soketi bozmasın: yalnız wsRef'teki soket işlenir.
+    // (retryNow, soket CLOSING iken yenisini açabilir; eskisinin onclose'u sonra gelir.)
     ws.onopen = () => {
+      if (wsRef.current !== ws) return;
       retryCountRef.current = 0;
       resetWsRetriesRef.current();
       setWsErrorRef.current(null);
       setIsConnected(true);
     };
 
-    ws.onmessage = handleMessage;
+    ws.onmessage = (event) => {
+      if (wsRef.current !== ws) return;
+      handleMessage(event);
+    };
 
     ws.onclose = () => {
+      if (wsRef.current !== ws) return;
       setIsConnected(false);
       if (isMountedRef.current) {
         scheduleReconnect();
@@ -171,6 +174,11 @@ export function useWebSocketManager(
     resetWsRetriesRef.current();
     setIsConnected(false);
   }, []);
+
+  // Test ve hata ayıklama için: soketin durumu <html data-ws-connected="true|false"> olarak görünür
+  useEffect(() => {
+    document.documentElement.dataset.wsConnected = String(isConnected);
+  }, [isConnected]);
 
   // Sekme yeniden görünür olunca ya da tarayıcı yeniden çevrimiçi olunca beklemeden dene (1202-A12.1.7).
   // Bekleyen zamanlayıcı iptal edilir; deneme başarısız olursa onclose normal bekleme ile sürdürür.

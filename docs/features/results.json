@@ -1621,9 +1621,9 @@
   },
   "SYS-02": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-03",
       "status": "passed",
-      "tests": 1
+      "tests": 6
     },
     "live": {
       "datum": "2026-11-09",
@@ -1698,9 +1698,9 @@
   },
   "SYS-08": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-03",
       "status": "passed",
-      "tests": 5
+      "tests": 6
     }
   },
   "SYS-09": {
