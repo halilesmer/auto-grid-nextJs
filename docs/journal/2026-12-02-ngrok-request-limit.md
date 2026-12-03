@@ -2,8 +2,8 @@
 date: 2026-12-02
 author: Claude
 type: diagnosis
-status: open
-pr: []
+status: closed
+pr: [730, 731, 735, 736, 739]
 features: [SYS-07, FRM-29, FRM-30, NWS-01, ANA-06]
 areas: [frontend, worker, ops]
 ---
@@ -115,3 +115,42 @@ Halil accepted the cost and asked for the change. It is done in the frontend: se
 ## Status 1202-A12.8 (2026-12-03)
 
 Done: item 3 (`max_age=7200`); see `2026-12-03-cors-preflight-max-age.md`.
+
+## Decisions of 2026-12-03
+
+Halil decided each proposal. Items 2 to 8 of the list "Proposals" keep their text above.
+
+| Item | Decision | PR |
+|---|---|---|
+| 1202-A12.1 Tunnel | Done. The Cloudflare Tunnel carries the worker and ngrok is removed. | 730, 731 |
+| 1202-A12.7 Watchdog | Done with the tunnel change. See `2026-12-03-cloudflare-tunnel-worker-side.md`. | 730 |
+| 1202-A12.8 Preflight cache | Done: `CORSMiddleware(max_age=7200)`. | 735 |
+| 1202-A12.9 Scan cadence | Done: the scan reads a timeframe only on a new candle. | 736 |
+| 1202-A12.2 Pause polling in hidden tabs | Not done. | – |
+| 1202-A12.3 Live trades and log from the WebSocket | Not done. | – |
+| 1202-A12.4 Backoff for the scan after an error | Not done. | – |
+| 1202-A12.5 Connection check from traffic, news `from` rounded | Not done. | – |
+| `POST /api/start` returns error 524 | UI part done (A12.16): a start with no answer after more than 100 s counts as "result not known". The worker is unchanged. | 739 |
+
+### Why the items were not done
+| Item | Reason | Reopen when |
+|---|---|---|
+| A12.2 | Chrome already cuts the timers of a tab that is hidden for more than 5 minutes to at most one run per minute. There is no request quota now. The change touches six places and can show old data on the live position and deal screens. | Idle tabs load the VPS, or the battery of a phone drains. |
+| A12.3 | The worker and the frontend must change together. The change touches the data path of live positions. There is no request quota now. | Users report a delay on the position screen. Then write a separate task for the delay, not for the load. |
+| A12.4 | A12.9 already limits the repeat to the pairs that failed. The remaining case is a full outage. In an outage the requests end at Cloudflare. A fast recovery is more useful for the formation alarms. | A restart of the worker meets a burst of requests after an outage. |
+| A12.5 | The gain is about 150 requests per hour for each visible tab. The change touches the trust of the connection badge. A12.8 already caches the preflight of the connection check for 2 hours. | A measurement shows that the news requests are the largest source of preflights. Then round only `from`, as a small separate task. |
+| `POST /api/start` (option B) | Option B is "answer 202 at once". It was not done. | Error 524 is frequent. Then do option B. |
+
+### Domain
+- Auto-renew is ON in the Cloudflare Registrar. The domain is active and expires on 2027-12-02.
+- Halil checked this in the registrar panel on 2026-12-03. The public registration data show the same date.
+- The expiry date of the payment card is not verified.
+- The domain and the subdomain are not in this repository (`.claude/rules/public-address.md`).
+
+### Status
+| Item | State |
+|---|---|
+| Entered addresses of the other devices and browser profiles | Open. Halil enters the new address in each one (1202-A12.13). It is not a code task. Tracked in `2026-12-03-cloudflare-tunnel-ngrok-removed.md`. |
+| `.env.local` of the main checkout (A12.12) | Done by Halil on 2026-12-03 and verified. |
+
+This entry has no code work left. Status is `closed`. The open device step is tracked in the PR 2 entry.
