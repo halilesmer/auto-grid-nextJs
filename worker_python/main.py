@@ -120,23 +120,34 @@ allowed_origins = [
     o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()
 ]
 
-# KÖK NEDEN ÇÖZÜMÜ: allow_origins=["*"] iken allow_credentials=True OLAMAZ (Network Error verir!)
-if "*" in allowed_origins:
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=False,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
-else:
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=allowed_origins,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+# Tarayıcı preflight (OPTIONS) yanıtını bu kadar saniye önbelleğe alır (Chrome en çok 2 saat tutar; 1202-A12.8)
+CORS_MAX_AGE = 7200
+
+
+def add_cors_middleware(target_app, origins):
+    """CORS katmanını ekler. Testler taze bir uygulama ile iki dalı da çağırabilsin diye ayrı işlev."""
+    # KÖK NEDEN ÇÖZÜMÜ: allow_origins=["*"] iken allow_credentials=True OLAMAZ (Network Error verir!)
+    if "*" in origins:
+        target_app.add_middleware(
+            CORSMiddleware,
+            allow_origins=["*"],
+            allow_credentials=False,
+            allow_methods=["*"],
+            allow_headers=["*"],
+            max_age=CORS_MAX_AGE,
+        )
+    else:
+        target_app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+            max_age=CORS_MAX_AGE,
+        )
+
+
+add_cors_middleware(app, allowed_origins)
 
 # Mum ve deal yanıtları büyük olabilir (50.000 mum)
 app.add_middleware(GZipMiddleware, minimum_size=2048)

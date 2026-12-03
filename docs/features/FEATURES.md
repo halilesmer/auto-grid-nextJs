@@ -4,7 +4,7 @@
 > Aktualisieren: `scripts/features/run.sh` (oder in Claude Code `/feature-test`).
 > Manuelles Ergebnis eintragen: `scripts/features/run.sh sign ENG-13 bestanden`.
 
-**Stand:** 2026-12-03 · **256/299** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
+**Stand:** 2026-12-03 · **257/300** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
 
 Legende: 🧪 unit · 🔌 api · 🖥️ e2e (gemockt) · 🌐 live (DEMO-Konto) · 👤 manuell — ✅ bestanden · ❌ fehlgeschlagen · 🐞 bekannter Fehler (xfail) · ⏭️ übersprungen · ⏳ noch kein Ergebnis
 
@@ -14,7 +14,7 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
 
 | # | Kategorie | Stand |
 |---|---|---|
-| 1 | **SYS** – Verbindung & Infrastruktur | 13/20 |
+| 1 | **SYS** – Verbindung & Infrastruktur | 14/21 |
 | 2 | **ACC** – Konten | 13/13 |
 | 3 | **USR** – Benutzer & Zugriff | 8/17 |
 | 4 | **SET** – Allgemeine Einstellungen | 6/6 |
@@ -120,6 +120,10 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - **Prüfung:** Auf der Seite „VPS“ den VPS neu starten, MT5 nicht von Hand öffnen. → Sobald der Worker erreichbar ist, Konto wählen, eine Zone öffnen (Symbolliste) und sofort „Start Bot“ klicken. → Nur DEMO, Bot vorher stoppen: Per RDP in MT5 Extras → Optionen → Community „Python-Integration“ abwählen, MT5 beenden und neu starten, „Start Bot“ klicken. Weitere Terminals anderer Konten laufen dabei weiter (Fehler trat nur mit mehreren Terminals auf). Danach den Haken wieder setzen und MT5 neu starten.
   - **Erwartet:** /start antwortet nach spätestens ~2–3 min (Erfolg oder klare Fehlermeldung). Das Worker-Log zeigt „henüz açılıyor, öldürülmüyor“ statt „Öldürülüyor“ für ein Terminal, das jünger als 180 s ist. Scheitert der erste Start am langsamen Kaltstart, verbindet ein zweiter Start mit demselben Terminal. Ohne Python-Integration scheitert „Start Bot“ nach wenigen Sekunden mit der Meldung „… 'Python integration' kutusunu işaretleyin …“, auch wenn weitere Terminals laufen; der Worker beantwortet währenddessen andere Anfragen. Mit Haken verbindet er in Sekunden.
   - 📝 v0.7.228, VPS mit 4 Terminals, DEMO: ohne Python-Integration klare Meldung nach 14 s (vorher -10004 nach 205 s), Budget eingehalten, Worker antwortete währenddessen (12/12, max. 0,22 s); mit Haken Verbindung in 1,7 s. Kaltstart nicht wiederholt.
+- [x] **SYS-21** CORS-Preflight-Cache 2 Stunden — 🔌 api ✅ 2026-12-03
+  - Der Worker setzt bei CORS-Preflight-Antworten (OPTIONS) den Header Access-Control-Max-Age auf 7200 Sekunden (Chrome begrenzt den Wert auf 2 Stunden), in beiden Zweigen der CORS-Einrichtung (alle Origins und Liste erlaubter Origins). Der Browser fragt dieselbe URL so höchstens alle 2 Stunden per Preflight an, nicht alle 10 Minuten (Starlette-Standard 600). Weniger Preflights senken Last auf dem VPS und Tunnel-Roundtrips (1202-A12.8). Sonst ändert sich nichts.
+  - **Prüfung:** Einen Preflight an eine Worker-Adresse senden (OPTIONS mit Origin und Access-Control-Request-Method) und den Header Access-Control-Max-Age lesen.
+  - **Erwartet:** Die Antwort ist 200 und trägt Access-Control-Max-Age 7200.
 
 ## 2. ACC – Konten
 

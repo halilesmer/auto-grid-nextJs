@@ -232,6 +232,15 @@ kategorien:
           - "Nur DEMO, Bot vorher stoppen: Per RDP in MT5 Extras → Optionen → Community „Python-Integration“ abwählen, MT5 beenden und neu starten, „Start Bot“ klicken. Weitere Terminals anderer Konten laufen dabei weiter (Fehler trat nur mit mehreren Terminals auf). Danach den Haken wieder setzen und MT5 neu starten."
         erwartet: /start antwortet nach spätestens ~2–3 min (Erfolg oder klare Fehlermeldung). Das Worker-Log zeigt „henüz açılıyor, öldürülmüyor“ statt „Öldürülüyor“ für ein Terminal, das jünger als 180 s ist. Scheitert der erste Start am langsamen Kaltstart, verbindet ein zweiter Start mit demselben Terminal. Ohne Python-Integration scheitert „Start Bot“ nach wenigen Sekunden mit der Meldung „… 'Python integration' kutusunu işaretleyin …“, auch wenn weitere Terminals laufen; der Worker beantwortet währenddessen andere Anfragen. Mit Haken verbindet er in Sekunden.
 
+      - id: SYS-21
+        titel: CORS-Preflight-Cache 2 Stunden
+        beschreibung: Der Worker setzt bei CORS-Preflight-Antworten (OPTIONS) den Header Access-Control-Max-Age auf 7200 Sekunden (Chrome begrenzt den Wert auf 2 Stunden), in beiden Zweigen der CORS-Einrichtung (alle Origins und Liste erlaubter Origins). Der Browser fragt dieselbe URL so höchstens alle 2 Stunden per Preflight an, nicht alle 10 Minuten (Starlette-Standard 600). Weniger Preflights senken Last auf dem VPS und Tunnel-Roundtrips (1202-A12.8). Sonst ändert sich nichts.
+        code: [worker_python/main.py, worker_python/tests/api/test_cors_max_age_api.py]
+        tiers: [api]
+        pruefung:
+          - Einen Preflight an eine Worker-Adresse senden (OPTIONS mit Origin und Access-Control-Request-Method) und den Header Access-Control-Max-Age lesen.
+        erwartet: Die Antwort ist 200 und trägt Access-Control-Max-Age 7200.
+
   # ---------------------------------------------------------------------------
   - id: ACC
     titel: Konten
