@@ -371,6 +371,11 @@ interface Real {
   rs: number;
   b: number;
   expect: Record<string, CheckState>;
+  /**
+   * Kerzenbeginn von LS, N1 und N2: die Punkte werden vorgegeben (`checkOboCandidate`), die Suche wählt nicht. Nötig, wo die Suche die Basis nicht zeigt:
+   * läuft ein anderer Handel (Vorrang) oder ist der Handel beim Einstieg nicht gezeigt gewesen (Regel B, 1203-P1 Schritt 3)
+   */
+  own?: { ls: number; n1: number; n2: number };
 }
 
 const GOOD = { '01': M, '02': M, '03': M, '04': M, '05': M, '11': M, '12': M, '13': N, '14': N } as const;
@@ -381,9 +386,10 @@ const REAL: Real[] = [
   { file: 'obo-buy-h4-02', t: 1762545600, side: 'buy', verdict: 'valid', k: 1762286400, rs: 1762502400, b: 1762531200, expect: { ...GOOD, '06': N, '07': N, '08': M } },
   // OBO (Verkauf) mit konsolidierter rechter Schulter
   { file: 'obo-sell-h4-01', t: 1763755200, side: 'sell', verdict: 'valid', k: 1763596800, rs: 1763712000, b: 1763740800, expect: { ...GOOD, '06': M, '07': M, '08': N } },
-  // gültig, dann verletzt: zwei Kerzen später schließt eine Kerze über der rechten Schulter
-  { file: 'obo-gone-h4-01', t: 1767585600, side: 'sell', verdict: 'valid', k: 1767168000, rs: 1767355200, b: 1767571200, expect: { ...GOOD } },
-  { file: 'obo-gone-h4-01', t: 1767614400, side: 'sell', verdict: 'invalid', k: 1767168000, rs: 1767355200, b: 1767571200, expect: { ...GOOD, '13': M } },
+  // gültig, dann verletzt: zwei Kerzen später schließt eine Kerze über der rechten Schulter. In dieser Reihe läuft zugleich ein Kauf-Handel (Einstieg 1766980800,
+  // Vorrang), also zeigt die Suche den Verkauf nicht: die Punkte sind vorgegeben
+  { file: 'obo-gone-h4-01', t: 1767585600, side: 'sell', verdict: 'valid', k: 1767168000, rs: 1767355200, b: 1767571200, expect: { ...GOOD }, own: { ls: 1767009600, n1: 1767096000, n2: 1767326400 } },
+  { file: 'obo-gone-h4-01', t: 1767614400, side: 'sell', verdict: 'invalid', k: 1767168000, rs: 1767355200, b: 1767571200, expect: { ...GOOD, '13': M }, own: { ls: 1767009600, n1: 1767096000, n2: 1767326400 } },
   // Negativfall: der Preis fällt vor dem Nackenbruch unter N1, der Trend hat gedreht (Libra, keine Kopf-Schulter)
   { file: 'obo-libra-h4-01', t: 1761681600, side: 'sell', verdict: 'invalid', k: 1761321600, rs: 1761638400, b: 1761667200, expect: { '01': M, '02': M, '03': M, '04': M, '05': N, '11': M } },
 ];
@@ -392,7 +398,17 @@ for (const r of REAL) {
   frm(`echte Reihe ${r.file} bei t=${r.t}`, () => {
     const fx = loadReal(r.file);
     const known = fx.bars.filter((b) => b.time + H4 <= r.t);
-    const c = analyzeObo(new FormationContext(fx.symbol, { H4: known }, { trend: trendOf(known) }), r.t)[0].candidate;
+    const run = (bars: typeof known) => {
+      const ctx = new FormationContext(fx.symbol, { H4: bars }, { trend: trendOf(bars) });
+      if (!r.own) return analyzeObo(ctx, r.t)[0].candidate;
+      const at = (time: number, high: boolean): Anchor => {
+        const b = fx.bars.find((x) => x.time === time)!;
+        return { time, price: high ? b.high : b.low };
+      };
+      const top = r.side === 'sell';
+      return checkOboCandidate(ctx, r.t, { tf: 'H4', ls: at(r.own.ls, top), n1: at(r.own.n1, !top), k: at(r.k, top), n2: at(r.own.n2, !top), rs: at(r.rs, top) });
+    };
+    const c = run(known);
     expect(c.side).toBe(r.side);
     expect(c.verdict).toBe(r.verdict);
     expect(c.points.K.time).toBe(r.k);
@@ -400,7 +416,7 @@ for (const r of REAL) {
     expect(c.points.B.time).toBe(r.b);
     for (const [n, want] of Object.entries(r.expect)) expect(state(c, idOf(Number(n))), idOf(Number(n))).toBe(want);
     // Kein Blick in die Zukunft: mit allen Kerzen der Datei und gleichem t derselbe Befund
-    const full = analyzeObo(new FormationContext(fx.symbol, { H4: fx.bars }, { trend: trendOf(fx.bars) }), r.t)[0].candidate;
+    const full = run(fx.bars);
     expect(full.checks.map((x) => [x.id, x.state])).toEqual(c.checks.map((x) => [x.id, x.state]));
     expect(full.verdict).toBe(c.verdict);
   });

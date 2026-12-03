@@ -17,7 +17,7 @@ export const RULE_VERSION: Record<ScanFormation, number> = {
   CYP: 2,
   CDT: 1,
   LIB: 2,
-  OBO: 2,
+  OBO: 3,
   TDF: 2,
 };
 
@@ -332,6 +332,7 @@ export const RULE_FILES: Record<ScanFormation, string[]> = {
     'frontend_nextjs/src/lib/formation/sigChecks.ts',
     'frontend_nextjs/src/lib/formation/trade.ts',
     'frontend_nextjs/src/lib/formation/tradeApply.ts',
+    'frontend_nextjs/src/lib/formation/tradeSelect.ts',
     'frontend_nextjs/src/lib/formation/tradeStatus.ts',
     'frontend_nextjs/src/lib/formation/trd.ts',
     'frontend_nextjs/src/lib/formation/trdFormation.ts',

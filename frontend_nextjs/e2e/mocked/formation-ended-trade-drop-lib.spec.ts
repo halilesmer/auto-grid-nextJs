@@ -28,14 +28,16 @@ import { analyzeBat } from '../../src/lib/formation/batChecks';
 import { analyzeBut } from '../../src/lib/formation/butChecks';
 import { analyzeCrb } from '../../src/lib/formation/crbChecks';
 import { analyzeCyp } from '../../src/lib/formation/cypChecks';
+import { analyzeObo } from '../../src/lib/formation/oboChecks';
 import { analyzeGar } from '../../src/lib/formation/garChecks';
 import type { Candidate } from '../../src/lib/formation/types';
-import { H4, barsOf, mirror, plain, zig, type Row } from '../fixtures/formation-rows';
+import { H4, barsOf, mirror, patched, plain, zig, type Row } from '../fixtures/formation-rows';
 import { CHART_TREND_HL2, FIXTURE_TREND, named } from '../fixtures/formation-trend';
 import { EURUSD_H1_0817_0831, EURUSD_H4_0720_0914, type VanishRow } from '../fixtures/formation-vanish-rows';
 
 const harmonic = (title: string, fn: () => void) => test(title, { tag: '@FRM-07' }, fn);
 const abcd = (title: string, fn: () => void) => test(title, { tag: '@FRM-05' }, fn);
+const obo = (title: string, fn: () => void) => test(title, { tag: ['@FRM-10', '@FRM-54'] }, fn);
 
 type Analyze = (ctx: FormationContext, t: number) => { tf: string; candidate: Candidate }[];
 const ctxOf = (rows: Row[]) => new FormationContext('TEST', { H4: { bars: barsOf(rows, H4), missing: [] } }, { trend: FIXTURE_TREND });
@@ -54,22 +56,39 @@ interface Case {
   entryIdx: number;
   endIdx: number;
   side: 'buy' | 'sell';
+  /** Stand am Ende; ohne Angabe `stopped` */
+  end?: 'stopped' | 'target';
 }
 
 const BUT_ROWS = zig([100, 130, 106.42, 120.99, 66], [18, 4, 4, 16], 0);
 const GAR_ROWS = zig([100, 130, 111.46, 122.92, 95], [18, 4, 4, 16], 0);
 const ABCD_ROWS = [...zig([100, 130, 114, 160], [8, 8, 14], 0), ...Array.from({ length: 6 }, () => plain(159.5, 159.6))];
 
+/**
+ * OBO (1203-P1 Schritt 3): Verkauf, LS 135 (Index 54), N1 120 (58), K 150 (62), N2 121 (66), RS 136 (70); der Schluss der Kerze 73 (116,5) bricht die
+ * Nackenlinie: Einstieg 116,5, Stop = RS 136 (Schluss darüber), ein Ziel = Hals − h = 92,375 (Docht darunter). Reihen wie formation-obo-lib.spec.ts.
+ */
+const oboRows = (points: number[]): Row[] => {
+  const rows: Row[] = [...Array.from({ length: 40 }, () => plain(100, 100)), ...zig(points, 4, 3)];
+  return patched(rows, 73, [rows[73][0], rows[73][0] + 0.1, 108, 116.5]);
+};
+const OBO_STOP_ROWS = oboRows([100, 120, 108, 135, 120, 150, 121, 136, 110, 140]);
+const OBO_TARGET_ROWS = oboRows([100, 120, 108, 135, 120, 150, 121, 136, 110, 90]);
+
 const CASES: (Case & { tag: typeof harmonic })[] = [
   { tag: harmonic, name: 'Butterfly Kauf', analyze: analyzeBut, rows: BUT_ROWS, entryIdx: 37, endIdx: 42, side: 'buy' },
   { tag: harmonic, name: 'Butterfly Verkauf (Spiegel)', analyze: analyzeBut, rows: mirror(BUT_ROWS), entryIdx: 37, endIdx: 42, side: 'sell' },
   { tag: harmonic, name: 'Gartley Kauf', analyze: analyzeGar, rows: GAR_ROWS, entryIdx: 38, endIdx: 43, side: 'buy' },
   { tag: abcd, name: 'AB=CD Verkauf', analyze: abcdMechanics, rows: ABCD_ROWS, entryIdx: 27, endIdx: 31, side: 'sell' },
+  { tag: obo, name: 'OBO Verkauf: Stop (Schluss jenseits der rechten Schulter)', analyze: analyzeObo, rows: OBO_STOP_ROWS, entryIdx: 73, endIdx: 78, side: 'sell' },
+  { tag: obo, name: 'OBO Kauf (Spiegel): Stop', analyze: analyzeObo, rows: mirror(OBO_STOP_ROWS), entryIdx: 73, endIdx: 78, side: 'buy' },
+  { tag: obo, name: 'OBO Verkauf: das eine Ziel (Hals − h)', analyze: analyzeObo, rows: OBO_TARGET_ROWS, entryIdx: 73, endIdx: 78, side: 'sell', end: 'target' },
+  { tag: obo, name: 'OBO Kauf (Spiegel): das eine Ziel', analyze: analyzeObo, rows: mirror(OBO_TARGET_ROWS), entryIdx: 73, endIdx: 78, side: 'buy', end: 'target' },
 ];
 
 test.describe('Suche: ein beendeter Handel hält den Platz der aktuellen Formation nicht (1202-A3.1)', () => {
   for (const c of CASES) {
-    c.tag(`${c.name}: läuft bis zum Stop, zeigt das Ende zum Schluss der Endkerze einmal, danach nie wieder`, () => {
+    c.tag(`${c.name}: läuft bis zum Ende, zeigt das Ende zum Schluss der Endkerze einmal, danach nie wieder`, () => {
       const ctx = ctxOf(c.rows);
       // Vorbedingung: der Handel läuft in der Kerze vor dem Ende
       const running = shownAfter(c.analyze, ctx, c.endIdx - 1);
@@ -77,7 +96,7 @@ test.describe('Suche: ein beendeter Handel hält den Platz der aktuellen Formati
       expect(tradeOf(running)).toEqual({ entryIdx: c.entryIdx, status: 'open', end: null });
       // Ende in der letzten Kerze: es zeigt sich einmal (1120-A42.1)
       const ending = shownAfter(c.analyze, ctx, c.endIdx);
-      expect(tradeOf(ending)).toEqual({ entryIdx: c.entryIdx, status: 'stopped', end: c.endIdx });
+      expect(tradeOf(ending)).toEqual({ entryIdx: c.entryIdx, status: c.end ?? 'stopped', end: c.endIdx });
       // jede spätere Kerze: der beendete Handel ist kein Kandidat mehr; ohne andere Basis gibt es keinen Kandidaten
       const after: string[] = [];
       for (let i = c.endIdx + 1; i < c.rows.length; i++) {
@@ -97,6 +116,7 @@ test.describe('Suche: ein beendeter Handel hält den Platz der aktuellen Formati
     ['BUT', analyzeBut],
     ['CRB', analyzeCrb],
     ['CYP', analyzeCyp],
+    ['OBO', analyzeObo],
   ];
   const WINDOWS: ['H1' | 'H4', VanishRow[]][] = [
     ['H1', EURUSD_H1_0817_0831],
@@ -122,6 +142,23 @@ test.describe('Suche: ein beendeter Handel hält den Platz der aktuellen Formati
     expect(stale).toEqual([]);
     // Vorbedingung: die Fenster enthalten beendete Handel, die ihr Ende einmal zeigen
     expect(endedShown, 'gezeigte Enden').toBeGreaterThan(0);
+  });
+
+  // OBO auf echten Kerzen (EURUSD H1, Chart-Standard-Trendzug): hier steht gültiger OBO nur in dieser Reihe (Messung 1203-P1). Verkauf mit Einstieg in Kerze 171
+  // (gültig) und dem einen Ziel in Kerze 193; ein Verkauf mit Einstieg in Kerze 216 endet im Stop in Kerze 221
+  obo('OBO auf echten EURUSD-H1-Kerzen: das eine Ziel (Kerze 193) und ein Stop (Kerze 221) zeigen ihr Ende einmal, danach nie wieder', () => {
+    const bars = EURUSD_H1_0817_0831.map(([time, open, high, low, close]) => ({ time, open, high, low, close }));
+    const ctx = new FormationContext('EURUSD', { H1: { bars, missing: [] } }, { trend: CHART_TREND_HL2 });
+    const shown = (i: number) => analyzeObo(ctx, bars[i].time + 3600).find((a) => a.tf === 'H1')!.candidate;
+    expect(tradeOf(shown(192))).toEqual({ entryIdx: 171, status: 'open', end: null });
+    expect(tradeOf(shown(193))).toEqual({ entryIdx: 171, status: 'target', end: 193 });
+    expect(shown(193).verdict).toBe('valid');
+    expect(tradeOf(shown(220))).toEqual({ entryIdx: 216, status: 'open', end: null });
+    expect(tradeOf(shown(221))).toEqual({ entryIdx: 216, status: 'stopped', end: 221 });
+    for (const i of [194, 200, 222, 230]) {
+      const t = tradeOf(shown(i));
+      expect(t === null || t.end === null || t.end >= i, `Kerze ${i}: beendeter Handel gezeigt ${JSON.stringify(t)}`).toBe(true);
+    }
   });
 
   abcd('AB=CD nach TP1 und TP2 mit offenem Wiedereinstieg bleibt aktuell; schließt eine Kerze jenseits der Zone, fällt es weg (1114-A4.4)', () => {

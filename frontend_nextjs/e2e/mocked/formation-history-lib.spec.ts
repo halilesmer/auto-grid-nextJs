@@ -19,10 +19,11 @@ import { tradeLedgerOf } from '../../src/lib/formation/shownTrade';
 import { RULE_VERSION } from '../../src/lib/formation/ruleVersion';
 import { runOf } from '../../src/lib/formation/tradeStatus';
 import type { ContextTimeframe, TrendSettings } from '../../src/lib/formation/params';
+import { OBO_IDENTITY } from '../../src/lib/formation/oboChecks';
 import { scanFormations, type ScanFormation } from '../../src/lib/formation/scan';
 import { enteredTrade, pointsKey, tradeKey } from '../../src/lib/formation/shownTrade';
 import type { FormationBar } from '../../src/lib/formation/types';
-import { D1, H4, barsOf, mirror, plain, zig, type Row } from '../fixtures/formation-rows';
+import { D1, H4, barsOf, mirror, patched, plain, zig, type Row } from '../fixtures/formation-rows';
 import { CHART_TREND_HL2, FIXTURE_TREND, named, trendOf } from '../fixtures/formation-trend';
 import { XAUUSD_M15_0925_1008 } from '../fixtures/formation-ghost-xau-rows';
 import { EURUSD_H1_0817_0831, EURUSD_H4_0720_0914, type VanishRow } from '../fixtures/formation-vanish-rows';
@@ -57,7 +58,7 @@ function oracle(s: Series): string[] {
       if (!FORMS.includes(h.form) || !enteredTrade(h.candidate)) continue;
       const bars = s.input[h.tf]!;
       if (bars[h.candidate.trade!.entryIdx!].time + TIMEFRAME_SEC[h.tf] !== c) continue;
-      out.add(`${h.form}|${h.tf}|${tradeKey(h.candidate, bars)}|${pointsKey(h.candidate)}|${h.candidate.verdict}`);
+      out.add(`${h.form}|${h.tf}|${tradeKey(h.candidate, bars)}|${pointsKey(h.candidate, h.form === 'OBO' ? OBO_IDENTITY : undefined)}|${h.candidate.verdict}`);
     }
   }
   return [...out].sort();
@@ -106,7 +107,21 @@ const cypher = (name: string, rows: Row[]): Series => {
 };
 const CYP_ROWS = cypRows([100, 130, 115, 139, 108.35], 3);
 
+// OBO (1203-P1 Schritt 3): Verkauf mit Nackenbruch auf Kerze 73, danach Stop (Schluss jenseits der rechten Schulter) oder das eine Ziel (Hals − h);
+// Reihen wie formation-ended-trade-drop-lib.spec.ts. Nur gültig bei breiter Bruchkerze (OBO-12), darum die Anpassung auf Kerze 73
+const oboRows = (points: number[]): Row[] => {
+  const rows: Row[] = [...Array.from({ length: 40 }, () => plain(100, 100)), ...zig(points, 4, 3)];
+  return patched(rows, 73, [rows[73][0], rows[73][0] + 0.1, 108, 116.5]);
+};
+const OBO_STOP = oboRows([100, 120, 108, 135, 120, 150, 121, 136, 110, 140]);
+const OBO_TARGET = oboRows([100, 120, 108, 135, 120, 150, 121, 136, 110, 90]);
+
 const SERIES: (() => Series)[] = [
+  () => synthetic('OBO Verkauf: Stop', OBO_STOP),
+  () => synthetic('OBO Kauf: Stop (Spiegel)', mirror(OBO_STOP)),
+  () => synthetic('OBO Verkauf: Ziel', OBO_TARGET),
+  () => synthetic('OBO Kauf: Ziel (Spiegel)', mirror(OBO_TARGET)),
+  ...['obo-buy-h4-01', 'obo-buy-h4-02', 'obo-sell-h4-01', 'obo-gone-h4-01'].map((n) => () => fixture(n)),
   () => cypher('Cypher Kauf', CYP_ROWS),
   () => cypher('Cypher Verkauf (Spiegel)', mirror(CYP_ROWS)),
   () => single('EURUSD H1', 'EURUSD', 'H1', rowsToBars(EURUSD_H1_0817_0831), CHART_TREND_HL2, 0.35),
@@ -136,6 +151,7 @@ test.describe('Formationsverlauf: gezeigte Handel aus dem Handelsbuch (1202-A3)'
     // Vorbedingung: die Reihen tragen gezeigte Handel, gültige darunter, und jede Formation der Aufzeichnung kommt vor
     expect(counts.valid, 'gültige Handel').toBeGreaterThan(5);
     expect(counts.cypValid, 'gültige Cypher').toBeGreaterThan(0);
+    expect(counts.perForm.OBO ?? 0, 'OBO-Handel').toBeGreaterThan(0);
     expect(Object.keys(counts.perForm).sort(), 'Formationen').toEqual([...HISTORY_FORMS].sort());
   });
 });

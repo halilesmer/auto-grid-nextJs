@@ -62,6 +62,11 @@ export interface TradeSearch {
   misses: (c: Candidate) => number;
   /** Misst die Basen der Zeiteinheit (`env` mit Kerzen bis `at`; ein früherer Schluss kommt ohne Zonen, 1122-A41.1) */
   measure: (env: Env, tf: ContextTimeframe, at: number) => Measured;
+  /**
+   * Macht aus dem gewählten Kandidaten den vollen: `measure` darf frühere Basen leicht messen (nur Punkte und Handel, ohne Prüfungen), weil die meisten nie
+   * gezeigt werden. Die Auswahl rechnet mit den leichten, der gezeigte (und `recordShown`) ist der volle. Ohne Angabe bleibt der Kandidat.
+   */
+  finalize?: (c: Candidate) => Candidate;
 }
 
 export interface TradeSearchRun {
@@ -146,7 +151,8 @@ export function tradeSearchOf(ctx: FormationContext, s: TradeSearch): TradeSearc
       kept = { candidate: c, unmet, entryIdx, frozen: isFrozen };
     }
     const sameCandle = kept !== null && kept.candidate.trade!.status!.endIdx === last && best !== null && enteredTrade(best) && best.trade!.entryIdx === last;
-    const shown = (sameCandle ? best : kept?.candidate) ?? best;
+    const picked = (sameCandle ? best : kept?.candidate) ?? best;
+    const shown = picked && s.finalize ? s.finalize(picked) : picked;
     recordShown(keys, tf, bars, shown, undefined, s.points);
     return shown;
   };
@@ -198,4 +204,85 @@ export function earlierBases<B>(o: {
   }
   if (!firstSeen && first >= 0 && first < last) visit(first);
   return out;
+}
+
+/** Beschreibung der Basen einer Formation für `earlierIndexOf` */
+export interface EarlierSpec<B> {
+  /** Name der Formation (mit Zeiteinheit und erster Kerze der Schlüssel des Index) */
+  form: string;
+  keyOf: (b: B) => string;
+  /** Die Basen, die zur Kerze `k` galten (nur Kerzen bis `k`) */
+  basesAt: (bars: Bars, k: number) => readonly B[];
+  /** Kerzen, an denen sich die Basen ändern können (Reihenfolge und doppelte Werte egal); zwischen zwei solchen Kerzen sind die Basen gleich */
+  changeTimes: (bars: Bars) => readonly number[];
+}
+
+/** Auftreten einer Basis: sie galt von Kerze `from` bis vor Kerze `to` (`Infinity`: bis zur jüngsten gerechneten Kerze) */
+interface Span {
+  from: number;
+  to: number;
+}
+interface Seen<B> {
+  base: B;
+  spans: Span[];
+}
+interface BaseIndex<B> {
+  /** erste gerechnete Kerze: der Index beginnt eine Fensterlänge vor dem ersten Fenster, das er bediente (nicht an der ersten Kerze der Reihe) */
+  start: number;
+  done: number;
+  seen: Map<string, Seen<B>>;
+  open: Set<string>;
+}
+
+const indexes = new WeakMap<FormationContext, Map<string, BaseIndex<never>>>();
+
+/**
+ * Frühere Basen wie `earlierBases`, aber mit einem Index je Kontext, Formation, Zeiteinheit und erster Kerze, der nur die neuen Änderungskerzen rechnet: wann jede
+ * Basis galt (Spannen). `earlierBases` rechnet bei jedem Aufruf alle Kerzen des Fensters neu; bei einer Formation mit vielen Suchen je Lauf (die Regel B ruft die Suche
+ * zu früheren Schlüssen auf) kostet das ein Vielfaches des übrigen Laufs (Messung OBO, 1203-P1 Schritt 3).
+ * Die Basen früherer Kerzen hängen nur von den Kerzen bis dahin ab, also gilt der Index für jede kürzere Kerzenliste desselben Kontexts.
+ * Liefert die Basen, die in einer Kerze von `windowStart` bis vor die letzte Kerze galten und nicht zu `current` (Schlüssel der heutigen Basen) gehören.
+ */
+export function earlierIndexOf<B>(ctx: FormationContext, spec: EarlierSpec<B>): (o: { tf: ContextTimeframe; bars: Bars; windowStart: number; current: ReadonlySet<string> }) => B[] {
+  return ({ tf, bars, windowStart, current }) => {
+    const last = bars.length - 1;
+    if (last < 1) return [];
+    let byId = indexes.get(ctx);
+    if (!byId) indexes.set(ctx, (byId = new Map()));
+    const id = `${spec.form}|${tf}|${bars[0].time}`;
+    let ix = byId.get(id) as BaseIndex<B> | undefined;
+    if (!ix) byId.set(id, (ix = { start: 0, done: -1, seen: new Map(), open: new Set() }) as BaseIndex<never>);
+    ix = ix as BaseIndex<B>;
+    const first = bars.findIndex((b) => b.time >= windowStart);
+    if (first < 0) return [];
+    // ein früheres Fenster als der Index deckt: neu aufbauen, mit einer Fensterlänge Vorlauf (Suchen zu früheren Schlüssen reichen höchstens so weit zurück)
+    if (ix.done >= 0 && first < ix.start) Object.assign(ix, { done: -1, seen: new Map(), open: new Set() });
+    if (ix.done < 0) ix.start = Math.max(0, first - 3 * Math.max(1, last - first));
+    // neue Änderungskerzen bis vor die letzte Kerze, aufsteigend
+    const ts = [...new Set(spec.changeTimes(bars))].filter((k) => k > ix.done && k >= ix.start && k < last).sort((a, b) => a - b);
+    for (const k of ts) {
+      tradeSelectWork.basesAt++;
+      const now = new Set<string>();
+      for (const b of spec.basesAt(bars, k)) {
+        const key = spec.keyOf(b);
+        now.add(key);
+        let e = ix.seen.get(key);
+        if (!e) ix.seen.set(key, (e = { base: b, spans: [] }));
+        if (!ix.open.has(key)) e.spans.push({ from: k, to: Infinity });
+      }
+      for (const key of ix.open) if (!now.has(key)) ix.seen.get(key)!.spans[ix.seen.get(key)!.spans.length - 1].to = k;
+      ix.open = now;
+      ix.done = k;
+    }
+    // die erste Kerze im Fenster: eine Basis, die vor dem Fenster begann und in das Fenster reicht, gilt dort (Spannen mit `max(from, first)`)
+    const out: { base: B; young: number }[] = [];
+    for (const [key, e] of ix.seen) {
+      if (current.has(key)) continue;
+      let young = -1;
+      for (const s of e.spans) if (Math.max(s.from, first) <= Math.min(s.to - 1, last - 1)) young = Math.max(young, Math.min(s.to - 1, last - 1));
+      if (young >= 0) out.push({ base: e.base, young });
+    }
+    // jüngste zuerst (wie `earlierBases`)
+    return out.sort((a, b) => b.young - a.young).map((x) => x.base);
+  };
 }

@@ -11,7 +11,7 @@ import { expect, test } from '@playwright/test';
 import { FormationContext } from '../../src/lib/formation/context';
 import { buildEnv, type Env } from '../../src/lib/formation/reasons';
 import { tradeKey, tradeLedgerOf } from '../../src/lib/formation/shownTrade';
-import { earlierBases, tradeSearchOf, tradeSelectWork } from '../../src/lib/formation/tradeSelect';
+import { earlierBases, earlierIndexOf, tradeSearchOf, tradeSelectWork } from '../../src/lib/formation/tradeSelect';
 import { tradeStatusOf } from '../../src/lib/formation/tradeStatus';
 import type { Candidate, FormationBar } from '../../src/lib/formation/types';
 import { FIXTURE_TREND } from '../fixtures/formation-trend';
@@ -188,4 +188,26 @@ select('earlierBases: pencere içindeki eski tabanlar, en yeni önce, her taban 
   // yalnız değişim zamanları verilse de pencerenin ilk mumu bakılır: oradan pencereye uzanan taban kaçmaz
   const sparse = earlierBases({ bars, windowStart: bars[25].time, basesAt, keyOf: (b) => b.id, times: [69] });
   expect(sparse.map((o) => [o.base.id, o.at])).toEqual([['b6', 69], ['b2', 25]]);
+});
+
+select('earlierIndexOf: aynı eski tabanlar kümesi (earlierBases ile), artımlı; kısa mum listesi aynı indeksi kullanır', () => {
+  const bars = series({});
+  const ctx = new FormationContext('TEST', { H4: { bars, missing: [] } }, { trend: FIXTURE_TREND });
+  // tabanlar her 10 mumda değişir; "always" hep geçerli, "gone" yalnız 30-49 arası, "back" 20-29 ve 60 sonrası
+  const basesAt = (_: readonly FormationBar[], k: number) => [
+    { id: `b${Math.floor(k / 10)}` },
+    { id: 'always' },
+    ...(k >= 30 && k < 50 ? [{ id: 'gone' }] : []),
+    ...((k >= 20 && k < 30) || k >= 60 ? [{ id: 'back' }] : []),
+  ];
+  const changeTimes = () => [9, 19, 29, 39, 49, 59, 69].map((k) => k + 1);
+  const index = earlierIndexOf<{ id: string }>(ctx, { form: 'TST-INDEX', keyOf: (b) => b.id, basesAt, changeTimes });
+  const ids = (xs: { id: string }[]) => xs.map((b) => b.id).sort();
+  const viaHelper = (windowStart: number, current: string[]) =>
+    ids(earlierBases({ bars, windowStart, basesAt: (k) => basesAt(bars, k), keyOf: (b) => b.id, times: changeTimes().filter((k) => k < bars.length - 1) }).map((o) => o.base).filter((b) => !current.includes(b.id)));
+  const current = ['b7', 'always', 'back'];
+  for (const start of [25, 45, 65]) expect(ids(index({ tf: 'H4', bars, windowStart: bars[start].time, current: new Set(current) })), `Fenster ab ${start}`).toEqual(viaHelper(bars[start].time, current));
+  // eine kürzere Liste (früherer Schluss) findet nur Tabanlar, die bis dahin galten
+  const head = bars.slice(0, 41);
+  expect(ids(index({ tf: 'H4', bars: head, windowStart: bars[0].time, current: new Set(['b4', 'always', 'gone']) }))).toEqual(['b1', 'b2', 'b3', 'back']);
 });
