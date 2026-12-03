@@ -8,6 +8,7 @@ import { useFormat, useLocale, useT, type MessageKey } from '@/i18n';
 import { ruleText } from '@/lib/formation/ruleTexts';
 import type { ScanHit } from '@/lib/formation/scan';
 import { CRV_EPS as EPS, outcomesOf, pipSizeOf, realizedOutcomesOf, tradeMetrics } from '@/lib/formation/trade';
+import { singleTargetView } from '@/lib/formation/tradeView';
 import { cn } from '@/lib/utils';
 
 /**
@@ -53,6 +54,8 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
   const hdl02 = metrics !== null && metrics.crv < 1 - EPS;
   const outcomes = outcomesOf(trade, candidate.side);
   const status = trade.status;
+  // Ein Ziel (1203-P1.1, Entwurf 1203-D1.1–D1.3): „Hedef“ statt TP1, zwei Ergebnis-Kästen, keine Texte für TP2 oder Aufteilung
+  const single = trade.single ? singleTargetView(trade, candidate.side) : null;
   // Tatsächliche Werte (1115-A21.1): nur für den hervorgehobenen Kasten und „TP2 kommt“; blasse Kästen bleiben beim Einstiegswert
   const realized = realizedOutcomesOf(trade, candidate.side, status);
   const stopped = status?.kind === 'stopped';
@@ -99,7 +102,8 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
         };
       return { active: false, dim: true, label: base, actual: false };
     }
-    const hitKey = { stopped: 'stop', breakeven: status.tp2Fill !== undefined ? 'tp12' : 'tp1', tp12: 'tp12', tp123: 'tp123' }[status.kind];
+    // `target` hat eigene Kästen (Ein-Ziel-Ansicht); hier nie erreicht
+    const hitKey = { stopped: 'stop', breakeven: status.tp2Fill !== undefined ? 'tp12' : 'tp1', tp12: 'tp12', tp123: 'tp123', target: 'stop' }[status.kind];
     return { active: key === hitKey, dim: key !== hitKey, label: base, actual: key === hitKey };
   };
   const rText = (v: number) =>
@@ -161,6 +165,7 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
   // Titel und Zusatzzeile der Statuszeile: mit großem Ziel bleibt der Handel nach TP1 und TP2 offen, nach TP2 mit Rest am Einstieg
   const statusKey = (sub: boolean) => {
     if (!status) return '';
+    if (single) return (sub ? single.sub : single.status) ?? '';
     const open = big && (status.kind === 'tp1' || status.kind === 'tp12');
     if (status.kind === 'stopped') return sub ? `formation.trade.status.stopped.${status.stopBy ?? 'close'}` : 'formation.trade.status.stopped';
     if (status.kind === 'breakeven' && status.tp2Fill !== undefined) return sub ? 'formation.trade.status.breakeven.sub' : 'formation.trade.status.breakeven12';
@@ -264,14 +269,14 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
           className={cn(
             'flex flex-wrap items-center gap-1.5 border-b px-2.5 py-2',
             status.kind === 'stopped' && 'border-danger/35 bg-danger/12',
-            (status.kind === 'tp1' || status.kind === 'tp12' || status.kind === 'tp123' || status.kind === 'breakeven') && 'border-success/35 bg-success/12',
+            (status.kind === 'tp1' || status.kind === 'tp12' || status.kind === 'tp123' || status.kind === 'breakeven' || status.kind === 'target') && 'border-success/35 bg-success/12',
             status.kind === 'open' && 'border-border bg-muted/40',
           )}
         >
           {status.kind === 'open' && <Clock size={13} aria-hidden="true" className="shrink-0 text-info" />}
           {status.kind === 'stopped' && <X size={13} strokeWidth={3} aria-hidden="true" className="shrink-0 text-danger" />}
           {status.kind === 'breakeven' && <Minus size={13} strokeWidth={3} aria-hidden="true" className="shrink-0 text-success" />}
-          {(status.kind === 'tp1' || status.kind === 'tp12' || status.kind === 'tp123') && <Check size={13} strokeWidth={3} aria-hidden="true" className="shrink-0 text-success" />}
+          {(status.kind === 'tp1' || status.kind === 'tp12' || status.kind === 'tp123' || status.kind === 'target') && <Check size={13} strokeWidth={3} aria-hidden="true" className="shrink-0 text-success" />}
           <span className="min-w-0 flex-1">
             <span
               className={cn(
@@ -287,7 +292,7 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
               {t(statusKey(true) as 'formation.trade.status.tp1.sub')}
             </span>
           </span>
-          <InfoHint hint={t(big ? 'formation.trade.status.big.hint' : 'formation.trade.status.hint')} />
+          <InfoHint hint={t(single?.statusHint ?? (big ? 'formation.trade.status.big.hint' : 'formation.trade.status.hint'))} />
         </div>
       )}
       <div className={cn(veto && 'opacity-70')} data-testid="trade-values">
@@ -332,11 +337,13 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
               </span>
             )}
           </div>
-          {target('tp1', early ? t('formation.trade.early.target1') : t('formation.trade.tp1'), trade.tp1, {
-            share: trade.tp2 !== undefined ? shareText : undefined,
-            state: stateOf('tp1'),
-            ...(early ? { hint: 'formation.trade.early.target1.hint', note: t('formation.trade.early.target1.sub') } : {}),
-          })}
+          {single
+            ? target('tp1', t(single.label), trade.tp1, { wide: true, state: single.state, hint: single.hint })
+            : target('tp1', early ? t('formation.trade.early.target1') : t('formation.trade.tp1'), trade.tp1, {
+                share: trade.tp2 !== undefined ? shareText : undefined,
+                state: stateOf('tp1'),
+                ...(early ? { hint: 'formation.trade.early.target1.hint', note: t('formation.trade.early.target1.sub') } : {}),
+              })}
           {early?.target2 != null &&
             target('tp2', t('formation.trade.early.target2'), early.target2, {
               hint: 'formation.trade.early.target2.hint',
@@ -378,8 +385,8 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
         )}
         <div className="flex items-center gap-2.5 border-t border-border px-2.5 py-2">
           <span className="flex items-center gap-1 text-xs text-muted-foreground">
-            {t(early ? 'formation.trade.early.crv' : 'formation.trade.crv')}
-            <InfoHint hint={t('formation.trade.crv.hint')} />
+            {t(single?.crvLabel ?? (early ? 'formation.trade.early.crv' : 'formation.trade.crv'))}
+            <InfoHint hint={t(single ? single.crvHint : 'formation.trade.crv.hint')} />
           </span>
           <span data-testid="trade-crv" className={cn('text-[15px] font-semibold tabular-nums', !metrics && 'text-muted-foreground', hdl02 && 'text-warning')}>
             {crvText}
@@ -403,6 +410,33 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
       {early && (
         <div data-testid="trade-early-footer" className="border-t border-border px-2.5 py-2 text-[10.5px] text-muted-foreground">
           {t('formation.trade.early.footer')}
+        </div>
+      )}
+      {single && single.outcomes.length > 0 && (
+        <div data-testid="trade-outcomes" data-single="true" className="flex flex-col gap-1.5 border-t border-border px-2.5 py-2">
+          <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+            {t('formation.trade.outcome.title')}
+            <InfoHint hint={t(single.outcomeHint)} />
+          </span>
+          <div className="grid grid-cols-2 gap-1.5">
+            {single.outcomes.map((o) => (
+              <div
+                key={o.key}
+                data-testid={`trade-outcome-${o.key}`}
+                data-active={o.active ? 'true' : 'false'}
+                className={cn(
+                  'flex min-w-0 flex-col gap-px rounded-lg border px-1.5 py-1',
+                  o.active && o.key === 'stop' && 'border-danger/50',
+                  o.active && o.key === 'target' && 'border-success/50',
+                  !o.active && 'border-border',
+                  o.dim && 'opacity-45',
+                )}
+              >
+                <span className="text-[10.5px] leading-tight text-muted-foreground">{t(o.label)}</span>
+                <span className={cn('text-[13px] font-medium tabular-nums', o.key === 'stop' ? 'text-danger' : 'text-success', o.dim && 'line-through')}>{rText(o.r)}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
       {outcomes && (

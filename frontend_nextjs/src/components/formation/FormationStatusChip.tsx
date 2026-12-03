@@ -29,7 +29,7 @@ export function FormationStatusChip({ hit, open, onToggle }: { hit: ScanHit | nu
   // Bitmiş işlem (1202-A3, 3. tahta): „geçerli“ yerine „bitti · sonuç“; işaret ve sözcük taşır, yalnız renk değil
   const ended = hit ? endedOf(hit) : null;
   const endedText = ended ? `${t('formation.ended')} · ${t(`formation.hist.result.${ended.kind}` as MessageKey)}${ended.r === null ? '' : ` ${format.number(ended.r, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' })}`}` : null;
-  const EndedIcon = ended ? { stop: X, breakeven: Minus, tp12: Check, tp123: Check }[ended.kind] : null;
+  const EndedIcon = ended ? { stop: X, breakeven: Minus, tp12: Check, tp123: Check, target: Check }[ended.kind] : null;
   const summary =
     hit && score
       ? `${t(`formation.side.${hit.candidate.side}` as MessageKey)} · ${endedText ?? t(`formation.verdict.${hit.candidate.verdict}` as MessageKey)} · ${t('formation.group.required')} ${score.requiredMet}/${score.requiredTotal} · ${t('formation.group.bonus')} ${score.bonusMet}/${score.bonusTotal}`

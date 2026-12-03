@@ -29,7 +29,7 @@ function ResultCell({ row }: { row: HistoryRow }) {
   const format = useFormat();
   const kind: ResultKind = resultKindOf(row.status);
   const tone = kind === 'stop' ? 'text-danger' : 'text-success';
-  const Icon = { stop: X, breakeven: Minus, tp12: Check, tp123: Check }[kind];
+  const Icon = { stop: X, breakeven: Minus, tp12: Check, tp123: Check, target: Check }[kind];
   return (
     <span className={cn('flex items-center gap-1', tone)} data-testid="history-result" data-kind={kind}>
       <Icon size={10} strokeWidth={3} aria-hidden="true" className="shrink-0" />

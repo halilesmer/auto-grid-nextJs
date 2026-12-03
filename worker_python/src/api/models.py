@@ -3,6 +3,8 @@ import re
 from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import Literal, Optional
 
+from src.utils.formation_history_db import is_ended
+
 
 class AccountModel(BaseModel):
     id: str
@@ -107,7 +109,8 @@ class HistoryTradeModel(BaseModel):
     run: Optional[dict] = None
     entry_time: int = Field(ge=0)
     valid_at: int = Field(ge=0)
-    status: Literal["open", "tp1", "tp12", "tp123", "stopped", "breakeven"]
+    # target: tek hedefli işlemde hedef alındı, işlem bitti (1203-P1.1)
+    status: Literal["open", "tp1", "tp12", "tp123", "stopped", "breakeven", "target"]
     big_open: bool = False
     reentry_open: bool = False
     end_time: Optional[int] = Field(default=None, ge=0)
@@ -130,7 +133,7 @@ class HistoryTradeModel(BaseModel):
 
     @model_validator(mode="after")
     def _consistent(self):
-        ended = self.status in ("stopped", "tp123", "breakeven") or (self.status == "tp12" and not self.big_open and not self.reentry_open)
+        ended = is_ended(self.status, self.big_open, self.reentry_open)
         if ended and self.end_time is None:
             raise ValueError("an ended trade needs end_time")
         if (self.big_open or self.reentry_open) and self.status != "tp12":

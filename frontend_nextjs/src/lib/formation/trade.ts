@@ -106,6 +106,17 @@ export function realizedOutcomesOf(
   };
 }
 
+/** Ergebnis in R eines Handels mit einem Ziel (1203-P1.1): Stop −1, Ziel = (Ziel − Einstieg) / Risiko (das CRV); das Ziel ist fest, es gibt keinen Plan-Unterschied */
+export interface SingleOutcomes {
+  stop: number;
+  target: number;
+}
+
+export function singleOutcomesOf(trade: Pick<Trade, 'entry' | 'stop' | 'tp1'>, side: Side): SingleOutcomes | null {
+  const m = tradeMetrics(trade, side);
+  return m ? { stop: -1, target: m.crv } : null;
+}
+
 /** Hinweis A4.2.8: eine sehr starke Zone der Gegenseite (Verkauf: Stütze) enthält den Preis; `rect` mit `top` und `bottom` */
 export function strongZoneAt(
   zones: { side: 'support' | 'resistance'; strength: 0 | 1 | 2; rect: { top: number; bottom: number } }[],

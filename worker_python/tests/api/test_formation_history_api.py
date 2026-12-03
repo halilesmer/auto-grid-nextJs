@@ -52,6 +52,13 @@ def test_empty_write_and_read(client, multi):
     assert sets[0]["set_key"] == SET and sets[0]["trade_count"] == 1 and sets[0]["settings"] == {"rule": "welle382"}
 
 
+def test_single_target_hit_is_written_as_ended(client, multi):  # 1203-P1.1
+    trade = {**body()["trades"][0], "status": "target", "tp2": None, "stop_by": None, "result_r": 2.0}
+    assert sync(client, multi["anna"], trades=[trade]).status_code == 200
+    got = client.get(f"/api/formation-history/1001?set={SET}&ended=true", headers=multi["anna"]).json()
+    assert got["total"] == 1 and got["trades"][0]["status"] == "target" and got["trades"][0]["ended"] is True
+
+
 def test_same_body_twice_is_one_record(client, multi):
     assert sync(client, multi["anna"]).status_code == 200
     assert sync(client, multi["admin"]).status_code == 200
@@ -93,6 +100,7 @@ def _mut(path, value):
     _mut(["trades", 0, "symbol"], "GBPUSD"),     # anderes Symbol als die Anfrage
     _mut(["trades", 0, "status"], "weird"), _mut(["trades", 0, "side"], "long"), _mut(["trades", 0, "tf"], "M5"),
     _mut(["trades", 0, "end_time"], None),       # bitmiş işlem bitiş zamanı ister
+    body(trades=[{**body()["trades"][0], "status": "target", "end_time": None}]),  # tek hedef alındı = bitti, bitiş zamanı ister
     _mut(["trades", 0, "end_time"], T0),         # Ende vor Einstieg
     _mut(["trades", 0, "big_open"], True),       # big_open nur mit tp12
     _mut(["trades", 0, "reentry_open"], True),   # reentry_open nur mit tp12

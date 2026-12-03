@@ -41,7 +41,7 @@ def stored(key="BUT|H4|EURUSD|buy|1|1.1"):
 
 @pytest.mark.parametrize("status,big,expected", [
     ("open", False, False), ("tp1", False, False), ("stopped", False, True), ("breakeven", False, True),
-    ("tp123", False, True), ("tp12", False, True), ("tp12", True, False),
+    ("tp123", False, True), ("tp12", False, True), ("tp12", True, False), ("target", False, True),
 ])
 def test_is_ended_table(status, big, expected):  # 1202-A3.1
     assert db.is_ended(status, big) is expected
@@ -73,6 +73,15 @@ def test_status_only_moves_forward():
     assert stored()["status"] == "stopped" and stored()["ended"] is True
     push([trade(status="tp1", checked_to=T0 + 999)])
     assert stored()["status"] == "stopped"
+
+
+def test_single_target_hit_is_ended_and_final():  # 1203-P1.1: tek hedef alındı = bitti
+    push([trade(status="open", tp2=None)])
+    push([trade(status="target", tp2=None, end_time=T0 + 600, result_r=2.0, checked_to=T0 + 600)])
+    got = stored()
+    assert got["status"] == "target" and got["ended"] is True and got["end_time"] == T0 + 600 and got["result_r"] == 2.0
+    push([trade(status="open", tp2=None, checked_to=T0 + 900)])  # bitmiş işlem geri dönmez
+    assert stored()["status"] == "target"
 
 
 def test_tp12_with_open_big_target_is_not_ended_then_ends():

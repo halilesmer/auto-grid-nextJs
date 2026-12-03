@@ -16,7 +16,8 @@ const FORMS = ['ABCD', 'GAR', 'BAT', 'BUT', 'CRB', 'CYP', 'CDT', 'LIB', 'OBO', '
 const SET_KEY = /^[A-Za-z0-9_.:|/+-]{1,200}$/;
 const RANK: Record<string, number> = { open: 0, tp1: 1, tp12: 2 };
 
-export const isEnded = (status: string, bigOpen: boolean, reentryOpen = false): boolean => ['stopped', 'tp123', 'breakeven'].includes(status) || (status === 'tp12' && !bigOpen && !reentryOpen);
+// wie `is_ended` des Workers: `target` = ein Ziel erreicht, beendet (1203-P1.1)
+export const isEnded = (status: string, bigOpen: boolean, reentryOpen = false): boolean => ['stopped', 'tp123', 'breakeven', 'target'].includes(status) || (status === 'tp12' && !bigOpen && !reentryOpen);
 const rank = (status: string, bigOpen: boolean, reentryOpen: boolean): number => (isEnded(status, bigOpen, reentryOpen) ? 3 : (RANK[status] ?? 0));
 const bad = (detail: string): Reply => ({ status: 422, body: { detail } });
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -76,7 +77,7 @@ export function handleFormationHistory(
     if (!Array.isArray(trades) || trades.length > 500) return bad('invalid trades');
     for (const t of trades as Record<string, unknown>[]) {
       const ended = isEnded(String(t.status), Boolean(t.big_open), Boolean(t.reentry_open));
-      if (typeof t.key !== 'string' || !t.key || t.symbol !== symbol || !(String(t.form) in ver) || !(t.status as string in { ...RANK, stopped: 1, tp123: 1, breakeven: 1 }) || (ended && !num(t.end_time))) return bad('invalid trade');
+      if (typeof t.key !== 'string' || !t.key || t.symbol !== symbol || !(String(t.form) in ver) || !(t.status as string in { ...RANK, stopped: 1, tp123: 1, breakeven: 1, target: 1 }) || (ended && !num(t.end_time))) return bad('invalid trade');
     }
     if (!accountExists(acc)) return { status: 404, body: { detail: `Account '${acc}' not found` } };
     const now = Date.now();

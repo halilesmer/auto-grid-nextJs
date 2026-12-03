@@ -104,6 +104,8 @@ export interface Trade {
   status?: TradeStatus;
   /** Harmoniken und AB=CD: Index der Einfrierkerze (Einstieg) in den Kerzen des Kandidaten; fehlt vor dem Einstieg */
   entryIdx?: number;
+  /** Ein Ziel (1203-P1.1): `tp1` ist das einzige Ziel (fester Preis), es schließt die ganze Position; kein TP2, keine Aufteilung, kein Stop am Einstieg */
+  single?: true;
   /**
    * AB=CD (1114-A4.5): Erken dönüş. D erreicht Level 1 nicht, dreht aber vorher in einer Zone mit einer Engulf-Kerze.
    * Dann gelten Einstieg (Engulf-Schluss), Stop (ferne Zonenkante) und `tp1` (nächste Gegenzone); Ziel 2 und der Abstand zu Level 1 stehen hier.

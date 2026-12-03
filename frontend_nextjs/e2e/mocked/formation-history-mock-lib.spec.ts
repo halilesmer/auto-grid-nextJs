@@ -26,6 +26,8 @@ test('Beendet- Tabelle (1202-A3.1)', { tag: '@FRM-54' }, () => {
   expect(isEnded('tp12', true)).toBe(false);
   expect(isEnded('tp1', false)).toBe(false);
   expect(isEnded('open', false)).toBe(false);
+  // tek hedef alındı (1203-P1.1): bitmiş, worker'daki tablo gibi
+  expect(isEnded('target', false)).toBe(true);
 });
 
 test('Gleiche Anfrage zweimal ist ein Eintrag; Status geht nur vor; Konto fehlt: 404', { tag: '@FRM-54' }, () => {
@@ -36,6 +38,11 @@ test('Gleiche Anfrage zweimal ist ein Eintrag; Status geht nur vor; Konto fehlt:
   post(st, body({ trades: [trade({ status: 'open', end_time: null, checked_to: T0 + 900 })] }));
   expect((get(st).body as { trades: { status: string }[] }).trades[0].status).toBe('stopped');
   expect(post({}, body(), '9999').status).toBe(404);
+  // tek hedef: bitmiş yazılır, bitiş zamanı ister
+  const single = {};
+  expect(post(single, body({ trades: [trade({ status: 'target', tp2: null, stop_by: null, result_r: 2 })] })).status).toBe(200);
+  expect((get(single).body as { trades: { status: string; ended: boolean }[] }).trades[0]).toMatchObject({ status: 'target', ended: true });
+  expect(post({}, body({ trades: [trade({ status: 'target', end_time: null })] })).status).toBe(422);
 });
 
 test('Lücke ist 409 und schreibt nichts; Cursor rückt nur bis complete_to; 422 bei falschem Inhalt', { tag: '@FRM-54' }, () => {
