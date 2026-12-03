@@ -1,8 +1,8 @@
 """UPD-06 pip nach Update · UPD-07 Auto-Update · BOT-07 Bots nach Neustart fortsetzen ·
-VPS-05 Konsolen-Log + Windows-Skripte (ngrok-Watchdog, ASCII-PowerShell) ·
+VPS-05 Konsolen-Log + Windows-Skripte (Worker-Watchdog, ASCII-PowerShell) ·
 VPS-07 Prozesse mit Adminrechten erkennen, melden und beenden ·
 VPS-08 Bootstrap-Skript (frisches VPS, Verbindungs-Link) ·
-VPS-10 Tunnel-Watchdog (Selbstheilung: öffentliche URL prüfen, ngrok neu starten, Reboot)."""
+VPS-10 Tunnel-Watchdog (Selbstheilung: Cloudflare-Tunnel prüfen, Dienst neu starten, Reboot)."""
 import asyncio
 import json
 import shutil
@@ -473,14 +473,14 @@ def test_konsolen_log_wird_kopiert_und_rotiert(tmp_path):
 
 @pytest.mark.feature("VPS-05")
 def test_windows_skripte():
-    ngrok = Path(WORKER_ROOT, "run_ngrok_watchdog.bat").read_text(encoding="utf-8")
-    assert "ngrok http 8000" in ngrok and "--log=logs\\ngrok.log" in ngrok and "goto loop" in ngrok
+    # ngrok ist seit dem Cloudflare-Tunnel (1202-A12.1) weg: kein Skript, kein Start in start.bat
+    assert not Path(WORKER_ROOT, "run_ngrok_watchdog.bat").exists()
     start = Path(WORKER_ROOT, "start.bat").read_text(encoding="utf-8")
-    assert "run_ngrok_watchdog.bat" in start and "run_uvicorn_watchdog.bat" in start
+    assert "run_uvicorn_watchdog.bat" in start and "start \"ngrok\"" not in start
+    assert "run_ngrok_watchdog.bat\"" not in start
+    # Altlasten auf dem VPS (Fenster/Prozess des frueheren ngrok) raeumt das Cleanup weiter auf
     cleanup = Path(WORKER_ROOT, "cleanup_old_instances.ps1").read_text(encoding="utf-8")
-    assert "run_ngrok_watchdog.bat" in cleanup
-    # Fenster der alten start.bat (cmd /k "ngrok http 8000 ...") wird mit geschlossen
-    assert "'*/k*ngrok http 8000*'" in cleanup
+    assert "run_ngrok_watchdog.bat" in cleanup and "'*/k*ngrok http 8000*'" in cleanup
 
 
 @pytest.mark.feature("VPS-05")
@@ -489,7 +489,7 @@ def test_windows_skripte():
     ["ops/windows/vps.ps1", "ops/windows/setup_vps.ps1", "ops/windows/bootstrap.ps1",
      "ops/windows/bootstrap-user.ps1", "ops/windows/connect-link.ps1", "ops/windows/tunnel_watchdog.ps1",
      "ops/windows/setup_tunnel.ps1", "cleanup_old_instances.ps1",
-     "start.bat", "run_uvicorn_watchdog.bat", "run_ngrok_watchdog.bat"],
+     "start.bat", "run_uvicorn_watchdog.bat"],
 )
 def test_windows_skripte_sind_ascii(script):
     # PowerShell 5.1 liest .ps1 ohne BOM als ANSI; Umlaute würden Strings/Parser zerstören
@@ -517,7 +517,6 @@ def test_vps_skript_zaehlt_mit_array_klammern():
     vps = Path(WORKER_ROOT, "ops/windows/vps.ps1").read_text(encoding="ascii")
     unwrapped = re.findall(r"(?<!@)\((Get-[\w-]+[^()]*)\)\.Count", vps)
     assert unwrapped == []
-    assert "$ngrokProcs = @(Get-NgrokProcesses)" in vps
     # venv-Starter + echter Python-Prozess = ein Bot
     assert "$botPids -notcontains $_.ParentProcessId" in vps
 
@@ -531,7 +530,7 @@ def test_update_local_startet_start_bat_ohne_pipe():
     import re
 
     vps = Path(WORKER_ROOT, "ops/windows/vps.ps1").read_text(encoding="ascii")
-    body = vps[vps.index("function Invoke-UpdateLocal"):vps.index("function Invoke-RestartNgrok")]
+    body = vps[vps.index("function Invoke-UpdateLocal"):vps.index("function Invoke-RestartTunnel")]
     code = "\n".join(line for line in body.splitlines() if not line.lstrip().startswith("#"))
     start_lines = [line for line in code.splitlines() if "$WorkerDir\\start.bat" in line]
     assert start_lines and all("|" not in line for line in start_lines)
@@ -609,9 +608,9 @@ def test_vps_skript_erkennt_und_beendet_admin_reste():
     detect = vps[vps.index("function Get-ElevatedProcesses"):vps.index("function Get-ElevatedSummary")]
     assert "Get-Process explorer" in detect and "-le $baseline" in detect
     assert "elevated = @(try { Get-ElevatedSummary } catch { })" in vps
-    # Erst die Neustart-Schleifen beenden, sonst starten sie Worker/ngrok nach 3 s wieder
-    assert "'worker-loop' = 0; 'ngrok-loop' = 0; 'worker' = 1" in vps
-    # restart: Admin-Schleifen/Worker/ngrok vor start.bat beenden (start.bat selbst kann es nicht), Bots nicht
+    # Erst die Neustart-Schleife beenden, sonst startet sie den Worker nach 3 s wieder
+    assert "'worker-loop' = 0; 'worker' = 1" in vps
+    # restart: Admin-Schleife/Worker vor start.bat beenden (start.bat selbst kann es nicht), Bots nicht
     restart = vps[vps.index("function Invoke-Restart"):vps.index("function Invoke-FixElevated")]
     assert restart.index("Stop-ElevatedProcesses") < restart.index("Start-Task $StartTask")
     assert "'bot'" not in restart and "'mt5'" not in restart
@@ -645,15 +644,18 @@ def test_bootstrap_verlangt_adminrechte_und_git_pip_laufen_nicht_erhoeht():
 
 
 @pytest.mark.feature("VPS-08")
-def test_bootstrap_erzeugt_api_key_und_ngrok_domain_nur_wenn_noetig():
+def test_bootstrap_erzeugt_api_key_nur_wenn_noetig_und_kennt_kein_ngrok_mehr():
     user_script = Path(WORKER_ROOT, "ops/windows/bootstrap-user.ps1").read_text(encoding="ascii")
-    body = user_script[user_script.index("# 3) API-Schluessel"):user_script.index("# 4) ngrok")]
+    body = user_script[user_script.index("# 3) API-Schluessel"):user_script.index("Write-Result $true")]
     assert "GetEnvironmentVariable('WORKER_API_KEY', 'User')" in body
     assert "if (-not $key)" in body and "setx.exe WORKER_API_KEY" in body
-    ngrok = user_script[user_script.index("# 4) ngrok"):]
-    assert "if (-not (Test-Path $ngrokExe))" in ngrok
-    assert "SetEnvironmentVariable('Path'" in ngrok  # nicht setx.exe (kappt lange PATH-Werte)
-    assert "config add-authtoken" in ngrok and "setx.exe NGROK_DOMAIN" in ngrok
+    bootstrap = Path(WORKER_ROOT, "ops/windows/bootstrap.ps1").read_text(encoding="ascii")
+    # ngrok-Authtoken/-Domain werden nicht mehr abgefragt und nicht in eine Datei geschrieben
+    for text in (user_script, bootstrap):
+        assert "ngrok" not in text.lower() and "ArgsFile" not in text
+    # Der Cloudflare-Tunnel: Dienst vorhanden -> setup_tunnel.ps1, sonst Anleitung (Token nie im Skript)
+    assert "Get-Service -Name 'cloudflared'" in bootstrap and "setup_tunnel.ps1" in bootstrap
+    assert "service install" not in bootstrap and "--token" not in bootstrap
 
 
 @pytest.mark.feature("VPS-08")
@@ -682,21 +684,6 @@ def test_setup_vps_publickey_ist_optional():
     assert "-RunLevel Limited" in setup and "AutoGrid-Start" in setup and "AutoGrid-Update" in setup
 
 
-@pytest.mark.feature("VPS-08")
-def test_ngrok_watchdog_liest_domain_aus_umgebungsvariable():
-    """Die Domain kommt nur aus NGROK_DOMAIN (setx durch bootstrap); keine feste Domain im Repo."""
-    ngrok = Path(WORKER_ROOT, "run_ngrok_watchdog.bat").read_text(encoding="ascii")
-    assert "set NGROK_DOMAIN=" not in ngrok.replace('set "NGROK_DOMAIN=%%B"', "")
-    assert "ngrok-free" not in ngrok
-    # Prozess sieht ein spaeteres setx nicht: Fallback auf die Registry (HKCU\Environment)
-    assert "reg query HKCU\\Environment /v NGROK_DOMAIN" in ngrok
-    # Ohne Domain kein ngrok-Start (zufaellige Adresse), sondern Hinweis im Log und neuer Versuch
-    assert "if defined NGROK_DOMAIN goto loop" in ngrok and "goto domain" in ngrok
-    assert "if not defined DOMAIN_LOGGED >>logs\\ngrok.log echo lvl=eror" in ngrok
-    # Bestehende Testzeichenketten (test_windows_skripte) bleiben unveraendert
-    assert "ngrok http 8000" in ngrok and "--log=logs\\ngrok.log" in ngrok and "goto loop" in ngrok
-
-
 # --------------------------------------------------------------------------- VPS-10
 def _ps_code(path):
     text = Path(WORKER_ROOT, path).read_text(encoding="ascii")
@@ -706,14 +693,15 @@ def _ps_code(path):
 @pytest.mark.feature("VPS-10")
 def test_tunnel_watchdog_prueft_oeffentliche_url_und_heilt():
     code = _ps_code("ops/windows/tunnel_watchdog.ps1")
-    # öffentliche ngrok-URL (Domain aus NGROK_DOMAIN wie run_ngrok_watchdog.bat) und lokal zur Unterscheidung
-    assert '"https://$domain"' in code and "'http://127.0.0.1:8000'" in code
-    assert "/api/system/platform" in code and "X-API-Key" in code and "ngrok-skip-browser-warning" in code
-    assert "Get-UserEnv 'NGROK_DOMAIN'" in code and "set NGROK_DOMAIN=" not in code
+    # öffentliche Adresse (Benutzer-Variable TUNNEL_HOSTNAME) und lokal zur Unterscheidung
+    assert 'Test-Platform "https://$hostname"' in code and "'http://127.0.0.1:8000'" in code
+    assert "/api/system/platform" in code and "X-API-Key" in code
+    assert "Get-UserEnv 'TUNNEL_HOSTNAME'" in code and "ngrok" not in code.lower()
     # Nur eine echte Worker-Antwort zählt; 401/403 = Worker erreichbar (kein Reboot wegen Schlüssel)
     assert "is_windows" in code and "($code -eq 401 -or $code -eq 403) -and $body -like '*\"detail\"*'" in code
-    # Heilung: ngrok beenden (Schleife startet neu) bzw. AutoGrid-Start, dann Reboot
-    assert "Stop-Process" in code and "Start-ScheduledTask -TaskName $StartTask" in code
+    # Heilung: Dienst cloudflared neu starten bzw. Worker über AutoGrid-Start, dann Reboot
+    assert "Restart-Service -Name $TunnelService" in code and "Start-ScheduledTask -TaskName $StartTask" in code
+    assert "Stop-Process" not in code
     assert "shutdown.exe /r" in code and "$state.failures -ge $FailuresBeforeReboot" in code
 
 
@@ -725,17 +713,17 @@ def test_tunnel_watchdog_bremst_reboots_und_bleibt_ohne_adminprozesse():
                   "$MinMinutesBetweenReboots = 60", "$MaxRebootsPerDay = 3"):
         assert param in code
     assert "Get-RebootBlocker" in code and "$uptime -lt $BootGraceMinutes" in code
-    # kein Reboot, wenn er nicht helfen kann (kein Internet, Domain woanders online) oder ein Update läuft
-    assert "Test-Internet" in code and "ERR_NGROK_334" in code and "Test-UpdateRunning" in code
+    # kein Reboot, wenn er nicht helfen kann (kein Internet) oder ein Update läuft
+    assert "Test-Internet" in code and "Test-UpdateRunning" in code
     # Fehlschlag wird vor der Aktion gesichert, Zustand atomar geschrieben
     save = code.index("Write-Log (\"FEHLER $($state.failures)")
     assert code.index("Save-State $state", save) < code.index("Invoke-Heal $state $localError $now", save)
     assert "Move-Item -Force $tmp $StateFile" in code
-    # Läuft mit höchsten Rechten: nie git, Worker/ngrok nie selbst starten (sonst Admin-Prozesse, VPS-07)
+    # Läuft mit höchsten Rechten: nie git, nie selbst Prozesse starten (sonst Admin-Prozesse, VPS-07)
     import re
 
     assert not re.search(r"&\s*git|git\s+(pull|fetch|reset|checkout|clone)", code, re.IGNORECASE)
-    assert "Start-Process" not in code and "ngrok http" not in code
+    assert "Start-Process" not in code
     # -DryRun ändert nichts
     assert "if ($DryRun) { return }" in code and "if (-not $DryRun) { Start-AutoGrid }" in code
 
@@ -800,19 +788,19 @@ def test_setup_legt_tunnel_aufgabe_an_und_vps_status_meldet_sie():
 
 
 @pytest.mark.feature("VPS-10")
-def test_tunnel_watchdog_waehlt_cloudflared_wenn_der_dienst_existiert():
-    """1202-A12.1: Dienst cloudflared da -> Cloudflare-Tunnel (lokal /ready), sonst wie bisher ngrok."""
+def test_tunnel_watchdog_prueft_den_cloudflared_dienst_lokal():
+    """1202-A12.1: Dienst cloudflared + /ready lokal; fehlt der Dienst, wird nur geloggt."""
     code = _ps_code("ops/windows/tunnel_watchdog.ps1")
     assert "$TunnelService = 'cloudflared'" in code
-    body = code[code.index("function Get-TunnelMode"):code.index("function Get-TunnelHostname")]
-    assert "Get-Service -Name $TunnelService" in body and "return 'cloudflared'" in body and "return 'ngrok'" in body
     ready = code[code.index("function Test-TunnelReady"):code.index("function Test-Platform")]
     # /ready auf dem Metrics-Port (20241, sonst bis 20245), nur lokal; Dienst muss laufen
     assert "20241..20245" in ready and "127.0.0.1:$port/ready" in ready
     assert "-ne 'Running'" in ready and "StatusCode -eq 200" in ready
-    # ngrok-Kopf nur im ngrok-Modus, ERR_NGROK_334 nur im ngrok-Modus
-    assert "if ($script:Mode -eq 'ngrok') { $headers['ngrok-skip-browser-warning'] = '1' }" in code
-    assert "$script:Mode -eq 'ngrok' -and (Test-NgrokDomainTaken)" in code
+    main = code[code.index("    $uptime ="):]
+    assert main.index("Get-Service -Name $TunnelService") < main.index("Test-TunnelReady")
+    assert "$state.last_result = 'no-service'" in main
+    # ngrok ist ganz weg
+    assert "ngrok" not in code.lower() and "$script:Mode" not in code
 
 
 @pytest.mark.feature("VPS-10")
@@ -820,8 +808,8 @@ def test_tunnel_watchdog_prueft_oeffentliche_adresse_selten_und_heilt_per_dienst
     """1202-A12.1.5: oeffentliche Adresse stuendlich (Parameter, 0 = nie); Heilung = Restart-Service."""
     code = _ps_code("ops/windows/tunnel_watchdog.ps1")
     assert "[int]$PublicCheckMinutes = 60" in code
-    main = code[code.index("$script:Mode = Get-TunnelMode"):]
-    cf = main[:main.index("} else {\n        $domain = Get-NgrokDomain")]
+    main = code[code.index("    $target = 'Cloudflare-Tunnel'"):]
+    cf = main[:main.index("    if (-not $publicError) {")]
     assert "$PublicCheckMinutes -gt 0" in cf and "$state.last_public_check" in cf
     assert "Get-UserEnv 'TUNNEL_HOSTNAME'" in code and "Test-Platform \"https://$hostname\"" in cf
     # Erfolg merkt sich die Zeit; ein Fehlschlag nicht (naechster Lauf versucht es wieder)
@@ -877,6 +865,7 @@ def test_vps_skript_meldet_cloudflared_ohne_adresse_und_startet_ihn_neu():
     # Status nennt nur, ob die Adresse gesetzt ist, nie den Wert
     assert "hostname_set = [bool]" in info and "-Name $TunnelService" in info and "/ready" in info
     assert "cloudflared = Get-CloudflaredInfo" in vps
+    assert "ngrok" not in vps.lower()
     # Log: die Adresse wird vor der Ausgabe ersetzt
     assert "cloudflared = 'cloudflared.log'" in vps and ".Replace($hostname.Trim(), '<host>')" in vps
     # Aktion restart-tunnel startet nur den Dienst neu, nie git, nie Prozesse
@@ -889,7 +878,8 @@ def test_vps_skript_meldet_cloudflared_ohne_adresse_und_startet_ihn_neu():
 def test_connect_link_nimmt_zuerst_tunnel_hostname():
     code = _ps_code("ops/windows/connect-link.ps1")
     body = code[code.index("function Get-PublicHost"):code.index("function ConvertTo-Base64Url")]
-    assert body.index("$Domain") < body.index("TUNNEL_HOSTNAME") < body.index("NGROK_DOMAIN") < body.index("4040")
+    assert body.index("$Domain") < body.index("TUNNEL_HOSTNAME")
+    assert "ngrok" not in code.lower() and "NGROK_DOMAIN" not in code
 
 
 @pytest.mark.feature("VPS-07")
@@ -911,7 +901,7 @@ def test_elevated_liste_versteckt_nur_gleiche_rolle_oder_schleife():
     vps = Path(WORKER_ROOT, "ops/windows/vps.ps1").read_text(encoding="ascii")
     body = vps[vps.index("function Get-ElevatedSummary"):vps.index("function Stop-ElevatedProcesses")]
     assert "$parent.role -eq $_.role" in body
-    assert "'worker' = 'worker-loop'" in body and "'ngrok' = 'ngrok-loop'" in body
+    assert "'worker' = 'worker-loop'" in body and "ngrok" not in body
     # Der alte Filter (jeder Prozess mit erhoehtem Elternprozess) ist weg
     assert "$ids -notcontains" not in body
 

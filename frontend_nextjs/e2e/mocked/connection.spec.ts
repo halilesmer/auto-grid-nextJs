@@ -213,9 +213,41 @@ test.describe('SYS-08 Verbindungs-Link', () => {
     await expect(dialog.getByTestId('connection-connect')).toBeEnabled();
   });
 
+  test('Einfache Adresse im Linkfeld: wandert ins Adressfeld, Hinweis, Key bleibt zu füllen', { tag: '@SYS-08' }, async ({ page, worker }) => {
+    void worker;
+    await startDisconnected(page);
+    await page.goto('/');
+    await page.getByTestId('connection-gate-connect').click();
+    const dialog = page.getByTestId('connection-dialog');
+
+    await dialog.getByTestId('connection-link').fill(`${MOCK_API}/api/`);
+    await expect(dialog.getByTestId('connection-url')).toHaveValue(MOCK_API);
+    await expect(dialog.getByTestId('connection-link')).toHaveValue('');
+    await expect(dialog.getByTestId('connection-plain-moved')).toContainText(msg('connection.link.plainUrl'));
+    await expect(dialog).not.toContainText(msg('connection.link.invalid'));
+    await expect(dialog.getByTestId('connection-key')).toHaveValue('');
+    await expect(dialog.getByTestId('connection-connect')).toBeDisabled();
+
+    // Mit Key lässt sich die Adresse testen und verbinden
+    await dialog.getByTestId('connection-key').fill(E2E_API_KEY);
+    await dialog.getByTestId('connection-key').press('Enter');
+    await expect(dialog.getByTestId('connection-test-ok')).toBeVisible();
+
+    // Beliebiger Text bleibt ungültig (auch ein Host ohne https://); die Info-Zeile verschwindet dabei
+    await dialog.getByTestId('connection-link').fill('kein-link');
+    await expect(dialog).toContainText(msg('connection.link.invalid'));
+    await expect(dialog.getByTestId('connection-plain-moved')).toHaveCount(0);
+
+    // Auch wer die Adresse danach von Hand ändert, sieht die Info-Zeile nicht mehr
+    await dialog.getByTestId('connection-link').fill(`${MOCK_API}/api/`);
+    await expect(dialog.getByTestId('connection-plain-moved')).toBeVisible();
+    await dialog.getByTestId('connection-url').fill(`${MOCK_API}/x`);
+    await expect(dialog.getByTestId('connection-plain-moved')).toHaveCount(0);
+  });
+
   test('Adressen und Verbindungscode (reine Funktionen)', { tag: '@SYS-08' }, () => {
-    expect(normalizeBaseUrl(' Abc.ngrok-free.dev/api/ ')).toBe('https://abc.ngrok-free.dev');
-    expect(normalizeBaseUrl('https://abc.ngrok-free.dev/api')).toBe('https://abc.ngrok-free.dev');
+    expect(normalizeBaseUrl(' Abc.example.com/api/ ')).toBe('https://abc.example.com');
+    expect(normalizeBaseUrl('https://abc.example.com/api')).toBe('https://abc.example.com');
     expect(normalizeBaseUrl('https://host.example/prefix/api/')).toBe('https://host.example/prefix');
     expect(normalizeBaseUrl('localhost:8000')).toBe('http://localhost:8000');
     expect(normalizeBaseUrl('127.0.0.1:8000/api')).toBe('http://127.0.0.1:8000');
@@ -236,7 +268,7 @@ test.describe('SYS-08 Verbindungs-Link', () => {
     expect(isMixedContent('http://a.example', 'http:')).toBe(false);
 
     // Hin und zurück, auch mit Nicht-ASCII-Zeichen im Key
-    const connection = { baseUrl: 'https://abc.ngrok-free.dev', apiKey: 'schlüssel-ключ-42' };
+    const connection = { baseUrl: 'https://abc.example.com', apiKey: 'schlüssel-ключ-42' };
     const code = encodeConnectionCode(connection);
     expect(code).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(decodeConnectionCode(code)).toEqual(connection);

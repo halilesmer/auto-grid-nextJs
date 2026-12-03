@@ -1,5 +1,5 @@
 /**
- * Live-Tests gegen den echten Worker (VPS/ngrok) und das DEMO-Testkonto.
+ * Live-Tests gegen den echten Worker (VPS/Cloudflare-Tunnel) und das DEMO-Testkonto.
  *
  * - Worker-URL und API-Schlüssel kommen aus frontend_nextjs/.env.local (wie beim Frontend).
  * - Das Konto kommt aus hooks/test-account.local.md (gitignored, ohne Passwort; RULES.md §3).
@@ -84,7 +84,6 @@ export class LiveWorker {
 
   headers(withKey = true): Record<string, string> {
     return {
-      'ngrok-skip-browser-warning': 'true',
       ...(withKey && this.key ? { 'X-API-Key': this.key } : {}),
     };
   }

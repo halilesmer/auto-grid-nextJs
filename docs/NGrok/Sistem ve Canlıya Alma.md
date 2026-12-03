@@ -1,3 +1,5 @@
+> **Überholt (1202-A12.1):** Der Tunnel ist seit dem 2026-12-03 ein Cloudflare Tunnel (Windows-Dienst `cloudflared`), nicht mehr ngrok. Aktuell: `docs/windows_start_guide.md`. Dieses Dokument beschreibt den früheren ngrok-Aufbau.
+
 C:\ngrok\ngrok.exe http 8000 --domain=<NGROK_DOMAIN>
 
 

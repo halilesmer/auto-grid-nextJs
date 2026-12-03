@@ -76,7 +76,7 @@ test.describe('Live (nur lesend)', () => {
 
   test('WebSocket verbindet und bleibt offen', { tag: '@SYS-02' }, async ({ page, api }) => {
     await page.goto('about:blank');
-    // Offen und nach 3 s noch offen (kein sofortiger Abbruch durch Worker/ngrok)
+    // Offen und nach 3 s noch offen (kein sofortiger Abbruch durch Worker/Tunnel)
     expect(await probeWebSocket(page, api.wsUrl(true), 3_000)).toBe('open');
   });
 
@@ -170,7 +170,7 @@ test.describe('Live (nur lesend)', () => {
     }
     const started = Date.now();
     await api.get(`/symbols/${account.id}`);
-    // Zweiter Aufruf ohne MT5-Abfrage: nur ngrok-Latenz
+    // Zweiter Aufruf ohne MT5-Abfrage: nur Tunnel-Latenz
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 

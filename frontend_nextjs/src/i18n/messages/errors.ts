@@ -3,20 +3,17 @@ import { defineArea } from './define';
 export default defineArea(
   {
     'error.timeout': 'istek zaman aşımına uğradı',
-    'error.unreachable': 'worker’a ulaşılamıyor (VPS veya ngrok çevrimdışı mı?)',
-    'error.ngrok': 'ngrok tüneli çevrimdışı ({code}) – worker VPS’te çalışıyor mu?',
+    'error.unreachable': 'worker’a ulaşılamıyor (VPS veya tünel çevrimdışı mı?)',
     'error.http': '(HTTP {status})',
   },
   {
     'error.timeout': 'request timed out',
-    'error.unreachable': 'worker not reachable (VPS or ngrok offline?)',
-    'error.ngrok': 'ngrok tunnel offline ({code}) – is the worker running on the VPS?',
+    'error.unreachable': 'worker not reachable (VPS or tunnel offline?)',
     'error.http': '(HTTP {status})',
   },
   {
     'error.timeout': 'Zeitüberschreitung der Anfrage',
-    'error.unreachable': 'Worker nicht erreichbar (VPS oder ngrok offline?)',
-    'error.ngrok': 'ngrok-Tunnel offline ({code}) – läuft der Worker auf dem VPS?',
+    'error.unreachable': 'Worker nicht erreichbar (VPS oder Tunnel offline?)',
     'error.http': '(HTTP {status})',
   },
 );

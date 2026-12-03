@@ -186,7 +186,7 @@ const existingHints = defineArea(
     'connection.field.link.hint':
       'VPS kurulumunun verdiği bağlantı linkini veya kodunu buraya yapıştır; adres ve anahtar kendiliğinden dolar.',
     'connection.field.url.hint':
-      'Worker’ın https adresi (ngrok alan adın), ör. https://alanadi.ngrok-free.dev. Sonuna “/api” eklemene gerek yok.',
+      'Worker’ın https adresi (VPS kurulumunun verdiği tünel adresi), ör. https://adres.example.com. Sonuna “/api” eklemene gerek yok.',
     'connection.field.key.hint':
       'VPS’teki WORKER_API_KEY (yönetici) ya da yöneticinin sana verdiği kişisel anahtar. Kişisel anahtarla yalnızca kendi hesaplarını görürsün. Yalnızca bu tarayıcıda saklanır; anahtarı veya linki kimseyle paylaşma.',
     'connection.key.show.hint': 'API anahtarını okunabilir gösterir.',
@@ -222,8 +222,7 @@ const existingHints = defineArea(
     'vps.refresh.hint': 'VPS durumunu şimdi yeniden sorgular.',
     'vps.tile.worker.hint':
       'FastAPI worker’ının (uvicorn) durumu; botları o yönetir. “Yanıt vermiyor” = port açık ama cevap gelmiyor.',
-    'vps.tile.ngrok.hint':
-      'ngrok tüneli arayüzü internet üzerinden worker’a bağlar. Çevrimdışıysa arayüz worker’a ulaşamaz. Kendini onarma (AutoGrid-Tunnel görevi): URL 5 dakikada bir kontrol edilir, cevap yoksa ngrok yeniden başlatılır, 3 kez üst üste başarısız olursa VPS yeniden başlatılır (en fazla saatte bir, günde 3 kez).',
+    'vps.tile.tunnel.hint': 'Cloudflare tüneli arayüzü internet üzerinden worker’a bağlar. Bağlantı yoksa arayüz worker’a ulaşamaz. Kendini onarma (AutoGrid-Tunnel görevi): tünel hizmeti 5 dakikada bir yerel olarak, genel adres saatte bir kontrol edilir; cevap yoksa hizmet yeniden başlatılır, 3 kez üst üste başarısız olursa VPS yeniden başlatılır (en fazla saatte bir, günde 3 kez).',
     'vps.tile.bots.hint': 'VPS’te çalışan bot süreçleri (hesap başına bir tane) ve açık MT5 terminali sayısı.',
     'vps.tile.version.hint':
       'VPS’teki kurulu sürüm ile git dalı/commit’i ve son güncelleme zamanı. Dal “main” değilse uyarı gösterilir; otomatik güncelleme main’den çeker.',
@@ -238,18 +237,18 @@ const existingHints = defineArea(
     'vps.action.update.hint':
       'origin/main’den son sürümü çeker ve worker’ı yeniden başlatır (AutoGrid-Update görevi). Onay ister.',
     'vps.action.restart.hint': 'Worker’ı yeniden başlatır; çalışan botlar sonra kendiliğinden devam eder. Onay ister.',
-    'vps.action.restartNgrok.hint': 'ngrok tünelini yeniden başlatır (arayüz–worker bağlantısı koptuysa işe yarar). Onay ister.',
+    'vps.action.restartTunnel.hint': 'Tünel hizmetini (cloudflared) yeniden başlatır (arayüz–worker bağlantısı koptuysa işe yarar). Onay ister.',
     'vps.action.reboot.hint':
       'VPS’i (Windows) tamamen yeniden başlatır. Tüm süreçler kapanır; oturum açılınca otomatik başlatma devreye girer. Onay ister.',
     'vps.elevated.fix.hint':
-      'Listedeki yönetici süreçlerini sonlandırır; worker ve ngrok normal haklarla yeniden başlar. Onay ister.',
+      'Listedeki yönetici süreçlerini sonlandırır; worker normal haklarla yeniden başlar. Onay ister.',
     'vps.elevated.fixWithBots.hint':
       'Listedeki tüm yönetici süreçlerini sonlandırır, botlar ve MT5 dahil. Botlar yaklaşık 1 dakika durur, sonra worker onları normal haklarla yeniden başlatır. Ayrı onay ister.',
     'vps.elevated.ack.hint': 'Listede bot ya da MT5 varken onay düğmesi ancak bu kutu işaretlenince açılır.',
     'vps.log.tab.worker.hint': 'Worker konsol logu (uvicorn, worker_console.log).',
-    'vps.log.tab.ngrok.hint': 'ngrok tünelinin logu (ngrok.log).',
+    'vps.log.tab.cloudflared.hint': 'Tünel hizmetinin logu (cloudflared.log).',
     'vps.log.tab.update.hint': 'Otomatik güncelleme görevinin logu.',
-    'vps.log.tab.tunnel.hint': 'Tünel watchdog’unun logu (tunnel_watchdog.log): herkese açık ngrok URL’si 5 dakikada bir kontrol edilir; hatalar, ngrok yeniden başlatmaları ve otomatik VPS yeniden başlatmaları burada görünür.',
+    'vps.log.tab.tunnel.hint': 'Tünel watchdog’unun logu (tunnel_watchdog.log): tünel hizmeti 5 dakikada bir, herkese açık adres saatte bir kontrol edilir; hatalar, hizmet yeniden başlatmaları ve otomatik VPS yeniden başlatmaları burada görünür.',
     'vps.log.refresh.hint': 'Logu VPS’ten yeniden çeker (otomatik yenileme de düzenli çalışır).',
 
     // --- Bölge: başlık ve panel ---
@@ -906,7 +905,7 @@ const existingHints = defineArea(
     'connection.field.link.hint':
       'Paste the connection link or code your VPS setup printed; address and key fill in by themselves.',
     'connection.field.url.hint':
-      'The worker’s https address (your ngrok domain), e.g. https://yourname.ngrok-free.dev. No need to add “/api”.',
+      'The worker’s https address (the tunnel address your VPS setup gave you), e.g. https://address.example.com. No need to add “/api”.',
     'connection.field.key.hint':
       'WORKER_API_KEY on the VPS (administrator) or the personal key the administrator gave you. With a personal key you only see your own accounts. Stored in this browser only; never share the key or the link.',
     'connection.key.show.hint': 'Shows the API key as readable text.',
@@ -942,8 +941,7 @@ const existingHints = defineArea(
     'vps.refresh.hint': 'Queries the VPS status again right now.',
     'vps.tile.worker.hint':
       'State of the FastAPI worker (uvicorn), which manages the bots. “Not responding” = port is open but no answer.',
-    'vps.tile.ngrok.hint':
-      'The ngrok tunnel connects the UI to the worker over the internet. If it is offline the UI cannot reach the worker. Self-healing (task AutoGrid-Tunnel): the URL is checked every 5 minutes; without an answer ngrok is restarted, and after 3 failures in a row the VPS reboots itself (at most once an hour, 3 times a day).',
+    'vps.tile.tunnel.hint': 'The Cloudflare tunnel connects the UI to the worker over the internet. Without a connection the UI cannot reach the worker. Self-healing (task AutoGrid-Tunnel): the tunnel service is checked locally every 5 minutes and the public address every hour; without an answer the service is restarted, and after 3 failures in a row the VPS reboots itself (at most once an hour, 3 times a day).',
     'vps.tile.bots.hint': 'Bot processes running on the VPS (one per account) and the number of open MT5 terminals.',
     'vps.tile.version.hint':
       'Installed version on the VPS with its git branch/commit and when it was last updated. A warning shows if the branch is not “main”; auto-update pulls from main.',
@@ -958,18 +956,18 @@ const existingHints = defineArea(
     'vps.action.update.hint':
       'Pulls the latest version from origin/main and restarts the worker (AutoGrid-Update task). Asks for confirmation.',
     'vps.action.restart.hint': 'Restarts the worker; running bots resume on their own afterwards. Asks for confirmation.',
-    'vps.action.restartNgrok.hint': 'Restarts the ngrok tunnel (helps if the UI–worker connection dropped). Asks for confirmation.',
+    'vps.action.restartTunnel.hint': 'Restarts the tunnel service (cloudflared); helps if the UI–worker connection dropped. Asks for confirmation.',
     'vps.action.reboot.hint':
       'Fully reboots the VPS (Windows). All processes close; autostart takes over after logon. Asks for confirmation.',
     'vps.elevated.fix.hint':
-      'Ends the listed admin processes; worker and ngrok restart with normal rights. Asks for confirmation.',
+      'Ends the listed admin processes; the worker restarts with normal rights. Asks for confirmation.',
     'vps.elevated.fixWithBots.hint':
       'Ends all listed admin processes, including bots and MT5. The bots stop for about 1 minute, then the worker starts them again with normal rights. Asks for a separate confirmation.',
     'vps.elevated.ack.hint': 'While bots or MT5 are in the list, the confirm button opens only after you tick this box.',
     'vps.log.tab.worker.hint': 'Worker console log (uvicorn, worker_console.log).',
-    'vps.log.tab.ngrok.hint': 'Log of the ngrok tunnel (ngrok.log).',
+    'vps.log.tab.cloudflared.hint': 'Log of the tunnel service (cloudflared.log).',
     'vps.log.tab.update.hint': 'Log of the automatic update task.',
-    'vps.log.tab.tunnel.hint': 'Log of the tunnel watchdog (tunnel_watchdog.log): the public ngrok URL is checked every 5 minutes; failures, ngrok restarts and automatic VPS reboots show up here.',
+    'vps.log.tab.tunnel.hint': 'Log of the tunnel watchdog (tunnel_watchdog.log): the tunnel service is checked every 5 minutes and the public address every hour; failures, service restarts and automatic VPS reboots show up here.',
     'vps.log.refresh.hint': 'Fetches the log from the VPS again (it also refreshes regularly on its own).',
 
     // --- Zone: header and panel ---
@@ -1626,7 +1624,7 @@ const existingHints = defineArea(
     'connection.field.link.hint':
       'Füge den Verbindungs-Link oder -Code aus der VPS-Einrichtung ein; Adresse und Key füllen sich von selbst.',
     'connection.field.url.hint':
-      'Die https-Adresse des Workers (deine ngrok-Domain), z. B. https://deinname.ngrok-free.dev. „/api“ musst du nicht anhängen.',
+      'Die https-Adresse des Workers (die Tunnel-Adresse aus der VPS-Einrichtung), z. B. https://adresse.example.com. „/api“ musst du nicht anhängen.',
     'connection.field.key.hint':
       'WORKER_API_KEY auf dem VPS (Administrator) oder der persönliche Schlüssel, den dir der Administrator gegeben hat. Mit einem persönlichen Schlüssel siehst du nur deine eigenen Konten. Wird nur in diesem Browser gespeichert; Key und Link nie weitergeben.',
     'connection.key.show.hint': 'Zeigt den API-Key als lesbaren Text.',
@@ -1662,8 +1660,7 @@ const existingHints = defineArea(
     'vps.refresh.hint': 'Fragt den VPS-Status jetzt erneut ab.',
     'vps.tile.worker.hint':
       'Zustand des FastAPI-Workers (uvicorn), der die Bots verwaltet. „Antwortet nicht“ = Port offen, aber keine Antwort.',
-    'vps.tile.ngrok.hint':
-      'Der ngrok-Tunnel verbindet die Oberfläche über das Internet mit dem Worker. Ist er offline, erreicht die Oberfläche den Worker nicht. Selbstheilung (Aufgabe AutoGrid-Tunnel): Die URL wird alle 5 Minuten geprüft; ohne Antwort wird ngrok neu gestartet, nach 3 Fehlschlägen in Folge startet der VPS selbst neu (höchstens einmal pro Stunde, 3-mal am Tag).',
+    'vps.tile.tunnel.hint': 'Der Cloudflare-Tunnel verbindet die Oberfläche über das Internet mit dem Worker. Ohne Verbindung erreicht die Oberfläche den Worker nicht. Selbstheilung (Aufgabe AutoGrid-Tunnel): Der Tunnel-Dienst wird alle 5 Minuten lokal, die öffentliche Adresse stündlich geprüft; ohne Antwort wird der Dienst neu gestartet, nach 3 Fehlschlägen in Folge startet der VPS selbst neu (höchstens einmal pro Stunde, 3-mal am Tag).',
     'vps.tile.bots.hint': 'Auf dem VPS laufende Bot-Prozesse (einer pro Konto) und Anzahl der offenen MT5-Terminals.',
     'vps.tile.version.hint':
       'Installierte Version auf dem VPS mit Git-Branch/Commit und dem Zeitpunkt der letzten Aktualisierung. Ist der Branch nicht „main“, erscheint eine Warnung; das Auto-Update holt von main.',
@@ -1678,18 +1675,18 @@ const existingHints = defineArea(
     'vps.action.update.hint':
       'Holt die neueste Version von origin/main und startet den Worker neu (Aufgabe AutoGrid-Update). Mit Rückfrage.',
     'vps.action.restart.hint': 'Startet den Worker neu; laufende Bots setzen danach von selbst fort. Mit Rückfrage.',
-    'vps.action.restartNgrok.hint': 'Startet den ngrok-Tunnel neu (hilft, wenn die Verbindung Oberfläche–Worker abgerissen ist). Mit Rückfrage.',
+    'vps.action.restartTunnel.hint': 'Startet den Tunnel-Dienst (cloudflared) neu (hilft, wenn die Verbindung Oberfläche–Worker unterbrochen ist). Mit Rückfrage.',
     'vps.action.reboot.hint':
       'Startet den VPS (Windows) komplett neu. Alle Prozesse werden beendet; nach der Anmeldung übernimmt der Autostart. Mit Rückfrage.',
     'vps.elevated.fix.hint':
-      'Beendet die aufgelisteten Admin-Prozesse; Worker und ngrok starten mit normalen Rechten neu. Mit Rückfrage.',
+      'Beendet die aufgelisteten Admin-Prozesse; der Worker startet mit normalen Rechten neu. Mit Rückfrage.',
     'vps.elevated.fixWithBots.hint':
       'Beendet alle aufgelisteten Admin-Prozesse, auch Bots und MT5. Die Bots stehen etwa 1 Minute, dann startet der Worker sie mit normalen Rechten neu. Mit eigener Rückfrage.',
     'vps.elevated.ack.hint': 'Solange Bots oder MT5 in der Liste stehen, wird die Bestätigung erst mit diesem Haken aktiv.',
     'vps.log.tab.worker.hint': 'Worker-Konsolenlog (uvicorn, worker_console.log).',
-    'vps.log.tab.ngrok.hint': 'Log des ngrok-Tunnels (ngrok.log).',
+    'vps.log.tab.cloudflared.hint': 'Log des Tunnel-Dienstes (cloudflared.log).',
     'vps.log.tab.update.hint': 'Log der automatischen Update-Aufgabe.',
-    'vps.log.tab.tunnel.hint': 'Log des Tunnel-Watchdogs (tunnel_watchdog.log): Die öffentliche ngrok-URL wird alle 5 Minuten geprüft; Fehlschläge, ngrok-Neustarts und automatische VPS-Neustarts stehen hier.',
+    'vps.log.tab.tunnel.hint': 'Log des Tunnel-Watchdogs (tunnel_watchdog.log): Der Tunnel-Dienst wird alle 5 Minuten, die öffentliche Adresse stündlich geprüft; Fehlschläge, Dienst-Neustarts und automatische VPS-Neustarts stehen hier.',
     'vps.log.refresh.hint': 'Holt das Log erneut vom VPS (es aktualisiert sich auch regelmäßig von selbst).',
 
     // --- Zone: Kopf und Panel ---

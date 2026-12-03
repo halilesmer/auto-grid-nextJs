@@ -232,8 +232,7 @@ Bu sistem, **Next.js 14+ (React/TypeScript)** frontend ve **Python FastAPI** wor
 ┃ ┃   ┣ 📜 state_manager.py     # Pozisyon/emir state senkronizasyonu
 ┃ ┃   ┣ 📜 trade_utils.py       # Ticaret yardımcıları
 ┃ ┃   ┗ 📜 zone_magic.py        # Bölgelerin kalıcı magic numarası (ENG-27): zone_magic/zone_index_by_magic (API + motor ortak), ayar kaydında worker verir (ZONE_MAGIC_MAX, tekrar verilmez), remap_ui_states
-┃ ┣ 📂 ops/windows              # VPS uzaktan kontrol: setup_vps.ps1 (tek seferlik, admin, -PublicKey artık opsiyonel), vps.ps1 (Mac'ten SSH ile çağrılır; admin haklı kalıntıları bulur/sonlandırır: fix-elevated), bootstrap.ps1 (sıfır VPS: git/python/vcredist kurar, repo/venv/api-key/ngrok'u RunLevel Limited bir görevle (bootstrap-user.ps1) kurar, setup_vps.ps1'i çağırır, worker'ı başlatır, connect-link.ps1 ile bağlantı linki verir)
-┃ ┣ 📜 run_ngrok_watchdog.bat   # ngrok çökerse yeniden başlatır (logs/ngrok.log)
+┃ ┣ 📂 ops/windows              # VPS uzaktan kontrol: setup_vps.ps1 (tek seferlik, admin, -PublicKey artık opsiyonel), vps.ps1 (Mac'ten SSH ile çağrılır; admin haklı kalıntıları bulur/sonlandırır: fix-elevated), bootstrap.ps1 (sıfır VPS: git/python/vcredist kurar, repo/venv/api-key'i RunLevel Limited bir görevle (bootstrap-user.ps1) kurar, setup_vps.ps1'i çağırır, worker'ı başlatır, connect-link.ps1 ile bağlantı linki verir)
 ┃ ┣ 📂 data                     # State dosyaları (state_*.json, watched_bots.json)
 ┃ ┣ 📂 logs                     # Log dosyaları
 ┃ ┗ 📂 .venv                    # Python sanal ortam (git-ignore)
@@ -247,7 +246,7 @@ Bu sistem, **Next.js 14+ (React/TypeScript)** frontend ve **Python FastAPI** wor
 ┃ ┣ 📂 architecture_python      # Python mimari belgeleri
 ┃ ┃ ┗ 📜 genel_arch.md          # Genel mimari dokümantasyonu
 ┃ ┣ 📜 windows_start_guide.md   # Windows başlatma + Mac'ten uzaktan kontrol kurulumu (setup_vps.ps1, /vps sayfası) - Almanca
-┃ ┗ 📂 NGrok                    # Ngrok tünel dokümantasyonu
+┃ ┗ 📂 NGrok                    # Dağıtım dokümantasyonu (eski ngrok anlatımı içerir; tünel artık Cloudflare Tunnel)
 ┃   ┗ 📜 Sistem ve Canlıya Alma.md # Deployment - Vercel ayarları, VPS servis komutları, API test uç noktaları
 
 ---
@@ -369,7 +368,7 @@ grid_orchestrator (Ana Orkestratör)
 |-------|----------|--------|
 | Geliştirme | `npm run dev` (Turbopack) | `python main.py` (uvicorn reload) |
 | Üretim | `npm run build && npm start` (Vercel/Docker) | `gunicorn -k uvicorn.workers.UvicornWorker main:app` (Systemd/Docker) |
-| Tünel | Vercel/Cloudflare Pages | Ngrok/Cloudflare Tunnel (WebSocket için) |
+| Tünel | Vercel/Cloudflare Pages | Cloudflare Tunnel (WebSocket için; eskiden ngrok) |
 
 ---
 

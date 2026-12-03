@@ -142,7 +142,7 @@
   },
   "ANA-01": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-03",
       "status": "passed",
       "tests": 1
     }
@@ -279,9 +279,9 @@
   },
   "ANA-17": {
     "e2e": {
-      "datum": "2026-12-01",
+      "datum": "2026-12-03",
       "status": "passed",
-      "tests": 36
+      "tests": 4
     }
   },
   "ANA-18": {
@@ -293,14 +293,14 @@
   },
   "ANA-19": {
     "e2e": {
-      "datum": "2026-11-16",
+      "datum": "2026-12-03",
       "status": "passed",
-      "tests": 22
+      "tests": 2
     }
   },
   "ANA-20": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-03",
       "status": "passed",
       "tests": 5
     }
@@ -314,9 +314,9 @@
   },
   "ANA-22": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-03",
       "status": "passed",
-      "tests": 2
+      "tests": 3
     }
   },
   "ANA-23": {
@@ -1621,9 +1621,9 @@
   },
   "SYS-02": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-03",
       "status": "passed",
-      "tests": 1
+      "tests": 6
     },
     "live": {
       "datum": "2026-11-09",
@@ -1698,9 +1698,9 @@
   },
   "SYS-08": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-03",
       "status": "passed",
-      "tests": 5
+      "tests": 6
     }
   },
   "SYS-09": {
@@ -1808,14 +1808,14 @@
   },
   "UI-07": {
     "e2e": {
-      "datum": "2026-12-01",
+      "datum": "2026-12-03",
       "status": "passed",
-      "tests": 4
+      "tests": 38
     }
   },
   "UI-08": {
     "e2e": {
-      "datum": "2026-12-01",
+      "datum": "2026-12-03",
       "status": "passed",
       "tests": 4
     }
@@ -1920,9 +1920,9 @@
   },
   "UI-23": {
     "e2e": {
-      "datum": "2026-12-01",
+      "datum": "2026-12-03",
       "status": "passed",
-      "tests": 4
+      "tests": 1
     }
   },
   "UI-24": {
@@ -2428,9 +2428,9 @@
   },
   "ZON-20": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-03",
       "status": "passed",
-      "tests": 27
+      "tests": 1
     }
   },
   "ZON-21": {
@@ -2442,9 +2442,9 @@
   },
   "ZON-22": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-03",
       "status": "passed",
-      "tests": 2
+      "tests": 1
     }
   }
 }

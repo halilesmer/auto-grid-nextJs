@@ -17,7 +17,6 @@ export type ProbeResult =
       ok: false;
       reason: ProbeFailure;
       baseUrl: string | null;
-      ngrokCode?: string;
       /** Technische Angabe für den Nutzer/Admin, z. B. „HTTP 404“ oder „ERR_NETWORK“ */
       detail?: string;
       /** Die tatsächlich abgefragte URL */
@@ -47,10 +46,7 @@ export async function probeWorker(
   const probedUrl = `${toApiUrl(baseUrl)}/system/platform`;
   try {
     const res = await axios.get(probedUrl, {
-      headers: {
-        'ngrok-skip-browser-warning': 'true',
-        ...(apiKey ? { 'X-API-Key': apiKey } : {}),
-      },
+      headers: apiKey ? { 'X-API-Key': apiKey } : {},
       timeout: PROBE_TIMEOUT_MS,
       signal,
     });
@@ -68,9 +64,9 @@ export async function probeWorker(
         // Ohne Key ist die Ursache eindeutig: das Feld ist leer
         return { ok: false, reason: apiKey ? 'unauthorized' : 'missingKey', baseUrl, probedUrl, detail };
       }
-      const ngrokCode = err.response.headers?.['ngrok-error-code'] as string | undefined;
-      // Andere HTTP-Antworten (404 vom Tunnel, 5xx, fremde Seite): erreichbar, aber kein laufender Worker
-      return { ok: false, reason: ngrokCode ? 'unreachable' : 'notWorker', baseUrl, ngrokCode, probedUrl, detail };
+      // Andere HTTP-Antworten (404, 5xx, fremde Seite): erreichbar, aber kein laufender Worker.
+      // Fehlerseiten von Cloudflare (Tunnel aus) haben keine CORS-Kopfzeilen: sie kommen als Netzfehler an (unten).
+      return { ok: false, reason: 'notWorker', baseUrl, probedUrl, detail };
     }
     if (axios.isAxiosError(err) && (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT')) {
       return { ok: false, reason: 'timeout', baseUrl, probedUrl, detail: `Timeout ${PROBE_TIMEOUT_MS / 1000} s` };

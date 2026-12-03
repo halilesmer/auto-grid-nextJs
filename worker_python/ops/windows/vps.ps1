@@ -3,17 +3,16 @@
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File vps.ps1 <aktion> [argument]
 #
-#   status               Worker/ngrok/Bots/Version/Autostart als JSON
+#   status               Worker/Tunnel (cloudflared)/Bots/Version/Autostart als JSON
 #   check-update         Update-Pruefung ueber den Worker (GET /api/system/update/check)
-#   logs <worker|ngrok|update|tunnel|cloudflared> [zeilen]
-#   restart              Worker + ngrok neu starten (geplante Aufgabe AutoGrid-Start -> start.bat);
-#                        Neustart-Schleifen/Worker/ngrok mit Adminrechten werden vorher beendet
+#   logs <worker|update|tunnel|cloudflared> [zeilen]
+#   restart              Worker neu starten (geplante Aufgabe AutoGrid-Start -> start.bat);
+#                        Neustart-Schleife/Worker mit Adminrechten werden vorher beendet
 #   fix-elevated [stop-bots]
 #                        AutoGrid-Prozesse mit Adminrechten beenden, dann wie restart. Laufen Bots
 #                        oder MT5 mit Adminrechten, beendet es ohne stop-bots NICHTS und meldet
 #                        code botsElevated; mit stop-bots beendet es auch sie (der Worker setzt die
 #                        Bots danach ohne Adminrechte fort)
-#   restart-ngrok        nur ngrok beenden; run_ngrok_watchdog.bat startet ihn nach 3 s neu
 #   restart-tunnel       Windows-Dienst cloudflared neu starten (Cloudflare-Tunnel, 1202-A12.1)
 #   update               Update ueber den laufenden Worker (POST /api/system/update); ist er
 #                        nicht erreichbar, ueber die geplante Aufgabe AutoGrid-Update
@@ -112,12 +111,8 @@ function Get-CmdWindows($pattern) {
     @(Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" | Where-Object { $_.CommandLine -like "*$pattern*" })
 }
 
-function Get-NgrokProcesses {
-    @(Get-CimInstance Win32_Process -Filter "Name='ngrok.exe'" | Where-Object { $_.CommandLine -like '*http 8000*' })
-}
-
 # --- Prozesse mit Administratorrechten ("Admin-Reste") ---------------------------------------
-# Laufen Neustart-Schleife, Worker, Bots, ngrok oder MT5 erhoeht (alte Aufgabe mit "hoechsten
+# Laufen Neustart-Schleife, Worker, Bots oder MT5 erhoeht (alte Aufgabe mit "hoechsten
 # Rechten", start.bat per "Als Administrator ausfuehren"), kann der normale Worker sie weder sehen
 # noch beenden: cleanup_old_instances.ps1 findet sie nicht, alte Schleifen starten Worker und Bots
 # neben den neuen wieder mit Adminrechten, und ein Update als Admin machte die Repo-Dateien zu
@@ -166,10 +161,8 @@ function Get-ProcessRole($p) {
     $cmd = "$($p.CommandLine)"
     if ($p.Name -eq 'cmd.exe') {
         if ($cmd -like '*run_uvicorn_watchdog.bat*') { return 'worker-loop' }
-        if ($cmd -like '*run_ngrok_watchdog.bat*' -or $cmd -like '*/k*ngrok http 8000*') { return 'ngrok-loop' }
         return $null
     }
-    if ($p.Name -eq 'ngrok.exe') { if ($cmd -like '*http 8000*') { return 'ngrok' } else { return $null } }
     if ($p.Name -eq 'terminal64.exe') { return 'mt5' }
     if ($cmd -like '*bot_runner.py*') { return 'bot' }
     if ($cmd -like '*main.py*') { return 'worker' }
@@ -186,7 +179,7 @@ function Get-ElevatedProcesses {
         if ($il -gt 0) { $baseline = $il }
     }
     $found = @()
-    $candidates = @(Get-CimInstance Win32_Process -Filter "Name='cmd.exe' OR Name like 'python%' OR Name='ngrok.exe' OR Name='terminal64.exe'")
+    $candidates = @(Get-CimInstance Win32_Process -Filter "Name='cmd.exe' OR Name like 'python%' OR Name='terminal64.exe'")
     foreach ($p in $candidates) {
         $role = Get-ProcessRole $p
         if (-not $role) { continue }
@@ -199,14 +192,14 @@ function Get-ElevatedProcesses {
 }
 
 # Fuer die Anzeige: .venv-Starter + echter Python-Prozess = ein Eintrag. Ein Prozess wird nur
-# versteckt, wenn sein Elternprozess dieselbe Rolle hat, oder wenn Worker/ngrok unter ihrer
-# Neustart-Schleife haengen (die Schleife steht fuer sie). Bots (Kind des Workers) und MT5
+# versteckt, wenn sein Elternprozess dieselbe Rolle hat, oder wenn der Worker unter seiner
+# Neustart-Schleife haengt (die Schleife steht fuer sie). Bots (Kind des Workers) und MT5
 # (Kind des Bots) bleiben sichtbar, denn fix-elevated beendet sie ebenfalls (1104-K6).
 function Get-ElevatedSummary {
     $all = @(Get-ElevatedProcesses)
     $byPid = @{}
     foreach ($p in $all) { $byPid[$p.pid] = $p }
-    $loopOf = @{ 'worker' = 'worker-loop'; 'ngrok' = 'ngrok-loop' }
+    $loopOf = @{ 'worker' = 'worker-loop' }
     return @($all | Where-Object {
         $parent = $byPid[$_.parent]
         if (-not $parent) { return $true }
@@ -219,8 +212,8 @@ function Get-ElevatedSummary {
 }
 
 function Stop-ElevatedProcesses([string[]]$Roles) {
-    # Erst die Neustart-Schleifen, sonst starten sie Worker/ngrok nach 3 s wieder
-    $order = @{ 'worker-loop' = 0; 'ngrok-loop' = 0; 'worker' = 1; 'ngrok' = 1; 'bot' = 2; 'mt5' = 3 }
+    # Erst die Neustart-Schleife, sonst startet sie den Worker nach 3 s wieder
+    $order = @{ 'worker-loop' = 0; 'worker' = 1; 'bot' = 2; 'mt5' = 3 }
     $targets = @(Get-ElevatedProcesses | Where-Object { $Roles -contains $_.role } | Sort-Object { $order[$_.role] })
     foreach ($t in $targets) { Stop-Process -Id $t.pid -Force -ErrorAction SilentlyContinue }
     if ($targets.Count -gt 0) { Start-Sleep -Seconds 1 }
@@ -229,9 +222,9 @@ function Stop-ElevatedProcesses([string[]]$Roles) {
 
 function Invoke-Restart {
     # start.bat laeuft ohne Adminrechte und kaeme an erhoehte Reste nicht heran (siehe oben)
-    $stopped = @(Stop-ElevatedProcesses @('worker-loop', 'ngrok-loop', 'worker', 'ngrok'))
+    $stopped = @(Stop-ElevatedProcesses @('worker-loop', 'worker'))
     Start-Task $StartTask
-    $message = 'Worker und ngrok werden neu gestartet (start.bat). Bereit nach ~10-20 s.'
+    $message = 'Der Worker wird neu gestartet (start.bat). Bereit nach ~10-20 s.'
     if ($stopped.Count -gt 0) { $message += " Vorher $($stopped.Count) Prozess(e) mit Adminrechten beendet." }
     return @{ ok = $true; message = $message }
 }
@@ -252,7 +245,7 @@ function Invoke-FixElevated([string]$Mode) {
             }
         }
     }
-    $roles = @('worker-loop', 'ngrok-loop', 'worker', 'ngrok')
+    $roles = @('worker-loop', 'worker')
     if ($withBots) { $roles += @('bot', 'mt5') }
     $stopped = @(Stop-ElevatedProcesses $roles)
     if ($stopped.Count -eq 0) {
@@ -264,7 +257,7 @@ function Invoke-FixElevated([string]$Mode) {
     } | Sort-Object -Unique) -join ', '
     return @{
         ok = $true
-        message = "$($stopped.Count) Prozess(e) mit Adminrechten beendet ($names). Worker und ngrok starten ohne Adminrechte neu, der Worker setzt die Bots danach fort."
+        message = "$($stopped.Count) Prozess(e) mit Adminrechten beendet ($names). Der Worker startet ohne Adminrechte neu und setzt die Bots danach fort."
     }
 }
 
@@ -341,13 +334,6 @@ function Get-Status {
         }
     }
 
-    $ngrokProcs = @(Get-NgrokProcesses)
-    $ngrok = @{ running = ($ngrokProcs.Count -gt 0); public_url = $null }
-    try {
-        $tunnels = Invoke-RestMethod -Uri 'http://127.0.0.1:4040/api/tunnels' -TimeoutSec 3 -UseBasicParsing
-        $ngrok.public_url = ($tunnels.tunnels | Select-Object -First 1).public_url
-    } catch {}
-
     # .venv\Scripts\python.exe ist unter Windows nur ein Starter: er startet den echten Python
     # mit derselben Befehlszeile als Kindprozess. Pro Bot nur den aeussersten Prozess zaehlen.
     $botProcs = @(Get-CimInstance Win32_Process -Filter "Name like 'python%'" |
@@ -372,8 +358,6 @@ function Get-Status {
         git = Get-GitInfo
         worker = $worker
         worker_watchdog = (@(Get-CmdWindows 'run_uvicorn_watchdog.bat').Count -gt 0)
-        ngrok = $ngrok
-        ngrok_watchdog = (@(Get-CmdWindows 'run_ngrok_watchdog.bat').Count -gt 0)
         cloudflared = Get-CloudflaredInfo
         bots = $bots
         # Erkennung darf den Status nie kippen (z. B. Add-Type gesperrt)
@@ -392,12 +376,11 @@ function Get-Status {
 function Get-Logs($which, $count) {
     $files = @{
         worker = 'worker_console.log'
-        ngrok = 'ngrok.log'
         update = 'vps_update.log'
         tunnel = 'tunnel_watchdog.log'
         cloudflared = 'cloudflared.log'
     }
-    if (-not $files.ContainsKey($which)) { throw "Unbekanntes Log: $which (worker|ngrok|update|tunnel|cloudflared)" }
+    if (-not $files.ContainsKey($which)) { throw "Unbekanntes Log: $which (worker|update|tunnel|cloudflared)" }
     $count = [Math]::Max(10, [Math]::Min($count, 2000))
     $path = Join-Path $LogsDir $files[$which]
     if (-not (Test-Path $path)) {
@@ -510,21 +493,6 @@ function Invoke-UpdateLocal {
     return @{ ok = ($code -eq 0); message = "Siehe $log" }
 }
 
-function Invoke-RestartNgrok {
-    if (@(Get-CmdWindows 'run_ngrok_watchdog.bat').Count -eq 0) {
-        # Keine Neustart-Schleife fuer ngrok -> alles sauber ueber start.bat neu starten
-        Start-Task $StartTask
-        return @{ ok = $true; message = 'Kein ngrok-Watchdog aktiv - Worker und ngrok werden ueber start.bat neu gestartet.' }
-    }
-    $procs = @(Get-NgrokProcesses)
-    foreach ($p in $procs) { Stop-Process -Id $p.ProcessId -Force }
-    if ($procs.Count -eq 0) {
-        # Fenster laeuft, aber kein ngrok: meist wartet run_ngrok_watchdog.bat auf NGROK_DOMAIN
-        return @{ ok = $true; message = 'Kein ngrok-Prozess aktiv - der Watchdog wartet vermutlich auf NGROK_DOMAIN (siehe ngrok-Log).' }
-    }
-    return @{ ok = $true; message = "ngrok beendet ($($procs.Count) Prozess(e)); der Watchdog startet ihn in ~3 s neu." }
-}
-
 function Invoke-RestartTunnel {
     $svc = Get-Service -Name $TunnelService -ErrorAction SilentlyContinue
     if (-not $svc) {
@@ -540,7 +508,6 @@ try {
         'logs' { Out-Json (Get-Logs ($(if ($Arg) { $Arg } else { 'worker' })) $Lines) }
         'restart' { Out-Json (Invoke-Restart) }
         'fix-elevated' { Out-Json (Invoke-FixElevated $Arg) }
-        'restart-ngrok' { Out-Json (Invoke-RestartNgrok) }
         'restart-tunnel' { Out-Json (Invoke-RestartTunnel) }
         'check-update' { Out-Json (Invoke-CheckUpdate) }
         'update' { Out-Json (Invoke-Update) }
@@ -548,7 +515,7 @@ try {
         'reboot' {
             & shutdown.exe /r /t 5 /c 'AutoGrid: Neustart vom Mac (VPS-Seite)'
             if ($LASTEXITCODE -ne 0) { throw "shutdown.exe fehlgeschlagen (Exit $LASTEXITCODE) - fehlen die Rechte?" }
-            Out-Json @{ ok = $true; message = 'VPS startet in 5 s neu. Auto-Login, Worker, ngrok und Bots kommen danach von selbst hoch.' }
+            Out-Json @{ ok = $true; message = 'VPS startet in 5 s neu. Auto-Login, Worker, Tunnel und Bots kommen danach von selbst hoch.' }
         }
         default { throw "Unbekannte Aktion: $Action" }
     }

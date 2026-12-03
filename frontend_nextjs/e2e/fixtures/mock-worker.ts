@@ -29,7 +29,7 @@ interface Reply {
   body: unknown;
   /** Antwort erst nach so vielen Millisekunden */
   delayMs?: number;
-  /** Zusätzliche Antwort-Header (z. B. `ngrok-error-code` wie bei geschlossenem Tunnel) */
+  /** Zusätzliche Antwort-Header */
   headers?: Record<string, string>;
 }
 
@@ -278,6 +278,8 @@ export class MockWorker {
   mediaDownloadDelayMs = 0;
   /** URLs aller WebSocket-Verbindungen (inkl. Reconnects). */
   readonly wsUrls: string[] = [];
+  /** true: neue Streams werden sofort wieder geschlossen (Worker/Tunnel nicht erreichbar) */
+  wsRefuse = false;
   /** Offene Streams und ihr Konto aus ?account_id= (null: ohne Parameter → erstes Konto). */
   private sockets = new Map<WebSocketRoute, string | null>();
 
@@ -285,6 +287,10 @@ export class MockWorker {
     await page.route(`${MOCK_API}/**`, (route) => this.handle(route));
     await page.routeWebSocket(/\/ws\/stream/, (ws) => {
       this.wsUrls.push(ws.url());
+      if (this.wsRefuse) {
+        ws.close();
+        return;
+      }
       this.sockets.set(ws, new URL(ws.url()).searchParams.get('account_id'));
       ws.onClose(() => this.sockets.delete(ws));
       // Client sendet nichts; eingehende Nachrichten werden ignoriert

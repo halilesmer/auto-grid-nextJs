@@ -54,7 +54,7 @@ export default defineArea(
     'formation.eyebrow': 'Teknik analiz',
     'formation.title': 'Formasyon Grafiği',
     'formation.subtitle': 'Canlı fiyat grafiği ve teknik formasyon analizi',
-    'ws.failed': 'WebSocket bağlantısı birçok denemeden sonra başarısız oldu. Lütfen elle bağlanın.',
+    'ws.failed': 'Canlı veri bağlantısı kesildi. 30 saniyede bir yeniden bağlanmayı dener; internet gelince ya da bu sekmeye dönünce hemen dener.',
   },
   {
     'chart.stat.price': 'Price',
@@ -109,7 +109,7 @@ export default defineArea(
     'formation.eyebrow': 'Technical analysis',
     'formation.title': 'Formation Chart',
     'formation.subtitle': 'Live price chart and technical pattern analysis',
-    'ws.failed': 'WebSocket connection failed after multiple attempts. Please connect manually.',
+    'ws.failed': 'The live data connection was interrupted. It tries to reconnect every 30 seconds, and right away when the internet is back or you return to this tab.',
   },
   {
     'chart.stat.price': 'Preis',
@@ -164,6 +164,6 @@ export default defineArea(
     'formation.eyebrow': 'Technische Analyse',
     'formation.title': 'Formationschart',
     'formation.subtitle': 'Live-Preischart und technische Formationsanalyse',
-    'ws.failed': 'WebSocket-Verbindung nach mehreren Versuchen fehlgeschlagen. Bitte manuell verbinden.',
+    'ws.failed': 'Die Live-Datenverbindung ist unterbrochen. Alle 30 Sekunden startet ein neuer Verbindungsversuch und sofort, sobald das Internet zurück ist oder du zu diesem Tab zurückkehrst.',
   },
 );

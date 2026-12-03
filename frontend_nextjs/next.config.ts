@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     serverActions: {
-      allowedOrigins: ["localhost:3000", "*.ngrok-free.dev"],
+      allowedOrigins: ["localhost:3000"],
     },
   },
 };

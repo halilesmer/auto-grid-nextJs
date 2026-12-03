@@ -52,7 +52,6 @@ export default function ConnectionSection() {
     if (shown !== 'unreachable') return null;
     if (failure?.reason === 'timeout') return t('connection.test.timeout');
     if (failure?.reason === 'notWorker') return t('connection.test.notWorker');
-    if (failure?.ngrokCode) return t('connection.test.unreachable.ngrok', { code: failure.ngrokCode });
     return t('connection.test.unreachable');
   })();
   const action = shown in ACTION_KEY ? ACTION_KEY[shown as keyof typeof ACTION_KEY] : null;

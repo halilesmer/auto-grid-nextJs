@@ -9,5 +9,5 @@ zaten kayıtlı hesap olarak seçer (protokol: `hooks/RULES.md` §3).
 - **MT5 login no:** <örn. 12345678>
 - **Sunucu:** <örn. BrokerName-Demo>
 - **Motor adı:** <örn. Auto_Grid>
-- **Worker:** VPS + ngrok (URL `frontend_nextjs/.env.local` içinde `NEXT_PUBLIC_API_URL`)
+- **Worker:** VPS + Cloudflare Tunnel (URL `frontend_nextjs/.env.local` içinde `NEXT_PUBLIC_API_URL`)
 - **Notlar:** <test edilecek sembol, beklenen zone/ayarlar vb.>

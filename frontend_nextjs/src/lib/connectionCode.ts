@@ -22,7 +22,7 @@ export function isLocalHost(hostname: string): boolean {
 
 /**
  * Macht aus Benutzereingaben eine saubere Basisadresse ohne `/api` und ohne Slash am Ende
- * (`abc.ngrok-free.dev/api/` → `https://abc.ngrok-free.dev`). Ohne Schema wird `https://`
+ * (`abc.example.com/api/` → `https://abc.example.com`). Ohne Schema wird `https://`
  * ergänzt, für localhost `http://`. Gibt `null` zurück, wenn keine gültige http(s)-Adresse übrig bleibt.
  */
 export function normalizeBaseUrl(input: string): string | null {

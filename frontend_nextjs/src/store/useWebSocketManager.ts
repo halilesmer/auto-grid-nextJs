@@ -6,12 +6,9 @@ import { useLogsStore } from './useLogsStore';
 import { useAccountStore } from './useAccountStore';
 import { Metrics, LiveData } from './types';
 import { toWsUrl } from '@/lib/connectionCode';
+import { backoffDelayMs, shouldReportWsError } from '@/lib/wsBackoff';
 import { getConnection } from './useConnectionStore';
 import { t } from '@/i18n';
-
-const MAX_RETRIES = 10;
-const BASE_DELAY_MS = 1000;
-const MAX_DELAY_MS = 30000;
 
 type WSMessage =
   | { type: 'METRICS'; payload: Partial<Metrics> }
@@ -99,12 +96,12 @@ export function useWebSocketManager(
   }, []);
 
   const scheduleReconnect = useCallback(() => {
-    if (retryCountRef.current >= MAX_RETRIES) {
+    // Denemeler HİÇ bitmez (1202-A12.1.7); yalnız belirli sayıdan sonra wsError yazılır
+    if (shouldReportWsError(retryCountRef.current)) {
       setWsErrorRef.current(t('ws.failed'));
-      return;
     }
 
-    const delay = Math.min(BASE_DELAY_MS * 2 ** retryCountRef.current, MAX_DELAY_MS);
+    const delay = backoffDelayMs(retryCountRef.current);
     retryCountRef.current += 1;
     incrementWsRetriesRef.current();
 
@@ -125,16 +122,23 @@ export function useWebSocketManager(
     const ws = new WebSocket(url);
     wsRef.current = ws;
 
+    // Eski soketin gecikmiş olayları yeni soketi bozmasın: yalnız wsRef'teki soket işlenir.
+    // (retryNow, soket CLOSING iken yenisini açabilir; eskisinin onclose'u sonra gelir.)
     ws.onopen = () => {
+      if (wsRef.current !== ws) return;
       retryCountRef.current = 0;
       resetWsRetriesRef.current();
       setWsErrorRef.current(null);
       setIsConnected(true);
     };
 
-    ws.onmessage = handleMessage;
+    ws.onmessage = (event) => {
+      if (wsRef.current !== ws) return;
+      handleMessage(event);
+    };
 
     ws.onclose = () => {
+      if (wsRef.current !== ws) return;
       setIsConnected(false);
       if (isMountedRef.current) {
         scheduleReconnect();
@@ -170,6 +174,37 @@ export function useWebSocketManager(
     resetWsRetriesRef.current();
     setIsConnected(false);
   }, []);
+
+  // Test ve hata ayıklama için: soketin durumu <html data-ws-connected="true|false"> olarak görünür
+  useEffect(() => {
+    document.documentElement.dataset.wsConnected = String(isConnected);
+    // Hook kalkınca (soketsiz bir sayfa) eski değer yanıltmasın
+    return () => {
+      delete document.documentElement.dataset.wsConnected;
+    };
+  }, [isConnected]);
+
+  // Sekme yeniden görünür olunca ya da tarayıcı yeniden çevrimiçi olunca beklemeden dene (1202-A12.1.7).
+  // Bekleyen zamanlayıcı iptal edilir; deneme başarısız olursa onclose normal bekleme ile sürdürür.
+  useEffect(() => {
+    if (!wantsStream) return;
+    const retryNow = () => {
+      if (document.visibilityState === 'hidden') return;
+      const state = wsRef.current?.readyState;
+      if (state === WebSocket.OPEN || state === WebSocket.CONNECTING) return;
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      connectRef.current();
+    };
+    document.addEventListener('visibilitychange', retryNow);
+    window.addEventListener('online', retryNow);
+    return () => {
+      document.removeEventListener('visibilitychange', retryNow);
+      window.removeEventListener('online', retryNow);
+    };
+  }, [wantsStream]);
 
   // Hesap değişince eski soket kapanır (cleanup) ve yeni hesabın URL'siyle yenisi açılır
   useEffect(() => {

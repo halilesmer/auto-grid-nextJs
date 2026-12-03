@@ -6,8 +6,8 @@
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File connect-link.ps1 [-FrontendUrl <url>] [-Domain <host>]
 #
-# Ohne -Domain: zuerst TUNNEL_HOSTNAME (Cloudflare-Tunnel, Benutzer-Variable), dann NGROK_DOMAIN,
-# sonst die laufende ngrok-Instanz (127.0.0.1:4040). Datei bewusst nur ASCII.
+# Ohne -Domain: die Benutzer-Variable TUNNEL_HOSTNAME (Cloudflare-Tunnel, setup_tunnel.ps1).
+# Datei bewusst nur ASCII.
 param(
     [string]$FrontendUrl = 'https://auto-grid-next-js.vercel.app',
     [string]$Domain = ''
@@ -27,13 +27,6 @@ function Get-PublicHost {
     if ($Domain) { return $Domain }
     $tunnelHost = [Environment]::GetEnvironmentVariable('TUNNEL_HOSTNAME', 'User')
     if ($tunnelHost) { return $tunnelHost.Trim() }
-    $fromEnv = [Environment]::GetEnvironmentVariable('NGROK_DOMAIN', 'User')
-    if ($fromEnv) { return $fromEnv }
-    try {
-        $tunnels = Invoke-RestMethod -Uri 'http://127.0.0.1:4040/api/tunnels' -TimeoutSec 3 -UseBasicParsing
-        $url = ($tunnels.tunnels | Select-Object -First 1).public_url
-        if ($url) { return ([Uri]$url).Host }
-    } catch {}
     return $null
 }
 
@@ -48,7 +41,7 @@ if (-not $apiKey) {
 
 $publicHost = Get-PublicHost
 if (-not $publicHost) {
-    throw 'Adresse nicht gefunden. -Domain angeben, TUNNEL_HOSTNAME (Cloudflare-Tunnel) oder NGROK_DOMAIN setzen (setx) oder erst ngrok starten (Port 4040 muss antworten).'
+    throw 'Adresse nicht gefunden. -Domain angeben oder setup_tunnel.ps1 ausfuehren (setzt TUNNEL_HOSTNAME).'
 }
 
 $address = "https://$publicHost"

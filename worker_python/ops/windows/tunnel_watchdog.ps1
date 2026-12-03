@@ -1,30 +1,27 @@
 # Tunnel-Watchdog (Selbstheilung): laeuft alle 5 Minuten als geplante Aufgabe AutoGrid-Tunnel
 # (angelegt von setup_vps.ps1) und braucht keinen Fernzugriff.
 #
-# Zwei Betriebsarten, automatisch gewaehlt (Get-TunnelMode): Gibt es den Windows-Dienst
-# "cloudflared", gilt der Cloudflare-Tunnel (1202-A12.1), sonst wie bisher ngrok. Die ngrok-Teile
-# unten bleiben bis zum Entfernen von ngrok (PR-2) unveraendert.
-#
-#   Cloudflare-Tunnel (Modus cloudflared):
+# Der Tunnel ist der Cloudflare-Tunnel (Windows-Dienst cloudflared, 1202-A12.1):
 #     - Alle 5 min nur lokal: Dienst laeuft und http://127.0.0.1:<Port>/ready antwortet 200
 #       (Metrics-Port 20241, sonst 20242-20245). Das ist kein Netzwerk-Aufruf nach aussen.
 #     - Oeffentliche Adresse (https://<TUNNEL_HOSTNAME>/api/system/platform) hoechstens alle
 #       -PublicCheckMinutes Minuten (Standard 60, 0 = nie): faengt Weg-/DNS-Fehler, die /ready
 #       nicht sieht. Schlaegt sie fehl, wird alle 5 min neu versucht.
 #     - Heilung: Restart-Service cloudflared. Die Adresse (Host) steht nie im Log.
-#     - Reboot-Regeln wie unten (kein Reboot, wenn der Worker lokal antwortet).
+#     - Fehlt der Dienst, loggt das Skript es und tut sonst nichts (setup_tunnel.ps1 ausfuehren).
 #
-#   1. Prueft, ob die OEFFENTLICHE ngrok-URL https://<NGROK_DOMAIN>/api/system/platform antwortet.
-#   2. Wenn nicht: antwortet der Worker lokal (127.0.0.1:8000), liegt es am Tunnel -> ngrok beenden,
-#      run_ngrok_watchdog.bat startet ihn neu. Antwortet auch der Worker nicht -> einmal abwarten
-#      (Neustart-Schleife/Auto-Update), danach Worker + ngrok ueber die Aufgabe AutoGrid-Start.
+# Ablauf:
+#
+#   1. Prueft den Tunnel (siehe oben).
+#   2. Wenn nicht ok: antwortet der Worker lokal (127.0.0.1:8000), liegt es am Tunnel -> Dienst
+#      cloudflared neu starten. Antwortet auch der Worker nicht -> einmal abwarten
+#      (Neustart-Schleife/Auto-Update), danach den Worker ueber die Aufgabe AutoGrid-Start.
 #   3. Klappt das FailuresBeforeReboot-mal hintereinander nicht -> VPS neu starten. Bremse gegen
 #      Reboot-Schleifen: hoechstens MaxRebootsPerDay Reboots in 24 h und mindestens
 #      MinMinutesBetweenReboots Minuten Abstand. Kein Reboot, wenn er nicht helfen kann: der Worker
-#      antwortet lokal (nur der Tunnel ist weg; ein Reboot heilt ngrok nicht, stoppt aber die Bots
-#      und haengt am Auto-Login, 1117-A1.2), kein Internet (Stoerung ausserhalb des VPS) oder ngrok
-#      meldet ERR_NGROK_334 (die Domain ist schon woanders online, z. B. auf einem zweiten VPS).
-#      Dann nur weiter ngrok bzw. Worker + ngrok neu starten.
+#      antwortet lokal (nur der Tunnel ist weg; ein Reboot heilt ihn nicht, stoppt aber die Bots
+#      und haengt am Auto-Login, 1117-A1.2) oder kein Internet (Stoerung ausserhalb des VPS).
+#      Dann nur weiter den Tunnel-Dienst bzw. den Worker neu starten.
 #   4. Keine Sitzung des Benutzers (Auto-Login gescheitert, z. B. Passwort geaendert): Worker und
 #      MT5 koennen nicht laufen, Neustart und Reboot helfen nicht -> Fehlschlag zaehlen, laut loggen
 #      (1117-A1.3), Alarm senden.
@@ -42,9 +39,9 @@
 # Zustand: data\tunnel_watchdog.json (Zeiten in UTC; liest vps.ps1 status), Log: logs\tunnel_watchdog.log.
 #
 # Rechte: Die Aufgabe laeuft mit hoechsten Rechten, nur damit der Reboot sicher klappt. Deshalb
-# ruft dieses Skript NIE git auf und startet Worker/ngrok NIE selbst: ngrok wird nur beendet (die
-# Neustart-Schleife ohne Adminrechte startet ihn neu), alles andere laeuft ueber AutoGrid-Start
-# (RunLevel Limited). Sonst entstuenden Admin-Prozesse (siehe VPS-07).
+# ruft dieses Skript NIE git auf und startet Prozesse NIE selbst: den Tunnel-Dienst startet es ueber
+# die Dienstverwaltung neu, den Worker ueber AutoGrid-Start (RunLevel Limited). Sonst entstuenden
+# Admin-Prozesse (siehe VPS-07).
 # Die Aufgabe laeuft als S4U ("unabhaengig von der Benutzeranmeldung", ohne gespeichertes
 # Passwort), also auch ohne Sitzung - sonst schwiege sie genau dann, wenn das Auto-Login scheitert
 # (2026-11-17: 4,5 h Ausfall nach einem eigenen Reboot). Worker und MT5 brauchen weiter die
@@ -63,7 +60,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-# ngrok verlangt TLS 1.2; PowerShell 5.1 bietet es auf aelteren Windows-Servern nicht von sich aus an
+# Cloudflare verlangt TLS 1.2; PowerShell 5.1 bietet es auf aelteren Windows-Servern nicht von sich aus an
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 $WorkerDir = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -73,7 +70,6 @@ $LogFile = Join-Path $LogsDir 'tunnel_watchdog.log'
 $StateFile = Join-Path $DataDir 'tunnel_watchdog.json'
 $StartTask = 'AutoGrid-Start'
 $TunnelService = 'cloudflared'
-$script:Mode = 'ngrok'
 $UpdateTask = 'AutoGrid-Update'
 
 function Write-Log($text) {
@@ -92,7 +88,7 @@ function ConvertTo-UtcText([datetime]$time) {
 }
 
 function Read-State {
-    $state = @{ mode = ''; last_public_check = $null; failures = 0; last_check = $null; last_ok = $null; last_result = ''; last_action = ''; reboots = @() }
+    $state = @{ last_public_check = $null; failures = 0; last_check = $null; last_ok = $null; last_result = ''; last_action = ''; reboots = @() }
     if (Test-Path $StateFile) {
         try {
             $saved = Get-Content $StateFile -Raw | ConvertFrom-Json
@@ -158,19 +154,6 @@ function Get-UserEnv($name) {
     return $value
 }
 
-function Get-NgrokDomain {
-    # Einzige Quelle wie in run_ngrok_watchdog.bat: die Benutzer-Variable NGROK_DOMAIN (setx)
-    $domain = Get-UserEnv 'NGROK_DOMAIN'
-    if ($domain) { return $domain.Trim() }
-    return $null
-}
-
-function Get-TunnelMode {
-    # Dienst cloudflared vorhanden -> Cloudflare-Tunnel; sonst ngrok (bis PR-2 beides moeglich)
-    if (Get-Service -Name $TunnelService -ErrorAction SilentlyContinue) { return 'cloudflared' }
-    return 'ngrok'
-}
-
 function Get-TunnelHostname {
     # Die Adresse steht nur in der Benutzer-Variable TUNNEL_HOSTNAME (setx), nie im Repo und nie im Log
     $name = Get-UserEnv 'TUNNEL_HOSTNAME'
@@ -201,10 +184,9 @@ function Test-TunnelReady {
 }
 
 function Test-Platform($baseUrl) {
-    # $null = ok, sonst Fehlertext. Nur eine echte Worker-Antwort zaehlt: die Fehlerseite von ngrok
-    # (ERR_NGROK_3200 "endpoint offline") kommt als HTML und hat kein is_windows.
+    # $null = ok, sonst Fehlertext. Nur eine echte Worker-Antwort zaehlt: eine Fehlerseite von
+    # Cloudflare (z. B. 1033 oder 502) kommt als HTML und hat kein is_windows.
     $headers = @{}
-    if ($script:Mode -eq 'ngrok') { $headers['ngrok-skip-browser-warning'] = '1' }
     $key = Get-UserEnv 'WORKER_API_KEY'
     if ($key) { $headers['X-API-Key'] = $key }
     try {
@@ -214,7 +196,7 @@ function Test-Platform($baseUrl) {
     } catch {
         # 401/403 vom Worker selbst (Schluessel passt nicht): erreichbar, also kein Grund fuer
         # Neustart oder Reboot. Der Worker antwortet dabei mit JSON {"detail": ...}; ein 403 von
-        # ngrok (Traffic-Policy) hat das nicht und zaehlt als Fehlschlag.
+        # Cloudflare (Zugriffsregel) hat das nicht und zaehlt als Fehlschlag.
         $code = 0
         try { $code = [int]$_.Exception.Response.StatusCode } catch {}
         $body = "$($_.ErrorDetails.Message)"
@@ -237,19 +219,8 @@ function Test-Internet {
     return $false
 }
 
-function Test-NgrokDomainTaken {
-    # ERR_NGROK_334: dieselbe Domain ist schon woanders online - ein Reboot hier aendert daran nichts
-    $log = Join-Path $LogsDir 'ngrok.log'
-    if (-not (Test-Path $log)) { return $false }
-    return [bool](Get-Content $log -Tail 30 -ErrorAction SilentlyContinue | Select-String -SimpleMatch 'ERR_NGROK_334' -Quiet)
-}
-
 function Get-CmdWindows($pattern) {
     @(Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" | Where-Object { $_.CommandLine -like "*$pattern*" })
-}
-
-function Get-NgrokProcesses {
-    @(Get-CimInstance Win32_Process -Filter "Name='ngrok.exe'" | Where-Object { $_.CommandLine -like '*http 8000*' })
 }
 
 function Test-UpdateRunning {
@@ -279,20 +250,10 @@ function Restart-Cloudflared {
     return "Dienst $TunnelService neu gestartet"
 }
 
-function Restart-Ngrok {
-    if (@(Get-CmdWindows 'run_ngrok_watchdog.bat').Count -eq 0) {
-        Start-AutoGrid
-        return 'keine ngrok-Neustart-Schleife -> Worker + ngrok ueber AutoGrid-Start'
-    }
-    $procs = @(Get-NgrokProcesses)
-    foreach ($p in $procs) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
-    return "ngrok beendet ($($procs.Count) Prozess(e)), run_ngrok_watchdog.bat startet ihn neu"
-}
-
 function Get-RebootBlocker($state, $now, $localError) {
     # $null = Reboot erlaubt, sonst der Grund dagegen
     if (-not $localError) {
-        # Nur der Tunnel ist weg, die Bots handeln weiter. Ein Reboot heilt ngrok nicht, stoppt aber
+        # Nur der Tunnel ist weg, die Bots handeln weiter. Ein Reboot heilt ihn nicht, stoppt aber
         # alles und haengt am Auto-Login (2026-11-17: Reboot -> Auto-Login scheitert -> 4,5 h Ausfall).
         return 'Worker antwortet lokal - nur der Tunnel ist weg, ein Reboot wuerde die Bots stoppen'
     }
@@ -306,9 +267,6 @@ function Get-RebootBlocker($state, $now, $localError) {
     }
     if (-not (Test-Internet)) {
         return 'kein Internet (1.1.1.1/8.8.8.8:443) - Stoerung ausserhalb des VPS'
-    }
-    if ($script:Mode -eq 'ngrok' -and (Test-NgrokDomainTaken)) {
-        return 'ngrok meldet ERR_NGROK_334: die Domain ist schon woanders online (zweiter VPS/Rechner?)'
     }
     return $null
 }
@@ -336,21 +294,14 @@ function Invoke-Heal($state, $localError, $now) {
         Write-Log 'AKTION: keine - Worker-Neustart-Schleife laeuft, naechste Pruefung abwarten.'
     } elseif ($localError) {
         $state.last_action = 'restart-all'
-        Write-Log 'AKTION: Worker + Tunnel ueber AutoGrid-Start neu starten.'
+        Write-Log 'AKTION: Worker ueber AutoGrid-Start neu starten.'
         if (-not $DryRun) { Start-AutoGrid }
-    } elseif ($script:Mode -eq 'cloudflared') {
+    } else {
         $state.last_action = 'restart-tunnel'
         if ($DryRun) {
             Write-Log 'AKTION: Dienst cloudflared neu starten.'
         } else {
             Write-Log "AKTION: $(Restart-Cloudflared)."
-        }
-    } else {
-        $state.last_action = 'restart-ngrok'
-        if ($DryRun) {
-            Write-Log 'AKTION: ngrok neu starten.'
-        } else {
-            Write-Log "AKTION: $(Restart-Ngrok)."
         }
     }
 }
@@ -367,40 +318,32 @@ try {
         exit 0
     }
 
-    $script:Mode = Get-TunnelMode
-    $state.mode = $script:Mode
+    if (-not (Get-Service -Name $TunnelService -ErrorAction SilentlyContinue)) {
+        $state.last_result = 'no-service'
+        Write-Log "Dienst $TunnelService fehlt - keine Pruefung moeglich (setup_tunnel.ps1 in einer Administrator-PowerShell ausfuehren)."
+        Save-State $state
+        exit 0
+    }
+    # Adresse nie ins Log: nur dieses Etikett
+    $target = 'Cloudflare-Tunnel'
     $publicChecked = $false
-    if ($script:Mode -eq 'cloudflared') {
-        # Adresse nie ins Log: nur dieses Etikett
-        $target = 'Cloudflare-Tunnel'
-        $publicError = Test-TunnelReady
-        if (-not $publicError -and $PublicCheckMinutes -gt 0) {
-            $due = $true
-            try {
-                if ($state.last_public_check) {
-                    $due = (($now - [datetime]$state.last_public_check).TotalMinutes -ge $PublicCheckMinutes)
-                }
-            } catch {}
-            $hostname = Get-TunnelHostname
-            if ($due -and $hostname) {
-                $publicChecked = $true
-                $publicError = Test-Platform "https://$hostname"
-                # Fehlertexte nennen oft den Host (z. B. DNS-Fehler): vor dem Log ersetzen
-                if ($publicError) { $publicError = "oeffentliche Adresse: $($publicError.Replace($hostname, '<host>'))" }
-            } elseif ($due) {
-                Write-Log 'TUNNEL_HOSTNAME fehlt - oeffentliche Adresse wird nicht geprueft (nur /ready).'
+    $publicError = Test-TunnelReady
+    if (-not $publicError -and $PublicCheckMinutes -gt 0) {
+        $due = $true
+        try {
+            if ($state.last_public_check) {
+                $due = (($now - [datetime]$state.last_public_check).TotalMinutes -ge $PublicCheckMinutes)
             }
+        } catch {}
+        $hostname = Get-TunnelHostname
+        if ($due -and $hostname) {
+            $publicChecked = $true
+            $publicError = Test-Platform "https://$hostname"
+            # Fehlertexte nennen oft den Host (z. B. DNS-Fehler): vor dem Log ersetzen
+            if ($publicError) { $publicError = "oeffentliche Adresse: $($publicError.Replace($hostname, '<host>'))" }
+        } elseif ($due) {
+            Write-Log 'TUNNEL_HOSTNAME fehlt - oeffentliche Adresse wird nicht geprueft (nur /ready).'
         }
-    } else {
-        $domain = Get-NgrokDomain
-        if (-not $domain) {
-            $state.last_result = 'no-domain'
-            Write-Log 'Keine ngrok-Domain (NGROK_DOMAIN) - keine Pruefung moeglich.'
-            Save-State $state
-            exit 0
-        }
-        $target = "https://$domain"
-        $publicError = Test-Platform "https://$domain"
     }
     if (-not $publicError) {
         if ($state.failures -gt 0) {

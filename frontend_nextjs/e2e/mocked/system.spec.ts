@@ -12,6 +12,10 @@ async function openUpdateCheck(page: import('@playwright/test').Page) {
   await page.getByTestId('settings-sys-check').click();
 }
 import { cardRoot } from '../fixtures/card';
+import { backoffDelayMs, ERROR_AFTER_RETRIES, shouldReportWsError } from '../../src/lib/wsBackoff';
+
+/** WebSocket.CLOSING (der Test läuft in Node, dort gibt es die Konstante nicht) */
+const WebSocket_CLOSING = 2;
 
 /** Die Karte startet zu, solange eine Formation gezeichnet wird, und unter 1024 px (UI-22): nach dem Scan aufklappen, dann stehen die Live-Werte da */
 async function openCard(page: Page) {
@@ -41,6 +45,105 @@ test.describe('SYS Verbindung', () => {
     expect(worker.wsUrls).toHaveLength(connects + 1);
     worker.pushMetrics({ price: 98.5 });
     await expect(page.getByTestId('chart-stat-price')).toContainText(fmt().number(98.5));
+  });
+
+  for (const event of ['online', 'visibilitychange'] as const) {
+    test(`WebSocket gibt nie auf und versucht es bei „${event}“ sofort neu`, { tag: '@SYS-02' }, async ({ page, worker }) => {
+      await page.goto(`/chart?account=${DEMO_ID}&tf=M15`);
+      await openCard(page);
+      await expect.poll(() => worker.openSockets).toBe(1);
+
+      // Der Worker (Tunnel) ist weg: Versuche nach 1 s, 2 s, dann wäre der nächste erst nach 4 s dran
+      worker.wsRefuse = true;
+      const before = worker.wsUrls.length;
+      worker.dropWebSockets();
+      await expect.poll(() => worker.wsUrls.length, { timeout: 8_000 }).toBeGreaterThanOrEqual(before + 2);
+      expect(worker.openSockets).toBe(0);
+
+      // Wieder erreichbar; das Ereignis stößt den Versuch an, ohne die Pause abzuwarten
+      worker.wsRefuse = false;
+      await page.evaluate((name) => (name === 'online' ? window : document).dispatchEvent(new Event(name)), event);
+      await expect.poll(() => worker.openSockets, { timeout: 1_500 }).toBe(1);
+    });
+  }
+
+  test('Pause und Fehlertext der WebSocket-Wiederverbindung (reine Funktionen)', { tag: '@SYS-02' }, () => {
+    const delays = [0, 1, 2, 3, 4, 5, 6, 20, 1000].map(backoffDelayMs);
+    expect(delays).toEqual([1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000, 30000]);
+    // Der Fehlertext erscheint ab dem 10. Fehlversuch; die Versuche enden dadurch nicht
+    expect(shouldReportWsError(ERROR_AFTER_RETRIES - 1)).toBe(false);
+    expect(shouldReportWsError(ERROR_AFTER_RETRIES)).toBe(true);
+    expect(shouldReportWsError(500)).toBe(true);
+  });
+
+  test('WebSocket versucht es nach mehr als 10 Fehlversuchen weiter und verbindet sich wieder', { tag: '@SYS-02' }, async ({ page, worker }) => {
+    await page.goto(`/chart?account=${DEMO_ID}&tf=M15`);
+    await openCard(page);
+    await expect.poll(() => worker.openSockets).toBe(1);
+
+    // Ab jetzt läuft die Uhr der Seite von Hand; der Worker ist weg
+    await page.clock.install();
+    worker.wsRefuse = true;
+    const before = worker.wsUrls.length;
+    worker.dropWebSockets();
+    for (let attempt = 1; attempt <= ERROR_AFTER_RETRIES + 3; attempt++) {
+      await expect.poll(async () => {
+        await page.clock.runFor(31_000);
+        return worker.wsUrls.length;
+      }, { timeout: 10_000 }).toBeGreaterThanOrEqual(before + attempt);
+    }
+    // 13 Fehlversuche, also über der Grenze für den Fehlertext, und die Versuche gehen weiter
+    expect(worker.wsUrls.length).toBeGreaterThanOrEqual(before + ERROR_AFTER_RETRIES + 3);
+    await expect(page.locator('html')).toHaveAttribute('data-ws-connected', 'false');
+
+    worker.wsRefuse = false;
+    await expect.poll(async () => {
+      await page.clock.runFor(31_000);
+      return worker.openSockets;
+    }, { timeout: 10_000 }).toBe(1);
+    await expect(page.locator('html')).toHaveAttribute('data-ws-connected', 'true');
+  });
+
+  test('Ein alter Socket (CLOSING) stört den neuen nicht', { tag: '@SYS-02' }, async ({ page, worker }) => {
+    // Alle Sockets der Seite merken, damit der Test den ersten gezielt schließen kann
+    await page.addInitScript(() => {
+      const Real = window.WebSocket;
+      const all: WebSocket[] = [];
+      (window as unknown as { __sockets: WebSocket[] }).__sockets = all;
+      window.WebSocket = class extends Real {
+        constructor(url: string | URL, protocols?: string | string[]) {
+          super(url, protocols);
+          all.push(this);
+        }
+      } as typeof WebSocket;
+    });
+    await page.goto(`/chart?account=${DEMO_ID}&tf=M15`);
+    await openCard(page);
+    await expect.poll(() => worker.openSockets).toBe(1);
+    await expect(page.locator('html')).toHaveAttribute('data-ws-connected', 'true');
+    const before = worker.wsUrls.length;
+
+    // In einem Zug: der Socket ist CLOSING, dann kommt „online“ und öffnet einen neuen
+    const state = await page.evaluate(() => {
+      const first = (window as unknown as { __sockets: WebSocket[] }).__sockets[0];
+      first.close();
+      const closing = first.readyState;
+      window.dispatchEvent(new Event('online'));
+      return closing;
+    });
+    expect(state).toBe(WebSocket_CLOSING);
+    await expect.poll(() => worker.wsUrls.length).toBe(before + 1);
+    await expect(page.locator('html')).toHaveAttribute('data-ws-connected', 'true');
+
+    // Das onclose des alten Sockets kommt erst jetzt, nachdem der neue offen ist (der Testserver schließt von
+    // sich aus nicht fertig): die Verbindung gilt weiter als offen, und es folgt kein neuer Versuch
+    await page.evaluate(() => {
+      const first = (window as unknown as { __sockets: WebSocket[] }).__sockets[0];
+      first.dispatchEvent(new CloseEvent('close', { code: 1006 }));
+    });
+    await page.waitForTimeout(2_500);
+    await expect(page.locator('html')).toHaveAttribute('data-ws-connected', 'true');
+    expect(worker.wsUrls).toHaveLength(before + 1);
   });
 
   test('MT5-Scanner und eigener Pfad', { tag: '@SYS-04' }, async ({ page, worker, dashboard }) => {

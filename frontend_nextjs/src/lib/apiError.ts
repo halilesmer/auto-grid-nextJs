@@ -6,7 +6,7 @@ export const isAbortError = (err: unknown) =>
   axios.isCancel(err) || (err instanceof Error && err.name === 'CanceledError');
 
 /**
- * Worker/ngrok hatalarını kullanıcıya gösterilebilir tek bir metne çevirir.
+ * Worker hatalarını kullanıcıya gösterilebilir tek bir metne çevirir.
  * Blob gövdeleri (dosya indirme) okunabilsin diye async.
  */
 export async function getApiErrorMessage(err: unknown, fallback: string): Promise<string> {
@@ -21,7 +21,7 @@ export async function getApiErrorMessage(err: unknown, fallback: string): Promis
     return `${fallback}: ${t('error.unreachable')}`;
   }
 
-  const { status, headers } = err.response;
+  const { status } = err.response;
   let data: unknown = err.response.data;
 
   if (typeof Blob !== 'undefined' && data instanceof Blob) {
@@ -35,13 +35,6 @@ export async function getApiErrorMessage(err: unknown, fallback: string): Promis
     } catch {
       data = null;
     }
-  }
-
-  const ngrokCode =
-    (headers?.['ngrok-error-code'] as string | undefined) ||
-    (typeof data === 'string' ? data.match(/ERR_NGROK_\d+/)?.[0] : undefined);
-  if (ngrokCode) {
-    return `${fallback}: ${t('error.ngrok', { code: ngrokCode })}`;
   }
 
   const detail = extractDetail(data);

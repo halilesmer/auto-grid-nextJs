@@ -203,8 +203,7 @@ test.describe('UI-07 Hinweise: Abdeckung', () => {
             git: { branch: 'main', commit: '6e6011d0' },
             worker: { listening: true, reachable: true, error: null },
             worker_watchdog: true,
-            ngrok: { running: true, public_url: 'https://example.ngrok-free.dev' },
-            ngrok_watchdog: true,
+            cloudflared: { installed: true, status: 'Running', ready: true, ready_port: 20241, hostname_set: true },
             bots: [{ pid: 4711, account: '12345678' }],
             mt5_terminals: 1,
             session_active: true,
@@ -223,7 +222,7 @@ test.describe('UI-07 Hinweise: Abdeckung', () => {
     await page.goto('/');
     await page.getByTestId('settings-open').click();
     await page.getByTestId('settings-nav-system').click();
-    await expect(page.getByTestId('sys-ngrok-state')).toBeVisible();
+    await expect(page.getByTestId('sys-tunnel-state')).toBeVisible();
     await expect(page.getByTestId('vps-elevated')).toBeVisible();
     expect(await unhinted(page)).toEqual([]);
     for (const tab of ['update', 'restart', 'logs']) {

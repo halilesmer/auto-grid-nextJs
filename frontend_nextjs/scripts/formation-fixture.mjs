@@ -66,7 +66,7 @@ async function main() {
     const res = await fetch(url, {
       redirect: 'error', // der Schlüssel geht nie an einen anderen Ursprung
       signal: AbortSignal.timeout(60_000),
-      headers: { 'ngrok-skip-browser-warning': '1', ...(key ? { 'X-API-Key': key } : {}) },
+      headers: { ...(key ? { 'X-API-Key': key } : {}) },
     });
     if (!res.ok) throw new Error(`Worker antwortet ${res.status}`);
     const data = await res.json();

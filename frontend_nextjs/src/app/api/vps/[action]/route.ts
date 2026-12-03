@@ -1,8 +1,8 @@
 /**
  * /api/vps/[action] – VPS-Fernsteuerung für die Seite /vps (nur lokal auf dem Mac).
  *
- * GET  status | check-update | logs?log=worker|ngrok|update|tunnel&lines=300
- * POST update | restart | restart-ngrok | reboot | fix-elevated[?stopBots=1]
+ * GET  status | check-update | logs?log=worker|cloudflared|update|tunnel&lines=300
+ * POST update | restart | restart-tunnel | reboot | fix-elevated[?stopBots=1]
  *   (fix-elevated beendet Bots/MT5 nur mit stopBots=1; sonst 409 botsElevated, wenn welche laufen)
  *
  * Schutz (diese Route startet SSH-Befehle auf dem VPS), Details in src/lib/server/vpsGuard.ts:

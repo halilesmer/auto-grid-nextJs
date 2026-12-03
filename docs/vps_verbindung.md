@@ -17,7 +17,7 @@ Adresse und API-Key des Workers werden nicht im Build gespeichert, sondern einma
 
 1. Dialog öffnen („VPS verbinden“ in der Navigation).
 2. **Variante A – Link/Code:** Verbindungslink oder Code (`#connect=…`) in „Connection link or code“ einfügen. Adresse und Key werden automatisch gefüllt.
-   **Variante B – manuell:** „Worker address“ (z. B. `https://<name>.ngrok-free.dev`) und „API key“ (64 Zeichen) eintragen. Das Code-Feld bleibt leer.
+   **Variante B – manuell:** „Worker address“ (z. B. `https://<subdomain>.example.com`) und „API key“ (64 Zeichen) eintragen. Das Code-Feld bleibt leer. Eine einfache Adresse, die ins Code-Feld eingefügt wird, wandert von selbst ins Feld „Worker address“.
 3. **Test** klicken. Er ruft `GET /api/system/platform` auf.
 4. Erst wenn der Test grün ist, wird **Connect** aktiv. Wird Adresse oder Key danach geändert, ist ein neuer Test nötig.
 
@@ -26,12 +26,12 @@ Adresse und API-Key des Workers werden nicht im Build gespeichert, sondern einma
 Format: `base64url(UTF-8-JSON {"v":1,"u":"<Adresse>","k":"<Key>"})` (`src/lib/connectionCode.ts`):
 
 ```bash
-node -e 'console.log(Buffer.from(JSON.stringify({v:1,u:"https://<name>.ngrok-free.dev",k:"<KEY>"})).toString("base64url"))'
+node -e 'console.log(Buffer.from(JSON.stringify({v:1,u:"https://<subdomain>.example.com",k:"<KEY>"})).toString("base64url"))'
 ```
 
 ## Wenn der Test fehlschlägt
 
 - **401 / unauthorized:** Key falsch (oder nicht der Schlüssel des Workers, auf den die Adresse zeigt).
-- **Nicht erreichbar:** Worker läuft nicht, oder die ngrok-Adresse hat sich nach einem Neustart geändert → aktuellen Link vom VPS holen (`connect-link.ps1`).
-- **ngrok-Fehlercode:** wird im Dialog angezeigt; ngrok-Watchdog/Tunnel auf dem VPS prüfen (`docs/windows_start_guide.md`).
+- **Nicht erreichbar:** Worker oder Tunnel (Dienst `cloudflared`) läuft nicht, oder die Adresse stimmt nicht → aktuellen Link vom VPS holen (`connect-link.ps1`). Fehlerseiten von Cloudflare haben keine CORS-Kopfzeilen und kommen im Browser als Netzfehler an: der Dialog kann sie nicht von anderen Netzfehlern unterscheiden.
+- **Tunnel prüfen:** Einstellungen → „VPS und System“ zeigt „Mit Cloudflare verbunden“ oder „Keine Cloudflare-Verbindung“; auf dem VPS `http://127.0.0.1:20241/ready` (`docs/windows_start_guide.md`).
 - Mixed Content: `http://`-Adressen von der https-Seite (Vercel) werden blockiert, nur `https://` verwenden.

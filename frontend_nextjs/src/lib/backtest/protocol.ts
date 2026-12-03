@@ -67,7 +67,7 @@ export interface RunRequest {
   runId: number;
   /** Worker-Adresse mit /api, ohne abschließenden Schrägstrich */
   apiBase: string;
-  /** Kopfzeilen für jede Anfrage (X-API-Key, ngrok) */
+  /** Kopfzeilen für jede Anfrage (X-API-Key) */
   headers: Record<string, string>;
   params: RunParams;
 }

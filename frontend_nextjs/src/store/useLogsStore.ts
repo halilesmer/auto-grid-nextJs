@@ -11,7 +11,7 @@ interface LogsStoreState {
   mt5_log: string[];
   // Arayüzde olan biten (Start/Stop, bağlantı, hatalar) – LogViewer "Activity" sekmesi
   activity: ActivityEntry[];
-  // Log polling'e göre worker (VPS/ngrok) erişilebilir mi
+  // Log polling'e göre worker (VPS/tünel) erişilebilir mi
   workerStatus: WorkerStatus;
 
   _robotBuffer: string[];

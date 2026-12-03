@@ -8,7 +8,7 @@ export type ConnectionStatus =
   | 'checking' // Probe läuft / noch nicht geprüft
   | 'connected'
   | 'unauthorized' // Worker erreichbar, Key falsch oder fehlt
-  | 'unreachable' // Netz, CORS, ngrok-Tunnel aus oder kein Worker
+  | 'unreachable' // Netz, CORS, Tunnel aus oder kein Worker
   | 'insecure'; // http-Adresse auf einer https-Seite (Mixed Content)
 
 interface ConnectionState extends Connection {
@@ -19,13 +19,13 @@ interface ConnectionState extends Connection {
   lastCheckedAt: number | null;
   lastOkAt: number | null;
   /** Grund der letzten fehlgeschlagenen Prüfung (null = Prüfung ok oder noch keine). */
-  failure: { reason: ProbeFailure; ngrokCode?: string } | null;
+  failure: { reason: ProbeFailure } | null;
   /** Eine manuelle oder periodische Prüfung läuft gerade (ändert `status` nicht). */
   probing: boolean;
   setConnection: (connection: Connection) => void;
   clearConnection: () => void;
   setStatus: (status: ConnectionStatus) => void;
-  recordCheck: (status: ConnectionStatus, failure?: { reason: ProbeFailure; ngrokCode?: string }) => void;
+  recordCheck: (status: ConnectionStatus, failure?: { reason: ProbeFailure }) => void;
   setProbing: (probing: boolean) => void;
   markHydrated: () => void;
 }

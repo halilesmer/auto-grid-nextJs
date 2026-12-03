@@ -11,7 +11,8 @@ export const VPS_ACTIONS = {
   restart: { method: 'POST', timeoutMs: 30_000 },
   // Admin-Reste beenden (auch Bots/MT5), dann wie restart
   'fix-elevated': { method: 'POST', timeoutMs: 60_000 },
-  'restart-ngrok': { method: 'POST', timeoutMs: 30_000 },
+  // Windows-Dienst cloudflared (Cloudflare-Tunnel) neu starten
+  'restart-tunnel': { method: 'POST', timeoutMs: 30_000 },
   // Worker macht git pull + ggf. pip install: kann dauern
   update: { method: 'POST', timeoutMs: 330_000 },
   reboot: { method: 'POST', timeoutMs: 30_000 },
@@ -19,7 +20,8 @@ export const VPS_ACTIONS = {
 
 export type VpsAction = keyof typeof VPS_ACTIONS;
 
-export const VPS_LOGS = ['worker', 'ngrok', 'update', 'tunnel'] as const;
+// cloudflared = Log des Tunnel-Dienstes, tunnel = Log des Tunnel-Watchdogs (tunnel_watchdog.log)
+export const VPS_LOGS = ['worker', 'cloudflared', 'update', 'tunnel'] as const;
 export type VpsLog = (typeof VPS_LOGS)[number];
 
 export function isVpsAction(value: string): value is VpsAction {
@@ -48,8 +50,9 @@ export interface VpsElevatedProcess {
 }
 
 /**
- * Selbstheilung (ops/windows/tunnel_watchdog.ps1, Aufgabe AutoGrid-Tunnel): prüft alle 5 min
- * die öffentliche ngrok-URL, startet ngrok neu und rebootet den VPS nach mehreren Fehlschlägen.
+ * Selbstheilung (ops/windows/tunnel_watchdog.ps1, Aufgabe AutoGrid-Tunnel): prüft alle 5 min den
+ * Dienst cloudflared (lokal), die öffentliche Adresse stündlich, startet den Dienst neu und rebootet
+ * den VPS nach mehreren Fehlschlägen.
  */
 export interface VpsTunnelWatchdog {
   failures: number;
@@ -58,9 +61,9 @@ export interface VpsTunnelWatchdog {
   /** Zeiten in UTC (ISO mit Z) */
   last_check: string | null;
   last_ok: string | null;
-  /** ok | tunnel-down | worker-down | update-running | grace | no-domain */
+  /** ok | tunnel-down | worker-down | update-running | grace | no-service | no-session */
   last_result: string;
-  /** wait | restart-ngrok | restart-all | reboot | error: … */
+  /** wait | restart-tunnel | restart-all | reboot | error: … */
   last_action: string;
   /** Zeitpunkte automatischer Reboots der letzten 7 Tage */
   reboots: string[];
@@ -73,6 +76,16 @@ interface VpsTaskInfo {
   last_result?: number;
 }
 
+export interface VpsCloudflared {
+  installed: boolean;
+  /** Dienststatus (Running, Stopped, …); null ohne Dienst */
+  status: string | null;
+  /** /ready des Dienstes meldet 200 = mit Cloudflare verbunden */
+  ready: boolean;
+  ready_port: number | null;
+  hostname_set: boolean;
+}
+
 export interface VpsStatus {
   ok: true;
   hostname: string;
@@ -81,8 +94,8 @@ export interface VpsStatus {
   git: { branch: string; commit: string; updated_at?: string | null };
   worker: { listening: boolean; reachable: boolean; error: string | null };
   worker_watchdog: boolean;
-  ngrok: { running: boolean; public_url: string | null };
-  ngrok_watchdog: boolean;
+  /** Cloudflare-Tunnel (Dienst cloudflared); die Adresse wird nie geliefert, nur ob sie gesetzt ist */
+  cloudflared: VpsCloudflared;
   bots: { pid: number; account: string }[];
   /** fehlt bei älteren vps.ps1-Ständen */
   elevated?: VpsElevatedProcess[];
