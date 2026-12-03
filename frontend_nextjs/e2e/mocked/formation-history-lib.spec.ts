@@ -14,8 +14,9 @@ import { expect, test } from '@playwright/test';
 import { TIMEFRAME_SEC } from '../../src/lib/analysis/candles';
 import { FormationContext } from '../../src/lib/formation/context';
 import { parseFixture } from '../../src/lib/formation/fixture';
-import { HISTORY_FORMS, historyTrades, isEnded, recheck, shownTrades, type HistoryRecord } from '../../src/lib/formation/history';
+import { HISTORY_FORMS, historyTrades, isEnded, recheck, shownTrades, toRecord, type HistoryRecord } from '../../src/lib/formation/history';
 import { tradeLedgerOf } from '../../src/lib/formation/shownTrade';
+import { RULE_VERSION } from '../../src/lib/formation/ruleVersion';
 import { runOf } from '../../src/lib/formation/tradeStatus';
 import type { ContextTimeframe, TrendSettings } from '../../src/lib/formation/params';
 import { scanFormations, type ScanFormation } from '../../src/lib/formation/scan';
@@ -231,5 +232,79 @@ test.describe('Formationsverlauf: Aufzeichnung (1202-A3)', () => {
       ['breakeven', false, false, true],
     ];
     for (const [status, bigOpen, reentryOpen, ended] of table) expect(isEnded(status, bigOpen, reentryOpen), `${status} big=${bigOpen} reentry=${reentryOpen}`).toBe(ended);
+  });
+});
+
+/**
+ * Cypher auf echten Kerzen (1202-A3, offen aus PR 726): `cyp-buy-h4-01` (EURUSD H4) trägt als einzige Formations-Fixture einen gültigen, eingegangenen
+ * Cypher. Alle 110 Fixtures wurden gesucht, mit Fixture-Trend und mit `DEFAULT_TREND_SETTINGS`; ohne D1 ist CYP-02 nicht messbar, also nie gültig.
+ * Das D1 hier ist aus den echten H4-Kerzen des Fixtures zu UTC-Tagen zusammengesetzt (der letzte, unvollständige Tag entfällt); es gibt keine echte D1-Reihe zu diesem Zeitraum.
+ */
+const dailyOf = (bars: readonly FormationBar[]): FormationBar[] => {
+  const out: FormationBar[] = [];
+  for (const b of bars) {
+    const day = Math.floor(b.time / 86400) * 86400;
+    const last = out[out.length - 1];
+    if (last && last.time === day) Object.assign(last, { high: Math.max(last.high, b.high), low: Math.min(last.low, b.low), close: b.close });
+    else out.push({ time: day, open: b.open, high: b.high, low: b.low, close: b.close });
+  }
+  return out.slice(0, -1);
+};
+
+test.describe('Formationsverlauf: Cypher auf echten Kerzen (1202-A3)', () => {
+  history('cyp-buy-h4-01: Handelsbuch → historyTrades → toRecord liefert den gültigen, beendeten Kauf-Cypher mit den erwarteten Feldern', () => {
+    const path = 'e2e/fixtures/formation/cyp-buy-h4-01.json';
+    const fx = named(path, parseFixture(JSON.parse(readFileSync(path, 'utf-8'))));
+    const bars = fx.bars as FormationBar[];
+    const mk = () => new FormationContext(fx.symbol, { H4: { bars, missing: [] }, D1: { bars: dailyOf(bars), missing: [] } }, { trend: trendOf(bars), entryRule: true });
+    const from = bars[10].time;
+    const to = bars[bars.length - 1].time + H4;
+    const KEY = 'CYP|H4|EURUSD|buy|1765915200|1.17405376';
+
+    // Handelsbuch: der Cypher steht darin, gültig zum Schluss der Einstiegskerze (kein leeres Ergebnis)
+    const ctx = mk();
+    const shown = shownTrades(ctx, from, to).filter((t) => t.form === 'CYP');
+    expect(shown.map((t) => `${t.verdict}|${t.key}`)).toContain('valid|buy|1765915200|1.17405376');
+    expect(tradeLedgerOf(ctx, 'CYP').trades.size, 'Cypher im Handelsbuch').toBeGreaterThan(0);
+
+    const recs = historyTrades(mk(), from, to).filter((r) => r.form === 'CYP');
+    expect(recs.map((r) => r.key)).toEqual([KEY]);
+    const rec = recs[0];
+    expect(rec).toMatchObject({
+      symbol: 'EURUSD',
+      tf: 'H4',
+      side: 'buy',
+      rule_version: RULE_VERSION.CYP,
+      entry_time: 1765915200,
+      valid_at: 1765929600,
+      status: 'stopped',
+      big_open: false,
+      reentry_open: false,
+      end_time: 1765958400,
+      stop_by: 'close',
+      result_r: -1,
+      partial: false,
+    });
+    expect(rec.entry).toBeCloseTo(1.17405376, 8);
+    expect(rec.stop).toBeCloseTo(1.17200003632, 8);
+    expect(rec.tp1).toBeCloseTo(1.17483828244576, 8);
+    expect(rec.tp2).toBeCloseTo(1.17659175387424, 8);
+    expect(rec.tp_big).toBeNull();
+    expect(Object.fromEntries(Object.entries(rec.points).filter(([k]) => k !== 'D').map(([k, v]) => [k, v.time]))).toEqual({ X: 1765785600, A: 1765814400, B: 1765828800, C: 1765886400 });
+    expect(isEnded(rec.status, rec.big_open, rec.reentry_open)).toBe(true);
+
+    // toRecord auf denselben Kerzen gleicht dem Eintrag von historyTrades
+    const hBars = ctx.view('H4', to)!.bars;
+    const sh = shown.find((t) => t.key === 'buy|1765915200|1.17405376')!;
+    expect(stateOf(toRecord(sh, fx.symbol, hBars)!)).toEqual(stateOf(rec));
+
+    // recheck: bis zum Schluss der Einstiegskerze (Kerzen bis `valid_at`) offen und nicht beendet; auf allen Kerzen wieder der Stand des Eintrags
+    const early = recheck(rec, bars.filter((b) => b.time + H4 <= rec.valid_at))!;
+    expect(isEnded(early.status, early.big_open, early.reentry_open)).toBe(false);
+    expect(early.result_r).toBeNull();
+    expect(stateOf(recheck(rec, bars)!)).toEqual(stateOf(rec));
+
+    // Fenster nach dem Ende: weder Einstieg noch Ende liegen darin, also keine Aufzeichnung
+    expect(historyTrades(mk(), rec.end_time! + H4, to).filter((r) => r.form === 'CYP')).toEqual([]);
   });
 });
