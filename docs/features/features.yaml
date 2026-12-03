@@ -916,6 +916,15 @@ kategorien:
           - DEMO-Bot starten, dann auf der Seite „VPS“ → „VPS neu starten“.
         erwartet: Nach dem Reboot läuft der Bot wieder; das Robot-Log zeigt „[AUTO] Bot … devam ettirildi“.
 
+      - id: BOT-08
+        titel: Start-Anfrage ohne Antwort (Cloudflare 524)
+        beschreibung: Endet POST /start ohne Antwort (Netzwerkfehler, kein HTTP-Status) und nach mehr als 100 s, ist das Ergebnis offen (Cloudflare antwortet nach 125 s mit 524, der Bot kann trotzdem starten). Die UI bleibt auf „Connecting“, zeigt keinen Fehler, schreibt die Aktivitätszeile bot.activity.startTimeout (warn) und folgt den Live-Daten (mt5_connected, startup_error); der 180-s-Zeitgeber aus BOT-01 gilt weiter. Ohne Antwort in weniger als 100 s und bei jeder Antwort mit HTTP-Status gilt der Start wie bisher als fehlgeschlagen. Die Dauer kommt von performance.now().
+        code: [frontend_nextjs/src/components/BotControls.tsx, frontend_nextjs/src/i18n/messages/bot.ts]
+        tiers: [e2e]
+        pruefung:
+          - Nicht live prüfen (kein künstliches 524). Abgedeckt durch die gemockten Tests mit Testuhr (99, 101 und 125 s).
+        erwartet: Nach 101 s und 125 s ohne Antwort bleibt der Status „Connecting“, die Aktivität zeigt die Zeile und es gibt keinen Fehlerkasten; nach 99 s ohne Antwort und bei einer Antwort mit Status 500 erscheint wie bisher der Fehler.
+
   # ---------------------------------------------------------------------------
   - id: ENG
     titel: Grid-Engine (Handelslogik)
