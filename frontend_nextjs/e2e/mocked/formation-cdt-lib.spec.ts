@@ -456,14 +456,25 @@ test.describe('CDT: echte Kerzen', () => {
   });
 
   frm('cdt-bottom-h4-01: Negativ – Doppelboden mit RSI-Extrem, doch ein Schluss unter H1 schließt ihn aus', () => {
-    const c = analyzeAt({ H4: 'cdt-bottom-h4-01' }, '2025-10-13T12:00');
+    // 1203-P1 Schritt 5: der Handel ging in Kerze 82 ein und endete in Kerze 83 im Stop; die Suche zeigt das Ende zum Schluss der Endkerze (11.10. 00:00) einmal. Am 13.10. 12:00
+    // (Kerze 87) ist er kein Kandidat mehr (1202-A3.1).
+    const c = analyzeAt({ H4: 'cdt-bottom-h4-01' }, '2025-10-11T00:00');
     expect(c.side).toBe('buy');
     expect(states(c, ['CDT-05', 'CDT-12', 'CDT-15'])).toEqual([M, M, M]);
     expect(c.verdict).toBe('invalid');
   });
 
   frm('cdt-top-h4-02: Negativ – eine Kerze später ist die Korrektur nur 0,26 tief (Mindesttiefe fehlt)', () => {
-    const c = analyzeAt({ H4: 'cdt-top-h4-02' }, '2025-11-11T08:00');
+    // 1203-P1 Schritt 5: das Paar H1 203,227 / N 202,455 ging in Kerze 215 ein und erreichte das Ziel in Kerze 216; die Suche zeigt es nicht mehr (Regel B: beim Schluss der
+    // Einstiegskerze war ein anderes Paar gezeigt; 1202-A3.1). Die Prüfung der eigenen Punkte misst das Paar weiter: die Tiefe fehlt.
+    const bars = loadFixture('cdt-top-h4-02').bars;
+    const input: ContextInput = { H4: bars };
+    const c = checkCdtCandidate(new FormationContext('TEST', input, { trend: trendOf(bars) }), at('2025-11-11T08:00'), {
+      tf: 'H4',
+      h1: { time: 1762776000, price: 203.227 },
+      n: { time: 1762790400, price: 202.455 },
+      h2: { time: 1762833600, price: 203.266 },
+    });
     expect(state(c, 'CDT-04')).toBe(N);
     expect(find(c, 'CDT-04').value!).toBeLessThan(0.382);
     expect(c.verdict).toBe('invalid');
@@ -489,4 +500,34 @@ test.describe('CDT: echte Kerzen', () => {
 
 test('Handelsblock: Einstieg an der Zone von H1, Stop an der Außenkante, TP1 an der Zone von N; Veto-Zeile', { tag: ['@FRM-39', '@FRM-40'] }, () => {
   expectTradeShape(run({ H4: BASE }, AT), { veto: true });
+});
+
+// 1203-P1 Schritt 5: der Einstieg gilt erst mit der Berührung der Zone von H1 (vorher gab die Messung den Einstiegspreis schon vor der Berührung)
+test.describe('CDT: Einstieg erst mit der Berührung (1203-P1 Schritt 5)', () => {
+  const shown = (rows: Row[], now: number): Candidate => analyzeCdt(ctxOf({ H4: rows }), now).find((a) => a.tf === 'H4')!.candidate;
+
+  test('H2 bleibt 0,375 unter der Zone: kein Einstieg, keine Einstiegskerze', { tag: ['@FRM-06', '@FRM-54'] }, () => {
+    const c = shown(FAR, END);
+    expect(c.trade?.entry).toBeNull();
+    expect(c.trade?.entryIdx).toBeUndefined();
+    expect(c.trade?.status).toBeUndefined();
+    expect(c.trade?.reason.entry).toBe('CDT-05');
+  });
+
+  test('H2 berührt die Zone in Kerze 34: Einstiegskerze 34, ein Ziel, Stand offen', { tag: ['@FRM-06', '@FRM-54'] }, () => {
+    const c = shown(BASE, (34 + 1) * H4);
+    expect(c.trade?.entry).toBeCloseTo(128.875, 6);
+    expect(c.trade?.entryIdx).toBe(34);
+    expect(c.trade?.single).toBe(true);
+    expect(c.trade?.status?.kind).toBe('open');
+    // eine Kerze davor: H2 hat die Zone noch nicht erreicht
+    expect(shown(BASE, 34 * H4).trade?.entry).toBeNull();
+  });
+
+  test('ohne RSI-Extrem an H1 (CDT-12 ☐) kein Einstieg, auch mit Berührung', { tag: ['@FRM-06', '@FRM-54'] }, () => {
+    const c = shown(CHOP_H1, END);
+    expect(state(c, 'CDT-12')).toBe(N);
+    expect(c.trade?.entry).toBeNull();
+    expect(c.trade?.reason.entry).toBe('CDT-12');
+  });
 });
