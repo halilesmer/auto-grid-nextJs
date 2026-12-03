@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pre-push: GitHub'a gitmeden önce tam kontrol (~5 sn).
 # git stdin'e "<local_ref> <local_sha> <remote_ref> <remote_sha>" satırları verir.
-# Kod kontrolleri (tsc/eslint/ast) çalışma ağacını denetler; itilen commit'leri değil.
+# Kod kontrolleri (tsc/eslint/ast) push eden çalışma ağacını (worktree) denetler; ana checkout'u değil; itilen commit'leri değil.
 # Atlamak (sadece acil durum): SKIP_HOOKS=1 git push ...
 [ "${SKIP_HOOKS:-}" = "1" ] && exit 0
 
@@ -12,6 +12,7 @@ ZERO="0000000000000000000000000000000000000000"
 EMPTY_TREE="$(git hash-object -w -t tree /dev/null)" # boş ağaç nesnesi repoda yoksa yazar
 
 echo "▶ pre-push kontrolleri" >&2
+use_worktree_root # denetlenen ağaç = push/commit eden worktree, ana checkout değil
 cd "$ROOT" || exit 1
 
 ALL_FILES=""

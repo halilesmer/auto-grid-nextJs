@@ -6,8 +6,22 @@
 # Tüm çıktı stderr'e gider (Claude hook'larında exit 2 ile Claude'a geri beslenir).
 # Kural → fonksiyon eşlemesi için bkz. hooks/RULES.md.
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# HOOKS_DIR: hook'un kendi dosyalarının yeri (lib, kurallar). ROOT: denetlenen çalışma ağacı.
+# Varsayılan ROOT hook'un bulunduğu checkout'tur (Claude hook'ları). Git hook'ları
+# core.hooksPath ile ana checkout'taki hooks/ klasörünü kullanır; pre-commit ve pre-push
+# `use_worktree_root` çağırır, böylece push eden worktree denetlenir (1203-A1.2).
+HOOKS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$HOOKS_DIR/.." && pwd)"
 FRONTEND_DIR="$ROOT/frontend_nextjs"
+
+# ROOT'u git'in çalıştığı çalışma ağacının köküne çevirir (hook cwd'si = o ağaç).
+use_worktree_root() {
+  local top
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" || return 0
+  [ -n "$top" ] || return 0
+  ROOT="$top"
+  FRONTEND_DIR="$ROOT/frontend_nextjs"
+}
 
 ERRORS=0
 WARNINGS=0
