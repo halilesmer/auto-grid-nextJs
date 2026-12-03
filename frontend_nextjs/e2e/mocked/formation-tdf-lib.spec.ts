@@ -19,7 +19,7 @@ import { FormationContext } from '../../src/lib/formation/context';
 import { drawingPriceRange } from '../../src/lib/formation/drawingLayout';
 import { parseFixture } from '../../src/lib/formation/fixture';
 import { analyzeObo } from '../../src/lib/formation/oboChecks';
-import type { ContextTimeframe } from '../../src/lib/formation/params';
+import type { ContextTimeframe, TrendSettings } from '../../src/lib/formation/params';
 import { analyzeTdf, checkTdfCandidate, TDF_CHECK_IDS, type TdfPointsInput } from '../../src/lib/formation/tdfChecks';
 import type { TdfForm } from '../../src/lib/formation/tdfForms';
 import type { Anchor, Candidate, CheckState } from '../../src/lib/formation/types';
@@ -43,6 +43,8 @@ interface Options {
   shift?: Record<string, number>;
   /** Reihe ist gespiegelt: Extrem in Trendrichtung ist das Tief */
   down?: boolean;
+  /** Trend-Einstellung des Kontexts; Standard: FIXTURE_TREND */
+  trend?: TrendSettings;
 }
 
 interface Spec {
@@ -57,7 +59,7 @@ interface Spec {
 function run(rows: Row[], spec: Spec, o: Options = {}): Candidate {
   const tf = o.tf ?? 'H4';
   const bars = barsOf(rows, STEP[tf]);
-  const ctx = new FormationContext('TEST', { [tf]: bars }, { trend: FIXTURE_TREND });
+  const ctx = new FormationContext('TEST', { [tf]: bars }, { trend: o.trend ?? FIXTURE_TREND });
   const high = !o.down;
   const pt = (i: number, es: boolean, name: string): Anchor => ({
     time: bars[i].time,
@@ -483,11 +485,14 @@ interface Real {
   /** Kerzenbeginn der Punkte (Name wie in `Candidate.points`) */
   points: Record<string, number>;
   expect: Record<string, CheckState>;
+  /** Abweichung von der Trend-Einstellung der Fixture: der Mastbeginn ist ein Wendepunkt des Trendzugs (1203-A2.1) */
+  trend?: Partial<TrendSettings>;
 }
 
 const REAL: Real[] = [
-  // Aufwärtsflagge EURJPY: Mast 2,76; die Kopie der Linie liegt nicht parallel (12 ☐), das Ende liegt tiefer als 0.5 (14 ☐)
-  { file: 'tdf-flag-h4-01', t: 1766721600, form: 'flag', side: 'buy', verdict: 'valid', points: { H1: 1766390400, S: 1766102400, C1: 1766476800, F1: 1766534400, C2: 1766592000, B: 1766707200 }, expect: { '01': M, '02': M, '03': M, '04': M, '05': M, '06': N, '07': N, '08': N, '09': N, '10': M, '11': M, '12': N, '13': M, '14': N, '15': N, '28': M } },
+  // Aufwärtsflagge EURJPY: Mast 2,76; die Kopie der Linie liegt nicht parallel (12 ☐), das Ende liegt tiefer als 0.5 (14 ☐).
+  // Mindestgröße 1,25 ATR (1203-A2.1): mit 0,5 bis 1 ATR setzt der Zug einen Wendepunkt eine Kerze vor H1, der Mast wäre 0,68 und die Pause tiefer als 0.618
+  { file: 'tdf-flag-h4-01', t: 1766721600, trend: { minSize: 1.25 }, form: 'flag', side: 'buy', verdict: 'valid', points: { H1: 1766390400, S: 1766102400, C1: 1766476800, F1: 1766534400, C2: 1766592000, B: 1766707200 }, expect: { '01': M, '02': M, '03': M, '04': M, '05': M, '06': N, '07': N, '08': N, '09': N, '10': M, '11': M, '12': N, '13': M, '14': N, '15': N, '28': M } },
   // Abwärtsflagge EURJPY; Pause nicht ruhig (03 ☐), Ende zwischen 0.382 und 0.5 (14 ☑)
   { file: 'tdf-flag-h4-02', t: 1769716800, form: 'flag', side: 'sell', verdict: 'valid', points: { H1: 1769428800, S: 1769155200, C1: 1769500800, F1: 1769601600, C2: 1769673600, B: 1769702400 }, expect: { '01': M, '02': M, '03': N, '04': M, '05': M, '06': N, '07': N, '08': N, '09': M, '10': M, '11': M, '12': N, '13': M, '14': M, '15': N, '28': M } },
   // Steigendes Dreieck NZDUSD, Korrektur wie die vorige (18 ☑)
@@ -502,15 +507,15 @@ const REAL: Real[] = [
   { file: 'tdf-box-h4-01', t: 1772812800, form: 'box', side: 'sell', verdict: 'valid', points: { H1: 1772582400, S: 1772524800, FLOOR: 1772611200, B: 1772798400 }, expect: { '01': M, '02': M, '03': N, '04': M, '05': M, '06': N, '07': N, '08': N, '09': M, '24': M, '25': N, '29': M } },
   // Negativ: Pause tiefer als 0.618 (07 ☑), gehört zur Harmonik; noch kein Bruch
   { file: 'tdf-bad-h4-01', t: 1763985600, form: 'flag', side: 'buy', verdict: 'invalid', points: { H1: 1763654400, S: 1763524800, C1: 1763740800, F1: 1763942400 }, expect: { '01': M, '02': M, '03': N, '06': N, '07': M, '08': N, '10': M, '13': M, '14': N } },
-  // Negativ: Dreieck, H2 erreicht die Zone nicht (16 ☐)
-  { file: 'tdf-bad-h4-02', t: 1762747200, form: 'triangle', side: 'sell', verdict: 'invalid', points: { H1: 1762185600, S: 1762142400, L1: 1762200000, H2: 1762300800, B: 1762315200 }, expect: { '01': M, '02': M, '03': N, '04': M, '05': M, '06': N, '07': N, '08': N, '09': M, '16': N, '18': N, '20': N, '28': N } },
+  // Negativ: Dreieck, H2 erreicht die Zone nicht (16 ☐). Die vorige Korrektur ist der vorige Schenkel des Trendzugs (1203-A2.1): Verhältnis 0,81 (18 ☑)
+  { file: 'tdf-bad-h4-02', t: 1762747200, form: 'triangle', side: 'sell', verdict: 'invalid', points: { H1: 1762185600, S: 1762142400, L1: 1762200000, H2: 1762300800, B: 1762315200 }, expect: { '01': M, '02': M, '03': N, '04': M, '05': M, '06': N, '07': N, '08': N, '09': M, '16': N, '18': M, '20': N, '28': N } },
 ];
 
 for (const r of REAL) {
   frm(`echte Reihe ${r.file} (${r.form}) bei t=${r.t}`, () => {
     const fx = loadReal(r.file);
     const known = fx.bars.filter((b) => b.time + H4 <= r.t);
-    const pick = (bars: typeof known) => analyzeTdf(new FormationContext(fx.symbol, { H4: bars }, { trend: trendOf(bars) }), r.t)[0].forms.find((f) => f.form === r.form)!.candidate;
+    const pick = (bars: typeof known) => analyzeTdf(new FormationContext(fx.symbol, { H4: bars }, { trend: { ...trendOf(bars), ...r.trend } }), r.t)[0].forms.find((f) => f.form === r.form)!.candidate;
     const c = pick(known);
     expect(c.side).toBe(r.side);
     expect(c.verdict).toBe(r.verdict);
@@ -604,6 +609,50 @@ frm('Z-TDF-07: auch ohne Mast gezeichnet, Z-TDF-06 und Z-TDF-03 brauchen den Mas
   expect(ids).toContain('Z-TDF-07');
   expect(ids).not.toContain('Z-TDF-06');
   expect(ids).not.toContain('Z-TDF-03');
+});
+
+/**
+ * Mastbeginn aus dem Trendzug (1203-A2.1): S ist der letzte Wendepunkt der Gegenseite im Trendzug des Nutzers vor H1, kein Fraktal dazwischen.
+ * Anstieg 108 → 140, Rücksetzer auf 135 (erreicht 0.382 = 127,8 nicht, FIB-07), weiter auf H1 160, Schale bis 153, Anstieg auf 172.
+ * Im groben Zug (Mindestgröße 2 ATR) ist 135 kein Wendepunkt: Mast 108 → 160 = 52, Tiefe (160 − 153) / 52 = 0,13 unter 0.236, TDF-21 ☐.
+ * Im feinen Zug (0,5 ATR) ist 135 ein Wendepunkt: Mast 25, Tiefe 0,28, TDF-21 ☑.
+ */
+const MAST_ROWS = series([100, 120, 108, 140, 135, 160, 153, 172], LEAD, [4, 4, 6, 3, 6, 3, 6]);
+/** H1 auf Kerze 65, Schalentief auf 68; Wendepunkte 108 auf 50, 135 auf 59 */
+const MAST_SPEC: Spec = { form: 'bowl', at: [65, 68] };
+const COARSE_TREND: TrendSettings = { ...FIXTURE_TREND, minSize: 2 };
+
+frm('Mastbeginn S ist der Wendepunkt des Trendzugs vor H1, nicht das letzte Fraktal (1203-A2.1), Kauf und Verkauf', () => {
+  for (const down of [false, true]) {
+    const rows = down ? mirror(MAST_ROWS) : MAST_ROWS;
+    const bars = barsOf(rows, H4);
+    const idxOf = (c: Candidate) => bars.findIndex((b) => b.time === c.points.S?.time);
+    const at = (p: number) => (down ? 200 - p : p);
+    const coarse = run(rows, MAST_SPEC, { trend: COARSE_TREND, down });
+    expect(idxOf(coarse)).toBe(50);
+    expect(coarse.points.S.price).toBeCloseTo(at(108), 5);
+    expect(state(coarse, 'TDF-21')).toBe(N);
+    expect(find(coarse, 'TDF-21').value).toBeCloseTo(7 / 52, 1);
+    const fine = run(rows, MAST_SPEC, { down });
+    expect(idxOf(fine)).toBe(59);
+    expect(fine.points.S.price).toBeCloseTo(at(135), 5);
+    expect(state(fine, 'TDF-21')).toBe(M);
+  }
+});
+
+/**
+ * Kein Mast, wenn H1 kein Impulsende ist (1203-A2.1): nach 108 → 172 fällt der Preis auf 166, steigt auf H1 169 (tiefer als 172) und fällt auf 163.
+ * Im groben Zug ist 172 ein Wendepunkt, 166 keiner: zwischen dem Wendepunkt 108 und H1 liegt ein höherer Wendepunkt, also kein Mast (TDF-02 ☐).
+ */
+const LOWER_H1_ROWS = series([100, 120, 108, 172, 166, 169, 163], LEAD, [4, 4, 6, 3, 3, 3]);
+
+frm('Kein Mastbeginn, wenn zwischen dem Wendepunkt und H1 ein Wendepunkt jenseits von H1 liegt (1203-A2.1), Kauf und Verkauf', () => {
+  for (const down of [false, true]) {
+    const rows = down ? mirror(LOWER_H1_ROWS) : LOWER_H1_ROWS;
+    const c = run(rows, { form: 'bowl', at: [62, 65] }, { trend: COARSE_TREND, down });
+    expect(c.points.S).toBeUndefined();
+    expect(state(c, 'TDF-02')).toBe(N);
+  }
 });
 
 test('Handelsblock Flagge: Einstieg = Schluss der Ausbruchskerze, Stop unter der letzten Fraktalzone, TP1 = Masthöhe; Veto-Zeile', { tag: ['@FRM-39', '@FRM-40'] }, () => {

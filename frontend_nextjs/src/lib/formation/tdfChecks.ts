@@ -171,7 +171,7 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase): 
   const last = bars.length - 1;
   const cs = otherSide(es);
   const { h1 } = base;
-  const imp = impulseOf(bars, es, h1);
+  const imp = impulseOf(es, h1, env.trends.get(tf)!.pivots);
   const zoneH = zoneGeometry(bars, h1.idx, es, tf);
   const flatEdge = farEdge(es, zoneH);
   const sign = signOf(es);
