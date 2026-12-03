@@ -18,6 +18,7 @@ import { save, serverSnapshot, snapshot, subscribe } from '@/lib/formation/alarm
 import { FormationContext, type ContextInput } from '@/lib/formation/context';
 import { CONTEXT_TIMEFRAMES } from '@/lib/formation/params';
 import { formationRequests, gapInHistory } from '@/lib/formation/requests';
+import { pruneTfCache, readTf, type TfCache } from '@/lib/formation/scanCadence';
 import { trendFingerprint } from '@/lib/formation/trdPath';
 import { splitDaily } from '@/lib/formation/weekly';
 import { formedHits, scanFormations, scanTime, type FormedHit, type ScanHit } from '@/lib/formation/scan';
@@ -75,14 +76,19 @@ function compareAlarm(accountId: string, symbol: string, hits: readonly ScanHit[
   return result.notices;
 }
 
+type TfRead = Awaited<ReturnType<typeof loadAll>>;
+
+/** Gemerkte Antworten je (Konto, Produkt, Zeiteinheit): eine Zeiteinheit wird erst nach einer neuen Kerze neu gelesen (`scanCadence`). Je Tab; der Tab mit dem Lock liest, ein Tab, der den Lock übernimmt, liest einmal alles neu. */
+const tfReads: TfCache<TfRead> = new Map();
+
 /** Ein Produkt: vier Zeiteinheiten laden, suchen, gezählte Treffer behalten (gültig oder im Aufbau, `formedHits`). Rechenzeit geht in `spent`. */
-async function scanSymbol(accountId: string, symbol: string, to: number, signal: AbortSignal, spent: { ms: number }): Promise<{ formed: FormedHit[]; hits: ScanHit[]; gap: ScanGap | null }> {
+async function scanSymbol(accountId: string, symbol: string, to: number, nowSec: number, signal: AbortSignal, spent: { ms: number }): Promise<{ formed: FormedHit[]; hits: ScanHit[]; gap: ScanGap | null }> {
   const requests = formationRequests(accountId, symbol, to);
   const loaded = await Promise.all(
     CONTEXT_TIMEFRAMES.map(async (tf) => {
       const r = requests[tf];
       const win = ratesWindow(r.from, r.to, TIMEFRAME_SEC[tf]);
-      return [tf, await loadAll(accountId, { symbol, timeframe: tf, from: win.from, to: win.to }, signal)] as const;
+      return [tf, await readTf(tfReads, `${accountId}|${symbol}|${tf}`, tf, nowSec, () => loadAll(accountId, { symbol, timeframe: tf, from: win.from, to: win.to }, signal))] as const;
     }),
   );
   const started = performance.now();
@@ -158,6 +164,7 @@ async function scanLoop(accountId: string, symbols: string[], offsetSec: number 
   while (!signal.aborted) {
     const nowSec = offsetSec !== null ? brokerNow(offsetSec) : Date.now() / 1000;
     const slot = Math.floor(nowSec / SLOT_SEC) * SLOT_SEC;
+    pruneTfCache(tfReads, accountId, symbols);
     const to = dayStart(brokerToday(offsetSec ?? 0)) + DAY_SEC;
     // Ein Alarm-Produkt ohne gemerkten Stand (gerade eingeschaltet) oder von diesem Tab noch nie verglichen (Lock übernommen) wird gleich verglichen, nicht erst mit der nächsten Kerze
     const needsCompare = (s: string) => {
@@ -181,7 +188,7 @@ async function scanLoop(accountId: string, symbols: string[], offsetSec: number 
           let hits: ScanHit[] = [];
           let gap: ScanGap | null = null;
           try {
-            ({ formed, hits, gap } = await scanSymbol(accountId, symbol, to, signal, spent));
+            ({ formed, hits, gap } = await scanSymbol(accountId, symbol, to, nowSec, signal, spent));
           } catch (err) {
             if (isAbortError(err) || signal.aborted) return;
             // Fehler eines Produkts (Worker, ungültige Kerzen) stoppt die anderen nicht; der alte Stand bleibt, die Zeile gilt als unvollständig
