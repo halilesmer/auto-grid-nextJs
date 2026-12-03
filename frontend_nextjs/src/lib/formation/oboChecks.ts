@@ -8,11 +8,16 @@
  * wenn OBO-07 ☑ ist (Ausnahme). OBO-13 wird allein mit Schlüssen der Formations-Zeiteinheit gemessen: ein Schluss in einer tieferen
  * Zeiteinheit zählt nicht. Ist die rechte Schulter noch nicht fertig, sind alle Bedingungen, die sie brauchen, nicht messbar.
  * Verkauf (OBO) nach Hochs LS, K, RS; Kauf (TOBO) nach Tiefs.
+ *
+ * Handel (1203-P1 Schritt 3): Einstieg am Schluss der Bruchkerze (`entryIdx = brk`), Stop = Spitze der rechten Schulter, ein festes Ziel (Hals − h).
+ * Nach dem Einstieg rechnet `tradeStatusOf` den Stand (offen, Stop, Ziel). Die Auswahl läuft über die gemeinsame Suche (`tradeSearchOf`, tradeSelect.ts):
+ * ein beendeter Handel ist keine Basis mehr, ein laufender behält den Platz auch auf einer früheren Basis (Punkte und Einstieg sind ab dem Nackenbruch fest).
  */
-import type { FormationContext } from './context';
-import { trendDirUpTo } from './f2618';
+import type { FormationContext, TimeframeView } from './context';
+import { formationCloses, formationTrendDir } from './trdFormation';
+import { TrendRun } from './trd';
 import { innerLevels, swingsAfter } from './lib';
-import { outward, zoneGeometry, type ZoneSide } from './frz';
+import { fractalIndices, outward, zoneGeometry, type ZoneSide } from './frz';
 import {
   basesOf,
   closedBeyondRs,
@@ -23,11 +28,14 @@ import {
   type OboBase,
 } from './obo';
 import { FRZ_PARAMS, OBO_PARAMS, type ContextTimeframe } from './params';
+import { historyStart } from './shownTrade';
+import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
 import { withTrade, type TradeInput } from './tradeApply';
 import { buildEnv, envFor, type Env } from './reasons';
+import { emergencyStopOf } from './trade';
+import { tradeStatusOf } from './tradeStatus';
 import { exemptFor, settle } from './settle';
 import { divergenceOf, tradeSideOf } from './sig';
-import { formationCloses } from './trdFormation';
 import { TRADE_RULES, type Anchor, type Candidate, type Check, type CheckState, type Drawing, type FormationBar, type RuleKind, type RuleStatus, type Verdict } from './types';
 import { anchorAt, fractalDone, ids, unmeasurable } from './xabcd';
 
@@ -85,6 +93,73 @@ function targetOf(es: ZoneSide, h: number, neckAtBreak: number): number {
   return es === 'resistance' ? neckAtBreak - h : neckAtBreak + h;
 }
 
+/**
+ * Richtung des Vortrends nach den Kerzen bis `idx` (OBO-01): derselbe Wert wie `formationTrendDir(view, idx)`, aber aus einem Lauf je Reihe (`TrendRun`:
+ * der Stand nach n Kerzen gleicht `buildTrend` über die ersten n Kerzen). `formationTrendDir` baut den Trendzug für jede Kerze neu von vorn (Messung 1203-P1
+ * Schritt 3: die Trendkerzen eines Seitenlaufs verdoppelten sich, 120 000 → 255 000). Der Lauf gilt für jede Ansicht derselben Reihe und Einstellung
+ * (erste Kerze); eine längere Ansicht ersetzt ihn, die Richtungen bis dahin bleiben.
+ */
+interface DirRun {
+  run: TrendRun;
+  /** Länge der Reihe, über die der Lauf geht */
+  length: number;
+  /** Richtung nach der Kerze i */
+  dirs: ReturnType<typeof formationTrendDir>[];
+}
+const trendDirs = new WeakMap<object, WeakMap<FormationBar, DirRun>>();
+function trendDirAt(view: TimeframeView, idx: number): ReturnType<typeof formationTrendDir> {
+  const first = view.bars[0];
+  if (!first || idx >= view.bars.length) return formationTrendDir(view, idx);
+  let byFirst = trendDirs.get(view.trend);
+  if (!byFirst) trendDirs.set(view.trend, (byFirst = new WeakMap()));
+  let cur = byFirst.get(first);
+  if (!cur || (idx >= cur.length && idx >= cur.dirs.length)) {
+    // W1 hat kein eigenes Etikett (wie `formationTrend`)
+    const tf = view.tf === 'W1' ? 'D1' : view.tf;
+    const dirs = cur ? cur.dirs : [];
+    byFirst.set(first, (cur = { run: new TrendRun(tf, view.bars, view.wave, view.trend), length: view.bars.length, dirs }));
+    // der neue Lauf beginnt bei Kerze 0: Richtungen, die schon bekannt sind, werden beim Weiterlaufen nicht ersetzt
+    cur.dirs = [];
+    for (const d of dirs) cur.dirs.push(d);
+    cur.run.advanceTo(0);
+  }
+  while (cur.dirs.length <= idx) {
+    const n = cur.dirs.length;
+    if (cur.run.position <= n) cur.run.advanceTo(n + 1);
+    cur.dirs.push(cur.run.model.dir);
+  }
+  return cur.dirs[idx];
+}
+
+/**
+ * Zustände der Bedingungen, an denen die Auswahl misst (`FORM_IDS`, `EXCLUSION_IDS`): Form, Verhältnisse, Vortrend und die Ausschlüsse. `evaluate` und die
+ * leichte Messung (`lightOf`) lesen dieselben Werte, also zählt `misses` in beiden gleich.
+ */
+function formStates(view: TimeframeView, tf: ContextTimeframe, es: ZoneSide, base: OboBase): Record<'OBO-01' | 'OBO-02' | 'OBO-03' | 'OBO-04' | 'OBO-05' | 'OBO-13' | 'OBO-14', CheckState> {
+  const { bars } = view;
+  const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
+  const { ls, k, n1, n2, rs } = base;
+  const rsPending = rs === null || rs.idx + FRZ_PARAMS.neighbors > bars.length - 1;
+  const wanted = es === 'resistance' ? 'up' : 'down';
+  const trend = trendDirAt(view, k.idx);
+  const shapeOk = n1 !== null && n2 !== null && rs !== null && [ls, k, rs].every((p) => fractalDone(bars, p, es)) && [n1, n2].every((p) => fractalDone(bars, p, cs));
+  let o05: CheckState = U;
+  if (n1 && n2) {
+    const zone = zoneGeometry(bars, n1.idx, cs, tf);
+    const edge = cs === 'support' ? zone.bottom : zone.top;
+    o05 = flag(!closesInRowBeyond(bars, cs, edge, { from: n1.idx + 1, to: n2.idx, closes: formationCloses(view.trend) }));
+  }
+  return {
+    'OBO-01': trend === null ? U : flag(trend === wanted),
+    'OBO-02': rsPending ? U : flag(shapeOk),
+    'OBO-03': flag(outward(es, k.price) > outward(es, ls.price)),
+    'OBO-04': rs ? flag(outward(es, rs.price) < outward(es, k.price)) : U,
+    'OBO-05': o05,
+    'OBO-13': rs ? flag(closedBeyondRs(bars, rs, es)) : U,
+    'OBO-14': flag(OBO_PARAMS.belowH1.includes(tf)),
+  };
+}
+
 function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase): Candidate {
   const view = env.views.get(tf)!;
   const { bars } = view;
@@ -98,20 +173,10 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase): 
   const neck = (time: number) => necklineAt(times!, n1!, n2!, time);
   const rsPending = rs === null || rs.idx + FRZ_PARAMS.neighbors > last;
   const brk = rs && n1 && n2 ? neckBreak(bars, cs, n1, n2, rs.idx) : null;
-  const wanted = es === 'resistance' ? 'up' : 'down';
+  const fs = formStates(view, tf, es, base);
 
   // Form
-  const trend = trendDirUpTo(env, tf, k.idx);
-  add('OBO-01', trend === null ? U : flag(trend === wanted));
-  const shapeOk = n1 !== null && n2 !== null && rs !== null && [ls, k, rs].every((p) => fractalDone(bars, p, es)) && [n1, n2].every((p) => fractalDone(bars, p, cs));
-  add('OBO-02', rsPending ? U : flag(shapeOk));
-  add('OBO-03', flag(outward(es, k.price) > outward(es, ls.price)));
-  add('OBO-04', rs ? flag(outward(es, rs.price) < outward(es, k.price)) : U);
-  if (n1 && n2) {
-    const zone = zoneGeometry(bars, n1.idx, cs, tf);
-    const edge = cs === 'support' ? zone.bottom : zone.top;
-    add('OBO-05', flag(!closesInRowBeyond(bars, cs, edge, { from: n1.idx + 1, to: n2.idx, closes: formationCloses(view.trend) })));
-  } else add('OBO-05', U);
+  for (const id of ['OBO-01', 'OBO-02', 'OBO-03', 'OBO-04', 'OBO-05'] as const) add(id, fs[id]);
   const small = n1 && n2 && rs ? (outward(es, rs.price) - outward(es, n2.price)) / (outward(es, ls.price) - outward(es, n1.price)) : null;
   const ratioOk = small !== null && Number.isFinite(small) ? small >= OBO_PARAMS.shoulderRatio.min && small <= OBO_PARAMS.shoulderRatio.max : null;
   const long = n2 && brk !== null ? brk - n2.idx >= OBO_PARAMS.consolidation * (n2.idx - k.idx) : null;
@@ -148,8 +213,8 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase): 
   add('OBO-12', brk !== null ? tri(view.wide[brk]) : noBreak);
 
   // Ausschluss
-  add('OBO-13', rs ? flag(closedBeyondRs(bars, rs, es)) : U);
-  add('OBO-14', flag(OBO_PARAMS.belowH1.includes(tf)));
+  add('OBO-13', fs['OBO-13']);
+  add('OBO-14', fs['OBO-14']);
 
   const drawings = n1 && n2 && rs ? drawingsOf(bars, es, { ls, n1, k, n2, rs }, brk, target, height) : [];
   const withDrawings = checks.map((c) => ({
@@ -180,14 +245,16 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase): 
   // B ist der Zielpunkt des Alarms: erst setzen, wenn das Urteil nicht mehr „im Aufbau“ ist
   if (brk !== null && n1 && n2 && verdict !== 'forming') points.B = anchorAt(bars, brk, bars[brk].close);
   const candidate: Candidate = { code: 'OBO', side: tradeSideOf(es), tf, points, checks: withDrawings, drawings, verdict, invalidBy, ...(pointHeld && brk !== null ? { pointHeld, heldPoint: anchorAt(bars, brk, bars[brk].close) } : {}) };
-  // Einstieg = Schluss der Ausbruchskerze (B), Stop = Spitze der rechten Schulter (OBO-13), TP1 = Hals − h (Z-OBO-05)
+  // Einstieg = Schluss der Ausbruchskerze (B), Stop = Spitze der rechten Schulter (OBO-13), ein festes Ziel = Hals − h (Z-OBO-05; kein TP2, 1203-P1.1)
   const trade: TradeInput = {
+    single: true,
     entry: brk !== null ? bars[brk].close : null,
     stop: rs ? rs.price : null,
     tp1: target,
     reason: { ...(brk === null ? { entry: 'OBO-11' } : {}), ...(rs ? {} : { stop: 'OBO-02' }), ...(target === null ? { tp1: 'OBO-11' } : {}) },
   };
-  return withTrade(candidate, env, tf, trade, true);
+  // Stand nach dem Einstieg: Einstiegskerze = Bruchkerze, Not-SL mit der ATR dieser Kerze (Einstieg am Schluss, 1203-P1.3)
+  return withTrade(candidate, env, tf, trade, true, brk === null ? undefined : { entryIdx: brk, fixed: true, entryBy: 'close' });
 }
 
 type Full = { ls: ObPoint; n1: ObPoint; k: ObPoint; n2: ObPoint; rs: ObPoint };
@@ -231,31 +298,155 @@ function drawingsOf(bars: readonly FormationBar[], es: ZoneSide, p: Full, brk: n
 
 const empty = (tf: ContextTimeframe): Candidate => unmeasurable('OBO', tf, OBO_CHECK_IDS, RULES);
 
+/** Anzahl verletzter Form-Bedingungen und Ausschlüsse */
 const misses = (cand: Candidate): number =>
   cand.checks.filter((c) => (FORM_IDS.includes(c.id) && c.state === 'unmet') || (EXCLUSION_IDS.includes(c.id) && c.state === 'met')).length;
 
-/** Sucht je geladener Zeiteinheit (hoch → tief) und Seite die Punkte; es gilt der Kandidat mit den wenigsten verletzten Form-Bedingungen, bei Gleichstand der mit fertiger rechter Schulter, dann der jüngste */
+/** Punkte der Identität des Handels (`pointsKey`): alle liegen ab dem Nackenbruch fest; B nicht, es fehlt beim gehaltenen Bruch */
+export const OBO_IDENTITY = ['LS', 'N1', 'K', 'N2', 'RS'] as const;
+
+/** Arbeitszähler für Tests (Arbeit statt Zeit): volle Messungen (`evaluate`) und leichte (`lightOf`) */
+export const oboWork = { evaluated: 0, light: 0 };
+
+interface SidedBase {
+  es: ZoneSide;
+  base: OboBase;
+}
+
+const baseKey = ({ es, base: b }: SidedBase): string => `${es}|${b.ls.idx}|${b.n1?.idx ?? ''}|${b.k.idx}|${b.n2?.idx ?? ''}|${b.rs?.idx ?? ''}`;
+
+const SIDES = ['resistance', 'support'] as const;
+
+/** Basen beider Seiten zu den Kerzen `bars` */
+const sidedBases = (bars: readonly FormationBar[]): SidedBase[] => SIDES.flatMap((es) => basesOf(bars, es).map((base) => ({ es, base })));
+
+/** Kerzen, an denen sich die Basen ändern: ein Fraktal wird fertig (Kerze des Fraktals + Nachbarn), auf beiden Seiten */
+const changeTimesOf = (bars: readonly FormationBar[]): number[] => SIDES.flatMap((side) => fractalIndices(bars, side).map((i) => i + FRZ_PARAMS.neighbors));
+
+/** Index der früheren Basen je Kontext */
+const indexOf = new WeakMap<FormationContext, ReturnType<typeof earlierIndexOf<SidedBase>>>();
+
+/**
+ * Leichter Kandidat (nur Punkte und Handel, ohne Prüfungen, Zeichnungen und SIG-Zeilen) → die Basis, aus der `finalize` den vollen rechnet. Die Auswahl rechnet mit
+ * den leichten (der Handel ist derselbe, `misses` zählt dieselben Zustände, `formStates`), weil die meisten Basen nie gezeigt werden: die Regel B ruft die Suche zu
+ * jedem früheren Einstiegsschluss auf, und jede Suche misst alle Basen (Messung 1203-P1 Schritt 3: sonst 14× so viele volle Messungen wie vorher).
+ */
+const lazy = new WeakMap<Candidate, { env: Env; tf: ContextTimeframe; es: ZoneSide; base: OboBase; full?: Candidate; misses?: number }>();
+
+const fullOf = (c: Candidate): Candidate | undefined => {
+  const l = lazy.get(c);
+  if (!l) return undefined;
+  if (!l.full) {
+    oboWork.evaluated++;
+    l.full = evaluate(l.env, l.tf, l.es, l.base);
+  }
+  return l.full;
+};
+
+/** Wie `misses`, auch für einen leichten Kandidaten (aus `formStates`, ohne ihn voll zu rechnen) */
+function missesOf(c: Candidate): number {
+  const l = lazy.get(c);
+  if (!l) return misses(c);
+  if (l.misses === undefined) {
+    const fs = formStates(l.env.views.get(l.tf)!, l.tf, l.es, l.base);
+    l.misses = FORM_IDS.filter((id) => fs[id as keyof typeof fs] === 'unmet').length + EXCLUSION_IDS.filter((id) => fs[id as keyof typeof fs] === 'met').length;
+  }
+  return l.misses;
+}
+
+/**
+ * Leichter Kandidat einer Basis: Punkte, Einstieg (Schluss der Bruchkerze), Stop (rechte Schulter), das eine Ziel und der Stand, so wie `evaluate` sie rechnet.
+ * Mit `windowStart` (frühere Basis, 1203-P1.5 b): `null`, wenn der Einstieg nicht im Verlaufsfenster oder nicht vor der letzten Kerze liegt (dann kann die Basis weder
+ * Vorrang haben noch im Verlauf stehen). Ohne `windowStart` (heutige Basis): auch ohne Einstieg und mit Einstieg in der letzten Kerze.
+ */
+/** Gemerktes je Basis-Objekt (frühere Basen sind in `earlierIndexOf` dieselben Objekte): der Nackenbruch steht fest, sobald er da ist; ein beendeter Stand ändert sich nicht mehr */
+const lightMemo = new WeakMap<OboBase, { brk?: number; ended?: ReturnType<typeof tradeStatusOf>; done?: Candidate }>();
+
+function lightOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase, windowStart?: number): Candidate | null {
+  const view = env.views.get(tf)!;
+  const { bars } = view;
+  const { ls, k, n1, n2, rs } = base;
+  const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
+  let memo = lightMemo.get(base);
+  if (!memo) lightMemo.set(base, (memo = {}));
+  // der erste Schluss jenseits der Nackenlinie nach der rechten Schulter hängt nicht von späteren Kerzen ab; ohne Bruch wird er bei jeder Messung neu gesucht
+  const brk = memo.brk ?? (n1 && n2 && rs ? neckBreak(bars, cs, n1, n2, rs.idx) : null);
+  if (brk !== null && memo.brk === undefined) memo.brk = brk;
+  if (windowStart !== undefined && (brk === null || brk >= bars.length - 1 || bars[brk].time < windowStart)) return null;
+  // beendet vor der letzten Kerze: kein Kandidat mehr (`finishedBefore`), er wird nie gezeigt; dasselbe Objekt gilt für jede Messung bis zu ihr hin
+  const done = memo.done;
+  if (done && done.trade!.status!.endIdx! < bars.length - 1) return done;
+  oboWork.light++;
+  const side = tradeSideOf(es);
+  const points: Candidate['points'] = { LS: anchorAt(bars, ls.idx, ls.price), K: anchorAt(bars, k.idx, k.price) };
+  if (n1) points.N1 = anchorAt(bars, n1.idx, n1.price);
+  if (n2) points.N2 = anchorAt(bars, n2.idx, n2.price);
+  if (rs) points.RS = anchorAt(bars, rs.idx, rs.price);
+  const c: Candidate = { code: 'OBO', side, tf, points, checks: [], drawings: [], verdict: 'invalid' };
+  if (brk !== null && n1 && n2 && rs) {
+    const times = { t1: bars[n1.idx].time, t2: bars[n2.idx].time };
+    const neck = (time: number) => necklineAt(times, n1, n2, time);
+    const target = targetOf(es, Math.abs(k.price - neck(bars[k.idx].time)), neck(bars[brk].time));
+    const entry = bars[brk].close;
+    const emergencyStop = emergencyStopOf(rs.price, side, view.atr[brk] ?? null);
+    // ein beendeter Stand gilt für jede Kerzenliste, die bis zu seiner Endkerze reicht (dieselben Kerzen, fester Einstieg, Stop und Ziel)
+    const kept = memo.ended;
+    const status =
+      kept && kept.endIdx !== undefined && kept.endIdx <= bars.length - 1
+        ? kept
+        : tradeStatusOf({ bars, entryIdx: brk, side, entry, stop: rs.price, emergencyStop, fixed: { tp1: target } });
+    if (status.endIdx !== undefined) memo.ended = status;
+    points.B = anchorAt(bars, brk, entry);
+    c.trade = { entry, stop: rs.price, emergencyStop, tp1: target, reason: {}, status, entryIdx: brk, single: true };
+    if (status.endIdx !== undefined && status.endIdx < bars.length - 1) memo.done = c;
+  }
+  lazy.set(c, { env, tf, es, base });
+  return c;
+}
+
+/**
+ * Reihenfolge unter den heutigen Basen: die wenigsten verletzten Form-Bedingungen, bei Gleichstand die mit fertiger rechter Schulter, dann die jüngste
+ * (Kerze der rechten Schulter, sonst des Kopfes); bei völligem Gleichstand die zuerst gemessene (Widerstand vor Unterstützung, jüngster Kopf zuerst).
+ */
+const compare = (a: Candidate, b: Candidate): number => {
+  const timeOf = (c: Candidate) => (c.points.RS ?? c.points.K).time;
+  return missesOf(a) - missesOf(b) || Number(!!b.points.RS) - Number(!!a.points.RS) || timeOf(b) - timeOf(a);
+};
+
+/**
+ * Misst die Basen einer Zeiteinheit (leicht, `lightOf`): die heutigen und die früheren im Verlaufsfenster (1203-P1.5 b). Eine frühere Basis zählt nur mit einem
+ * Handel, der im Fenster und vor der letzten Kerze einging (Nackenbruch vorhanden); alle ihre Punkte und der Einstieg liegen ab dem Bruch fest, sie wird mit den
+ * Kerzen bis `at` gemessen. Die Basen früherer Kerzen ändern sich nur dort, wo ein Fraktal fertig wird (Kerze des Fraktals + Nachbarn, `changeTimesOf`).
+ */
+function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, at: number): { recent: Candidate[]; earlier: Candidate[] } {
+  const bars = env.views.get(tf)!.bars;
+  const recent: Candidate[] = [];
+  const current = new Set<string>();
+  for (const es of SIDES) {
+    for (const base of basesOf(bars, es)) {
+      current.add(baseKey({ es, base }));
+      recent.push(lightOf(env, tf, es, base)!);
+    }
+  }
+  if (bars.length === 0) return { recent, earlier: [] };
+  const windowStart = historyStart(tf, at);
+  let index = indexOf.get(ctx);
+  if (!index) indexOf.set(ctx, (index = earlierIndexOf<SidedBase>(ctx, { form: 'OBO', keyOf: baseKey, basesAt: (all, k) => sidedBases(all.slice(0, k + 1)), changeTimes: changeTimesOf })));
+  const earlier: Candidate[] = [];
+  for (const { es, base } of index({ tf, bars, windowStart, current })) {
+    const c = lightOf(env, tf, es, base, windowStart);
+    if (c) earlier.push(c);
+  }
+  return { recent, earlier };
+}
+
+/** Sucht je geladener Zeiteinheit (hoch → tief) und Seite die Punkte; es gilt die gemeinsame Auswahl (`tradeSearchOf`): ein laufender Handel vor den Basen der letzten Kerze, sonst der Kandidat mit den wenigsten verletzten Form-Bedingungen, bei Gleichstand der mit fertiger rechter Schulter, dann der jüngste */
 export function analyzeObo(ctx: FormationContext, t: number): OboAnalysis[] {
   const tfs = ctx.timeframes();
   const base = tfs.length > 0 ? buildEnv(ctx, t, tfs[0]) : null;
   if (!base) return [];
-  return tfs.map((tf) => {
-    const env = envFor(base, ctx, t, tf);
-    const bars = env.views.get(tf)!.bars;
-    let best: { candidate: Candidate; unmet: number; done: boolean; recent: number } | null = null;
-    for (const es of ['resistance', 'support'] as const) {
-      for (const pair of basesOf(bars, es)) {
-        const candidate = evaluate(env, tf, es, pair);
-        const unmet = misses(candidate);
-        const done = pair.rs !== null;
-        const recent = pair.rs ? pair.rs.idx : pair.k.idx;
-        // Bei gleich vielen Verstößen gilt die Formation mit fertiger rechter Schulter, dann die jüngste
-        const better = best === null || unmet < best.unmet || (unmet === best.unmet && (done !== best.done ? done : recent > best.recent));
-        if (better) best = { candidate, unmet, done, recent };
-      }
-    }
-    return { tf, candidate: best ? best.candidate : empty(tf) };
-  });
+  const search = tradeSearchOf(ctx, { form: 'OBO', points: OBO_IDENTITY, compare, misses: missesOf, measure: (env, tf, at) => measure(ctx, env, tf, at), finalize: (c) => fullOf(c) ?? c });
+  return tfs.map((tf) => ({ tf, candidate: search.shownAt(envFor(base, ctx, t, tf), tf, t) ?? empty(tf) }));
 }
 
 /** Prüft eigene Punkte; ist eine Kerze nicht geschlossen oder nicht geladen oder stimmt die Reihenfolge nicht, sind die Prüfungen nicht messbar */

@@ -55,7 +55,7 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
   const outcomes = outcomesOf(trade, candidate.side);
   const status = trade.status;
   // Ein Ziel (1203-P1.1, Entwurf 1203-D1.1–D1.3): „Hedef“ statt TP1, zwei Ergebnis-Kästen, keine Texte für TP2 oder Aufteilung
-  const single = trade.single ? singleTargetView(trade, candidate.side) : null;
+  const single = trade.single ? singleTargetView(trade, candidate.side, candidate.code) : null;
   // Tatsächliche Werte (1115-A21.1): nur für den hervorgehobenen Kasten und „TP2 kommt“; blasse Kästen bleiben beim Einstiegswert
   const realized = realizedOutcomesOf(trade, candidate.side, status);
   const stopped = status?.kind === 'stopped';
@@ -338,7 +338,7 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
             )}
           </div>
           {single
-            ? target('tp1', t(single.label), trade.tp1, { wide: true, state: single.state, hint: single.hint })
+            ? target('tp1', t(single.label), trade.tp1, { wide: true, state: single.state, hint: single.hint, ...(single.note ? { note: t(single.note) } : {}) })
             : target('tp1', early ? t('formation.trade.early.target1') : t('formation.trade.tp1'), trade.tp1, {
                 share: trade.tp2 !== undefined ? shareText : undefined,
                 state: stateOf('tp1'),

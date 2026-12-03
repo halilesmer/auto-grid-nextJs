@@ -20,6 +20,8 @@ export interface SingleOutcomeView {
 
 export interface SingleTargetView {
   label: MessageKey;
+  /** Woher das Ziel kommt (Zusatz unter dem Wert, 1203-D1 `trade.targetNote.*`); `null`, wo die Formation noch keinen Hinweis hat */
+  note: MessageKey | null;
   hint: MessageKey;
   /** Zustand des Ziels: `taken` ✓ alındı, `missed` gelmedi; offen oder ohne Einstieg keiner (wie bei TP1) */
   state: 'taken' | 'missed' | undefined;
@@ -38,7 +40,10 @@ export interface SingleTargetView {
   outcomes: SingleOutcomeView[];
 }
 
-export function singleTargetView(trade: Trade, side: Side): SingleTargetView {
+/** Hinweis auf die Herkunft des Ziels je Formation (Entwurf 1203-D1); jede Formation fügt ihren beim Anschluss hinzu */
+const TARGET_NOTE: Partial<Record<string, MessageKey>> = { OBO: 'formation.trade.targetNote.obo' };
+
+export function singleTargetView(trade: Trade, side: Side, code?: string): SingleTargetView {
   const status = trade.status;
   const kind = status?.kind;
   const stopped = kind === 'stopped';
@@ -63,6 +68,7 @@ export function singleTargetView(trade: Trade, side: Side): SingleTargetView {
   const outcomes = singleOutcomesOf(trade, side);
   return {
     label: 'formation.trade.target',
+    note: (code && TARGET_NOTE[code]) || null,
     hint: 'formation.trade.target.hint',
     state,
     status: statusKey,
