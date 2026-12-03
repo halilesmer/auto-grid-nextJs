@@ -5,48 +5,71 @@
 import { outward, wickEnd, type ZoneSide } from './frz';
 import { tradeSigChecks } from './sigChecks';
 import { emergencyStopOf, fibPrice, targetEnd } from './trade';
-import { tradeStatusOf } from './tradeStatus';
+import { tradeStatusOf, type StopException } from './tradeStatus';
 import type { Env } from './reasons';
 import type { ContextTimeframe } from './params';
 import { TRADE_RULES, type Candidate, type Drawing, type FormationBar, type Side, type Trade } from './types';
 
 /** Werte, die der Prüfer kennt; der Not-SL und SIG-29 kommen hier dazu */
-export type TradeInput = Pick<Trade, 'entry' | 'stop' | 'tp1' | 'reason'> & Partial<Pick<Trade, 'tp1AtEntry' | 'missed' | 'tp2' | 'tp2AtEntry' | 'tp3' | 'tpBig' | 'tpBigAtEntry' | 'tpBigActivation' | 'tpBigHarmonicBroken' | 'tp1StrongZone' | 'status' | 'earlyReversal' | 'reentry' | 'reentryTp1Only' | 'cLeg'>> & {
+export type TradeInput = Pick<Trade, 'entry' | 'stop' | 'tp1' | 'reason'> & Partial<Pick<Trade, 'tp1AtEntry' | 'missed' | 'tp2' | 'tp2AtEntry' | 'tp3' | 'tpBig' | 'tpBigAtEntry' | 'tpBigActivation' | 'tpBigHarmonicBroken' | 'tp1StrongZone' | 'status' | 'earlyReversal' | 'reentry' | 'reentryTp1Only' | 'cLeg' | 'single'>> & {
     /** Kerze, deren ATR(14) beim Einstieg bekannt war (bei Einstieg in der Kerze die davor): der Not-SL rechnet mit ihr, nicht mit der der letzten Kerze; fehlt vor dem Einstieg */
     entryAtrIdx?: number;
   };
 
+/** Stand nach dem Einstieg mit Fib-Zielen (Harmoniken): `entryIdx` = Einfrierkerze, `from` = Fib-Start der Ziele (A, bei Cypher C), `targets` = TP1 und TP2 */
+export interface FibRun {
+  entryIdx: number;
+  from: number;
+  targets: { tp1: number; tp2: number };
+}
+
+/**
+ * Stand nach dem Einstieg mit festen Zielen (1203-P1.2; OBO, LIB, CDT, 2618, TDF): die Ziele sind `input.tp1` und `input.tp2` (ohne `tp2`: ein Ziel, 1203-P1.1).
+ * `entryBy` wählt die ATR des Not-SL (1203-P1.3): Einstieg am Schluss (`close`, OBO und TDF) mit der ATR der Einstiegskerze (beim Schluss bekannt),
+ * Einstieg bei Berührung in der Kerze (`touch`, CDT, LIB, 2618) mit der ATR der Kerze davor. `stopException`: nur CDT (1203-P1.7).
+ */
+export interface FixedRun {
+  entryIdx: number;
+  fixed: true;
+  entryBy: 'close' | 'touch';
+  stopException?: StopException;
+}
+
+const isFixed = (run: FibRun | FixedRun): run is FixedRun => 'fixed' in run;
+
 /**
  * @param veto true bei TDF, OBO, CDT, LIB, T618, ENC und KEI (Harmoniken und 2618 sind laut Regelbuch Ausnahme)
+ * @param run Stand nach dem Einstieg; ohne `run` kein Stand. Mit festen Zielen ohne TP1 entsteht kein Stand (ohne Ziel gibt es kein Ende)
  */
-export function withTrade(
-  candidate: Candidate,
-  env: Env,
-  tf: ContextTimeframe,
-  input: TradeInput,
-  veto: boolean,
-  /** Harmoniken: Stand nach dem Einstieg; `entryIdx` = Einfrierkerze, `from` = Fib-Start der Ziele (A, bei Cypher C), `targets` = TP1 und TP2 */
-  run?: { entryIdx: number; from: number; targets: { tp1: number; tp2: number } },
-): Candidate {
+export function withTrade(candidate: Candidate, env: Env, tf: ContextTimeframe, input: TradeInput, veto: boolean, run?: FibRun | FixedRun): Candidate {
   const view = env.views.get(tf);
-  // Not-SL: nach dem Einstieg mit der ATR, die beim Einstieg bekannt war (Berührung in der Kerze: die Kerze davor; die Vergangenheit ändert sich nicht), davor mit der ATR der letzten Kerze
-  const atrIdx = run && input.entry !== null ? run.entryIdx - 1 : (input.entryAtrIdx ?? (view ? view.bars.length - 1 : -1));
+  const fixed = run && isFixed(run) ? run : null;
+  // Not-SL: nach dem Einstieg mit der ATR, die beim Einstieg bekannt war (Berührung in der Kerze: die Kerze davor; Einstieg am Schluss: die Einstiegskerze;
+  // die Vergangenheit ändert sich nicht), davor mit der ATR der letzten Kerze
+  const atrIdx = run && input.entry !== null ? run.entryIdx - (fixed?.entryBy === 'close' ? 0 : 1) : (input.entryAtrIdx ?? (view ? view.bars.length - 1 : -1));
   const atr = view && view.bars.length > 0 && atrIdx >= 0 ? (view.atr[atrIdx] ?? null) : null;
   // CRV und SIG-29 laufen über TP1 am Einstieg, wenn der Handel einen hat (AB=CD)
   const sigs = tradeSigChecks(env, tf, candidate.side, { ...input, tp1: input.tp1AtEntry ?? input.tp1 });
-  if (run && input.entry !== null && input.stop !== null && view) {
+  // Ein Ziel: aus dem Lauf mit festen Zielen ohne TP2, oder vor dem Einstieg von der Formation gemeldet (`input.single`)
+  const single = (fixed !== null && input.tp2 === undefined) || input.single === true;
+  if (run && input.entry !== null && input.stop !== null && view && (!fixed || input.tp1 !== null)) {
+    const common = {
+      bars: view.bars,
+      entryIdx: run.entryIdx,
+      side: candidate.side,
+      entry: input.entry,
+      stop: input.stop,
+      emergencyStop: emergencyStopOf(input.stop, candidate.side, atr),
+    };
     input = {
       ...input,
-      status: tradeStatusOf({
-        bars: view.bars,
-        entryIdx: run.entryIdx,
-        side: candidate.side,
-        entry: input.entry,
-        stop: input.stop,
-        emergencyStop: emergencyStopOf(input.stop, candidate.side, atr),
-        from: run.from,
-        targets: run.targets,
-      }),
+      status: fixed
+        ? tradeStatusOf({
+            ...common,
+            fixed: { tp1: input.tp1!, ...(input.tp2 === undefined ? {} : { tp2: input.tp2 }) },
+            ...(fixed.stopException ? { stopException: fixed.stopException } : {}),
+          })
+        : tradeStatusOf({ ...common, from: (run as FibRun).from, targets: (run as FibRun).targets }),
     };
   }
   const trade: Trade = {
@@ -67,6 +90,7 @@ export function withTrade(
     ...(input.tp1StrongZone === undefined ? {} : { tp1StrongZone: input.tp1StrongZone }),
     ...(input.status === undefined ? {} : { status: input.status }),
     ...(run && input.status !== undefined ? { entryIdx: run.entryIdx } : {}),
+    ...(single ? { single: true as const } : {}),
     ...(input.earlyReversal === undefined ? {} : { earlyReversal: input.earlyReversal }),
     ...(input.reentry === undefined ? {} : { reentry: input.reentry }),
     ...(input.reentryTp1Only === undefined ? {} : { reentryTp1Only: input.reentryTp1Only }),

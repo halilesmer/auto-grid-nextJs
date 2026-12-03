@@ -19,11 +19,14 @@ import { RULE_VERSION } from './ruleVersion';
 import { scanFormations, type ScanFormation } from './scan';
 import { tradeLedgerOf, type LedgerTrade } from './shownTrade';
 import { engulfZones } from './sig';
-import { realizedOutcomesOf } from './trade';
-import { runOf, tradeStatusOf, type TradeRun, type TradeStatus, type TradeStatusKind } from './tradeStatus';
+import { realizedOutcomesOf, singleOutcomesOf } from './trade';
+import { isSingleTarget, rerun, runOf, type TradeRun, type TradeStatus, type TradeStatusKind } from './tradeStatus';
 import type { Anchor, Candidate, FormationBar, Side, Verdict } from './types';
 
-/** Formationen der Aufzeichnung (1202-A3.16): nur sie rechnen einen Stand nach dem Einstieg (`run`) */
+/**
+ * Formationen der Aufzeichnung (1202-A3.16): nur sie rechnen einen Stand nach dem Einstieg (`run`). OBO, LIB, CDT, 2618 und TDF kommen je mit ihrem
+ * eigenen PR dazu (1203-P1), wenn ihre Suche die gemeinsame Auswahl (`tradeSearchOf`, tradeSelect.ts) nutzt; der Kern (feste Ziele, ein Ziel, `target`) steht schon hier.
+ */
 export const HISTORY_FORMS = ['ABCD', 'GAR', 'BAT', 'BUT', 'CRB', 'CYP'] as const satisfies readonly ScanFormation[];
 export type HistoryForm = (typeof HISTORY_FORMS)[number];
 
@@ -128,42 +131,39 @@ export interface HistoryRecord {
 }
 
 /**
- * Beendet (1202-A3.1, dieselbe Tafel wie der Worker): Stop, Rest am Einstieg und alle drei Ziele enden immer; TP2 endet nur ohne offenes großes Ziel
- * und ohne offenes Fenster des Wiedereinstiegs (1114-A4.4). Offen und TP1 sind nie beendet.
+ * Beendet (1202-A3.1, dieselbe Tafel wie der Worker): Stop, Rest am Einstieg, alle drei Ziele und das eine Ziel (`target`, 1203-P1.1) enden immer; TP2 endet nur
+ * ohne offenes großes Ziel und ohne offenes Fenster des Wiedereinstiegs (1114-A4.4). Offen und TP1 sind nie beendet.
  */
 export const isEnded = (status: TradeStatusKind, bigOpen: boolean, reentryOpen: boolean): boolean =>
-  status === 'stopped' || status === 'tp123' || status === 'breakeven' || (status === 'tp12' && !bigOpen && !reentryOpen);
+  status === 'stopped' || status === 'tp123' || status === 'breakeven' || status === 'target' || (status === 'tp12' && !bigOpen && !reentryOpen);
 
-/** Ergebnis in R eines beendeten Handels (`realizedOutcomesOf`: Zählpreise der Ziele, Stop −1); `null` ohne Zielwerte */
-export function resultR(rec: Pick<HistoryRecord, 'entry' | 'stop' | 'tp1' | 'tp2' | 'tp_big' | 'side'>, status: TradeStatus): number | null {
+/**
+ * Ergebnis in R eines beendeten Handels (`realizedOutcomesOf`: Zählpreise der Ziele, Stop −1); `null` ohne Zielwerte.
+ * Ein Ziel (1203-P1.1, `run` mit festem TP1 ohne TP2): Stop −1, Ziel R = (Ziel − Einstieg) / Risiko.
+ */
+export function resultR(rec: Pick<HistoryRecord, 'entry' | 'stop' | 'tp1' | 'tp2' | 'tp_big' | 'side'> & { run?: Pick<TradeRun, 'fixed'> }, status: TradeStatus): number | null {
   if (rec.tp1 === null) return null;
+  if (rec.run && isSingleTarget(rec.run)) {
+    const single = singleOutcomesOf({ entry: rec.entry, stop: rec.stop, tp1: rec.tp1 }, rec.side);
+    const r = single ? ({ stopped: single.stop, target: single.target } as Partial<Record<TradeStatusKind, number>>)[status.kind] ?? null : null;
+    return r !== null && Number.isFinite(r) ? r : null;
+  }
   const outcomes = realizedOutcomesOf(
     { entry: rec.entry, stop: rec.stop, tp1: rec.tp1, tp2: rec.tp2 ?? undefined, tp2AtEntry: rec.tp2 ?? undefined, ...(rec.tp_big === null ? {} : { tpBig: rec.tp_big, tpBigAtEntry: rec.tp_big }) },
     rec.side,
     status,
   );
   if (!outcomes) return null;
-  const r = { stopped: outcomes.stop, open: null, tp1: null, breakeven: outcomes.tp1, tp12: outcomes.tp12, tp123: outcomes.tp123 ?? null }[status.kind];
+  const r = { stopped: outcomes.stop, open: null, tp1: null, breakeven: outcomes.tp1, tp12: outcomes.tp12, tp123: outcomes.tp123 ?? null, target: null }[status.kind];
   return r !== null && Number.isFinite(r) ? r : null;
 }
 
 /** Stand, Flaggen, Endzeit, Stop-Art und Ergebnis zu den Kerzen `bars` (1202-A3.6.2: kein Neufinden der Formation, nur `tradeStatusOf` mit den Eingaben des Handels) */
 export function recheck(rec: HistoryRecord, bars: readonly FormationBar[]): HistoryRecord | null {
-  const entryIdx = bars.findIndex((b) => b.time === rec.run.entryTime);
-  if (entryIdx < 0) return null;
   const { run } = rec;
-  const status = tradeStatusOf({
-    bars: bars as FormationBar[],
-    entryIdx,
-    side: run.side,
-    entry: run.entry,
-    stop: run.stop,
-    emergencyStop: run.emergencyStop,
-    from: run.from,
-    targets: run.targets,
-    ...(run.big ? { big: run.big } : {}),
-    ...(run.extreme === undefined ? {} : { extreme: run.extreme }),
-  });
+  // alle Eingaben aus `run` (Fib- oder feste Ziele, großes Ziel, Extrem, Stop-Ausnahme): derselbe Stand wie die volle Analyse
+  const status = rerun(run, bars);
+  if (!status) return null;
   const bigOpen = status.kind === 'tp12' && run.big !== undefined && status.endIdx === undefined;
   // Wiedereinstieg: nur AB=CD, nur nach TP2 (ohne großes Ziel endet TP2 den Handel), solange eine Engulf-Zone am D nicht verbraucht ist
   const d = rec.points.D;
@@ -197,8 +197,9 @@ export function toRecord(shown: ShownTrade, symbol: string, bars: readonly Forma
     points: shown.candidate.points,
     entry: run.entry,
     stop: run.stop,
-    tp1: trade.tp1AtEntry ?? trade.tp1 ?? null,
-    tp2: trade.tp2AtEntry ?? trade.tp2 ?? null,
+    // feste Ziele (1203-P1.2): die Preise aus `run`; ein Ziel: kein TP2
+    tp1: run.fixed ? run.fixed.tp1 : (trade.tp1AtEntry ?? trade.tp1 ?? null),
+    tp2: run.fixed ? (run.fixed.tp2 ?? null) : (trade.tp2AtEntry ?? trade.tp2 ?? null),
     tp_big: trade.tpBigAtEntry ?? null,
     run,
     entry_time: shown.entryTime,

@@ -91,6 +91,26 @@ test.describe('FRM-55 Geçmiş', () => {
     await expect(page.getByTestId('favorites-row')).toHaveCount(1);
   });
 
+  test('Tek hedef (1203-P1.1, D1.2): „hedef alındı“ ✓ ve R; stop satırı aynı kalır', { tag: '@FRM-55' }, async ({ page, worker }) => {
+    seed(worker, [
+      trade('t', { form: 'OBO', side: 'sell', status: 'target', tp2: null, result_r: 2, end_time: NOW - 2 * DAY, stop_by: null }),
+      trade('s', { form: 'LIB', status: 'stopped', tp2: null, end_time: NOW - 4 * DAY }),
+    ]);
+    await open(page, worker);
+    await toggle(page);
+    const rowsEl = page.getByTestId('history-row');
+    await expect(rowsEl).toHaveCount(2);
+    const hit = rowsEl.nth(0).getByTestId('history-result');
+    await expect(hit).toHaveAttribute('data-kind', 'target');
+    await expect(hit).toContainText(msg('formation.hist.result.target'));
+    await expect(hit).toContainText('+2,00');
+    await expect(hit).toHaveClass(/text-success/);
+    // ✓ işareti (lucide check): renk tek başına taşımaz
+    await expect(hit.locator('svg')).toHaveClass(/lucide-check/);
+    await expect(rowsEl.nth(1).getByTestId('history-result')).toHaveAttribute('data-kind', 'stop');
+    await expect(page.getByTestId('history-form-OBO')).toContainText('1');
+  });
+
   test('Eine Zeile mit älterer Regelversion trägt die Marke', { tag: '@FRM-55' }, async ({ page, worker }) => {
     seed(worker, [trade('old', { rule_version: 0 })]);
     await open(page, worker);

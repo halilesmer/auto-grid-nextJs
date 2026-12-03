@@ -23,7 +23,7 @@ export function VerdictPill({ verdict, testId = 'verdict-pill' }: { verdict: Ver
   );
 }
 
-const ENDED_ICON = { stop: X, breakeven: Minus, tp12: Check, tp123: Check } as const;
+const ENDED_ICON = { stop: X, breakeven: Minus, tp12: Check, tp123: Check, target: Check } as const;
 
 /** Bitmiş işlemin etiketi (1202-A3): geçerli formasyonda "geçerli" yerine "bitti · sonuç"; işaret ve sözcük taşır, yalnız renk değil */
 export const endedOf = (hit: ScanHit): EndedLabel | null => (hit.candidate.verdict === 'valid' ? endedLabelOf(hit.candidate) : null);

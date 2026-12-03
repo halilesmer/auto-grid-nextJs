@@ -26,7 +26,7 @@ MAX_SETS_PER_ACCOUNT = 100
 PAGE_MAX = 2000
 PURGE_EVERY_SEC = 3600
 
-STATUSES = ("open", "tp1", "tp12", "tp123", "stopped", "breakeven")
+STATUSES = ("open", "tp1", "tp12", "tp123", "stopped", "breakeven", "target")
 _RANK = {"open": 0, "tp1": 1, "tp12": 2}
 _ENDED_RANK = 3
 
@@ -47,12 +47,12 @@ class CursorGapError(Exception):
 
 
 def is_ended(status: str, big_open: bool, reentry_open: bool = False) -> bool:
-    """1202-A3.1: stopped, tp123, breakeven bitmiştir; tp12 yalnız büyük hedef ve yeniden giriş penceresi kapalıysa.
+    """1202-A3.1: stopped, tp123, breakeven ve target (tek hedef alındı, 1203-P1.1) bitmiştir; tp12 yalnız büyük hedef ve yeniden giriş penceresi kapalıysa.
 
     `big_open`: AB=CD büyük hedefi açık (kalan üçte bir). `reentry_open`: yeniden giriş penceresi açık (1114-A4.4; D'deki
     Engulf bölgesi henüz bir kapanışla tüketilmedi). İkisi de yalnız `tp12` ile anlamlıdır; tarama düzeltmesi kuralı tek yerde tanımlar,
     istemci iki bayrağı hazır yazar."""
-    return status in ("stopped", "tp123", "breakeven") or (status == "tp12" and not big_open and not reentry_open)
+    return status in ("stopped", "tp123", "breakeven", "target") or (status == "tp12" and not big_open and not reentry_open)
 
 
 def _rank(status: str, big_open: bool, reentry_open: bool) -> int:

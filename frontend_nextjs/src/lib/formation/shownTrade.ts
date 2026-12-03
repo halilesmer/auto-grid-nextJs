@@ -48,9 +48,15 @@ export const finishedBefore = (c: Candidate, last: number): boolean => {
 /** Eingegangener Handel als Schlüssel: Seite, Einstiegskerze, Einstieg; der Preis trennt Basen mit einem Einstieg in derselben Kerze. Sonst `null`. */
 export const tradeKey = (c: Candidate, bars: Bars): string | null => (enteredTrade(c) ? `${c.side}|${bars[c.trade!.entryIdx!].time}|${c.trade!.entry}` : null);
 
-/** Punkte X, A, B, C eines Kandidaten (Kerze und Preis; fehlt einer: `-`): trennt Basen mit demselben Handel */
-export const pointsKey = (c: Candidate): string =>
-  (['X', 'A', 'B', 'C'] as const).map((k) => (c.points[k] ? `${c.points[k].time}@${c.points[k].price}` : '-')).join('|');
+/** Punkte der Identität der Harmoniken und AB=CD */
+export const XABC = ['X', 'A', 'B', 'C'] as const;
+
+/**
+ * Punkte eines Kandidaten (Kerze und Preis; fehlt einer: `-`): trennt Basen mit demselben Handel. `names`: die Punkte der Identität, ohne Punkte, die nach
+ * dem Einstieg wandern (1203-P1, Messung „Open“: CDT `H2`); Standard X, A, B, C.
+ */
+export const pointsKey = (c: Candidate, names: readonly string[] = XABC): string =>
+  names.map((k) => (c.points[k] ? `${c.points[k].time}@${c.points[k].price}` : '-')).join('|');
 
 const store = new WeakMap<FormationContext, WeakMap<object, ShownKeys>>();
 
@@ -64,10 +70,10 @@ export function shownKeysOf(ctx: FormationContext, scope: object): ShownKeys {
 }
 
 /** Merkt den gezeigten Handel zum Schluss der letzten Kerze; `verdict` überschreibt das Urteil des Kandidaten (`null`: nicht gerechnet) */
-export function recordShown(keys: ShownKeys, tf: ContextTimeframe, bars: Bars, shown: Candidate | null, verdict?: Verdict | null): void {
+export function recordShown(keys: ShownKeys, tf: ContextTimeframe, bars: Bars, shown: Candidate | null, verdict?: Verdict | null, names: readonly string[] = XABC): void {
   if (bars.length === 0) return;
   const id = `${tf}|${bars[bars.length - 1].time + TIMEFRAME_SEC[tf]}`;
-  keys.set(id, shown ? { key: tradeKey(shown, bars), points: pointsKey(shown), verdict: verdict === undefined ? shown.verdict : verdict } : NONE);
+  keys.set(id, shown ? { key: tradeKey(shown, bars), points: pointsKey(shown, names), verdict: verdict === undefined ? shown.verdict : verdict } : NONE);
 }
 
 /**
@@ -100,9 +106,9 @@ export function hiddenOf(tf: ContextTimeframe, bars: Bars, tradeAt: (tf: Context
 }
 
 /** Eingegangener Handel mit den Punkten, die zum Schluss seiner Einstiegskerze gezeigt waren */
-export function frozenOf(tf: ContextTimeframe, bars: Bars, tradeAt: (tf: ContextTimeframe, at: number) => Shown): (c: Candidate) => boolean {
+export function frozenOf(tf: ContextTimeframe, bars: Bars, tradeAt: (tf: ContextTimeframe, at: number) => Shown, names: readonly string[] = XABC): (c: Candidate) => boolean {
   const dur = TIMEFRAME_SEC[tf];
-  return (c) => enteredTrade(c) && tradeAt(tf, bars[c.trade!.entryIdx!].time + dur).points === pointsKey(c);
+  return (c) => enteredTrade(c) && tradeAt(tf, bars[c.trade!.entryIdx!].time + dur).points === pointsKey(c, names);
 }
 
 /** Beginn des Verlaufsfensters der Zeiteinheit zur Zeit `at` (`HISTORY_DAYS`) */
@@ -151,10 +157,10 @@ export function tradeLedgerOf(ctx: FormationContext, scope: string): TradeLedger
 }
 
 /** Notiert einen gemessenen Kandidaten, wenn er einen eingegangenen Handel trägt; eine ältere Messung ersetzt keine jüngere */
-export function noteTrade(ledger: TradeLedger, tf: ContextTimeframe, bars: Bars, c: Candidate): void {
+export function noteTrade(ledger: TradeLedger, tf: ContextTimeframe, bars: Bars, c: Candidate, names: readonly string[] = XABC): void {
   if (!enteredTrade(c) || bars.length === 0) return;
   const key = tradeKey(c, bars)!;
-  const points = pointsKey(c);
+  const points = pointsKey(c, names);
   const id = `${tf}|${key}|${points}`;
   const measuredTo = bars[bars.length - 1].time;
   const known = ledger.trades.get(id);

@@ -13,11 +13,18 @@
  * - Großes AB=CD-Ziel (1114-A4.3, nur mit `big`): TP2 beendet den Handel nicht, das letzte Drittel steht weiter am Einstieg (der Stop rückt nicht weiter).
  *   Das Ziel läuft wie TP1 mit dem äußersten Docht, zählt aber erst, wenn eine Kerze in Gewinnrichtung jenseits von A schloss (Aktivierung;
  *   die Kerze der Aktivierung darf es selbst berühren: Annahme). Ein Schluss jenseits des Einstiegs beendet den Rest am Einstieg.
+ *
+ * Feste Ziele (1203-P1.2, `fixed`; OBO, LIB, CDT, 2618, TDF): TP1 und TP2 sind Preise der Struktur (Zonenkante, Höhenprojektion), keine Fib.
+ * Sie laufen nicht mit, und die Regel „neues Extrem in der Kerze: keine Zielberührung“ gilt nicht. Alles andere bleibt (Stop und Ziel in einer Kerze = Stop,
+ * Schluss-Stop, Not-SL-Docht, Gewinnseite, nach TP1 Stop am Einstieg).
+ * Ein Ziel (1203-P1.1, `fixed` ohne `tp2`): das Ziel schließt die ganze Position; Stand `target` mit `endIdx`, der Stop rückt nicht nach.
+ * Stop-Ausnahme (1203-P1.7, nur CDT): ein Schluss jenseits des Stops zählt nicht, wenn die Ausnahme (`stopException`, Daten) ihn freistellt; der Not-SL gilt ohne Ausnahme.
  */
 import { fibPrice, targetEnd } from './trade';
 import type { FormationBar, Side } from './types';
 
-export type TradeStatusKind = 'open' | 'tp1' | 'tp12' | 'tp123' | 'stopped' | 'breakeven';
+/** `target`: das eine Ziel eines Handels mit einem Ziel ist erreicht, der Handel ist beendet (1203-P1.1) */
+export type TradeStatusKind = 'open' | 'tp1' | 'tp12' | 'tp123' | 'stopped' | 'breakeven' | 'target';
 
 export interface TradeStatus {
   kind: TradeStatusKind;
@@ -27,9 +34,9 @@ export interface TradeStatus {
   stopMovedIdx?: number;
   /** Womit der Stop auslöste (nur `stopped`) */
   stopBy?: 'close' | 'wick';
-  /** Index der Kerze, in der der Handel endete (Stop, Rest am Einstieg, TP2 oder mit großem Ziel dieses) */
+  /** Index der Kerze, in der der Handel endete (Stop, Rest am Einstieg, TP2, mit großem Ziel dieses, oder das eine Ziel) */
   endIdx?: number;
-  /** Preis, zu dem TP1 gezählt wurde (das mitlaufende TP1 der Kerze, in der es erreicht wurde); fehlt, solange TP1 nicht erreicht ist */
+  /** Preis, zu dem TP1 (bei einem Ziel: das Ziel) gezählt wurde (das mitlaufende TP1 der Kerze, in der es erreicht wurde; festes Ziel: sein Preis); fehlt, solange es nicht erreicht ist */
   tp1Fill?: number;
   /** Preis, zu dem TP2 gezählt wurde; fehlt, solange TP2 nicht erreicht ist */
   tp2Fill?: number;
@@ -41,18 +48,44 @@ export interface TradeStatus {
   bigActive?: boolean;
 }
 
+/** Stop-Ausnahme als Daten (1203-P1.7): `kind` nennt die mit `defineStopException` gebundene Regel, `params` ihre Zahlen; so rechnet `recheck` sie nach */
+export interface StopException {
+  kind: string;
+  params: Record<string, number>;
+}
+
+/** Ausnahme-Regel: true = der Schluss jenseits des Stops in Kerze `k` ist KEIN Stop */
+export type StopExceptionRule = (bars: readonly FormationBar[], k: number, params: Record<string, number>, side: Side) => boolean;
+
+const stopExceptions = new Map<string, StopExceptionRule>();
+
+/** Kennt dieser Client die Stop-Ausnahme? (ein Eintrag des Workers kann von einem neueren Client stammen) */
+export const hasStopException = (kind: string): boolean => stopExceptions.has(kind);
+
+/** Bindet eine Stop-Ausnahme an ihren Namen (das Modul der Formation, beim Laden); derselbe Name zweimal ersetzt die Regel */
+export function defineStopException(kind: string, rule: StopExceptionRule): void {
+  stopExceptions.set(kind, rule);
+}
+
+/** Ziele: Fib `from → äußerster Docht` (Harmoniken, AB=CD) oder feste Preise (1203-P1.2) */
+type TargetInput =
+  | { from: number; targets: { tp1: number; tp2: number }; fixed?: undefined }
+  | { fixed: { tp1: number; tp2?: number }; from?: undefined; targets?: undefined };
+
 /** Eingaben von `tradeStatusOf` ohne Kerzen: genug, um den Stand später auf neuen Kerzen nachzurechnen (Formationsverlauf, 1202-A3.6.2); die Einstiegskerze als Öffnungszeit */
-export interface TradeRun {
+export type TradeRun = {
   entryTime: number;
   side: Side;
   entry: number;
   stop: number;
   emergencyStop: number | null;
-  from: number;
-  targets: { tp1: number; tp2: number };
   big?: { offset: number; activation: number };
   extreme?: number;
-}
+  stopException?: StopException;
+} & TargetInput;
+
+/** Ein Ziel (1203-P1.1): festes TP1 ohne TP2 */
+export const isSingleTarget = (run: Pick<TradeRun, 'fixed'>): boolean => run.fixed !== undefined && run.fixed.tp2 === undefined;
 
 /** Stand → seine Eingaben (`runOf`); ändert das Ergebnis nicht */
 const runs = new WeakMap<TradeStatus, TradeRun>();
@@ -70,31 +103,52 @@ export function tradeStatusOf(o: StatusInput): TradeStatus {
     entry: o.entry,
     stop: o.stop,
     emergencyStop: o.emergencyStop,
-    from: o.from,
-    targets: o.targets,
+    ...(o.fixed ? { fixed: o.fixed } : { from: o.from, targets: o.targets }),
     ...(o.big ? { big: o.big } : {}),
     ...(o.extreme === undefined ? {} : { extreme: o.extreme }),
-  });
+    ...(o.stopException ? { stopException: o.stopException } : {}),
+  } as TradeRun);
   return status;
 }
 
-function statusOf(o: {
-  bars: readonly FormationBar[];
-  /** Einfrierkerze: der Einstieg; abgelaufen werden die Kerzen danach */
-  entryIdx: number;
-  side: Side;
-  entry: number;
-  stop: number;
-  emergencyStop: number | null;
-  /** Fib-Start der Ziele (C oder A) */
-  from: number;
-  targets: { tp1: number; tp2: number };
-  /** Großes AB=CD-Ziel: Preis = äußerster Docht + `offset`; `activation` = A */
-  big?: { offset: number; activation: number };
-  /** Äußerster Docht bis zur Einstiegskerze (Einstieg am Schluss einer späteren Kerze); ohne Angabe der Docht der Einstiegskerze */
-  extreme?: number;
-}): TradeStatus {
-  const { bars, side, entry, stop, emergencyStop, from } = o;
+/**
+ * Stand aus gespeicherten Eingaben (`runOf`) auf Kerzen `bars`; `null`, wenn die Einstiegskerze fehlt (1202-A3.6.2, `recheck`) oder die Stop-Ausnahme diesem Client
+ * unbekannt ist (der Eintrag bleibt dann, wie er ist, statt die Suche des Produkts abzubrechen)
+ */
+export function rerun(run: TradeRun, bars: readonly FormationBar[]): TradeStatus | null {
+  if (run.stopException && !hasStopException(run.stopException.kind)) return null;
+  const entryIdx = bars.findIndex((b) => b.time === run.entryTime);
+  if (entryIdx < 0) return null;
+  const { entryTime, ...rest } = run;
+  return entryTime === bars[entryIdx].time ? tradeStatusOf({ ...rest, bars, entryIdx } as StatusInput) : null;
+}
+
+function statusOf(
+  o: {
+    bars: readonly FormationBar[];
+    /** Einfrierkerze: der Einstieg; abgelaufen werden die Kerzen danach */
+    entryIdx: number;
+    side: Side;
+    entry: number;
+    stop: number;
+    emergencyStop: number | null;
+    /** Großes AB=CD-Ziel: Preis = äußerster Docht + `offset`; `activation` = A (nur mit Fib-Zielen) */
+    big?: { offset: number; activation: number };
+    /** Äußerster Docht bis zur Einstiegskerze (Einstieg am Schluss einer späteren Kerze); ohne Angabe der Docht der Einstiegskerze */
+    extreme?: number;
+    /** Stop-Ausnahme (1203-P1.7): freigestellte Schlüsse jenseits des Stops sind kein Stop */
+    stopException?: StopException;
+  } & TargetInput,
+): TradeStatus {
+  const { bars, side, entry, stop, emergencyStop, from, fixed } = o;
+  const exempt = (() => {
+    if (!o.stopException) return () => false;
+    const rule = stopExceptions.get(o.stopException.kind);
+    if (!rule) throw new Error(`Stop-Ausnahme ${o.stopException.kind} ist nicht gebunden (defineStopException)`);
+    const params = o.stopException.params;
+    return (k: number) => rule(bars, k, params, side);
+  })();
+  const single = fixed !== undefined && fixed.tp2 === undefined;
   // Gegen die Position: Verkauf nach oben, Kauf nach unten
   const sell = side === 'sell';
   const against = (b: FormationBar) => (sell ? b.high : b.low);
@@ -130,20 +184,26 @@ function statusOf(o: {
 
   for (let k = o.entryIdx + 1; k < bars.length; k++) {
     const b = bars[k];
-    const newExtreme = beyond(against(b), ext);
+    // Feste Ziele (1203-P1.2): kein mitlaufendes Ziel, also auch keine Sperre durch ein neues Extrem
+    const newExtreme = fixed ? false : beyond(against(b), ext);
     // Ende der Ziel-Fib höchstens am Stop (1121-A14.1); „neues Extrem“ misst weiter den rohen Docht
-    const end = targetEnd(from, ext, stop);
-    const tp1 = fibPrice(from, end, o.targets.tp1);
-    const tp2 = fibPrice(from, end, o.targets.tp2);
+    const end = fixed ? Number.NaN : targetEnd(from!, ext, stop);
+    const tp1 = fixed ? fixed.tp1 : fibPrice(from!, end, o.targets!.tp1);
+    const tp2 = fixed ? (fixed.tp2 ?? Number.NaN) : fibPrice(from!, end, o.targets!.tp2);
     // Schluss jenseits von A in Gewinnrichtung aktiviert das große Ziel (bleibt aktiv)
     if (o.big && (sell ? b.close < o.big.activation : b.close > o.big.activation)) bigActive = true;
     let justTp1 = false;
     if (kind === 'open') {
-      if (beyond(b.close, stop)) return status({ kind: 'stopped', stopBy: 'close', endIdx: k });
+      if (beyond(b.close, stop) && !exempt(k)) return status({ kind: 'stopped', stopBy: 'close', endIdx: k });
       if (emergencyStop !== null && touchesEmergency(against(b), emergencyStop)) {
         return status({ kind: 'stopped', stopBy: 'wick', endIdx: k });
       }
       if (!newExtreme && touchesTarget(b, tp1)) {
+        // Ein Ziel (1203-P1.1): die ganze Position schließt am Ziel, kein Rest am Einstieg
+        if (single) {
+          tp1Fill = tp1;
+          return status({ kind: 'target', endIdx: k });
+        }
         kind = 'tp1';
         tp1Fill = tp1;
         stopNow = entry;

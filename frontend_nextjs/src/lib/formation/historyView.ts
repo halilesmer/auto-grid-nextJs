@@ -7,7 +7,7 @@ import { DAY_SEC } from '@/lib/serverTime';
 import { isEnded, type HistoryForm, type HistoryRecord } from './history';
 import type { ContextTimeframe, TrendSettings } from './params';
 import { RULE_VERSION } from './ruleVersion';
-import { realizedOutcomesOf } from './trade';
+import { realizedOutcomesOf, singleOutcomesOf } from './trade';
 import { sanitizeTrendSettings, trendFingerprint } from './trdPath';
 import type { TradeStatus } from './tradeStatus';
 import type { Candidate } from './types';
@@ -44,10 +44,11 @@ export const rowEnded = (t: Pick<HistoryRow, 'status' | 'big_open' | 'reentry_op
 /** Eski kural sürümü: etiket türetilir, saklanmaz (1202-A3.6.3.2) */
 export const isOldRule = (t: Pick<HistoryRow, 'form' | 'rule_version'>): boolean => t.rule_version < RULE_VERSION[t.form as HistoryForm];
 
-export type ResultKind = 'stop' | 'tp12' | 'tp123' | 'breakeven';
+export type ResultKind = 'stop' | 'tp12' | 'tp123' | 'breakeven' | 'target';
 
-/** Bitmiş satırın sonuç türü: stop, TP1 ve TP2, TP1+TP2+büyük hedef, TP1 sonra giriş */
-export const resultKindOf = (status: HistoryRow['status']): ResultKind => ({ stopped: 'stop', tp12: 'tp12', tp123: 'tp123', breakeven: 'breakeven', open: 'stop', tp1: 'stop' } as const)[status];
+/** Bitmiş satırın sonuç türü: stop, TP1 ve TP2, TP1+TP2+büyük hedef, TP1 sonra giriş, tek hedef alındı (1203-P1.1) */
+export const resultKindOf = (status: HistoryRow['status']): ResultKind =>
+  ({ stopped: 'stop', tp12: 'tp12', tp123: 'tp123', breakeven: 'breakeven', target: 'target', open: 'stop', tp1: 'stop' } as const)[status];
 
 export type TfFilter = 'ALL' | ContextTimeframe;
 
@@ -110,7 +111,14 @@ export function endedLabelOf(candidate: Candidate): EndedLabel | null {
   const status = trade?.status as TradeStatus | undefined;
   if (!trade || !status || status.endIdx === undefined || status.kind === 'open' || status.kind === 'tp1') return null;
   const kind = resultKindOf(status.kind);
+  // tek hedef (1203-P1.1): stop −1, hedef = kâr/zarar oranı
+  if (trade.single) {
+    const single = singleOutcomesOf(trade, candidate.side);
+    const byKind: Partial<Record<ResultKind, number>> = single ? { stop: single.stop, target: single.target } : {};
+    const r = byKind[kind] ?? null;
+    return { kind, r: r !== null && Number.isFinite(r) ? r : null };
+  }
   const outcomes = trade.entry === null || trade.stop === null ? null : realizedOutcomesOf({ ...trade, entry: trade.entry, stop: trade.stop }, candidate.side, status);
-  const r = outcomes ? { stop: outcomes.stop, breakeven: outcomes.tp1, tp12: outcomes.tp12, tp123: outcomes.tp123 ?? null }[kind] : null;
+  const r = outcomes ? { stop: outcomes.stop, breakeven: outcomes.tp1, tp12: outcomes.tp12, tp123: outcomes.tp123 ?? null, target: null }[kind] : null;
   return { kind, r: r !== null && Number.isFinite(r) ? r : null };
 }
