@@ -178,6 +178,10 @@ export function useWebSocketManager(
   // Test ve hata ayıklama için: soketin durumu <html data-ws-connected="true|false"> olarak görünür
   useEffect(() => {
     document.documentElement.dataset.wsConnected = String(isConnected);
+    // Hook kalkınca (soketsiz bir sayfa) eski değer yanıltmasın
+    return () => {
+      delete document.documentElement.dataset.wsConnected;
+    };
   }, [isConnected]);
 
   // Sekme yeniden görünür olunca ya da tarayıcı yeniden çevrimiçi olunca beklemeden dene (1202-A12.1.7).
