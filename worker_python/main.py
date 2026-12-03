@@ -144,6 +144,13 @@ app.add_middleware(GZipMiddleware, minimum_size=2048)
 app.include_router(api_router, prefix="/api")
 app.include_router(ws_router, prefix="/ws")
 
+def resolve_worker_host() -> str:
+    """Adres, auf der uvicorn lauscht (1202-A12.1.8). Standard nur lokal: cloudflared, Watchdog und
+    vps.ps1 sprechen 127.0.0.1:8000 an; ein offener Port nach aussen waere nur durch die Firewall
+    geschuetzt. WORKER_HOST=0.0.0.0 oeffnet ihn wieder (z. B. Zugriff aus dem LAN)."""
+    return (os.getenv("WORKER_HOST") or "").strip() or "127.0.0.1"
+
+
 if __name__ == "__main__":
     import uvicorn
     from src.utils.self_updater import SUPERVISED_ENV
@@ -153,4 +160,4 @@ if __name__ == "__main__":
         from src.utils.console_tee import install as install_console_tee
 
         install_console_tee()
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=os.getenv("ENV") == "development")
+    uvicorn.run("main:app", host=resolve_worker_host(), port=8000, reload=os.getenv("ENV") == "development")
