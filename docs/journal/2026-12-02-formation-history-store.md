@@ -32,6 +32,7 @@ Halil decided that ended formations move to a new "History" mode in the favorite
 
 - `tests/unit/test_formation_history_db.py` and `tests/api/test_formation_history_api.py` (@FRM-54), mock `e2e/fixtures/formation-history-mock.ts` with `formation-history-mock-lib.spec.ts`.
 - Not checked live: the ngrok account reached its monthly request limit (`ERR_NGROK_727`), so the worker is not reachable from the Mac. Live check is pending after the VPS pulled the change.
+- Live check 2026-12-03 passed, on the DEMO account through the new Cloudflare Tunnel address. `GET /api/formation-history/{account}/sets` returned 200: 0 sets before and 1 set after the History window ran (4 records, 4 ended, not partial). `GET /api/formation-history/{account}` returns 422 without the `set` parameter (schema as designed) and 200 with it (`trades`, `total`, `next_offset`, `cursors`, `versions_seen`). The History window scanned 3 products, wrote to the worker and listed 4 rows. Not checked: the record endpoint for the filled set was not fetched separately (count from `/sets`).
 
 ## Open
 
