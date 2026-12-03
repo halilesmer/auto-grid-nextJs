@@ -164,12 +164,17 @@ function evaluate(env: Env, tf: ContextTimeframe, s: CdtFirstShape, withTradeBlo
   else if (stateOf('CDT-05') === 'unmet' || signalMissing) verdict = 'forming';
   verdict = settle(verdict, withDrawings, exemptFor('CDT', withDrawings));
 
-  const points: Candidate['points'] = {
-    H1: { time: bars[h1.idx].time, price: h1.price },
-    N: { time: bars[n.idx].time, price: n.price },
-  };
+  // N ist erst ein Punkt, wenn sein Fraktal fertig ist (CDT-03, FRM-18, wie C bei ABCD-02): vorher kein Punkt und keine Zeichnung an N. Das Urteil bleibt (gemessen mit den
+  // Zeichnungen oben); die Auswahl zeigt auch Paare, die vor einem beendeten Handel zurückstanden, und die haben oft ein junges N (1203-P1 Schritt 5).
+  const nDone = stateOf('CDT-03') === 'met';
+  const shownDrawings = nDone ? drawings : drawings.filter((x) => x.id !== 'Z-CDT-03' && x.id !== 'Z-CDT-06');
+  const shownChecks = nDone
+    ? withDrawings
+    : withDrawings.map((c) => ({ ...c, drawings: c.drawings.filter((id) => id !== 'Z-CDT-03' && id !== 'Z-CDT-06') }));
+  const points: Candidate['points'] = { H1: { time: bars[h1.idx].time, price: h1.price } };
+  if (nDone) points.N = { time: bars[n.idx].time, price: n.price };
   if (h2) points.H2 = { time: bars[h2.idx].time, price: h2.price };
-  const candidate: Candidate = { code: 'CDT', side, tf, points, checks: withDrawings, drawings, verdict, invalidBy };
+  const candidate: Candidate = { code: 'CDT', side, tf, points, checks: shownChecks, drawings: shownDrawings, verdict, invalidBy };
   if (!withTradeBlock) return candidate;
   // Einstieg = Berührung der Zone von H1 durch H2 (nahe Kante), nur mit RSI-Extrem an H1 (CDT-12); ohne Berührung kein Einstieg (1203-P1 Schritt 5). Die Bestätigungskerze von
   // CDT-13 hat keinen Index, dann bleibt der Einstieg offen (1203-P1.8 a). Stop = Außenkante der Zone von H1, ein festes Ziel = nahe Kante der Fraktalzone an N (wie Z-CDT-05);
