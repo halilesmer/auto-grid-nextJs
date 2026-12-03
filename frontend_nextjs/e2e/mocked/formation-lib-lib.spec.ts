@@ -465,7 +465,9 @@ const REAL: Real[] = [
   { file: 'lib-sell-h4-01', t: 1760486400, side: 'sell', verdict: 'forming', p2: 1760112000, p3: 1760443200, expect: { ...GOOD, '08': N, '10': N, '11': M, '12': N } },
   // Kauf (Spiegelfall): CRV an der Zone 0,75, Einstieg 0.786 noch nicht berührt: im Aufbau; dieselbe Libra eine Kerze nach P3-Bestätigung ohne jede Berührung
   { file: 'lib-buy-h4-01', t: 1761048000, side: 'buy', verdict: 'forming', p2: 1760688000, p3: 1761004800, expect: { ...GOOD, '10': N, '11': M, '12': N } },
-  { file: 'lib-buy-h4-01', t: 1760976000, side: 'buy', verdict: 'forming', p2: 1760688000, p3: 1760932800, expect: { '01': M, '02': M, '03': M, '04': M, '12': N } },
+  // 1203-P1 Schritt 4: ein laufender Handel einer früheren Basis (P2 1760443200, P3 1760515200, Berührung in Kerze 115) hat Vorrang vor der jüngeren Basis
+  // (P2 1760688000, P3 1760932800, im Aufbau); der laufende Handel ist verletzt (LIB-02 ☐). Vorher zeigte die Suche die jüngere Basis im Aufbau.
+  { file: 'lib-buy-h4-01', t: 1760976000, side: 'buy', verdict: 'invalid', p2: 1760443200, p3: 1760515200, expect: { '01': M, '02': N, '03': M, '04': M, '12': M } },
   // Level 0.786 liegt am D eines inneren AB=CD; zwei Kerzen später schließt eine Kerze über P2: dieselbe Libra ist verletzt
   { file: 'lib-swing-h4-01', t: 1765195200, side: 'sell', verdict: 'valid', p2: 1764763200, p3: 1764921600, expect: { ...GOOD, '08': M } },
   { file: 'lib-swing-h4-01', t: 1765252800, side: 'sell', verdict: 'invalid', p2: 1764763200, p3: 1764921600, expect: { ...GOOD, '08': M, '13': M } },

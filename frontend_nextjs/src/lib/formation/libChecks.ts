@@ -13,10 +13,15 @@ import { analyzeBat } from './batChecks';
 import type { FormationContext } from './context';
 import { entryOfCypher } from './cyp';
 import { withTrade } from './tradeApply';
+import { historyStart } from './shownTrade';
+import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
+import { emergencyStopOf } from './trade';
+import { tradeStatusOf } from './tradeStatus';
+import { trendDirAt } from './trendDirAt';
 import { analyzeCyp } from './cypChecks';
 import { trendDirUpTo } from './f2618';
 import { analyzeGar } from './garChecks';
-import { outward, wickEnd, zoneGeometry, type ZoneSide } from './frz';
+import { fractalIndices, outward, wickEnd, zoneGeometry, type ZoneSide } from './frz';
 import {
   breakOf,
   chooseEntry,
@@ -65,6 +70,9 @@ export const LIB_CHECK_IDS: readonly string[] = Object.keys(RULES);
 /** Bedingungen, an denen die Auswahl der Punkte misst: Form, Berührung und die Ausschlüsse */
 const FORM_IDS = ['LIB-01', 'LIB-02', 'LIB-03', 'LIB-04', 'LIB-07', 'LIB-12'];
 const EXCLUSION_IDS = ['LIB-13', 'LIB-14', 'LIB-15', 'LIB-16'];
+
+/** Punkte der Identität des Handels (`pointsKey`): alle liegen ab der Berührung fest (K und E liegen auf der Einstiegskerze) */
+export const LIB_IDENTITY = ['P1', 'P2', 'P3'] as const;
 
 export interface LibPointsInput {
   tf: ContextTimeframe;
@@ -135,11 +143,17 @@ function cypherAtEntry(cyphers: readonly Candidate[], tf: ContextTimeframe, side
   return flag(live.some((k) => Math.abs(entryOfCypher(k.points.X, k.points.C) - price) <= near));
 }
 
-function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, p3: LibPoint | null, harmonics: Harmonics, cyphers: Cyphers, trendAt: (idx: number) => 'up' | 'down' | null): Candidate {
-  const view = env.views.get(tf)!;
-  const { bars } = view;
+/** Messung zu einer Basis: Form, Ziel, gewählter Einstieg (E-2 a), Berührung (nur bei fertigem P3) und Korrektur C */
+interface Measure {
+  s: LibShape | null;
+  target: number | null;
+  entry: ReturnType<typeof chooseEntry> | null;
+  c: LibPoint | null;
+}
+
+function measureOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, p3: LibPoint | null): Measure {
+  const { bars } = env.views.get(tf)!;
   const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
-  const { p1, p2 } = base;
   const shape: LibShape | null = p3 ? shapeOfLib(bars, es, cs, base, p3) : null;
   const target = shape ? targetEdge(cs, zoneGeometry(bars, shape.p3.idx, cs, tf)) : null;
   const entry = shape && target !== null ? chooseEntry(shape, target) : null;
@@ -147,30 +161,64 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, p
   const touched = shape && entry && entry.price !== shape.first ? { ...shape, ...measureTouch(bars, es, cs, shape.p3, entry.price) } : shape;
   // Solange P3 kein fertiges Fraktal ist, gilt keine Berührung: K, LIB-12 und das Ziel warten (die Wendebewegung kann noch weiterlaufen)
   const s = touched && !fractalDone(bars, touched.p3, cs) ? { ...touched, touch: null } : touched;
-  const c = s ? s.c : correctionOf(bars, cs, p1, p2);
-  const last = bars.length - 1;
-  const checks: Check[] = [];
-  const add = (id: string, state: CheckState, value?: number, kind?: RuleKind) => checks.push(mk(id, state, value, kind));
+  return { s, target, entry, c: s ? s.c : correctionOf(bars, cs, base.p1, base.p2) };
+}
 
+type StateId = 'LIB-01' | 'LIB-02' | 'LIB-03' | 'LIB-04' | 'LIB-07' | 'LIB-12' | 'LIB-13' | 'LIB-14' | 'LIB-15' | 'LIB-16';
+
+/**
+ * Zustände der Bedingungen, an denen die Auswahl misst (`FORM_IDS`, `EXCLUSION_IDS`): `evaluate` und die leichte Messung (`lightOf`) lesen dieselben Werte,
+ * also zählt `misses` in beiden gleich.
+ */
+function formStates(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, m: Measure, trendAt: (idx: number) => 'up' | 'down' | null): Record<StateId, CheckState> {
+  const view = env.views.get(tf)!;
+  const { bars } = view;
+  const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
+  const { p1, p2 } = base;
+  const { s, c } = m;
+  const last = bars.length - 1;
   // Hat P2 noch keine zwei Kerzen rechts, ist es noch kein Fraktal: nicht messbar statt ☐
   const p2Pending = p2.idx + FRZ_PARAMS.neighbors > last;
   const shapeOk = fractalDone(bars, p1, es) && fractalDone(bars, p2, es) && outward(es, p2.price) > outward(es, p1.price) && c !== null;
-  add('LIB-01', p2Pending ? U : flag(shapeOk));
-
   const wanted = es === 'resistance' ? 'down' : 'up';
   const broke = s && c ? breakOf(bars, c, p2, cs, s.p3.idx) : null;
   // Der Trend dreht nach zwei Schlüssen (TRD-17): gemessen mit den Kerzen bis zur Bestätigung von P3 (zwei Nachbarkerzen rechts)
   const confirmed = s ? Math.min(s.p3.idx + FRZ_PARAMS.neighbors, last) : 0;
-  add('LIB-02', s ? flag(broke !== null && trendAt(confirmed) === wanted) : U);
-  add('LIB-03', s ? tri(wideMove(view.wide, p2, s.p3)) : U);
-  add('LIB-04', s ? flag(fractalDone(bars, s.p3, cs)) : U);
-  add('LIB-06', flag(LIB_PARAMS.timeframes.includes(tf)));
-
   const higher = LIB_PARAMS.needsHigherTrend.includes(tf);
   const h4 = env.trends.get('H4')?.dir ?? null;
-  // Nur M15 braucht die H4-Richtung; sonst ist die Bedingung nicht anwendbar und steht als ☑ (Verstärkung)
-  const higherState: CheckState = h4 === null ? U : flag(h4 === wanted);
-  add('LIB-07', higher ? higherState : 'met', undefined, higher ? 'required' : 'bonus');
+  return {
+    'LIB-01': p2Pending ? U : flag(shapeOk),
+    'LIB-02': s ? flag(broke !== null && trendAt(confirmed) === wanted) : U,
+    'LIB-03': s ? tri(wideMove(view.wide, p2, s.p3)) : U,
+    'LIB-04': s ? flag(fractalDone(bars, s.p3, cs)) : U,
+    // Nur M15 braucht die H4-Richtung; sonst ist die Bedingung nicht anwendbar und steht als ☑ (Verstärkung)
+    'LIB-07': higher ? (h4 === null ? U : flag(h4 === wanted)) : 'met',
+    'LIB-12': s ? flag(s.touch !== null) : U,
+    'LIB-13': flag(closedBeyondP2(bars, p2, es)),
+    'LIB-14': s ? flag((s.touch ? s.touch.idx : last) - s.p3.idx > LIB_PARAMS.maxBarsToTouch) : U,
+    'LIB-15': s ? flag(swingsAfter(bars, s.p3, cs, s.touch ? s.touch.idx : last).length > LIB_PARAMS.maxFractals) : U,
+    'LIB-16': flag(LIB_PARAMS.belowH1.includes(tf)),
+  };
+}
+
+function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, p3: LibPoint | null, harmonics: Harmonics, cyphers: Cyphers, trendAt: (idx: number) => 'up' | 'down' | null): Candidate {
+  const view = env.views.get(tf)!;
+  const { bars } = view;
+  const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
+  const { p1, p2 } = base;
+  const m = measureOf(env, tf, es, base, p3);
+  const { s, target, entry, c } = m;
+  const fs = formStates(env, tf, es, base, m, trendAt);
+  const last = bars.length - 1;
+  const checks: Check[] = [];
+  const add = (id: string, state: CheckState, value?: number, kind?: RuleKind) => checks.push(mk(id, state, value, kind));
+
+  add('LIB-01', fs['LIB-01']);
+  add('LIB-02', fs['LIB-02']);
+  add('LIB-03', fs['LIB-03']);
+  add('LIB-04', fs['LIB-04']);
+  add('LIB-06', flag(LIB_PARAMS.timeframes.includes(tf)));
+  add('LIB-07', fs['LIB-07'], undefined, LIB_PARAMS.needsHigherTrend.includes(tf) ? 'required' : 'bonus');
 
   const upTo = s ? (s.touch?.idx ?? s.windowEnd) : null;
   const atr = upTo === null ? null : (view.atr[upTo] ?? null);
@@ -182,12 +230,12 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, p
   add('LIB-10', s ? flag(threeChain(env, tf, s, harmonics)) : U);
 
   add('LIB-11', entry && entry.crv !== null ? flag(entry.crv >= LIB_PARAMS.minCrv) : U, entry?.crv ?? undefined);
-  add('LIB-12', s ? flag(s.touch !== null) : U);
+  add('LIB-12', fs['LIB-12']);
 
-  add('LIB-13', flag(closedBeyondP2(bars, p2, es)));
-  add('LIB-14', s ? flag((s.touch ? s.touch.idx : last) - s.p3.idx > LIB_PARAMS.maxBarsToTouch) : U);
-  add('LIB-15', s ? flag(swingsAfter(bars, s.p3, cs, s.touch ? s.touch.idx : last).length > LIB_PARAMS.maxFractals) : U);
-  add('LIB-16', flag(LIB_PARAMS.belowH1.includes(tf)));
+  add('LIB-13', fs['LIB-13']);
+  add('LIB-14', fs['LIB-14']);
+  add('LIB-15', fs['LIB-15']);
+  add('LIB-16', fs['LIB-16']);
 
   const drawings = s && target !== null && entry ? drawingsOf(bars, s, target, entry.price) : [];
   const withDrawings = checks.map((k) => ({
@@ -218,13 +266,15 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, p
     if (entry) points.E = anchorAt(bars, s.touch ? s.touch.idx : last, entry.price);
   }
   const candidate: Candidate = { code: 'LIB', side: tradeSideOf(es), tf, points, checks: withDrawings, drawings, verdict, invalidBy };
-  // Einstieg = gewählte Kante (E-2 a), Stop = P2 (Schluss darüber, LIB-13), TP1 = Fraktalzone von P3; ohne P3 fehlen Einstieg und Ziel
+  // Einstieg = gewählte Kante (E-2 a), Stop = P2 (Schluss darüber, LIB-13), ein festes Ziel = Fraktalzone von P3 (kein TP2, 1203-P1.10); ohne P3 fehlen Einstieg und Ziel.
+  // Stand nach dem Einstieg: Einstiegskerze = Berührung, Not-SL mit der ATR der Kerze davor (Einstieg bei Berührung, 1203-P1.3)
   return withTrade(
     candidate,
     env,
     tf,
-    { entry: entry?.price ?? null, stop: p2.price, tp1: target, reason: { ...(entry ? {} : { entry: 'LIB-04' }), ...(target === null ? { tp1: 'LIB-04' } : {}) } },
+    { single: true, entry: entry?.price ?? null, stop: p2.price, tp1: target, reason: { ...(entry ? {} : { entry: 'LIB-04' }), ...(target === null ? { tp1: 'LIB-04' } : {}) } },
     true,
+    s?.touch ? { entryIdx: s.touch.idx, fixed: true, entryBy: 'touch' } : undefined,
   );
 }
 
@@ -284,7 +334,124 @@ export interface LibOptions {
   cyphers?: readonly Candidate[];
 }
 
-/** Sucht je geladener Zeiteinheit (hoch → tief) und Seite Paar P1/P2 und P3; es gilt der Kandidat mit den wenigsten verletzten Form-Bedingungen, bei Gleichstand der jüngste */
+/** Arbeitszähler für Tests (Arbeit statt Zeit): volle Messungen (`evaluate`) und leichte (`lightOf`) */
+export const libWork = { evaluated: 0, light: 0 };
+
+interface Sided {
+  es: ZoneSide;
+  pair: LibBase;
+  p3: LibPoint | null;
+}
+
+const baseKey = ({ es, pair, p3 }: Sided): string => `${es}|${pair.p1.idx}|${pair.p2.idx}|${p3?.idx ?? ''}`;
+
+const SIDES = ['resistance', 'support'] as const;
+
+/** Basen (Paar P1/P2 mit je einem Ende P3) beider Seiten zu den Kerzen `bars`, in der Reihenfolge der Messung: Widerstand vor Unterstützung, jüngstes P2, jüngstes P3 zuerst */
+function sidedBases(bars: readonly FormationBar[]): Sided[] {
+  const out: Sided[] = [];
+  for (const es of SIDES) {
+    const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
+    for (const pair of pairsOf(bars, es)) {
+      const ends: (LibPoint | null)[] = endsOf(bars, pair.p2, cs, (p) => fractalDone(bars, p, cs)).reverse();
+      for (const p3 of ends.length > 0 ? ends : [null]) out.push({ es, pair, p3 });
+    }
+  }
+  return out;
+}
+
+/** Kerzen, an denen sich die Basen ändern: ein Fraktal wird fertig (Kerze des Fraktals + Nachbarn), auf beiden Seiten */
+const changeTimesOf = (bars: readonly FormationBar[]): number[] => SIDES.flatMap((side) => fractalIndices(bars, side).map((i) => i + FRZ_PARAMS.neighbors));
+
+/** Index der früheren Basen je Kontext */
+const indexOf = new WeakMap<FormationContext, ReturnType<typeof earlierIndexOf<Sided>>>();
+
+/** Zu einem leichten Kandidaten: Umgebung, Basis und der volle Kandidat (erst bei Bedarf gerechnet) */
+const lazy = new WeakMap<Candidate, { env: Env; tf: ContextTimeframe; base: Sided; main: boolean; full?: Candidate; misses?: number }>();
+
+const trendAtOf = (env: Env, tf: ContextTimeframe) => (idx: number) => trendDirAt(env.views.get(tf)!, idx);
+
+/** Wie `misses`, auch für einen leichten Kandidaten (aus `formStates`, ohne ihn voll zu rechnen) */
+function missesOf(c: Candidate): number {
+  const l = lazy.get(c);
+  if (!l) return misses(c);
+  if (l.misses === undefined) {
+    const { es, pair, p3 } = l.base;
+    const fs = formStates(l.env, l.tf, es, pair, measureOf(l.env, l.tf, es, pair, p3), trendAtOf(l.env, l.tf));
+    l.misses = FORM_IDS.filter((id) => fs[id as StateId] === 'unmet').length + EXCLUSION_IDS.filter((id) => fs[id as StateId] === 'met').length;
+  }
+  return l.misses;
+}
+
+/**
+ * Leichter Kandidat einer Basis: Punkte P1 bis P3, Einstieg (gewählte Kante), Stop (P2), das eine Ziel und der Stand, so wie `evaluate` sie rechnet; ohne Prüfungen,
+ * Zeichnungen und SIG-Zeilen. Die Auswahl rechnet mit den leichten (der Handel ist derselbe, `misses` zählt dieselben Zustände), der gezeigte wird voll gerechnet (`fullOf`).
+ * Mit `windowStart` (frühere Basis, 1203-P1.5 b): `null`, wenn die Berührung nicht im Verlaufsfenster oder nicht vor der letzten Kerze liegt.
+ */
+function lightOf(env: Env, tf: ContextTimeframe, base: Sided, main: boolean, windowStart?: number): Candidate | null {
+  const view = env.views.get(tf)!;
+  const { bars } = view;
+  const { es, pair, p3 } = base;
+  const m = measureOf(env, tf, es, pair, p3);
+  const touch = m.s?.touch ?? null;
+  if (windowStart !== undefined && (touch === null || touch.idx >= bars.length - 1 || bars[touch.idx].time < windowStart)) return null;
+  libWork.light++;
+  const side = tradeSideOf(es);
+  const points: Candidate['points'] = { P1: anchorAt(bars, pair.p1.idx, pair.p1.price), P2: anchorAt(bars, pair.p2.idx, pair.p2.price) };
+  if (m.s) points.P3 = anchorAt(bars, m.s.p3.idx, m.s.p3.price);
+  if (touch) points.K = anchorAt(bars, touch.idx, touch.level);
+  const c: Candidate = { code: 'LIB', side, tf, points, checks: [], drawings: [], verdict: 'invalid' };
+  if (touch && m.entry && m.target !== null) {
+    const emergencyStop = emergencyStopOf(pair.p2.price, side, view.atr[touch.idx - 1] ?? null);
+    const status = tradeStatusOf({ bars, entryIdx: touch.idx, side, entry: m.entry.price, stop: pair.p2.price, emergencyStop, fixed: { tp1: m.target } });
+    c.trade = { entry: m.entry.price, stop: pair.p2.price, emergencyStop, tp1: m.target, reason: {}, status, entryIdx: touch.idx, single: true };
+  }
+  lazy.set(c, { env, tf, base, main });
+  return c;
+}
+
+/** Der volle Kandidat zu einem leichten; nur die Messung der aktuellen Kerze rechnet LIB-09 und LIB-10 (Cypher, Gartley, Bat), ein früherer Schluss braucht sie nicht */
+function fullOf(c: Candidate, harmonics: Harmonics, cyphers: Cyphers): Candidate {
+  const l = lazy.get(c);
+  if (!l) return c;
+  if (!l.full) {
+    libWork.evaluated++;
+    const { es, pair, p3 } = l.base;
+    l.full = evaluate(l.env, l.tf, es, pair, p3, l.main ? harmonics : () => [], l.main ? cyphers : null, trendAtOf(l.env, l.tf));
+  }
+  return l.full;
+}
+
+/** Reihenfolge unter den heutigen Basen: die wenigsten verletzten Form-Bedingungen, bei Gleichstand das jüngste Ende (P3, sonst P2); bei völligem Gleichstand die zuerst gemessene */
+const compare = (a: Candidate, b: Candidate): number => {
+  const recent = (c: Candidate) => lazy.get(c)!.base.p3?.idx ?? lazy.get(c)!.base.pair.p2.idx;
+  return missesOf(a) - missesOf(b) || recent(b) - recent(a);
+};
+
+/**
+ * Misst die Basen einer Zeiteinheit (leicht, `lightOf`): die heutigen und die früheren im Verlaufsfenster (1203-P1.5 b). Eine frühere Basis zählt nur mit einem
+ * Handel, dessen Berührung im Fenster und vor der letzten Kerze liegt; P1, P2, P3 und die Einstiegskerze liegen ab der Berührung fest.
+ */
+function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, at: number, main: boolean): { recent: Candidate[]; earlier: Candidate[] } {
+  const bars = env.views.get(tf)!.bars;
+  const bases = sidedBases(bars);
+  const recent = bases.map((b) => lightOf(env, tf, b, main)!);
+  if (bars.length === 0) return { recent, earlier: [] };
+  const windowStart = historyStart(tf, at);
+  let index = indexOf.get(ctx);
+  if (!index) indexOf.set(ctx, (index = earlierIndexOf<Sided>(ctx, { form: 'LIB', keyOf: baseKey, basesAt: (all, k) => sidedBases(all.slice(0, k + 1)), changeTimes: changeTimesOf })));
+  const earlier: Candidate[] = [];
+  for (const b of index({ tf, bars, windowStart, current: new Set(bases.map(baseKey)) })) {
+    const c = lightOf(env, tf, b, main, windowStart);
+    if (c) earlier.push(c);
+  }
+  return { recent, earlier };
+}
+
+/**
+ * Sucht je geladener Zeiteinheit (hoch → tief) und Seite Paar P1/P2 und P3; es gilt die gemeinsame Auswahl (`tradeSearchOf`): ein laufender Handel vor den Basen der
+ * letzten Kerze, sonst der Kandidat mit den wenigsten verletzten Form-Bedingungen, bei Gleichstand der jüngste
+ */
 export function analyzeLib(ctx: FormationContext, t: number, options: LibOptions = {}): LibAnalysis[] {
   const tfs = ctx.timeframes();
   const base = tfs.length > 0 ? buildEnv(ctx, t, tfs[0]) : null;
@@ -293,29 +460,15 @@ export function analyzeLib(ctx: FormationContext, t: number, options: LibOptions
   const harmonics = knownHarmonics ? () => knownHarmonics : harmonicsOf(ctx, t);
   const cypherResults = knownCyphers ? () => knownCyphers : cyphersOf(ctx, t);
   const cyphers = options.withCypher === false ? null : cypherResults;
-  return tfs.map((tf) => {
-    const env = envFor(base, ctx, t, tf);
-    const bars = env.views.get(tf)!.bars;
-    const memo = new Map<number, 'up' | 'down' | null>();
-    const trendAt = (idx: number) => {
-      if (!memo.has(idx)) memo.set(idx, trendDirUpTo(env, tf, idx));
-      return memo.get(idx)!;
-    };
-    let best: { candidate: Candidate; unmet: number; recent: number } | null = null;
-    for (const es of ['resistance', 'support'] as const) {
-      const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
-      for (const pair of pairsOf(bars, es)) {
-        const ends: (LibPoint | null)[] = endsOf(bars, pair.p2, cs, (p) => fractalDone(bars, p, cs)).reverse();
-        for (const p3 of ends.length > 0 ? ends : [null]) {
-          const candidate = evaluate(env, tf, es, pair, p3, harmonics, cyphers, trendAt);
-          const unmet = misses(candidate);
-          const recent = p3 ? p3.idx : pair.p2.idx;
-          if (best === null || unmet < best.unmet || (unmet === best.unmet && recent > best.recent)) best = { candidate, unmet, recent };
-        }
-      }
-    }
-    return { tf, candidate: best ? best.candidate : empty(tf) };
+  const search = tradeSearchOf(ctx, {
+    form: 'LIB',
+    points: LIB_IDENTITY,
+    compare,
+    misses: missesOf,
+    measure: (env, tf, at) => measure(ctx, env, tf, at, at === t),
+    finalize: (c) => fullOf(c, harmonics, cyphers),
   });
+  return tfs.map((tf) => ({ tf, candidate: search.shownAt(envFor(base, ctx, t, tf), tf, t) ?? empty(tf) }));
 }
 
 /**
@@ -337,3 +490,4 @@ export function checkLibCandidate(ctx: FormationContext, t: number, input: LibPo
   const trendAt = (idx: number) => trendDirUpTo(env, input.tf, idx);
   return evaluate(env, input.tf, es, pair, p3, harmonics ? () => harmonics : harmonicsOf(ctx, t), cyphers ? () => cyphers : cyphersOf(ctx, t), trendAt);
 }
+
