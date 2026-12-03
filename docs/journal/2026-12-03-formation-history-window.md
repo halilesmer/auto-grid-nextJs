@@ -29,7 +29,7 @@ Halil, 2026-12-02: the favourites button "Geçmiş" opens a small movable window
 - The window is a `Modal`, so it closes on a row click and on Escape. The chart behind it stays covered while it is open.
 - Old records of a form whose rule version rose are not re-checked one by one (plan 3.5): the form's cursor is treated as missing (10 days back) and old rows get the "eski kural sürümü" label. The per-record re-check stays open.
 - The "Geçmiş" tag beside the product name in board 3 is not built.
-- Live check: see the PR body.
+- Live check 2026-12-03 passed on the DEMO account through the new Cloudflare Tunnel address: the window scanned 3 products, wrote to the worker and listed 4 rows (details: `2026-12-02-formation-history-store.md`).
 
 ## Tests
 `@FRM-55`: `formation-history-ui-lib.spec.ts` (keys, counts, `scanFrom`, card label), `formation-history-ui.spec.ts` (rows, old-rule label, partial line, `?at=` on click, empty vs error, browser copy, first scan writes sync and cursor).
