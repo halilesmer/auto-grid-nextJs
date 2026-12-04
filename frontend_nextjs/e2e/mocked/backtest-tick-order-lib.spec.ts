@@ -284,11 +284,16 @@ test.describe('Canlı tur takvimi (BKT-30)', () => {
     const rates = withReplay(candles(ROWS), { [M2]: TURN_TICKS });
     // Alter Weg: Lauf bei der Füllung (10 s), beim Ausstieg (12 s), bei der Füllung 13,4 s und am Minutenende
     expect(botTimesIn(run(rates, { botReact: false }))).toEqual(expect.arrayContaining([10, 12, 13.4, 20]));
-    const r = run(rates, { botTurns: { starts: [M2 + 12.5], zoneAt: [M2 + 13.5] } });
+    // Ein-Zeitpunkt-Weg (turnPhases false; seit NFP 2026-12-04 nicht mehr Vorgabe)
+    const r = run(rates, { botTurns: { starts: [M2 + 12.5], zoneAt: [M2 + 13.5] }, turnPhases: false });
     // Genau ein Lauf: der Tur-Anfang 12,5 s; er läuft vor dem Tick bei 13 s und trägt die Zeit des letzten Ticks (12 s)
     expect(botTimesIn(r)).toEqual([12]);
     // Die Füllung bei 10 s (zwei Orders auf 2649) bleibt; der Bot reagiert erst auf den Tur-Anfang
     expect(entries(r).filter((e) => e[1] === 10)).toHaveLength(2);
+    // Vorgabe (zwei Phasen): genau ein Zonenlauf beim Zone-Anfang 13,5 s mit der Zeit des letzten Ticks (13,4 s)
+    const d = run(rates, { botTurns: { starts: [M2 + 12.5], zoneAt: [M2 + 13.5] } });
+    expect(botTimesIn(d)).toEqual([13.4]);
+    expect(entries(d).filter((e) => e[1] === 10)).toHaveLength(2);
   });
 
   test('Kurs zwischen Tur-Anfang und Zone-Anfang ändert die Stufen-Entscheidung nicht', { tag: '@BKT-30' }, () => {
@@ -406,14 +411,18 @@ function placeLimit(b: PathBroker, price: number) {
 }
 
 test.describe('Zwei Phasen je Tur (BKT-31)', () => {
-  test('(i) Vorgabe aus: turnPhases false oder ohne Raster ist bytegleich zum Ein-Zeitpunkt-Weg', { tag: '@BKT-31' }, () => {
-    expect(TURN_PHASES_DEFAULT).toBe(false);
+  test('(i) Vorgabe an: ohne Angabe laufen zwei Phasen; turnPhases false ist der Ein-Zeitpunkt-Weg, ohne Raster ändert sich nichts', { tag: '@BKT-31' }, () => {
+    expect(TURN_PHASES_DEFAULT).toBe(true);
     const rates = withReplay(candles(ROWS), { [M2]: TURN_TICKS });
     const botTurns = { starts: [M2 + 12.5], zoneAt: [M2 + 13.5] };
-    const base = keyOf(run(rates, { botTurns }));
-    expect(keyOf(run(rates, { botTurns, turnPhases: false }))).toBe(base);
-    expect(keyOf(run(rates, { botTurns, removeAtOp: true }))).toBe(base);
-    expect(phaseStats(run(rates, { botTurns }))).toBeUndefined();
+    // Ohne Angabe = turnPhases true (bytegleich, mit Protokollzeile)
+    expect(keyOf(run(rates, { botTurns }))).toBe(keyOf(run(rates, { botTurns, turnPhases: true })));
+    expect(phaseStats(run(rates, { botTurns }))).toMatchObject({ heads: 1 });
+    // turnPhases false: Ein-Zeitpunkt-Weg, removeAtOp wirkt dort nicht, keine Protokollzeile
+    const single = keyOf(run(rates, { botTurns, turnPhases: false }));
+    expect(keyOf(run(rates, { botTurns, turnPhases: false, removeAtOp: true }))).toBe(single);
+    expect(phaseStats(run(rates, { botTurns, turnPhases: false }))).toBeUndefined();
+    expect(single).not.toBe(keyOf(run(rates, { botTurns })));
     // ohne Raster ändert die Phasen-Schalter nichts
     expect(keyOf(run(rates, { turnPhases: true }))).toBe(keyOf(run(rates)));
   });

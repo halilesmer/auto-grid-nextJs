@@ -37,8 +37,11 @@ export const botTurnsActive = (turns: BotTurns | undefined | null): turns is Bot
  */
 export const BOT_TURNS_DEFAULT: boolean = true;
 
-/** BKT-31: Vorgabe für die zwei Phasen je Tur (`RunModel.turnPhases`); aus = Lauf bytegleich. Das Einschalten entscheidet P8 plus ein Nachrichtenfenster mit Telemetrie. */
-export const TURN_PHASES_DEFAULT: boolean = false;
+/**
+ * BKT-31: Vorgabe für die zwei Phasen je Tur (`RunModel.turnPhases`), wirkt nur mit Tur-Raster. Eingeschaltet nach P8 und dem
+ * ersten Nachrichtenfenster mit Telemetrie (NFP 2026-12-04: Σ 55,19/3/2 → 51,17/2/1, P6+/P7/P8 nicht schlechter; Journal).
+ */
+export const TURN_PHASES_DEFAULT: boolean = true;
 
 /** Eintrag `run.botTurns` im Laufprotokoll: woher das Raster kam und wie gut es zu den Live-Orders passt */
 export interface BotTurnsInfo {
