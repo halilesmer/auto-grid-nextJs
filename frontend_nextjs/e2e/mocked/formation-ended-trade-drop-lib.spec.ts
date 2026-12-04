@@ -227,17 +227,14 @@ test.describe('Suche: ein beendeter Handel hält den Platz der aktuellen Formati
     }
   });
 
-  // CDT auf echten Kerzen (XAUUSD M15, Chart-Standard-Trendzug; dieselben Handel stehen in der Reihe H4 + H1 + M15): ein Kauf mit Berührung in Kerze 529 endet im Stop in Kerze 577
-  // (ein Schluss unter der Außenkante, CDT-15 ☑), ein Verkauf mit Berührung in Kerze 728 (gültig) erreicht das eine Ziel 4146 in Kerze 752
-  cdt('CDT auf echten XAUUSD-M15-Kerzen: Stop (Kerze 577) und das eine Ziel (Kerze 752) zeigen ihr Ende einmal, danach nie wieder', () => {
+  // CDT auf echten Kerzen (XAUUSD M15, Chart-Standard-Trendzug; dieselben Handel stehen in der Reihe H4 + H1 + M15): ein Verkauf mit Berührung in Kerze 728 (gültig)
+  // erreicht das eine Ziel 4146 in Kerze 752. Der frühere Kauf mit Berührung in Kerze 529 (Stop in Kerze 577) ist seit 1204-A3.2 kein Doppelboden mehr: der Trend dreht
+  // zwischen H1 und H2 nach oben (CDT-06, zweiter Satz), also zeigt die Suche dort keinen Handel; den Stop-Pfad decken die synthetischen Fälle oben ab.
+  cdt('CDT auf echten XAUUSD-M15-Kerzen: das eine Ziel (Kerze 752) zeigt sein Ende einmal, danach nie wieder; kein Kauf in Kerze 529 (CDT-06)', () => {
     const bars = XAUUSD_M15_0925_1008.map(([time, open, high, low, close]) => ({ time, open, high, low, close }));
     const ctx = new FormationContext('XAUUSD', { M15: { bars, missing: [] } }, { trend: CHART_TREND_HL2 });
     const shown = (i: number) => analyzeCdt(ctx, bars[i].time + 900).find((a) => a.tf === 'M15')!.candidate;
-    expect(tradeOf(shown(528))?.entryIdx ?? null).not.toBe(529);
-    expect(tradeOf(shown(529))).toEqual({ entryIdx: 529, status: 'open', end: null });
-    expect(shown(529).verdict).toBe('valid');
-    expect(tradeOf(shown(576))).toEqual({ entryIdx: 529, status: 'open', end: null });
-    expect(tradeOf(shown(577))).toEqual({ entryIdx: 529, status: 'stopped', end: 577 });
+    for (const i of [528, 529, 576, 577]) expect(tradeOf(shown(i))?.entryIdx ?? null, `Kerze ${i}`).not.toBe(529);
     expect(tradeOf(shown(751))).toEqual({ entryIdx: 728, status: 'open', end: null });
     expect(shown(728).verdict).toBe('valid');
     expect(tradeOf(shown(752))).toEqual({ entryIdx: 728, status: 'target', end: 752 });

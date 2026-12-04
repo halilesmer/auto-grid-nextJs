@@ -214,7 +214,7 @@ export const RULE_TEXTS: Record<string, Text> = {
   'CDT-03': ['N tamamlanmış fraktal, fitil ucunda', 'N is a finished fractal on a wick end', 'N ist ein fertiges Fraktal an der Dochtspitze'],
   'CDT-04': ['Düzeltme derinliği en az Fib 0,382', 'Correction depth is at least Fib 0.382', 'Korrekturtiefe mindestens Fib 0,382'],
   'CDT-05': ['H2, H1’in bölgesine dokunur', 'H2 touches the zone of H1', 'H2 berührt die Zone von H1'],
-  'CDT-06': ['H2’ye yaklaşırken trend bölgeye doğru', 'The trend on the approach to H2 runs toward the zone', 'Trend beim Anlauf zu H2 läuft zur Zone hin'],
+  'CDT-06': ['H2’ye yaklaşırken trend bölgeye doğru, H1’den beri dönmedi', 'The trend on the approach to H2 runs toward the zone and has not turned since H1', 'Trend beim Anlauf zu H2 läuft zur Zone hin und hat seit H1 nicht gedreht'],
   'CDT-07': ['Üst zaman diliminin trendi işlem yönünde', 'The higher timeframe trend runs with the trade', 'Trend der höheren Zeiteinheit läuft in Trade-Richtung'],
   'CDT-08': ['Yaklaşım H1’e göre daha zayıf', 'The approach is weaker than the one to H1', 'Anlauf schwächer als der zu H1'],
   'CDT-09': ['H1 ve H2 arasında Wave sapması', 'Wave divergence between H1 and H2', 'Wave-Divergenz zwischen H1 und H2'],
