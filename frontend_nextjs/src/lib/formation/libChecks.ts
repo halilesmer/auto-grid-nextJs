@@ -351,13 +351,63 @@ const baseKey = ({ es, pair, p3 }: Sided): string => `${es}|${pair.p1.idx}|${pai
 
 const SIDES = ['resistance', 'support'] as const;
 
+/** Laufende Extreme der Seite cs nach P2 in einer Reihe (`src`), gerechnet bis vor Kerze `upto`; `done[i]`: Fraktal von `records[i]` fertig, sobald es fertig sein kann */
+interface EndsRun {
+  src: readonly FormationBar[];
+  upto: number;
+  records: LibPoint[];
+  done: (boolean | undefined)[];
+}
+const endsRuns = new WeakMap<FormationBar, Map<string, EndsRun>>();
+
+/**
+ * `endsOf(bars, p2, cs, (p) => fractalDone(bars, p, cs))`, aber je Reihe nur einmal gerechnet (1204-A2.5): die laufenden Extreme nach P2 hängen nur von den Kerzen bis
+ * dahin ab, eine kürzere Ansicht derselben Reihe liest den vorderen Teil. Ein Fraktal ist fertig erst, wenn seine rechten Nachbarn da sind (vorher nie), danach immer
+ * gleich (`probeFractal` liest dann dieselben Kerzen). Der Index der früheren Basen und jede Suche zu einem früheren Schluss fragten sonst jede Ansicht von vorn.
+ * Gültig wie der Fraktal-Cache: dieselben Kerzenobjekte an der ersten und der letzten benutzten Stelle, sonst beginnt der Lauf neu.
+ */
+function endsAt(bars: readonly FormationBar[], p2: LibPoint, cs: ZoneSide): LibPoint[] {
+  const n = bars.length;
+  if (n === 0) return [];
+  let byKey = endsRuns.get(bars[0]);
+  if (!byKey) endsRuns.set(bars[0], (byKey = new Map()));
+  const key = `${cs}|${p2.idx}|${p2.price}`;
+  let run = byKey.get(key);
+  const at = run ? Math.min(run.upto, n) - 1 : -1;
+  if (run && at >= 0 && run.src[at] !== bars[at]) run = undefined;
+  if (!run) byKey.set(key, (run = { src: bars, upto: p2.idx + 1, records: [], done: [] }));
+  for (let k = run.upto; k < n; k++) {
+    const price = wickEnd(bars[k], cs);
+    const best = run.records[run.records.length - 1];
+    if (best !== undefined && outward(cs, price) <= outward(cs, best.price)) continue;
+    run.records.push({ idx: k, price });
+  }
+  if (run.upto < n) {
+    run.upto = n;
+    run.src = bars;
+  }
+  let m = run.records.length;
+  while (m > 0 && run.records[m - 1].idx >= n) m--;
+  const out: LibPoint[] = [];
+  for (let i = 0; i < m; i++) {
+    const r = run.records[i];
+    // ohne die rechten Nachbarn in dieser Ansicht ist kein Fraktal fertig; mit ihnen gilt der einmal gemessene Stand
+    if (r.idx + FRZ_PARAMS.neighbors >= n) continue;
+    if (run.done[i] === undefined) run.done[i] = fractalDone(bars, r, cs);
+    if (run.done[i]) out.push(r);
+  }
+  const best = m > 0 ? run.records[m - 1] : null;
+  if (best !== null && !out.some((p) => p.idx === best.idx)) out.push(best);
+  return out.slice(-LIB_PARAMS.maxEnds);
+}
+
 /** Basen (Paar P1/P2 mit je einem Ende P3) beider Seiten zu den Kerzen `bars`, in der Reihenfolge der Messung: Widerstand vor Unterstützung, jüngstes P2, jüngstes P3 zuerst */
 function sidedBases(bars: readonly FormationBar[], pivots: readonly Pivot[]): Sided[] {
   const out: Sided[] = [];
   for (const es of SIDES) {
     const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
     for (const pair of pairsOf(pivots, es)) {
-      const ends: (LibPoint | null)[] = endsOf(bars, pair.p2, cs, (p) => fractalDone(bars, p, cs)).reverse();
+      const ends: (LibPoint | null)[] = endsAt(bars, pair.p2, cs).reverse();
       for (const p3 of ends.length > 0 ? ends : [null]) out.push({ es, pair, p3 });
     }
   }
@@ -455,7 +505,8 @@ function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, at: numb
     const index = earlierIndexOf<Sided>(ctx, {
       form: 'LIB',
       keyOf: baseKey,
-      basesAt: (all, k) => sidedBases(all.slice(0, k + 1), sweep(holder.trend, k)),
+      // nur Basen mit P3: ohne P3 gibt es keine Berührung, also nie einen Handel, und `lightOf` liefert für eine frühere Basis `null` (1204-A2.5)
+      basesAt: (all, k) => sidedBases(all.slice(0, k + 1), sweep(holder.trend, k)).filter((b) => b.p3 !== null),
       changeTimes: (all) => changeTimesOf(all, holder.trend),
     });
     byTf.set(tf, (entry = { index, holder }));

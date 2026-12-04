@@ -359,8 +359,24 @@ function missesOf(c: Candidate): number {
  * Mit `windowStart` (frühere Basis, 1203-P1.5 b): `null`, wenn der Einstieg nicht im Verlaufsfenster oder nicht vor der letzten Kerze liegt (dann kann die Basis weder
  * Vorrang haben noch im Verlauf stehen). Ohne `windowStart` (heutige Basis): auch ohne Einstieg und mit Einstieg in der letzten Kerze.
  */
-/** Gemerktes je Basis-Objekt (frühere Basen sind in `earlierIndexOf` dieselben Objekte): der Nackenbruch steht fest, sobald er da ist; ein beendeter Stand ändert sich nicht mehr */
-const lightMemo = new WeakMap<OboBase, { brk?: number; ended?: ReturnType<typeof tradeStatusOf>; done?: Candidate }>();
+/**
+ * Gemerktes je Basis-Objekt (frühere Basen sind in `earlierIndexOf` dieselben Objekte): der Nackenbruch steht fest, sobald er da ist; ein beendeter Stand ändert sich nicht
+ * mehr. `noBreakTo`: bis zu dieser Kerzenzahl (dieselbe Reihe) gab es keinen Bruch; eine kürzere Liste hat auch keinen, eine längere sucht erst ab dort (1204-A2.5).
+ */
+const lightMemo = new WeakMap<OboBase, { brk?: number; noBreakTo?: { first: FormationBar; n: number }; ended?: ReturnType<typeof tradeStatusOf>; done?: Candidate }>();
+
+/** Erster Bruch wie `neckBreak`, mit dem Gemerkten der Basis: eine Kerzenliste derselben Reihe, die nicht über `noBreakTo` reicht, hat keinen */
+function breakOf(bars: readonly FormationBar[], cs: ZoneSide, base: OboBase, memo: NonNullable<ReturnType<typeof lightMemo.get>>): number | null {
+  if (memo.brk !== undefined) return memo.brk;
+  const { n1, n2, rs } = base;
+  if (!n1 || !n2 || !rs) return null;
+  const known = memo.noBreakTo && memo.noBreakTo.first === bars[0] ? memo.noBreakTo.n : 0;
+  if (bars.length <= known) return null;
+  // ohne Bruch in den ersten `known` Kerzen beginnt die Suche dort (dieselben Kerzen, dieselbe Nackenlinie)
+  const brk = neckBreak(bars, cs, n1, n2, Math.max(rs.idx, known - 1));
+  if (brk === null) memo.noBreakTo = { first: bars[0], n: bars.length };
+  return brk;
+}
 
 function lightOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase, windowStart?: number): Candidate | null {
   const view = env.views.get(tf)!;
@@ -369,8 +385,8 @@ function lightOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase, wi
   const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
   let memo = lightMemo.get(base);
   if (!memo) lightMemo.set(base, (memo = {}));
-  // der erste Schluss jenseits der Nackenlinie nach der rechten Schulter hängt nicht von späteren Kerzen ab; ohne Bruch wird er bei jeder Messung neu gesucht
-  const brk = memo.brk ?? (n1 && n2 && rs ? neckBreak(bars, cs, n1, n2, rs.idx) : null);
+  // der erste Schluss jenseits der Nackenlinie nach der rechten Schulter hängt nicht von späteren Kerzen ab
+  const brk = breakOf(bars, cs, base, memo);
   if (brk !== null && memo.brk === undefined) memo.brk = brk;
   if (windowStart !== undefined && (brk === null || brk >= bars.length - 1 || bars[brk].time < windowStart)) return null;
   // beendet vor der letzten Kerze: kein Kandidat mehr (`finishedBefore`), er wird nie gezeigt; dasselbe Objekt gilt für jede Messung bis zu ihr hin
@@ -431,7 +447,9 @@ function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, at: numb
   if (bars.length === 0) return { recent, earlier: [] };
   const windowStart = historyStart(tf, at);
   let index = indexOf.get(ctx);
-  if (!index) indexOf.set(ctx, (index = earlierIndexOf<SidedBase>(ctx, { form: 'OBO', keyOf: baseKey, basesAt: (all, k) => sidedBases(all.slice(0, k + 1)), changeTimes: changeTimesOf })));
+  // nur Basen mit N1, N2 und rechter Schulter: ohne sie gibt es keinen Nackenbruch, also nie einen Handel, und `lightOf` liefert für eine frühere Basis `null` (1204-A2.5)
+  const tradable = ({ base: b }: SidedBase) => b.n1 !== null && b.n2 !== null && b.rs !== null;
+  if (!index) indexOf.set(ctx, (index = earlierIndexOf<SidedBase>(ctx, { form: 'OBO', keyOf: baseKey, basesAt: (all, k) => sidedBases(all.slice(0, k + 1)).filter(tradable), changeTimes: changeTimesOf })));
   const earlier: Candidate[] = [];
   for (const { es, base } of index({ tf, bars, windowStart, current })) {
     const c = lightOf(env, tf, es, base, windowStart);
