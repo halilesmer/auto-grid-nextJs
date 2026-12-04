@@ -1,13 +1,14 @@
 /**
  * Trendfortsetzung (TDF): gemeinsame Bausteine als reine Funktionen über geschlossene Kerzen einer Zeiteinheit.
  * `es` ist die Seite des Extrems in Trendrichtung (Aufwärtstrend: Widerstand, Hochs), `cs` die Gegenseite. Der Impuls endet in H1 (fertiges
- * Fraktal von `es`) und beginnt im äußersten fertigen Fraktal von `cs` zwischen dem vorigen Fraktal von `es` und H1. Die Pause danach
+ * Fraktal von `es`) und beginnt im letzten Wendepunkt von `cs` im Trendzug des Nutzers vor H1 (1203-A2.1). Die Pause danach
  * wird aktiv mit dem Körperschluss jenseits ihrer Kante in Trendrichtung. Es fließen nur Kerzen der übergebenen Liste ein, also nur
  * geschlossene Kerzen bis t. Preise laufen über `outward(Seite, Preis)`: Kauf (Hochs) und Verkauf (Tiefs) sind derselbe Code.
  */
 import { closesBeyond, outward, otherSide, wickEnd, type Rect, type ZoneSide } from './frz';
-import { innerExtreme, necklineAt, peaksOf, type ObPoint } from './obo';
+import { necklineAt, type ObPoint } from './obo';
 import { nearEdge } from './cdt';
+import type { Pivot } from './trd';
 import type { FormationBar, Side } from './types';
 
 type Bars = readonly FormationBar[];
@@ -18,21 +19,31 @@ export const sideOf = (es: ZoneSide): Side => (es === 'resistance' ? 'buy' : 'se
 export const signOf = (es: ZoneSide): 1 | -1 => (es === 'resistance' ? 1 : -1);
 
 export interface Impulse {
-  /** Beginn des Impulses (Mastbeginn); null ohne fertiges Fraktal davor */
+  /** Beginn des Impulses (Mastbeginn); null ohne Wendepunkt der Gegenseite im Trendzug davor */
   s: ObPoint | null;
-  /** vorheriges Fraktal von `es`, vor dem die vorige Korrektur lag */
+  /** voriger Wendepunkt von `es` im Trendzug vor S, vor dem die vorige Korrektur lag */
   prev: ObPoint | null;
   /** Mastlänge in Preis, 0 ohne Beginn */
   mast: number;
 }
 
-/** Impuls zu H1 (TDF-02, TDF-10) */
-export function impulseOf(bars: Bars, es: ZoneSide, h1: ObPoint): Impulse {
-  const before = peaksOf(bars, es).filter((p) => p.idx < h1.idx);
-  const prev = before.length > 0 ? before[before.length - 1] : null;
-  const s = innerExtreme(bars, otherSide(es), prev ? prev.idx : -1, h1.idx);
-  const mast = s ? Math.max(0, outward(es, h1.price) - outward(es, s.price)) : 0;
-  return { s, prev, mast };
+/**
+ * Impuls zu H1 (TDF-02, TDF-10, 1203-A2.1): der Mast beginnt im letzten Wendepunkt der Gegenseite im Trendzug des Nutzers vor H1, derselben
+ * Linie, die der Chart zeichnet (1105-A5.1). Ein Rücksetzer, der im Zug kein Wendepunkt ist (Regel „Fibo 382“: unter 0.382, FIB-07), teilt den
+ * Mast nicht. Liegt zwischen diesem Wendepunkt und H1 ein Wendepunkt in Trendrichtung jenseits von H1, ist H1 kein Impulsende: kein Mast.
+ */
+export function impulseOf(es: ZoneSide, h1: ObPoint, pivots: readonly Pivot[]): Impulse {
+  const cs = otherSide(es);
+  let j = pivots.length - 1;
+  while (j >= 0 && !(pivots[j].side === cs && pivots[j].idx < h1.idx)) j--;
+  const start = j >= 0 ? pivots[j] : null;
+  const beyond = start !== null && pivots.some((p) => p.side === es && p.idx > start.idx && p.idx < h1.idx && outward(es, p.price) > outward(es, h1.price));
+  if (start === null || beyond) return { s: null, prev: null, mast: 0 };
+  let k = j - 1;
+  while (k >= 0 && pivots[k].side !== es) k--;
+  const s: ObPoint = { idx: start.idx, price: start.price };
+  const prev: ObPoint | null = k >= 0 ? { idx: pivots[k].idx, price: pivots[k].price } : null;
+  return { s, prev, mast: Math.max(0, outward(es, h1.price) - outward(es, s.price)) };
 }
 
 /** Tiefe eines Preises als Anteil des Masts, gemessen von H1 aus (0 bei H1, 1 am Mastbeginn) */

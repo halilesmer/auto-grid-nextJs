@@ -1101,9 +1101,25 @@ test.describe('FRM-27 Formationsalarm', () => {
     await enable(page, ['GAR']);
     await remembered(page, 'EURUSD');
     // Auf eine andere Formation und Zeiteinheit wechseln, damit der Sprung sichtbar wird
-    // At FORMING_NOW the Bat has no badge, so it is in the candidates menu (UI-25)
-    await page.getByTestId('formation-forms-more').click();
+    // At FORMING_NOW the Bat has no badge, so it is in the candidates menu (UI-25). Ist die Formationszeile zu schmal (UI-17), liegt der Menüknopf
+    // im ˅-Menü des Pakets (seit 1203-A2.1 zählt dort eine Trendfortsetzung im Aufbau, die Zeile wird breiter)
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+    const forms = page.locator('[data-dock-pkg="formations"]');
+    const direct = forms.getByTestId('formation-forms-more');
+    const dockMore = forms.getByTestId('dock-more');
+    await expect(direct.or(dockMore).filter({ visible: true }).first()).toBeVisible();
+    if (await direct.isVisible()) await direct.click();
+    else {
+      await dockMore.click();
+      await page.getByTestId('dock-more-menu').getByTestId('formation-forms-more').click();
+    }
     await page.getByTestId('formation-more-BAT').click();
+    // Das ˅-Menü zeichnet die Zeile ein zweites Mal; es bleibt offen (der Menüknopf hat aria-expanded) und wird geschlossen
+    const dockMenu = page.getByTestId('dock-more-menu');
+    if (await dockMenu.isVisible()) {
+      await page.keyboard.press('Escape');
+      await expect(dockMenu).toHaveCount(0);
+    }
     await expect(page.getByTestId('formation-form-BAT')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('timeframe-H1').click();
     await advance(page, worker, NOW);
