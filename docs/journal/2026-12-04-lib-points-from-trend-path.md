@@ -42,6 +42,20 @@ Full dump before and after (`GOLDEN_FULL_DIR`, 826 files each). LIB hits removed
 
 LIB on all fixture scans (hits in all files): valid 82 → 79, forming 697 → 558, invalid 645 → 691, total 1424 → 1328.
 
+## Scan time (check after CI e2e 2/4 failed)
+CI shard 2/4 failed once: `formation-ask.spec.ts` "Favorit: keine Frage …" waited 7 s for `data-scan-ms` (the page showed `data-favorites-scan-ms="2700"` at that moment). Root cause check, same Mac, same fixtures (409 scans of all fixture files, 3 runs each, `scanFormations` and `analyzeLib` alone):
+
+| | branch | origin/main |
+|---|---|---|
+| full scan, 409 scans | 11.6 / 11.8 / 13.8 s | 12.3 / 15.8 / 15.9 s |
+| LIB alone | 3.2 / 3.3 / 3.7 s | 3.3 / 4.1 / 4.3 s |
+| mock EURUSD H4 page, `data-scan-ms` | 692 / 706 / 809 ms | 684 / 710 / 809 ms |
+
+No slowdown: LIB makes fewer candidates now (the trend path has fewer vertices than the fractal list). The 7 s limit is about 9 times the measured value. The CI failure is load variance; the job was re-run, the test and the limit are unchanged.
+
+## Why OBO needs a bump
+`RULE_FILES.OBO` lists `lib.ts` because `oboChecks.ts` imports `innerLevels` and `swingsAfter` from it. This PR did not change those two functions, so OBO behaviour is the same (own dumps equal). The hook still asked for a bump, because the exception "unchanged OBO" requires that no golden hash changes in the keys it maps to OBO, and the shared key `fib-counter-d1-01@0.4#default` changed through the LIB hits. The bump does not delete the OBO history: per the header of `ruleVersion.ts` only the entries of that form are checked again. The cost is one extra re-check of OBO entries.
+
 ## Open
 - Halil's eye check on a chart.
 - Plan 1203-P1 puts LIB on the shared trade core; that step changes `libChecks.ts` again.
