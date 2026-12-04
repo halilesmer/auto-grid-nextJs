@@ -1,6 +1,8 @@
 # Entwicklungs-/Testabhängigkeiten (Mac + CI). Enthält NICHT MetaTrader5 (nur Windows).
 # Installation: pip install -r requirements-dev.txt
 fastapi
+# opentelemetry-api 1.46.0 (2026-12-04) bricht fastapi 0.165.1: get_logger() nimmt nur noch 1 Positionsargument, jede Anfrage endet mit TypeError
+opentelemetry-api<1.46
 uvicorn
 websockets
 pandas
