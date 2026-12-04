@@ -6,7 +6,7 @@
  * also „ausgeschlossen“. Ohne die nötigen Daten ist der Zustand „nicht messbar“. Die Art von CDT-13 hängt von CDT-12 ab.
  */
 import type { FormationContext } from './context';
-import { closesBeyond, probeFractal, wickEnd, zoneGeometry, type ZoneSide } from './frz';
+import { closesBeyond, outward, probeFractal, wickEnd, zoneGeometry, type ZoneSide } from './frz';
 import { gapToRect } from './abcd';
 import {
   cdtCore,
@@ -16,7 +16,6 @@ import {
   meanRangeBefore,
   nearEdge,
   previousPivotOfSide,
-  selectBases,
   shapeOn,
   type CdtBase,
   type CdtPoint,
@@ -24,12 +23,19 @@ import {
 } from './cdt';
 import { levelPrice } from './fib';
 import { CDT_PARAMS, FIB_PARAMS, FRZ_PARAMS, RSI_PARAMS, type ContextTimeframe } from './params';
+import { correctionLow, firstBaseOf, impulseStart, pairsSweep, pivotPairs, type CdtFirstShape } from './cdtBase';
+import { cdtStopException } from './cdtStopException';
+import { historyStart } from './shownTrade';
+import { emergencyStopOf } from './trade';
 import { withTrade, type TradeInput } from './tradeApply';
+import { tradeStatusOf } from './tradeStatus';
+import type { TrendModel } from './trd';
+import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
 import { buildEnv, dirSide, envFor, neighborTf, type Env } from './reasons';
 import { reversalAt } from './reversal';
-import { divergenceOf, rsiExtreme } from './sig';
+import { divergenceOf, rsiExtreme, tradeSideOf } from './sig';
 import { exemptFor, settle } from './settle';
-import { TRADE_RULES, type Anchor, type Candidate, type Check, type CheckState, type Drawing, type RuleKind, type RuleStatus, type Verdict } from './types';
+import { TRADE_RULES, type Anchor, type Candidate, type Check, type CheckState, type Drawing, type FormationBar, type RuleKind, type RuleStatus, type Verdict } from './types';
 
 const N = FRZ_PARAMS.neighbors;
 
@@ -79,7 +85,7 @@ const mk = (id: string, state: CheckState, value?: number, kind?: RuleKind): Che
   return { id, kind: kind ?? defaultKind, status, state, ...(value === undefined ? {} : { value }), drawings: [] };
 };
 
-function evaluate(env: Env, tf: ContextTimeframe, s: CdtShape): Candidate {
+function evaluate(env: Env, tf: ContextTimeframe, s: CdtFirstShape, withTradeBlock = true): Candidate {
   const view = env.views.get(tf)!;
   const trend = env.trends.get(tf)!;
   const fib = env.fibs.get(tf)!;
@@ -158,30 +164,83 @@ function evaluate(env: Env, tf: ContextTimeframe, s: CdtShape): Candidate {
   else if (stateOf('CDT-05') === 'unmet' || signalMissing) verdict = 'forming';
   verdict = settle(verdict, withDrawings, exemptFor('CDT', withDrawings));
 
-  const points: Candidate['points'] = {
-    H1: { time: bars[h1.idx].time, price: h1.price },
-    N: { time: bars[n.idx].time, price: n.price },
-  };
+  // N ist erst ein Punkt, wenn sein Fraktal fertig ist (CDT-03, FRM-18, wie C bei ABCD-02): vorher kein Punkt und keine Zeichnung an N. Das Urteil bleibt (gemessen mit den
+  // Zeichnungen oben); die Auswahl zeigt auch Paare, die vor einem beendeten Handel zurückstanden, und die haben oft ein junges N (1203-P1 Schritt 5).
+  const nDone = stateOf('CDT-03') === 'met';
+  const shownDrawings = nDone ? drawings : drawings.filter((x) => x.id !== 'Z-CDT-03' && x.id !== 'Z-CDT-06');
+  const shownChecks = nDone
+    ? withDrawings
+    : withDrawings.map((c) => ({ ...c, drawings: c.drawings.filter((id) => id !== 'Z-CDT-03' && id !== 'Z-CDT-06') }));
+  const points: Candidate['points'] = { H1: { time: bars[h1.idx].time, price: h1.price } };
+  if (nDone) points.N = { time: bars[n.idx].time, price: n.price };
   if (h2) points.H2 = { time: bars[h2.idx].time, price: h2.price };
-  const candidate: Candidate = { code: 'CDT', side, tf, points, checks: withDrawings, drawings, verdict, invalidBy };
-  // Einstieg = Berührung der Zone von H1 durch H2 (CDT-12); ohne RSI-Extrem der Schluss der Bestätigungskerze (CDT-13). Stop = Außenkante der Zone von H1,
-  // TP1 = nahe Kante der Fraktalzone an N (wie Z-CDT-05)
+  const candidate: Candidate = { code: 'CDT', side, tf, points, checks: shownChecks, drawings: shownDrawings, verdict, invalidBy };
+  if (!withTradeBlock) return candidate;
+  // Einstieg = Berührung der Zone von H1 durch H2 (nahe Kante), nur mit RSI-Extrem an H1 (CDT-12); ohne Berührung kein Einstieg (1203-P1 Schritt 5). Die Bestätigungskerze von
+  // CDT-13 hat keinen Index, dann bleibt der Einstieg offen (1203-P1.8 a). Stop = Außenkante der Zone von H1, ein festes Ziel = nahe Kante der Fraktalzone an N (wie Z-CDT-05);
+  // nach der Berührung liegen H2 und N fest (`tradeGeometry`), vorher gilt das heutige N
   const nZone = zoneGeometry(bars, n.idx, cs, tf);
+  const geo = tradeGeometry(bars, tf, s.first ?? n, h1, es);
   const rsiEntry = stateOf('CDT-12') === 'met';
-  // CDT-12 ☑: Verkauf, sobald H2 die Zone berührt (nahe Kante); die Bestätigungskerze von CDT-13 hat hier keinen Index, dann bleibt der Einstieg offen
-  const touchEdge = es === 'resistance' ? zone.bottom : zone.top;
-  const entry = h2 && rsiEntry ? touchEdge : null;
+  const entry = h2 && rsiEntry && geo ? geo.entry : null;
+  // vor dem Einstieg (auch mit Berührung, aber ohne RSI-Extrem) folgt das Ziel dem heutigen N; erst mit dem Einstieg liegt es fest
+  const nearN = es === 'resistance' ? nZone.top : nZone.bottom;
+  const tp1 = entry !== null && geo ? geo.tp1 : nearN;
   const trade: TradeInput = {
     entry,
     stop: es === 'resistance' ? zone.top : zone.bottom,
-    tp1: es === 'resistance' ? nZone.top : nZone.bottom,
-    reason: entry === null ? { entry: h2 ? 'CDT-12' : 'CDT-05' } : {},
+    tp1,
+    single: true,
+    reason: entry === null ? { entry: h2 && !rsiEntry ? 'CDT-12' : 'CDT-05' } : {},
   };
-  return withTrade(candidate, env, tf, trade, true);
+  const impulse = impulseStart(env, tf, es, h1);
+  // Stand nach dem Einstieg: Einstiegskerze = Berührung, Not-SL mit der ATR der Kerze davor (1203-P1.3), Stop mit der Ausnahme CDT-15 (1203-P1.7)
+  return withTrade(
+    candidate,
+    env,
+    tf,
+    trade,
+    true,
+    entry !== null && geo ? { entryIdx: geo.touchIdx, fixed: true, entryBy: 'touch', stopException: stopExceptionOf(bars, h1, impulse) } : undefined,
+  );
+}
+
+/** Die Stop-Ausnahme CDT-15 als Daten: H1, Länge Impulsbeginn → H1 und die Ausdehnung, ab der der Schluss ein Stop ist */
+const stopExceptionOf = (bars: readonly FormationBar[], h1: CdtPoint, impulse: number | null) =>
+  cdtStopException(bars[h1.idx].time, h1.price, impulse === null ? 0 : Math.abs(h1.price - impulse), CDT_PARAMS.violationExtension);
+
+/** Fest ab der Berührung: Einstiegskerze, H2 bis dahin, das Korrekturtief N dazu, Einstieg und das Ziel */
+interface Geometry {
+  touchIdx: number;
+  h2: CdtPoint;
+  n: CdtPoint;
+  entry: number;
+  tp1: number;
+}
+
+/**
+ * Einstiegskerze = die erste Kerze nach dem Anfang von N (`first`), deren Docht die nahe Kante der Zone von H1 erreicht (CDT-05); `null` ohne Berührung. H2 ist der äußerste Docht bis
+ * dahin, N das Korrekturtief bis dieses H2 (`correctionLow`); beide ändern sich nach der Berührung nicht mehr, auch wenn der spätere äußerste Docht weiterwandert. So bleiben
+ * Einstieg, Stop und Ziel der Handels über alle späteren Schlüsse gleich (Identität H1, 1203-P1.5 b).
+ */
+function tradeGeometry(bars: readonly FormationBar[], tf: ContextTimeframe, first: CdtPoint, h1: CdtPoint, es: ZoneSide): Geometry | null {
+  const zone = zoneGeometry(bars, h1.idx, es, tf);
+  const entry = nearEdge(es, zone);
+  const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
+  let h2: CdtPoint | null = null;
+  for (let k = first.idx + 1; k < bars.length; k++) {
+    const price = wickEnd(bars[k], es);
+    if (h2 === null || outward(es, price) > outward(es, h2.price)) h2 = { idx: k, price };
+    if (outward(es, price) < outward(es, entry)) continue;
+    const n = correctionLow(bars, first, h2, cs);
+    const nZone = zoneGeometry(bars, n.idx, cs, tf);
+    return { touchIdx: k, h2, n, entry, tp1: es === 'resistance' ? nZone.top : nZone.bottom };
+  }
+  return null;
 }
 
 /** Prüfung einer fertigen Form für andere Formationen (2618 baut auf dem Doppeltop); dieselbe Messung wie `analyzeCdt` */
-export const evaluateCdt = (env: Env, tf: ContextTimeframe, shape: CdtShape): Candidate => evaluate(env, tf, shape);
+export const evaluateCdt = (env: Env, tf: ContextTimeframe, shape: CdtShape): Candidate => evaluate(env, tf, shape, false);
 
 function drawingsOf(env: Env, tf: ContextTimeframe, s: CdtShape, rsiH1: number | null): Drawing[] {
   const view = env.views.get(tf)!;
@@ -241,23 +300,137 @@ function unmeasurable(tf: ContextTimeframe): Candidate {
   return { code: 'CDT', side: 'buy', tf, points: {}, checks, drawings: [], verdict: 'forming' };
 }
 
-/** Sucht je geladener Zeiteinheit (hoch → tief) H1 und N und misst H2 */
+/** Punkte der Identität des Handels (`pointsKey`): nur H1. H2 wandert nach dem Einstieg (der äußerste Docht); N und die Einstiegskerze liegen ab der Berührung fest (Einstiegskerze und Einstieg stecken im Schlüssel) */
+export const CDT_IDENTITY = ['H1'] as const;
+
+/** Eine Basis: H1 und der erste Wendepunkt danach (Anfang von N); sie ändert sich nur, wo sich die Wendepunkte ändern */
+interface Sided {
+  es: ZoneSide;
+  h1: CdtPoint;
+  first: CdtPoint;
+}
+
+const baseKey = ({ es, h1, first }: Sided): string => `${es}|${h1.idx}|${first.idx}`;
+
+
+/** Index der früheren Basen je Kontext und Zeiteinheit; `trend` ist der Trend der jüngsten Messung (seine `spans` nennen die Kerzen, an denen ein Wendepunkt kam oder ging) */
+const indexOf = new WeakMap<FormationContext, Map<ContextTimeframe, { index: ReturnType<typeof earlierIndexOf<Sided>>; holder: { trend: TrendModel | undefined } }>>();
+
+/** Zu einem leichten Kandidaten: Umgebung, Basis und der volle Kandidat (erst bei Bedarf gerechnet) */
+const lazy = new WeakMap<Candidate, { env: Env; tf: ContextTimeframe; base: Sided; full?: Candidate; misses?: number }>();
+
+const misses = (cand: Candidate): number =>
+  cand.checks.filter((c) => (FORM_IDS.includes(c.id) && c.state === 'unmet') || (c.id === 'CDT-15' && c.state === 'met')).length;
+
+/** Form der Basis mit dem heutigen Korrekturtief und H2 (wie `selectBases`) */
+const shapeOfBase = (bars: readonly FormationBar[], tf: ContextTimeframe, b: Sided): CdtFirstShape => {
+  const { h1, n, first } = firstBaseOf(bars, b);
+  return { ...shapeOn(bars, tf, { h1, n }, b.es), first };
+};
+
+/** Der volle Kandidat zu einem leichten (nur die gewählte Basis braucht ihn) */
+function fullOf(c: Candidate): Candidate {
+  const l = lazy.get(c);
+  if (!l) return c;
+  l.full ??= evaluate(l.env, l.tf, shapeOfBase(l.env.views.get(l.tf)!.bars, l.tf, l.base));
+  return l.full;
+}
+
+/** Wie `misses`, auch für einen leichten Kandidaten */
+function missesOf(c: Candidate): number {
+  const l = lazy.get(c);
+  if (!l) return misses(c);
+  l.misses ??= misses(fullOf(c));
+  return l.misses;
+}
+
+const anchorAt = (bars: readonly FormationBar[], idx: number, price: number): Anchor => ({ time: bars[idx].time, price });
+
+/**
+ * Leichter Kandidat einer früheren Basis: Punkte H1, N und H2 (fest ab der Berührung) und der Handel mit seinem Stand, so wie `evaluate` sie rechnet; ohne Prüfungen und
+ * Zeichnungen. `null` ohne Handel (kein RSI-Extrem an H1, keine Berührung) und, wenn die Berührung nicht im Verlaufsfenster oder nicht vor der letzten Kerze liegt.
+ */
+function lightOf(env: Env, tf: ContextTimeframe, base: Sided, windowStart: number): Candidate | null {
+  const view = env.views.get(tf)!;
+  const { bars } = view;
+  const { es, h1, first } = base;
+  const side = tradeSideOf(es);
+  if (rsiExtreme(view.rsi[h1.idx] ?? null, side) !== true) return null;
+  const geo = tradeGeometry(bars, tf, first, h1, es);
+  if (!geo || geo.touchIdx >= bars.length - 1 || bars[geo.touchIdx].time < windowStart) return null;
+  const zone = zoneGeometry(bars, h1.idx, es, tf);
+  const stop = es === 'resistance' ? zone.top : zone.bottom;
+  const emergencyStop = emergencyStopOf(stop, side, view.atr[geo.touchIdx - 1] ?? null);
+  const stopException = stopExceptionOf(bars, h1, impulseStart(env, tf, es, h1));
+  const status = tradeStatusOf({ bars, entryIdx: geo.touchIdx, side, entry: geo.entry, stop, emergencyStop, fixed: { tp1: geo.tp1 }, stopException });
+  const c: Candidate = {
+    code: 'CDT',
+    side,
+    tf,
+    points: { H1: anchorAt(bars, h1.idx, h1.price), N: anchorAt(bars, geo.n.idx, geo.n.price), H2: anchorAt(bars, geo.h2.idx, geo.h2.price) },
+    checks: [],
+    drawings: [],
+    verdict: 'invalid',
+    trade: { entry: geo.entry, stop, emergencyStop, tp1: geo.tp1, reason: {}, status, entryIdx: geo.touchIdx, single: true },
+  };
+  lazy.set(c, { env, tf, base });
+  return c;
+}
+
+/**
+ * Misst die Basen einer Zeiteinheit: die heutigen (voll, die Auswahl zählt ihre verletzten Bedingungen) und die früheren im Verlaufsfenster (1203-P1.5 b, leicht). Eine
+ * frühere Basis zählt nur mit einem Handel, dessen Berührung im Fenster und vor der letzten Kerze liegt; Einstiegskerze, H2 und N liegen ab der Berührung fest.
+ */
+function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, now: number): { recent: Candidate[]; earlier: Candidate[] } {
+  const bars = env.views.get(tf)!.bars;
+  const pairs: Sided[] = pivotPairs(env, tf);
+  const recent = pairs.map((b) => evaluate(env, tf, shapeOfBase(bars, tf, b)));
+  if (bars.length === 0) return { recent, earlier: [] };
+  const windowStart = historyStart(tf, now);
+  let byTf = indexOf.get(ctx);
+  if (!byTf) indexOf.set(ctx, (byTf = new Map()));
+  let entry = byTf.get(tf);
+  if (!entry) {
+    const holder: { trend: TrendModel | undefined } = { trend: undefined };
+    // Die Paare ändern sich nur dort, wo ein Wendepunkt kommt oder geht: die Kerzen `from` und `to` der Spannen des Trendzugs (der Stand nach Kerze k gleicht dem Trend über die ersten k + 1 Kerzen)
+    const changeTimes = () => (holder.trend?.spans ?? []).flatMap((sp) => [sp.from, sp.to]).filter((k) => Number.isFinite(k));
+    const sweep = pairsSweep();
+    const index = earlierIndexOf<Sided>(ctx, {
+      form: 'CDT',
+      keyOf: baseKey,
+      basesAt: (_all, k) => sweep(holder.trend, k),
+      changeTimes,
+    });
+    byTf.set(tf, (entry = { index, holder }));
+  }
+  entry.holder.trend = env.trends.get(tf);
+  const index = entry.index;
+  const earlier: Candidate[] = [];
+  const got = index({ tf, bars, windowStart, current: new Set(pairs.map(baseKey)) });
+  for (const b of got) {
+    const c = lightOf(env, tf, b, windowStart);
+    if (c) earlier.push(c);
+  }
+  return { recent, earlier };
+}
+
+/**
+ * Sucht je geladener Zeiteinheit (hoch → tief) H1 und N und misst H2; es gilt die gemeinsame Auswahl (`tradeSearchOf`): ein laufender Handel vor den Basen der letzten
+ * Kerze, sonst das Paar mit den wenigsten verletzten Form-Bedingungen, bei Gleichstand das jüngste
+ */
 export function analyzeCdt(ctx: FormationContext, t: number): CdtAnalysis[] {
   const tfs = ctx.timeframes();
   const base = tfs.length > 0 ? buildEnv(ctx, t, tfs[0]) : null;
   if (!base) return [];
-  return tfs.map((tf) => {
-    const env = envFor(base, ctx, t, tf);
-    const bars = env.views.get(tf)!.bars;
-    // Das Paar mit den wenigsten verletzten Form-Bedingungen gilt; bei Gleichstand das jüngste
-    let best: { candidate: Candidate; unmet: number } | null = null;
-    for (const picked of selectBases(env, tf)) {
-      const candidate = evaluate(env, tf, shapeOn(bars, tf, picked, picked.es));
-      const unmet = candidate.checks.filter((c) => (FORM_IDS.includes(c.id) && c.state === 'unmet') || (c.id === 'CDT-15' && c.state === 'met')).length;
-      if (best === null || unmet < best.unmet) best = { candidate, unmet };
-    }
-    return { tf, candidate: best ? best.candidate : unmeasurable(tf) };
+  const search = tradeSearchOf(ctx, {
+    form: 'CDT',
+    points: CDT_IDENTITY,
+    compare: (a, b) => missesOf(a) - missesOf(b),
+    misses: missesOf,
+    measure: (env, tf, now) => measure(ctx, env, tf, now),
+    finalize: fullOf,
   });
+  return tfs.map((tf) => ({ tf, candidate: search.shownAt(envFor(base, ctx, t, tf), tf, t) ?? unmeasurable(tf) }));
 }
 
 /** Prüft eigene Punkte; ist eine Kerze nicht geschlossen oder nicht geladen, sind die Prüfungen nicht messbar */

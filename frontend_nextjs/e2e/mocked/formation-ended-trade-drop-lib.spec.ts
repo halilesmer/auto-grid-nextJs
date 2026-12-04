@@ -30,16 +30,19 @@ import { analyzeCrb } from '../../src/lib/formation/crbChecks';
 import { analyzeCyp } from '../../src/lib/formation/cypChecks';
 import { analyzeObo } from '../../src/lib/formation/oboChecks';
 import { analyzeLib } from '../../src/lib/formation/libChecks';
+import { analyzeCdt } from '../../src/lib/formation/cdtChecks';
 import { analyzeGar } from '../../src/lib/formation/garChecks';
 import type { Candidate } from '../../src/lib/formation/types';
 import { H4, barsOf, mirror, patched, plain, zig, type Row } from '../fixtures/formation-rows';
 import { CHART_TREND_HL2, FIXTURE_TREND, named } from '../fixtures/formation-trend';
+import { XAUUSD_M15_0925_1008 } from '../fixtures/formation-ghost-xau-rows';
 import { EURUSD_H1_0817_0831, EURUSD_H4_0720_0914, type VanishRow } from '../fixtures/formation-vanish-rows';
 
 const harmonic = (title: string, fn: () => void) => test(title, { tag: '@FRM-07' }, fn);
 const abcd = (title: string, fn: () => void) => test(title, { tag: '@FRM-05' }, fn);
 const obo = (title: string, fn: () => void) => test(title, { tag: ['@FRM-10', '@FRM-54'] }, fn);
 const lib = (title: string, fn: () => void) => test(title, { tag: ['@FRM-09', '@FRM-54'] }, fn);
+const cdt = (title: string, fn: () => void) => test(title, { tag: ['@FRM-06', '@FRM-54'] }, fn);
 
 type Analyze = (ctx: FormationContext, t: number) => { tf: string; candidate: Candidate }[];
 const ctxOf = (rows: Row[]) => new FormationContext('TEST', { H4: { bars: barsOf(rows, H4), missing: [] } }, { trend: FIXTURE_TREND });
@@ -84,6 +87,20 @@ const OBO_TARGET_ROWS = oboRows([100, 120, 108, 135, 120, 150, 121, 136, 110, 90
 const LIB_STOP_ROWS = zig([100, 130, 112, 140, 105, 131, 120, 145], [8, 8, 8, 4, 8, 6, 8], 3);
 const LIB_TARGET_ROWS = zig([100, 130, 112, 140, 105, 131, 100], [8, 8, 8, 4, 8, 8], 3);
 
+/**
+ * CDT (1203-P1 Schritt 5): Verkauf, Vorlauf-Hoch 120, Tief 100, H1 130 (Index 18, Zone 128,875 bis 130), N 112 (26), H2 berührt die Zone in Kerze 34 (Einstieg 128,875,
+ * Stop = Außenkante 130, das eine Ziel = obere Kante der Zone von N 113,116). Stop: Kerze 35 schließt bei 130,4 über H1, ist aber nicht volumenstark und die Ausdehnung
+ * liegt unter 0,272: CDT-15 (1203-P1.7) macht daraus keinen Stop, der Handel läuft weiter; Kerze 36 (Spanne 5,4, volumenstark) schließt bei 131,6 darüber: Stop. Der Not-SL
+ * (132,4) wird nicht berührt. Ziel: Fall auf 100, der Docht der Kerze 39 liegt unter dem Ziel. Reihen wie formation-cdt-lib.spec.ts.
+ */
+const CDT_STOP_ROWS: Row[] = [
+  ...zig([120, 100, 130, 112, 129.85], 8, 0),
+  plain(129.85, 130.4),
+  [130.4, 131.8, 126.4, 131.6],
+  ...Array.from({ length: 5 }, () => plain(131.6, 131.5)),
+];
+const CDT_TARGET_ROWS = zig([120, 100, 130, 112, 129.85, 100], 8, 3);
+
 const CASES: (Case & { tag: typeof harmonic })[] = [
   { tag: harmonic, name: 'Butterfly Kauf', analyze: analyzeBut, rows: BUT_ROWS, entryIdx: 37, endIdx: 42, side: 'buy' },
   { tag: harmonic, name: 'Butterfly Verkauf (Spiegel)', analyze: analyzeBut, rows: mirror(BUT_ROWS), entryIdx: 37, endIdx: 42, side: 'sell' },
@@ -96,6 +113,10 @@ const CASES: (Case & { tag: typeof harmonic })[] = [
   { tag: lib, name: 'LIB Verkauf: Stop (Schluss jenseits von P2)', analyze: analyzeLib, rows: LIB_STOP_ROWS, entryIdx: 38, endIdx: 51, side: 'sell' },
   { tag: lib, name: 'LIB Kauf (Spiegel): Stop', analyze: analyzeLib, rows: mirror(LIB_STOP_ROWS), entryIdx: 38, endIdx: 51, side: 'buy' },
   { tag: lib, name: 'LIB Verkauf: das eine Ziel (Zone von P3)', analyze: analyzeLib, rows: LIB_TARGET_ROWS, entryIdx: 38, endIdx: 45, side: 'sell', end: 'target' },
+  { tag: cdt, name: 'CDT Verkauf: Stop (CDT-15: erst die volumenstarke Kerze 36, nicht schon der erste Schluss über H1)', analyze: analyzeCdt, rows: CDT_STOP_ROWS, entryIdx: 34, endIdx: 36, side: 'sell' },
+  { tag: cdt, name: 'CDT Kauf (Spiegel): Stop', analyze: analyzeCdt, rows: mirror(CDT_STOP_ROWS), entryIdx: 34, endIdx: 36, side: 'buy' },
+  { tag: cdt, name: 'CDT Verkauf: das eine Ziel (Zone von N)', analyze: analyzeCdt, rows: CDT_TARGET_ROWS, entryIdx: 34, endIdx: 39, side: 'sell', end: 'target' },
+  { tag: cdt, name: 'CDT Kauf (Spiegel): das eine Ziel', analyze: analyzeCdt, rows: mirror(CDT_TARGET_ROWS), entryIdx: 34, endIdx: 39, side: 'buy', end: 'target' },
   { tag: lib, name: 'LIB Kauf (Spiegel): das eine Ziel', analyze: analyzeLib, rows: mirror(LIB_TARGET_ROWS), entryIdx: 38, endIdx: 45, side: 'buy', end: 'target' },
 ];
 
@@ -186,6 +207,26 @@ test.describe('Suche: ein beendeter Handel hält den Platz der aktuellen Formati
     expect(tradeOf(shown(215))).toEqual({ entryIdx: 196, status: 'open', end: null });
     expect(tradeOf(shown(216))).toEqual({ entryIdx: 196, status: 'target', end: 216 });
     for (const i of [217, 220, 230]) {
+      const t = tradeOf(shown(i));
+      expect(t === null || t.end === null || t.end >= i, `Kerze ${i}: beendeter Handel gezeigt ${JSON.stringify(t)}`).toBe(true);
+    }
+  });
+
+  // CDT auf echten Kerzen (XAUUSD M15, Chart-Standard-Trendzug; dieselben Handel stehen in der Reihe H4 + H1 + M15): ein Kauf mit Berührung in Kerze 529 endet im Stop in Kerze 577
+  // (ein Schluss unter der Außenkante, CDT-15 ☑), ein Verkauf mit Berührung in Kerze 728 (gültig) erreicht das eine Ziel 4146 in Kerze 752
+  cdt('CDT auf echten XAUUSD-M15-Kerzen: Stop (Kerze 577) und das eine Ziel (Kerze 752) zeigen ihr Ende einmal, danach nie wieder', () => {
+    const bars = XAUUSD_M15_0925_1008.map(([time, open, high, low, close]) => ({ time, open, high, low, close }));
+    const ctx = new FormationContext('XAUUSD', { M15: { bars, missing: [] } }, { trend: CHART_TREND_HL2 });
+    const shown = (i: number) => analyzeCdt(ctx, bars[i].time + 900).find((a) => a.tf === 'M15')!.candidate;
+    expect(tradeOf(shown(528))?.entryIdx ?? null).not.toBe(529);
+    expect(tradeOf(shown(529))).toEqual({ entryIdx: 529, status: 'open', end: null });
+    expect(shown(529).verdict).toBe('valid');
+    expect(tradeOf(shown(576))).toEqual({ entryIdx: 529, status: 'open', end: null });
+    expect(tradeOf(shown(577))).toEqual({ entryIdx: 529, status: 'stopped', end: 577 });
+    expect(tradeOf(shown(751))).toEqual({ entryIdx: 728, status: 'open', end: null });
+    expect(shown(728).verdict).toBe('valid');
+    expect(tradeOf(shown(752))).toEqual({ entryIdx: 728, status: 'target', end: 752 });
+    for (const i of [578, 600, 700, 753, 800, 847]) {
       const t = tradeOf(shown(i));
       expect(t === null || t.end === null || t.end >= i, `Kerze ${i}: beendeter Handel gezeigt ${JSON.stringify(t)}`).toBe(true);
     }
