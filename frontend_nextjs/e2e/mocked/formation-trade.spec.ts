@@ -80,7 +80,8 @@ test.describe('FRM-39 Handelsblock', () => {
   });
 
   test('2618 (ohne Veto): CRV unter 1 zeigt HDL-02, aber weder Veto-Streifen noch Veto-Zeile', { tag: ['@FRM-39', '@FRM-40'] }, async ({ page, worker }) => {
-    await openPage(page, worker, 'cdt-top-h4-01', 1761782400, '2618');
+    // 1203-P1 Schritt 6: 2618 hat ein festes Ziel (nahe Kante der Zone von I); auf cdt-top-h4-01 liegt das CRV dort bei 1,17, also über 1. Diese Reihe gibt ein CRV unter 1 (0,44).
+    await openPage(page, worker, 'abcd-breakc-h4-01', 1781668800, '2618');
     await expect(page.getByTestId('trade-hdl02')).toBeVisible();
     await expect(page.getByTestId('trade-veto')).toHaveCount(0);
     await expect(page.getByTestId('veto-row')).toHaveCount(0);

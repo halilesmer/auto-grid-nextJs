@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { FormationContext } from '../../src/lib/formation/context';
-import { analyze2618, F2618_CHECK_IDS } from '../../src/lib/formation/f2618Checks';
+import { analyze2618, check2618Candidate, F2618_CHECK_IDS } from '../../src/lib/formation/f2618Checks';
 import { parseFixture } from '../../src/lib/formation/fixture';
 import { countsAsHit, FINAL_POINT, PENULTIMATE_POINT, SCAN_FORMATIONS, scanFormations, type ScanHit } from '../../src/lib/formation/scan';
 import type { Candidate } from '../../src/lib/formation/types';
@@ -95,7 +95,15 @@ frm('Urteil: eine nicht messbare Pflicht (2618-01) hält „gültig“ zurück (
   const t = 1761840000;
   const fx = JSON.parse(readFileSync('e2e/fixtures/formation/cyp-bad-h4-01.json', 'utf-8'));
   const bars = parseFixture(fx).bars.slice(0, 20);
-  const c = analyze2618(new FormationContext('TEST', { H4: bars }, { trend: FIXTURE_TREND }), t)[0].candidate;
+  // Eigene Punkte statt der Suche: die Suche zeigt diesen Handel nicht mehr (Berührung in einer früheren Kerze, nicht zum Schluss ihrer Kerze gezeigt: Regel B, 1203-P1 Schritt 6)
+  const a = (time: number, price: number) => ({ time, price });
+  const c = check2618Candidate(new FormationContext('TEST', { H4: bars }, { trend: FIXTURE_TREND }), t, {
+    tf: 'H4',
+    h1: a(1761580800, 0.92694),
+    n: a(1761638400, 0.92497),
+    h2: a(1761652800, 0.92663),
+    i: a(1761724800, 0.92371),
+  });
   // Alles andere spricht für „gültig“: Berührung K da, die übrigen Pflichten ☑, kein Ausschluss
   expect('K' in c.points).toBe(true);
   expect(c.checks.filter((k) => k.kind === 'required' && k.state !== 'met').map((k) => k.id)).toEqual(['2618-01']);
@@ -106,7 +114,16 @@ frm('Urteil: eine nicht messbare Pflicht (2618-01) hält „gültig“ zurück (
 
 frm('Urteil: invalidBy nennt nur die Regeln, die „ungültig“ auslösen', () => {
   const by = (file: string, t: number) => analyze2618(run(file, t).ctx(), t)[0].candidate;
-  expect(by('f2618-vol-h4-01', 1764374400).invalidBy).toEqual(['2618-10']);
-  expect(by('f2618-sell-h4-01', 1759737600).invalidBy).toEqual([]);
+  // Der Handel mit der volumenstarken Kerze an der Berührung zeigt sich in der Suche nicht mehr (Regel B), darum eigene Punkte; der Verkauf f2618-sell-h4-01 endete in Kerze 60 (Ziel), t = ihr Schluss
+  const a = (time: number, price: number) => ({ time, price });
+  const vol = check2618Candidate(run('f2618-vol-h4-01', 1764374400).ctx(), 1764374400, {
+    tf: 'H4',
+    h1: a(1764216000, 1.16131),
+    n: a(1764230400, 1.15761),
+    h2: a(1764259200, 1.16011),
+    i: a(1764331200, 1.15546),
+  });
+  expect(vol.invalidBy).toEqual(['2618-10']);
+  expect(by('f2618-sell-h4-01', 1759723200).invalidBy).toEqual([]);
   expect(by('f2618-open-h4-01', 1761177600).invalidBy).toEqual([]);
 });
