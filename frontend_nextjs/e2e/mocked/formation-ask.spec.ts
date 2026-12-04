@@ -17,6 +17,13 @@ const found = (page: Page) => page.getByTestId('formation-found');
 /** Hinweis der Formationsreihe ohne Kandidaten (1117-C1.1 A): data-state searching | none | off */
 const formsNote = (page: Page) => page.getByTestId('formation-forms-empty');
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+/**
+ * Warten auf das Ende einer vollen Suche (vier Zeiteinheiten, alle Formationen): auf dem CI-Runner läuft sie neben der Favoritensuche
+ * in einem zweiten Web Worker und braucht dort mehr als die 7 s des Standard-Expects (Mac ≈ 0,7 s). Gleicher Wert wie chart-dock-formation.
+ */
+const SCAN_WAIT = { timeout: 30_000 };
+// Die Suche darf 30 s brauchen, danach folgen noch Schritte (Abzeichen 8 s): der Test braucht mehr als die 30 s des Standards
+test.setTimeout(60_000);
 
 test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
   test('Der Chart kommt vor der Frage, vor „Evet“ geht keine Suchanfrage los; „Evet“ sucht im Hintergrund und meldet einmal', { tag: '@FRM-48' }, async ({ page, worker }) => {
@@ -33,7 +40,7 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
     await expect(formsNote(page)).toHaveCount(0);
 
     await page.getByTestId('formation-ask-yes').click();
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
     await expect(ask).toHaveCount(0);
     expect(new Set(scanTfs(worker))).toEqual(new Set(['D1', 'H4', 'H1', 'M15']));
     // Das Ergebnis steht als Abzeichen in der Formationsreihe; keine Meldung unten, die Bedienelemente verdeckt (1117-C1.2)
@@ -61,7 +68,7 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
 
     await search.click();
     await expect(page.getByTestId('formation-ask')).toHaveCount(0);
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
     await expect(search).toHaveCount(0);
 
     // Neues Symbol: die Antwort gilt nicht weiter
@@ -72,7 +79,7 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
   test('Favorit: keine Frage, die Suche startet nach den Kerzen von selbst und meldet', { tag: '@FRM-48' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     await page.goto(URL);
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
     await expect(page.getByTestId('formation-ask')).toHaveCount(0);
     await expect(found(page)).toBeVisible();
   });
@@ -98,7 +105,7 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
     await expect(formsNote(page)).toHaveAttribute('data-state', 'searching');
     await expect(formsNote(page)).toHaveText(msg('chart.formation.searching'));
     release();
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
     await expect(page.locator('[data-testid^="formation-form-"]').first()).toBeVisible();
     const notes = await page.evaluate(() => (window as unknown as { __notes: string[] }).__notes);
     expect(notes.filter((n) => n.includes(msg('chart.formation.noneTf')))).toEqual([]);
@@ -110,7 +117,7 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(URL);
     await page.getByTestId('formation-ask-yes').click();
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
     const done = page.getByRole('status').filter({ hasText: msg('formation.ask.done', { symbol: 'EURUSD' }) });
     await expect(done).toHaveCount(1);
     await expect(done.getByRole('button', { name: msg('formation.ask.show') })).toBeVisible();
@@ -121,7 +128,7 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
     await page.goto(`${URL}&form=ABCD`);
     await expect(page.getByTestId('formation-ask')).toHaveCount(0);
     await expect(page.getByTestId('analysis-chart')).toBeVisible();
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
     expect(new Set(scanTfs(worker))).toEqual(new Set(['D1', 'H4', 'H1', 'M15']));
     await expect(found(page)).toBeVisible();
     await expect(page.getByTestId('formation-form-ABCD')).toBeVisible();
@@ -149,7 +156,7 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
   test('Link-Freigabe gilt nur für das Symbol beim Öffnen: ein anderes Symbol fragt neu', { tag: '@FRM-48' }, async ({ page, worker }) => {
     void worker;
     await page.goto(`${URL}&form=ABCD`);
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
     await page.evaluate(() => { history.pushState(null, '', `/chart${location.search.replace('EURUSD', 'XAUUSD')}`); });
     await expect(page.getByTestId('formation-ask')).toContainText(msg('formation.ask.question', { symbol: 'XAUUSD' }));
   });
