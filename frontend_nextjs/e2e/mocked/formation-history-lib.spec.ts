@@ -20,6 +20,7 @@ import { RULE_VERSION } from '../../src/lib/formation/ruleVersion';
 import { runOf } from '../../src/lib/formation/tradeStatus';
 import type { ContextTimeframe, TrendSettings } from '../../src/lib/formation/params';
 import { CDT_IDENTITY } from '../../src/lib/formation/cdtChecks';
+import { F2618_IDENTITY } from '../../src/lib/formation/f2618Checks';
 import { LIB_IDENTITY } from '../../src/lib/formation/libChecks';
 import { OBO_IDENTITY } from '../../src/lib/formation/oboChecks';
 import { scanFormations, type ScanFormation } from '../../src/lib/formation/scan';
@@ -48,7 +49,7 @@ const contextOf = (s: Series) =>
   new FormationContext(s.symbol, Object.fromEntries(Object.entries(s.input).map(([tf, bars]) => [tf, { bars, missing: [] }])), { trend: s.trend, entryRule: s.entryRule ?? true });
 
 const FORMS: readonly ScanFormation[] = HISTORY_FORMS;
-const IDENTITY: Partial<Record<ScanFormation, readonly string[]>> = { OBO: OBO_IDENTITY, LIB: LIB_IDENTITY, CDT: CDT_IDENTITY };
+const IDENTITY: Partial<Record<ScanFormation, readonly string[]>> = { OBO: OBO_IDENTITY, LIB: LIB_IDENTITY, CDT: CDT_IDENTITY, '2618': F2618_IDENTITY };
 
 /** Langsamer, sicherer Weg: Suche zu jedem Schluss im Fenster; gezeigte Handel, deren Einstiegskerze die letzte ist, mit dem Urteil dieses Laufs */
 function oracle(s: Series): string[] {
@@ -127,7 +128,16 @@ const LIB_TARGET = zig([100, 130, 112, 140, 105, 131, 100], [8, 8, 8, 4, 8, 8], 
 const CDT_STOP: Row[] = [...zig([120, 100, 130, 112, 129.85], 8, 0), plain(129.85, 130.4), [130.4, 131.8, 126.4, 131.6], ...Array.from({ length: 5 }, () => plain(131.6, 131.5))];
 const CDT_TARGET = zig([120, 100, 130, 112, 129.85, 100], 8, 3);
 
+// 2618 (1203-P1 Schritt 6): Verkauf mit Berührung in Kerze 50, danach Stop (Schluss über der Zone, Kerze 56) oder das eine Ziel; Reihen wie formation-ended-trade-drop-lib.spec.ts
+const F2618_STOP = zig([120, 100, 130, 112, 129.85, 98, 118.5, 136], 8, 3);
+const F2618_TARGET = zig([120, 100, 130, 112, 129.85, 98, 118.5, 90], 8, 3);
+
 const SERIES: (() => Series)[] = [
+  () => synthetic('2618 Verkauf: Stop', F2618_STOP),
+  () => synthetic('2618 Kauf: Stop (Spiegel)', mirror(F2618_STOP)),
+  () => synthetic('2618 Verkauf: Ziel', F2618_TARGET),
+  () => synthetic('2618 Kauf: Ziel (Spiegel)', mirror(F2618_TARGET)),
+  ...['f2618-buy-h4-01', 'f2618-sell-h4-01', 'f2618-open-h4-01', 'f2618-vol-h4-01'].map((n) => () => fixture(n)),
   () => synthetic('CDT Verkauf: Stop', CDT_STOP),
   () => synthetic('CDT Kauf: Stop (Spiegel)', mirror(CDT_STOP)),
   () => synthetic('CDT Verkauf: Ziel', CDT_TARGET),
@@ -175,6 +185,7 @@ test.describe('Formationsverlauf: gezeigte Handel aus dem Handelsbuch (1202-A3)'
     expect(counts.perForm.OBO ?? 0, 'OBO-Handel').toBeGreaterThan(0);
     expect(counts.perForm.LIB ?? 0, 'LIB-Handel').toBeGreaterThan(0);
     expect(counts.perForm.CDT ?? 0, 'CDT-Handel').toBeGreaterThan(0);
+    expect(counts.perForm['2618'] ?? 0, '2618-Handel').toBeGreaterThan(0);
     expect(Object.keys(counts.perForm).sort(), 'Formationen').toEqual([...HISTORY_FORMS].sort());
   });
 });

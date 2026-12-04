@@ -31,6 +31,7 @@ import { analyzeCyp } from '../../src/lib/formation/cypChecks';
 import { analyzeObo } from '../../src/lib/formation/oboChecks';
 import { analyzeLib } from '../../src/lib/formation/libChecks';
 import { analyzeCdt } from '../../src/lib/formation/cdtChecks';
+import { analyze2618 } from '../../src/lib/formation/f2618Checks';
 import { analyzeGar } from '../../src/lib/formation/garChecks';
 import type { Candidate } from '../../src/lib/formation/types';
 import { H4, barsOf, mirror, patched, plain, zig, type Row } from '../fixtures/formation-rows';
@@ -43,6 +44,7 @@ const abcd = (title: string, fn: () => void) => test(title, { tag: '@FRM-05' }, 
 const obo = (title: string, fn: () => void) => test(title, { tag: ['@FRM-10', '@FRM-54'] }, fn);
 const lib = (title: string, fn: () => void) => test(title, { tag: ['@FRM-09', '@FRM-54'] }, fn);
 const cdt = (title: string, fn: () => void) => test(title, { tag: ['@FRM-06', '@FRM-54'] }, fn);
+const f2618 = (title: string, fn: () => void) => test(title, { tag: ['@FRM-08', '@FRM-54'] }, fn);
 
 type Analyze = (ctx: FormationContext, t: number) => { tf: string; candidate: Candidate }[];
 const ctxOf = (rows: Row[]) => new FormationContext('TEST', { H4: { bars: barsOf(rows, H4), missing: [] } }, { trend: FIXTURE_TREND });
@@ -101,6 +103,15 @@ const CDT_STOP_ROWS: Row[] = [
 ];
 const CDT_TARGET_ROWS = zig([120, 100, 130, 112, 129.85, 100], 8, 3);
 
+/**
+ * 2618 (1203-P1 Schritt 6): Verkauf, Doppeltop wie in formation-2618-lib.spec.ts (Vorlauf-Hoch 120, Tief 100, H1 130, N 112, H2 129,85), Fall auf I 98 (Index 42), Rücklauf
+ * auf K 118,5: der Docht der Kerze 50 berührt 0.618 (117,68): Einstieg. Stop = Außenkante der Zonen von H1 und H2 (130; Schluss darüber), das eine Ziel = obere Kante der Zone
+ * von I (99,28; Docht darunter; TP2 −0.272 bleibt eine Zeichnung, 1203-P1.9 a). Stop: Anstieg auf 136, Kerze 56 schließt bei 131,6 über 130. Ziel: Fall auf 90, der Docht der
+ * Kerze 56 liegt unter 99,28. Vor dieser Änderung blieb ein beendeter 2618 „gültig“, weil 2618-09 nur die Schlüsse vor der Berührung zählt.
+ */
+const F2618_STOP_ROWS = zig([120, 100, 130, 112, 129.85, 98, 118.5, 136], 8, 3);
+const F2618_TARGET_ROWS = zig([120, 100, 130, 112, 129.85, 98, 118.5, 90], 8, 3);
+
 const CASES: (Case & { tag: typeof harmonic })[] = [
   { tag: harmonic, name: 'Butterfly Kauf', analyze: analyzeBut, rows: BUT_ROWS, entryIdx: 37, endIdx: 42, side: 'buy' },
   { tag: harmonic, name: 'Butterfly Verkauf (Spiegel)', analyze: analyzeBut, rows: mirror(BUT_ROWS), entryIdx: 37, endIdx: 42, side: 'sell' },
@@ -117,6 +128,10 @@ const CASES: (Case & { tag: typeof harmonic })[] = [
   { tag: cdt, name: 'CDT Kauf (Spiegel): Stop', analyze: analyzeCdt, rows: mirror(CDT_STOP_ROWS), entryIdx: 34, endIdx: 36, side: 'buy' },
   { tag: cdt, name: 'CDT Verkauf: das eine Ziel (Zone von N)', analyze: analyzeCdt, rows: CDT_TARGET_ROWS, entryIdx: 34, endIdx: 39, side: 'sell', end: 'target' },
   { tag: cdt, name: 'CDT Kauf (Spiegel): das eine Ziel', analyze: analyzeCdt, rows: mirror(CDT_TARGET_ROWS), entryIdx: 34, endIdx: 39, side: 'buy', end: 'target' },
+  { tag: f2618, name: '2618 Verkauf: Stop (Schluss über der Außenkante der Zone von H1 und H2)', analyze: analyze2618, rows: F2618_STOP_ROWS, entryIdx: 50, endIdx: 56, side: 'sell' },
+  { tag: f2618, name: '2618 Kauf (Spiegel): Stop', analyze: analyze2618, rows: mirror(F2618_STOP_ROWS), entryIdx: 50, endIdx: 56, side: 'buy' },
+  { tag: f2618, name: '2618 Verkauf: das eine Ziel (Zone von I)', analyze: analyze2618, rows: F2618_TARGET_ROWS, entryIdx: 50, endIdx: 56, side: 'sell', end: 'target' },
+  { tag: f2618, name: '2618 Kauf (Spiegel): das eine Ziel', analyze: analyze2618, rows: mirror(F2618_TARGET_ROWS), entryIdx: 50, endIdx: 56, side: 'buy', end: 'target' },
   { tag: lib, name: 'LIB Kauf (Spiegel): das eine Ziel', analyze: analyzeLib, rows: mirror(LIB_TARGET_ROWS), entryIdx: 38, endIdx: 45, side: 'buy', end: 'target' },
 ];
 

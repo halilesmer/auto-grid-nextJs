@@ -249,6 +249,11 @@ interface Real {
   side: 'sell' | 'buy';
   verdict: Candidate['verdict'];
   expect: Record<string, CheckState>;
+  /**
+   * Eigene Punkte (H1, N, H2, I, Öffnungszeit und Preis): geprüft mit `check2618Candidate` statt der Suche. Die Suche zeigt einen eingegangenen Handel, den der Schluss seiner
+   * Einstiegskerze nicht zeigte, nicht mehr (Regel B, 1122-A3.2; 1203-P1 Schritt 6); die Prüfung der Bedingungen hängt nicht daran.
+   */
+  points?: [number, number][];
 }
 
 const loadReal = (file: string) => named(`e2e/fixtures/formation/${file}.json`, parseFixture(JSON.parse(readFileSync(`e2e/fixtures/formation/${file}.json`, 'utf-8'))));
@@ -256,7 +261,8 @@ const loadReal = (file: string) => named(`e2e/fixtures/formation/${file}.json`, 
 const ALL = { '01': M, '02': M, '03': M, '04': M, '05': M, '06': M, '08': M, '09': N, '10': N } as const;
 const REAL: Real[] = [
   // Verkauf nach Doppeltop; Fib-Beginn = H2
-  { file: 'f2618-sell-h4-01', t: 1759737600, side: 'sell', verdict: 'valid', expect: { ...ALL, '07': N } },
+  // t ist der Schluss der Kerze 60, in der das eine Ziel fällt (Einstieg Kerze 58): der beendete Handel zeigt sich einmal; eine Kerze später ist er kein Kandidat mehr (1202-A3.1)
+  { file: 'f2618-sell-h4-01', t: 1759723200, side: 'sell', verdict: 'valid', expect: { ...ALL, '07': N } },
   // Verkauf; Fib-Beginn ist ein Hoch knapp unter H2 (E-8), zweiter Verkauf am selben Doppeltop
   { file: 'f2618-sell-h4-02', t: 1761811200, side: 'sell', verdict: 'valid', expect: { ...ALL, '07': N } },
   // Verkauf; Berührung nach 3 Tagen; 0.618 nahe einem Level einer größeren Bewegung
@@ -264,7 +270,7 @@ const REAL: Real[] = [
   // Kauf nach Doppelboden (Spiegelfall)
   { file: 'f2618-buy-h4-01', t: 1762747200, side: 'buy', verdict: 'valid', expect: { ...ALL, '07': M } },
   // Negativfall: volumenstarke Kerze gegen den Verkauf an der Berührung
-  { file: 'f2618-vol-h4-01', t: 1764374400, side: 'sell', verdict: 'invalid', expect: { ...ALL, '10': M } },
+  { file: 'f2618-vol-h4-01', t: 1764374400, side: 'sell', verdict: 'invalid', expect: { ...ALL, '10': M }, points: [[1764216000, 1.16131], [1764230400, 1.15761], [1764259200, 1.16011], [1764331200, 1.15546]] },
   // im Aufbau: 0.618 noch nicht erreicht (Korrekturtiefe 0.46)
   { file: 'f2618-open-h4-01', t: 1761177600, side: 'sell', verdict: 'forming', expect: { '01': M, '02': M, '03': M, '04': M, '05': N, '10': U } },
 ];
@@ -272,13 +278,18 @@ const REAL: Real[] = [
 for (const r of REAL) {
   frm(`echte Reihe ${r.file}`, () => {
     const fx = loadReal(r.file);
-    const c = analyze2618(new FormationContext(fx.symbol, { H4: fx.bars }, { trend: trendOf(fx.bars) }), r.t)[0].candidate;
+    const asked = (ctx: FormationContext) => {
+      if (!r.points) return analyze2618(ctx, r.t)[0].candidate;
+      const [h1, n, h2, i] = r.points.map(([time, price]) => ({ time, price }));
+      return check2618Candidate(ctx, r.t, { tf: 'H4', h1, n, h2, i });
+    };
+    const c = asked(new FormationContext(fx.symbol, { H4: fx.bars }, { trend: trendOf(fx.bars) }));
     expect(c.side).toBe(r.side);
     expect(c.verdict).toBe(r.verdict);
     for (const [n, want] of Object.entries(r.expect)) expect(state(c, `2618-${n}`), idOf(Number(n))).toBe(want);
     // Kein Blick in die Zukunft: ohne die späteren Kerzen derselbe Befund
     const known = fx.bars.filter((b) => b.time + H4 <= r.t);
-    const cut = analyze2618(new FormationContext(fx.symbol, { H4: known }, { trend: trendOf(known) }), r.t)[0].candidate;
+    const cut = asked(new FormationContext(fx.symbol, { H4: known }, { trend: trendOf(known) }));
     expect(cut.checks.map((x) => [x.id, x.state])).toEqual(c.checks.map((x) => [x.id, x.state]));
     expect(cut.verdict).toBe(c.verdict);
   });
