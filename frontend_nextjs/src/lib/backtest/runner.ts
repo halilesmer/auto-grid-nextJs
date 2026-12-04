@@ -22,7 +22,7 @@ import { TF_SECONDS, TRADE_ACTION_PENDING, TRADE_ACTION_REMOVE, TRADE_RETCODE_DO
 import { toTimeframe, zget, zoneLogId } from '@/lib/backtest/engine/helpers';
 import { BOT_REACT_DELAY_S, sltpDelaySeconds } from '@/lib/backtest/botDelay';
 import { DEFAULT_PROFILE, type CalibrationProfile } from '@/lib/backtest/calibration';
-import { botTurnsActive, type BotTurns } from '@/lib/backtest/botTurns';
+import { botTurnsActive, TURN_PHASES_DEFAULT, type BotTurns } from '@/lib/backtest/botTurns';
 import { zoneSymbolOf } from '@/lib/backtest/engine/zoneSelector';
 import type { ConversionPair, RateSeries } from '@/lib/backtest/broker/conversion';
 import { RunError, RunLog, type RunLogLine } from '@/lib/backtest/runContext';
@@ -94,7 +94,7 @@ export interface RunModel {
   /**
    * BKT-31: nur mit `botTurns`. Eine Tur läuft in zwei Phasen: Kopf (Kurslesung, Zombie-Löschen, TP/SL) bei `snapAt`, Zonen
    * bei `zoneAt`; dazwischen laufen die Ticks. Der Kopf sieht nur die Positionen bis dahin, TP/SL wirkt zur Op-Zeit, die
-   * Zonen lesen frisch. Ohne Angabe (Vorgabe TURN_PHASES_DEFAULT = false): bytegleich zum Ein-Zeitpunkt-Modell.
+   * Zonen lesen frisch. Ohne Angabe gilt TURN_PHASES_DEFAULT (an); false = bytegleich zum Ein-Zeitpunkt-Modell.
    */
   turnPhases?: boolean;
   /** BKT-31 (S): nur mit `turnPhases`. Löschen ist für den Bot sofort fertig, wirkt im Broker zur Op-Zeit (Vorgabe true) */
@@ -341,7 +341,7 @@ export function runBacktest(input: RunInput): RunResult {
   const activeAt = new Map<number, number>();
   const sendTimes: number[] = [];
   // BKT-31: zwei Phasen je Tur
-  const phases = !!turns && model.turnPhases === true;
+  const phases = !!turns && (model.turnPhases ?? TURN_PHASES_DEFAULT) === true;
   const removeAtOn = phases && model.removeAtOp !== false;
   /** Nennzeit des laufenden Ereignisses (Kopf bei snapAt, Zonen bei zoneAt); null außerhalb */
   let eventTime: number | null = null;
