@@ -369,6 +369,23 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     setActive(null);
     setView({ tf: next });
   };
+  /** Opens a favorite in the chart: product, formation and timeframe; `byFilter` = the formation button chose it, the panel stays open below 1024 px */
+  const showFavorite = (next: string, form: ScanFormation | null, byFilter = false) => {
+    clearSelection();
+    // Favorites apply live: a click in a past view opens the product live (FRM-38)
+    if (pastAt !== null) setAt(null);
+    setSymbol(next);
+    // With a timeframe: its formation while the chart is on it (as before); "Hepsi": the chart timeframe if the formation is there, else the highest one with it
+    const target = favoriteTarget(results[next], favScope, form, contextTf);
+    if (target) setView(target);
+    else if (byFilter && form) setView({ form });
+    // Unter 1024 px liegt die Karte über dem Chart
+    if (window.innerWidth < 1024) {
+      if (!byFilter) sidebar.close();
+    }
+    // 1201-A1.1/.3: from lg the card opens beside the favorites (tab "conditions" if it was closed) and stays open on another product
+    else if (!sidebar.cardOpen) sidebar.showCard('conditions');
+  };
   const pickFavoriteForm = (next: ScanFormation) => {
     if (filter === next) {
       setFormFilter(null);
@@ -376,7 +393,10 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     }
     setFormFilter(next);
     setActive(null);
-    setView({ form: next });
+    // 1204: the formation is the last step of the filter: the first product of the filtered table opens at once
+    const first = favoriteSymbols(favorites.symbols, results, favScope, next)[0];
+    if (first) showFavorite(first, next, true);
+    else setView({ form: next });
   };
   const openFavorite = (next: string) => {
     // 1201-A1.2: from lg a second click on the product whose card is open closes the card; the chart and the selected row stay
@@ -384,17 +404,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       sidebar.setCard(false);
       return;
     }
-    clearSelection();
-    // Favorites apply live: a click in a past view opens the product live (FRM-38)
-    if (pastAt !== null) setAt(null);
-    setSymbol(next);
-    // With a timeframe: its formation while the chart is on it (as before); "Hepsi": the chart timeframe if the formation is there, else the highest one with it
-    const target = favoriteTarget(results[next], favScope, filter, contextTf);
-    if (target) setView(target);
-    // Unter 1024 px liegt die Karte über dem Chart
-    if (window.innerWidth < 1024) sidebar.close();
-    // 1201-A1.1/.3: from lg the card opens beside the favorites (tab "conditions" if it was closed) and stays open on another product
-    else if (!sidebar.cardOpen) sidebar.showCard('conditions');
+    showFavorite(next, filter);
   };
   // Fenster „Geçmiş“ (1202-A3): Favoriler-Liste bleibt, das Fenster liest die Aufzeichnung des Kontos
   const [historyOpen, setHistoryOpen] = useState(false);

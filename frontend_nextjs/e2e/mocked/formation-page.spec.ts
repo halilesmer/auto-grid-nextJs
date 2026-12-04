@@ -1329,6 +1329,26 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
     expect(await rowSymbols(page)).toEqual(['EURUSD', 'GBPUSD']);
   });
 
+  // 1204: the formation is the last step of the filter; its first product opens without a row click, and the card stays open on a repeat
+  test('Klick auf eine Formation öffnet das erste Produkt der gefilterten Tabelle', { tag: '@FRM-29' }, async ({ page, worker }) => {
+    await openWithFavorites(page, worker, ['GBPUSD', 'EURUSD']);
+    await expect(page).not.toHaveURL(/symbol=GBPUSD/);
+    await page.getByTestId('fav-form-GAR').click();
+    await expect(page).toHaveURL(/symbol=GBPUSD/);
+    await expect(page).toHaveURL(/form=GAR/);
+    const first = page.locator('[data-testid="favorites-row"][data-symbol="GBPUSD"]');
+    await expect(first).toHaveAttribute('data-active', 'true');
+    await expect(first).toHaveAttribute('data-card-open', 'true');
+    // The second click removes the filter only: the product stays
+    await page.getByTestId('fav-form-GAR').click();
+    await expect(page.getByTestId('fav-form-GAR')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page).toHaveURL(/symbol=GBPUSD/);
+    // The same product again: the card does not close (a row click on it would close it)
+    await page.getByTestId('fav-form-GAR').click();
+    await expect(first).toHaveAttribute('data-card-open', 'true');
+    await expect(page.getByTestId('favorites-sidebar')).toBeVisible();
+  });
+
   test('Klick auf die Zeile öffnet Produkt, Formation und Zeitraum im Chart', { tag: '@FRM-29' }, async ({ page, worker }) => {
     await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);
     await page.getByTestId('fav-tf-H1').click();
