@@ -70,8 +70,17 @@ const fractalCache = new WeakMap<FormationBar, Record<ZoneSide, FractalEntry | u
 
 /** Indizes aller Fraktale einer Seite, alt → neu (FRZ-01 bis FRZ-04) */
 export function fractalIndices(bars: Bars, side: ZoneSide): number[] {
+  const { list, end } = fractalIndexView(bars, side);
+  return list.slice(0, end);
+}
+
+/**
+ * Wie `fractalIndices`, ohne Kopie (1204-A2.5): die ersten `end` Einträge von `list` sind die Fraktale der Ansicht `bars`. `list` gehört dem Cache und wächst mit
+ * längeren Ansichten; nur lesen, und nur sofort (eine spätere längere Ansicht hängt an).
+ */
+export function fractalIndexView(bars: Bars, side: ZoneSide): { list: readonly number[]; end: number } {
   const n = bars.length;
-  if (n === 0) return [];
+  if (n === 0) return { list: [], end: 0 };
   let slots = fractalCache.get(bars[0]);
   if (!slots) fractalCache.set(bars[0], (slots = { resistance: undefined, support: undefined }));
   let e = slots[side];
@@ -86,10 +95,15 @@ export function fractalIndices(bars: Bars, side: ZoneSide): number[] {
     e.upto = n;
     e.src = bars;
   }
-  // Kürzere Ansicht: nur Fraktale mit i < n − N
-  let end = e.out.length;
-  while (end > 0 && e.out[end - 1] >= n - N) end--;
-  return e.out.slice(0, end);
+  // Kürzere Ansicht: nur Fraktale mit i < n − N (die Liste ist aufsteigend: Binärsuche statt Rückwärtslauf)
+  let lo = 0;
+  let hi = e.out.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (e.out[mid] < n - N) lo = mid + 1;
+    else hi = mid;
+  }
+  return { list: e.out, end: lo };
 }
 
 type WidthRule = 'base' | 'thin' | 'wickless' | 'manipulation';

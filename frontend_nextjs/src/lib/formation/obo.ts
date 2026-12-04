@@ -4,7 +4,7 @@
  * bzw. K und RS. Die Nackenlinie läuft durch N1 und N2 und wird nach rechts verlängert. Es fließen nur Kerzen der übergebenen
  * Liste ein, also nur geschlossene Kerzen bis t. Preise laufen über `outward(Seite, Preis)`; OBO (es = Widerstand) und TOBO sind derselbe Code.
  */
-import { closesBeyond, fractalIndices, outward, wickEnd, type ZoneSide } from './frz';
+import { closesBeyond, fractalIndexView, fractalIndices, outward, wickEnd, type ZoneSide } from './frz';
 import { FRZ_PARAMS, OBO_PARAMS } from './params';
 import type { FormationBar } from './types';
 
@@ -38,11 +38,42 @@ export function peaksOf(bars: Bars, side: ZoneSide): ObPoint[] {
   return peaks;
 }
 
-/** Äußerstes fertiges Fraktal der Seite `side` zwischen den Kerzen `from` und `to`; null ohne eines */
+/**
+ * Die jüngsten `count` Punkte von `peaksOf` (dieselben Punkte, alt → neu), von hinten gerechnet (1204-A2.5): eine Folge benachbarter Fraktale (Abstand höchstens die
+ * Nachbarkerzen) ist ein Punkt, das äußerste gilt, bei Gleichstand das erste. `peaksOf(...).slice(-count)` ging jedes Mal alle Fraktale der Reihe durch.
+ */
+export function recentPeaksOf(bars: Bars, side: ZoneSide, count: number): ObPoint[] {
+  const { list, end } = fractalIndexView(bars, side);
+  const out: ObPoint[] = [];
+  let i = end - 1;
+  while (i >= 0 && out.length < count) {
+    let j = i;
+    while (j > 0 && list[j] - list[j - 1] <= FRZ_PARAMS.neighbors) j--;
+    let best: ObPoint | null = null;
+    for (let m = j; m <= i; m++) {
+      const price = wickEnd(bars[list[m]], side);
+      if (best === null || outward(side, price) > outward(side, best.price)) best = { idx: list[m], price };
+    }
+    out.push(best!);
+    i = j - 1;
+  }
+  return out.reverse();
+}
+
+/** Äußerstes fertiges Fraktal der Seite `side` zwischen den Kerzen `from` und `to`; null ohne eines (bei Gleichstand das erste) */
 export function innerExtreme(bars: Bars, side: ZoneSide, from: number, to: number): ObPoint | null {
+  const { list, end } = fractalIndexView(bars, side);
+  // erstes Fraktal nach `from` (Liste aufsteigend), dann bis vor `to`
+  let lo = 0;
+  let hi = end;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid] <= from) lo = mid + 1;
+    else hi = mid;
+  }
   let best: ObPoint | null = null;
-  for (const idx of fractalIndices(bars, side)) {
-    if (idx <= from || idx >= to) continue;
+  for (let m = lo; m < end && list[m] < to; m++) {
+    const idx = list[m];
     const price = wickEnd(bars[idx], side);
     if (best === null || outward(side, price) > outward(side, best.price)) best = { idx, price };
   }
@@ -55,7 +86,7 @@ export function innerExtreme(bars: Bars, side: ZoneSide, from: number, to: numbe
  */
 export function basesOf(bars: Bars, es: ZoneSide): OboBase[] {
   const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
-  const recent = peaksOf(bars, es).slice(-OBO_PARAMS.maxPeaks);
+  const recent = recentPeaksOf(bars, es, OBO_PARAMS.maxPeaks);
   const out: OboBase[] = [];
   for (let j = recent.length - 1; j >= Math.max(1, recent.length - OBO_PARAMS.maxHeads); j--) {
     const k = recent[j];
