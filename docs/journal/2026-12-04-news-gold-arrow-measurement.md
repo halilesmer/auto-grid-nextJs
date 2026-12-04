@@ -3,7 +3,7 @@ date: 2026-12-04
 author: Claude
 type: measurement
 status: closed
-pr: []
+pr: [750]
 features: [NWS-02]
 areas: [worker, frontend]
 ---
@@ -106,7 +106,7 @@ Neither rule is better than the other; both are close to a coin flip in conflict
 | # | Recommendation | Confidence |
 |---|---|---|
 | 1 | Remove the indirect arrows (EUR, GBP, JPY, CAD, CHF). n is 1 150–1 270 per horizon, so the 95 % interval is about ±2.9 points; an edge above 3 points is ruled out for moderate + high at 5 and 15 minutes. | High that there is no useful edge; medium that the indirect link is absent in general (DXY weights, one broker feed). |
-| 2 | Keep the direct USD gold arrow, but say in the hint that it is a short-term, weak signal: about 55 % in the first 5 minutes after the release, nothing after 15 minutes. Do not sell it as a trade signal. | Medium. p is 0.002–0.003 in measure A, 0.014 in measure B. The test count is large, the size is small, and the effect is stronger in 2026 than in 2024–25. |
+| 2 | Keep the direct USD gold arrow, but say in the hint that it is a short-term, weak signal: about 55 % in the first 5 minutes after the release, nothing after 15 minutes. Do not sell it as a trade signal. | Medium to low. p is 0.002–0.003 in measure A, 0.014 in measure B. The strongest cell (p 0.002) does not pass the Bonferroni limit for about 80 tests (about 0.0006). The confidence rests on the result being above 50 % at more than one horizon and in 4 of 5 half years. The size is small and the effect is stronger in 2026 than in 2024–25. |
 | 3 | Remove the gold arrow for USD values with no dollar link (EIA, Baker Hughes, CFTC; event codes start with `eia-`, `baker-hughes-`, `cftc-`, also `api-`). No signal and no reason for one. | Medium (wide error). |
 | 4 | Importance low: no reason to separate it from moderate and high at 5 minutes (54.4 % against 56.3 %); keep as is. | Low. |
 | 5 | One net arrow per minute does not help: the net rule is no better than the single arrows, and the conflicts stay after change 1 (538 of 1 136 USD minutes conflict inside USD). If the card must show one gold arrow per minute, show none (or a neutral mark) when the USD arrows disagree. This was not measured separately. | Low. |
