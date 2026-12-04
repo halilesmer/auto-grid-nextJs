@@ -1225,9 +1225,9 @@
       "tests": 7
     },
     "e2e": {
-      "datum": "2026-12-01",
+      "datum": "2026-12-04",
       "status": "passed",
-      "tests": 28
+      "tests": 36
     },
     "unit": {
       "datum": "2026-12-01",
