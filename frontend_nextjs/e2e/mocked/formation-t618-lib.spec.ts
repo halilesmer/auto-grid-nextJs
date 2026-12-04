@@ -294,9 +294,11 @@ const REAL: Real[] = [
   { file: 't618-buy-h4-01', oldP: 1766131200, t: 1766404800, none: true, with2618: false },
   // K2 freigegeben 2026-11-04: das frühere P ohne Freigabe fällt weg; die Suche wählt P an der Kerze 11-25 00:00 (Verkauf, vorher: gültiger Kauf).
   // Kraftverlust ☐, Linie und Bruch ☑, Wechsel, I und Berührung ☐ (Berührung von 0.618 ohne Wechsel davor)
-  { file: 't618-buy-h4-02', t: 1764072000, side: 'sell', verdict: 'invalid', expect: { '01': N, '02': M, '03': M, '04': M, '05': N, '06': N, '07': N }, with2618: true },
+  // 1203-P1 Schritt 6: das 2618 dieser Reihe (Kauf, Berührung 2025-11-25 04:00) erreicht sein Ziel (101.277) in der Berührungskerze; ein beendeter Handel ist kein Kandidat mehr (finishedBefore), 2618 ist hier nicht mehr gültig (vorher gültig, ohne Stand)
+  { file: 't618-buy-h4-02', t: 1764072000, side: 'sell', verdict: 'invalid', expect: { '01': N, '02': M, '03': M, '04': M, '05': N, '06': N, '07': N }, with2618: false },
   // Negativfall: keine Kraftverlust-Folge (T618-01 ☐); ein Doppeltop mit Rücklauf gibt es dort trotzdem (2618 gültig)
-  { file: 't618-bad-h4-01', t: 1764129600, side: 'sell', verdict: 'invalid', expect: { '01': N, '02': M, '03': M, '04': M }, with2618: true },
+  // 1203-P1 Schritt 6: dasselbe 2618 wie bei t618-buy-h4-02 ist beendet (Ziel) und fällt aus der Auswahl, with2618 gilt jetzt false
+  { file: 't618-bad-h4-01', t: 1764129600, side: 'sell', verdict: 'invalid', expect: { '01': N, '02': M, '03': M, '04': M }, with2618: false },
   // K2 freigegeben 2026-11-04: Negativfall, die Suche wählt P eine Kerze früher (11-20 12:00); T618-01 ☐ (vorher T618-03 ☐ am alten P), Linie nach TRD-34 gültig
   { file: 't618-bad-h4-02', t: 1763755200, side: 'sell', verdict: 'invalid', expect: { '01': N, '02': M, '03': M, '07': N }, with2618: false },
   // K2 freigegeben 2026-11-04: im Aufbau wurde kein Kandidat (P ohne Freigabe der Linie)

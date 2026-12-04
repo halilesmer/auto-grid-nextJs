@@ -29,6 +29,7 @@ import { historyStart } from './shownTrade';
 import { emergencyStopOf } from './trade';
 import { withTrade, type TradeInput } from './tradeApply';
 import { tradeStatusOf } from './tradeStatus';
+import { trendDirAt } from './trendDirAt';
 import type { TrendModel } from './trd';
 import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
 import { buildEnv, dirSide, envFor, neighborTf, type Env } from './reasons';
@@ -110,7 +111,9 @@ function evaluate(env: Env, tf: ContextTimeframe, s: CdtFirstShape, withTradeBlo
   add('CDT-03', flag(fractalDone(n.idx, cs) && n.price === wickEnd(bars[n.idx], cs)));
   const depth = depthOf(env, tf, es, h1, n.price);
   add('CDT-04', depth === null ? U : flag(depth >= CDT_PARAMS.minCorrection), depth ?? undefined);
-  const core = cdtCore(env, tf, es, h1, h2, zone);
+  // Trendrichtung bei H2 (CDT-06) aus einem Lauf je Reihe (`trendDirAt`, derselbe Wert wie `formationTrendDir`): die Regel B misst die heutigen Paare zu jedem früheren
+  // Schluss voll, und `formationTrendDir` baute dabei den Trendzug für jede Ansicht neu (1204-A2.5)
+  const core = cdtCore(env, tf, es, h1, h2, zone, (idx) => trendDirAt(view, idx));
   add('CDT-05', core.c05);
   add('CDT-06', core.c06);
 

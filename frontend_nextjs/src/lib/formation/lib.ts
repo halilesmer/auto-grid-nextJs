@@ -95,21 +95,48 @@ export function pairsOf(pivots: readonly Pivot[], es: ZoneSide): LibBase[] {
 /** Wendepunkte, die nach Kerze `k` gezeichnet waren, aus den Spannen eines späteren Trends; aufsteigende Kerzen laufen ohne neues Prüfen aller Spannen */
 export function pivotsSweep(): (trend: Pick<TrendModel, 'spans'> | undefined, k: number) => Pivot[] {
   let current: Pick<TrendModel, 'spans'> | undefined;
-  let sorted: PivotSpan[] = [];
-  let next = 0;
-  let alive = new Set<PivotSpan>();
+  let byFrom: PivotSpan[] = [];
+  let byTo: PivotSpan[] = [];
+  let nextFrom = 0;
+  let nextTo = 0;
+  let pos = new Map<PivotSpan, number>();
+  let alive: PivotSpan[] = [];
   let last = -1;
+    // 1204-A2.5: die lebenden Spannen bleiben nach (Kerze des Wendepunkts, Reihenfolge nach Beginn) sortiert; vorher wurde die ganze Menge bei jeder Kerze
+    // kopiert, durchsucht und sortiert. Lebend nach Kerze k: Beginn ≤ k und nicht Ende ≤ k (dieselbe Menge wie Hinzufügen und Löschen der Menge).
+  const at = (sp: PivotSpan): number => {
+    let lo = 0;
+    let hi = alive.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      const a = alive[mid];
+      if (a.pivot.idx - sp.pivot.idx < 0 || (a.pivot.idx === sp.pivot.idx && pos.get(a)! < pos.get(sp)!)) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
   return (trend, k) => {
     if (trend !== current || k < last) {
       current = trend;
-      sorted = [...(trend?.spans ?? [])].sort((a, b) => a.from - b.from);
-      next = 0;
-      alive = new Set();
+      byFrom = [...(trend?.spans ?? [])].sort((a, b) => a.from - b.from);
+      pos = new Map(byFrom.map((sp, i) => [sp, i]));
+      byTo = byFrom.filter((sp) => Number.isFinite(sp.to)).sort((a, b) => a.to - b.to);
+      nextFrom = 0;
+      nextTo = 0;
+      alive = [];
     }
     last = k;
-    while (next < sorted.length && sorted[next].from <= k) alive.add(sorted[next++]);
-    for (const sp of alive) if (sp.to <= k) alive.delete(sp);
-    return [...alive].map((sp) => sp.pivot).sort((a, b) => a.idx - b.idx);
+    while (nextFrom < byFrom.length && byFrom[nextFrom].from <= k) {
+      const sp = byFrom[nextFrom++];
+      if (sp.to <= k) continue;
+      alive.splice(at(sp), 0, sp);
+    }
+    while (nextTo < byTo.length && byTo[nextTo].to <= k) {
+      const sp = byTo[nextTo++];
+      const i = at(sp);
+      if (alive[i] === sp) alive.splice(i, 1);
+    }
+    return alive.map((sp) => sp.pivot);
   };
 }
 

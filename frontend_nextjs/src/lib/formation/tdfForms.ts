@@ -5,7 +5,7 @@
  * nur fertige Fraktale der übergebenen Kerzen. Welcher Kandidat gilt, entscheidet `analyzeTdf` an den Bedingungen.
  */
 import { otherSide, outward, zoneGeometry, type ZoneSide } from './frz';
-import { innerExtreme, peaksOf, type ObPoint } from './obo';
+import { innerExtreme, peaksOf, recentPeaksOf, type ObPoint } from './obo';
 import { TDF_PARAMS, type ContextTimeframe } from './params';
 import { closeBeyondAfter, farEdge, lineAt, reaches } from './tdf';
 import type { FormationBar } from './types';
@@ -48,7 +48,7 @@ export type TdfBase = FlagBase | TriangleBase | BowlBase | BoxBase;
 
 /** Jüngste Fraktale von `es`, jüngstes zuerst: die Kandidaten für das Impulsende H1 (das Fraktal vor der Pause) */
 export function recentPeaks(bars: Bars, es: ZoneSide): ObPoint[] {
-  return peaksOf(bars, es).slice(-TDF_PARAMS.maxImpulses).reverse();
+  return recentPeaksOf(bars, es, TDF_PARAMS.maxImpulses).reverse();
 }
 
 const after = (points: readonly ObPoint[], idx: number): ObPoint[] => points.filter((p) => p.idx > idx);

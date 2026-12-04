@@ -8,7 +8,7 @@
 import type { ScanFormation } from './scan';
 
 export const RULE_VERSION: Record<ScanFormation, number> = {
-  '2618': 3,
+  '2618': 4,
   ABCD: 2,
   GAR: 2,
   BAT: 2,
@@ -37,6 +37,7 @@ export const RULE_FILES: Record<ScanFormation, string[]> = {
     'frontend_nextjs/src/lib/formation/cdtChecks.ts',
     'frontend_nextjs/src/lib/formation/cdtStopException.ts',
     'frontend_nextjs/src/lib/formation/f2618.ts',
+    'frontend_nextjs/src/lib/formation/f2618Base.ts',
     'frontend_nextjs/src/lib/formation/f2618Checks.ts',
     'frontend_nextjs/src/lib/formation/fib.ts',
     'frontend_nextjs/src/lib/formation/frz.ts',
@@ -58,6 +59,7 @@ export const RULE_FILES: Record<ScanFormation, string[]> = {
     'frontend_nextjs/src/lib/formation/trdFormation.ts',
     'frontend_nextjs/src/lib/formation/trdSplit.ts',
     'frontend_nextjs/src/lib/formation/trdZug.ts',
+    'frontend_nextjs/src/lib/formation/trendDirAt.ts',
     'frontend_nextjs/src/lib/formation/types.ts',
     'frontend_nextjs/src/lib/formation/xabcd.ts',
     'frontend_nextjs/src/lib/serverTime.ts',
@@ -281,6 +283,7 @@ export const RULE_FILES: Record<ScanFormation, string[]> = {
     'frontend_nextjs/src/lib/formation/trdFormation.ts',
     'frontend_nextjs/src/lib/formation/trdSplit.ts',
     'frontend_nextjs/src/lib/formation/trdZug.ts',
+    'frontend_nextjs/src/lib/formation/trendDirAt.ts',
     'frontend_nextjs/src/lib/formation/types.ts',
     'frontend_nextjs/src/lib/serverTime.ts',
   ],

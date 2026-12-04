@@ -41,7 +41,7 @@ export interface SingleTargetView {
 }
 
 /** Hinweis auf die Herkunft des Ziels je Formation (Entwurf 1203-D1); jede Formation fügt ihren beim Anschluss hinzu */
-const TARGET_NOTE: Partial<Record<string, MessageKey>> = { OBO: 'formation.trade.targetNote.obo', LIB: 'formation.trade.targetNote.lib', CDT: 'formation.trade.targetNote.cdt' };
+const TARGET_NOTE: Partial<Record<string, MessageKey>> = { OBO: 'formation.trade.targetNote.obo', LIB: 'formation.trade.targetNote.lib', CDT: 'formation.trade.targetNote.cdt', '2618': 'formation.trade.targetNote.f2618' };
 
 export function singleTargetView(trade: Trade, side: Side, code?: string): SingleTargetView {
   const status = trade.status;
