@@ -34,7 +34,7 @@ The coordinator asked to remove the cost of the earlier searches of rule B (1122
 ## Evidence
 - Red at main, green after: `formation-shown-memo-lib.spec.ts` (FRM-57). main: first scan 186, next candle 186 (`expect(next.tradeAt) ≤ max(10, first / 20)` fails). This branch: next candle 0 earlier searches of OBO, LIB and CDT; for all formations (with AB=CD and the harmonics) 206 → 16 computed, 190 taken.
 - Same result with and without the memo (FRM-57): the next candle scan, and five changed contexts after a scan with the default settings: trend setting (`ewoSource` `hl2`), entry rule off, other symbol with the same candles, other set of timeframes (no M15), and one changed H1 candle in the middle of the series. The first four take 0 entries. The last one takes only the closes before the changed candle. Each result is the same JSON as the same context without the memo.
-- Golden (`formation-scan-golden-lib.spec.ts`, `KEY_MAX=75000 EVALUATED_MAX=6000`, 1 worker): 118 passed on this branch; all `formation-*-lib.spec.ts` (oracle equivalence `formation-history-lib.spec.ts` included) passed on this branch, and 2 835 passed on the 2618 tree (`dc764771`) with this change.
+- Golden (`formation-scan-golden-lib.spec.ts`, `KEY_MAX=75000 EVALUATED_MAX=6000`, 1 worker) and all `formation-*-lib.spec.ts` (oracle equivalence `formation-history-lib.spec.ts` included): 2 835 passed after the rebase on main with 2618 (`c771cdd1`), with 118 golden tests and no changed hash.
 - Two tests were changed only to keep their measurement free of the memo: `formation-scan-share-lib.spec.ts` (FRM-18) counts candle views of two scans of the same series; the second scan took the closes of the first (7 249 views instead of 7 339). It now empties the memo before each scan. The FRM-57 tests empty it first, because other tests in the same process can scan the same series.
 - `RULE_FILES` stay the same: `shownTrade.ts` uses `7 * DAY_SEC` for W1 and does not import `weekly.ts`. `Rule-Version: unchanged` for all eleven formations (shared files, golden the same).
 
@@ -44,25 +44,27 @@ Node scan of four pages (three real page times and the M15 mock page), page tren
 - next candle: scan at N − 1 (memo empty before), then the measured scan at N (the live page);
 - same data: scan, then the measured scan of the same series.
 
-Before the 2618 merge (2618 = local tree `dc764771`, PR 748 not merged yet):
+After the 2618 merge (main `c771cdd1` with PR 748; this branch rebased on it). Load 2.3 to 3.9:
 
 | Tree | cold | × base | next candle | × base | same data | × base |
 |---|---|---|---|---|---|---|
-| Before OBO (`e5c8ef9d`) | 882 | 1.00 | 847 | 0.96 | 741 | 0.84 |
-| main (`b65dea4a`) | 1289 | 1.46 | 1270 | 1.44 | 1124 | 1.27 |
-| main + this change | 1246 | 1.41 | 1005 | 1.14 | 956 | 1.08 |
-| 2618 | 2611 | 2.96 | 2468 | 2.80 | 2346 | 2.66 |
-| 2618 + this change | 2566 | 2.91 | 1004 | 1.14 | 928 | 1.05 |
+| Before OBO (`e5c8ef9d`) | 877 | 1.00 | 839 | 0.96 | 729 | 0.83 |
+| main (`c771cdd1`, with 2618) | 2588 | 2.95 | 2482 | 2.83 | 2343 | 2.67 |
+| This branch | 2463 | 2.81 | 1023 | 1.17 | 930 | 1.06 |
+
+Per page (ms, pages 1 to 3 and the M15 mock page): main next candle 608 / 620 / 617 / 637, this branch next candle 258 / 253 / 257 / 255; main cold 708 / 616 / 590 / 674, this branch cold 621 / 594 / 602 / 646.
+
+Target of the coordinator: main with 2618 ≤ 2 × base, ideally near 1.50 ×. Met for the live page (next candle 1.17 ×, same data 1.06 ×). Not met for the cold scan (2.81 ×; the difference to main is in the noise of the cold runs, this change does not act on it).
 
 Growth (M15 mock series cut to 1/4, 1/2 and the full length, best of 4 runs in 3 rounds, ms):
 
 | Tree | cold 1/4 | 1/2 | full | full ÷ 1/2 | next candle 1/4 | 1/2 | full | full ÷ 1/2 |
 |---|---|---|---|---|---|---|---|---|
-| Before OBO | 62 | 125 | 199 | 1.6 | 56 | 128 | 223 | 1.7 |
-| main | 75 | 170 | 306 | 1.8 | 71 | 171 | 335 | 2.0 |
-| main + this change | 73 | 170 | 307 | 1.8 | 63 | 144 | 251 | 1.7 |
-| 2618 | 105 | 268 | 639 | 2.4 | 95 | 268 | 667 | 2.5 |
-| 2618 + this change | 108 | 279 | 637 | 2.3 | 67 | 153 | 258 | 1.7 |
+| Before OBO | 62 | 125 | 200 | 1.6 | 56 | 128 | 224 | 1.75 |
+| main (with 2618) | 106 | 278 | 649 | 2.3 | 100 | 276 | 676 | 2.45 |
+| This branch | 108 | 268 | 641 | 2.4 | 64 | 151 | 256 | 1.7 |
+
+The same measurement before the 2618 merge (2618 as the local tree `dc764771`) gave the same picture: 2618 next candle 2.80 × → 1.14 ×, cold 2.96 × → 2.91 ×; main without 2618 next candle 1.44 × → 1.14 ×. The scripts and logs are in the shared notes of the session (`1204-A3.2-olcum/`).
 
 ## Limits
 - **This change does not decrease the cold scan** (first page load, each CI e2e test, change of symbol or settings to a series that is not in the memo). The cold cost is in the `measure` work of each formation (2618: about 600 ms of its 840 ms on the M15 mock page; profile in the shared notes, 1204-A2). The coordinator handles it separately before TDF.
@@ -70,5 +72,4 @@ Growth (M15 mock series cut to 1/4, 1/2 and the full length, best of 4 runs in 3
 - A context that searched before `isolateShown` keeps its taken entries; `history.ts` isolates before its first search.
 
 ## Open
-- Measure again after PR 748 is merged and this branch is rebased (then the PR).
 - Cold scan cost of 2618 and TDF: per formation, before TDF (coordinator).
