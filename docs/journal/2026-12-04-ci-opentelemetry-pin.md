@@ -3,7 +3,7 @@ date: 2026-12-04
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [752]
 features: []
 areas: [worker, ci]
 ---
@@ -26,6 +26,9 @@ Reproduction in a clean venv (fastapi 0.165.1, httpx, one GET route with `TestCl
 ## VPS
 The live worker is not affected now: `self_updater.py` runs `pip install -r requirements.txt` only when `requirements.txt` changes, and without `--upgrade`. This change does not touch `requirements.txt`.
 
+## Pin in requirements.txt (decision 1204-A2.3)
+A new VPS installation (`bootstrap-user.ps1`) installs `requirements.txt` without versions and can get the same broken pair. Halil decided on 2026-12-04: pin also in `requirements.txt` (`opentelemetry-api<1.46`). The self-updater sees the changed file and runs `pip install -r requirements.txt` once on the VPS. Without `--upgrade`, the installed fastapi stays; only `opentelemetry-api` is installed or kept below 1.46.
+
 ## Open
-- A new VPS installation (`bootstrap-user.ps1`) installs `requirements.txt` without versions. It can get the same broken pair. Decision for Halil: pin also in `requirements.txt`. That change makes the self-updater run `pip install` on the VPS.
+- After the VPS pulled the change: the self-updater status must show "requirements.txt değişti, bağımlılıklar kuruldu (pip install)" and the worker must answer requests.
 - Remove the pin when a fastapi or opentelemetry-api release fixes the pair.
