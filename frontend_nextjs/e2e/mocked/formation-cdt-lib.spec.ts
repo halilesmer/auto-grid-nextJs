@@ -117,6 +117,12 @@ const FIB_AT: At = { h1: 26, n: 34, h2: 42 };
 const DIV_BEAR = zig([100, 130, 112, 135, 120, 138], 12);
 const DIV_NONE = zig([100, 130, 112, 135, 120, 150], 12);
 const DIV_AT: At = { h1: 38, n: 50, h2: 62 };
+/**
+ * Trend dreht zwischen H1 und H2 (CDT-06, 2. Satz): H1 130@18, Fall auf 95@26 schließt unter dem Tief 100 (rot), Korrektur 115@34,
+ * Tief 90@42, Anstieg schließt über 115 (wieder grün), H2 129,85@50 berührt die Zone. Am H2 ist der Trend grün, aber er hat seit H1 gedreht.
+ */
+const TURNED = zig([120, 100, 130, 95, 115, 90, 129.85], 8, 3);
+const TURNED_AT: At = { h1: 18, n: 42, h2: 50 };
 const D1_UP = zig([10, 40, 28, 38]);
 const D1_DOWN = mirror(D1_UP);
 
@@ -180,6 +186,11 @@ const CASES: Case[] = [
     name: 'Abwärtstrend beim Anlauf: kein Doppeltop',
     candidate: () => run({ H4: DOWN }, AT),
     expect: { 'CDT-06': N },
+  },
+  {
+    name: 'Trend dreht zwischen H1 und H2 und kommt zurück: am H2 grün, trotzdem kein Doppeltop (CDT-06)',
+    candidate: () => run({ H4: TURNED }, TURNED_AT),
+    expect: { 'CDT-04': M, 'CDT-05': M, 'CDT-06': N, 'CDT-15': N },
   },
   {
     name: 'Höhere Zeiteinheit fällt, Formations-ZE steigt: bestes Setup',
@@ -305,7 +316,7 @@ test.describe('CDT: Abdeckung und Eigenschaften', () => {
   });
 
   frm('Doppeltop und gespiegelter Doppelboden haben dieselben Zustände', () => {
-    const pairs: [Row[], At][] = [[BASE, AT], [CHOP_H1, AT], [BIG_OVER, AT], [WITH_ENGULF, AT], [DIV_BEAR, DIV_AT]];
+    const pairs: [Row[], At][] = [[BASE, AT], [CHOP_H1, AT], [BIG_OVER, AT], [WITH_ENGULF, AT], [DIV_BEAR, DIV_AT], [TURNED, TURNED_AT]];
     for (const [rows, at] of pairs) {
       const top = run({ H4: rows }, at);
       const bottom = run({ H4: mirror(rows) }, at, { top: false });
@@ -371,6 +382,8 @@ test.describe('CDT: Abdeckung und Eigenschaften', () => {
       H2: { time: 50 * H4, price: 129.85 },
     });
     expect(find(top, 'CDT-04').value).toBeCloseTo(20 / 30, 6);
+    // Die innere Gegenbewegung dreht den Trend nicht (Tiefs über 100): CDT-06 bleibt ☑ (Konsolidierung stört nicht, CDT E-8)
+    expect(state(top, 'CDT-06')).toBe(M);
     const bottom = pick(mirror(rows));
     expect(bottom.points.N).toEqual({ time: 42 * H4, price: 90 });
   });

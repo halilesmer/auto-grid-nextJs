@@ -1,11 +1,11 @@
 /**
  * CDT in der Aufzeichnung (1203-P1 Schritt 5): `recheck` rechnet den Stand aus den gespeicherten Eingaben (`run`) auf neuen Kerzen nach und gibt dasselbe wie die volle
  * Analyse, auch mit der Stop-Ausnahme CDT-15 (1203-P1.7): die Ausnahme steht als Daten im Stand, nicht als Funktion.
- * Reihen: wie formation-ended-trade-drop-lib.spec.ts (synthetisch, Verkauf mit Berührung in Kerze 34) und echte XAUUSD-M15-Kerzen (Kauf: Kerze 529, Stop 577).
+ * Reihen: wie formation-ended-trade-drop-lib.spec.ts (synthetisch, Verkauf mit Berührung in Kerze 34) und echte XAUUSD-M15-Kerzen (Verkauf: Kerze 728, Ziel 752).
  */
 import { expect, test } from '@playwright/test';
 import { FormationContext } from '../../src/lib/formation/context';
-import { analyzeCdt } from '../../src/lib/formation/cdtChecks';
+import { analyzeCdt, checkCdtCandidate } from '../../src/lib/formation/cdtChecks';
 import { pairsAt, pairsSweep, pivotPairs } from '../../src/lib/formation/cdtBase';
 import { buildEnvWithoutZones } from '../../src/lib/formation/reasons';
 import { historyTrades, recheck } from '../../src/lib/formation/history';
@@ -53,16 +53,18 @@ for (const [name, rows, entryIdx, end, kind] of CASES) {
   }
 }
 
-rec('CDT echte XAUUSD-M15-Kerzen: recheck des Kaufs (Kerze 529, Stop 577) und des Verkaufs (Kerze 728, Ziel 752) wie die volle Analyse', () => {
+// Der Kauf mit Berührung in Kerze 529 (H1 472, N 518, Stop in Kerze 577) ist seit 1204-A3.2 kein Doppelboden mehr: der Trend der M15 dreht zwischen H1 und H2 nach oben,
+// mit einem Schluss über dem Anfang des Impulses zu H1 (CDT-06, zweiter Satz). Den Stop-Pfad deckt die synthetische Reihe STOP oben ab.
+rec('CDT echte XAUUSD-M15-Kerzen: recheck des Verkaufs (Kerze 728, Ziel 752) wie die volle Analyse; der frühere Kauf in Kerze 529 fällt über CDT-06 weg', () => {
   const bars: FormationBar[] = XAUUSD_M15_0925_1008.map(([time, open, high, low, close]) => ({ time, open, high, low, close }));
   const ctx = new FormationContext('XAUUSD', { M15: { bars, missing: [] } }, { trend: CHART_TREND_HL2 });
   const records = historyTrades(ctx, bars[300].time, bars[bars.length - 1].time + 900).filter((r) => r.form === 'CDT');
   const byEntry = new Map(records.map((r) => [bars.findIndex((b) => b.time === r.entry_time), r]));
-  expect([...byEntry.keys()].sort()).toEqual([529, 728]);
-  for (const [entryIdx, end, kind] of [
-    [529, 577, 'stopped'],
-    [728, 752, 'target'],
-  ] as [number, number, string][]) {
+  expect([...byEntry.keys()].sort()).toEqual([728]);
+  const old = checkCdtCandidate(ctx, bars[529].time + 900, { tf: 'M15', h1: { time: bars[472].time, price: bars[472].low }, n: { time: bars[518].time, price: bars[518].high } });
+  expect(old.checks.find((k) => k.id === 'CDT-06')?.state, 'CDT-06 am früheren Kauf').toBe('unmet');
+  expect(old.verdict).toBe('invalid');
+  for (const [entryIdx, end, kind] of [[728, 752, 'target']] as [number, number, string][]) {
     const r = byEntry.get(entryIdx)!;
     expect(r.status).toBe(kind);
     for (const k of [end - 1, end, end + 20]) {

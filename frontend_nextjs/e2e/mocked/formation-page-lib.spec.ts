@@ -153,10 +153,10 @@ test.describe('Texte der Checkliste stimmen mit der Messung überein', () => {
     expect(ruleText('tr', 'BAT-05')).toBe('B, XA’nın Fib 0,5’ine ulaşır');
   });
 
-  frm('FRM-19', 'CDT-06 nennt den Trend beim Anlauf zu H2, nicht die Reihenfolge der Punkte', () => {
-    expect(ruleText('de', 'CDT-06')).toBe('Trend beim Anlauf zu H2 läuft zur Zone hin');
-    expect(ruleText('en', 'CDT-06')).toBe('The trend on the approach to H2 runs toward the zone');
-    expect(ruleText('tr', 'CDT-06')).toBe('H2’ye yaklaşırken trend bölgeye doğru');
+  frm('FRM-19', 'CDT-06 nennt den Trend beim Anlauf zu H2 und dass er seit H1 nicht gedreht hat, nicht die Reihenfolge der Punkte', () => {
+    expect(ruleText('de', 'CDT-06')).toBe('Trend beim Anlauf zu H2 läuft zur Zone hin und hat seit H1 nicht gedreht');
+    expect(ruleText('en', 'CDT-06')).toBe('The trend on the approach to H2 runs toward the zone and has not turned since H1');
+    expect(ruleText('tr', 'CDT-06')).toBe('H2’ye yaklaşırken trend bölgeye doğru, H1’den beri dönmedi');
   });
 
   frm('FRM-19', 'Jede Libra-Bedingung hat einen Kurztext in tr, en und de; LIB-12 nennt die Einstiegskante', () => {

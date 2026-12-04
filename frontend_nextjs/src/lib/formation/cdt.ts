@@ -156,6 +156,18 @@ interface CdtCore {
   c15: CheckState;
 }
 
+/**
+ * CDT-06, zweiter Satz: der Trend der Formations-ZE hat nach H1 bis einschließlich H2 gegen die Formation gedreht (TRD-17). Dann ist die
+ * Rückkehr an die Zone kein CDT mehr (2618), auch wenn der Trend am H2 wieder passt. Es zählt nur der Wechsel gegen die Formation (Doppeltop:
+ * nach unten), dessen Referenz vor H1 liegt: ein Schluss jenseits des Anfangs des Impulses zu H1 (Entscheidung 1204-A3.2 (b)). Ein Zickzack
+ * innerhalb der Gegenbewegung bleibt Korrektur (TRD-13) bzw. Konsolidierung (CDT E-8); ein Wechsel in Richtung der Formation ist keine Wende
+ * nach H1. Ein Wechsel hängt nur von Schlüssen bis zu seiner Kerze ab.
+ */
+function turnedBetween(env: Env, tf: Env['tf'], es: ZoneSide, h1: CdtPoint, h2: CdtPoint): boolean {
+  const against = es === 'resistance' ? 'down' : 'up';
+  return (env.trends.get(tf)?.changes ?? []).some((c) => c.to === against && c.k > h1.idx && c.k <= h2.idx && c.refBar < h1.idx);
+}
+
 /** Die vier Bedingungen, auf die auch ABCD-24 baut. H2 ohne Kerze: CDT-05 und CDT-06 nicht messbar. */
 export function cdtCore(env: Env, tf: Env['tf'], es: ZoneSide, h1: CdtPoint, h2: CdtPoint | null, zone: ZoneGeometry, dirAt?: (idx: number) => 'up' | 'down' | null): CdtCore {
   const view = env.views.get(tf)!;
@@ -164,6 +176,7 @@ export function cdtCore(env: Env, tf: Env['tf'], es: ZoneSide, h1: CdtPoint, h2:
   if (h2) {
     const dir = dirAt ? dirAt(h2.idx) : trendDirAt(env, tf, h2.idx);
     c06 = dir === null ? 'unmeasurable' : flag(dir === (es === 'resistance' ? 'up' : 'down'));
+    if (turnedBetween(env, tf, es, h1, h2)) c06 = 'unmet';
   }
   const rsiAt = view.rsi[h1.idx] ?? null;
   return { c05, c06, c12: tri(rsiExtreme(rsiAt, tradeSideOf(es))), c15: tri(violated(env, tf, es, h1)) };
