@@ -46,12 +46,19 @@ export class FormationContext {
   readonly symbol: string;
   /** Einstiegsregel der AB=CD-Suche (1126-A20.2.1.2); nur der mocked e2e build schaltet sie für Tests der Handelsblock-Darstellung aus (`entryRuleOn`) */
   readonly entryRule: boolean;
+  /**
+   * Alle Einstellungen der Suche außer den Kerzen (Symbol und jede Option des Konstruktors, mit den tatsächlich benutzten Werten), als Zeichenkette: zwei Kontexte mit
+   * gleichem Schlüssel und gleichen Kerzen bis zu einem Schluss zeigen dort denselben Handel (Merkzettel der früheren Schlüsse, shownTrade.ts, 1204-A3.2). Eine neue Option
+   * des Konstruktors kommt von selbst dazu.
+   */
+  readonly settingsKey: string;
   private readonly full = new Map<TrendTimeframe, TimeframeView>();
 
   constructor(symbol: string, input: ContextInput, options: { trend?: TrendSettings; entryRule?: boolean } = {}) {
     this.symbol = symbol;
     this.entryRule = options.entryRule ?? true;
     const trend = usableTrendSettings(options.trend ?? DEFAULT_TREND_SETTINGS);
+    this.settingsKey = JSON.stringify({ symbol, ...options, trend, entryRule: this.entryRule });
     for (const tf of [...CONTEXT_TIMEFRAMES, 'W1'] as const) {
       const given = input[tf];
       if (!given) continue;

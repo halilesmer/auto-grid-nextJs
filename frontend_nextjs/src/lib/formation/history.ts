@@ -17,7 +17,7 @@ import { HISTORY_DAYS, type ContextTimeframe } from './params';
 import { reentryWindowOpen } from './reentry';
 import { RULE_VERSION } from './ruleVersion';
 import { scanFormations, type ScanFormation } from './scan';
-import { tradeLedgerOf, type LedgerTrade } from './shownTrade';
+import { isolateShown, tradeLedgerOf, type LedgerTrade } from './shownTrade';
 import { engulfZones } from './sig';
 import { realizedOutcomesOf, singleOutcomesOf } from './trade';
 import { isSingleTarget, rerun, runOf, type TradeRun, type TradeStatus, type TradeStatusKind } from './tradeStatus';
@@ -86,6 +86,8 @@ export function shownTrades(ctx: FormationContext, from: number, to: number): Sh
 
 /** Wie `shownTrades`, aber mit Einstiegsschluss ab `validFrom` (ausschließlich): der Lauf von `from` her misst auch früher eingegangene Handel */
 function collectShown(ctx: FormationContext, from: number, to: number, validFrom: number): ShownTrade[] {
+  // das Handelsbuch braucht die Messungen aller früheren Schlüsse: keine aus dem Merkzettel einer anderen Suche übernommen (1204-A3.2)
+  isolateShown(ctx);
   for (const t of sliceEnds(ctx, from, to)) scanFormations(ctx, t);
   const out: ShownTrade[] = [];
   for (const form of HISTORY_FORMS) {
