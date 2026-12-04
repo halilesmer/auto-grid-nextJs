@@ -3091,6 +3091,15 @@ kategorien:
           - "Live (DEMO-Konto, nur lesen): Geçmiş öffnen; der Fuß zeigt den Stand, die Zeilen stimmen mit GET formation-history überein."
         erwartet: Geçmiş zeigt die beendeten Formationen der Favoriten aus der Aufzeichnung des Workers, ein Klick öffnet den Chart zum Schluss der Endkerze, die Karte nennt eine beendete Formation „bitti“ mit Ergebnis.
 
+      - id: FRM-56
+        titel: "Formationssuche: Arbeit des gemeinsamen Handelskerns begrenzt"
+        beschreibung: "1204-A2.5. Die Regel B rechnet bei jedem Einstiegsschluss eine frühere Suche nach; jede Suche fragt mit earlierIndexOf (tradeSelect.ts) die früheren Basen im Verlaufsfenster ab. Der Index sieht je Abfrage nur die Einträge an, die liefern können: Spannen nach Beginn sortiert, Suche des Fensters mit Binärsuche, geschlossene Spannen nur im Band der längsten Spanne, offene Spannen getrennt; Reihenfolge wie vorher (jüngste zuerst, bei Gleichstand die zuerst gesehene Basis). Das Ergebnis der Suche ändert sich nicht (Golden aller Formationen gleich). Gemessen wird Arbeit, nicht Zeit: Zähler tradeSelectWork.indexed (angesehene Einträge) gegen listed (gelieferte Basen) auf der M15-Seite des Mock-Workers mit dem Standard-Trend der Seite (DEFAULT_TREND_SETTINGS)."
+        code: [frontend_nextjs/src/lib/formation/tradeSelect.ts, frontend_nextjs/src/lib/formation/shownTrade.ts, frontend_nextjs/e2e/mocked/formation-scan-work-lib.spec.ts]
+        tiers: [e2e]
+        pruefung:
+          - "Playwright-Test e2e/mocked/formation-scan-work-lib.spec.ts (@FRM-56) ausführen (indexed höchstens 2 × listed; vorher etwa 3 ×)."
+        erwartet: Die Abfrage der früheren Basen sieht höchstens doppelt so viele Einträge an, wie sie liefert, und die Suche liefert dieselben Treffer wie vorher.
+
   # ---------------------------------------------------------------------------
   - id: NWS
     titel: Nachrichten (Wirtschaftskalender)

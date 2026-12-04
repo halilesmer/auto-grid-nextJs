@@ -40,8 +40,11 @@ import type { Candidate, FormationBar } from './types';
 
 type Bars = readonly FormationBar[];
 
-/** Zähler der Suchlast für Tests (Arbeit statt Zeit): `searches` = Auswahlen, `tradeAt` = nachgerechnete frühere Schlüsse, `earlier` = gemessene frühere Basen */
-export const tradeSelectWork = { searches: 0, tradeAt: 0, earlier: 0, basesAt: 0 };
+/**
+ * Zähler der Suchlast für Tests (Arbeit statt Zeit): `searches` = Auswahlen, `tradeAt` = nachgerechnete frühere Schlüsse, `earlier` = gemessene frühere Basen,
+ * `indexed` = Einträge, die `earlierIndexOf` je Abfrage ansieht, `listed` = Basen, die es liefert (1204-A2.5)
+ */
+export const tradeSelectWork = { searches: 0, tradeAt: 0, earlier: 0, basesAt: 0, indexed: 0, listed: 0 };
 
 /** Ergebnis der Messung einer Zeiteinheit zu einem Zeitpunkt */
 export interface Measured {
@@ -277,11 +280,13 @@ export function earlierIndexOf<B>(ctx: FormationContext, spec: EarlierSpec<B>): 
     // die erste Kerze im Fenster: eine Basis, die vor dem Fenster begann und in das Fenster reicht, gilt dort (Spannen mit `max(from, first)`)
     const out: { base: B; young: number }[] = [];
     for (const [key, e] of ix.seen) {
+      tradeSelectWork.indexed++;
       if (current.has(key)) continue;
       let young = -1;
       for (const s of e.spans) if (Math.max(s.from, first) <= Math.min(s.to - 1, last - 1)) young = Math.max(young, Math.min(s.to - 1, last - 1));
       if (young >= 0) out.push({ base: e.base, young });
     }
+    tradeSelectWork.listed += out.length;
     // jüngste zuerst (wie `earlierBases`)
     return out.sort((a, b) => b.young - a.young).map((x) => x.base);
   };
