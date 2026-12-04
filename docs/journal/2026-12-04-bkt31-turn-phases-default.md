@@ -3,7 +3,7 @@ date: 2026-12-04
 author: Claude
 type: decision
 status: open
-pr: []
+pr: [755]
 features: [BKT-31, BKT-30]
 areas: [frontend, backtest]
 ---
