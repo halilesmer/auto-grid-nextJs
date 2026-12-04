@@ -39,7 +39,7 @@ The coordinator asked to remove the cost of the earlier searches of rule B (1122
 - `RULE_FILES` stay the same: `shownTrade.ts` uses `7 * DAY_SEC` for W1 and does not import `weekly.ts`. `Rule-Version: unchanged` for all eleven formations (shared files, golden the same).
 
 ## Measurement
-Node scan of four pages (three real page times and the M15 mock page), page trend setting (`DEFAULT_TREND_SETTINGS`), 2 warm-up runs, best of 3, 1 worker, five trees interleaved in 3 rounds; the per-page minimum is added. Base = before OBO, cold. Modes:
+Node scan of four pages (three real page times and the M15 mock page), page trend setting (`DEFAULT_TREND_SETTINGS`), 2 warm-up runs, best of 3, 1 worker, the trees interleaved in 3 rounds; the per-page minimum is added. Base = before OBO, cold. Modes:
 - cold: memo empty before each run (first page load, each CI e2e test);
 - next candle: scan at N − 1 (memo empty before), then the measured scan at N (the live page);
 - same data: scan, then the measured scan of the same series.
