@@ -17,6 +17,7 @@ import { historyStart } from './shownTrade';
 import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
 import { emergencyStopOf } from './trade';
 import { tradeStatusOf } from './tradeStatus';
+import type { Pivot, TrendModel } from './trd';
 import { trendDirAt } from './trendDirAt';
 import { analyzeCyp } from './cypChecks';
 import { trendDirUpTo } from './f2618';
@@ -27,6 +28,7 @@ import {
   chooseEntry,
   closedBeyondP2,
   correctionOf,
+  pivotsSweep,
   endsOf,
   innerLevels,
   measureTouch,
@@ -154,14 +156,15 @@ interface Measure {
 function measureOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, p3: LibPoint | null): Measure {
   const { bars } = env.views.get(tf)!;
   const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
-  const shape: LibShape | null = p3 ? shapeOfLib(bars, es, cs, base, p3) : null;
+  const pivots = env.trends.get(tf)?.pivots ?? [];
+  const shape: LibShape | null = p3 ? shapeOfLib(bars, pivots, es, cs, base, p3) : null;
   const target = shape ? targetEdge(cs, zoneGeometry(bars, shape.p3.idx, cs, tf)) : null;
   const entry = shape && target !== null ? chooseEntry(shape, target) : null;
   // LIB-12 und alles, was an der Berührung hängt, messen an der Kante des gewählten Einstiegs (E-2 a), nicht an der zuerst erreichten
   const touched = shape && entry && entry.price !== shape.first ? { ...shape, ...measureTouch(bars, es, cs, shape.p3, entry.price) } : shape;
   // Solange P3 kein fertiges Fraktal ist, gilt keine Berührung: K, LIB-12 und das Ziel warten (die Wendebewegung kann noch weiterlaufen)
   const s = touched && !fractalDone(bars, touched.p3, cs) ? { ...touched, touch: null } : touched;
-  return { s, target, entry, c: s ? s.c : correctionOf(bars, cs, base.p1, base.p2) };
+  return { s, target, entry, c: s ? s.c : correctionOf(pivots, cs, base.p1, base.p2) };
 }
 
 type StateId = 'LIB-01' | 'LIB-02' | 'LIB-03' | 'LIB-04' | 'LIB-07' | 'LIB-12' | 'LIB-13' | 'LIB-14' | 'LIB-15' | 'LIB-16';
@@ -349,11 +352,11 @@ const baseKey = ({ es, pair, p3 }: Sided): string => `${es}|${pair.p1.idx}|${pai
 const SIDES = ['resistance', 'support'] as const;
 
 /** Basen (Paar P1/P2 mit je einem Ende P3) beider Seiten zu den Kerzen `bars`, in der Reihenfolge der Messung: Widerstand vor Unterstützung, jüngstes P2, jüngstes P3 zuerst */
-function sidedBases(bars: readonly FormationBar[]): Sided[] {
+function sidedBases(bars: readonly FormationBar[], pivots: readonly Pivot[]): Sided[] {
   const out: Sided[] = [];
   for (const es of SIDES) {
     const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
-    for (const pair of pairsOf(bars, es)) {
+    for (const pair of pairsOf(pivots, es)) {
       const ends: (LibPoint | null)[] = endsOf(bars, pair.p2, cs, (p) => fractalDone(bars, p, cs)).reverse();
       for (const p3 of ends.length > 0 ? ends : [null]) out.push({ es, pair, p3 });
     }
@@ -362,10 +365,14 @@ function sidedBases(bars: readonly FormationBar[]): Sided[] {
 }
 
 /** Kerzen, an denen sich die Basen ändern: ein Fraktal wird fertig (Kerze des Fraktals + Nachbarn), auf beiden Seiten */
-const changeTimesOf = (bars: readonly FormationBar[]): number[] => SIDES.flatMap((side) => fractalIndices(bars, side).map((i) => i + FRZ_PARAMS.neighbors));
+/** Wendepunkte kommen oder gehen (Spannen des Trendzugs) oder ein Fraktal wird fertig (P3, LIB-01) */
+const changeTimesOf = (bars: readonly FormationBar[], trend: TrendModel | undefined): number[] => [
+  ...SIDES.flatMap((side) => fractalIndices(bars, side).map((i) => i + FRZ_PARAMS.neighbors)),
+  ...(trend?.spans ?? []).flatMap((sp) => [sp.from, sp.to]).filter((k) => Number.isFinite(k)),
+];
 
 /** Index der früheren Basen je Kontext */
-const indexOf = new WeakMap<FormationContext, ReturnType<typeof earlierIndexOf<Sided>>>();
+const indexOf = new WeakMap<FormationContext, Map<ContextTimeframe, { index: ReturnType<typeof earlierIndexOf<Sided>>; holder: { trend: TrendModel | undefined } }>>();
 
 /** Zu einem leichten Kandidaten: Umgebung, Basis und der volle Kandidat (erst bei Bedarf gerechnet) */
 const lazy = new WeakMap<Candidate, { env: Env; tf: ContextTimeframe; base: Sided; main: boolean; full?: Candidate; misses?: number }>();
@@ -435,12 +442,26 @@ const compare = (a: Candidate, b: Candidate): number => {
  */
 function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, at: number, main: boolean): { recent: Candidate[]; earlier: Candidate[] } {
   const bars = env.views.get(tf)!.bars;
-  const bases = sidedBases(bars);
+  const bases = sidedBases(bars, env.trends.get(tf)?.pivots ?? []);
   const recent = bases.map((b) => lightOf(env, tf, b, main)!);
   if (bars.length === 0) return { recent, earlier: [] };
   const windowStart = historyStart(tf, at);
-  let index = indexOf.get(ctx);
-  if (!index) indexOf.set(ctx, (index = earlierIndexOf<Sided>(ctx, { form: 'LIB', keyOf: baseKey, basesAt: (all, k) => sidedBases(all.slice(0, k + 1)), changeTimes: changeTimesOf })));
+  let byTf = indexOf.get(ctx);
+  if (!byTf) indexOf.set(ctx, (byTf = new Map()));
+  let entry = byTf.get(tf);
+  if (!entry) {
+    const holder: { trend: TrendModel | undefined } = { trend: undefined };
+    const sweep = pivotsSweep();
+    const index = earlierIndexOf<Sided>(ctx, {
+      form: 'LIB',
+      keyOf: baseKey,
+      basesAt: (all, k) => sidedBases(all.slice(0, k + 1), sweep(holder.trend, k)),
+      changeTimes: (all) => changeTimesOf(all, holder.trend),
+    });
+    byTf.set(tf, (entry = { index, holder }));
+  }
+  entry.holder.trend = env.trends.get(tf);
+  const index = entry.index;
   const earlier: Candidate[] = [];
   for (const b of index({ tf, bars, windowStart, current: new Set(bases.map(baseKey)) })) {
     const c = lightOf(env, tf, b, main, windowStart);

@@ -10,6 +10,7 @@ import { levelPrice, legDirOf, type FibLeg } from './fib';
 import { closesBeyond, fractalIndices, outward, wickEnd, type ZoneSide } from './frz';
 import { FRZ_PARAMS, LIB_PARAMS } from './params';
 import { crvOf } from './trade';
+import type { Pivot, PivotSpan, TrendModel } from './trd';
 import type { FormationBar } from './types';
 
 type Bars = readonly FormationBar[];
@@ -44,7 +45,7 @@ export interface LibShape {
   cs: ZoneSide;
   p1: LibPoint;
   p2: LibPoint;
-  /** tiefstes fertiges Fraktal der Gegenseite zwischen P1 und P2 (Korrektur); null ohne eines */
+  /** innerster Wendepunkt des Trendzugs auf der Gegenseite zwischen P1 und P2 (Korrektur); null ohne einen */
   c: LibPoint | null;
   p3: LibPoint;
   /** Zone P1 (Körperkante) bis P2 (Docht-Spitze) */
@@ -69,21 +70,14 @@ export function libZone(bars: Bars, p1: LibPoint, p2: LibPoint, es: ZoneSide): {
 }
 
 /**
- * Paare P1/P2: P2 ist eines der jüngsten fertigen Fraktale der Seite es, P1 ein früheres fertiges Fraktal derselben Seite,
- * das weniger weit außen liegt. Jüngstes P2 zuerst.
+ * Paare P1/P2 aus dem Trendzug des Nutzers (1203-A2.2, wie 1105-A5.1): P2 ist einer der jüngsten Wendepunkte der Seite es, P1 ein früherer
+ * Wendepunkt derselben Seite, der weniger weit außen liegt; zwischen beiden liegt kein Wendepunkt der Seite es, der P2 erreicht.
+ * Ein Gegenzug, der Fib 0.382 nicht erreicht, ist kein Wendepunkt (FIB-07), also keine Korrektur. Die Fraktal-Bedingung prüft LIB-01 (`fractalDone`).
+ * Jüngstes P2 zuerst.
  */
-export function pairsOf(bars: Bars, es: ZoneSide): LibBase[] {
-  // Benachbarte Fraktale (Abstand höchstens die Nachbarkerzen) sind ein Punkt: das äußerste gilt
-  const peaks: LibPoint[] = [];
-  let lastIdx = -Infinity;
-  for (const idx of fractalIndices(bars, es)) {
-    const point: LibPoint = { idx, price: wickEnd(bars[idx], es) };
-    const tail = peaks[peaks.length - 1];
-    if (idx - lastIdx > FRZ_PARAMS.neighbors) peaks.push(point);
-    else if (outward(es, point.price) > outward(es, tail.price)) peaks[peaks.length - 1] = point;
-    lastIdx = idx;
-  }
-  const recent = peaks.slice(-LIB_PARAMS.maxPeaks);
+export function pairsOf(pivots: readonly Pivot[], es: ZoneSide): LibBase[] {
+  const pt = (p: Pivot): LibPoint => ({ idx: p.idx, price: p.price });
+  const recent = pivots.filter((p) => p.side === es).slice(-LIB_PARAMS.maxPeaks);
   const out: LibBase[] = [];
   for (let j = recent.length - 1; j >= Math.max(1, recent.length - LIB_PARAMS.maxP2); j--) {
     let found = 0;
@@ -91,20 +85,40 @@ export function pairsOf(bars: Bars, es: ZoneSide): LibBase[] {
       if (outward(es, recent[i].price) >= outward(es, recent[j].price)) continue;
       // zwischen P1 und P2 liegt kein Punkt, der P2 erreicht: P1 und P2 sind zwei aufeinanderfolgende Impulse
       if (recent.slice(i + 1, j).some((m) => outward(es, m.price) >= outward(es, recent[j].price))) continue;
-      out.push({ p1: recent[i], p2: recent[j] });
+      out.push({ p1: pt(recent[i]), p2: pt(recent[j]) });
       found++;
     }
   }
   return out;
 }
 
-/** Korrektur-Fraktal C: das am weitesten innen liegende fertige Fraktal der Seite cs zwischen P1 und P2; null ohne eines */
-export function correctionOf(bars: Bars, cs: ZoneSide, p1: LibPoint, p2: LibPoint): LibPoint | null {
+/** Wendepunkte, die nach Kerze `k` gezeichnet waren, aus den Spannen eines späteren Trends; aufsteigende Kerzen laufen ohne neues Prüfen aller Spannen */
+export function pivotsSweep(): (trend: Pick<TrendModel, 'spans'> | undefined, k: number) => Pivot[] {
+  let current: Pick<TrendModel, 'spans'> | undefined;
+  let sorted: PivotSpan[] = [];
+  let next = 0;
+  let alive = new Set<PivotSpan>();
+  let last = -1;
+  return (trend, k) => {
+    if (trend !== current || k < last) {
+      current = trend;
+      sorted = [...(trend?.spans ?? [])].sort((a, b) => a.from - b.from);
+      next = 0;
+      alive = new Set();
+    }
+    last = k;
+    while (next < sorted.length && sorted[next].from <= k) alive.add(sorted[next++]);
+    for (const sp of alive) if (sp.to <= k) alive.delete(sp);
+    return [...alive].map((sp) => sp.pivot).sort((a, b) => a.idx - b.idx);
+  };
+}
+
+/** Korrektur C: der am weitesten innen liegende Wendepunkt der Seite cs zwischen P1 und P2 im Trendzug; null ohne einen */
+export function correctionOf(pivots: readonly Pivot[], cs: ZoneSide, p1: LibPoint, p2: LibPoint): LibPoint | null {
   let best: LibPoint | null = null;
-  for (const idx of fractalIndices(bars, cs)) {
-    if (idx <= p1.idx || idx >= p2.idx) continue;
-    const price = wickEnd(bars[idx], cs);
-    if (best === null || outward(cs, price) > outward(cs, best.price)) best = { idx, price };
+  for (const p of pivots) {
+    if (p.side !== cs || p.idx <= p1.idx || p.idx >= p2.idx) continue;
+    if (best === null || outward(cs, p.price) > outward(cs, best.price)) best = { idx: p.idx, price: p.price };
   }
   return best;
 }
@@ -152,7 +166,7 @@ export function measureTouch(bars: Bars, es: ZoneSide, cs: ZoneSide, p3: LibPoin
 }
 
 /** Zusammengesetzte Messung für ein Paar und ein P3 */
-export function shapeOfLib(bars: Bars, es: ZoneSide, cs: ZoneSide, base: LibBase, p3: LibPoint): LibShape {
+export function shapeOfLib(bars: Bars, pivots: readonly Pivot[], es: ZoneSide, cs: ZoneSide, base: LibBase, p3: LibPoint): LibShape {
   const { p1, p2 } = base;
   const leg: FibLeg = { start: p2, end: p3, dir: legDirOf(p2.price, p3.price) };
   const zone = libZone(bars, p1, p2, es);
@@ -160,7 +174,7 @@ export function shapeOfLib(bars: Bars, es: ZoneSide, cs: ZoneSide, base: LibBase
   const level786 = levelPrice(leg, LIB_PARAMS.entryLevel);
   // Von P3 aus wird die weiter innen liegende Kante zuerst erreicht (Verkauf: die tiefere)
   const first = outward(es, zoneEdge) <= outward(es, level786) ? zoneEdge : level786;
-  return { es, cs, p1, p2, c: correctionOf(bars, cs, p1, p2), p3, zone, zoneEdge, level786, first, ...measureTouch(bars, es, cs, p3, first) };
+  return { es, cs, p1, p2, c: correctionOf(pivots, cs, p1, p2), p3, zone, zoneEdge, level786, first, ...measureTouch(bars, es, cs, p3, first) };
 }
 
 /** Nahe Kante der Fraktalzone von P3: Ziel 1 */

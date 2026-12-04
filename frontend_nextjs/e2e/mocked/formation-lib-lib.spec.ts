@@ -443,6 +443,25 @@ frm('Analyse findet Paar, P3 und Berührung selbst und liefert alle Bedingungen'
   expect(c.points.P3.time).toBe(30 * H4);
 });
 
+/**
+ * P1, C und P2 sind Wendepunkte des Trendzugs (1203-A2.2): C 126 liegt nur 4 unter P1 130 (Fib 0.382 der Strecke 100 → 130 wäre 118,5), im groben Zug
+ * (Mindestgröße 3 ATR) ist es kein Wendepunkt, der Zug läuft 100 → 140 durch. Dann gibt es kein Paar P1 130 / P2 140; im feinen Zug ist C ein Wendepunkt.
+ */
+const SHALLOW_C = zig([100, 130, 126, 140, 105, 131], LEGS, 3);
+const COARSE_TREND: TrendSettings = { ...FIXTURE_TREND, minSize: 3 };
+
+frm('P1, C und P2 sind Wendepunkte des Trendzugs: ein flacher Gegenzug ist keine Korrektur (1203-A2.2), Verkauf und Kauf', () => {
+  for (const top of [true, false]) {
+    const rows = top ? SHALLOW_C : mirror(SHALLOW_C);
+    const fine = analyzeLib(ctxOf({ H4: rows }, FIXTURE_TREND), END)[0].candidate;
+    expect(fine.points.P1.time).toBe(10 * H4);
+    expect(fine.points.P2.time).toBe(26 * H4);
+    expect(state(fine, 'LIB-01')).toBe(M);
+    const coarse = analyzeLib(ctxOf({ H4: rows }, COARSE_TREND), END)[0].candidate;
+    expect(coarse.points.P1?.time).not.toBe(10 * H4);
+  }
+});
+
 // ---- Echte Kerzenreihen ----------------------------------------------------------------------------------------
 
 interface Real {
@@ -455,6 +474,8 @@ interface Real {
   p2: number;
   p3: number;
   expect: Record<string, CheckState>;
+  /** eigene Trend-Einstellung der Zeile (P1, C und P2 sind Wendepunkte des Trendzugs, 1203-A2.2); fehlt sie, gilt `trendOf`, sonst FIXTURE_TREND mit diesen Werten */
+  trend?: Partial<TrendSettings>;
 }
 
 const loadReal = (file: string) => named(`e2e/fixtures/formation/${file}.json`, parseFixture(JSON.parse(readFileSync(`e2e/fixtures/formation/${file}.json`, 'utf-8'))));
@@ -467,18 +488,19 @@ const REAL: Real[] = [
   { file: 'lib-buy-h4-01', t: 1761048000, side: 'buy', verdict: 'forming', p2: 1760688000, p3: 1761004800, expect: { ...GOOD, '10': N, '11': M, '12': N } },
   // 1203-P1 Schritt 4: ein laufender Handel einer früheren Basis (P2 1760443200, P3 1760515200, Berührung in Kerze 115) hat Vorrang vor der jüngeren Basis
   // (P2 1760688000, P3 1760932800, im Aufbau); der laufende Handel ist verletzt (LIB-02 ☐). Vorher zeigte die Suche die jüngere Basis im Aufbau.
-  { file: 'lib-buy-h4-01', t: 1760976000, side: 'buy', verdict: 'invalid', p2: 1760443200, p3: 1760515200, expect: { '01': M, '02': N, '03': M, '04': M, '12': M } },
+  { file: 'lib-buy-h4-01', t: 1760976000, side: 'buy', verdict: 'invalid', p2: 1760443200, p3: 1760515200, expect: { '01': M, '02': N, '03': M, '04': M, '12': M }, trend: { minSize: 1.25 } },
   // Level 0.786 liegt am D eines inneren AB=CD; zwei Kerzen später schließt eine Kerze über P2: dieselbe Libra ist verletzt
-  { file: 'lib-swing-h4-01', t: 1765195200, side: 'sell', verdict: 'valid', p2: 1764763200, p3: 1764921600, expect: { ...GOOD, '08': M } },
-  { file: 'lib-swing-h4-01', t: 1765252800, side: 'sell', verdict: 'invalid', p2: 1764763200, p3: 1764921600, expect: { ...GOOD, '08': M, '13': M } },
+  { file: 'lib-swing-h4-01', t: 1765195200, side: 'sell', verdict: 'valid', p2: 1764763200, p3: 1764921600, expect: { ...GOOD, '08': M }, trend: { minSize: 1.25 } },
+  { file: 'lib-swing-h4-01', t: 1765252800, side: 'sell', verdict: 'invalid', p2: 1764763200, p3: 1764921600, expect: { ...GOOD, '08': M, '13': M }, trend: { minSize: 1.25 } },
   // Negativfall: mehr als 2 Schwungpunkte zwischen P3 und Berührung (zweite Libra derselben Reihe: zusätzlich Level 0.786 am inneren AB=CD)
   { file: 'lib-zigzag-h4-01', t: 1760616000, side: 'sell', verdict: 'invalid', p2: 1760414400, p3: 1760428800, expect: { '01': M, '02': M, '03': M, '04': M, '12': M, '13': N, '14': N, '15': M } },
-  { file: 'lib-zigzag-h4-01', t: 1762545600, side: 'sell', verdict: 'invalid', p2: 1761825600, p3: 1762300800, expect: { '01': M, '02': M, '03': M, '04': M, '08': M, '12': M, '15': M } },
+  // 1203-A2.2: das frühere P2 (1761825600) ist in keinem Trendzug eine Ecke; mit 2 ATR ist P2 die Ecke 1761580800 (Fraktal, P3 gleich), ohne Berührung und ohne Level 0.786 am inneren AB=CD
+  { file: 'lib-zigzag-h4-01', t: 1762545600, side: 'sell', verdict: 'invalid', p2: 1761580800, p3: 1762300800, expect: { '01': M, '02': M, '03': M, '04': M, '08': N, '12': N, '15': M }, trend: { minSize: 2 } },
   // Negativfall: Docht, aber kein Schluss jenseits der Korrektur; der Preis berührt die Zone, nicht den gewählten Einstieg 0.786
-  { file: 'lib-docht-h4-01', t: 1760976000, side: 'buy', verdict: 'invalid', p2: 1760688000, p3: 1760932800, expect: { '01': M, '02': N, '04': M, '12': N } },
+  { file: 'lib-docht-h4-01', t: 1760976000, side: 'buy', verdict: 'invalid', p2: 1760688000, p3: 1760932800, expect: { '01': M, '02': N, '04': M, '12': N }, trend: { minSize: 1 } },
   // gültig, dann verletzt
-  { file: 'lib-gone-h4-01', t: 1763064000, side: 'buy', verdict: 'valid', p2: 1762992000, p3: 1763020800, expect: { ...GOOD } },
-  { file: 'lib-gone-h4-01', t: 1763107200, side: 'buy', verdict: 'invalid', p2: 1762992000, p3: 1763020800, expect: { ...GOOD, '13': M } },
+  { file: 'lib-gone-h4-01', t: 1763064000, side: 'buy', verdict: 'valid', p2: 1762992000, p3: 1763020800, expect: { ...GOOD }, trend: { minSize: 1.75 } },
+  { file: 'lib-gone-h4-01', t: 1763107200, side: 'buy', verdict: 'invalid', p2: 1762992000, p3: 1763020800, expect: { ...GOOD, '13': M }, trend: { minSize: 1.75 } },
 ];
 
 frm('Seite: Ziel-Label Z-LIB-04 heißt „Ziel“, Label Z-LIB-05 an P2 heißt „Stop“ (nicht „Level 1“)', () => {
@@ -513,14 +535,15 @@ for (const r of REAL) {
   frm(`echte Reihe ${r.file} bei t=${r.t}`, () => {
     const fx = loadReal(r.file);
     const known = fx.bars.filter((b) => b.time + H4 <= r.t);
-    const c = analyzeLib(new FormationContext(fx.symbol, { H4: known }, { trend: trendOf(known) }), r.t)[0].candidate;
+    const trend = r.trend ? { ...FIXTURE_TREND, ...r.trend } : trendOf(known);
+    const c = analyzeLib(new FormationContext(fx.symbol, { H4: known }, { trend }), r.t)[0].candidate;
     expect(c.side).toBe(r.side);
     expect(c.verdict).toBe(r.verdict);
     expect(c.points.P2.time).toBe(r.p2);
     expect(c.points.P3.time).toBe(r.p3);
     for (const [n, want] of Object.entries(r.expect)) expect(state(c, idOf(Number(n))), idOf(Number(n))).toBe(want);
     // Kein Blick in die Zukunft: mit allen Kerzen der Datei und gleichem t derselbe Befund
-    const full = analyzeLib(new FormationContext(fx.symbol, { H4: fx.bars }, { trend: trendOf(fx.bars) }), r.t)[0].candidate;
+    const full = analyzeLib(new FormationContext(fx.symbol, { H4: fx.bars }, { trend: r.trend ? { ...FIXTURE_TREND, ...r.trend } : trendOf(fx.bars) }), r.t)[0].candidate;
     expect(full.checks.map((x) => [x.id, x.state])).toEqual(c.checks.map((x) => [x.id, x.state]));
     expect(full.verdict).toBe(c.verdict);
   });
