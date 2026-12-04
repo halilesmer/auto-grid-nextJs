@@ -196,11 +196,11 @@ test.describe('Suche: ein beendeter Handel hält den Platz der aktuellen Formati
     }
   });
 
-  // LIB auf echten Kerzen (EURUSD H1, Chart-Standard-Trendzug): Verkauf mit Berührung in Kerze 196 (gültig, P1 179, P2 185, P3 194), er läuft über Kerze 215
+  // LIB auf echten Kerzen (EURUSD H1; 1203-A2.2: P1, C und P2 sind Wendepunkte, im Chart-Standard-Zug liegt hier keine Ecke bei 179/185, also Mindestgröße 0,5 ATR): Verkauf mit Berührung in Kerze 196 (gültig, P1 179, P2 185, P3 194), er läuft über Kerze 215
   // (dort liegt schon eine jüngere Basis) und erreicht das eine Ziel 1,16393 in Kerze 216 (Docht); der Stop 1,1659 wird nie geschlossen
   lib('LIB auf echten EURUSD-H1-Kerzen: das eine Ziel (Kerze 216) zeigt sein Ende einmal, danach nie wieder', () => {
     const bars = EURUSD_H1_0817_0831.map(([time, open, high, low, close]) => ({ time, open, high, low, close }));
-    const ctx = new FormationContext('EURUSD', { H1: { bars, missing: [] } }, { trend: CHART_TREND_HL2 });
+    const ctx = new FormationContext('EURUSD', { H1: { bars, missing: [] } }, { trend: { ...CHART_TREND_HL2, rule: 'groesse', minSize: 0.5 } });
     const shown = (i: number) => analyzeLib(ctx, bars[i].time + 3600).find((a) => a.tf === 'H1')!.candidate;
     expect(tradeOf(shown(196))).toEqual({ entryIdx: 196, status: 'open', end: null });
     expect(shown(196).verdict).toBe('valid');

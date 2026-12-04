@@ -10,7 +10,7 @@ import { parseFixture } from '../../src/lib/formation/fixture';
 import { groupZones, makeZone } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
-import { fixtureTrend, named, seedFixtureTrend } from '../fixtures/formation-trend';
+import { FIXTURE_TREND, fixtureTrend, named, seedFixtureTrend } from '../fixtures/formation-trend';
 import { zig } from '../fixtures/formation-rows';
 
 // Formationen rechnen auf dem Trendzug des Nutzers (FRM-41); die Fixtures zeigen ihre Formation mit FIXTURE_TREND
@@ -44,6 +44,8 @@ async function openPage(page: Page, worker: MockWorker, file: string, now: numbe
 
 test.describe('FRM-39 Handelsblock', () => {
   test('Kopf nennt „gezeigt, keine Order“, die Felder stehen mit Werten, Seite und CRV', { tag: '@FRM-39' }, async ({ page, worker }) => {
+    // 1203-A2.2: Libra-Punkte sind Wendepunkte des Trendzugs; in dieser Reihe steht die Kauf-Libra mit 2 ATR Mindestgröße (bei feinerem Zug liegt eine Verkauf-Libra)
+    await seedFixtureTrend(page, { ...FIXTURE_TREND, minSize: 2 }, true);
     await openPage(page, worker, 'tdf-flag-h4-02', 1770782400, 'LIB');
     const block = page.getByTestId('trade-block');
     await expect(block).toBeVisible();
@@ -54,7 +56,7 @@ test.describe('FRM-39 Handelsblock', () => {
       await expect(block.getByTestId(`trade-${field}`)).not.toHaveText(/^\s*—\s*$/);
     }
     await expect(block.getByTestId('trade-stop-emergency')).toBeVisible();
-    // CRV 2,89: weder SIG-29 noch HDL-02
+    // CRV über 2: weder SIG-29 noch HDL-02
     await expect(block.getByTestId('trade-sig29')).toHaveCount(0);
     await expect(block.getByTestId('trade-hdl02')).toHaveCount(0);
   });
