@@ -180,6 +180,22 @@ select('Kimlik ve defter: kayan nokta (M) kimlikte yok; recordShown, noteTrade v
   expect(ledger.tradeAt!('H4', closeOf(w.bars, 33)).key).toBe(shown.key);
 });
 
+select('Defter okunduktan sonra yeni ölçüm hemen deftere girer: canlı yineleyici aynı döngüde görür (1204-A2.5, history.ts)', () => {
+  const w = world({}, [
+    { id: 'F', from: 5, to: N - 1, entryIdx: 30, misses: 0 },
+    { id: 'H', from: 41, to: N - 1, entryIdx: 50, p: 41, entry: 101, misses: 1 },
+  ]);
+  w.shownAt(35);
+  const ledger = tradeLedgerOf(w.ctx, 'TST');
+  const seen: string[] = [];
+  // history.ts gezer gibi: canlı yineleyici, döngüde yeni bir kapanış hesaplanır (tradeAt gibi); onun yeni işlemi aynı döngüde görünür
+  for (const tr of ledger.trades.values()) {
+    seen.push(tr.points);
+    if (seen.length === 1) w.shownAt(55);
+  }
+  expect(seen).toEqual([`${w.bars[5].time}@100`, `${w.bars[41].time}@101`]);
+});
+
 select('earlierBases: pencere içindeki eski tabanlar, en yeni önce, her taban bir kez, güncel tabanlar hariç', () => {
   const bars = series({});
   const basesAt = (k: number) => [{ id: `b${Math.floor(k / 10)}` }, { id: 'always' }];

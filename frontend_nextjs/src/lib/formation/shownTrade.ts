@@ -154,8 +154,15 @@ interface DeferredNote {
   names: readonly string[];
 }
 
+/** Zurückgestellte Messungen eines Handelsbuchs; `read`: jemand hat den Handelsbuch gelesen, ab dann wird sofort notiert */
+interface Deferred {
+  pending: DeferredNote[];
+  read: boolean;
+  flush: () => void;
+}
+
 const ledgers = new WeakMap<FormationContext, Map<string, TradeLedger>>();
-const deferred = new WeakMap<TradeLedger, DeferredNote[]>();
+const deferred = new WeakMap<TradeLedger, Deferred>();
 
 /** Handelsbuch je Kontext und Formation (`scope` = Code der Formation, z. B. `GAR`) */
 export function tradeLedgerOf(ctx: FormationContext, scope: string): TradeLedger {
@@ -164,17 +171,25 @@ export function tradeLedgerOf(ctx: FormationContext, scope: string): TradeLedger
   let ledger = byForm.get(scope);
   if (!ledger) {
     const trades = new Map<string, LedgerTrade>();
-    const pending: DeferredNote[] = [];
-    ledger = {
-      get trades() {
-        // in der Reihenfolge der Messungen, wie `noteTrade` sie einzeln notiert hätte
+    const state: Deferred = {
+      pending: [],
+      read: false,
+      // in der Reihenfolge der Messungen, wie `noteTrade` sie einzeln notiert hätte
+      flush: () => {
+        const { pending } = state;
         for (let i = 0; i < pending.length; i++) for (const c of pending[i].list) noteInto(trades, pending[i].tf, pending[i].bars, c, pending[i].names);
         pending.length = 0;
+      },
+    };
+    ledger = {
+      get trades() {
+        state.flush();
+        state.read = true;
         return trades;
       },
       tradeAt: null,
     };
-    deferred.set(ledger, pending);
+    deferred.set(ledger, state);
     byForm.set(scope, ledger);
   }
   return ledger;
@@ -189,17 +204,23 @@ export function noteTrade(ledger: TradeLedger, tf: ContextTimeframe, bars: Bars,
  * Wie `noteTrade` für jeden Kandidaten von `list`, aber erst, wenn jemand den Handelsbuch liest (1204-A2.5): die Suche liest ihn nie, nur der Formationsverlauf
  * (`history.ts`). Die Regel B ruft die Suche zu jedem früheren Einstiegsschluss auf; ohne Aufschub kostete jede Suche Schlüssel für alle früheren Basen, auch auf der
  * Seite, die den Handelsbuch nie liest. Das Ergebnis ist dasselbe: die Messungen werden in derselben Reihenfolge notiert, vor jeder späteren `noteTrade`.
+ * Nach dem ersten Lesen wird sofort notiert: `history.ts` geht den Handelsbuch mit einem lebenden Iterator durch und rechnet dabei frühere Schlüsse nach (`tradeAt`);
+ * deren neue Handel muss die Schleife wie vorher noch sehen.
  */
 export function deferNotes(ledger: TradeLedger, tf: ContextTimeframe, bars: Bars, list: readonly Candidate[], names: readonly string[] = XABC): void {
   if (list.length === 0) return;
-  const pending = deferred.get(ledger)!;
-  pending.push({ tf, bars, list, names });
-  // Obergrenze für einen Kontext, der lange lebt: dann notieren wie vorher (dieselbe Reihenfolge, dasselbe Ergebnis)
-  if (pending.length >= MAX_DEFERRED) void ledger.trades;
+  const state = deferred.get(ledger)!;
+  if (state.read) {
+    for (const c of list) noteTrade(ledger, tf, bars, c, names);
+    return;
+  }
+  state.pending.push({ tf, bars, list, names });
+  // Obergrenze: dann notieren wie vorher (dieselbe Reihenfolge, dasselbe Ergebnis); die Listen halten ihre Kerzen und Umgebungen fest
+  if (state.pending.length >= MAX_DEFERRED) state.flush();
 }
 
-/** Höchstens so viele zurückgestellte Messungen je Handelsbuch (ein Seitenlauf hat wenige Hundert) */
-const MAX_DEFERRED = 4096;
+/** Höchstens so viele zurückgestellte Messungen je Handelsbuch (eine Formation einer Seite hat etwa 70 Suchen) */
+const MAX_DEFERRED = 256;
 
 function noteInto(trades: Map<string, LedgerTrade>, tf: ContextTimeframe, bars: Bars, c: Candidate, names: readonly string[]): void {
   if (!enteredTrade(c) || bars.length === 0) return;
