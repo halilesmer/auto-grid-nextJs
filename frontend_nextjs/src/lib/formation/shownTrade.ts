@@ -12,7 +12,7 @@
  *   Punkte (`frozenOf`; Basis und Einstieg frieren am Einstieg ein, 1121-A2.1, 1122-A28.1).
  */
 import type { FormationContext } from './context';
-import { HISTORY_DAYS, type ContextTimeframe } from './params';
+import { CONTEXT_TIMEFRAMES, HISTORY_DAYS, type ContextTimeframe } from './params';
 import { DAY_SEC } from '@/lib/serverTime';
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import { buildEnvWithoutZones, type Env } from './reasons';
@@ -60,12 +60,123 @@ export const pointsKey = (c: Candidate, names: readonly string[] = XABC): string
 
 const store = new WeakMap<FormationContext, WeakMap<object, ShownKeys>>();
 
+/**
+ * Gezeigte Handel früherer Schlüsse über Kontexte hinweg (1204-A3.2): die Seite baut zu jeder neuen Kerze einen neuen Kontext, und die Regel B rechnete dann alle
+ * früheren Schlüsse neu. Ein früherer Schluss `e` hängt nur von den Kerzen bis `e` (alle Zeiteinheiten, ohne Zonen) und den Einstellungen des Kontexts ab (`settingsKey`: Symbol,
+ * Trend, Einstiegsregel; die Suche liest keine anderen Einstellungen) (`tradeAtOf`; Indikatoren kausal ab der ersten Kerze, Trend als Präfix, `prefixTrend`). Je Reihe merkt sich darum `SeriesMemo` die Schlüsse,
+ * die `tradeAtOf` ohne Zonen rechnete; ein neuer Kontext mit derselben Reihe bis vor eine Kerze übernimmt die Schlüsse davor, eine neue Kerze rechnet nur den Rest.
+ * Nicht gemerkt: der Schluss der Suche selbst (mit Zonen, `recordShown` nach `shownAt`): ein neuer Kontext rechnet ihn ohne Zonen, wie ohne Merkzettel.
+ */
+interface SeriesMemo {
+  /** Alle Einstellungen der Suche außer den Kerzen (`FormationContext.settingsKey`: Symbol, Trend, Einstiegsregel und jede weitere Option) */
+  sig: string;
+  /** Kerzen je Zeiteinheit (mit W1) des Kontexts, der den Merkzettel schrieb */
+  series: Map<string, readonly FormationBar[]>;
+  /** Schlüssel je Suche (`scope`), nur die ohne Zonen gerechneten */
+  keys: WeakMap<object, ShownKeys>;
+}
+/** Kontext ↔ Merkzettel: `own` schreibt der Kontext, aus `seed` übernimmt er die Schlüsse mit Schluss vor `limit`; `null`: abgeschirmt (`isolateShown`) */
+interface MemoLink {
+  own: SeriesMemo;
+  seed: SeriesMemo | null;
+  limit: number;
+}
+/** Zähler für Tests (Arbeit statt Zeit): `computed` = frühere Schlüsse, die `tradeAtOf` rechnete; `reused` = aus dem Merkzettel übernommene Schlüssel */
+export const shownWork = { computed: 0, reused: 0 };
+/** Höchstens so viele Reihen (Symbol, Einstellungen, Kerzen); die zuletzt geschriebene zuerst */
+const MAX_SERIES = 8;
+const memos: SeriesMemo[] = [];
+const links = new WeakMap<FormationContext, MemoLink | null>();
+/** Merkzettel des Kontexts je Schlüsselraum (`ShownKeys` des Kontexts → Schlüssel ohne Zonen, die er rechnete oder übernahm) */
+const ownKeys = new WeakMap<ShownKeys, ShownKeys>();
+
+/** Dauer einer Kerze; W1 wie `W1_SEC` (calendarBars.ts), hier ohne Import: die Regel-Dateien der Formationen (RULE_FILES) bleiben dieselben */
+const durationOf = (tf: string): number => (tf === 'W1' ? 7 * DAY_SEC : TIMEFRAME_SEC[tf as ContextTimeframe]);
+const sameBar = (a: FormationBar, b: FormationBar): boolean =>
+  a === b || (a.time === b.time && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && !a.gapBefore === !b.gapBefore);
+
+/**
+ * Erster Schluss, ab dem die Ansichten zweier Reihen verschieden sein können: die Ansicht zu `e` hält die Kerzen mit Schluss bis `e`; an der ersten verschiedenen
+ * Kerze (in einer der beiden Reihen) beginnt der Unterschied. Fehlt eine Zeiteinheit in nur einer Reihe, gibt es keinen gemeinsamen Schluss.
+ */
+function commonLimit(a: Map<string, readonly FormationBar[]>, b: Map<string, readonly FormationBar[]>): number {
+  let limit = Infinity;
+  for (const tf of new Set([...a.keys(), ...b.keys()])) {
+    const x = a.get(tf);
+    const y = b.get(tf);
+    if (!x || !y) return -Infinity;
+    const n = Math.min(x.length, y.length);
+    let i = 0;
+    while (i < n && sameBar(x[i], y[i])) i++;
+    const dur = durationOf(tf);
+    if (i < x.length) limit = Math.min(limit, x[i].time + dur);
+    if (i < y.length) limit = Math.min(limit, y[i].time + dur);
+  }
+  return limit;
+}
+
+/** Merkzettel des Kontexts: beim ersten Gebrauch angelegt (ein abgeschirmter Kontext hat keinen) */
+function linkOf(ctx: FormationContext): MemoLink | null {
+  if (links.has(ctx)) return links.get(ctx)!;
+  const series = new Map<string, readonly FormationBar[]>();
+  for (const tf of [...CONTEXT_TIMEFRAMES, 'W1'] as const) {
+    const view = ctx.series(tf);
+    if (view) series.set(tf, view.bars);
+  }
+  const sig = ctx.settingsKey;
+  let seed: SeriesMemo | null = null;
+  let limit = -Infinity;
+  for (const m of memos) {
+    if (m.sig !== sig) continue;
+    const l = commonLimit(m.series, series);
+    if (l > limit) [seed, limit] = [m, l];
+  }
+  const link: MemoLink = { own: { sig, series, keys: new WeakMap() }, seed, limit };
+  memos.unshift(link.own);
+  if (memos.length > MAX_SERIES) memos.length = MAX_SERIES;
+  links.set(ctx, link);
+  return link;
+}
+
+/** Schlusszeit eines Schlüssels `${tf}|${Schluss}` */
+const closeOf = (id: string): number => Number(id.slice(id.indexOf('|') + 1));
+
+/**
+ * Schirmt einen Kontext vom Merkzettel ab (vor seiner ersten Suche): er übernimmt und schreibt keine Schlüssel. Für den Formationsverlauf (`history.ts`): sein
+ * Handelsbuch notiert jede Messung der Suchen, auch der früheren Schlüsse, und übernommene Schlüssel rechnet niemand.
+ */
+export function isolateShown(ctx: FormationContext): void {
+  if (!links.has(ctx)) links.set(ctx, null);
+}
+
+/** Leert den Merkzettel aller Reihen (Messung und Tests: Lauf ohne übernommene Schlüssel) */
+export function clearShownMemo(): void {
+  memos.length = 0;
+}
+
 /** Schlüssel je Kontext und Suche (`scope`, z. B. die Prüffunktion): hängen nur von den Kerzen bis zur Zeit ab */
 export function shownKeysOf(ctx: FormationContext, scope: object): ShownKeys {
   let byScope = store.get(ctx);
   if (!byScope) store.set(ctx, (byScope = new WeakMap()));
   let keys = byScope.get(scope);
-  if (!keys) byScope.set(scope, (keys = new Map()));
+  if (!keys) {
+    byScope.set(scope, (keys = new Map()));
+    const link = linkOf(ctx);
+    if (link) {
+      const own: ShownKeys = new Map();
+      const old = link.seed?.keys.get(scope);
+      if (old) {
+        for (const [id, shown] of old) {
+          if (closeOf(id) >= link.limit) continue;
+          keys.set(id, shown);
+          own.set(id, shown);
+          shownWork.reused++;
+        }
+      }
+      link.own.keys.set(scope, own);
+      ownKeys.set(keys, own);
+    }
+  }
   return keys;
 }
 
@@ -87,12 +198,16 @@ export function tradeAtOf(
   keys: ShownKeys,
   shownAt: (env: Env, tf: ContextTimeframe, at: number) => unknown,
 ): (tf: ContextTimeframe, at: number) => Shown {
+  const own = ownKeys.get(keys);
   return (tf, at) => {
     const id = `${tf}|${at}`;
     if (!keys.has(id)) {
+      shownWork.computed++;
       const e = buildEnvWithoutZones(ctx, at, tf);
       if (e) shownAt(e, tf, at);
       if (!keys.has(id)) keys.set(id, NONE);
+      // ohne Zonen gerechnet: gilt für jeden Kontext mit denselben Kerzen bis `at` (Merkzettel der Reihe, 1204-A3.2)
+      own?.set(id, keys.get(id)!);
     }
     return keys.get(id)!;
   };

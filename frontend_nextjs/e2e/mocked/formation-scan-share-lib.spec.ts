@@ -21,6 +21,7 @@ import { analyzeTdf } from '../../src/lib/formation/tdfChecks';
 import { FormationContext, type ContextInput } from '../../src/lib/formation/context';
 import { parseFixture } from '../../src/lib/formation/fixture';
 import { buildEnv, shareEnv } from '../../src/lib/formation/reasons';
+import { clearShownMemo } from '../../src/lib/formation/shownTrade';
 import { ANALYZERS, SCAN_FORMATIONS, scanFormations, type ScanFormation, type ScanHit } from '../../src/lib/formation/scan';
 import { weeklyFromDaily } from '../../src/lib/formation/weekly';
 import type { Candidate, FormationBar } from '../../src/lib/formation/types';
@@ -149,6 +150,8 @@ for (const offset of [0, 5000]) {
 frm('die Suche teilt die Umgebung selbst: ohne äußeren Bereich so wenige Kerzenansichten wie mit', () => {
   const input = pageInput(0);
   const viewCalls = (outerScope: boolean): number => {
+    // ohne Merkzettel der früheren Schlüsse (FRM-57): sonst übernimmt der zweite Lauf die Schlüsse des ersten und braucht weniger Ansichten
+    clearShownMemo();
     const ctx = new FormationContext('X', input, { trend: FIXTURE_TREND });
     const view = ctx.view.bind(ctx);
     let calls = 0;
