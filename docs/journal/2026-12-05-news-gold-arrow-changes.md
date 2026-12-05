@@ -3,7 +3,7 @@ date: 2026-12-05
 author: Claude
 type: decision
 status: closed
-pr: []
+pr: [757]
 features: [NWS-02]
 areas: [frontend]
 ---
@@ -25,9 +25,31 @@ Halil asked to design the recommendations of `2026-12-04-news-gold-arrow-measure
 
 ## Limits
 
-- The prefixes of C come from the measurement journal. The fixtures hold no real `event_code`, so the e2e test uses codes of that shape. Check the prefixes against a live `/api/news/events` answer.
+- The prefixes of C come from the measurement journal. The fixtures hold no real `event_code`, so the e2e test uses codes of that shape. The live check below confirms three of the four prefixes.
 - D counts only the events that the card shows. An event hidden by the importance or the day filter does not cause a conflict.
 - The 55 % is the result of one broker feed and about 26 months.
+
+## Live check of the prefixes (2026-12-05)
+
+After the merge of PR 757, Claude read a live `/api/news/events` answer (all USD events, all importances, 40 days back and 40 days ahead): 313 events, 196 different `event_code` values.
+
+| Prefix | Live codes | Result |
+|---|---|---|
+| `eia-` | 12 (oil, gasoline and distillate stocks, natural gas storage, refinery values, the monthly short-term energy outlook) | Matches. |
+| `baker-hughes-` | 2 (oil rig count, total rig count) | Matches. |
+| `cftc-` | 11 (net positions: gold, crude oil, S&P 500, Nasdaq 100, metals, grains, natural gas) | Matches. |
+| `api-` | 0 | The MT5 calendar has no API (American Petroleum Institute) event. The prefix catches nothing. The measurement did not examine it. It is harmless, so it stays. |
+
+All live codes are lower case, as `goldArrowOf` expects.
+
+The news panel on `localhost:3000` (filter: this month, all importances, 849 rows) showed the expected result:
+
+- 18 rows without a dollar link have a USD arrow. None of them has the XAU chip.
+- 103 USD rows have an arrow, and all of them have the XAU chip.
+- No row of a different currency has the XAU chip.
+- Minutes with USD arrows in both directions show the "XAU" chip without an arrow and the hint of 1204-A4.D.
+
+Not measured and not changed: `wasde-report` (agriculture report) and the `tic-` capital flow values keep the gold arrow. The measurement did not examine them separately.
 
 ## Code
 
