@@ -1,7 +1,7 @@
 /** NWS-02 · Haber kartı (plan 1107-A16 S2): Düğme, kart, filtreler, ok renkleri, kayıt, gizli sayfalar, 375 px. */
 import { DEMO_ID, expect, test } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
-import { NEWS_SOON_ID, installNewsClock, newsFixture } from '../fixtures/news';
+import { NEWS_SOON_ID, installNewsClock, newsEv, newsFixture } from '../fixtures/news';
 
 test.beforeEach(async ({ page, worker }) => {
   await installNewsClock(page);
@@ -67,7 +67,7 @@ test.describe('NWS-02 Haber kartı', () => {
     await expect(row('Retail Sales').getByTestId('news-actual')).toHaveClass(/text-success/);
     // altın oku USD okunun tersi; USD haberinde doğrudan, ok yoksa etiket de yok
     await expect(row('Çekirdek PCE').getByTestId('news-gold')).toHaveAttribute('data-dir', 'down');
-    await expect(row('Çekirdek PCE').getByTestId('news-gold')).toHaveAttribute('data-direct', 'true');
+    await expect(row('Çekirdek PCE').getByTestId('news-gold')).toHaveAttribute('data-mixed', 'false');
     await expect(row('Çekirdek PCE').getByTestId('news-gold')).toHaveClass(/opacity-60/);
     await expect(row('Unemployment Rate').getByTestId('news-gold')).toHaveAttribute('data-dir', 'up');
     await expect(row('Retail Sales').getByTestId('news-gold')).toHaveAttribute('data-dir', 'down');
@@ -103,10 +103,8 @@ test.describe('NWS-02 Haber kartı', () => {
     await expect(summary).toHaveText('EUR');
     await expect(page.getByTestId('news-row').filter({ hasText: 'ECB Rate Decision' }).getByTestId('news-arrow')).toHaveAttribute('data-dir', 'down');
     await expect(page.getByTestId('news-row').filter({ hasText: 'ECB Rate Decision' }).getByTestId('news-arrow')).toHaveClass(/text-danger/);
-    // altın oku: EUR oku aşağı → dolar güçlenir → altın aşağı, dolaylı (kesikli)
-    const eurGold = page.getByTestId('news-row').filter({ hasText: 'ECB Rate Decision' }).getByTestId('news-gold');
-    await expect(eurGold).toHaveAttribute('data-dir', 'down');
-    await expect(eurGold).toHaveAttribute('data-direct', 'false');
+    // altın oku yalnız USD'de (1204-A4.A): EUR satırında etiket yok
+    await expect(page.getByTestId('news-row').filter({ hasText: 'ECB Rate Decision' }).getByTestId('news-gold')).toHaveCount(0);
     await page.getByTestId('news-ccy-fill').click();
     await expect(summary).toHaveText('USD');
     await page.getByTestId('news-ccy-edit').click();
@@ -225,6 +223,53 @@ test.describe('NWS-02 Haber kartı', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
     await page.getByTestId('news-ccy-edit').click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  });
+});
+
+test.describe('NWS-02 Altın oku (1204-A4)', () => {
+  test('Doları taşımayan USD verisinde (EIA, Baker Hughes, CFTC, API) altın etiketi yok, USD oku kalır', { tag: '@NWS-02' }, async ({ page, worker, dashboard }) => {
+    worker.newsEvents = [
+      newsEv({ min: 120, currency: 'USD', en: 'Future Speech', event_code: 'future-speech' }), // düğme etiketi sıradaki USD haberi ister
+      newsEv({ min: -30, currency: 'USD', en: 'EIA Crude Oil Stocks', event_code: 'eia-crude-oil-stocks-change', actual: -2, forecast: -1, impact_type: 'positive' }),
+      newsEv({ min: -40, currency: 'USD', en: 'Baker Hughes Rig Count', event_code: 'baker-hughes-oil-rig-count', actual: 400, forecast: 410, impact_type: 'negative' }),
+      newsEv({ min: -50, currency: 'USD', en: 'CFTC Gold Positions', event_code: 'cftc-gold-speculative-positions', actual: 5, forecast: 4, impact_type: 'positive' }),
+      newsEv({ min: -60, currency: 'USD', en: 'API Crude Stocks', event_code: 'api-crude-oil-stock-change', actual: -1, forecast: 0, impact_type: 'positive' }),
+      newsEv({ min: -70, currency: 'USD', en: 'Retail Sales', event_code: 'retail-sales-mom', sector: 'consumer', actual: 0.4, forecast: 0.3, impact_type: 'positive' }),
+    ];
+    await openCard(page, dashboard);
+    const row = (title: string) => page.getByTestId('news-row').filter({ hasText: title });
+    for (const title of ['EIA Crude Oil Stocks', 'Baker Hughes Rig Count', 'CFTC Gold Positions', 'API Crude Stocks']) {
+      await expect(row(title).getByTestId('news-arrow')).toHaveCount(1);
+      await expect(row(title).getByTestId('news-gold')).toHaveCount(0);
+    }
+    await expect(row('Retail Sales').getByTestId('news-gold')).toHaveCount(1);
+  });
+
+  test('Aynı dakikada zıt USD okları: XAU yazar, ok yok, ipucu nedenini söyler', { tag: '@NWS-02' }, async ({ page, worker, dashboard }) => {
+    worker.newsEvents = [
+      newsEv({ min: 120, currency: 'USD', en: 'Future Speech', event_code: 'future-speech' }), // düğme etiketi sıradaki USD haberi ister
+      newsEv({ min: -30, currency: 'USD', en: 'Nonfarm Payrolls', event_code: 'nonfarm-payrolls', sector: 'jobs', actual: 187, forecast: 180, impact_type: 'positive' }),
+      newsEv({ min: -30, currency: 'USD', en: 'Unemployment Rate', event_code: 'unemployment-rate', sector: 'jobs', actual: 4.5, forecast: 4.3, impact_type: 'negative' }),
+      newsEv({ min: -90, currency: 'USD', en: 'Retail Sales', event_code: 'retail-sales-mom', sector: 'consumer', actual: 0.4, forecast: 0.3, impact_type: 'positive' }),
+    ];
+    await openCard(page, dashboard);
+    const gold = (title: string) => page.getByTestId('news-row').filter({ hasText: title }).getByTestId('news-gold');
+    for (const title of ['Nonfarm Payrolls', 'Unemployment Rate']) {
+      await expect(gold(title)).toHaveAttribute('data-mixed', 'true');
+      await expect(gold(title)).not.toHaveAttribute('data-dir', /.+/);
+      await expect(gold(title).locator('svg')).toHaveCount(0);
+      await expect(gold(title)).toHaveText('XAU');
+    }
+    await gold('Nonfarm Payrolls').hover();
+    await expect(page.getByRole('tooltip')).toContainText(msg('news.gold.mixed'));
+    await expect(gold('Retail Sales')).toHaveAttribute('data-mixed', 'false');
+    await expect(gold('Retail Sales')).toHaveAttribute('data-dir', 'down');
+  });
+
+  test('USD altın ipucu ölçülen anlamı söyler: ilk 5 dakika zayıf eğilim, işlem sinyali değil', { tag: '@NWS-02' }, async ({ page, dashboard }) => {
+    await openCard(page, dashboard);
+    await page.getByTestId('news-row').filter({ hasText: 'Retail Sales' }).getByTestId('news-gold').hover();
+    await expect(page.getByRole('tooltip')).toContainText('%55');
   });
 });
 
