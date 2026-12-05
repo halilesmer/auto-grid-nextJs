@@ -372,19 +372,24 @@ interface TapeFrame {
  * durch eine Kopie); also ist das Bild nach n Kerzen der Stand von `buildTrend` über n Kerzen. Ein Schritt ändert die Listen nur so: Kandidaten (und mit ihnen
  * Wendepunkte und Lebensdauern) nur, wenn ein Fraktal fertig wird (`cands` wächst); Wendepunkte und Lebensdauern auch beim Trendwechsel (`changes` wächst);
  * `impulseBars` nur durch Anhängen. Unveränderte Listen teilt das Bild mit dem davor.
+ * Speicher: jede Kerze, mit der ein Fraktal fertig wird, kopiert die Kandidatenliste; das wächst etwa mit dem Quadrat der Kerzenzahl. Bei den Ladetagen der Seite
+ * (`LOAD_DAYS`, höchstens etwa 1400 Kerzen je Zeiteinheit) sind das etwa 4 MB je Kontext (Messung 1205-A2); für viel längere Reihen nicht gedacht.
  */
 export class TrendTape {
   private readonly run: TrendRun;
   private readonly frames: TapeFrame[];
+  private readonly length: number;
 
   /** `shared` wie bei `TrendRun`: nur für eine Reihe, die sich nicht ändert */
   constructor(tf: ContextTimeframe, bars: Bars, wave: (number | null)[], options: Partial<TrendOptions> = {}, shared = true) {
     this.run = new TrendRun(tf, bars, wave, options, shared);
     this.frames = [frameOf(this.run.model, null)];
+    this.length = bars.length;
   }
 
   /** Bild nach n Kerzen (0 ≤ n ≤ Länge der Reihe); läuft bei Bedarf weiter */
   private frame(n: number): TapeFrame {
+    if (!Number.isInteger(n) || n < 0 || n > this.length) throw new RangeError(`TrendTape: ${n} Kerzen, Reihe hat ${this.length}`);
     const { run, frames } = this;
     const m = run.model;
     while (frames.length <= n) {
