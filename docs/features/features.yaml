@@ -3119,6 +3119,14 @@ kategorien:
           - "Playwright-Test e2e/mocked/formation-trend-tape-lib.spec.ts (@FRM-58) ausführen (kalte Suche: höchstens 8 × geladene Kerzen, vorher etwa 39 ×; Richtung und Trend rückwärts angefragt: höchstens 2 × Reihenlänge, gleich dem neu gebauten Trend)."
           - "Playwright-Test e2e/mocked/formation-trend-run-lib.spec.ts (TrendTape, @FRM-58) ausführen (jede Fixture, jede Regel des Trendzugs, jede Kerzenzahl in gemischter Reihenfolge: Bild tief gleich buildTrend)."
         erwartet: Eine kalte Suche läuft den Trendzug je Reihe einmal, und Trend und Trendrichtung sind dieselben wie neu gebaut.
+      - id: FRM-59
+        titel: "Formationssuche: beendete frühere Basen der Regel B nur einmal gemessen"
+        beschreibung: "1205-A2.5. Die Regel B rechnet bei jedem Einstiegsschluss eine frühere Suche nach; jede Suche bekam bisher alle früheren Basen des Verlaufsfensters (auf der M15-Seite etwa 300 je Suche), deren Handel fast immer schon vor der letzten Kerze geendet hatte. Ein beendeter Kandidat zählt nur für Hayalet und Handelsbuch, nie für den Vorrang. Jetzt merkt sich der Index (earlierIndexOf, tradeSelect.ts, frozenEnd) das Ende eines beendeten Handels, und die Messung liefert der Auswahl nur die Kandidaten, deren Handel laufen kann (Measured.earlier); die volle Liste kommt erst, wenn Hayalet sie liest (Measured.all). Gilt für OBO und 2618 (und TDF mit seinem PR): ihre Formation merkt sich den beendeten Kandidaten (memo.done). Der Handelsbuch bekommt dieselben Messungen in derselben Reihenfolge: ein abgeschirmter Kontext (Formationsverlauf) notiert sofort, ein anderer misst beim Lesen nach (shownTrade.ts, deferMeasured) und spielt dabei die aufgezeichneten Abfragen des Index ab. Das Ergebnis ändert sich nicht (Golden aller Formationen gleich; zu jedem Schluss gleich dem Weg ohne Abkürzung, earlierLazy.on = false). Gemessen wird Arbeit, nicht Zeit: Zähler tradeSelectWork.earlier je Suche auf der M15-Seite des Mock-Workers mit dem Standard-Trend der Seite."
+        code: [frontend_nextjs/src/lib/formation/tradeSelect.ts, frontend_nextjs/src/lib/formation/shownTrade.ts, frontend_nextjs/src/lib/formation/oboChecks.ts, frontend_nextjs/src/lib/formation/f2618Checks.ts, frontend_nextjs/e2e/mocked/formation-earlier-lazy-lib.spec.ts]
+        tiers: [e2e]
+        pruefung:
+          - "Playwright-Test e2e/mocked/formation-earlier-lazy-lib.spec.ts (@FRM-59) ausführen (frühere Kandidaten je Suche höchstens 40, vorher etwa 299; zu jedem Schluss von Fixtures und drei echten Reihen, aufsteigend, absteigend und zufällig gefragt: gezeigter Handel, Handelsbuch und Formationsverlauf gleich dem Weg ohne Abkürzung)."
+        erwartet: Eine frühere Suche misst nur die früheren Basen, deren Handel laufen kann, und zeigt zu jedem Schluss denselben Handel wie vorher.
 
   # ---------------------------------------------------------------------------
   - id: NWS
