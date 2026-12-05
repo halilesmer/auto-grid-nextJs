@@ -145,12 +145,12 @@ Katalog: `docs/features/features.yaml` (tek doğru kaynak) → `docs/features/FE
     permitted: Edit  <worktree>/frontend_nextjs/src/lib/x.ts     Write  <main checkout>/.claude/artifacts/draft.html
     ```
 
-20. **[otomatik]** (in `hooks/pre-push` and CI, `scripts/features/rule-version-check.mjs`, SYS-19) Raise `RULE_VERSION` when you change how a formation is detected. The formation history stores each trade with the rule version that found it. `RULE_FILES` in `frontend_nextjs/src/lib/formation/ruleVersion.ts` lists the files that can change the detection of each formation. If a push changes one of them, the `RULE_VERSION` of that formation must be higher than on `origin/main`. The check stops the push (exit 1) and names the formation and the file. A change that does not alter behavior (comment, rename) can use an exception: write the line `Rule-Version: unchanged <FORM> — <reason>` in a commit message of the push. The exception holds only when the `formation-scan-golden.json` hashes of that formation did not change. A new import in a detection file must also go into `RULE_FILES`; the test `e2e/mocked/formation-rule-files-lib.spec.ts` fails if it is missing. Do not add `ruleVersion.ts` itself to a list.
+20. **[otomatik]** (in `hooks/pre-push` and CI, `scripts/features/rule-version-check.mjs`, SYS-19) Raise `RULE_VERSION` of a formation when its output changes. The formation history stores each trade with the rule version that found it. A higher version makes the history window scan that formation again, for the last 10 days of each product, and only that formation. The golden spec writes one hash for each formation, fixture and time into `e2e/fixtures/formation-form-golden.json` (scan hits and history records of that formation). If a push changes a file in the `RULE_FILES` of a formation, the check compares the hashes of that formation with `origin/main`. If a hash changed, the `RULE_VERSION` of that formation must be higher, else the check stops the push (exit 1) and names the formation and the key. If all hashes are equal, a version raise is not necessary, and the check names the formation as information. Raise the version also when you know that the behavior changes in a case that no fixture covers. The line `Rule-Version: unchanged <FORM> — <reason>` stays permitted, but it does not override a changed hash. A new import in a detection file must also go into `RULE_FILES`; the test `e2e/mocked/formation-rule-files-lib.spec.ts` fails if it is missing. Do not add `ruleVersion.ts` itself to a list.
 
     ```text
-    blocked:   change xabcd.ts, RULE_VERSION.GAR still 1 on origin/main
-    permitted: change xabcd.ts and set RULE_VERSION.GAR to 2
-    permitted: rename a variable in xabcd.ts, commit line "Rule-Version: unchanged GAR — rename only", golden hashes equal
+    blocked:   change xabcd.ts, GAR hash changed, RULE_VERSION.GAR not raised
+    permitted: change shownTrade.ts, only TDF hashes changed, raise only RULE_VERSION.TDF
+    permitted: rename a variable in xabcd.ts, all hashes equal, no raise and no commit line
     ```
 
 ## 5. Arayüz: bilgi ipuçları (tooltip) zorunlu

@@ -4,9 +4,9 @@ import { useEffect } from 'react';
 import { isAbortError } from '@/lib/apiError';
 import { ratesWindow, TIMEFRAME_SEC, type Bar } from '@/lib/analysis/candles';
 import type { ContextInput } from '@/lib/formation/context';
-import { HISTORY_FORMS, type HistoryRecord } from '@/lib/formation/history';
+import { HISTORY_FORMS, type HistoryForm, type HistoryRecord } from '@/lib/formation/history';
 import { runHistoryScan, type HistoryScanRequest, type HistoryScanResponse } from '@/lib/formation/historyScanRun';
-import { endedRows, scanFrom, setKeyOf, type HistorySettings } from '@/lib/formation/historyView';
+import { endedRows, scanForms, scanPlan, setKeyOf, type HistorySettings } from '@/lib/formation/historyView';
 import { CONTEXT_TIMEFRAMES } from '@/lib/formation/params';
 import { LOAD_DAYS } from '@/lib/formation/requests';
 import { RULE_VERSION } from '@/lib/formation/ruleVersion';
@@ -22,7 +22,8 @@ const CHANNEL_NAME = 'grid-formation-history';
 /** Worker'ın bir istekte kabul ettiği en çok kayıt */
 const CHUNK = 500;
 
-const versions = () => Object.fromEntries(HISTORY_FORMS.map((f) => [f, RULE_VERSION[f]]));
+/** Sürümler yalnız taranan formasyonlar için: worker yalnız onların imlecini yürütür (1206-A2.1) */
+const versions = (forms: readonly HistoryForm[]) => Object.fromEntries(forms.map((f) => [f, RULE_VERSION[f]]));
 
 /** Kayıtlı satırdan tarama girdisi: worker'a özgü alanlar atılır */
 const asRecord = (t: ApiTrade): HistoryRecord => {
@@ -57,7 +58,8 @@ async function scanSymbol(p: {
 }): Promise<ApiCursor[]> {
   const { accountId, symbol, settings, setKey, signal } = p;
   const now = p.offsetSec !== null ? brokerNow(p.offsetSec) : Date.now() / 1000;
-  const from = scanFrom(p.cursors, symbol, HISTORY_FORMS, now);
+  const plan = scanPlan(p.cursors, symbol, HISTORY_FORMS, now);
+  const { from } = plan;
   const end = dayStart(brokerToday(p.offsetSec ?? 0)) + DAY_SEC;
   const loaded = await Promise.all(
     CONTEXT_TIMEFRAMES.map(async (tf) => {
@@ -70,6 +72,8 @@ async function scanSymbol(p: {
   if (!m15 || !last) throw new Error('no candles');
   const to = scanTime(last.time, m15.liveFrom === last.time);
   if (to <= from) return p.cursors;
+  // Kural sürümü artan formasyonlar: diğerlerinin yeni mumu yoksa yalnız onlar taranır (1206-A2.1)
+  const forms = scanForms(plan, HISTORY_FORMS, to);
   const input: ContextInput = {};
   const holes: number[] = [];
   for (const [tf, res] of loaded) {
@@ -84,10 +88,11 @@ async function scanSymbol(p: {
   }
   // Der Kursor rückt nur bis zum Beginn der ersten Lücke (3.7)
   const completeTo = Math.min(to, ...holes);
-  const res = await scanInWorker(p.worker, { id: p.id, symbol, input, from, to, trend: settings.trend, entryRule: settings.entryRule, open: p.open });
+  const open = p.open.filter((r) => forms.includes(r.form));
+  const res = await scanInWorker(p.worker, { id: p.id, symbol, input, from, to, trend: settings.trend, entryRule: settings.entryRule, open, forms });
   if (!res.ok) throw new Error('scan failed');
   if (signal.aborted) throw new DOMException('aborted', 'AbortError');
-  const body = { set_key: setKey, settings, symbol, versions: versions() };
+  const body = { set_key: setKey, settings, symbol, versions: versions(forms) };
   // Weitere Pakete zuerst mit leerem Bereich (Kursor bewegt sich nicht), das letzte trägt den Bereich
   const chunks: HistoryRecord[][] = [];
   for (let i = 0; i < res.trades.length; i += CHUNK) chunks.push(res.trades.slice(i, i + CHUNK));

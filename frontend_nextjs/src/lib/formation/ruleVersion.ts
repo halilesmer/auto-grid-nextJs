@@ -3,7 +3,8 @@
  * Version der Regel, die ihn gefunden hat. Ändert sich die Erkennung einer Formation, steigt ihre Zahl hier um 1, und nur ihre Einträge werden neu geprüft.
  * Der Hook (hooks/pre-push, CI: scripts/features/rule-version-check.mjs, SYS-19) liest diese Datei als Text: Format von RULE_VERSION und RULE_FILES nicht ändern
  * (eine Formation je Zeile bzw. je Block, Pfade ab Repository-Wurzel in einfachen Anführungszeichen).
- * Nur Verhalten ändert die Version. Reine Umbenennung oder Kommentar: Zeile "Rule-Version: unchanged <FORM> — <Grund>" in der Commit-Nachricht (siehe hooks/RULES.md).
+ * Nur geänderte Ausgabe verlangt eine höhere Version: Der Hook vergleicht die Golden je Formation (e2e/fixtures/formation-form-golden.json, 1206-A2.1);
+ * ändert sich der Hash einer Formation, muss ihre Zahl steigen, sonst nicht (siehe hooks/RULES.md §4.20).
  */
 import type { ScanFormation } from './scan';
 

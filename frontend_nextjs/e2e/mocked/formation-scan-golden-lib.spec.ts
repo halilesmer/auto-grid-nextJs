@@ -2,7 +2,10 @@
  * Goldene Aufzeichnung der Formationssuche (Regression PR 647/648: die Suche wurde 10× langsamer): `scanFormations` liefert auf allen
  * Formations-Fixtures zu mehreren Zeitpunkten genau dieselben Treffer (Kandidaten, Punkte, Prüfungen, Handelsblöcke) wie beim Stand
  * vor der Beschleunigung. Ein Hash je Fixture und Zeitpunkt (Datei formation-scan-golden.json). Neu schreiben nur nach einer Regeländerung:
- * GOLDEN_UPDATE=1 npx playwright test e2e/mocked/formation-scan-golden-lib.spec.ts --project=mocked
+ * GOLDEN_UPDATE=1 npx playwright test e2e/mocked/formation-scan-golden-lib.spec.ts --project=mocked --workers=1
+ * Golden je Formation (1206-A2.1, formation-form-golden.json, derselbe Befehl): je Schlüssel ein Hash je Formation, aus ihren Treffern; dazu `rec:<Fixture>` mit der
+ * Aufzeichnung (`historyTrades`) je Formation. Die Regelversions-Prüfung (scripts/features/rule-version-check.mjs, SYS-19) verlangt eine höhere Version
+ * genau für die Formationen, deren Hash sich geändert hat.
  * Arbeitsgrenze: die Suche zählt ihre Arbeit (`xabcdWork`); die Seitenläufe prüfen die Zahl der Kandidatenmessungen (`evaluated`) und der in `historicBases` gebauten Schlüssel, nicht die Zeit (stabil unter Last).
  * FRM-08 Formationserkennung
  */
@@ -12,7 +15,8 @@ import { expect, test } from '@playwright/test';
 import { TIMEFRAME_SEC } from '../../src/lib/analysis/candles';
 import { FormationContext, type ContextInput } from '../../src/lib/formation/context';
 import { parseFixture } from '../../src/lib/formation/fixture';
-import { scanFormations } from '../../src/lib/formation/scan';
+import { SCAN_FORMATIONS, scanFormations } from '../../src/lib/formation/scan';
+import { HISTORY_FORMS, historyTrades } from '../../src/lib/formation/history';
 import { LOAD_DAYS } from '../../src/lib/formation/requests';
 import { splitDaily } from '../../src/lib/formation/weekly';
 import { DAY_SEC } from '../../src/lib/serverTime';
@@ -25,11 +29,14 @@ import { fixtureTrend, named, trendOf } from '../fixtures/formation-trend';
 
 const DIR = 'e2e/fixtures/formation';
 const GOLDEN = 'e2e/fixtures/formation-scan-golden.json';
+const FORM_GOLDEN = 'e2e/fixtures/formation-form-golden.json';
 const UPDATE = process.env.GOLDEN_UPDATE === '1';
 
 const names = readdirSync(DIR).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, '')).sort();
 const golden: Record<string, string> = existsSync(GOLDEN) && !UPDATE ? JSON.parse(readFileSync(GOLDEN, 'utf-8')) : {};
 const written: Record<string, string> = {};
+const formGolden: Record<string, Record<string, string>> = existsSync(FORM_GOLDEN) && !UPDATE ? JSON.parse(readFileSync(FORM_GOLDEN, 'utf-8')) : {};
+const formWritten: Record<string, Record<string, string>> = {};
 
 const resetWork = () => {
   Object.assign(xabcdWork, { evaluated: 0, keys: 0, bases: 0, entered: 0, running: 0, keyBuilds: 0 });
@@ -44,10 +51,30 @@ function hashOf(key: string, hits: unknown): string {
   if (process.env.GOLDEN_FULL_DIR) writeFileSync(`${process.env.GOLDEN_FULL_DIR}/${key.replace(/[^\w@.:-]/g, '_')}.json`, json);
   return createHash('sha256').update(json).digest('hex').slice(0, 16);
 }
+const shortHash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 12);
+/** Hash je Formation: ihre Treffer (Golden je Formation, 1206-A2.1) */
+const byForm = (hits: readonly { form: string }[]): Record<string, string> => Object.fromEntries(SCAN_FORMATIONS.map((f) => [f, shortHash(hits.filter((h) => h.form === f))]));
+/** Wie `byForm` für den Lauf Kerze für Kerze: je Formation die Folge ihrer Treffer */
+const byFormWalk = (all: readonly (readonly { form: string }[])[]): Record<string, string> => Object.fromEntries(SCAN_FORMATIONS.map((f) => [f, shortHash(all.map((hits) => hits.filter((h) => h.form === f)))]));
+/** Formations-Golden eines Schlüssels prüfen oder aufzeichnen */
+function checkForms(key: string, hashes: Record<string, string>) {
+  formWritten[key] = hashes;
+  if (!UPDATE) expect(hashes, `${FORM_GOLDEN}: ${key}`).toEqual(formGolden[key]);
+}
+/** Aufzeichnung (`historyTrades`) des ganzen Fixtures je Formation */
+function recordsOf(name: string): Record<string, string> {
+  const fx = named(`${DIR}/${name}.json`, parseFixture(JSON.parse(readFileSync(`${DIR}/${name}.json`, 'utf-8'))));
+  const dur = TIMEFRAME_SEC[fx.timeframe as keyof typeof TIMEFRAME_SEC];
+  const ctx = new FormationContext(fx.symbol, { [fx.timeframe]: { bars: fx.bars, missing: [] } } as ContextInput, { trend: trendOf(fx.bars) });
+  const from = fx.bars[Math.min(60, fx.bars.length - 1)].time + dur;
+  const recs = historyTrades(ctx, from, fx.bars[fx.bars.length - 1].time + dur);
+  return Object.fromEntries(HISTORY_FORMS.map((f) => [f, shortHash(recs.filter((r) => r.form === f))]));
+}
+
 function scansOf(name: string) {
   const fx = named(`${DIR}/${name}.json`, parseFixture(JSON.parse(readFileSync(`${DIR}/${name}.json`, 'utf-8'))));
   const tf = fx.timeframe as keyof typeof TIMEFRAME_SEC;
-  const out: { key: string; hash: string; work: typeof xabcdWork; blocks: number; abcdFull: number; trendSteps: number }[] = [];
+  const out: { key: string; hash: string; forms: Record<string, string>; work: typeof xabcdWork; blocks: number; abcdFull: number; trendSteps: number }[] = [];
   for (const share of [1, 0.8, 0.6, 0.4]) {
     const i = Math.floor((fx.bars.length - 1) * share);
     if (i < 60) continue;
@@ -56,13 +83,13 @@ function scansOf(name: string) {
     const ctx = new FormationContext(fx.symbol, { [fx.timeframe]: bars } as ContextInput, { trend: trendOf(fx.bars) });
     resetWork();
     const hits = scanFormations(ctx, t);
-    out.push({ key: `${name}@${share}`, hash: hashOf(`${name}@${share}`, hits), work: { ...xabcdWork }, blocks: blocksOf(hits), abcdFull: abcdWork.full, trendSteps: trendWork.steps });
+    out.push({ key: `${name}@${share}`, hash: hashOf(`${name}@${share}`, hits), forms: byForm(hits), work: { ...xabcdWork }, blocks: blocksOf(hits), abcdFull: abcdWork.full, trendSteps: trendWork.steps });
     // Zweiter Lauf mit dem Chart-Standard (`DEFAULT_TREND_SETTINGS`: welle382, EWO aus dem Schluss, Teilung des langen Schenkels): die Fixtures
     // oben laufen mit eigener Einstellung ohne Teilung, der Standard des Charts wäre sonst nirgends in der Aufzeichnung (1126-A20.4). Der Hash zeigt Stabilität, nicht Richtigkeit.
     const dctx = new FormationContext(fx.symbol, { [fx.timeframe]: bars } as ContextInput, { trend: DEFAULT_TREND_SETTINGS });
     resetWork();
     const dhits = scanFormations(dctx, t);
-    out.push({ key: `${name}@${share}#default`, hash: hashOf(`${name}@${share}#default`, dhits), work: { ...xabcdWork }, blocks: blocksOf(dhits), abcdFull: abcdWork.full, trendSteps: trendWork.steps });
+    out.push({ key: `${name}@${share}#default`, hash: hashOf(`${name}@${share}#default`, dhits), forms: byForm(dhits), work: { ...xabcdWork }, blocks: blocksOf(dhits), abcdFull: abcdWork.full, trendSteps: trendWork.steps });
   }
   return out;
 }
@@ -73,11 +100,18 @@ for (const name of names) {
       written[s.key] = s.hash;
       if (process.env.GOLDEN_WORK) console.log(`WORK ${s.key} evaluated=${s.work.evaluated} keyBuilds=${s.work.keyBuilds} abcdFull=${s.abcdFull} trendSteps=${s.trendSteps}`);
       if (!UPDATE) expect(s.hash, s.key).toBe(golden[s.key]);
+      checkForms(s.key, s.forms);
     }
+    checkForms(`rec:${name}`, recordsOf(name));
   });
 }
 
 test.afterAll(() => {
+  // eine Zeile je Schlüssel: der Diff zeigt, welche Fixtures sich ändern
+  if (UPDATE) {
+    const lines = Object.keys(formWritten).sort().map((k) => ` ${JSON.stringify(k)}: ${JSON.stringify(Object.fromEntries(Object.entries(formWritten[k]).sort()))}`);
+    writeFileSync(FORM_GOLDEN, `{\n${lines.join(',\n')}\n}\n`);
+  }
   if (UPDATE) writeFileSync(GOLDEN, `${JSON.stringify({ __keyBuildsMax: Number(process.env.KEY_MAX ?? 0), __evaluatedMax: Number(process.env.EVALUATED_MAX ?? 0), ...Object.fromEntries(Object.entries(written).sort()) }, null, 1)}\n`);
 });
 
@@ -110,7 +144,7 @@ export function pageScan(nowIso: string, symbol: string) {
   resetWork();
   const started = performance.now();
   const hits = scanFormations(ctx, at);
-  return { hash: hashOf(`page:${symbol}@${nowIso}`, hits), ms: Math.round(performance.now() - started), work: { ...xabcdWork }, abcdFull: abcdWork.full, trendSteps: trendWork.steps, hits: hits.length, blocks: blocksOf(hits) };
+  return { hash: hashOf(`page:${symbol}@${nowIso}`, hits), forms: byForm(hits), ms: Math.round(performance.now() - started), work: { ...xabcdWork }, abcdFull: abcdWork.full, trendSteps: trendWork.steps, hits: hits.length, blocks: blocksOf(hits) };
 }
 
 // Seitenläufe (alle vier Zeiteinheiten wie der Chart, Mock-Kerzen, feste Uhr): Treffer wie aufgezeichnet; Arbeit begrenzt (Zahl der Messungen, nicht Zeit)
@@ -130,6 +164,7 @@ for (const [now, sym] of PAGE) {
     expect(r.work.running, 'laufende Handel').toBeGreaterThan(0);
     expect(r.blocks, 'Handelsblöcke').toBeGreaterThan(0);
     written[`page:${sym}@${now}`] = r.hash;
+    checkForms(`page:${sym}@${now}`, r.forms);
     if (!UPDATE) {
       expect(r.hash, `page:${sym}@${now}`).toBe(golden[`page:${sym}@${now}`]);
       expect(r.work.keyBuilds, 'Schlüssel in historicBases').toBeLessThanOrEqual(KEY_MAX ?? 0);
@@ -164,5 +199,6 @@ for (const name of WALK) {
     expect(cover.blocks, `${key}: Handelsblöcke`).toBeGreaterThan(0);
     written[key] = hash;
     if (!UPDATE) expect(hash, key).toBe(golden[key]);
+    checkForms(key, byFormWalk(all as { form: string }[][]));
   });
 }
