@@ -3,7 +3,7 @@ date: 2026-12-05
 author: Claude
 type: decision
 status: closed
-pr: [757]
+pr: [757, 760]
 features: [NWS-02]
 areas: [frontend]
 ---
@@ -49,7 +49,19 @@ The news panel on `localhost:3000` (filter: this month, all importances, 849 row
 - No row of a different currency has the XAU chip.
 - Minutes with USD arrows in both directions show the "XAU" chip without an arrow and the hint of 1204-A4.D.
 
-Not measured and not changed: `wasde-report` (agriculture report) and the `tic-` capital flow values keep the gold arrow. The measurement did not examine them separately.
+### WASDE and TIC (measured 2026-12-05)
+
+Halil asked for a measurement of the two USD groups that the live check did not cover. Data and method are the same as in `2026-12-04-news-gold-arrow-measurement.md` (calendar dump 2024-10 to 2026-12, XAUUSD M1, threshold 0.30 USD, one vote per minute).
+
+- `wasde-report`: 24 values, all with `impact_type` none and no actual, forecast or previous value. The row never gets a USD arrow, so it never gets the XAU chip. The sentence of the live check above that said it keeps the gold arrow was wrong. No change is necessary.
+- TIC: the three `tic-` codes and `overall-net-capital-flow` (also a TIC value, with a different prefix). 100 values, 92 with an arrow, but only 21 minutes with a net vote, because the four values come out in the same minute once per month (16:00 New York time).
+
+| TIC | 1 min | 5 min | 15 min | 60 min |
+|---|---|---|---|---|
+| Measure A | 42.9 % (14; 0.791) | 50.0 % (18; 1.000) | 30.0 % (20; 0.115) | 46.2 % (13; 1.000) |
+| Measure B | – | 73.3 % (15; 0.118) | 36.8 % (19; 0.359) | 38.5 % (13; 0.581) |
+
+No cell is significant. With 13–20 minutes per horizon the 95 % interval is about ±22 points, so the data can neither confirm nor rule out a signal. About 12 new minutes come per year. TIC measures capital flows into US assets, so it has a dollar link, unlike EIA, Baker Hughes and CFTC. Recommendation: keep the TIC gold arrow as it is (confidence low; a larger sample from a second feed or a longer history can change it).
 
 ## Code
 
