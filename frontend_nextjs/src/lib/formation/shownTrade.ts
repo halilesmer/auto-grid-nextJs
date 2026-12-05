@@ -149,6 +149,11 @@ export function isolateShown(ctx: FormationContext): void {
   if (!links.has(ctx)) links.set(ctx, null);
 }
 
+/** Kontext vom Merkzettel abgeschirmt (`isolateShown`): sein Handelsbuch liest der Formationsverlauf, also notiert jede Suche gleich (1205-A2.5) */
+export function isolatedShown(ctx: FormationContext): boolean {
+  return links.has(ctx) && links.get(ctx) === null;
+}
+
 /** Leert den Merkzettel aller Reihen (Messung und Tests: Lauf ohne übernommene Schlüssel) */
 export function clearShownMemo(): void {
   memos.length = 0;
@@ -262,16 +267,22 @@ export interface TradeLedger {
 }
 
 /** Zurückgestellte Messung (`deferNotes`): Kandidaten einer Suche mit ihren Kerzen */
-interface DeferredNote {
+export interface DeferredNote {
   tf: ContextTimeframe;
   bars: Bars;
   list: readonly Candidate[];
   names: readonly string[];
 }
 
-/** Zurückgestellte Messungen eines Handelsbuchs; `read`: jemand hat den Handelsbuch gelesen, ab dann wird sofort notiert */
+/** Zurückgestellte Nachmessung (`deferMeasured`): liefert beim Lesen die Messungen einer früheren Suche, in ihrer Reihenfolge */
+interface DeferredRerun {
+  rerun: () => DeferredNote[];
+}
+
+/** Zurückgestellte Messungen eines Handelsbuchs; `read`: jemand hat den Handelsbuch gelesen, ab dann wird sofort notiert; `held`: Einträge mit Listen (`MAX_DEFERRED`) */
 interface Deferred {
-  pending: DeferredNote[];
+  pending: (DeferredNote | DeferredRerun)[];
+  held: number;
   read: boolean;
   flush: () => void;
 }
@@ -288,12 +299,17 @@ export function tradeLedgerOf(ctx: FormationContext, scope: string): TradeLedger
     const trades = new Map<string, LedgerTrade>();
     const state: Deferred = {
       pending: [],
+      held: 0,
       read: false,
       // in der Reihenfolge der Messungen, wie `noteTrade` sie einzeln notiert hätte
       flush: () => {
         const { pending } = state;
-        for (let i = 0; i < pending.length; i++) for (const c of pending[i].list) noteInto(trades, pending[i].tf, pending[i].bars, c, pending[i].names);
+        for (let i = 0; i < pending.length; i++) {
+          const entry = pending[i];
+          for (const note of 'rerun' in entry ? entry.rerun() : [entry]) for (const c of note.list) noteInto(trades, note.tf, note.bars, c, note.names);
+        }
         pending.length = 0;
+        state.held = 0;
       },
     };
     ledger = {
@@ -331,7 +347,30 @@ export function deferNotes(ledger: TradeLedger, tf: ContextTimeframe, bars: Bars
   }
   state.pending.push({ tf, bars, list, names });
   // Obergrenze: dann notieren wie vorher (dieselbe Reihenfolge, dasselbe Ergebnis); die Listen halten ihre Kerzen und Umgebungen fest
-  if (state.pending.length >= MAX_DEFERRED) state.flush();
+  if (++state.held >= MAX_DEFERRED) state.flush();
+}
+
+/**
+ * Messung einer Suche für den Handelsbuch (1205-A2.5): die heutigen Kandidaten und alle früheren (`earlier`: die volle Liste, erst hier gebaut). Wie `deferNotes` für beide
+ * Listen; mit `rerun` (frühere Suche eines Kontexts, dessen Handelsbuch noch niemand las) statt der Listen nur die Nachmessung: die volle Liste baut die Suche dann nur für
+ * Hayalet, und die Seite, die den Handelsbuch nie liest, misst die beendeten früheren Basen nicht. Die Nachmessung hält keine Kerzen und Umgebungen fest (keine Obergrenze).
+ */
+export function deferMeasured(
+  ledger: TradeLedger,
+  tf: ContextTimeframe,
+  bars: Bars,
+  recent: readonly Candidate[],
+  earlier: () => readonly Candidate[],
+  rerun: (() => DeferredNote[]) | null,
+  names: readonly string[] = XABC,
+): void {
+  const state = deferred.get(ledger)!;
+  if (rerun === null || state.read) {
+    deferNotes(ledger, tf, bars, recent, names);
+    deferNotes(ledger, tf, bars, earlier(), names);
+    return;
+  }
+  state.pending.push({ rerun });
 }
 
 /** Höchstens so viele zurückgestellte Messungen je Handelsbuch (eine Formation einer Seite hat etwa 70 Suchen) */

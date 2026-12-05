@@ -29,7 +29,7 @@ import {
 } from './obo';
 import { FRZ_PARAMS, OBO_PARAMS, type ContextTimeframe } from './params';
 import { historyStart } from './shownTrade';
-import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
+import { earlierIndexOf, tradeSearchOf, type Measured } from './tradeSelect';
 import { withTrade, type TradeInput } from './tradeApply';
 import { buildEnv, envFor, type Env } from './reasons';
 import { emergencyStopOf } from './trade';
@@ -434,7 +434,7 @@ const compare = (a: Candidate, b: Candidate): number => {
  * Handel, der im Fenster und vor der letzten Kerze einging (Nackenbruch vorhanden); alle ihre Punkte und der Einstieg liegen ab dem Bruch fest, sie wird mit den
  * Kerzen bis `at` gemessen. Die Basen früherer Kerzen ändern sich nur dort, wo ein Fraktal fertig wird (Kerze des Fraktals + Nachbarn, `changeTimesOf`).
  */
-function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, at: number): { recent: Candidate[]; earlier: Candidate[] } {
+function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, at: number): Measured {
   const bars = env.views.get(tf)!.bars;
   const recent: Candidate[] = [];
   const current = new Set<string>();
@@ -449,13 +449,11 @@ function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, at: numb
   let index = indexOf.get(ctx);
   // nur Basen mit N1, N2 und rechter Schulter: ohne sie gibt es keinen Nackenbruch, also nie einen Handel, und `lightOf` liefert für eine frühere Basis `null` (1204-A2.5)
   const tradable = ({ base: b }: SidedBase) => b.n1 !== null && b.n2 !== null && b.rs !== null;
-  if (!index) indexOf.set(ctx, (index = earlierIndexOf<SidedBase>(ctx, { form: 'OBO', keyOf: baseKey, basesAt: (all, k) => sidedBases(all.slice(0, k + 1)).filter(tradable), changeTimes: changeTimesOf })));
-  const earlier: Candidate[] = [];
-  for (const { es, base } of index({ tf, bars, windowStart, current })) {
-    const c = lightOf(env, tf, es, base, windowStart);
-    if (c) earlier.push(c);
-  }
-  return { recent, earlier };
+  // ein beendeter Handel bleibt beendet (`lightMemo.done`): der Index gibt die Basis Messungen nach dem Ende nur in der vollen Liste (`frozenEnd`, 1205-A2.5)
+  const spec = { form: 'OBO', keyOf: baseKey, basesAt: (all: readonly FormationBar[], k: number) => sidedBases(all.slice(0, k + 1)).filter(tradable), changeTimes: changeTimesOf, frozenEnd: true };
+  if (!index) indexOf.set(ctx, (index = earlierIndexOf<SidedBase>(ctx, spec)));
+  const m = index.measure({ tf, bars, windowStart, current }, ({ es, base }) => lightOf(env, tf, es, base, windowStart));
+  return { recent, earlier: m.active, all: m.all, ended: m.ended };
 }
 
 /** Sucht je geladener Zeiteinheit (hoch → tief) und Seite die Punkte; es gilt die gemeinsame Auswahl (`tradeSearchOf`): ein laufender Handel vor den Basen der letzten Kerze, sonst der Kandidat mit den wenigsten verletzten Form-Bedingungen, bei Gleichstand der mit fertiger rechter Schulter, dann der jüngste */

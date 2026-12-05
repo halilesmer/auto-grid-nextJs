@@ -21,7 +21,7 @@ import { emergencyStopOf } from './trade';
 import { withTrade, type TradeInput } from './tradeApply';
 import { tradeStatusOf } from './tradeStatus';
 import type { TrendModel } from './trd';
-import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
+import { earlierIndexOf, earlierLazy, tradeSearchOf, type Measured } from './tradeSelect';
 import { tradeSideOf } from './sig';
 import { trendDirAt } from './trendDirAt';
 import { buildEnv, envFor, type Env } from './reasons';
@@ -448,7 +448,7 @@ function lightOf(ctx: FormationContext, env: Env, tf: ContextTimeframe, pair: Cd
  * Impulsende I, dessen Berührung im Fenster und vor der letzten Kerze liegt, auch eines, das ein neues Extrem überholt hat (sein Handel endete dann, steht aber im Handelsbuch),
  * und jedes I früherer Paare. Die heutigen Paare und Impulsenden kommen nur einmal vor (voll).
  */
-function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, now: number): { recent: Candidate[]; earlier: Candidate[] } {
+function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, now: number): Measured {
   const bars = env.views.get(tf)!.bars;
   const pairs: CdtPair[] = pivotPairs(env, tf);
   const recent: Candidate[] = [];
@@ -483,7 +483,6 @@ function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, now: num
   }
   entry.holder.trend = env.trends.get(tf);
   const gone = entry.index({ tf, bars, windowStart, current: new Set(pairs.map(pairKey)) });
-  const earlier: Candidate[] = [];
   // das jüngste laufende Extrem nach einem H2 (über alle Kerzen) je Seite: einmal je Messung, nicht je Paar
   const farBy = new Map<ZoneSide, number[]>();
   const farOf = (side: ZoneSide): number[] => {
@@ -492,67 +491,95 @@ function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, now: num
     return far;
   };
   const until0 = bars.length;
-  if (until0 <= windowIdx) return { recent, earlier };
-  for (const p of [...pairs, ...gone]) {
-    const memo = lightMemoOf(ctx, tfKey + pairKey(p));
-    const known = shapes.get(pairKey(p));
-    const { shape: full, locked } = known ? { shape: known, locked: lockedOf.get(known) } : pairShapeOf(memo, bars, tf, p);
-    // H2 zum Schluss der Berührung (die Suche damals sah nur die Kerzen bis dahin): das erste fertige Fraktal in der Zone von H1, bis dahin der äußerste Docht seit N (`shapeOn`).
-    // Mögliche H2 sind darum das heutige H2 und jedes laufende Extrem der Seite von H1 seit dem Anfang von N; ob es zur Berührung galt, prüft `lightOf`
-    // (die laufenden Extreme sind aufsteigend; das heutige H2 kommt an seinen Platz, ist es schon darunter, gilt das Extrem)
-    const run = extremesOf(memo.runs, -1, bars, p.first, p.es, until0);
-    const runLen = countBelow(run.list, until0);
-    let sorted: readonly CdtPoint[] = run.list;
-    let sortedLen = runLen;
-    if (full.h2) {
-      const at = countBelow(run.list, full.h2.idx); // (≤ runLen: H2 liegt vor der letzten Kerze)
-      if (at >= runLen || run.list[at].idx !== full.h2.idx) {
-        sorted = [...run.list.slice(0, at), full.h2, ...run.list.slice(at, runLen)];
-        sortedLen = sorted.length;
-      }
-    }
-    const far = farOf(otherSide(p.es));
-    // fest ist das erste fertige Fraktal in der Zone von H1 (`secondTop`): spätere Extreme ändern es nicht; jedes andere H2 gilt nur bis zum nächsten Extrem jenseits von ihm
-    const coveredHere = full.h2?.idx;
-    for (let h = 0; h < sortedLen; h++) {
-      const h2 = sorted[h];
-      // nach dem Fest werden (das Fraktal ist fertig, `FRZ_PARAMS.neighbors` Kerzen später) ändert kein späteres Extrem H2 mehr: nur das feste H2 selbst gilt danach
-      // (aufsteigend: alle späteren H2 liegen dann auch dahinter)
-      if (locked && h2.idx !== locked.idx && h2.idx >= locked.idx + FRZ_PARAMS.neighbors) break;
-      let until = bars.length;
-      if (!(locked && h2.idx === locked.idx)) for (let g = h + 1; g < sortedLen; g++) if (outward(p.es, sorted[g].price) > outward(p.es, h2.price)) { until = sorted[g].idx; break; }
-      const ext = extremesOf(memo.runs, h2.idx, bars, h2, otherSide(p.es), Math.min(until, until0));
-      const exts = ext.list;
-      const len = countBelow(exts, Math.min(until, until0));
-      // das jüngste laufende Extrem nach H2 (über alle Kerzen): ein früheres I ist durch ein späteres überholt, sein Fenster ist geschlossen
-      const lastI = far[h2.idx + 1];
-      // das Fenster von I endet am nächsten Extrem (oder dem Ende): liegt es vor dem Verlaufsfenster, gibt es keine Berührung darin. Die Extreme sind aufsteigend: das erste
-      // I mit einem Fenster ins Verlaufsfenster ist das vor dem ersten Extrem hinter `windowIdx` (Binärsuche), und ab `bound` kommt keins mehr
-      let lo = 0;
-      let hi = len;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (exts[mid].idx > windowIdx) hi = mid;
-        else lo = mid + 1;
-      }
-      const bound = Math.min(until, until0 - 1, bars.length - 2);
-      // ab `lo − 1` reicht jedes Fenster ins Verlaufsfenster; I mit bekannt leerem Kandidaten überspringt der Sprungzeiger
-      for (let n = liveFrom(ext.next, Math.max(0, lo - 1)); n < len; n = liveFrom(ext.next, n + 1)) {
-        const i = exts[n];
-        if (i.idx >= bound) break;
-        const key = h2.idx * 65536 + i.idx;
-        if (memo.ends.get(key) === null) {
-          ext.next[n] = n + 1;
-          continue;
+  if (until0 <= windowIdx) return { recent, earlier: [] };
+  /**
+   * Frühere Kandidaten in der Reihenfolge der Schleife. `active` (1205-A2.5): ohne die Kandidaten, deren Handel vor der letzten Kerze einer früheren Messung endete
+   * (`memo.done`): in dieser Messung (letzte Kerze nach dem Ende) wären sie derselbe beendete Kandidat oder keiner, zählen also nur für Hayalet und Handelsbuch. Die volle
+   * Liste (`active` falsch) misst sie nach und übernimmt die schon gemessenen (`got`): dieselben Kandidaten wie ohne Abkürzung.
+   */
+  const got = new Map<string, Candidate | null>();
+  /** übersprungene beendete Kandidaten (`active`) im Verlaufsfenster, für Hayalet (`ended`) */
+  const skipped: Candidate[] = [];
+  const collect = (active: boolean): Candidate[] => {
+    const earlier: Candidate[] = [];
+    for (const p of [...pairs, ...gone]) {
+      const memo = lightMemoOf(ctx, tfKey + pairKey(p));
+      const known = shapes.get(pairKey(p));
+      const { shape: full, locked } = known ? { shape: known, locked: lockedOf.get(known) } : pairShapeOf(memo, bars, tf, p);
+      // H2 zum Schluss der Berührung (die Suche damals sah nur die Kerzen bis dahin): das erste fertige Fraktal in der Zone von H1, bis dahin der äußerste Docht seit N (`shapeOn`).
+      // Mögliche H2 sind darum das heutige H2 und jedes laufende Extrem der Seite von H1 seit dem Anfang von N; ob es zur Berührung galt, prüft `lightOf`
+      // (die laufenden Extreme sind aufsteigend; das heutige H2 kommt an seinen Platz, ist es schon darunter, gilt das Extrem)
+      const run = extremesOf(memo.runs, -1, bars, p.first, p.es, until0);
+      const runLen = countBelow(run.list, until0);
+      let sorted: readonly CdtPoint[] = run.list;
+      let sortedLen = runLen;
+      if (full.h2) {
+        const at = countBelow(run.list, full.h2.idx); // (≤ runLen: H2 liegt vor der letzten Kerze)
+        if (at >= runLen || run.list[at].idx !== full.h2.idx) {
+          sorted = [...run.list.slice(0, at), full.h2, ...run.list.slice(at, runLen)];
+          sortedLen = sorted.length;
         }
-        if (h2.idx === coveredHere && covered.has(`${pairKey(p)}|${i.idx}`)) continue;
-        const c = lightOf(ctx, env, tf, p, memo, h2, i, i.idx !== lastI, windowStart);
-        if (memo.ends.get(key) === null) ext.next[n] = n + 1;
-        if (c) earlier.push(c);
+      }
+      const far = farOf(otherSide(p.es));
+      // fest ist das erste fertige Fraktal in der Zone von H1 (`secondTop`): spätere Extreme ändern es nicht; jedes andere H2 gilt nur bis zum nächsten Extrem jenseits von ihm
+      const coveredHere = full.h2?.idx;
+      for (let h = 0; h < sortedLen; h++) {
+        const h2 = sorted[h];
+        // nach dem Fest werden (das Fraktal ist fertig, `FRZ_PARAMS.neighbors` Kerzen später) ändert kein späteres Extrem H2 mehr: nur das feste H2 selbst gilt danach
+        // (aufsteigend: alle späteren H2 liegen dann auch dahinter)
+        if (locked && h2.idx !== locked.idx && h2.idx >= locked.idx + FRZ_PARAMS.neighbors) break;
+        let until = bars.length;
+        if (!(locked && h2.idx === locked.idx)) for (let g = h + 1; g < sortedLen; g++) if (outward(p.es, sorted[g].price) > outward(p.es, h2.price)) { until = sorted[g].idx; break; }
+        const ext = extremesOf(memo.runs, h2.idx, bars, h2, otherSide(p.es), Math.min(until, until0));
+        const exts = ext.list;
+        const len = countBelow(exts, Math.min(until, until0));
+        // das jüngste laufende Extrem nach H2 (über alle Kerzen): ein früheres I ist durch ein späteres überholt, sein Fenster ist geschlossen
+        const lastI = far[h2.idx + 1];
+        // das Fenster von I endet am nächsten Extrem (oder dem Ende): liegt es vor dem Verlaufsfenster, gibt es keine Berührung darin. Die Extreme sind aufsteigend: das erste
+        // I mit einem Fenster ins Verlaufsfenster ist das vor dem ersten Extrem hinter `windowIdx` (Binärsuche), und ab `bound` kommt keins mehr
+        let lo = 0;
+        let hi = len;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (exts[mid].idx > windowIdx) hi = mid;
+          else lo = mid + 1;
+        }
+        const bound = Math.min(until, until0 - 1, bars.length - 2);
+        // ab `lo − 1` reicht jedes Fenster ins Verlaufsfenster; I mit bekannt leerem Kandidaten überspringt der Sprungzeiger
+        for (let n = liveFrom(ext.next, Math.max(0, lo - 1)); n < len; n = liveFrom(ext.next, n + 1)) {
+          const i = exts[n];
+          if (i.idx >= bound) break;
+          const key = h2.idx * 65536 + i.idx;
+          if (memo.ends.get(key) === null) {
+            ext.next[n] = n + 1;
+            continue;
+          }
+          if (h2.idx === coveredHere && covered.has(`${pairKey(p)}|${i.idx}`)) continue;
+          if (active) {
+            const done = memo.done.get(key);
+            const hit = memo.ends.get(key);
+            if (done && hit && done.trade!.status!.endIdx! < bars.length - 1) {
+              // was `lightOf` hier liefert: außerhalb des Verlaufsfensters (oder Berührung in der letzten Kerze) keinen Kandidaten, sonst denselben beendeten
+              if (hit.touch < bars.length - 1 && bars[hit.touch].time >= windowStart) skipped.push(done);
+              continue;
+            }
+          }
+          const id = `${pairKey(p)}|${key}`;
+          let c = got.get(id);
+          if (c === undefined) got.set(id, (c = lightOf(ctx, env, tf, p, memo, h2, i, i.idx !== lastI, windowStart)));
+          if (memo.ends.get(key) === null) ext.next[n] = n + 1;
+          if (c) earlier.push(c);
+        }
       }
     }
-  }
-  return { recent, earlier };
+    return earlier;
+  };
+  if (!earlierLazy.on) return { recent, earlier: collect(false) };
+  let all: Candidate[] | null = null;
+  const earlier = collect(true);
+  // Hayalet: die gemessenen und die übersprungenen beendeten Kandidaten (die Auswahl filtert nach der Einstiegskerze)
+  const ended = (): Candidate[] => [...earlier, ...skipped];
+  return { recent, earlier, all: () => (all ??= collect(false)), ended };
 }
 
 /**

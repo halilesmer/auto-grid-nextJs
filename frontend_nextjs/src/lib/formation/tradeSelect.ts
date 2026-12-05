@@ -13,6 +13,9 @@
  * - Hayalet (1120-A42.1, 1122-A28.1): derselbe Handel (Schlüssel) auf einer anderen Basis mit anderem Ausgang, nachdem die beim Einstieg gezeigte Basis endete.
  * - Identität: Seite, Einstiegskerze, Einstieg (`tradeKey`) und die Punkte `points`; Punkte, die nach dem Einstieg wandern (CDT `H2`), gehören nicht dazu.
  * - Jede Messung kommt in den Handelsbuch (`deferNotes`, notiert beim Lesen), jeder Schluss in die gezeigten Schlüssel (`recordShown`); `ledger.tradeAt` liest `history.ts`.
+ * - Beendete frühere Basen (1205-A2.5): eine frühere Basis, deren Handel vor der letzten Kerze endete, ist in jeder Messung bis über ihr Ende hinaus derselbe beendete Kandidat
+ *   (das Gemerkte der Formation, `memo.done`). Er zählt nur für Hayalet und Handelsbuch, nie für den Vorrang. Die Messung liefert darum nur die Kandidaten, deren Handel
+ *   laufen kann (`Measured.earlier`), und die volle Liste erst bei Bedarf (`Measured.all`); der Index merkt sich das Ende (`EarlierSpec.frozenEnd`).
  *
  * Der Einstieg einer früheren Basis friert die Formation selbst ein: ihr `measure` misst die Basis so, dass Einstieg und Punkte die zur Einstiegskerze bleiben
  * (wie `evaluateFrozenD` bei den Harmoniken). `earlierBases` liefert die Basen; die Formation wählt die Zeiten, zu denen sich ihre Basen ändern.
@@ -20,19 +23,21 @@
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import type { FormationContext } from './context';
 import type { ContextTimeframe } from './params';
-import type { Env } from './reasons';
+import { buildEnvWithoutZones, type Env } from './reasons';
 import {
-  deferNotes,
+  deferMeasured,
   enteredTrade,
   entryInHistory,
   finishedBefore,
   frozenOf,
   hiddenOf,
+  isolatedShown,
   pointsKey,
   recordShown,
   shownKeysOf,
   tradeAtOf,
   tradeLedgerOf,
+  type DeferredNote,
   type Shown,
 } from './shownTrade';
 import type { Candidate, FormationBar } from './types';
@@ -40,17 +45,37 @@ import type { Candidate, FormationBar } from './types';
 type Bars = readonly FormationBar[];
 
 /**
- * Zähler der Suchlast für Tests (Arbeit statt Zeit): `searches` = Auswahlen, `tradeAt` = nachgerechnete frühere Schlüsse, `earlier` = gemessene frühere Basen,
- * `indexed` = Einträge, die `earlierIndexOf` je Abfrage ansieht, `listed` = Basen, die es liefert (1204-A2.5)
+ * Zähler der Suchlast für Tests (Arbeit statt Zeit): `searches` = Auswahlen, `tradeAt` = nachgerechnete frühere Schlüsse, `earlier` = frühere Kandidaten, die die Auswahl
+ * bekommt (`Measured.earlier`), `indexed` = Einträge, die `earlierIndexOf` je Abfrage ansieht, `listed` = Basen im Fenster (1204-A2.5), `completed` = volle Listen früherer
+ * Kandidaten, die eine Suche baute (`Measured.all`: Hayalet, Handelsbuch; 1205-A2.5)
  */
-export const tradeSelectWork = { searches: 0, tradeAt: 0, earlier: 0, basesAt: 0, indexed: 0, listed: 0 };
+export const tradeSelectWork = { searches: 0, tradeAt: 0, earlier: 0, basesAt: 0, indexed: 0, listed: 0, completed: 0 };
+
+/**
+ * Schalter für Tests (1205-A2.5): `on = false` misst wie vorher jede frühere Basis in jeder Suche (volle Liste, kein gemerktes Ende, Handelsbuch sofort). Die
+ * Gleichwertigkeitsprüfung (formation-earlier-lazy-lib.spec.ts) vergleicht beide Wege zu jedem Schluss.
+ */
+export const earlierLazy = { on: true };
 
 /** Ergebnis der Messung einer Zeiteinheit zu einem Zeitpunkt */
 export interface Measured {
   /** Kandidaten der heutigen Basen */
   recent: readonly Candidate[];
-  /** Kandidaten früherer Basen im Verlaufsfenster (eingefroren); sie zählen nur mit laufendem Handel (Vorrang) */
+  /**
+   * Kandidaten früherer Basen im Verlaufsfenster (eingefroren); sie zählen nur mit laufendem Handel (Vorrang). Mit `all` nur ein Teil: jeder Kandidat aus `all`, dessen
+   * Handel zur letzten Kerze läuft, steht darin, in derselben Reihenfolge wie in `all`
+   */
   earlier?: readonly Candidate[];
+  /**
+   * Alle Kandidaten früherer Basen, wie ohne Abkürzung gemessen (dieselben Kandidaten, dieselbe Reihenfolge); erst gebaut, wenn Hayalet oder Handelsbuch sie lesen, und
+   * nur solange die Suche läuft (die Umgebung der Messung). Ohne Angabe ist `earlier` die volle Liste.
+   */
+  all?: () => readonly Candidate[];
+  /**
+   * Für Hayalet: mindestens die Kandidaten aus `all`, deren Handel in der Kerze `entryIdx` einging und vor der letzten Kerze endete (weitere darf es liefern, die Auswahl
+   * filtert); ohne `all` vollständig zu bauen. Ohne Angabe liest Hayalet `all`.
+   */
+  ended?: (entryIdx: number) => readonly Candidate[];
 }
 
 export interface TradeSearch {
@@ -90,15 +115,26 @@ const scopeOf = (form: string): object => {
 export function tradeSearchOf(ctx: FormationContext, s: TradeSearch): TradeSearchRun {
   const keys = shownKeysOf(ctx, scopeOf(s.form));
   const ledger = tradeLedgerOf(ctx, s.form);
-  const shownAt = (env: Env, tf: ContextTimeframe, at: number): Candidate | null => {
+  /** `early`: Suche eines früheren Schlusses (`tradeAt`, Umgebung ohne Zonen aus `buildEnvWithoutZones`), sonst die Suche selbst */
+  const search = (env: Env, tf: ContextTimeframe, at: number, early: boolean): Candidate | null => {
     tradeSelectWork.searches++;
     const bars = env.views.get(tf)?.bars ?? [];
-    const measured = s.measure(env, tf, at);
+    const measured = record(() => s.measure(env, tf, at));
     const earlier = measured.earlier ?? [];
     tradeSelectWork.earlier += earlier.length;
-    // Handelsbuch: erst beim Lesen notiert, in derselben Reihenfolge (`deferNotes`); die Suche liest es nicht (1204-A2.5)
-    deferNotes(ledger, tf, bars, measured.recent, s.points);
-    deferNotes(ledger, tf, bars, earlier, s.points);
+    // volle Liste der früheren Kandidaten (Hayalet, Handelsbuch): einmal je Suche und erst bei Bedarf (1205-A2.5)
+    let full: readonly Candidate[] | null = measured.all ? null : earlier;
+    const allEarlier = (): readonly Candidate[] => {
+      if (full === null) {
+        tradeSelectWork.completed++;
+        full = measured.all!();
+      }
+      return full;
+    };
+    // Handelsbuch: erst beim Lesen notiert, in derselben Reihenfolge (`deferMeasured`); die Suche liest es nicht (1204-A2.5). Eine frühere Suche eines Kontexts, den
+    // niemand abschirmt (die Seite: ihr Handelsbuch liest niemand), merkt sich statt der Listen ihre Abfragen des Index und misst beim Lesen nach (`rerunOf`)
+    const rerun = early && measured.all && !isolatedShown(ctx) ? rerunOf(measured.recorded, tf, at) : null;
+    deferMeasured(ledger, tf, bars, measured.recent, allEarlier, rerun, s.points);
     const last = bars.length - 1;
     const ordered = [...measured.recent].sort(s.compare);
     if (last < 0) return ordered[0] ?? null;
@@ -108,22 +144,22 @@ export function tradeSearchOf(ctx: FormationContext, s: TradeSearch): TradeSearc
     const hidden = (c: Candidate) => enteredTrade(c) && c.trade!.entryIdx! < last && hiddenRaw(c);
     const frozen = frozenOf(tf, bars, tradeAt, s.points);
     // vor der letzten Kerze beendete Handel je Einstiegskerze (Hayalet), erst gebaut, wenn die Regel gefragt wird (1204-A2.5): derselbe Schlüssel heißt dieselbe
-    // Seite, dieselbe Einstiegskerze und derselbe Einstieg (`tradeKey`); die Einstiegskerze trennt vorab ohne Zeichenkette
-    let endedByEntry: Map<number, Candidate[]> | null = null;
+    // Seite, dieselbe Einstiegskerze und derselbe Einstieg (`tradeKey`); die Einstiegskerze trennt vorab ohne Zeichenkette. Die früheren Kandidaten nur dieser
+    // Einstiegskerze (`Measured.ended`), sonst die volle Liste (1205-A2.5)
+    const endedByEntry = new Map<number, Candidate[]>();
     const endedAt = (entryIdx: number): Candidate[] | undefined => {
-      if (endedByEntry === null) {
-        endedByEntry = new Map();
-        for (const list of [measured.recent, earlier]) {
+      let group = endedByEntry.get(entryIdx);
+      if (group === undefined) {
+        group = [];
+        for (const list of [measured.recent, measured.ended ? measured.ended(entryIdx) : allEarlier()]) {
           for (const c of list) {
             const endIdx = c.trade?.status?.endIdx;
-            if (!enteredTrade(c) || endIdx === undefined || endIdx >= last) continue;
-            const group = endedByEntry.get(c.trade!.entryIdx!);
-            if (group) group.push(c);
-            else endedByEntry.set(c.trade!.entryIdx!, [c]);
+            if (enteredTrade(c) && endIdx !== undefined && endIdx < last && c.trade!.entryIdx === entryIdx) group.push(c);
           }
         }
+        endedByEntry.set(entryIdx, group);
       }
-      return endedByEntry.get(entryIdx);
+      return group.length > 0 ? group : undefined;
     };
     const dur = TIMEFRAME_SEC[tf];
     const ghost = (c: Candidate): boolean => {
@@ -164,10 +200,27 @@ export function tradeSearchOf(ctx: FormationContext, s: TradeSearch): TradeSearc
     recordShown(keys, tf, bars, shown, undefined, s.points);
     return shown;
   };
-  // früherer Schluss: ohne Zonen, einmal je Kontext (`tradeAtOf`); `shownAt` ruft es erst nach dieser Zeile
+  const shownAt = (env: Env, tf: ContextTimeframe, at: number): Candidate | null => search(env, tf, at, false);
+  /**
+   * Nachmessung einer früheren Suche beim Lesen des Handelsbuchs: dieselbe Umgebung (ohne Zonen, wie `tradeAtOf`), dieselbe Messung; die Abfragen des Index kommen aus der
+   * Aufzeichnung der Suche (`replay`), also dieselben Basen in derselben Reihenfolge, auch wenn der Index inzwischen neu gebaut wurde
+   */
+  const rerunOf =
+    (recorded: Recording, tf: ContextTimeframe, at: number) =>
+    (): DeferredNote[] => {
+      const env = buildEnvWithoutZones(ctx, at, tf);
+      if (!env) return [];
+      const bars = env.views.get(tf)?.bars ?? [];
+      const m = replay(recorded, () => s.measure(env, tf, at));
+      return [
+        { tf, bars, list: m.recent, names: s.points },
+        { tf, bars, list: m.all ? m.all() : (m.earlier ?? []), names: s.points },
+      ];
+    };
+  // früherer Schluss: ohne Zonen, einmal je Kontext (`tradeAtOf`); `search` ruft es erst nach dieser Zeile
   const tradeAt = tradeAtOf(ctx, keys, (e, tf, at) => {
     tradeSelectWork.tradeAt++;
-    return shownAt(e, tf, at);
+    return search(e, tf, at, true);
   });
   ledger.tradeAt = tradeAt;
   return { shownAt, tradeAt };
@@ -223,6 +276,81 @@ export interface EarlierSpec<B> {
   basesAt: (bars: Bars, k: number) => readonly B[];
   /** Kerzen, an denen sich die Basen ändern können (Reihenfolge und doppelte Werte egal); zwischen zwei solchen Kerzen sind die Basen gleich */
   changeTimes: (bars: Bars) => readonly number[];
+  /**
+   * Beendeter Handel bleibt beendet (1205-A2.5): misst `light` (in `measure`) eine Basis mit einem Handel, der vor der letzten Kerze endete, liefert sie in jeder Messung
+   * mit einer Kerzenliste über dieses Ende hinaus einen Kandidaten mit demselben beendeten Handel oder keinen (das Gemerkte der Formation, `memo.done`). Dann merkt sich der
+   * Index das Ende und gibt die Basis solchen Messungen nur in der vollen Liste (`EarlierLight.all`).
+   */
+  frozenEnd?: boolean;
+}
+
+/** Abfrage der früheren Basen: Zeiteinheit, Kerzen bis zur letzten, Beginn des Verlaufsfensters, Schlüssel der heutigen Basen */
+export interface EarlierQuery {
+  tf: ContextTimeframe;
+  bars: Bars;
+  windowStart: number;
+  current: ReadonlySet<string>;
+}
+
+/** Gemessene frühere Basen (`EarlierIndex.measure`): die Kandidaten, deren Handel laufen kann, und die volle Liste (Reihenfolge des Index) erst bei Bedarf */
+export interface EarlierLight {
+  active: Candidate[];
+  /** fehlt, wenn `active` schon die volle Liste ist (`earlierLazy.on = false`, ohne `frozenEnd` oder beim Abspielen) */
+  all?: () => Candidate[];
+  /** die Kandidaten aus `all`, deren Handel in der Kerze `entryIdx` einging und vor der letzten Kerze endete, und weitere (`Measured.ended`) */
+  ended?: (entryIdx: number) => Candidate[];
+}
+
+/** Index der früheren Basen: die Abfrage (Basen, jüngste zuerst) und die Messung mit dem leichten Kandidaten der Formation (`light`, `null` = kein Kandidat) */
+export interface EarlierIndex<B> {
+  (o: EarlierQuery): B[];
+  measure: (o: EarlierQuery, light: (b: B) => Candidate | null) => EarlierLight;
+}
+
+/**
+ * Aufzeichnung der Index-Abfragen einer Messung (1205-A2.5): je Index die Ergebnisse in der Reihenfolge der Abfragen. Die Nachmessung beim Lesen des Handelsbuchs (`rerunOf`)
+ * spielt sie ab: dieselben Basen in derselben Reihenfolge wie in der Suche, auch wenn der Index inzwischen neu gebaut wurde (ein früheres Fenster setzt ihn zurück, die
+ * Reihenfolge bei gleichem `young` folgt dann dem neuen Aufbau).
+ */
+type Recording = Map<object, unknown[]>;
+let recorder: Recording | null = null;
+let player: Recording | null = null;
+
+/** Misst mit Aufzeichnung der Index-Abfragen */
+function record(fn: () => Measured): Measured & { recorded: Recording } {
+  const outer = recorder;
+  const recorded: Recording = new Map();
+  recorder = recorded;
+  try {
+    return { ...fn(), recorded };
+  } finally {
+    recorder = outer;
+  }
+}
+
+/** Misst mit den aufgezeichneten Index-Abfragen */
+function replay(recorded: Recording, fn: () => Measured): Measured {
+  const outer = [recorder, player] as const;
+  recorder = null;
+  player = new Map([...recorded].map(([k, v]) => [k, [...v]]));
+  try {
+    return fn();
+  } finally {
+    [recorder, player] = outer;
+  }
+}
+
+/** Ergebnis einer Abfrage: aus der Aufzeichnung (beim Abspielen) oder gerechnet (und aufgezeichnet) */
+function recorded<T>(self: object, compute: () => T): T {
+  const played = player?.get(self);
+  if (played && played.length > 0) return played.shift() as T;
+  const out = compute();
+  if (recorder) {
+    const list = recorder.get(self);
+    if (list) list.push(out);
+    else recorder.set(self, [out]);
+  }
+  return out;
 }
 
 /** Auftreten einer Basis: sie galt von Kerze `from` bis vor Kerze `to` (`Infinity`: bis zur jüngsten gerechneten Kerze) */
@@ -244,6 +372,10 @@ interface Seen<B> {
   /** Letzter Schritt (Änderungskerze) des Aufbaus, in dem die Basis galt, und ob sie im Schritt davor galt (Arbeitsfelder statt Mengen je Schritt) */
   step: number;
   openBefore: boolean;
+  /** Endkerze des beendeten Handels (`EarlierSpec.frozenEnd`); `Infinity`, solange keiner gemessen ist */
+  ended: number;
+  /** Einstiegskerze dieses Handels (mit `ended` gesetzt) */
+  entry: number;
 }
 interface BaseIndex<B> {
   /** erste gerechnete Kerze: der Index beginnt eine Fensterlänge vor dem ersten Fenster, das er bediente (nicht an der ersten Kerze der Reihe) */
@@ -302,32 +434,39 @@ function spansFromUpTo(spans: readonly Span[], k: number): number {
  * Abfrage (1204-A2.5): eine Spanne erreicht das Fenster `first … last − 1`, wenn `from ≤ last − 1` und `to > first`. Die Abfrage sieht nur diese Spannen an:
  * die mit `from ≤ last − 1` per Binärsuche, darunter geschlossene nur bis `from > first − maxLen` (ältere enden vor dem Fenster), offene getrennt.
  * Vorher ging sie bei jeder Abfrage alle je gesehenen Basen durch. Ergebnis und Reihenfolge sind gleich: jüngste zuerst, bei Gleichstand die zuerst gesehene.
+ *
+ * Messung (`measure`, 1205-A2.5): misst die Basen mit `light` der Formation. Mit `frozenEnd` merkt sich der Index das Ende eines beendeten Handels; eine Messung, deren letzte
+ * Kerze nach diesem Ende liegt, misst die Basis nicht (`active` ohne sie) und hält nur ihren Platz im Fenster fest (`young` und `seq`, ohne Sortierung). Die volle Liste
+ * (`all`) sortiert diese Plätze wie die Abfrage und misst die übrigen Basen mit demselben `light` nach: dieselben Kandidaten in derselben Reihenfolge wie ohne Abkürzung.
  */
-export function earlierIndexOf<B>(ctx: FormationContext, spec: EarlierSpec<B>): (o: { tf: ContextTimeframe; bars: Bars; windowStart: number; current: ReadonlySet<string> }) => B[] {
-  return ({ tf, bars, windowStart, current }) => {
+export function earlierIndexOf<B>(ctx: FormationContext, spec: EarlierSpec<B>): EarlierIndex<B> {
+  /** Kennung dieses Index in der Aufzeichnung der Abfragen (`recorded`) */
+  const self = {};
+  /** Index der Reihe, gerechnet bis vor die letzte Kerze; `null` ohne Fenster */
+  const prepare = ({ tf, bars, windowStart }: EarlierQuery): { ix: BaseIndex<B>; first: number; last: number } | null => {
     const last = bars.length - 1;
-    if (last < 1) return [];
+    if (last < 1) return null;
     let byId = indexes.get(ctx);
     if (!byId) indexes.set(ctx, (byId = new Map()));
     const id = `${spec.form}|${tf}|${bars[0].time}`;
     let ix = byId.get(id) as BaseIndex<B> | undefined;
     if (!ix) byId.set(id, (ix = { start: 0, ...emptyIndex<B>() }) as BaseIndex<never>);
-    ix = ix as BaseIndex<B>;
+    const index = ix as BaseIndex<B>;
     const first = firstAtOrAfter(bars, windowStart);
-    if (first < 0) return [];
+    if (first < 0) return null;
     // ein früheres Fenster als der Index deckt: neu aufbauen, mit einer Fensterlänge Vorlauf (Suchen zu früheren Schlüssen reichen höchstens so weit zurück)
-    if (ix.done >= 0 && first < ix.start) Object.assign(ix, emptyIndex<B>());
-    if (ix.done < 0) ix.start = Math.max(0, first - 3 * Math.max(1, last - first));
+    if (index.done >= 0 && first < index.start) Object.assign(index, emptyIndex<B>());
+    if (index.done < 0) index.start = Math.max(0, first - 3 * Math.max(1, last - first));
     // neue Änderungskerzen bis vor die letzte Kerze, aufsteigend; reicht die Liste nicht über den Index hinaus, gibt es keine
-    const ts = last - 1 > ix.done ? [...new Set(spec.changeTimes(bars))].filter((k) => k > ix.done && k >= ix.start && k < last).sort((a, b) => a - b) : [];
+    const ts = last - 1 > index.done ? [...new Set(spec.changeTimes(bars))].filter((k) => k > index.done && k >= index.start && k < last).sort((a, b) => a - b) : [];
     for (const k of ts) {
       tradeSelectWork.basesAt++;
-      const step = ++ix.steps;
+      const step = ++index.steps;
       const now: Seen<B>[] = [];
       for (const b of spec.basesAt(bars, k)) {
         const key = spec.keyOf(b);
-        let e = ix.seen.get(key);
-        if (!e) ix.seen.set(key, (e = { base: b, key, spans: [], seq: ix.seen.size, query: -1, young: -1, step: -1, openBefore: false }));
+        let e = index.seen.get(key);
+        if (!e) index.seen.set(key, (e = { base: b, key, spans: [], seq: index.seen.size, query: -1, young: -1, step: -1, openBefore: false, ended: Infinity, entry: -1 }));
         // erstes Auftreten in diesem Schritt: galt sie im Schritt davor? (dieselbe Basis zweimal in einem Schritt liest denselben Stand, wie vorher die Menge)
         if (e.step !== step) {
           e.openBefore = e.step === step - 1;
@@ -337,22 +476,25 @@ export function earlierIndexOf<B>(ctx: FormationContext, spec: EarlierSpec<B>): 
         if (!e.openBefore) {
           const span: Span = { from: k, to: Infinity, owner: e };
           e.spans.push(span);
-          ix.spans.push(span);
-          ix.unclosed.add(span);
+          index.spans.push(span);
+          index.unclosed.add(span);
         }
       }
-      for (const e of ix.open) {
+      for (const e of index.open) {
         if (e.step === step) continue;
         const span = e.spans[e.spans.length - 1];
         span.to = k;
-        ix.unclosed.delete(span);
-        ix.maxLen = Math.max(ix.maxLen, k - span.from);
+        index.unclosed.delete(span);
+        index.maxLen = Math.max(index.maxLen, k - span.from);
       }
-      ix.open = now;
-      ix.done = k;
+      index.open = now;
+      index.done = k;
     }
     // die erste Kerze im Fenster: eine Basis, die vor dem Fenster begann und in das Fenster reicht, gilt dort (Spannen mit `max(from, first)`)
-    if (first > last - 1) return [];
+    return first > last - 1 ? null : { ix: index, first, last };
+  };
+  /** Basen im Fenster `first … last − 1` ohne die heutigen, jede einmal, mit ihrer jüngsten Kerze darin (`young`), unsortiert */
+  const scan = (ix: BaseIndex<B>, first: number, last: number, current: ReadonlySet<string>): Seen<B>[] => {
     const stamp = ++ix.queries;
     const hits: Seen<B>[] = [];
     const take = (sp: Span) => {
@@ -373,7 +515,89 @@ export function earlierIndexOf<B>(ctx: FormationContext, spec: EarlierSpec<B>): 
       if (sp.to !== Infinity) take(sp);
     }
     tradeSelectWork.listed += hits.length;
-    // jüngste zuerst (wie `earlierBases`), bei Gleichstand in der Reihenfolge, in der der Index die Basen zuerst sah
-    return hits.sort((a, b) => b.young - a.young || a.seq - b.seq).map((e) => e.base);
+    return hits;
   };
+  // jüngste zuerst (wie `earlierBases`), bei Gleichstand in der Reihenfolge, in der der Index die Basen zuerst sah
+  const byYoung = (a: { young: number; seq: number }, b: { young: number; seq: number }) => b.young - a.young || a.seq - b.seq;
+  const query = (o: EarlierQuery): B[] =>
+    recorded(self, () => {
+      const r = prepare(o);
+      // die Basen (nicht die Arbeitsfelder) kommen in die Aufzeichnung: eine spätere Abfrage überschreibt `young`
+      return r ? scan(r.ix, r.first, r.last, o.current).sort(byYoung).map((e) => e.base) : [];
+    });
+  /**
+   * Plätze der Basen im Fenster einer Messung (parallele Listen, ohne ein Objekt je Basis): die Basis, ihre jüngste Kerze im Fenster (festgehalten, weil eine spätere Abfrage
+   * das Arbeitsfeld `young` überschreibt; `seq` ändert sich nie) und die Stellen der Basen ohne gemerktes Ende vor der letzten Kerze (`active`)
+   */
+  interface Places {
+    es: Seen<B>[];
+    youngs: number[];
+    active: number[];
+  }
+  const measure = (o: EarlierQuery, light: (b: B) => Candidate | null): EarlierLight => {
+    const lazy = earlierLazy.on && spec.frozenEnd === true;
+    const last = o.bars.length - 1;
+    const places = recorded(self, (): Places => {
+      const r = prepare(o);
+      const es = r ? scan(r.ix, r.first, r.last, o.current) : [];
+      const youngs = new Array<number>(es.length);
+      const active: number[] = [];
+      for (let k = 0; k < es.length; k++) {
+        youngs[k] = es[k].young;
+        if (!lazy || es[k].ended >= last) active.push(k);
+      }
+      return { es, youngs, active };
+    });
+    const { es, youngs } = places;
+    const got = new Map<Seen<B>, Candidate | null>();
+    const lightOf = (e: Seen<B>): Candidate | null => {
+      if (got.has(e)) return got.get(e)!;
+      const c = light(e.base);
+      got.set(e, c);
+      // beendet vor der letzten Kerze: in jeder Messung über das Ende hinaus derselbe beendete Handel oder kein Kandidat (`frozenEnd`)
+      const endIdx = c && enteredTrade(c) ? c.trade!.status!.endIdx : undefined;
+      if (lazy && endIdx !== undefined && endIdx < last && endIdx < e.ended) {
+        e.ended = endIdx;
+        e.entry = c!.trade!.entryIdx!;
+      }
+      return c;
+    };
+    // jüngste zuerst, bei Gleichstand die zuerst gesehene Basis (wie die Abfrage)
+    const measured = (at: number[]): Candidate[] => {
+      at.sort((x, y) => youngs[y] - youngs[x] || es[x].seq - es[y].seq);
+      const out: Candidate[] = [];
+      for (const k of at) {
+        const c = lightOf(es[k]);
+        if (c) out.push(c);
+      }
+      return out;
+    };
+    const every = () => Array.from(es.keys());
+    // ohne Abkürzung oder abgespielt (Nachmessung für den Handelsbuch): die volle Liste
+    if (!lazy || player !== null) return { active: measured(every()) };
+    const active = measured([...places.active]);
+    let full: Candidate[] | null = null;
+    // nicht gemessene Plätze je Einstiegskerze ihres beendeten Handels (Hayalet): nur diese misst `ended` nach
+    let byEntry: Map<number, Seen<B>[]> | null = null;
+    const ended = (entryIdx: number): Candidate[] => {
+      if (byEntry === null) {
+        byEntry = new Map();
+        const on = new Set(places.active);
+        for (let k = 0; k < es.length; k++) {
+          if (on.has(k)) continue;
+          const list = byEntry.get(es[k].entry);
+          if (list) list.push(es[k]);
+          else byEntry.set(es[k].entry, [es[k]]);
+        }
+      }
+      const out = [...active];
+      for (const e of byEntry.get(entryIdx) ?? []) {
+        const c = lightOf(e);
+        if (c) out.push(c);
+      }
+      return out;
+    };
+    return { active, all: () => (full ??= measured(every())), ended };
+  };
+  return Object.assign(query, { measure });
 }
