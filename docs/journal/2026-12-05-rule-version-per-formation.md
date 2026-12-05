@@ -32,6 +32,16 @@ The worker did not change. It moves only the cursors of the formations in `versi
 ## Evidence
 - Red first: `formation-history-lib` (list = full scan filtered), `formation-history-ui-lib` (`scanPlan`/`scanForms`), `test_rule_version_check.sh` (7 new cases red, then green), golden spec without the new file red. The browser test `formation-history-ui.spec.ts` (only GAR is sent after a lower GAR cursor version) was written after the code.
 - Replay of PR 763 (TDF on the shared trade core, head `54a269aa`, base `362317af`): the same golden spec on its code against this branch. Changed hashes: hits TDF 826 keys, OBO 8, LIB 1; records OBO 13, LIB 8, 2618 4. So the new check requires a raise for TDF, OBO, LIB and 2618 only. PR 763 raised all eleven. 2618 changed only in the records, which shows that the record part is necessary. PR 763 also gives CDT "valid first" (1205-A1.3), but no CDT hash changed: either no fixture has that case for CDT, or CDT output does not change. This is the coverage risk below.
+- Replay of four earlier raises (the same golden spec at the parent and at the merge commit of each PR):
+
+| PR | Raised by the PR | Hash changed (new check requires) | Code check of the difference |
+|---|---|---|---|
+| 744 (TDF mast) | TDF | TDF (hits 543) | Same. |
+| 746 (Libra points) | CYP, LIB, OBO | LIB (hits 705, records 89), CYP (hits 10) | OBO imports only `innerLevels` and `swingsAfter` from `lib.ts`; the PR did not change them. OBO raise was not necessary. |
+| 756 (CDT-06) | all 11 | CDT (hits 32), 2618 (hits 5) | The PR text says the only changed checks are CDT-06 and 2618-01. Same. |
+| 759 (CDT-13) | all 11 | CDT (hits 716, records 1) | `reversal.ts`: `reversalCandleAt` became a wrapper of `scanReversals` with the same result; `reversalCandlesAt` is new and only CDT uses it. Same. |
+
+  No case where a formation really changed and the new check did not require a raise.
 - Old golden `formation-scan-golden.json` did not change after `GOLDEN_UPDATE`: the change does not alter scan output.
 - Measurement, Node, mock candles of 4 timeframes as the page loads them, one product, best of 3 runs, CPU only (no candle download). Saturday, `from` = 10 days back:
 
