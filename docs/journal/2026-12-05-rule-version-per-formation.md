@@ -60,6 +60,7 @@ The Mac load average was 7 to 20 during the runs (other sessions), so the values
 
 ## Risks and open items
 - A behavior change that no fixture covers (for example only in a context with several timeframes) does not require a raise. Old records in the old window then keep the current version label. The developer must raise the version manually in this case (§4.20).
+- Coverage gap seen in the PR 763 replay: PR 763 applies "valid first" (1205-A1.3) also to CDT, but no CDT hash changed. It is not known whether a fixture has that case for CDT. If it changes CDT output, PR 763 must raise CDT manually.
 - On weekdays each open of the window still scans each product with all formations (about 5 s per product here), with or without a version raise. The scan is two `scanFormations` calls for a 10-day window and also for a 1-hour window. This PR does not change that.
 - `scanSymbol` downloads the candles of 4 timeframes before it knows that there is no new candle. Separate item.
 - Parallel PRs that change the golden must also write the new file (same command).
