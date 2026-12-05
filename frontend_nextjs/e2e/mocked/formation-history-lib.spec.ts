@@ -15,12 +15,13 @@ import { TIMEFRAME_SEC } from '../../src/lib/analysis/candles';
 import { FormationContext } from '../../src/lib/formation/context';
 import { parseFixture } from '../../src/lib/formation/fixture';
 import { HISTORY_FORMS, historyTrades, isEnded, recheck, shownTrades, toRecord, type HistoryRecord } from '../../src/lib/formation/history';
-import { tradeLedgerOf } from '../../src/lib/formation/shownTrade';
+import { noteIdCheck, tradeLedgerOf } from '../../src/lib/formation/shownTrade';
 import { RULE_VERSION } from '../../src/lib/formation/ruleVersion';
 import { runOf } from '../../src/lib/formation/tradeStatus';
 import type { ContextTimeframe, TrendSettings } from '../../src/lib/formation/params';
 import { CDT_IDENTITY } from '../../src/lib/formation/cdtChecks';
 import { F2618_IDENTITY } from '../../src/lib/formation/f2618Checks';
+import { TDF_IDENTITY } from '../../src/lib/formation/tdfChecks';
 import { LIB_IDENTITY } from '../../src/lib/formation/libChecks';
 import { OBO_IDENTITY } from '../../src/lib/formation/oboChecks';
 import { scanFormations, type ScanFormation } from '../../src/lib/formation/scan';
@@ -33,6 +34,9 @@ import { EURUSD_H1_0817_0831, EURUSD_H4_0720_0914, type VanishRow } from '../fix
 import { XAUUSD_H1_0928_1008, XAUUSD_H4_0908_1028 } from '../fixtures/formation-vanish-xau-rows';
 
 const history = (title: string, fn: () => void) => test(title, { tag: '@FRM-54' }, fn);
+
+// jede gemerkte Kennung des Handelsbuchs (`noteInto`) wird neu gebaut und verglichen: ein Kandidat, der nach dem Notieren geändert wird, bricht den Test
+noteIdCheck.on = true;
 
 type Input = Partial<Record<ContextTimeframe, FormationBar[]>>;
 interface Series {
@@ -49,7 +53,7 @@ const contextOf = (s: Series) =>
   new FormationContext(s.symbol, Object.fromEntries(Object.entries(s.input).map(([tf, bars]) => [tf, { bars, missing: [] }])), { trend: s.trend, entryRule: s.entryRule ?? true });
 
 const FORMS: readonly ScanFormation[] = HISTORY_FORMS;
-const IDENTITY: Partial<Record<ScanFormation, readonly string[]>> = { OBO: OBO_IDENTITY, LIB: LIB_IDENTITY, CDT: CDT_IDENTITY, '2618': F2618_IDENTITY };
+const IDENTITY: Partial<Record<ScanFormation, readonly string[]>> = { OBO: OBO_IDENTITY, LIB: LIB_IDENTITY, CDT: CDT_IDENTITY, '2618': F2618_IDENTITY, TDF: TDF_IDENTITY };
 
 /** Langsamer, sicherer Weg: Suche zu jedem Schluss im Fenster; gezeigte Handel, deren Einstiegskerze die letzte ist, mit dem Urteil dieses Laufs */
 function oracle(s: Series): string[] {
@@ -132,7 +136,33 @@ const CDT_TARGET = zig([120, 100, 130, 112, 129.85, 100], 8, 3);
 const F2618_STOP = zig([120, 100, 130, 112, 129.85, 98, 118.5, 136], 8, 3);
 const F2618_TARGET = zig([120, 100, 130, 112, 129.85, 98, 118.5, 90], 8, 3);
 
+// TDF (1203-P1 Schritt 7): Flagge und Dreieck mit Bruch in Kerze 77 bzw. 78 (formation-tdf-lib.spec.ts), danach Stop, TP1 mit Rest am Einstieg, TP2 oder das eine Ziel; Pfade wie formation-ended-trade-drop-lib.spec.ts
+const TDF_LEAD: Row[] = Array.from({ length: 40 }, () => plain(100, 100));
+const tdfLegs = (count: number, slow: Record<number, number> = {}): number[] => Array.from({ length: count }, (_, i) => slow[i] ?? 4);
+const tdfWide = (rows: Row[], at: number): Row[] => {
+  const [o, , , c] = rows[at];
+  return patched(rows, at, [o, Math.max(o, c) + 0.1, Math.min(o, c) - 8, c]);
+};
+const TDF_FLAG = tdfWide([...TDF_LEAD, ...zig([100, 120, 108, 135, 118, 160, 146, 154, 141, 170, 150], tdfLegs(10, { 8: 8 }), 3)], 77).slice(0, 78);
+const TDF_TRI = tdfWide([...TDF_LEAD, ...zig([100, 120, 108, 135, 118, 160, 146, 159, 150, 175, 160], tdfLegs(10, { 8: 8 }), 3)], 78).slice(0, 79);
+const tail = (from: number, closes: number[]): Row[] => closes.map((c, i): Row => plain(i === 0 ? from : closes[i - 1], c));
+// Schale mit Tief, das eine Kerze nach dem Bruch reift (1205-A1.1): Einstieg in Kerze 72 (K + 1); schließt Kerze 72 unter der Kante, kein Einstieg
+const TDF_BOWL_LATE_BEYOND: Row[] = patched([...TDF_LEAD, ...zig([100, 120, 108, 135, 118, 160, 147, 175, 160, 150], [4, 4, 4, 4, 4, 8, 1, 4, 4], 3)].slice(0, 78), 71, [147.2, 174.9, 147.1, 174.8]);
+const TDF_BOWL_LATE_BACK: Row[] = patched(TDF_BOWL_LATE_BEYOND, 72, [TDF_BOWL_LATE_BEYOND[72][0], TDF_BOWL_LATE_BEYOND[72][1], 150, 158]);
+const TDF_ROWS: [string, Row[]][] = [
+  ['Schale: Tief reift nach dem Bruch, Einstieg K + 1', TDF_BOWL_LATE_BEYOND],
+  ['Schale: Tief reift nach dem Bruch, K + 1 schließt zurück', TDF_BOWL_LATE_BACK],
+  ['Flagge: Stop', [...TDF_FLAG, ...tail(151.875, [147, 143, 139.5])]],
+  ['Flagge: TP1, Rest am Einstieg', [...TDF_FLAG, ...tail(151.875, [155, 159, 156, 150])]],
+  ['Flagge: TP1 und TP2', [...TDF_FLAG, ...tail(151.875, [155, 159, 170, 185])]],
+  ['Dreieck: Stop', [...TDF_TRI, ...tail(162.5, [158, 153, 148])]],
+  ['Dreieck: das eine Ziel', [...TDF_TRI, ...tail(162.5, [166, 170, 175])]],
+];
+const TDF_FIXTURES = ['tdf-flag-h4-01', 'tdf-flag-h4-02', 'tdf-tri-h4-01', 'tdf-tri-h4-02', 'tdf-bowl-h4-01', 'tdf-bowl-h4-02', 'tdf-box-h4-01', 'tdf-bad-h4-01', 'tdf-bad-h4-02'];
+
 const SERIES: (() => Series)[] = [
+  ...TDF_ROWS.flatMap(([name, rows]) => [() => synthetic(`TDF ${name}`, rows), () => synthetic(`TDF ${name} (Spiegel)`, mirror(rows))]),
+  ...TDF_FIXTURES.map((n) => () => fixture(n)),
   () => synthetic('2618 Verkauf: Stop', F2618_STOP),
   () => synthetic('2618 Kauf: Stop (Spiegel)', mirror(F2618_STOP)),
   () => synthetic('2618 Verkauf: Ziel', F2618_TARGET),
@@ -186,6 +216,7 @@ test.describe('Formationsverlauf: gezeigte Handel aus dem Handelsbuch (1202-A3)'
     expect(counts.perForm.LIB ?? 0, 'LIB-Handel').toBeGreaterThan(0);
     expect(counts.perForm.CDT ?? 0, 'CDT-Handel').toBeGreaterThan(0);
     expect(counts.perForm['2618'] ?? 0, '2618-Handel').toBeGreaterThan(0);
+    expect(counts.perForm.TDF ?? 0, 'TDF-Handel').toBeGreaterThan(0);
     expect(Object.keys(counts.perForm).sort(), 'Formationen').toEqual([...HISTORY_FORMS].sort());
   });
 });

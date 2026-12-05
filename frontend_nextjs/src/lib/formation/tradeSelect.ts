@@ -9,6 +9,9 @@
  * - Vorrang (1121-A1.3): ein eingegangener Handel, der vor der letzten Kerze einging, noch läuft (oder in ihr endet) und nicht verborgen ist, wird gezeigt,
  *   auch wenn die Suche ihn nur noch auf einer früheren Basis findet (`earlier`, Basis und Einstieg am Einstieg eingefroren, 1122-A28.1). Unter mehreren
  *   gilt der zuerst eingegangene; bei gleicher Einstiegskerze die beim Einstieg gezeigten Punkte (`frozenOf`), dann die wenigsten `misses`.
+ * - Gültig geht vor (1205-A1.3 = C, Halil 2026-12-05): ist der beste Kandidat der letzten Kerze gültig, hat ein ungültiger laufender Handel keinen Vorrang; ein
+ *   gültiger laufender Handel behält ihn. Der ungültige wird übersprungen, ein später eingegangener gültiger laufender Handel zählt weiter. Gegen einen ungültigen
+ *   oder im Aufbau stehenden besten Kandidaten behält auch der ungültige laufende Handel den Vorrang. Urteil = das des vollen Kandidaten (`finalize`).
  * - Gleiche Kerze (1202-A3.2.3 = B): endet der Vorrang in der letzten Kerze und trägt die beste Basis einen Handel, der in derselben Kerze eingeht, gilt der neue.
  * - Hayalet (1120-A42.1, 1122-A28.1): derselbe Handel (Schlüssel) auf einer anderen Basis mit anderem Ausgang, nachdem die beim Einstieg gezeigte Basis endete.
  * - Identität: Seite, Einstiegskerze, Einstieg (`tradeKey`) und die Punkte `points`; Punkte, die nach dem Einstieg wandern (CDT `H2`), gehören nicht dazu.
@@ -149,10 +152,15 @@ export function tradeSearchOf(ctx: FormationContext, s: TradeSearch): TradeSearc
     const open = [...ordered.filter(running), ...earlier.filter((c) => running(c) && entryInHistory(tf, bars, c, at))];
     open.sort((x, y) => x.trade!.entryIdx! - y.trade!.entryIdx!);
     let kept: { candidate: Candidate; unmet: number; entryIdx: number; frozen: boolean } | null = null;
+    // Gültig geht vor (1205-A1.3): das Urteil des besten Kandidaten erst, wenn ein laufender Handel geprüft wird, und einmal
+    const verdictOf = (c: Candidate) => (s.finalize ? s.finalize(c) : c).verdict;
+    let bestValid: boolean | undefined;
+    const outranked = (c: Candidate) => c !== best && (bestValid ??= best !== null && verdictOf(best) === 'valid') && verdictOf(c) === 'invalid';
     for (const c of open) {
       const entryIdx = c.trade!.entryIdx!;
       if (kept !== null && entryIdx > kept.entryIdx) break;
-      if (skip(c)) continue;
+      // übersprungen, nicht abgebrochen: ein später eingegangener gültiger laufender Handel zählt weiter
+      if (skip(c) || outranked(c)) continue;
       const unmet = s.misses(c);
       const isFrozen = frozen(c);
       if (kept !== null && (kept.frozen > isFrozen || (kept.frozen === isFrozen && unmet >= kept.unmet))) continue;

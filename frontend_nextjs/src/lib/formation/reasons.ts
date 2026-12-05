@@ -85,9 +85,12 @@ export function buildEnvWithoutZones(ctx: FormationContext, t: number, tf: Conte
  */
 class LazyMap<K, V> extends Map<K, V> {
   private readonly pending: Map<K, () => V>;
+  /** Schlüssel in der Reihenfolge des Baus: so liest die Map sich in derselben Reihenfolge wie eine sofort gefüllte, auch wenn einzelne Werte früher gelesen wurden */
+  private readonly order: K[];
   constructor(pending: Map<K, () => V>) {
     super();
     this.pending = pending;
+    this.order = [...pending.keys()];
   }
   private load(key: K): void {
     const make = this.pending.get(key);
@@ -96,7 +99,12 @@ class LazyMap<K, V> extends Map<K, V> {
     super.set(key, make());
   }
   private loadAll(): void {
+    if (this.pending.size === 0) return;
     for (const key of [...this.pending.keys()]) this.load(key);
+    const entries: [K, V][] = [];
+    for (const key of this.order) if (super.has(key)) entries.push([key, super.get(key)!]);
+    super.clear();
+    for (const [key, value] of entries) super.set(key, value);
   }
   override get(key: K): V | undefined {
     this.load(key);
@@ -158,22 +166,15 @@ function prefixTrend(ctx: FormationContext, tf: TrendTimeframe, view: TimeframeV
 
 function computeEnv(ctx: FormationContext, t: number, tf: ContextTimeframe, frzOptions: FrzOptions, zones = true): Env | null {
   if (!ctx.timeframes().includes(tf)) return null;
-  const views = new Map<TrendTimeframe, TimeframeView>();
+  const makeView = new Map<TrendTimeframe, () => TimeframeView>();
   const makeTrend = new Map<TrendTimeframe, () => TrendModel>();
   const makeFib = new Map<ContextTimeframe, () => FibModel>();
-  for (const x of ctx.timeframes()) {
-    const view = ctx.view(x, t);
-    if (!view) continue;
-    views.set(x, view);
-    makeTrend.set(x, () => trendOf(ctx, x, view));
-  }
-  // W1 (aus D1 gebildet) liefert nur Trend, RSI und Divergenz: keine Fib, keine Zonen
-  const w1 = ctx.view('W1', t);
-  if (w1) {
-    views.set('W1', w1);
-    makeTrend.set('W1', () => trendOf(ctx, 'W1', w1));
-  }
-  // mit Zonen sofort gerechnet (die Zonen lesen alle Fibs), ohne Zonen erst beim ersten Lesen
+  // geladene Zeiteinheiten (`view` ist dann nie null); W1 (aus D1 gebildet) liefert nur Trend, RSI und Divergenz: keine Fib, keine Zonen
+  const loaded: TrendTimeframe[] = [...ctx.timeframes(), ...(ctx.series('W1') ? (['W1'] as const) : [])];
+  for (const x of loaded) makeView.set(x, () => ctx.view(x, t)!);
+  // mit Zonen sofort gerechnet (die Zonen lesen alle Fibs); ohne Zonen erst beim ersten Lesen, auch die Ansichten (eine Suche der Regel B liest selten alle Zeiteinheiten)
+  const views: Map<TrendTimeframe, TimeframeView> = zones ? new Map([...makeView].map(([x, make]) => [x, make()])) : new LazyMap(makeView);
+  for (const x of loaded) makeTrend.set(x, () => trendOf(ctx, x, views.get(x)!));
   const trends: Map<TrendTimeframe, TrendModel> = zones ? new Map([...makeTrend].map(([x, make]) => [x, make()])) : new LazyMap(makeTrend);
   for (const x of ctx.timeframes()) if (views.has(x)) makeFib.set(x, () => buildFib(trends.get(x)!));
   const fibs: Map<ContextTimeframe, FibModel> = zones ? new Map([...makeFib].map(([x, make]) => [x, make()])) : new LazyMap(makeFib);
