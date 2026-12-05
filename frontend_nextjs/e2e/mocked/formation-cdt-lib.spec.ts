@@ -6,7 +6,7 @@
  * von 130 − 0,5 × 2,25 = 128,875 bis 130.
  * FRM-06 Formationserkennung: Doppeltop / Doppelboden
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { FormationContext, type ContextInput } from '../../src/lib/formation/context';
 import { parseFixture } from '../../src/lib/formation/fixture';
@@ -537,10 +537,66 @@ test.describe('CDT: Einstieg erst mit der Berührung (1203-P1 Schritt 5)', () =>
     expect(shown(BASE, 34 * H4).trade?.entry).toBeNull();
   });
 
-  test('ohne RSI-Extrem an H1 (CDT-12 ☐) kein Einstieg, auch mit Berührung', { tag: ['@FRM-06', '@FRM-54'] }, () => {
+  test('ohne RSI-Extrem an H1 (CDT-12 ☐) und ohne Bestätigungskerze kein Einstieg, auch mit Berührung; der Grund ist CDT-13 (1205-B1.1)', { tag: ['@FRM-06', '@FRM-54'] }, () => {
     const c = shown(CHOP_H1, END);
     expect(state(c, 'CDT-12')).toBe(N);
     expect(c.trade?.entry).toBeNull();
-    expect(c.trade?.reason.entry).toBe('CDT-12');
+    expect(c.trade?.reason.entry).toBe('CDT-13');
+  });
+});
+
+// 1205-B1.1: ohne RSI-Extrem an H1 (CDT-12 ☐) gilt die Bestätigungskerze von CDT-13 als Einstieg (Schluss der Engulf-Kerze)
+test.describe('CDT: Einstieg mit der Bestätigungskerze (CDT-13, 1205-B1.1)', () => {
+  const shown = (rows: Row[], now: number): Candidate => analyzeCdt(ctxOf({ H4: rows }), now).find((a) => a.tf === 'H4')!.candidate;
+  /** Wie CHOP_ENGULF, die Engulf-Kerze schließt aber weit unter dem Ziel (TP1 liegt bei etwa 112): das Ziel liegt hinter dem Schluss */
+  const PAST_TARGET = [...CHOP_ENGULF.slice(0, -1), [129.6, 129.7, 105, 106] as Row];
+
+  test('Engulf nach der Berührung: Einstieg am Schluss der Engulf-Kerze, Einstiegskerze 36, Stand offen', { tag: ['@FRM-06', '@FRM-54'] }, () => {
+    const c = shown(CHOP_ENGULF, END);
+    expect(state(c, 'CDT-12')).toBe(N);
+    expect(state(c, 'CDT-13')).toBe(M);
+    expect(c.trade?.entry).toBeCloseTo(118.5, 6);
+    expect(c.trade?.entryIdx).toBe(36);
+    expect(c.trade?.single).toBe(true);
+    expect(c.trade?.status?.kind).toBe('open');
+  });
+
+  test('vor der Bestätigungskerze: kein Einstieg, Grund CDT-13', { tag: ['@FRM-06', '@FRM-54'] }, () => {
+    const c = shown(CHOP_ENGULF, 36 * H4);
+    expect(c.trade?.entry).toBeNull();
+    expect(c.trade?.reason.entry).toBe('CDT-13');
+  });
+
+  test('Engulf schließt hinter dem Ziel: CDT-13 ☐ (kein nutzbares Signal), kein Einstieg, Grund CDT-13', { tag: ['@FRM-06', '@FRM-54'] }, () => {
+    const c = shown(PAST_TARGET, END);
+    expect(state(c, 'CDT-13')).toBe(N);
+    expect(c.trade?.entry).toBeNull();
+    expect(c.trade?.reason.entry).toBe('CDT-13');
+  });
+
+  // CDT-13 ☑ und „kein Einstieg: CDT-13“ stehen nie zusammen (CDT-13 und der Einstieg messen denselben Ort): auf allen Fixtures und den Reihen oben, zu jedem 5. Schluss
+  test('CDT-12 ☐: CDT-13 ☑ und der Grund ohne Einstieg CDT-13 schließen sich aus', { tag: ['@FRM-06', '@FRM-54'] }, () => {
+    const names = readdirSync('e2e/fixtures/formation').filter((f) => f.endsWith('.json'));
+    let seen = 0;
+    const check = (c: Candidate, label: string) => {
+      if (state(c, 'CDT-12') !== N) return;
+      seen++;
+      const contradiction = state(c, 'CDT-13') === M && c.trade?.entry === null && c.trade?.reason.entry === 'CDT-13';
+      expect(contradiction, label).toBe(false);
+    };
+    for (const name of names) {
+      const fx = named(`e2e/fixtures/formation/${name}`, parseFixture(JSON.parse(readFileSync(`e2e/fixtures/formation/${name}`, 'utf-8'))));
+      const tf = fx.timeframe as ContextTimeframe;
+      const ctx = new FormationContext(fx.symbol, { [tf]: fx.bars } as ContextInput, { trend: trendOf(fx.bars) });
+      const bars = fx.bars as { time: number }[];
+      const dur = { D1, H4, M15 }[tf as 'D1' | 'H4' | 'M15'];
+      for (let i = Math.floor(bars.length * 0.4); i < bars.length; i += 5) {
+        for (const a of analyzeCdt(ctx, bars[i].time + dur)) check(a.candidate, `${name} Kerze ${i}`);
+      }
+    }
+    for (const [label, rows] of [['CHOP_ENGULF', CHOP_ENGULF], ['PAST_TARGET', [...CHOP_ENGULF.slice(0, -1), [129.6, 129.7, 105, 106] as Row]], ['CHOP_H1', CHOP_H1]] as [string, Row[]][]) {
+      check(shown(rows, END), label);
+    }
+    expect(seen, 'geprüfte Kandidaten mit CDT-12 ☐').toBeGreaterThan(20);
   });
 });

@@ -38,16 +38,39 @@ export interface ReversalCandle {
 
 /** Wie `reversalAt`, liefert bei ☑ zusätzlich die Kerze selbst; `reversalAt` gibt nur den Zustand zurück */
 export function reversalCandleAt(env: Env, tf: ContextTimeframe, side: Side, anchor: ReversalAnchor, scans: readonly ContextTimeframe[]): ReversalCandle {
+  const { first, unknown } = scanReversals(env, tf, side, anchor, scans, true);
+  return first ?? { state: unknown ? 'unmeasurable' : 'unmet' };
+}
+
+/**
+ * Alle Umkehrkerzen (☑) ab der Kerze von `anchor`, in der Reihenfolge der Zeiteinheiten `scans` und dann der Zeit; leer ohne ATR. Der Ort ist nur das Band um den Preis
+ * des Punkts, ohne Fraktalzonen: die Zonen ändern sich mit der Zeit (Bruch, Umkehr), und ein Einstieg darf sich später nicht mehr ändern (kein Blick in die Zukunft).
+ */
+export function reversalCandlesAt(env: Env, tf: ContextTimeframe, side: Side, anchor: ReversalAnchor, scans: readonly ContextTimeframe[]): ReversalCandle[] {
+  return scanReversals(env, tf, side, anchor, scans, false, false).all;
+}
+
+function scanReversals(
+  env: Env,
+  tf: ContextTimeframe,
+  side: Side,
+  anchor: ReversalAnchor,
+  scans: readonly ContextTimeframe[],
+  firstOnly: boolean,
+  withZones = true,
+): { first: ReversalCandle | null; all: ReversalCandle[]; unknown: boolean } {
+  const none = { first: { state: 'unmeasurable' as CheckState }, all: [], unknown: false };
   const base = env.views.get(tf);
   const atr = base ? (base.atr[anchor.idx] ?? null) : null;
-  if (!base || atr === null) return { state: 'unmeasurable' };
+  if (!base || atr === null) return none;
   const near = ABCD_PARAMS.nearAtr * atr;
   const places: Rect[] = [{ top: anchor.price + near, bottom: anchor.price - near }];
-  for (const z of [...env.frz.zones, ...env.frz.reversed]) {
+  for (const z of withZones ? [...env.frz.zones, ...env.frz.reversed] : []) {
     if (z.side === zoneSideOf(side) && scans.includes(z.tf) && gapToRect(z.rect, anchor.price) <= near) places.push(z.rect);
   }
   const from = base.bars[anchor.idx].time;
   let unknown = false;
+  const all: ReversalCandle[] = [];
   for (const x of scans) {
     const view = env.views.get(x);
     if (!view) continue;
@@ -62,9 +85,11 @@ export function reversalCandleAt(env: Env, tf: ContextTimeframe, side: Side, anc
       else {
         const own = view.bars.slice(e.prevIdx + 1, e.idx + 1);
         const tip = side === 'buy' ? Math.min(...own.map((b) => b.low)) : Math.max(...own.map((b) => b.high));
-        return { state: 'met', tf: x, close: view.bars[e.idx].close, tip, time: view.bars[e.idx].time };
+        const hit: ReversalCandle = { state: 'met', tf: x, close: view.bars[e.idx].close, tip, time: view.bars[e.idx].time };
+        if (firstOnly) return { first: hit, all: [hit], unknown };
+        all.push(hit);
       }
     }
   }
-  return { state: unknown ? 'unmeasurable' : 'unmet' };
+  return { first: null, all, unknown };
 }
