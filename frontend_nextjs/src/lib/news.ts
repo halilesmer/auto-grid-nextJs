@@ -119,17 +119,35 @@ export function arrowOf(e: NewsEvent): NewsArrow {
   return null;
 }
 
-export type GoldArrow = { dir: 'up' | 'down'; released: boolean; direct: boolean } | null;
+export type GoldArrow = { dir: 'up' | 'down'; released: boolean } | null;
 
-/** USD dolar endeksinin (DXY) payı ve altının dolarla ters hareketi: USD haberi altını doğrudan, DXY sepetindeki
- *  diğer para birimleri (EUR, JPY, GBP, CAD, CHF) dolaylı etkiler. Altın oku, para biriminin okunun tersidir. */
-const GOLD_CCY = new Set(['USD', 'EUR', 'JPY', 'GBP', 'CAD', 'CHF']);
+/** Doları taşımayan USD verileri (petrol stokları, sondaj sayısı, pozisyonlar): altınla ilişki ölçülmedi (1204-A4.C). */
+const NO_DOLLAR_LINK = ['eia-', 'baker-hughes-', 'cftc-', 'api-'];
+
+/** Altın oku yalnız USD haberinde ve USD okunun tersi (altın dolarla ters hareket eder); ölçüm: docs/journal/2026-12-04-news-gold-arrow-measurement.md. */
 export function goldArrowOf(e: NewsEvent): GoldArrow {
   const arrow = arrowOf(e);
-  if (!arrow || !GOLD_CCY.has(e.currency ?? '')) return null;
-  const strong = e.currency === 'USD' ? arrow.dir === 'up' : arrow.dir === 'down'; // dolar güçlenir mi?
-  return { dir: strong ? 'down' : 'up', released: arrow.released, direct: e.currency === 'USD' };
+  if (!arrow || e.currency !== 'USD') return null;
+  const code = (e.event_code ?? '').toLowerCase();
+  if (NO_DOLLAR_LINK.some((p) => code.startsWith(p))) return null;
+  return { dir: arrow.dir === 'up' ? 'down' : 'up', released: arrow.released };
 }
+
+const minuteOf = (e: NewsEvent) => Math.floor(Date.parse(e.time) / 60_000);
+
+/** Aynı dakikada zıt yönlü altın oku olan olayların kimlikleri: orada altın için tek yön gösterilmez (1204-A4.D). */
+export function goldMixedMinutes(events: NewsEvent[]): Set<number> {
+  const dirs = new Map<number, Set<string>>();
+  for (const e of events) {
+    const gold = e.time_mode === 'datetime' ? goldArrowOf(e) : null;
+    if (!gold) continue;
+    const m = minuteOf(e);
+    dirs.set(m, (dirs.get(m) ?? new Set()).add(gold.dir));
+  }
+  return new Set([...dirs].filter(([, d]) => d.size > 1).map(([m]) => m));
+}
+
+export const isGoldMixed = (e: NewsEvent, mixed: Set<number>) => mixed.has(minuteOf(e));
 
 /** Sektör → i18n anahtar kökü; none/holidays/tanınmayan → yorum yok. */
 const SECTORS: Record<string, string> = {

@@ -23,7 +23,7 @@ export function useDuration() {
   };
 }
 
-export default function NewsRow({ event: e, nowMs, focused = false }: { event: NewsEvent; nowMs: number; focused?: boolean }) {
+export default function NewsRow({ event: e, nowMs, focused = false, goldMixed = false }: { event: NewsEvent; nowMs: number; focused?: boolean; goldMixed?: boolean }) {
   const t = useT();
   const f = useFormat();
   const dur = useDuration();
@@ -61,9 +61,7 @@ export default function NewsRow({ event: e, nowMs, focused = false }: { event: N
   let goldHint = '';
   if (gold && arrow) {
     const word = (d: 'up' | 'down') => t(d === 'up' ? 'news.gold.up' : 'news.gold.down');
-    goldHint = gold.direct
-      ? t('news.gold.direct', { usd: word(arrow.dir), gold: word(gold.dir) })
-      : t('news.gold.indirect', { c: ccy, c_dir: word(arrow.dir), gold: word(gold.dir) });
+    goldHint = goldMixed ? t('news.gold.mixed') : t('news.gold.hint', { usd: word(arrow.dir), gold: word(gold.dir) });
     if (!gold.released) goldHint = `${t('news.forecast.only')}\n${goldHint}`;
   }
 
@@ -121,19 +119,21 @@ export default function NewsRow({ event: e, nowMs, focused = false }: { event: N
               role="img"
               aria-label={goldHint}
               data-testid="news-gold"
-              data-dir={gold.dir}
-              data-direct={gold.direct ? 'true' : 'false'}
+              data-dir={goldMixed ? undefined : gold.dir}
+              data-mixed={goldMixed ? 'true' : 'false'}
               data-released={gold.released ? 'true' : 'false'}
               className={cn(
                 'inline-flex cursor-help items-center gap-0.5 rounded border bg-warning/15 px-1 font-mono text-[10px] font-bold text-warning',
-                gold.direct ? 'border-warning' : 'border-dashed border-warning/70',
+                goldMixed ? 'border-dashed border-warning/70' : 'border-warning',
                 !gold.released && 'opacity-60',
               )}
             >
               XAU
-              <span className={gold.dir === 'up' ? 'text-success' : 'text-danger'}>
-                {gold.dir === 'up' ? <ArrowUp size={12} strokeWidth={3} aria-hidden="true" /> : <ArrowDown size={12} strokeWidth={3} aria-hidden="true" />}
-              </span>
+              {!goldMixed && (
+                <span className={gold.dir === 'up' ? 'text-success' : 'text-danger'}>
+                  {gold.dir === 'up' ? <ArrowUp size={12} strokeWidth={3} aria-hidden="true" /> : <ArrowDown size={12} strokeWidth={3} aria-hidden="true" />}
+                </span>
+              )}
             </span>
           </Tooltip>
         )}

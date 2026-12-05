@@ -12,7 +12,7 @@ type Ev = Record<string, unknown>;
 const at = (minutes: number) => new Date(NEWS_BASE.getTime() + minutes * 60_000).toISOString().replace('.000Z', 'Z');
 let counter = 100;
 
-function ev(over: Ev & { min: number; currency: string; en: string; tr?: string }): Ev {
+export function newsEv(over: Ev & { min: number; currency: string; en: string; tr?: string }): Ev {
   const { min, currency, en, tr, ...rest } = over;
   return {
     id: ++counter, event_id: counter, event_code: `e2e-${counter}`, title: en, titles: { en, tr: tr ?? en, de: en },
@@ -28,15 +28,15 @@ export const NEWS_SOON_ID = 101;
 export function newsFixture(): Ev[] {
   counter = 100;
   return [
-    ev({ min: 20, currency: 'USD', en: 'Core PCE Price Index', tr: 'Çekirdek PCE', forecast: 0.3, prev: 0.2, forecast_direction: 'up' }),
-    ev({ min: -60, currency: 'USD', en: 'Retail Sales', sector: 'consumer', actual: 0.4, forecast: 0.3, prev: 0.2, revised_prev: 0.25, impact_type: 'positive' }),
-    ev({ min: 300, currency: 'USD', en: 'Fed Chair Speech', time_mode: 'tentative', sector: 'none' }),
-    ev({ min: 26 * 60, currency: 'USD', en: 'Unemployment Rate', sector: 'jobs', forecast: 4.3, prev: 4.2, forecast_direction: 'down' }),
-    ev({ min: 24 * 60, currency: 'USD', en: 'Bank Holiday', time_mode: 'date', sector: 'holidays' }),
-    ev({ min: -120, currency: 'EUR', en: 'ECB Rate Decision', sector: 'money', actual: 2.0, forecast: 2.25, prev: 2.25, impact_type: 'negative' }),
-    ev({ min: 90, currency: 'EUR', en: 'German ZEW', importance: 'moderate', sector: 'business', forecast: 10, prev: 8, forecast_direction: 'up' }),
-    ev({ min: -24 * 60, currency: 'USD', en: 'ISM Services', sector: 'business', actual: 52, forecast: 51, prev: 50, impact_type: 'positive' }),
-    ev({ min: 3 * 24 * 60 - 120, currency: 'USD', en: 'Nonfarm Payrolls', sector: 'jobs', forecast: 180000, multiplier: 'none', unit: 'none', forecast_direction: 'up' }),
-    ev({ min: 15 * 24 * 60, currency: 'USD', en: 'FOMC Minutes', sector: 'money' }),
+    newsEv({ min: 20, currency: 'USD', en: 'Core PCE Price Index', tr: 'Çekirdek PCE', forecast: 0.3, prev: 0.2, forecast_direction: 'up' }),
+    newsEv({ min: -60, currency: 'USD', en: 'Retail Sales', sector: 'consumer', actual: 0.4, forecast: 0.3, prev: 0.2, revised_prev: 0.25, impact_type: 'positive' }),
+    newsEv({ min: 300, currency: 'USD', en: 'Fed Chair Speech', time_mode: 'tentative', sector: 'none' }),
+    newsEv({ min: 26 * 60, currency: 'USD', en: 'Unemployment Rate', sector: 'jobs', forecast: 4.3, prev: 4.2, forecast_direction: 'down' }),
+    newsEv({ min: 24 * 60, currency: 'USD', en: 'Bank Holiday', time_mode: 'date', sector: 'holidays' }),
+    newsEv({ min: -120, currency: 'EUR', en: 'ECB Rate Decision', sector: 'money', actual: 2.0, forecast: 2.25, prev: 2.25, impact_type: 'negative' }),
+    newsEv({ min: 90, currency: 'EUR', en: 'German ZEW', importance: 'moderate', sector: 'business', forecast: 10, prev: 8, forecast_direction: 'up' }),
+    newsEv({ min: -24 * 60, currency: 'USD', en: 'ISM Services', sector: 'business', actual: 52, forecast: 51, prev: 50, impact_type: 'positive' }),
+    newsEv({ min: 3 * 24 * 60 - 120, currency: 'USD', en: 'Nonfarm Payrolls', sector: 'jobs', forecast: 180000, multiplier: 'none', unit: 'none', forecast_direction: 'up' }),
+    newsEv({ min: 15 * 24 * 60, currency: 'USD', en: 'FOMC Minutes', sector: 'money' }),
   ];
 }

@@ -6,7 +6,7 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { useFormat, useT, type MessageKey } from '@/i18n';
 import {
   IMPACTS, KNOWN_CURRENCIES, RANGE_DAYS, SINGLE_DAYS, effectiveCurrencies, isRange, toggleDay, toggleImpact,
-  type NewsDay, type NewsEvent,
+  goldMixedMinutes, isGoldMixed, type NewsDay, type NewsEvent,
 } from '@/lib/news';
 import { cn } from '@/lib/utils';
 import { useConnectionDialogStore } from '@/store/useConnectionDialogStore';
@@ -98,6 +98,7 @@ export default function NewsCard({ nowMs, connected, derivedCurrencies, onRetry 
   const focusId = focusRequest ? String(focusRequest.id) : null;
   const pinned = focusId && !filtered.some((e) => String(e.id) === focusId) ? alertEvents.find((e) => String(e.id) === focusId) : undefined;
   const events = pinned ? [...filtered, pinned].sort((a, b) => Date.parse(a.time) - Date.parse(b.time)) : filtered;
+  const goldMixed = goldMixedMinutes(events);
 
   const groups: { key: string; label: string; items: NewsEvent[] }[] = [];
   for (const e of events) {
@@ -131,7 +132,7 @@ export default function NewsCard({ nowMs, connected, derivedCurrencies, onRetry 
             {groups.map((g) => (
               <div key={g.key} data-testid="news-day-group">
                 <div className="sticky top-0 z-[1] bg-popover px-2.5 pb-0.5 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{g.label}</div>
-                {g.items.map((e) => <NewsRow key={e.id ?? e.time + e.title} event={e} nowMs={nowMs} focused={focusId !== null && String(e.id) === focusId} />)}
+                {g.items.map((e) => <NewsRow key={e.id ?? e.time + e.title} event={e} nowMs={nowMs} focused={focusId !== null && String(e.id) === focusId} goldMixed={isGoldMixed(e, goldMixed)} />)}
               </div>
             ))}
           </div>
