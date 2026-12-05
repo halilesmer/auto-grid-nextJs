@@ -61,14 +61,15 @@ function checkForms(key: string, hashes: Record<string, string>) {
   formWritten[key] = hashes;
   if (!UPDATE) expect(hashes, `${FORM_GOLDEN}: ${key}`).toEqual(formGolden[key]);
 }
-/** Aufzeichnung (`historyTrades`) des ganzen Fixtures je Formation */
+/** Aufzeichnung (`historyTrades`) des ganzen Fixtures je Formation, ohne die Regelversion */
 function recordsOf(name: string): Record<string, string> {
   const fx = named(`${DIR}/${name}.json`, parseFixture(JSON.parse(readFileSync(`${DIR}/${name}.json`, 'utf-8'))));
   const dur = TIMEFRAME_SEC[fx.timeframe as keyof typeof TIMEFRAME_SEC];
   const ctx = new FormationContext(fx.symbol, { [fx.timeframe]: { bars: fx.bars, missing: [] } } as ContextInput, { trend: trendOf(fx.bars) });
   const from = fx.bars[Math.min(60, fx.bars.length - 1)].time + dur;
   const recs = historyTrades(ctx, from, fx.bars[fx.bars.length - 1].time + dur);
-  return Object.fromEntries(HISTORY_FORMS.map((f) => [f, shortHash(recs.filter((r) => r.form === f))]));
+  // ohne `rule_version`: sonst änderte jede Erhöhung den Hash, den die Prüfung der Erhöhung liest
+  return Object.fromEntries(HISTORY_FORMS.map((f) => [f, shortHash(recs.filter((r) => r.form === f).map((r) => ({ ...r, rule_version: 0 })))]));
 }
 
 function scansOf(name: string) {

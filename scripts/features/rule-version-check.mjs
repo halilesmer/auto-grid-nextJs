@@ -31,7 +31,8 @@ const HEAD = opt('--head', 'HEAD');
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 const gitOrNull = (...a) => {
   try {
-    return git(...a);
+    // stderr still: eine fehlende Datei auf einer Seite ist hier ein erwarteter Fall
+    return execFileSync('git', a, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
   } catch {
     return null;
   }
