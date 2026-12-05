@@ -143,9 +143,15 @@ function evaluate(env: Env, tf: ContextTimeframe, s: CdtFirstShape, withTradeBlo
   // Ohne RSI-Extrem gilt die Bestätigungskerze als Einstieg (1205-B1.1): mit ihr ist CDT-13 ☑, auch wenn H2 danach weitergewandert ist
   const geo = tradeGeometry(bars, tf, s.first ?? n, h1, es);
   const confirm = h2 && geo && core.c12 === 'unmet' ? confirmGeometry(env, tf, s.first ?? n, h1, es, geo) : null;
+  // CDT-13 und der Einstieg messen denselben Ort (nur das Preisband um H2): ☑ nur mit einem nutzbaren Einstieg oder einer Engulf-Kerze vor der Berührung; schließt die erste
+  // Kerze am Ziel oder jenseits des Stops, ist CDT-13 ☐ (kein nutzbares Signal) und der Grund ohne Einstieg ist CDT-13. Mit RSI-Extrem gilt die volle Prüfung mit den Zonen.
   let reversal: CheckState = U;
-  if (confirm) reversal = 'met';
-  else if (h2) reversal = reversalAt(env, tf, side, h2, lowerTf ? [tf, lowerTf] : [tf]);
+  if (h2 && core.c12 === 'unmet') {
+    const full = reversalAt(env, tf, side, h2, lowerTf ? [tf, lowerTf] : [tf]);
+    if (confirm) reversal = confirm.usable ? 'met' : 'unmet';
+    else if (reversalCandlesAt(env, tf, side, h2, lowerTf ? [tf, lowerTf] : [tf]).length > 0) reversal = 'met';
+    else reversal = full === 'unmeasurable' ? full : 'unmet';
+  } else if (h2) reversal = reversalAt(env, tf, side, h2, lowerTf ? [tf, lowerTf] : [tf]);
   add('CDT-13', reversal, undefined, core.c12 === 'unmet' ? 'required' : 'bonus');
   const rsiH2 = h2 ? (view.rsi[h2.idx] ?? null) : null;
   add('CDT-14', rsiH2 === null ? U : tri(rsiExtreme(rsiH2, side)), rsiH2 ?? undefined);
@@ -196,9 +202,9 @@ function evaluate(env: Env, tf: ContextTimeframe, s: CdtFirstShape, withTradeBlo
   // vor dem Einstieg (auch mit Berührung, aber ohne RSI-Extrem) folgt das Ziel dem heutigen N; erst mit dem Einstieg liegt es fest
   const nearN = es === 'resistance' ? nZone.top : nZone.bottom;
   const tp1 = entry !== null && at ? at.tp1 : nearN;
-  // ohne Einstieg: fehlt die Berührung, wartet CDT-05; sonst fehlt das Signal (CDT-13 bei ☐ von CDT-12, sonst CDT-12)
+  // ohne Einstieg: fehlt die Berührung (auch bei fehlendem Signal), wartet CDT-05; sonst fehlt das Signal (CDT-13 bei ☐ von CDT-12, sonst CDT-12)
   let noEntryReason = 'CDT-05';
-  if (h2 && !rsiEntry) noEntryReason = stateOf('CDT-12') === 'unmet' ? 'CDT-13' : 'CDT-12';
+  if (h2 && geo && !rsiEntry) noEntryReason = stateOf('CDT-12') === 'unmet' ? 'CDT-13' : 'CDT-12';
   const trade: TradeInput = {
     entry,
     stop: es === 'resistance' ? zone.top : zone.bottom,

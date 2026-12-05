@@ -234,11 +234,22 @@ test.describe('Suche: ein beendeter Handel hält den Platz der aktuellen Formati
     const bars = XAUUSD_M15_0925_1008.map(([time, open, high, low, close]) => ({ time, open, high, low, close }));
     const ctx = new FormationContext('XAUUSD', { M15: { bars, missing: [] } }, { trend: CHART_TREND_HL2 });
     const shown = (i: number) => analyzeCdt(ctx, bars[i].time + 900).find((a) => a.tf === 'M15')!.candidate;
-    // 1205-B1.1: ein früheres Paar hat nun einen Einstieg über die Bestätigungskerze (CDT-13) und endet am Ziel; danach zeigt die Suche das Paar mit der Berührung in Kerze 529. Es
-    // bleibt kein Doppelboden (CDT-06 ☐, Urteil ungültig) und kommt nie als gültiger Handel in die Geschichte (`formation-history-lib`)
-    for (const i of [528, 529, 576, 577]) {
-      const c = shown(i);
-      if (tradeOf(c)?.entryIdx === 529) expect([c.verdict, c.invalidBy], `Kerze ${i}`).toEqual(['invalid', expect.arrayContaining(['CDT-06'])]);
+    // 1205-B1.1: ein früheres Paar hat nun einen Einstieg über die Bestätigungskerze (CDT-13) und endet am Ziel; danach zeigt die Suche das Paar mit der Berührung in Kerze 529.
+    // Es ist kein Doppelboden (CDT-06 ☐) und bleibt ungültig, zeigt aber seinen Handel wie ungültige Kandidaten der anderen Formationen auch (Golden der Basis: 15 CDT, mehrere
+    // Hundert je OBO, LIB, TDF …). In die Geschichte kommt er nie (`formation-history-lib`: nur gültige Handel). Erwartet je Kerze: Paar (H1, N, H2 als Kerzenindex), Urteil, Einstieg.
+    const idxOf = (t?: number) => (t === undefined ? null : bars.findIndex((b) => b.time === t));
+    const expected: Record<number, { pair: (number | null)[]; invalidBy: string[]; entryIdx: number | null; status: string | null }> = {
+      528: { pair: [509, 518, 528], invalidBy: ['CDT-02', 'CDT-15'], entryIdx: null, status: null },
+      529: { pair: [472, 518, 529], invalidBy: ['CDT-06'], entryIdx: 529, status: 'open' },
+      576: { pair: [472, 518, 531], invalidBy: ['CDT-06'], entryIdx: 529, status: 'open' },
+      577: { pair: [472, 518, 577], invalidBy: ['CDT-06', 'CDT-15'], entryIdx: 529, status: 'stopped' },
+    };
+    for (const [key, want] of Object.entries(expected)) {
+      const c = shown(Number(key));
+      expect(
+        { pair: [idxOf(c.points.H1?.time), idxOf(c.points.N?.time), idxOf(c.points.H2?.time)], verdict: c.verdict, invalidBy: c.invalidBy, entryIdx: c.trade?.entryIdx ?? null, status: c.trade?.status?.kind ?? null },
+        `Kerze ${key}`,
+      ).toEqual({ pair: want.pair, verdict: 'invalid', invalidBy: want.invalidBy, entryIdx: want.entryIdx, status: want.status });
     }
     expect(tradeOf(shown(751))).toEqual({ entryIdx: 728, status: 'open', end: null });
     expect(shown(728).verdict).toBe('valid');
