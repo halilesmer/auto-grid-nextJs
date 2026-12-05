@@ -8,6 +8,7 @@ import type { Page } from '@playwright/test';
 import { parseFixture } from '../../src/lib/formation/fixture';
 import { HISTORY_FORMS } from '../../src/lib/formation/history';
 import { setKeyOf } from '../../src/lib/formation/historyView';
+import { RULE_VERSION } from '../../src/lib/formation/ruleVersion';
 import { groupZones, makeZone } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
@@ -185,6 +186,31 @@ test.describe('FRM-55 Geçmiş', () => {
     await toggle(page);
     await expect(history(page)).toHaveAttribute('data-status', 'ready');
     expect(worker.callsTo('POST', /formation-history\/.*\/sync$/).length).toBe(before);
+  });
+
+  // 1206-A2.1: höhere Regelversion einer Formation, keine neue Kerze (feste Uhr): nur diese Formation wird 10 Tage neu gesucht
+  test('Höhere Regelversion einer Formation: nur sie wird neu gesucht, die übrigen Kursoren bleiben', { tag: '@FRM-55' }, async ({ page, worker }) => {
+    seed(worker, []);
+    worker.state.formationHistory[DEMO_ID] = {};
+    await page.clock.setFixedTime(new Date(NOW * 1000));
+    await open(page, worker);
+    await toggle(page);
+    await expect(history(page)).toHaveAttribute('data-status', 'ready');
+    const set = worker.state.formationHistory[DEMO_ID][SET];
+    const gar = set.cursors.find((c) => c.form === 'GAR')!;
+    gar.rule_version -= 1;
+    const others = JSON.stringify(set.cursors.filter((c) => c.form !== 'GAR'));
+    const before = worker.callsTo('POST', /formation-history\/.*\/sync$/).length;
+    await page.getByTestId('history-close').click();
+    await toggle(page);
+    await expect(history(page)).toHaveAttribute('data-status', 'ready');
+    const syncs = worker.callsTo('POST', /formation-history\/.*\/sync$/).slice(before);
+    expect(syncs.length).toBeGreaterThan(0);
+    for (const s of syncs) expect(Object.keys((s.body as { versions: Record<string, number> }).versions)).toEqual(['GAR']);
+    const body = syncs[syncs.length - 1].body as { scanned_from: number; scanned_to: number };
+    expect(body.scanned_to - body.scanned_from).toBeGreaterThanOrEqual(9 * DAY);
+    expect(set.cursors.find((c) => c.form === 'GAR')!.rule_version).toBe(RULE_VERSION.GAR);
+    expect(JSON.stringify(set.cursors.filter((c) => c.form !== 'GAR'))).toBe(others);
   });
 
   test('Karte: beendete gültige Formation zeigt „bitti · stop“ statt „geçerli“, mit Zeichen und Wort', { tag: '@FRM-55' }, async ({ page, worker }) => {

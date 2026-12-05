@@ -87,17 +87,41 @@ export const closeOf = (r: Pick<HistoryRow, 'tf' | 'end_time' | 'valid_at'>): nu
 /** Kısmi veri: verisi eksik kalan ürün sayısı (imleçte `partial_from` dolu) */
 export const partialSymbols = (cursors: readonly { symbol: string; partial_from: number | null }[]): number => new Set(cursors.filter((c) => c.partial_from !== null).map((c) => c.symbol)).size;
 
+type CursorLike = { symbol: string; form: string; rule_version: number; scanned_to: number };
+
 /**
- * Bir ürünün taramaya başlayacağı an: her formasyonun imleci (güncel kural sürümüyle) en eskisi; sürümü eskimiş ya da imleci olmayan formasyon için `now − 10 gün`.
- * Böylece hiçbir formasyonun imleci aradan atlanmaz (worker boşlukta 409 verir).
+ * Bir ürünün tarama planı (1206-A2.1): imleci olmayan ya da kural sürümü eskimiş formasyonlar (`stale`), güncel imleçlerin en eskisi (`freshTo`, güncel yoksa null)
+ * ve taramanın başlayacağı an (`from`): eskimiş formasyon varsa `now − 10 gün`, yoksa `freshTo`. Böylece hiçbir formasyonun imleci aradan atlanmaz (worker boşlukta 409 verir).
  */
-export function scanFrom(cursors: readonly { symbol: string; form: string; rule_version: number; scanned_to: number }[], symbol: string, forms: readonly HistoryForm[], now: number): number {
-  const fallback = Math.floor((now - HISTORY_FIRST_SEC) / TIMEFRAME_SEC.M15) * TIMEFRAME_SEC.M15;
-  return Math.min(...forms.map((form) => {
-    const c = cursors.find((x) => x.symbol === symbol && x.form === form);
-    return c && c.rule_version >= RULE_VERSION[form] ? c.scanned_to : fallback;
-  }));
+export interface ScanPlan {
+  from: number;
+  stale: HistoryForm[];
+  freshTo: number | null;
 }
+
+export function scanPlan(cursors: readonly CursorLike[], symbol: string, forms: readonly HistoryForm[], now: number): ScanPlan {
+  const fallback = Math.floor((now - HISTORY_FIRST_SEC) / TIMEFRAME_SEC.M15) * TIMEFRAME_SEC.M15;
+  const stale: HistoryForm[] = [];
+  let freshTo: number | null = null;
+  for (const form of forms) {
+    const c = cursors.find((x) => x.symbol === symbol && x.form === form);
+    if (c && c.rule_version >= RULE_VERSION[form]) freshTo = freshTo === null ? c.scanned_to : Math.min(freshTo, c.scanned_to);
+    else stale.push(form);
+  }
+  return { from: stale.length > 0 || freshTo === null ? fallback : freshTo, stale, freshTo };
+}
+
+/**
+ * Taranacak formasyonlar (1206-A2.1): eskimiş formasyon varken güncel imleçler `to`'ya ulaşmışsa (yeni mum yok) yalnız eskimişler; aksi hâlde hepsi tek geçişte
+ * (güncellerin yeni mumu varsa iki ayrı geçiş tek geçişten pahalıdır).
+ */
+export function scanForms(plan: ScanPlan, forms: readonly HistoryForm[], to: number): HistoryForm[] {
+  if (plan.stale.length > 0 && (plan.freshTo === null || plan.freshTo >= to)) return [...plan.stale];
+  return [...forms];
+}
+
+/** Bir ürünün taramaya başlayacağı an (`scanPlan(...).from`) */
+export const scanFrom = (cursors: readonly CursorLike[], symbol: string, forms: readonly HistoryForm[], now: number): number => scanPlan(cursors, symbol, forms, now).from;
 
 /** Bitmiş işlemin kart etiketi (3. tahta): sonuç türü ve R; bitmemişse null */
 export interface EndedLabel {

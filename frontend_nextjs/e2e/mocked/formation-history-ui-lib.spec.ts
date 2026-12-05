@@ -3,7 +3,7 @@
  */
 import { expect, test } from '@playwright/test';
 import { HISTORY_FORMS } from '../../src/lib/formation/history';
-import { endedLabelOf, endedRows, filterRows, formCounts, parseSettings, partialSymbols, scanFrom, setKeyOf, tfCounts, type HistoryRow } from '../../src/lib/formation/historyView';
+import { endedLabelOf, endedRows, filterRows, formCounts, parseSettings, partialSymbols, scanForms, scanFrom, scanPlan, setKeyOf, tfCounts, type HistoryRow } from '../../src/lib/formation/historyView';
 import { DEFAULT_TREND_SETTINGS } from '../../src/lib/formation/params';
 import { RULE_VERSION } from '../../src/lib/formation/ruleVersion';
 import type { Candidate } from '../../src/lib/formation/types';
@@ -40,6 +40,32 @@ test('scanFrom: ältester Kursor mit gültiger Version, sonst 10 Tage zurück', 
   // eine Formation mit alter Version: ihr Kursor zählt nicht
   expect(scanFrom([...all.slice(1), cur('ABCD', now - 60, 0)], 'EURUSD', HISTORY_FORMS, now)).toBe(fallback);
   expect(partialSymbols([{ symbol: 'A', partial_from: 1 }, { symbol: 'A', partial_from: 2 }, { symbol: 'B', partial_from: null }])).toBe(1);
+});
+
+// 1206-A2.1: eine höhere Regelversion sucht nur die Formationen mit veraltetem Kursor, wenn die übrigen schon bis `to` gesucht sind
+test('scanPlan / scanForms: nur veraltete Formationen, solange die übrigen keine neue Kerze haben', { tag: '@FRM-55' }, () => {
+  const now = 1_760_000_000;
+  const fallback = Math.floor((now - 10 * 86400) / 900) * 900;
+  const cur = (form: (typeof HISTORY_FORMS)[number], to: number, v = RULE_VERSION[form]) => ({ symbol: 'EURUSD', form, rule_version: v, scanned_to: to });
+  const last = now - 3600;
+  const all = HISTORY_FORMS.map((f) => cur(f, last));
+  // alles aktuell: alle Formationen ab dem Kursor
+  const fresh = scanPlan(all, 'EURUSD', HISTORY_FORMS, now);
+  expect(fresh).toEqual({ from: last, stale: [], freshTo: last });
+  expect(scanForms(fresh, HISTORY_FORMS, last + 900)).toEqual([...HISTORY_FORMS]);
+  // GAR mit alter Version: 10 Tage zurück; ohne neue Kerze nur GAR, mit neuer Kerze alle in einem Lauf
+  const bumped = scanPlan([...all.filter((c) => c.form !== 'GAR'), cur('GAR', last, RULE_VERSION.GAR - 1)], 'EURUSD', HISTORY_FORMS, now);
+  expect(bumped).toEqual({ from: fallback, stale: ['GAR'], freshTo: last });
+  expect(scanForms(bumped, HISTORY_FORMS, last)).toEqual(['GAR']);
+  expect(scanForms(bumped, HISTORY_FORMS, last + 900)).toEqual([...HISTORY_FORMS]);
+  // ein Produkt ohne Kursor: alle veraltet
+  const none = scanPlan(all, 'GBPUSD', HISTORY_FORMS, now);
+  expect(none).toEqual({ from: fallback, stale: [...HISTORY_FORMS], freshTo: null });
+  expect(scanForms(none, HISTORY_FORMS, last)).toEqual([...HISTORY_FORMS]);
+  // fehlender Kursor einer Formation (neue Formation in HISTORY_FORMS) zählt wie veraltet
+  const missing = scanPlan(all.filter((c) => c.form !== 'CDT'), 'EURUSD', HISTORY_FORMS, now);
+  expect(missing.stale).toEqual(['CDT']);
+  expect(scanForms(missing, HISTORY_FORMS, last)).toEqual(['CDT']);
 });
 
 test('endedLabelOf: Stop −1, TP1+TP2, offene Stände sind nicht beendet', { tag: '@FRM-55' }, () => {

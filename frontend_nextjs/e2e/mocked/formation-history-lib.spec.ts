@@ -238,6 +238,28 @@ test.describe('Formationsverlauf: Aufzeichnung (1202-A3)', () => {
     expect(compared, 'verglichene Handel').toBeGreaterThan(5);
   });
 
+  // 1206-A2.1: nach einer höheren Regelversion sucht der Verlauf nur die Formationen mit veraltetem Kursor; ihr Ergebnis muss dem der vollen Suche gleichen
+  history('historyTrades mit einer Formationsliste = volle Suche, auf diese Formationen gefiltert', () => {
+    test.setTimeout(300_000);
+    let compared = 0;
+    const seen = new Set<string>();
+    for (const make of SERIES) {
+      const s = make();
+      const whole = historyTrades(contextOf(s), s.from, s.to);
+      const forms = [...new Set(whole.map((r) => r.form))];
+      // dazu eine Formation ohne Handel in dieser Reihe und ein Paar (Cypher braucht Gartley und Bat)
+      const extra: (typeof HISTORY_FORMS)[number][][] = [['GAR'], ['CYP', 'LIB']];
+      for (const subset of [...forms.map((f) => [f]), ...extra]) {
+        const got = historyTrades(contextOf(s), s.from, s.to, subset);
+        expect(got, `${s.name} ${subset.join('+')}`).toEqual(whole.filter((r) => subset.includes(r.form)));
+        compared += got.length;
+        for (const f of subset) if (got.some((r) => r.form === f)) seen.add(f);
+      }
+    }
+    expect(compared, 'verglichene Handel').toBeGreaterThan(5);
+    expect([...seen].sort(), 'Formationen mit Handeln').toEqual([...HISTORY_FORMS].sort());
+  });
+
   history('recheck: der Stand aus den gespeicherten Eingaben gleicht dem Stand der vollen Analyse (trade.status)', () => {
     test.setTimeout(300_000);
     let compared = 0;

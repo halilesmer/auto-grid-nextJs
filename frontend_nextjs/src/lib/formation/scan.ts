@@ -80,8 +80,11 @@ export const ANALYZERS: Record<ScanFormation, (ctx: FormationContext, t: number,
   LIB: (ctx, t, results) => analyzeLib(ctx, t, { harmonics: candidatesOf(results, 'GAR', 'BAT'), cyphers: candidatesOf(results, 'CYP') }),
 };
 
-/** Alle Formationen × geladene Zeiteinheiten zum Zeitpunkt t (MT5-Sekunden); nur Kandidaten mit Punkten */
-export function scanFormations(ctx: FormationContext, t: number): ScanHit[] {
+/**
+ * Alle Formationen × geladene Zeiteinheiten zum Zeitpunkt t (MT5-Sekunden); nur Kandidaten mit Punkten.
+ * `forms`: nur diese Formationen (Verlauf nach einer höheren Regelversion, 1206-A2.1); ihre Abhängigkeiten (ANALYZERS) rechnen mit, liefern aber keine Treffer.
+ */
+export function scanFormations(ctx: FormationContext, t: number, forms: readonly ScanFormation[] = SCAN_FORMATIONS): ScanHit[] {
   const hits: ScanHit[] = [];
   const found = new Map<ScanFormation, Analysis[]>();
   const results: Results = (form) => {
@@ -94,6 +97,7 @@ export function scanFormations(ctx: FormationContext, t: number): ScanHit[] {
   // Alle Formationen rechnen auf derselben Umgebung je Zeiteinheit (Befund 49)
   shareEnv(ctx, () => {
     for (const form of SCAN_FORMATIONS) {
+      if (!forms.includes(form)) continue;
       for (const { tf, candidate, displaced } of results(form)) {
         if (Object.keys(candidate.points).length > 0) hits.push({ form, tf, candidate, ...(displaced ? { displaced } : {}) });
       }

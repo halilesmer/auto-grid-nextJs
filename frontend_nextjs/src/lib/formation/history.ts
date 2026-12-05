@@ -85,12 +85,12 @@ export function shownTrades(ctx: FormationContext, from: number, to: number): Sh
 }
 
 /** Wie `shownTrades`, aber mit Einstiegsschluss ab `validFrom` (ausschließlich): der Lauf von `from` her misst auch früher eingegangene Handel */
-function collectShown(ctx: FormationContext, from: number, to: number, validFrom: number): ShownTrade[] {
+function collectShown(ctx: FormationContext, from: number, to: number, validFrom: number, forms: readonly HistoryForm[] = HISTORY_FORMS): ShownTrade[] {
   // das Handelsbuch braucht die Messungen aller früheren Schlüsse: keine aus dem Merkzettel einer anderen Suche übernommen (1204-A3.2)
   isolateShown(ctx);
-  for (const t of sliceEnds(ctx, from, to)) scanFormations(ctx, t);
+  for (const t of sliceEnds(ctx, from, to)) scanFormations(ctx, t, forms);
   const out: ShownTrade[] = [];
-  for (const form of HISTORY_FORMS) {
+  for (const form of forms) {
     const ledger = tradeLedgerOf(ctx, form);
     if (!ledger.tradeAt) continue;
     for (const trade of ledger.trades.values()) {
@@ -222,10 +222,11 @@ export function toRecord(shown: ShownTrade, symbol: string, bars: readonly Forma
  * Aufzeichnung für (from, to] eines Produkts: gültig gezeigte Handel (Urteil `valid` zum Schluss der Einstiegskerze, 1202-A3.17) mit Einstiegsschluss im
  * Fenster oder mit Ende im Fenster (1202-A3.6.1), im Stand zu `to`. Ein früher eingegangener Handel, der im Fenster endete, gehört dazu; einer, der
  * vor `from` endete oder bei `to` noch vor dem Fenster eingegangen und offen ist, nicht (ihn führt die frühere Aufzeichnung per `recheck` weiter).
+ * `forms`: nur diese Formationen (1206-A2.1); dasselbe Ergebnis wie die volle Suche, auf sie gefiltert.
  */
-export function historyTrades(ctx: FormationContext, from: number, to: number): HistoryRecord[] {
+export function historyTrades(ctx: FormationContext, from: number, to: number, forms: readonly HistoryForm[] = HISTORY_FORMS): HistoryRecord[] {
   const out: HistoryRecord[] = [];
-  for (const shown of collectShown(ctx, from, to, -Infinity)) {
+  for (const shown of collectShown(ctx, from, to, -Infinity, forms)) {
     if (shown.verdict !== 'valid') continue;
     const bars = ctx.view(shown.tf, to)?.bars;
     const rec = bars ? toRecord(shown, ctx.symbol, bars) : null;
