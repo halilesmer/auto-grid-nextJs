@@ -4,7 +4,7 @@
  */
 import type { TimeframeView } from './context';
 import type { TrendOptions } from './params';
-import { buildTrend, type TrendDir, type TrendModel } from './trd';
+import { buildTrend, TrendTape, type TrendDir, type TrendModel } from './trd';
 
 /** Trendzug der Formationen über die Kerzen bis einschließlich `upTo` */
 export function formationTrend(view: TimeframeView, upTo: number = view.bars.length - 1): TrendModel {
@@ -13,6 +13,30 @@ export function formationTrend(view: TimeframeView, upTo: number = view.bars.len
   // W1 hat kein eigenes Trendmodell-Etikett: `tf` wirkt nur in der Zonengeometrie (Manipulation nur H4); das W1-Modell wird nur auf Richtung und Divergenz gelesen
   const tf = view.tf === 'W1' ? 'D1' : view.tf;
   return buildTrend(tf, bars, wave, view.trend);
+}
+
+/** Ansicht → ganze Reihe, deren vorderer Teil sie ist (`FormationContext.view`, `notePrefix`) */
+const prefixOf = new WeakMap<TimeframeView, TimeframeView>();
+/** Ein Lauf mit Bildern je ganzer Reihe (`TrendTape`) */
+const tapes = new WeakMap<TimeframeView, TrendTape>();
+
+/**
+ * Meldet: die Kerzen von `view` sind die ersten Kerzen der ganzen Reihe `full`, mit derselben Wave und denselben Trend-Einstellungen (`FormationContext.view`;
+ * die ganze Reihe meldet sich selbst). Dann rechnet `formationTrendDir` die Richtung aus einem Lauf je Reihe (`seriesTape`).
+ */
+export function notePrefix(view: TimeframeView, full: TimeframeView): void {
+  prefixOf.set(view, full);
+}
+
+/**
+ * Lauf mit Bildern über die ganze Reihe (1205-A2): `snapshot(n)` gleicht `formationTrend` über die ersten n Kerzen (Etikett, Kerzen, Wave und Einstellungen wie
+ * dort), für jede Ansicht derselben Reihe. Die Reihe darf sich nicht ändern (die Reihe eines Kontexts).
+ */
+export function seriesTape(full: TimeframeView): TrendTape {
+  let tape = tapes.get(full);
+  // W1 rechnet mit dem Etikett D1 (wie `formationTrend`)
+  if (!tape) tapes.set(full, (tape = new TrendTape(full.tf === 'W1' ? 'D1' : full.tf, full.bars, full.wave, full.trend)));
+  return tape;
 }
 
 /** Bereich von `withTrendDirMemo`: die Trendrichtung je Kerzenansicht (nach Objekt) und letzter Kerze */
@@ -34,6 +58,10 @@ export function withTrendDirMemo<T>(fn: () => T): T {
 
 /** Richtung von `formationTrend(view, upTo)`; im Bereich von `withTrendDirMemo` je Ansicht und Kerze nur einmal gerechnet */
 export function formationTrendDir(view: TimeframeView, upTo: number): TrendDir | null {
+  // Ansicht eines Kontexts: aus dem Lauf der ganzen Reihe (1205-A2). Vorher baute jeder Aufruf mit einer neuen Ansicht den Trendzug ab Kerze 0 neu: jede Umgebung
+  // hat eigene Ansichts-Objekte, und die Regel B baut zu jedem früheren Einstiegsschluss eine Umgebung (TDF: 10 800 Trendzüge in einer Suche der M15-Seite)
+  const full = prefixOf.get(view);
+  if (full && upTo >= 0 && upTo < view.bars.length && view.bars[upTo] === full.bars[upTo] && view.trend === full.trend) return seriesTape(full).dirAt(upTo + 1);
   if (!dirMemo) return formationTrend(view, upTo).dir;
   let byIdx = dirMemo.get(view);
   if (!byIdx) dirMemo.set(view, (byIdx = new Map()));

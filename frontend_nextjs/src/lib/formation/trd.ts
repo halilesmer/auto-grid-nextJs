@@ -351,6 +351,95 @@ export class TrendRun {
   }
 }
 
+/** Stand eines Laufs nach n Kerzen (`TrendRun.snapshot` ohne Kopie): Bilder, deren Kerzen eine Liste nicht änderten, teilen sie mit dem Bild davor */
+interface TapeFrame {
+  cands: readonly TrdCand[];
+  pivots: readonly Pivot[];
+  spans: readonly PivotSpan[];
+  changes: readonly TrendChange[];
+  impulseBars: readonly number[];
+  dir: TrendDir | null;
+  originPos: number;
+  unconfirmedBreaks: number;
+  pendingRun: number;
+  refCorrection: number | null;
+}
+
+/**
+ * Ein Lauf über eine ganze Reihe, der den Stand nach jeder Kerze behält (1205-A2): `snapshot(n)` gleicht `buildTrend` über die ersten n Kerzen, `dirAt(n)` dessen
+ * Richtung, in jeder Reihenfolge der Anfragen. Ein `TrendRun` kann nur vorwärts laufen; eine frühere Kerzenzahl brauchte einen neuen Lauf ab Kerze 0 (die Regel B fragt
+ * die Einstiegsschlüsse rückwärts an). Der Lauf liest bei Kerze k nur Kerzen bis k, und ein Schritt ändert keinen Eintrag einer früheren Kerze (`setDrawn` ersetzt
+ * durch eine Kopie); also ist das Bild nach n Kerzen der Stand von `buildTrend` über n Kerzen. Ein Schritt ändert die Listen nur so: Kandidaten (und mit ihnen
+ * Wendepunkte und Lebensdauern) nur, wenn ein Fraktal fertig wird (`cands` wächst); Wendepunkte und Lebensdauern auch beim Trendwechsel (`changes` wächst);
+ * `impulseBars` nur durch Anhängen. Unveränderte Listen teilt das Bild mit dem davor.
+ */
+export class TrendTape {
+  private readonly run: TrendRun;
+  private readonly frames: TapeFrame[];
+
+  /** `shared` wie bei `TrendRun`: nur für eine Reihe, die sich nicht ändert */
+  constructor(tf: ContextTimeframe, bars: Bars, wave: (number | null)[], options: Partial<TrendOptions> = {}, shared = true) {
+    this.run = new TrendRun(tf, bars, wave, options, shared);
+    this.frames = [frameOf(this.run.model, null)];
+  }
+
+  /** Bild nach n Kerzen (0 ≤ n ≤ Länge der Reihe); läuft bei Bedarf weiter */
+  private frame(n: number): TapeFrame {
+    const { run, frames } = this;
+    const m = run.model;
+    while (frames.length <= n) {
+      const cands = m.cands.length;
+      const changes = m.changes.length;
+      const impulses = m.impulseBars.length;
+      run.advanceTo(frames.length);
+      frames.push(frameOf(m, frames[frames.length - 1], m.cands.length !== cands, m.changes.length !== changes, m.impulseBars.length !== impulses));
+    }
+    return frames[n];
+  }
+
+  /** Richtung von `buildTrend` über die ersten n Kerzen */
+  dirAt(n: number): TrendDir | null {
+    return this.frame(n).dir;
+  }
+
+  /** Stand nach n Kerzen als eigenes Modell, tief gleich `buildTrend` über die ersten n Kerzen; die Listen sind Kopien, ihre Einträge geteilt (wie `TrendRun.snapshot`) */
+  snapshot(n: number, bars: Bars = this.run.model.bars.slice(0, n), wave: (number | null)[] = this.run.model.wave.slice(0, n)): TrendModel {
+    const f = this.frame(n);
+    return {
+      tf: this.run.model.tf,
+      bars,
+      wave,
+      cands: f.cands.slice(),
+      pivots: f.pivots.slice(),
+      dir: f.dir,
+      originPos: f.originPos,
+      changes: f.changes.slice(),
+      unconfirmedBreaks: f.unconfirmedBreaks,
+      pendingRun: f.pendingRun,
+      refCorrection: f.refCorrection,
+      impulseBars: f.impulseBars.slice(),
+      spans: f.spans.slice(),
+    };
+  }
+}
+
+/** Bild des laufenden Modells; `prev` null: alle Listen kopiert. `fractal`: Kandidaten kamen dazu; `change`: Trendwechsel; `impulse`: Impulskerze dazu */
+function frameOf(m: TrendModel, prev: TapeFrame | null, fractal = true, change = true, impulse = true): TapeFrame {
+  const moved = prev === null || fractal || change;
+  return {
+    cands: prev === null || fractal ? m.cands.slice() : prev.cands,
+    pivots: moved ? m.pivots.slice() : prev.pivots,
+    spans: moved ? m.spans.slice() : prev.spans,
+    changes: prev === null || change ? m.changes.slice() : prev.changes,
+    impulseBars: prev === null || impulse ? m.impulseBars.slice() : prev.impulseBars,
+    dir: m.dir,
+    originPos: m.originPos,
+    unconfirmedBreaks: m.unconfirmedBreaks,
+    pendingRun: m.pendingRun,
+    refCorrection: m.refCorrection,
+  };
+}
+
 export function buildTrend(
   tf: ContextTimeframe,
   bars: Bars,

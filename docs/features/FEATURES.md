@@ -4,7 +4,7 @@
 > Aktualisieren: `scripts/features/run.sh` (oder in Claude Code `/feature-test`).
 > Manuelles Ergebnis eintragen: `scripts/features/run.sh sign ENG-13 bestanden`.
 
-**Stand:** 2026-12-05 · **258/303** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
+**Stand:** 2026-12-05 · **258/304** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
 
 Legende: 🧪 unit · 🔌 api · 🖥️ e2e (gemockt) · 🌐 live (DEMO-Konto) · 👤 manuell — ✅ bestanden · ❌ fehlgeschlagen · 🐞 bekannter Fehler (xfail) · ⏭️ übersprungen · ⏳ noch kein Ergebnis
 
@@ -29,7 +29,7 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
 | 13 | **UI** – Oberfläche | 32/32 |
 | 14 | **ANA** – Analyse (Chart, Statistik, Backtest) | 26/30 |
 | 15 | **BKT** – Backtest (Musterlösungen, Nachbau, Rechner) | 20/31 |
-| 16 | **FRM** – Formationserkennung | 46/54 |
+| 16 | **FRM** – Formationserkennung | 46/55 |
 | 17 | **NWS** – Nachrichten (Wirtschaftskalender) | 1/3 |
 | 18 | **TLS** – Werkzeuge (Rechner) | 1/1 |
 
@@ -1357,6 +1357,10 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - 1204-A3.2. Die Regel B (1122-A3.2) fragt, welcher Handel zum Schluss einer früheren Einstiegskerze gezeigt war (tradeAtOf, shownTrade.ts). Die Antwort hängt nur von den Kerzen bis zu diesem Schluss ab (ohne Zonen), vom Symbol, von den Trend-Einstellungen und von der Einstiegsregel. Die Seite baut zu jeder neuen Kerze einen neuen FormationContext; vorher rechnete jede Suche alle früheren Schlüsse neu. Jetzt merkt sich ein Merkzettel je Reihe (höchstens 8 Reihen) die ohne Zonen gerechneten Schlüsse; ein neuer Kontext mit denselben Kerzen bis vor eine Kerze übernimmt die Schlüsse davor, eine neue Kerze rechnet nur den Rest. Der Schluss der Suche selbst (mit Zonen) kommt nicht in den Merkzettel. Der Formationsverlauf (history.ts) schirmt seinen Kontext ab (isolateShown), weil sein Handelsbuch die Messungen aller früheren Schlüsse braucht. Gilt für alle Formationen mit Regel B (AB=CD, Harmoniken, OBO, LIB, CDT, 2618). Das Ergebnis ändert sich nicht (Golden aller Formationen gleich; Lauf mit und ohne Merkzettel gleich). Gemessen wird Arbeit, nicht Zeit: Zähler shownWork.computed und tradeSelectWork.tradeAt auf der M15-Seite des Mock-Workers, eine Kerze nach der ersten Suche.
   - **Prüfung:** Playwright-Test e2e/mocked/formation-shown-memo-lib.spec.ts (@FRM-57) ausführen (eine Kerze später: tradeAt höchstens 1/20 und computed höchstens 1/10 der ersten Suche; vorher gleich viele; Treffer mit und ohne Merkzettel gleich).
   - **Erwartet:** Eine neue Kerze rechnet nur die neuen früheren Schlüsse, und die Suche liefert dieselben Treffer wie ohne Merkzettel.
+- [ ] **FRM-58** Formationssuche: Trendzug je Reihe einmal gerechnet — 🖥️ e2e ⏳
+  - 1205-A2. Die Regel B baut zu jedem früheren Einstiegsschluss eine Umgebung; die Schlüsse kommen rückwärts. Vorher öffnete der Trend der Umgebung (prefixTrend, reasons.ts) für jede Kerzenzahl vor allen gehaltenen Läufen einen neuen Lauf ab Kerze 0, und formationTrendDir (trdFormation.ts) baute für jede neue Ansicht den ganzen Trendzug neu (die Ansichts-Objekte sind je Umgebung neu). Jetzt hält ein Lauf je Reihe des Kontexts den Stand nach jeder Kerze (TrendTape, trd.ts; seriesTape): FormationContext.view meldet jede Ansicht als vorderen Teil ihrer Reihe (notePrefix), und Trend und Trendrichtung kommen aus diesem Lauf. Listen, die eine Kerze nicht ändert, teilt das Bild mit dem davor. Das Ergebnis ändert sich nicht (Golden aller Formationen gleich; Richtung und Trend tief gleich buildTrend über dieselben Kerzen). Gemessen wird Arbeit, nicht Zeit: Zähler trendWork.steps auf der M15-Seite des Mock-Workers mit dem Standard-Trend der Seite.
+  - **Prüfung:** Playwright-Test e2e/mocked/formation-trend-tape-lib.spec.ts (@FRM-58) ausführen (kalte Suche: höchstens 8 × geladene Kerzen, vorher etwa 39 ×; Richtung und Trend rückwärts angefragt: höchstens 2 × Reihenlänge, gleich dem neu gebauten Trend).
+  - **Erwartet:** Eine kalte Suche läuft den Trendzug je Reihe einmal, und Trend und Trendrichtung sind dieselben wie neu gebaut.
 
 ## 17. NWS – Nachrichten (Wirtschaftskalender)
 
