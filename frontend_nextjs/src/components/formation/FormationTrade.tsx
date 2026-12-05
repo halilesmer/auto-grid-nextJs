@@ -8,7 +8,7 @@ import { useFormat, useLocale, useT, type MessageKey } from '@/i18n';
 import { ruleText } from '@/lib/formation/ruleTexts';
 import type { ScanHit } from '@/lib/formation/scan';
 import { CRV_EPS as EPS, outcomesOf, pipSizeOf, realizedOutcomesOf, tradeMetrics } from '@/lib/formation/trade';
-import { singleTargetView } from '@/lib/formation/tradeView';
+import { singleTargetView, tdfTargetNote } from '@/lib/formation/tradeView';
 import { cn } from '@/lib/utils';
 
 /**
@@ -55,7 +55,12 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
   const outcomes = outcomesOf(trade, candidate.side);
   const status = trade.status;
   // Ein Ziel (1203-P1.1, Entwurf 1203-D1.1–D1.3): „Hedef“ statt TP1, zwei Ergebnis-Kästen, keine Texte für TP2 oder Aufteilung
-  const single = trade.single ? singleTargetView(trade, candidate.side, candidate.code) : null;
+  const single = trade.single ? singleTargetView(trade, candidate.side, candidate.code, candidate.points) : null;
+  // TDF-Flagge (zwei feste Ziele): Hinweis unter TP1 und TP2, woher sie kommen
+  const tdfNote = (which: 'tp1' | 'tp2'): { note?: string } => {
+    const key = candidate.code === 'TDF' && !trade.single ? tdfTargetNote(candidate.points, which) : null;
+    return key ? { note: t(key) } : {};
+  };
   // Tatsächliche Werte (1115-A21.1): nur für den hervorgehobenen Kasten und „TP2 kommt“; blasse Kästen bleiben beim Einstiegswert
   const realized = realizedOutcomesOf(trade, candidate.side, status);
   const stopped = status?.kind === 'stopped';
@@ -342,7 +347,7 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
             : target('tp1', early ? t('formation.trade.early.target1') : t('formation.trade.tp1'), trade.tp1, {
                 share: trade.tp2 !== undefined ? shareText : undefined,
                 state: stateOf('tp1'),
-                ...(early ? { hint: 'formation.trade.early.target1.hint', note: t('formation.trade.early.target1.sub') } : {}),
+                ...(early ? { hint: 'formation.trade.early.target1.hint', note: t('formation.trade.early.target1.sub') } : tdfNote('tp1')),
               })}
           {early?.target2 != null &&
             target('tp2', t('formation.trade.early.target2'), early.target2, {
@@ -353,6 +358,7 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
             target('tp2', t('formation.trade.tp2'), trade.tp2, {
               share: shareText,
               state: stateOf('tp2'),
+              ...tdfNote('tp2'),
             })}
           {trade.tpBig !== undefined &&
             target('tpBig', t('formation.trade.tpBig'), trade.tpBig, {

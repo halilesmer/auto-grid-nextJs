@@ -57,6 +57,8 @@ test('Messung ist vorübergehend und Bereichszoom kann zurückgesetzt werden', {
   await page.goto(URL);
   // The running-search strip sits at the top left like the data chip; start the drag when the search is done (1114-A1)
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
+  console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
   await expect(page.getByTestId('formation-ask-running')).toHaveCount(0);
   const initial = await storedDrawings(page);
   await page.getByRole('button', { name: msg('cw.rail.measure'), exact: true }).click();

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect } from './test';
+import { expect, test } from './test';
 
 /**
  * Waits until the chart holds still: the candles are loaded and the formation search is finished.
@@ -14,6 +14,8 @@ import { expect } from './test';
 export async function chartReady(page: Page) {
   await expect(page.getByTestId('analysis-chart')).toHaveAttribute('data-bars', /^[1-9]\d*$/);
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
+  console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
   // Two more frames, so that the chart can draw the new scale before the next click (the time between the attribute and the
   // new picture was not measured; with this wait 116 of 116 runs passed).
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));

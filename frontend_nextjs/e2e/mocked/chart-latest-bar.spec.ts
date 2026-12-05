@@ -25,6 +25,8 @@ async function scrollAway(page: Page) {
   await expect(chart).toBeVisible();
   // Langsamer Runner: erst ziehen, wenn die Kerzen da sind, sonst setzt das spätere Laden die Ansicht zurück.
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
+  console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
   await expect(button).toHaveAttribute('aria-hidden', 'true');
   await expect(button).toHaveAttribute('aria-label', msg('analysis.chart.latest'));
 

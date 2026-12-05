@@ -13,6 +13,7 @@ import { TIMEFRAME_SEC } from '../../src/lib/analysis/candles';
 import { FormationContext, type ContextInput } from '../../src/lib/formation/context';
 import { parseFixture } from '../../src/lib/formation/fixture';
 import { scanFormations } from '../../src/lib/formation/scan';
+import { noteIdCheck } from '../../src/lib/formation/shownTrade';
 import { LOAD_DAYS } from '../../src/lib/formation/requests';
 import { splitDaily } from '../../src/lib/formation/weekly';
 import { DAY_SEC } from '../../src/lib/serverTime';
@@ -22,6 +23,9 @@ import { trendWork } from '../../src/lib/formation/trd';
 import { xabcdWork } from '../../src/lib/formation/xabcd';
 import { DEFAULT_TREND_SETTINGS } from '../../src/lib/formation/params';
 import { fixtureTrend, named, trendOf } from '../fixtures/formation-trend';
+
+// jede gemerkte Kennung des Handelsbuchs (`noteInto`) wird neu gebaut und verglichen (nur im Test)
+noteIdCheck.on = true;
 
 const DIR = 'e2e/fixtures/formation';
 const GOLDEN = 'e2e/fixtures/formation-scan-golden.json';

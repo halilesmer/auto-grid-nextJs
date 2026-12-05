@@ -27,6 +27,8 @@ async function open(page: Page, worker: MockWorker, url = URL) {
   await page.goto(url);
   await expect(page.getByTestId('chart-topbar')).toBeVisible();
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
+  console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
 }
 
 const row = (page: Page) => page.getByTestId('chart-topbar').getByTestId('formation-forms');
