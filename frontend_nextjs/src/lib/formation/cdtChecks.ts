@@ -32,8 +32,9 @@ import { tradeStatusOf } from './tradeStatus';
 import { trendDirAt } from './trendDirAt';
 import type { TrendModel } from './trd';
 import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
+import { TIMEFRAME_SEC } from '../analysis/candles';
 import { buildEnv, dirSide, envFor, neighborTf, type Env } from './reasons';
-import { reversalAt } from './reversal';
+import { reversalAt, reversalCandlesAt } from './reversal';
 import { divergenceOf, rsiExtreme, tradeSideOf } from './sig';
 import { exemptFor, settle } from './settle';
 import { TRADE_RULES, type Anchor, type Candidate, type Check, type CheckState, type Drawing, type FormationBar, type RuleKind, type RuleStatus, type Verdict } from './types';
@@ -139,7 +140,12 @@ function evaluate(env: Env, tf: ContextTimeframe, s: CdtFirstShape, withTradeBlo
   // Signal
   add('CDT-12', core.c12, view.rsi[h1.idx] ?? undefined);
   const lowerTf = neighborTf(env, tf, 1);
-  const reversal: CheckState = h2 ? reversalAt(env, tf, side, h2, lowerTf ? [tf, lowerTf] : [tf]) : U;
+  // Ohne RSI-Extrem gilt die Bestätigungskerze als Einstieg (1205-B1.1): mit ihr ist CDT-13 ☑, auch wenn H2 danach weitergewandert ist
+  const geo = tradeGeometry(bars, tf, s.first ?? n, h1, es);
+  const confirm = h2 && geo && core.c12 === 'unmet' ? confirmGeometry(env, tf, s.first ?? n, h1, es, geo) : null;
+  let reversal: CheckState = U;
+  if (confirm) reversal = 'met';
+  else if (h2) reversal = reversalAt(env, tf, side, h2, lowerTf ? [tf, lowerTf] : [tf]);
   add('CDT-13', reversal, undefined, core.c12 === 'unmet' ? 'required' : 'bonus');
   const rsiH2 = h2 ? (view.rsi[h2.idx] ?? null) : null;
   add('CDT-14', rsiH2 === null ? U : tri(rsiExtreme(rsiH2, side)), rsiH2 ?? undefined);
@@ -183,18 +189,22 @@ function evaluate(env: Env, tf: ContextTimeframe, s: CdtFirstShape, withTradeBlo
   // CDT-13 hat keinen Index, dann bleibt der Einstieg offen (1203-P1.8 a). Stop = Außenkante der Zone von H1, ein festes Ziel = nahe Kante der Fraktalzone an N (wie Z-CDT-05);
   // nach der Berührung liegen H2 und N fest (`tradeGeometry`), vorher gilt das heutige N
   const nZone = zoneGeometry(bars, n.idx, cs, tf);
-  const geo = tradeGeometry(bars, tf, s.first ?? n, h1, es);
   const rsiEntry = stateOf('CDT-12') === 'met';
-  const entry = h2 && rsiEntry && geo ? geo.entry : null;
+  let at: Geometry | null = geo;
+  if (!rsiEntry) at = confirm?.usable ? confirm.geo : null;
+  const entry = h2 && at ? at.entry : null;
   // vor dem Einstieg (auch mit Berührung, aber ohne RSI-Extrem) folgt das Ziel dem heutigen N; erst mit dem Einstieg liegt es fest
   const nearN = es === 'resistance' ? nZone.top : nZone.bottom;
-  const tp1 = entry !== null && geo ? geo.tp1 : nearN;
+  const tp1 = entry !== null && at ? at.tp1 : nearN;
+  // ohne Einstieg: fehlt die Berührung, wartet CDT-05; sonst fehlt das Signal (CDT-13 bei ☐ von CDT-12, sonst CDT-12)
+  let noEntryReason = 'CDT-05';
+  if (h2 && !rsiEntry) noEntryReason = stateOf('CDT-12') === 'unmet' ? 'CDT-13' : 'CDT-12';
   const trade: TradeInput = {
     entry,
     stop: es === 'resistance' ? zone.top : zone.bottom,
     tp1,
     single: true,
-    reason: entry === null ? { entry: h2 && !rsiEntry ? 'CDT-12' : 'CDT-05' } : {},
+    reason: entry === null ? { entry: noEntryReason } : {},
   };
   const impulse = impulseStart(env, tf, es, h1);
   // Stand nach dem Einstieg: Einstiegskerze = Berührung, Not-SL mit der ATR der Kerze davor (1203-P1.3), Stop mit der Ausnahme CDT-15 (1203-P1.7)
@@ -204,7 +214,7 @@ function evaluate(env: Env, tf: ContextTimeframe, s: CdtFirstShape, withTradeBlo
     tf,
     trade,
     true,
-    entry !== null && geo ? { entryIdx: geo.touchIdx, fixed: true, entryBy: 'touch', stopException: stopExceptionOf(bars, h1, impulse) } : undefined,
+    entry !== null && at ? { entryIdx: at.touchIdx, fixed: true, entryBy: at.by ?? 'touch', stopException: stopExceptionOf(bars, h1, impulse) } : undefined,
   );
 }
 
@@ -219,6 +229,59 @@ interface Geometry {
   n: CdtPoint;
   entry: number;
   tp1: number;
+  /** Einstieg im Schluss der Formationskerze (`close`: ATR der Einstiegskerze) oder mitten darin (`touch`: ATR der Kerze davor); ohne Angabe `touch` */
+  by?: 'touch' | 'close';
+}
+
+/**
+ * Einstieg mit der Bestätigungskerze (CDT-13, 1205-B1.1): der Schluss der ersten Engulf-Kerze nach der Berührung, in der Formations-Zeiteinheit oder der nächst tieferen, je
+ * nachdem, welche zuerst schließt. Einstiegskerze = die Formationskerze, in der die Engulf-Kerze schließt; H2 (äußerster Docht bis dahin) und N liegen ab ihr fest.
+ * `usable` ist falsch, wenn der Schluss das Ziel erreicht oder jenseits des Stops liegt: dann kein Einstieg.
+ */
+interface Confirmation {
+  geo: Geometry;
+  usable: boolean;
+}
+
+function confirmGeometry(env: Env, tf: ContextTimeframe, first: CdtPoint, h1: CdtPoint, es: ZoneSide, touch: Geometry): Confirmation | null {
+  const bars = env.views.get(tf)!.bars;
+  const side = tradeSideOf(es);
+  const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
+  const lowerTf = neighborTf(env, tf, 1);
+  const scans = lowerTf ? [tf, lowerTf] : [tf];
+  const sec = TIMEFRAME_SEC[tf];
+  const zone = zoneGeometry(bars, h1.idx, es, tf);
+  const stop = es === 'resistance' ? zone.top : zone.bottom;
+  // H2 ist der äußerste Docht bis zur Kerze; jede Strecke mit gleichem H2 wird einmal geprüft
+  let h2: CdtPoint | null = null;
+  let k = touch.touchIdx;
+  while (k < bars.length) {
+    for (let j = first.idx + 1; j <= k; j++) {
+      const price = wickEnd(bars[j], es);
+      if (h2 === null || outward(es, price) > outward(es, h2.price)) h2 = { idx: j, price };
+    }
+    let end = k + 1;
+    while (end < bars.length && outward(es, wickEnd(bars[end], es)) <= outward(es, h2!.price)) end++;
+    let best: { close: number; closeAt: number; idx: number; by: 'touch' | 'close' } | null = null;
+    for (const hit of reversalCandlesAt(env, tf, side, h2!, scans)) {
+      const x = hit.tf as ContextTimeframe;
+      let idx = bars.length - 1;
+      while (idx > 0 && bars[idx].time > hit.time!) idx--;
+      if (idx < k || idx >= end) continue;
+      const closeAt = hit.time! + TIMEFRAME_SEC[x];
+      if (best === null || closeAt < best.closeAt) best = { close: hit.close!, closeAt, idx, by: x === tf || closeAt === bars[idx].time + sec ? 'close' : 'touch' };
+    }
+    if (best) {
+      const n = correctionLow(bars, first, h2!, cs);
+      const nZone = zoneGeometry(bars, n.idx, cs, tf);
+      const tp1 = es === 'resistance' ? nZone.top : nZone.bottom;
+      const sell = es === 'resistance';
+      const usable = (sell ? best.close > tp1 && best.close < stop : best.close < tp1 && best.close > stop);
+      return { geo: { touchIdx: best.idx, h2: h2!, n, entry: best.close, tp1, by: best.by }, usable };
+    }
+    k = end;
+  }
+  return null;
 }
 
 /**
@@ -358,12 +421,17 @@ function lightOf(env: Env, tf: ContextTimeframe, base: Sided, windowStart: numbe
   const { bars } = view;
   const { es, h1, first } = base;
   const side = tradeSideOf(es);
-  if (rsiExtreme(view.rsi[h1.idx] ?? null, side) !== true) return null;
-  const geo = tradeGeometry(bars, tf, first, h1, es);
+  const rsi = rsiExtreme(view.rsi[h1.idx] ?? null, side);
+  if (rsi === null) return null;
+  const touch = tradeGeometry(bars, tf, first, h1, es);
+  // ohne RSI-Extrem: die Bestätigungskerze (CDT-13, 1205-B1.1)
+  const confirm = rsi === true || !touch ? null : confirmGeometry(env, tf, first, h1, es, touch);
+  let geo = touch;
+  if (rsi !== true) geo = confirm?.usable ? confirm.geo : null;
   if (!geo || geo.touchIdx >= bars.length - 1 || bars[geo.touchIdx].time < windowStart) return null;
   const zone = zoneGeometry(bars, h1.idx, es, tf);
   const stop = es === 'resistance' ? zone.top : zone.bottom;
-  const emergencyStop = emergencyStopOf(stop, side, view.atr[geo.touchIdx - 1] ?? null);
+  const emergencyStop = emergencyStopOf(stop, side, view.atr[geo.touchIdx - (geo.by === 'close' ? 0 : 1)] ?? null);
   const stopException = stopExceptionOf(bars, h1, impulseStart(env, tf, es, h1));
   const status = tradeStatusOf({ bars, entryIdx: geo.touchIdx, side, entry: geo.entry, stop, emergencyStop, fixed: { tp1: geo.tp1 }, stopException });
   const c: Candidate = {

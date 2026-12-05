@@ -234,7 +234,12 @@ test.describe('Suche: ein beendeter Handel hält den Platz der aktuellen Formati
     const bars = XAUUSD_M15_0925_1008.map(([time, open, high, low, close]) => ({ time, open, high, low, close }));
     const ctx = new FormationContext('XAUUSD', { M15: { bars, missing: [] } }, { trend: CHART_TREND_HL2 });
     const shown = (i: number) => analyzeCdt(ctx, bars[i].time + 900).find((a) => a.tf === 'M15')!.candidate;
-    for (const i of [528, 529, 576, 577]) expect(tradeOf(shown(i))?.entryIdx ?? null, `Kerze ${i}`).not.toBe(529);
+    // 1205-B1.1: ein früheres Paar hat nun einen Einstieg über die Bestätigungskerze (CDT-13) und endet am Ziel; danach zeigt die Suche das Paar mit der Berührung in Kerze 529. Es
+    // bleibt kein Doppelboden (CDT-06 ☐, Urteil ungültig) und kommt nie als gültiger Handel in die Geschichte (`formation-history-lib`)
+    for (const i of [528, 529, 576, 577]) {
+      const c = shown(i);
+      if (tradeOf(c)?.entryIdx === 529) expect([c.verdict, c.invalidBy], `Kerze ${i}`).toEqual(['invalid', expect.arrayContaining(['CDT-06'])]);
+    }
     expect(tradeOf(shown(751))).toEqual({ entryIdx: 728, status: 'open', end: null });
     expect(shown(728).verdict).toBe('valid');
     expect(tradeOf(shown(752))).toEqual({ entryIdx: 728, status: 'target', end: 752 });

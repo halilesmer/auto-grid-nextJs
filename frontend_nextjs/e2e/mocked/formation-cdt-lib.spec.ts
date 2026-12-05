@@ -537,10 +537,40 @@ test.describe('CDT: Einstieg erst mit der Berührung (1203-P1 Schritt 5)', () =>
     expect(shown(BASE, 34 * H4).trade?.entry).toBeNull();
   });
 
-  test('ohne RSI-Extrem an H1 (CDT-12 ☐) kein Einstieg, auch mit Berührung', { tag: ['@FRM-06', '@FRM-54'] }, () => {
+  test('ohne RSI-Extrem an H1 (CDT-12 ☐) und ohne Bestätigungskerze kein Einstieg, auch mit Berührung; der Grund ist CDT-13 (1205-B1.1)', { tag: ['@FRM-06', '@FRM-54'] }, () => {
     const c = shown(CHOP_H1, END);
     expect(state(c, 'CDT-12')).toBe(N);
     expect(c.trade?.entry).toBeNull();
-    expect(c.trade?.reason.entry).toBe('CDT-12');
+    expect(c.trade?.reason.entry).toBe('CDT-13');
+  });
+});
+
+// 1205-B1.1: ohne RSI-Extrem an H1 (CDT-12 ☐) gilt die Bestätigungskerze von CDT-13 als Einstieg (Schluss der Engulf-Kerze)
+test.describe('CDT: Einstieg mit der Bestätigungskerze (CDT-13, 1205-B1.1)', () => {
+  const shown = (rows: Row[], now: number): Candidate => analyzeCdt(ctxOf({ H4: rows }), now).find((a) => a.tf === 'H4')!.candidate;
+  /** Wie CHOP_ENGULF, die Engulf-Kerze schließt aber weit unter dem Ziel (TP1 liegt bei etwa 112): das Ziel liegt hinter dem Schluss */
+  const PAST_TARGET = [...CHOP_ENGULF.slice(0, -1), [129.6, 129.7, 105, 106] as Row];
+
+  test('Engulf nach der Berührung: Einstieg am Schluss der Engulf-Kerze, Einstiegskerze 36, Stand offen', { tag: ['@FRM-06', '@FRM-54'] }, () => {
+    const c = shown(CHOP_ENGULF, END);
+    expect(state(c, 'CDT-12')).toBe(N);
+    expect(state(c, 'CDT-13')).toBe(M);
+    expect(c.trade?.entry).toBeCloseTo(118.5, 6);
+    expect(c.trade?.entryIdx).toBe(36);
+    expect(c.trade?.single).toBe(true);
+    expect(c.trade?.status?.kind).toBe('open');
+  });
+
+  test('vor der Bestätigungskerze: kein Einstieg, Grund CDT-13', { tag: ['@FRM-06', '@FRM-54'] }, () => {
+    const c = shown(CHOP_ENGULF, 36 * H4);
+    expect(c.trade?.entry).toBeNull();
+    expect(c.trade?.reason.entry).toBe('CDT-13');
+  });
+
+  test('Engulf schließt hinter dem Ziel: kein Einstieg, Grund CDT-13', { tag: ['@FRM-06', '@FRM-54'] }, () => {
+    const c = shown(PAST_TARGET, END);
+    expect(state(c, 'CDT-13')).toBe(M);
+    expect(c.trade?.entry).toBeNull();
+    expect(c.trade?.reason.entry).toBe('CDT-13');
   });
 });
