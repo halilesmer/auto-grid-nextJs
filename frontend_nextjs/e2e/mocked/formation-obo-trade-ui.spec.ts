@@ -36,6 +36,8 @@ async function show(page: Page, worker: MockWorker, extra: Row[]) {
   worker.state.ratesSeries = { D1: [], H4: rows, H1: [], M15: [[now - 900, 100, 100, 100, 100]] };
   await page.goto(URL);
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
+  console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
   await page.getByTestId('chart-card-tab-conditions').click();
   await expect(page.getByTestId('candidate-item').first()).toBeVisible();
 }

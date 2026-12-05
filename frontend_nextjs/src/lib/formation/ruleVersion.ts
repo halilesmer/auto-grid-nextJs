@@ -9,7 +9,7 @@
 import type { ScanFormation } from './scan';
 
 export const RULE_VERSION: Record<ScanFormation, number> = {
-  '2618': 6,
+  '2618': 7,
   ABCD: 4,
   GAR: 4,
   BAT: 4,
@@ -17,9 +17,9 @@ export const RULE_VERSION: Record<ScanFormation, number> = {
   CRB: 3,
   CYP: 6,
   CDT: 4,
-  LIB: 6,
-  OBO: 6,
-  TDF: 5,
+  LIB: 7,
+  OBO: 7,
+  TDF: 6,
 };
 
 /**
@@ -382,6 +382,7 @@ export const RULE_FILES: Record<ScanFormation, string[]> = {
     'frontend_nextjs/src/lib/formation/tdfForms.ts',
     'frontend_nextjs/src/lib/formation/trade.ts',
     'frontend_nextjs/src/lib/formation/tradeApply.ts',
+    'frontend_nextjs/src/lib/formation/tradeSelect.ts',
     'frontend_nextjs/src/lib/formation/tradeStatus.ts',
     'frontend_nextjs/src/lib/formation/trd.ts',
     'frontend_nextjs/src/lib/formation/trdFormation.ts',

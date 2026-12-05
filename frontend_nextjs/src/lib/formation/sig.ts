@@ -71,13 +71,29 @@ export function divergenceOf(trend: TrendModel, side: ZoneSide, idxA?: number, i
 /** Ergebnisse je Trendmodell und Eingabe: das Modell ist nach dem Bau unveränderlich, die Rechnung hängt nur an ihm und den Argumenten */
 const divMemo = new WeakMap<TrendModel, Map<string, Divergence | null>>();
 
+/**
+ * Impuls-Extrempunkte sind die Rekorde: jeder liegt weiter außen als alle Wendepunkte dieser Seite davor (der erste dieser Seite immer). Ein Lauf mit dem bisher äußersten Wert statt eines
+ * Vergleichs mit jeder Kopie des Präfixes; derselbe strenge Vergleich (`>`), ein NaN-Preis verhält sich wie vorher (e2e/mocked/formation-sig-records-lib.spec.ts vergleicht beide)
+ */
+export function recordPivots(list: readonly Pivot[], side: ZoneSide): Pivot[] {
+  const out: Pivot[] = [];
+  let seen = false;
+  let best = 0;
+  for (const p of list) {
+    if (p.side !== side) continue;
+    const v = outward(side, p.price);
+    if (!seen || v > best) out.push(p);
+    best = seen ? Math.max(best, v) : v;
+    seen = true;
+  }
+  return out;
+}
+
 function divergenceCalc(trend: TrendModel, side: ZoneSide, idxA?: number, idxB?: number): Divergence | null {
   let a = idxA;
   let b = idxB;
   if (a === undefined || b === undefined) {
-    // Impuls-Extrempunkte sind die Rekorde: jeder liegt weiter außen als alle Wendepunkte dieser Seite davor
-    const records = (list: readonly Pivot[]) =>
-      list.filter((p, i) => p.side === side && list.slice(0, i).every((q) => q.side !== side || outward(side, p.price) > outward(side, q.price)));
+    const records = (list: readonly Pivot[]) => recordPivots(list, side);
     let own = records(trend.pivots);
     // Verdeckt ein alter Rekord vor dem Trendwechsel die neuen Enden (weniger als zwei Rekorde), zählt die laufende Struktur ab dem Ursprung
     if (own.length < 2) own = records(trend.pivots.slice(trend.originPos));

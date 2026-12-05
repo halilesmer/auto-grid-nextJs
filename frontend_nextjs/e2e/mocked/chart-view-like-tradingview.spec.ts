@@ -103,6 +103,8 @@ test('Açılışta son mumlar varsayılan genişlikte görünür, zoom saklanmaz
   release();
   await expect(page.locator('[data-last-price]')).toHaveCount(1);
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
+  console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
   const running = Number((await page.locator('[data-last-price]').getAttribute('data-last-price'))!.split(':')[0]);
   expect(running).toBe(latest);
   await expect.poll(async () => (await rangeOf(page))?.[1]).toBe(running);
@@ -191,6 +193,8 @@ test('Son mumdan uzaktaki görünüm yeni mumla kaymaz', { tag: '@ANA-19' }, asy
   release();
   await expect(page.locator('[data-last-price]')).toHaveCount(1);
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
+  console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
   expect(Number((await page.locator('[data-last-price]').getAttribute('data-last-price'))!.split(':')[0])).toBe(latest);
   await page.waitForTimeout(500);
   const after = (await rangeOf(page))!;
