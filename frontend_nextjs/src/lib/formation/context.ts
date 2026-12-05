@@ -8,6 +8,7 @@ import { TIMEFRAME_SEC, type MissingRange } from '@/lib/analysis/candles';
 import { gapBetween } from '@/lib/analysis/fractals';
 import { atrSeries, narrowRange, rsi, wave, wideRange, type Series } from './indicators';
 import { CONTEXT_TIMEFRAMES, DEFAULT_TREND_SETTINGS, type ContextTimeframe, type TrendSettings, type TrendTimeframe } from './params';
+import { notePrefix } from './trdFormation';
 import { usableTrendSettings } from './trdPath';
 import { W1_SEC } from './weekly';
 import type { FormationBar } from './types';
@@ -75,7 +76,7 @@ export class FormationContext {
           throw new Error(`Kerzen ${tf}: Zeit nicht streng steigend bei Index ${i}`);
         }
       }
-      this.full.set(tf, {
+      const full: TimeframeView = {
         tf,
         trend,
         bars: markGaps(bars, missing),
@@ -85,7 +86,9 @@ export class FormationContext {
         atr: atrSeries(bars),
         wide: wideRange(bars),
         narrow: narrowRange(bars),
-      });
+      };
+      this.full.set(tf, full);
+      notePrefix(full, full);
     }
   }
 
@@ -119,7 +122,7 @@ export class FormationContext {
     const view = this.full.get(tf);
     if (!view) return null;
     const n = this.closedCount(tf, t);
-    return {
+    const out: TimeframeView = {
       tf,
       trend: view.trend,
       bars: view.bars.slice(0, n),
@@ -130,5 +133,8 @@ export class FormationContext {
       wide: view.wide.slice(0, n),
       narrow: view.narrow.slice(0, n),
     };
+    // vorderer Teil der Reihe: Trendrichtung und Trend aus einem Lauf je Reihe (`seriesTape`, 1205-A2)
+    notePrefix(out, view);
+    return out;
   }
 }

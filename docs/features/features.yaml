@@ -3109,6 +3109,15 @@ kategorien:
         pruefung:
           - "Playwright-Test e2e/mocked/formation-shown-memo-lib.spec.ts (@FRM-57) ausführen (eine Kerze später: tradeAt höchstens 1/20 und computed höchstens 1/10 der ersten Suche; vorher gleich viele; Treffer mit und ohne Merkzettel gleich)."
         erwartet: Eine neue Kerze rechnet nur die neuen früheren Schlüsse, und die Suche liefert dieselben Treffer wie ohne Merkzettel.
+      - id: FRM-58
+        titel: "Formationssuche: Trendzug je Reihe einmal gerechnet"
+        beschreibung: "1205-A2. Die Regel B baut zu jedem früheren Einstiegsschluss eine Umgebung; die Schlüsse kommen rückwärts. Vorher öffnete der Trend der Umgebung (prefixTrend, reasons.ts) für jede Kerzenzahl vor allen gehaltenen Läufen einen neuen Lauf ab Kerze 0, und formationTrendDir (trdFormation.ts) baute für jede neue Ansicht den ganzen Trendzug neu (die Ansichts-Objekte sind je Umgebung neu). Jetzt hält ein Lauf je Reihe des Kontexts den Stand nach jeder Kerze (TrendTape, trd.ts; seriesTape): FormationContext.view meldet jede Ansicht als vorderen Teil ihrer Reihe (notePrefix), und Trend und Trendrichtung kommen aus diesem Lauf. Listen, die eine Kerze nicht ändert, teilt das Bild mit dem davor. Das Ergebnis ändert sich nicht (Golden aller Formationen gleich; Richtung und Trend tief gleich buildTrend über dieselben Kerzen). Gemessen wird Arbeit, nicht Zeit: Zähler trendWork.steps auf der M15-Seite des Mock-Workers mit dem Standard-Trend der Seite."
+        code: [frontend_nextjs/src/lib/formation/trd.ts, frontend_nextjs/src/lib/formation/trdFormation.ts, frontend_nextjs/src/lib/formation/reasons.ts, frontend_nextjs/src/lib/formation/context.ts, frontend_nextjs/e2e/mocked/formation-trend-tape-lib.spec.ts, frontend_nextjs/e2e/mocked/formation-trend-run-lib.spec.ts]
+        tiers: [e2e]
+        pruefung:
+          - "Playwright-Test e2e/mocked/formation-trend-tape-lib.spec.ts (@FRM-58) ausführen (kalte Suche: höchstens 8 × geladene Kerzen, vorher etwa 39 ×; Richtung und Trend rückwärts angefragt: höchstens 2 × Reihenlänge, gleich dem neu gebauten Trend)."
+          - "Playwright-Test e2e/mocked/formation-trend-run-lib.spec.ts (TrendTape, @FRM-58) ausführen (jede Fixture, jede Regel des Trendzugs, jede Kerzenzahl in gemischter Reihenfolge: Bild tief gleich buildTrend)."
+        erwartet: Eine kalte Suche läuft den Trendzug je Reihe einmal, und Trend und Trendrichtung sind dieselben wie neu gebaut.
 
   # ---------------------------------------------------------------------------
   - id: NWS
