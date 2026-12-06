@@ -21,7 +21,8 @@ test.beforeEach(async ({ page }) => {
 
 // Two cases of the layout: from 1024 px the side panel behind the rail, below it the floating card
 for (const [name, width] of [['Seitenpanel ab 1024 px', 1280], ['schwebende Karte unter 1024 px', 900]] as const) {
-  test(`Karte öffnet und zeigt ihren Inhalt, solange die Formationssuche läuft (${name})`, { tag: '@UI-22' }, async ({ page }) => {
+  test(`Karte öffnet und zeigt ihren Inhalt, solange die Formationssuche läuft (${name})`, { tag: '@UI-22' }, async ({ page, worker }) => {
+    void worker; // installs the mocked worker
     await page.setViewportSize({ width, height: 800 });
     await page.goto(`/chart?account=${DEMO_ID}&tf=M15`);
     await expect(page.getByTestId('analysis-chart')).toHaveAttribute('data-bars', /^[1-9]\d*$/);
