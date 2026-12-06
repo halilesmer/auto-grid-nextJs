@@ -40,6 +40,8 @@ Plan 1203-P1, decision 1206-A16 (B), then option C of the design page (owner, 20
 - `chart-scan-scale-tool.spec.ts` (ANA-17): the two old tests asked for the automatic widening after the tool ended. They now assert that the axis does not move when the search ends in the middle of a gesture, and that "show the formation" widens it. New third test, red before the change (the same pixel row held 98.32 before and 106.35 after the end of the search), green after.
 - `scan-heavy.ts`, `scan-heavy-lib.spec.ts`: 14 files no longer wait for the search and move from `mocked-scan` to `mocked-late` (their page still runs the heavy search). The guard spec counts only `data-scan-ms` waits now.
 
+- CI of PR 770 failed on `chart-floating-bar.spec.ts:128` (UI-29, 375 px) in both tries: the test selects the drawing at a fixed pixel, and the strip "running search" (y 274–306 at 375 px) stays until the search ends, so it covered the click point. Reproduced locally with the search 6 s late; the drawing now sits at y 320–385 (below the strip, inside the price pane). Green with and without the delay. Before this PR `chartReady` waited for the end of the search, so the strip was gone.
+
 ## Not changed
 - The wait of the formation tests (`chart-tool-over-formation-line`, `chart-dock-formation`, `chart-trend-menu`, `chart-topbar`, `chart-view-like-tradingview`, `tooltips`, `formation-*`) stays. Proposal for later, needs the owner: run them on a short fixed series (the GAR series of `chart-trend-menu.spec.ts`), so the search takes less than a second.
 - `.claude/rules/tests.md` and `hooks/RULES.md` §4.17 name `chartReady` as "candles loaded, formation search finished". The text is out of date; rule files change only on the owner's request.
