@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { E2E_API_KEY, E2E_PORT, MOCK_API } from './e2e/fixtures/env';
+import { SCAN_HEAVY_GLOBS, SCAN_LATE_GLOBS } from './e2e/fixtures/scan-heavy';
 
 /**
  * Oberflächentests (Funktionskatalog docs/features/features.yaml, Ebenen „e2e“ und „live“).
@@ -92,7 +93,17 @@ export default defineConfig({
   },
   projects: LIVE
     ? [{ name: 'live-demo', testDir: './e2e/live', use: { ...devices['Desktop Chrome'] } }]
-    : [{ name: 'mocked', testDir: './e2e/mocked', use: { ...devices['Desktop Chrome'] } }],
+    : [
+        // Ağır formasyon taraması (SYS-22, 1206-A16): diese Dateien warten auf eine Suche, die in CI 3–7 s dauert. Zwei
+        // gleichzeitige Suchen auf einem Runner (2 Kerne) machen beide langsamer, und das 7-s-Warten läuft ab. Darum ein
+        // Worker für dieses Projekt; alle anderen Tests laufen parallel weiter. --shard teilt die Tests in Projektreihenfolge:
+        // mocked-scan zuerst legt die schweren Tests an den Anfang von Shard 1, die Kette läuft dort von Beginn an, und der
+        // zweite Worker nimmt die übrigen Tests. mocked-late (schwere Suche ohne Warten) zuletzt, damit dessen Suchen nicht
+        // neben der Kette laufen (Messung: e2e/fixtures/scan-heavy.ts).
+        { name: 'mocked-scan', testDir: './e2e/mocked', testMatch: SCAN_HEAVY_GLOBS, workers: 1, use: { ...devices['Desktop Chrome'] } },
+        { name: 'mocked', testDir: './e2e/mocked', testIgnore: [...SCAN_HEAVY_GLOBS, ...SCAN_LATE_GLOBS], use: { ...devices['Desktop Chrome'] } },
+        { name: 'mocked-late', testDir: './e2e/mocked', testMatch: SCAN_LATE_GLOBS, use: { ...devices['Desktop Chrome'] } },
+      ],
   webServer:
     LIVE && LIVE_BASE_URL
       ? undefined

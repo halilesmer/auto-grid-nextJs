@@ -126,7 +126,7 @@ e2e() {
   echo "   Port ${port:-?} (E2E_PORT überschreibt)"
   e2e_server_cleanup "$port" "$FRONTEND" start || return 1
   (cd "$FRONTEND" && E2E_PRECHECK=1 PLAYWRIGHT_JSON_OUTPUT_NAME="$JSON" \
-      npx playwright test --project=mocked --reporter=dot,json "$@")
+      npx playwright test --project=mocked-scan --project=mocked --project=mocked-late --reporter=dot,json "$@")
   local pw=$?
   local line
   local out

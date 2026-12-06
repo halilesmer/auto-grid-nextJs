@@ -1,0 +1,87 @@
+/**
+ * Spec files whose tests wait for a heavy formation search (SYS-22, decision 1206-A16).
+ *
+ * These tests open a page whose formation search takes 3–7 s on a CI runner (2 cores) and then wait for the end of the
+ * search (`data-scan-ms`, for example through `chartReady`) with the `expect` timeout of 7 s. When two of these
+ * searches run at the same time on one runner, each search gets slower and the wait times out. playwright.config.ts
+ * runs these files in their own project `mocked-scan` with one worker; all other tests run in parallel as before.
+ * Files whose page also runs a heavy search, but which do not wait for it, go last (project `mocked-late`), so that
+ * their search does not share the CPU with the serial chain at the start of shard 1.
+ *
+ * Selection and measurement: docs/journal/2026-12-06-heavy-scan-tests-serial.md.
+ * A new spec file that waits for a finished search goes into one of the two lists; e2e/mocked/scan-heavy-lib.spec.ts
+ * fails until it is in one.
+ */
+
+/**
+ * The search of the page is heavy: one at a time. Longest search per file, measured with the TDF branch: 2.3–5.8 s on the
+ * Mac with 4 workers, 3.5–7.4 s on the CI runner (PR 763).
+ */
+export const SCAN_HEAVY_SPECS: readonly string[] = [
+  'chart-card-scan.spec.ts',
+  'chart-dock-formation.spec.ts',
+  'chart-drawing-menu.spec.ts',
+  'chart-fib-hit.spec.ts',
+  'chart-fib-settings.spec.ts',
+  'chart-fib-text-opacity.spec.ts',
+  'chart-fib-unsaved.spec.ts',
+  'chart-floating-bar-templates.spec.ts',
+  'chart-floating-bar.spec.ts',
+  'chart-latest-bar.spec.ts',
+  'chart-layers-menu.spec.ts',
+  'chart-magnet.spec.ts',
+  'chart-page.spec.ts',
+  'chart-price-scale.spec.ts',
+  'chart-scan-scale-tool.spec.ts',
+  'chart-tool-over-formation-line.spec.ts',
+  'chart-toolbar.spec.ts',
+  'chart-topbar.spec.ts',
+  'chart-trend-menu.spec.ts',
+  'chart-view-like-tradingview.spec.ts',
+  'chart-workspace.spec.ts',
+  'formation-ask.spec.ts',
+  'tooltips.spec.ts',
+];
+
+/** These files also wait for a finished search, but the search of their page is short (same measurement: 0.6 s or less). */
+export const SCAN_LIGHT_SPECS: readonly string[] = [
+  'chart-formation-more.spec.ts',
+  'chart-formation-toggle.spec.ts',
+  'chart-header.spec.ts',
+  'chart-one-chart.spec.ts',
+  'formation-d-arrow.spec.ts',
+  'formation-entry-ui.spec.ts',
+  'formation-harmonic-trade-ui.spec.ts',
+  'formation-history-ui.spec.ts',
+  'formation-line-menu.spec.ts',
+  'formation-obo-trade-ui.spec.ts',
+  'formation-page.spec.ts',
+  'formation-past.spec.ts',
+  'formation-trade.spec.ts',
+];
+
+/**
+ * The page runs a heavy search, but no test of the file waits for it (same measurements: 2.2–8.6 s; `analysis-trend`
+ * came from the second run). These run in parallel, but last: in CI they move from shard 1 to shard 4. A file that is
+ * not in this list only runs earlier.
+ */
+export const SCAN_LATE_SPECS: readonly string[] = [
+  'analysis-chart.spec.ts',
+  'analysis-trend.spec.ts',
+  'chart-dock-s5.spec.ts',
+  'chart-hover.spec.ts',
+  'chart-indicator-dialog.spec.ts',
+  'chart-indicator-menu.spec.ts',
+  'chart-older-heavy.spec.ts',
+  'chart-toolbar-groups.spec.ts',
+  'formation-alarm-matrix.spec.ts',
+  'formation-alarm-switch.spec.ts',
+  'settings-chart-prefs.spec.ts',
+  'system.spec.ts',
+  'trend-templates.spec.ts',
+];
+
+const globs = (files: readonly string[]) => files.map((file) => `**/${file}`);
+/** Glob patterns for `testMatch` / `testIgnore` in playwright.config.ts. */
+export const SCAN_HEAVY_GLOBS = globs(SCAN_HEAVY_SPECS);
+export const SCAN_LATE_GLOBS = globs(SCAN_LATE_SPECS);
