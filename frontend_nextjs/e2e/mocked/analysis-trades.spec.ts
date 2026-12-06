@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
 import type { Deal } from '../../src/lib/analysis/tradePairing';
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, ZONE_ID, expect, makeZone, test, type MockWorker } from '../fixtures/test';
-import { cardRoot } from '../fixtures/card';
+import { cardRoot, openOverview } from '../fixtures/card';
 
 // Der Zeitraum der Zeilen unten ist „letzte 30 Tage“; der Standard des Charts ist seit UI-22 „Alle“
 const URL = `/chart?account=${DEMO_ID}&zone=${ZONE_ID}&tf=M15&range=last30`;
@@ -81,19 +81,9 @@ async function openSettings(page: Page) {
   return page.getByTestId('layers-menu');
 }
 
-/** Die Karte startet zu, solange eine Formation gezeichnet wird (UI-22): nach dem Scan aufklappen */
-async function openCard(page: Page) {
-  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
-  const card = cardRoot(page);
-  const expand = card.getByRole('button', { name: msg('chart.card.expand'), exact: true });
-  if (await expand.count()) await expand.click();
-  await card.getByTestId('chart-card-tab-overview').click();
-  await expect(card.getByTestId('chart-card-overview')).toBeVisible();
-}
-
 /** Das Trade-Archiv liegt im Reiter „Trades“ der schwebenden Karte (UI-10) */
 async function openTradesTab(page: Page) {
-  await openCard(page);
+  await openOverview(page);
   await cardRoot(page).getByRole('tab', { name: msg('chart.card.trades') }).click();
 }
 
@@ -162,7 +152,7 @@ test.describe('ANA-08 Trades im Chart und Trade-Archiv', () => {
     const fractalSwitch = (await openSettings(page)).getByRole('switch', { name: msg('analysis.settings.fractals') });
     await expect(fractalSwitch).toHaveAttribute('aria-checked', 'true');
     await page.keyboard.press('Escape');
-    await openCard(page);
+    await openOverview(page);
 
     // Chart in M15, Zone handelt H1: Hinweis mit Knopf
     const note = page.getByTestId('fractal-tf-note');

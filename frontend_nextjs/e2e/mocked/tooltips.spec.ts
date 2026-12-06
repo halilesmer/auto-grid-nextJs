@@ -9,17 +9,7 @@ import { E2E_API_KEY, MOCK_API } from '../fixtures/env';
 import { DEMO_ID, RUNNING_METRICS, ZONE_ID, expect, makeZone, openSetup, test, type Dashboard } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
 import { openConnectionDialog, openHeaderMenu, openPageMenu } from '../fixtures/header';
-import { cardRoot } from '../fixtures/card';
-
-/** Die Karte startet zu, solange eine Formation gezeichnet wird, und unter 1024 px (UI-22): nach dem Scan aufklappen */
-async function openCard(page: Page) {
-  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
-  const card = cardRoot(page);
-  const expand = card.getByRole('button', { name: msg('chart.card.expand'), exact: true });
-  if (await expand.count()) await expand.click();
-  await card.getByTestId('chart-card-tab-overview').click();
-  await expect(card.getByTestId('chart-card-overview')).toBeVisible();
-}
+import { cardRoot, openOverview } from '../fixtures/card';
 
 const CONTROLS =
   'button, a[href], input, select, textarea, [role="switch"], [role="button"], [role="tab"], [role="radio"], [role="combobox"]';
@@ -278,8 +268,11 @@ test.describe('UI-07 Hinweise: Abdeckung', () => {
     await expect(page).toHaveURL(`/chart?account=${DEMO_ID}`);
     await expect(cardRoot(page)).toBeVisible();
     expect(await unhinted(page)).toEqual([]);
-    await openCard(page);
+    await openOverview(page);
     await expect(page.getByText(msg('chart.zone.priceRange'), { exact: true })).toBeVisible();
+    // Die Karte hängt nicht an der Formationssuche, die Abdeckung schon: erst wenn sie fertig ist, kommen auf /chart die Formations-Knöpfe
+    // (formation-form-CRB, formation-form-LIB, formation-forms-more, formation-d-badge; gemessen 95 → 99 Bedienelemente). Diese Wartezeit bleibt hier absichtlich.
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
     expect(await unhinted(page)).toEqual([]);
   });
 });

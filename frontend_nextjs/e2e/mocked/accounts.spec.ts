@@ -1,18 +1,7 @@
 /** ACC · Konten: Liste, Anlegen, Duplikat, Bearbeiten, Löschen, Auswahl, Kontowechsel, LIVE/DEMO-Kennzeichnung. */
 import { DEMO_ID, LIVE_ID, MT5_PATH, expect, makeZone, test } from '../fixtures/test';
-import type { Page } from '@playwright/test';
 import { fmt, msg } from '../fixtures/i18n';
-import { cardRoot } from '../fixtures/card';
-
-/** Die Karte startet zu, solange eine Formation gezeichnet wird (UI-22): nach dem Scan aufklappen, dann steht „Übersicht“ mit den Live-Werten da */
-async function openCard(page: Page) {
-  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
-  const card = cardRoot(page);
-  const expand = card.getByRole('button', { name: msg('chart.card.expand'), exact: true });
-  if (await expand.count()) await expand.click();
-  await card.getByTestId('chart-card-tab-overview').click();
-  await expect(card.getByTestId('chart-card-overview')).toBeVisible();
-}
+import { openOverview } from '../fixtures/card';
 
 test.describe('ACC Konten', () => {
   test('Kontoliste zeigt alle Konten', { tag: '@ACC-01' }, async ({ page, dashboard }) => {
@@ -68,7 +57,7 @@ test.describe('ACC Konten', () => {
     await page.getByRole('navigation').getByRole('link', { name: msg('nav.chart') }).click();
     await expect(page).toHaveURL(`/chart?account=${LIVE_ID}`);
     await expect(page.getByTestId('free-chart-panel')).toBeVisible();
-    await openCard(page);
+    await openOverview(page);
     await expect.poll(() => worker.openSockets).toBeGreaterThan(0);
     const price = page.getByTestId('chart-stat-price');
 
@@ -102,7 +91,7 @@ test.describe('ACC Konten', () => {
     await page.getByRole('navigation').getByRole('link', { name: msg('nav.chart') }).click();
     await expect(page).toHaveURL(`/chart?account=${LIVE_ID}`);
     await expect(page.getByTestId('free-chart-panel')).toBeVisible();
-    await openCard(page);
+    await openOverview(page);
     await expect.poll(() => worker.socketAccounts).toEqual([LIVE_ID]);
     // Der Worker schickt diesem Stream die Metriken des zweiten Kontos (RSI, Live-Preis)
     worker.pushMetrics({ account_id: LIVE_ID, price: 98.5, rsi: 55.123 });

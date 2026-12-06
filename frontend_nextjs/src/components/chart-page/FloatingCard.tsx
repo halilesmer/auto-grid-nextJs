@@ -21,11 +21,11 @@ export interface FloatingCardTab {
  * Zugeklappt steht sie in einem eigenen Streifen über den Werkzeugen: ihre Höhe steht als `--floating-card` auf `formation-main`, die Chartfläche endet darüber (ChartCore),
  * damit sie den untersten Bereich (EWO) nicht verdeckt. Aufgeklappt liegt sie über dem Chart.
  */
-export function FloatingCard({ title, form, tabs, defaultOpen = true, collapseSignal = false, open: openProp, onOpenChange, tab: tabProp, onTabChange }: { title: string; /** Formation name beside the title (1112-A1) */ form?: string; tabs: FloatingCardTab[]; /** Gesteuert (ChartCard): Auf/Zu und Reiter kommen von außen und bleiben im Browser */ open?: boolean; onOpenChange?: (open: boolean) => void; tab?: string; onTabChange?: (id: string) => void; /** Ab lg zunächst aufgeklappt; mit false zunächst zu */ defaultOpen?: boolean; /** Wechselt auf true: die Karte klappt zu (der eine Chart: die offene Karte würde die Formationszeichnung rechts überdecken); danach gilt wieder die Wahl des Nutzers */ collapseSignal?: boolean }) {
+export function FloatingCard({ title, form, tabs, defaultOpen = true, open: openProp, onOpenChange, tab: tabProp, onTabChange }: { title: string; /** Formation name beside the title (1112-A1) */ form?: string; tabs: FloatingCardTab[]; /** Gesteuert (ChartCard): Auf/Zu und Reiter kommen von außen und bleiben im Browser */ open?: boolean; onOpenChange?: (open: boolean) => void; tab?: string; onTabChange?: (id: string) => void; /** Ab lg zunächst aufgeklappt; mit false zunächst zu */ defaultOpen?: boolean }) {
   const t = useT();
-  // The user's click wins; until then the card follows the defaults (open from lg) and the signal (closed while a formation is drawn)
+  // The user's click wins; until then the card follows the default (open from lg). No search state closes it: the card does not depend on the formation search (1206-A8)
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
-  const open = openProp ?? userOpen ?? (defaultOpen && !collapseSignal && (typeof window === 'undefined' || window.innerWidth >= 1024));
+  const open = openProp ?? userOpen ?? (defaultOpen && (typeof window === 'undefined' || window.innerWidth >= 1024));
   const setOpen = onOpenChange ?? setUserOpen;
   const [ownTabId, setOwnTabId] = useState(tabs[0].id);
   const tabId = tabProp ?? ownTabId;
