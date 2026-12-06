@@ -9,7 +9,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:e2e": "playwright test --project=mocked-scan --project=mocked",
+    "test:e2e": "playwright test --project=mocked-scan --project=mocked --project=mocked-late",
     "test:live": "E2E_LIVE=1 playwright test --project=live-demo"
   },
   "dependencies": {

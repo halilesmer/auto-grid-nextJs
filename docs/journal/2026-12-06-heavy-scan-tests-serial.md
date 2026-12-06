@@ -31,19 +31,20 @@ Plan 1203-P1, last formation TDF (draft PR 763). With TDF, the formation search 
 | heavy (23 files) | 2.27–5.78 s | 3.5–7.4 s |
 | light (13 files) | 0.06–0.59 s | 0.12–0.42 s |
 
-- Files that run a heavy search but do not wait for it (for example `formation-alarm-matrix` 8.6 s, `chart-older-heavy` 6.3 s, `chart-dock-s5`, `chart-indicator-menu`, `analysis-chart`) stay in the parallel project. Their search can still share the CPU with a heavy test on the other worker. They do not assert on the search, and moving them would make the serial chain longer than half of shard 1 (see the simulation).
+- 12 files run a heavy search (2.2–8.6 s) but do not wait for it, for example `formation-alarm-matrix` 8.6 s, `chart-older-heavy` 6.3 s, `chart-dock-s5`, `chart-indicator-menu`, `analysis-chart` (`SCAN_LATE_SPECS`). They stay parallel, but they run last (project `mocked-late`, see "Local measurement after the change" for the reason). They do not go into the serial chain: that makes shard 1 about 9 min longer (simulation V3).
+- Gap: a test that leaves the page before its search ends records no finished search. For example, `chart-dock-s4` started web workers in 21 of 24 tests, but no search finished. Such files stay in `mocked`.
 
 ## Solution
 | File | Change |
 |---|---|
-| `frontend_nextjs/e2e/fixtures/scan-heavy.ts` | New: `SCAN_HEAVY_SPECS`, `SCAN_LIGHT_SPECS`, `SCAN_HEAVY_GLOBS`. |
-| `frontend_nextjs/playwright.config.ts` | Two mocked projects: `mocked-scan` (`testMatch` = heavy files, `workers: 1`) first, then `mocked` (`testIgnore` = heavy files). |
-| `frontend_nextjs/package.json`, `scripts/features/run.sh`, `scripts/features/precheck.sh` | Run both projects (`--project=mocked-scan --project=mocked`). |
-| `.github/workflows/tests.yml` | Comment only: CI calls `npm run test:e2e`, which runs both projects. |
+| `frontend_nextjs/e2e/fixtures/scan-heavy.ts` | New: `SCAN_HEAVY_SPECS` (23), `SCAN_LIGHT_SPECS` (13), `SCAN_LATE_SPECS` (12) and the globs. |
+| `frontend_nextjs/playwright.config.ts` | Three mocked projects: `mocked-scan` (`testMatch` = heavy files, `workers: 1`) first, then `mocked` (all other files), then `mocked-late` (`testMatch` = late files). |
+| `frontend_nextjs/package.json`, `scripts/features/run.sh`, `scripts/features/precheck.sh` | Run the three projects (`--project=mocked-scan --project=mocked --project=mocked-late`). |
+| `.github/workflows/tests.yml` | Comment only: CI calls `npm run test:e2e`, which runs the three projects. |
 | `frontend_nextjs/e2e/mocked/scan-heavy-lib.spec.ts` | New test SYS-22 (no browser). |
 | `docs/features/features.yaml` | New entry SYS-22. |
 
-Mechanism (Playwright 1.63, `TestProject.workers`, verified in the installed types and with Context7): a project with `workers: 1` runs at most one test at a time; the other worker takes the next job of another project. The dispatcher skips a job of a project at its limit and takes the next job in the queue. The project order is the queue order, and it is also the order for `--shard`. Thus `mocked-scan` first puts the heavy tests at the start of shard 1, and the serial chain starts at once.
+Mechanism (Playwright 1.63, `TestProject.workers`, verified in the installed types and with Context7): a project with `workers: 1` runs at most one test at a time; the other worker takes the next job of another project. The dispatcher skips a job of a project at its limit and takes the next job in the queue. The project order is the queue order, and it is also the order for `--shard`. Thus `mocked-scan` first puts the heavy tests at the start of shard 1, and the serial chain starts at once. `mocked-late` last puts the late files into shard 4, so the second worker of shard 1 runs only tests without a heavy search. `--list --shard` with the change: shard 1 has 194 `mocked-scan` tests and 1140 other tests, shard 4 has the 149 `mocked-late` tests, shards 2 and 3 have no test of the two projects.
 
 Rejected alternatives:
 - Test lock (`lock: 'formation-scan'` in each test declaration): no project-level lock exists; each heavy test declaration would change, and in today's file order the heavy tests come in the middle of the shard queue. Simulation: shard 1 +5 min.
@@ -53,13 +54,25 @@ Rejected alternatives:
 - Local only in CI: the local run with 4 workers showed heavy searches of 2.3–5.8 s, so the same contention exists on the Mac. The rule applies locally too (`run.sh`, `precheck.sh`).
 
 ## Simulation (before the PR)
-Per-test durations of the last 3 `main` runs; 2 workers; greedy queue as in the Playwright dispatcher; heavy tests never at the same time. The durations are from today's runs with contention, so the values are an upper bound.
+Per-test durations of the last 3 `main` runs; 2 workers; greedy queue as in the Playwright dispatcher; heavy tests never at the same time; split by test count as in `filterForShard`. The durations are from today's runs with contention, so the values are an upper bound. "Late load" is the time of late-file tests in shard 1, which can run next to the chain.
 
-| Run | Shard 1 today | Shard 1 new | Heavy chain | Shards 2 / 3 / 4 |
+| Run | Today s1 / s2 / s3 / s4 | V1: heavy first | V2: heavy first, late last (this PR) | V3: heavy + late serial |
 |---|---|---|---|---|
-| 47649944317 | 1464 s | 1514 s | 1293 s | unchanged (252–972 s) |
-| 47634728655 | 1236 s | 1301 s | 1113 s | unchanged |
-| 47584277745 | 1483 s | 1544 s | 1310 s | unchanged |
+| 47649944317 | 1464 / 274 / 972 / 725 s | s1 1514 s, late load 536 s | 1293 / 181 / 994 / 1006 s, late load 0 | s1 2046 s |
+| 47634728655 | 1236 / 369 / 701 / 896 s | s1 1301 s, late load 457 s | 1113 / 237 / 730 / 1157 s, late load 0 | s1 1879 s |
+| 47584277745 | 1483 / 384 / 842 / 807 s | s1 1544 s, late load 545 s | 1310 / 269 / 869 / 1101 s, late load 0 | s1 2137 s |
+
+The heavy chain is 1113–1310 s. In V2 the chain sets the time of shard 1, and shard 4 grows but stays below shard 1.
+
+## Local measurement after the change (V1)
+Same temporary worktree (`main` + TDF + V1), same fixture, `CI=1`, 4 workers, no shard: 5362 passed, 1 flaky (`chart-page.spec.ts:90`, `mocked-scan`), 7 failed (`test-scripts-lib`, environment as above), 41.3 min.
+
+| Heavy files, all searches | n | median | p90 | max | ≥ 5 s |
+|---|---|---|---|---|---|
+| before (all parallel) | 106 | 3730 ms | 5065 ms | 5780 ms | 11 |
+| after V1 (`mocked-scan`, 1 worker) | 98 | 3072 ms | 4623 ms | 6922 ms | 7 |
+
+The median and p90 decreased, but the maximum increased. The 6922 ms search (the flaky test) ran while the other 3 workers ran `formation-alarm-matrix` (search 8.6 s per test, no wait). Files late in the chain (`chart-workspace`, `chart-topbar`, `chart-trend-menu`, `formation-ask`, `tooltips`) became 1.5–2× faster. Thus the remaining contention came from heavy searches without a wait. This is the reason for `mocked-late` (V2). The local run has no shard, so in V2 the late files start only after all files of `mocked`.
 
 ## Verification
 TO BE FILLED: precheck, CI of this PR (shard times, overlap of `mocked-scan` tests), local TDF run after the change.

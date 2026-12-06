@@ -5,6 +5,8 @@
  * search (`data-scan-ms`, for example through `chartReady`) with the `expect` timeout of 7 s. When two of these
  * searches run at the same time on one runner, each search gets slower and the wait times out. playwright.config.ts
  * runs these files in their own project `mocked-scan` with one worker; all other tests run in parallel as before.
+ * Files whose page also runs a heavy search, but which do not wait for it, go last (project `mocked-late`), so that
+ * their search does not share the CPU with the serial chain at the start of shard 1.
  *
  * Selection and measurement: docs/journal/2026-12-06-heavy-scan-tests-serial.md.
  * A new spec file that waits for a finished search goes into one of the two lists; e2e/mocked/scan-heavy-lib.spec.ts
@@ -58,5 +60,26 @@ export const SCAN_LIGHT_SPECS: readonly string[] = [
   'formation-trade.spec.ts',
 ];
 
+/**
+ * The page runs a heavy search, but no test of the file waits for it (same measurement: 2.2–8.6 s). These run in
+ * parallel, but last: in CI they move from shard 1 to shard 4. A file that is not in this list only runs earlier.
+ */
+export const SCAN_LATE_SPECS: readonly string[] = [
+  'analysis-chart.spec.ts',
+  'chart-dock-s5.spec.ts',
+  'chart-hover.spec.ts',
+  'chart-indicator-dialog.spec.ts',
+  'chart-indicator-menu.spec.ts',
+  'chart-older-heavy.spec.ts',
+  'chart-toolbar-groups.spec.ts',
+  'formation-alarm-matrix.spec.ts',
+  'formation-alarm-switch.spec.ts',
+  'settings-chart-prefs.spec.ts',
+  'system.spec.ts',
+  'trend-templates.spec.ts',
+];
+
+const globs = (files: readonly string[]) => files.map((file) => `**/${file}`);
 /** Glob patterns for `testMatch` / `testIgnore` in playwright.config.ts. */
-export const SCAN_HEAVY_GLOBS = SCAN_HEAVY_SPECS.map((file) => `**/${file}`);
+export const SCAN_HEAVY_GLOBS = globs(SCAN_HEAVY_SPECS);
+export const SCAN_LATE_GLOBS = globs(SCAN_LATE_SPECS);

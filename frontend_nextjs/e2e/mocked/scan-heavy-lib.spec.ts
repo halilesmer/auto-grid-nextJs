@@ -7,7 +7,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import config from '../../playwright.config';
 import { CHECKOUT_ROOT } from '../fixtures/env';
-import { SCAN_HEAVY_GLOBS, SCAN_HEAVY_SPECS, SCAN_LIGHT_SPECS } from '../fixtures/scan-heavy';
+import { SCAN_HEAVY_GLOBS, SCAN_HEAVY_SPECS, SCAN_LATE_GLOBS, SCAN_LATE_SPECS, SCAN_LIGHT_SPECS } from '../fixtures/scan-heavy';
 
 const MOCKED = path.join(CHECKOUT_ROOT, 'frontend_nextjs/e2e/mocked');
 /** A wait for the end of the formation search: `chartReady(page)` or `toHaveAttribute('data-scan-ms', /^\d+$/ …)`. */
@@ -37,14 +37,23 @@ test.describe('SYS-22 Schwere Formationssuche nacheinander', () => {
     expect(SCAN_HEAVY_SPECS.length).toBeGreaterThan(0);
   });
 
-  test('Die schweren Specs laufen im ersten Projekt mit einem Worker, alle anderen im parallelen Projekt', { tag: '@SYS-22' }, () => {
+  test('Die späten Specs (schwere Suche ohne Warten) gibt es, und sie warten nicht auf die Suche', { tag: '@SYS-22' }, () => {
+    const waiting = new Set(specsThatWait());
+    const wrong = SCAN_LATE_SPECS.filter((file) => !existsSync(path.join(MOCKED, file)) || waiting.has(file));
+    expect(wrong, 'ohne Datei, oder die Spec wartet auf die Suche: dann gehört sie in SCAN_HEAVY_SPECS oder SCAN_LIGHT_SPECS').toEqual([]);
+    expect(new Set(SCAN_LATE_SPECS).size, 'doppelte Einträge').toBe(SCAN_LATE_SPECS.length);
+  });
+
+  test('Schwere Specs zuerst mit einem Worker, späte Specs zuletzt, alle anderen parallel dazwischen', { tag: '@SYS-22' }, () => {
     const projects = config.projects ?? [];
-    expect(projects.map((p) => p.name)).toEqual(['mocked-scan', 'mocked']);
-    const [scan, rest] = projects;
+    expect(projects.map((p) => p.name)).toEqual(['mocked-scan', 'mocked', 'mocked-late']);
+    const [scan, rest, late] = projects;
     expect(scan.workers).toBe(1);
     expect(scan.testMatch).toEqual(SCAN_HEAVY_GLOBS);
     expect(rest.workers).toBeUndefined();
-    expect(rest.testIgnore).toEqual(SCAN_HEAVY_GLOBS);
-    expect(scan.testDir).toBe(rest.testDir);
+    expect(rest.testIgnore).toEqual([...SCAN_HEAVY_GLOBS, ...SCAN_LATE_GLOBS]);
+    expect(late.workers).toBeUndefined();
+    expect(late.testMatch).toEqual(SCAN_LATE_GLOBS);
+    expect(new Set(projects.map((p) => p.testDir)).size).toBe(1);
   });
 });

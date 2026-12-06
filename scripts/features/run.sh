@@ -30,8 +30,9 @@ if ! "$PY" -c "import yaml" 2>/dev/null; then
 fi
 
 mkdir -p "$REPORTS"
-# Gemockte e2e-Projekte (playwright.config.ts): mocked-scan = schwere Formationssuche, ein Worker (SYS-22)
-E2E_PROJECTS="mocked-scan mocked"
+# Gemockte e2e-Projekte (playwright.config.ts, SYS-22): mocked-scan = Warten auf schwere Formationssuche, ein Worker;
+# mocked-late = schwere Suche ohne Warten, zuletzt
+E2E_PROJECTS="mocked-scan mocked mocked-late"
 cmd="${1:-all}"
 filter="${2:-}"
 rc=0
