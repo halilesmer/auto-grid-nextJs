@@ -3,7 +3,7 @@ date: 2026-12-06
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [768]
 features: [SYS-22]
 areas: [tests, ci]
 ---
@@ -32,12 +32,13 @@ Plan 1203-P1, last formation TDF (draft PR 763). With TDF, the formation search 
 | light (13 files) | 0.06–0.59 s | 0.12–0.42 s |
 
 - 12 files run a heavy search (2.2–8.6 s) but do not wait for it, for example `formation-alarm-matrix` 8.6 s, `chart-older-heavy` 6.3 s, `chart-dock-s5`, `chart-indicator-menu`, `analysis-chart` (`SCAN_LATE_SPECS`). They stay parallel, but they run last (project `mocked-late`, see "Local measurement after the change" for the reason). They do not go into the serial chain: that makes shard 1 about 9 min longer (simulation V3).
+- The second local run (below) found one more: `analysis-trend` (3.2 s, no wait), so `SCAN_LATE_SPECS` has 13 files.
 - Gap: a test that leaves the page before its search ends records no finished search. For example, `chart-dock-s4` started web workers in 21 of 24 tests, but no search finished. Such files stay in `mocked`.
 
 ## Solution
 | File | Change |
 |---|---|
-| `frontend_nextjs/e2e/fixtures/scan-heavy.ts` | New: `SCAN_HEAVY_SPECS` (23), `SCAN_LIGHT_SPECS` (13), `SCAN_LATE_SPECS` (12) and the globs. |
+| `frontend_nextjs/e2e/fixtures/scan-heavy.ts` | New: `SCAN_HEAVY_SPECS` (23), `SCAN_LIGHT_SPECS` (13), `SCAN_LATE_SPECS` (13) and the globs. |
 | `frontend_nextjs/playwright.config.ts` | Three mocked projects: `mocked-scan` (`testMatch` = heavy files, `workers: 1`) first, then `mocked` (all other files), then `mocked-late` (`testMatch` = late files). |
 | `frontend_nextjs/package.json`, `scripts/features/run.sh`, `scripts/features/precheck.sh` | Run the three projects (`--project=mocked-scan --project=mocked --project=mocked-late`). |
 | `.github/workflows/tests.yml` | Comment only: CI calls `npm run test:e2e`, which runs the three projects. |
@@ -75,9 +76,37 @@ Same temporary worktree (`main` + TDF + V1), same fixture, `CI=1`, 4 workers, no
 The median and p90 decreased, but the maximum increased. The 6922 ms search (the flaky test) ran while the other 3 workers ran `formation-alarm-matrix` (search 8.6 s per test, no wait). Files late in the chain (`chart-workspace`, `chart-topbar`, `chart-trend-menu`, `formation-ask`, `tooltips`) became 1.5–2× faster. Thus the remaining contention came from heavy searches without a wait. This is the reason for `mocked-late` (V2). The local run has no shard, so in V2 the late files start only after all files of `mocked`.
 
 ## Verification
-TO BE FILLED: precheck, CI of this PR (shard times, overlap of `mocked-scan` tests), local TDF run after the change.
+- Guard test SYS-22 without a browser: with `tooltips.spec.ts` removed from the list it fails ("Neue Spec wartet auf die Formationssuche …"); with the correct lists 4 of 4 pass.
+- `scripts/features/precheck.sh` (V2, without TDF): `PRECHECK OK in 1776s · e2e ran=5335 passed=5335 failed=0 flaky=0`.
+
+CI of PR 768, run 47668069268 (V2, without TDF; first push). Shard times are the time from the start of the first test to the end of the last test, from the `list` reporter (end time stamp minus duration):
+
+| | Shard 1 | Shard 2 | Shard 3 | Shard 4 | CI wall time |
+|---|---|---|---|---|---|
+| `main` 47649944317 | 1475 s | 281 s | 981 s | 736 s | 27.0 min |
+| `main` 47634728655 | 1245 s | 375 s | 706 s | 908 s | 22.8 min |
+| `main` 47584277745 | 1495 s | 388 s | 853 s | 818 s | 27.2 min |
+| PR 768 | 976 s | 136 s | 949 s | 935 s | 18.5 min (jobs 18.4 / 3.7 / 18.0 / 17.5 min) |
+
+- Heavy chain: 194 `mocked-scan` tests in shard 1, first test at +0 s, chain 975 s, sum of their durations 973 s. Simulation: 1113–1310 s (upper bound). The same tests took 1113–1310 s in total on `main`, so each test was 13–26 % faster without contention.
+- One heavy test at a time: in the time stamps of shard 1, a `mocked-scan` test starts after the previous one ends. 67 of 193 transitions show an "overlap" of at most 0.04 s (1.2 s in total). This is the resolution of the log time stamps (the line is written after the teardown), not a second test. The chain is gap-free: span 975 s, sum 973 s.
+- `mocked-late` and the tests that wait for a short search: shard 4 has the late tests (149) and `formation-trade` (33 tests, the only file in shard 4 that waits for a search). `formation-trade` ran at +0–43 s, `mocked-late` at +614–935 s. No light waiting test overlapped a late test in any shard (0).
+- One flaky test: shard 3, `formation-page.spec.ts:1070` (FRM-27, `mocked`), first attempt 2.1 s, failed at "eine freie Stelle der Chart-Leinwand" (`null`), the retry passed. The file has a short search and is in the same shard as before. It did not fail in the last 3 `main` runs.
+
+Local run with TDF and V2 (same temporary worktree and fixture, now with time stamps per test and per search; `CI=1`, 4 workers, no shard): 5364 passed, 0 flaky, 7 failed (`test-scripts-lib`, environment), 39.6 min.
+
+| Heavy files, all searches | n | median | p90 | max | ≥ 5 s | ≥ 6 s |
+|---|---|---|---|---|---|---|
+| before (all parallel) | 106 | 3730 ms | 5065 ms | 5780 ms | 11 | 0 |
+| V1 | 98 | 3072 ms | 4623 ms | 6922 ms | 7 | 1 |
+| V2 (this PR) | 100 | 2848 ms | 4237 ms | 5875 ms | 4 | 0 |
+
+- 193 `mocked-scan` tests, 0 overlaps (time stamps of the fixture).
+- Longest search 5875 ms: `chart-dock-formation.spec.ts`, row 2 test. Beside it, the other 3 workers ran 4 `analysis-trend` tests; one of them ran a 3244 ms search without a wait. This file is now in `SCAN_LATE_SPECS`.
+- The local Mac has 4 workers, no shard and other load, so the values are not CI values. The 6 s criterion applies to the next CI runs of TDF (PR 763 after a rebase).
 
 ## Open points
-- Shard imbalance (separate task): `--shard` splits by test count. Shard 1 has about 2900 test-seconds, shard 2 about 450–600. The CI wall time is shard 1 (23–27 min); shard 2 ends after 7–8.5 min. Possible ways: reorder or split the large `chart-*` files, or separate CI jobs. Not in this PR (coordinator, 2026-12-06).
+- Shard imbalance (separate task): `--shard` splits by test count. Shard 2 is still short (136 s of tests in PR 768, job 3.7 min); shards 1, 3 and 4 take 935–976 s. Possible ways: reorder or split the large `chart-*` files, or separate CI jobs. Not in this PR (coordinator, 2026-12-06).
+- FRM-27 (`formation-page.spec.ts:1070`) was flaky once in PR 768 (free canvas point not found). Watch it in the next runs.
 - TDF (PR 763) is rebased on this change and measured 3 times in CI. If the longest search is above 6 s, option B follows (chart ready separate from the search).
 - `hooks/RULES.md` §4.12 shows `heavy_lock.sh npx playwright test --project=mocked` as an example. With this change that command runs only the parallel project. The rule file changes only on Halil's request.

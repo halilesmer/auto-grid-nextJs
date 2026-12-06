@@ -61,11 +61,13 @@ export const SCAN_LIGHT_SPECS: readonly string[] = [
 ];
 
 /**
- * The page runs a heavy search, but no test of the file waits for it (same measurement: 2.2–8.6 s). These run in
- * parallel, but last: in CI they move from shard 1 to shard 4. A file that is not in this list only runs earlier.
+ * The page runs a heavy search, but no test of the file waits for it (same measurements: 2.2–8.6 s; `analysis-trend`
+ * came from the second run). These run in parallel, but last: in CI they move from shard 1 to shard 4. A file that is
+ * not in this list only runs earlier.
  */
 export const SCAN_LATE_SPECS: readonly string[] = [
   'analysis-chart.spec.ts',
+  'analysis-trend.spec.ts',
   'chart-dock-s5.spec.ts',
   'chart-hover.spec.ts',
   'chart-indicator-dialog.spec.ts',
