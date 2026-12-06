@@ -30,6 +30,8 @@ if ! "$PY" -c "import yaml" 2>/dev/null; then
 fi
 
 mkdir -p "$REPORTS"
+# Gemockte e2e-Projekte (playwright.config.ts): mocked-scan = schwere Formationssuche, ein Worker (SYS-22)
+E2E_PROJECTS="mocked-scan mocked"
 cmd="${1:-all}"
 filter="${2:-}"
 rc=0
@@ -50,8 +52,10 @@ run_pytest() {  # $1 = tier (unit|api)
   [ "$status" -eq 0 ] || [ "$status" -eq 5 ] || rc=1
 }
 
-run_playwright() {  # $1 = tier (e2e|live), $2 = Playwright-Projekt
-  local tier="$1" project="$2"
+run_playwright() {  # $1 = tier (e2e|live), $2 = Playwright-Projekt(e), durch Leerzeichen getrennt
+  local tier="$1" project="$2" p
+  local projects=()
+  for p in $project; do projects+=(--project="$p"); done
   if [ ! -f "$FRONTEND/playwright.config.ts" ]; then
     echo "• $tier: noch keine Tests (playwright.config.ts fehlt) – übersprungen"
     return 0
@@ -62,7 +66,7 @@ run_playwright() {  # $1 = tier (e2e|live), $2 = Playwright-Projekt
   # Alten Bericht löschen: sonst läse pw_stats nach einem abgebrochenen Lauf die Zahlen des letzten (R3-08)
   rm -f "$REPORTS/$tier.json"
   (cd "$FRONTEND" && E2E_LIVE=$live PLAYWRIGHT_JSON_OUTPUT_NAME="$REPORTS/$tier.json" \
-      npx playwright test --project="$project" --reporter=list,json --pass-with-no-tests \
+      npx playwright test "${projects[@]}" --reporter=list,json --pass-with-no-tests \
       ${filter:+--grep "@$filter"}) || rc=1
   # Ohne Filter muss mindestens ein Test laufen; 0 Tests ist kein grüner Lauf (hooks/RULES.md §4.9).
   # Mit Filter darf eine einzelne Ebene leer sein (ENG-05 hat keine e2e-Tests), aber nicht alle zusammen.
@@ -106,10 +110,10 @@ if [ "$cmd" = all ] || [ "$cmd" = e2e ]; then
 fi
 
 case "$cmd" in
-  all)    run_pytest unit; run_pytest api; run_playwright e2e mocked ;;
+  all)    run_pytest unit; run_pytest api; run_playwright e2e "$E2E_PROJECTS" ;;
   unit)   run_pytest unit ;;
   api)    run_pytest api ;;
-  e2e)    run_playwright e2e mocked ;;
+  e2e)    run_playwright e2e "$E2E_PROJECTS" ;;
   live)   run_playwright live live-demo ;;
   next)   exec "$PY" "$GEN" --next ;;
   show)   exec "$PY" "$GEN" --show "${2:?ID fehlt}" ;;

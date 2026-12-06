@@ -76,6 +76,8 @@ jobs:
       - run: npx tsc --noEmit
 
   # Ein Runner schafft nur 2 Playwright-Worker; 4 Teile laufen deshalb auf eigenen Runnern
+  # test:e2e ruft die Projekte mocked-scan (schwere Formationssuche, ein Worker, SYS-22) und mocked auf;
+  # mocked-scan steht zuerst, seine Tests landen deshalb am Anfang von Teil 1
   frontend-e2e:
     name: Frontend e2e (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
