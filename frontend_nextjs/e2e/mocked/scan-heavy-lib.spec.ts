@@ -10,8 +10,8 @@ import { CHECKOUT_ROOT } from '../fixtures/env';
 import { SCAN_HEAVY_GLOBS, SCAN_HEAVY_SPECS, SCAN_LATE_GLOBS, SCAN_LATE_SPECS, SCAN_LIGHT_SPECS } from '../fixtures/scan-heavy';
 
 const MOCKED = path.join(CHECKOUT_ROOT, 'frontend_nextjs/e2e/mocked');
-/** A wait for the end of the formation search: `chartReady(page)` or `toHaveAttribute('data-scan-ms', /^\d+$/ …)`. */
-const WAITS_FOR_SCAN = /chartReady\(|'data-scan-ms',\s*\/\^\\d\+\$\//;
+/** A wait for the end of the formation search: `toHaveAttribute('data-scan-ms', /^\d+$/ …)`. `chartReady(page)` does not wait for it any more (1206-A16 C). */
+const WAITS_FOR_SCAN = /'data-scan-ms',\s*\/\^\\d\+\$\//;
 
 function specsThatWait(): string[] {
   return readdirSync(MOCKED)

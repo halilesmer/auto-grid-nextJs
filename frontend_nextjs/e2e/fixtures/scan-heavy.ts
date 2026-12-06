@@ -2,7 +2,7 @@
  * Spec files whose tests wait for a heavy formation search (SYS-22, decision 1206-A16).
  *
  * These tests open a page whose formation search takes 3–7 s on a CI runner (2 cores) and then wait for the end of the
- * search (`data-scan-ms`, for example through `chartReady`) with the `expect` timeout of 7 s. When two of these
+ * search (`data-scan-ms`) with the `expect` timeout of 7 s. `chartReady` does not wait for it any more (1206-A16 C). When two of these
  * searches run at the same time on one runner, each search gets slower and the wait times out. playwright.config.ts
  * runs these files in their own project `mocked-scan` with one worker; all other tests run in parallel as before.
  * Files whose page also runs a heavy search, but which do not wait for it, go last (project `mocked-late`), so that
@@ -20,25 +20,11 @@
 export const SCAN_HEAVY_SPECS: readonly string[] = [
   'chart-card-scan.spec.ts',
   'chart-dock-formation.spec.ts',
-  'chart-drawing-menu.spec.ts',
-  'chart-fib-hit.spec.ts',
-  'chart-fib-settings.spec.ts',
-  'chart-fib-text-opacity.spec.ts',
-  'chart-fib-unsaved.spec.ts',
-  'chart-floating-bar-templates.spec.ts',
-  'chart-floating-bar.spec.ts',
-  'chart-latest-bar.spec.ts',
-  'chart-layers-menu.spec.ts',
-  'chart-magnet.spec.ts',
-  'chart-page.spec.ts',
-  'chart-price-scale.spec.ts',
   'chart-scan-scale-tool.spec.ts',
   'chart-tool-over-formation-line.spec.ts',
-  'chart-toolbar.spec.ts',
   'chart-topbar.spec.ts',
   'chart-trend-menu.spec.ts',
   'chart-view-like-tradingview.spec.ts',
-  'chart-workspace.spec.ts',
   'formation-ask.spec.ts',
   'tooltips.spec.ts',
 ];
@@ -69,11 +55,25 @@ export const SCAN_LATE_SPECS: readonly string[] = [
   'analysis-chart.spec.ts',
   'analysis-trend.spec.ts',
   'chart-dock-s5.spec.ts',
+  'chart-drawing-menu.spec.ts',
+  'chart-fib-hit.spec.ts',
+  'chart-fib-settings.spec.ts',
+  'chart-fib-text-opacity.spec.ts',
+  'chart-fib-unsaved.spec.ts',
+  'chart-floating-bar-templates.spec.ts',
+  'chart-floating-bar.spec.ts',
   'chart-hover.spec.ts',
   'chart-indicator-dialog.spec.ts',
   'chart-indicator-menu.spec.ts',
+  'chart-latest-bar.spec.ts',
+  'chart-layers-menu.spec.ts',
+  'chart-magnet.spec.ts',
   'chart-older-heavy.spec.ts',
+  'chart-page.spec.ts',
+  'chart-price-scale.spec.ts',
   'chart-toolbar-groups.spec.ts',
+  'chart-toolbar.spec.ts',
+  'chart-workspace.spec.ts',
   'formation-alarm-matrix.spec.ts',
   'formation-alarm-switch.spec.ts',
   'settings-chart-prefs.spec.ts',

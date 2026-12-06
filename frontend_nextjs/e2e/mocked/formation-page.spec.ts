@@ -472,6 +472,8 @@ test.describe('FRM-20 Chart-Overlay und Hover', () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await openPage(page, worker, `${URL}&form=GAR`);
     await chartReady(page);
+    // The test reads the points of the drawn formation: it waits for the search itself (chartReady does not, 1206-A16 C)
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
     const points = page.getByTestId('formation-overlay').locator('circle:not([fill="none"])');
     expect(await points.count()).toBeGreaterThan(1);
     const ys = () => points.evaluateAll((els) => els.map((e) => Number(e.getAttribute('cy'))));

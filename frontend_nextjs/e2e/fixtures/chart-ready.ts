@@ -2,21 +2,33 @@ import type { Page } from '@playwright/test';
 import { expect } from './test';
 
 /**
- * Waits until the chart holds still: the candles are loaded and the formation search is finished.
+ * Waits until the chart holds still: the candles of all four timeframes are loaded (also the running candle) and the view has stopped moving.
  *
  * Call it before a pointer gesture at fixed pixels (a drawing tool, a click or a double click on a drawing) and
- * again after each `page.reload()`. When the formation search finishes, the chart changes its scale. A point
- * that was set before then moves away from its pixel, and a later click at that pixel misses the drawing
- * (measurement: docs/journal/2026-11-16-chart-drawing-tests-scan-race.md).
+ * again after each `page.reload()`. It does NOT wait for the end of the formation search (1206-A16 C): the end of the search no longer
+ * changes the price scale (the scale reaches the levels of a formation only after the user chose it), and the running candle comes with
+ * the rates, not with the search. A heavy search (3–7 s on a CI runner) therefore does not delay the test. A test that looks at the
+ * formation itself waits for `data-scan-ms` on its own.
  *
- * Only for tests where the search starts by itself (fixture option `formationAsk: 'auto'`, the default).
+ * "Holds still" is measured, not timed: the visible time range and the heights of the chart panes are the same in three samples in a row
+ * (100 ms apart). Before 1206-A16 the function waited for `data-scan-ms` instead (journal 2026-11-16-chart-drawing-tests-scan-race).
+ *
+ * Only for tests where the search starts by itself (fixture option `formationAsk: 'auto'`, the default): the rates of the four
+ * timeframes are requested after the answer "Evet, ara".
  */
 export async function chartReady(page: Page) {
   await expect(page.getByTestId('analysis-chart')).toHaveAttribute('data-bars', /^[1-9]\d*$/);
-  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
-  // Two more frames, so that the chart can draw the new scale before the next click (the time between the attribute and the
-  // new picture was not measured; with this wait 116 of 116 runs passed).
-  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-rates-ready', 'true');
+  const signature = () => page.getByTestId('analysis-chart').evaluate((el) => {
+    const rows = [...el.querySelectorAll('table tr')].map((row) => Math.round(row.getBoundingClientRect().height));
+    const box = el.getBoundingClientRect();
+    return `${el.getAttribute('data-visible-range')}|${rows.join(',')}|${Math.round(box.width)}x${Math.round(box.height)}`;
+  });
+  let previous: string[] = [];
+  await expect.poll(async () => {
+    previous = [...previous, await signature()].slice(-3);
+    return previous.length === 3 && previous.every((value) => value === previous[0]) && !previous[0].startsWith('null');
+  }, { intervals: [100] }).toBe(true);
 }
 
 /**

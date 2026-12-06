@@ -55,9 +55,10 @@ test('Gruppen merken das Werkzeug, Favoriten zeigen echte Symbole und bleiben ge
 test('Messung ist vorübergehend und Bereichszoom kann zurückgesetzt werden', { tag: '@ANA-17' }, async ({ page, worker }) => {
   void worker;
   await page.goto(URL);
-  // The running-search strip sits at the top left like the data chip; start the drag when the search is done (1114-A1)
-  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
-  await expect(page.getByTestId('formation-ask-running')).toHaveCount(0);
+  // The drag starts 90 px below the bar, below the running-search strip and the data chip (checked with `elementFromPoint` below); the end of the
+  // search changes neither the view nor the scale, so the test does not wait for it (1206-A16 C). The formation lines are hidden: no hit area takes the drag.
+  await chartReady(page);
+  await hideFormationDrawings(page);
   const initial = await storedDrawings(page);
   await page.getByRole('button', { name: msg('cw.rail.measure'), exact: true }).click();
   const layer = page.getByTestId('chart-gesture-layer');
@@ -66,10 +67,10 @@ test('Messung ist vorübergehend und Bereichszoom kann zurückgesetzt werden', {
   const bar = (await page.getByTestId('chart-topbar').boundingBox())!;
   // 90 px below the bar: the one-line data chip (1107-A21.12) sits at the top left of the chart and takes the click
   const top = Math.max(box.y, bar.y + bar.height);
-  const startAt = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return !!e && !!e.closest('[data-testid="chart-gesture-layer"]'); }, [box.x + 40, top + 90]);
+  const startAt = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return !!e && !!e.closest('[data-testid="chart-gesture-layer"]'); }, [box.x + box.width * 0.5, top + 90]);
   expect(startAt, 'Sürükleme başlangıcı gesture katmanında olmalı (başlık üstünde değil)').toBe(true);
-  await page.mouse.move(box.x + 40, top + 90); await page.mouse.down();
-  await page.mouse.move(box.x + 160, top + 160, { steps: 5 }); await page.mouse.up();
+  await page.mouse.move(box.x + box.width * 0.5, top + 90); await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5 + 120, top + 160, { steps: 5 }); await page.mouse.up();
   await expect(page.getByTestId('chart-measurement')).toContainText('%');
   expect(await storedDrawings(page)).toEqual(initial);
   await page.keyboard.press('Escape');
@@ -78,8 +79,8 @@ test('Messung ist vorübergehend und Bereichszoom kann zurückgesetzt werden', {
   await page.getByRole('button', { name: msg('cw.rail.zoomArea'), exact: true }).click();
   const zoom = await layer.boundingBox(); if (!zoom) throw new Error('Zoom layer missing');
   const zoomTop = Math.max(zoom.y, bar.y + bar.height); // aynı varsayım: görünen grafiğin üstü (A4.16.1)
-  await page.mouse.move(zoom.x + 50, zoomTop + 90); await page.mouse.down();
-  await page.mouse.move(zoom.x + 180, zoomTop + 170, { steps: 5 }); await page.mouse.up();
+  await page.mouse.move(zoom.x + zoom.width * 0.5, zoomTop + 90); await page.mouse.down();
+  await page.mouse.move(zoom.x + zoom.width * 0.5 + 130, zoomTop + 170, { steps: 5 }); await page.mouse.up();
   await expect(layer).toHaveCount(0);
   await page.getByRole('button', { name: msg('cw.rail.zoom'), exact: true }).click();
   const reset = page.getByRole('button', { name: msg('cw.rail.zoomReset'), exact: true });
