@@ -74,8 +74,7 @@ for (const viewport of VIEWPORTS) {
       await page.keyboard.press('Escape');
 
       // Schwebende Karte: Zonenkarte und Live-Werte, Trades im zweiten Reiter
-      // The scan ends first, then the card opens: rail button from lg, floating card below
-      await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+      // The card does not depend on the search (UI-22, 1206-A8): rail button from lg, floating card below
       const card = await openCardTab(page, 'overview');
       await expect(card).toBeVisible();
       await expect(card.getByText('90 – 110')).toBeVisible();
@@ -95,7 +94,6 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByText(msg('analysis.subtitle'))).toHaveCount(0);
       await expect(page.getByTestId('analysis-chart-frame')).toHaveCount(0);
       // Ein Symbol ohne Setup (EURUSD) hat nur die Karte mit dem Hinweis, keine Setup-Werte
-      await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
       const noSetupCard = await openCardTab(page, 'overview');
       await expect(noSetupCard).toBeVisible();
       await expect(noSetupCard.getByTestId('chart-card-no-setup')).toBeVisible();

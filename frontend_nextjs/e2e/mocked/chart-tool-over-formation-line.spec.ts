@@ -46,6 +46,8 @@ test('ANA-25: aktif çizim aracı varken formasyon çizgisinin basışı araca g
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.goto(URL);
   await chartReady(page);
+  // The formation line is the subject of the test: wait for the search (chartReady does not, 1206-A16 C)
+  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
   const at = await pointOnLine(page);
   expect(at, 'no formation line with a free pixel').not.toBeNull();
   const to = { x: at!.x + 120, y: at!.y - 70 };
@@ -75,6 +77,8 @@ test('ANA-25: araç seçili değilken formasyon çizgisi basışı alır', { tag
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.goto(URL);
   await chartReady(page);
+  // The formation line is the subject of the test: wait for the search (chartReady does not, 1206-A16 C)
+  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
   const at = await pointOnLine(page);
   expect(at, 'no formation line with a free pixel').not.toBeNull();
   await page.mouse.move(at!.x, at!.y);

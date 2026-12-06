@@ -29,6 +29,8 @@ export interface FormationScan {
   scanMs: number | null;
   /** Wie oft die Suche dieser Seite gerechnet hat (nur zur Beobachtung in Tests: ein Entwurf darf sie nicht erhöhen) */
   scanRuns: number;
+  /** Die Kerzen aller vier Zeiteinheiten sind da (auch die laufende Kerze); die Suche selbst kann noch rechnen (nur zur Beobachtung in Tests, 1206-A16 C) */
+  ratesReady: boolean;
   digits: number | null;
   /** Laufende Kerze je Zeiteinheit mit dem gemeinsamen Preis, nur zur Anzeige (null: keine) */
   running: Record<ContextTimeframe, Bar | null>;
@@ -169,6 +171,7 @@ export function useFormationScan(
     scanAt: current?.scanAt ?? null,
     scanMs: current?.scanMs ?? null,
     scanRuns: settled?.runs ?? 0,
+    ratesReady: allLoaded,
     digits: m15.data?.digits ?? null,
     running,
     hasGaps: beforeHistory || gaps.replace(/[,]/g, '') !== '',

@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { DEMO_ID, test, expect } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
+import { chartReady, hideFormationDrawings } from '../fixtures/chart-ready';
 
 // UI-26: after scrolling left, a round arrow button brings the chart back to the latest candle.
 // The mock candles and the formation lines on them follow the clock. From 21:00 UTC on 2026-11-17 a formation line sat where the drag
@@ -23,8 +24,10 @@ async function scrollAway(page: Page) {
   const button = page.getByTestId('chart-latest-bar');
   const chart = page.getByTestId('analysis-chart');
   await expect(chart).toBeVisible();
-  // Langsamer Runner: erst ziehen, wenn die Kerzen da sind, sonst setzt das spätere Laden die Ansicht zurück.
-  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  // Langsamer Runner: erst ziehen, wenn die Kerzen da sind, sonst setzt das spätere Laden die Ansicht zurück. Auf die Formationssuche muss der Test
+  // nicht warten (1206-A16 C): ihr Ende ändert die Ansicht nicht; ihre Linien sind ausgeblendet, damit keine Treffzone den Zug aufnimmt.
+  await chartReady(page);
+  await hideFormationDrawings(page);
   await expect(button).toHaveAttribute('aria-hidden', 'true');
   await expect(button).toHaveAttribute('aria-label', msg('analysis.chart.latest'));
 

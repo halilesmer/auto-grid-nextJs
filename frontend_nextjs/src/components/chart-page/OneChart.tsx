@@ -264,7 +264,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   useEffect(() => {
     useAnalysisPrefsStore.persist.rehydrate();
   }, []);
-  const viewKey = `${accountId}|${accepted}|${timeframe}|${range.from}|${range.to}|${pastAt}`;
+  const viewKeyOf = (tf: ChartTimeframe) => `${accountId}|${accepted}|${tf}|${range.from}|${range.to}|${pastAt}`;
+  const viewKey = viewKeyOf(timeframe);
   // The deals archive is read only for a symbol with a setup
   const layers = useSetupLayers({ accountId, zone, zones, symbol: symbolKey, timeframe, range, offsetSec, clockReady: clockReady && zone !== null, nowSec: now, data: ratesData, chart: data, viewKey, prefs });
   const live = calendar || pastAt !== null ? null : layers.live;
@@ -337,7 +338,12 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const atr = useMemo(() => {
     return hit ? (scan.atr[hit.tf] ?? null) : null;
   }, [hit, scan.atr]);
-  const priceRange = useMemo(() => (hit ? drawingPriceRange(hit.candidate) : null), [hit]);
+  // 1206-A16 C: the price axis reaches the levels of the formation only after the user chose the formation in this view (a form button,
+  // a hit on the chart, or "show" again after "hide") and while its drawings are visible. The end of the search alone does not move the axis:
+  // before, the axis widened up to ×3.2 some seconds after the chart opened, also with hidden drawings (journal 2026-12-06-price-axis-not-tied-to-scan)
+  const [scaleFocus, setScaleFocus] = useState<string | null>(null);
+  const formationVisible = overlays.formations && !formHidden;
+  const priceRange = useMemo(() => (hit && formationVisible && scaleFocus === viewKey ? drawingPriceRange(hit.candidate) : null), [hit, formationVisible, scaleFocus, viewKey]);
 
   // Favorites (FRM-29): the search runs in the layout (FormationScanRunner), the page reads the store
   const found = useFavoritesScanStore((s) => s.results);
@@ -494,10 +500,14 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
         onForm={(next) => {
           setActive(null);
           setPicked(null);
+          setScaleFocus(viewKey);
           setView({ form: next });
         }}
         hidden={formHidden}
-        onToggle={() => setHide(!formHidden)}
+        onToggle={() => {
+          if (formHidden) setScaleFocus(viewKey);
+          setHide(!formHidden);
+        }}
         toggleHint={({ form: name, count, hidden }) => t(hidden ? 'formation.form.hidden.hint' : 'formation.form.shown.hint', { form: name, count })}
         onlyWithHits
         emptyNote={emptyState ? { state: emptyState, text: t(EMPTY_NOTE[emptyState]) } : undefined}
@@ -582,7 +592,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const cardForm = list.length > 0 ? t(`formation.form.${form}` as MessageKey) : undefined;
   const noSetup = symbolKey && zones ? <NoSetupNote symbol={symbolKey} /> : null;
   const conditionsNode = formationTf ? (
-    <FormationConditions list={list} hit={hit} loading={scan.loading} tf={favTf} digits={scan.digits} active={active} onSelect={(h) => setPicked(`${h.form}-${h.tf}`)} onActive={setActive} />
+    <FormationConditions list={list} hit={hit} loading={scan.loading} tf={favTf} digits={scan.digits} active={active} onSelect={(h) => { setScaleFocus(viewKeyOf(h.tf)); setPicked(`${h.form}-${h.tf}`); }} onActive={setActive} />
   ) : (
     <p className="px-3 py-2 text-xs text-muted-foreground" data-testid="conditions-off-tf">{t('chart.formation.offTf')}</p>
   );
@@ -636,7 +646,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     <ChartPage
       title={t('nav.chart')}
       testId="chart-page"
-      pageProps={{ 'data-scan-ms': scan.scanMs ?? '', 'data-scan-runs': scan.scanRuns, 'data-favorites-scan-ms': favoritesScanMs ?? '' }}
+      pageProps={{ 'data-scan-ms': scan.scanMs ?? '', 'data-scan-runs': scan.scanRuns, 'data-rates-ready': scan.ratesReady ? 'true' : 'false', 'data-favorites-scan-ms': favoritesScanMs ?? '' }}
       panelCount={wide ? ((sidebar.cardOpen ? 1 : 0) + (sidebar.favoritesOpen ? 1 : 0)) as 0 | 1 | 2 : 0}
       topBar={
         <ChartTopBar
@@ -686,7 +696,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
               renderOverlay={
                 formationTf && hit
                   ? (scene) => (
-                      <FormationLayer scene={scene} hit={hit} bars={signalBars.length > 0 ? signalBars : NO_BARS} points={shownData.points} running={scan.running[hit.tf]} asOf={pastAt !== null} active={active} onActive={setActive} onCapture={registerCapture} onPriceBottom={setPriceBottom} visible={overlays.formations && !formHidden} rsiVisible={overlays.rsi && rsiMatches} others={others} workspaceKey={contextKey} onSelectHit={(h: ScanHit) => { setView({ form: h.form, tf: h.tf }); setPicked(`${h.form}-${h.tf}`); }} atr={atr} symbol={accepted ?? urlSymbol} />
+                      <FormationLayer scene={scene} hit={hit} bars={signalBars.length > 0 ? signalBars : NO_BARS} points={shownData.points} running={scan.running[hit.tf]} asOf={pastAt !== null} active={active} onActive={setActive} onCapture={registerCapture} onPriceBottom={setPriceBottom} visible={overlays.formations && !formHidden} rsiVisible={overlays.rsi && rsiMatches} others={others} workspaceKey={contextKey} onSelectHit={(h: ScanHit) => { setScaleFocus(viewKeyOf(h.tf)); setView({ form: h.form, tf: h.tf }); setPicked(`${h.form}-${h.tf}`); }} atr={atr} symbol={accepted ?? urlSymbol} />
                     )
                   : undefined
               }

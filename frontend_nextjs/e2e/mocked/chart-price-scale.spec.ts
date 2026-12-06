@@ -56,8 +56,8 @@ async function open(page: Page) {
   await page.goto(`/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=last7`);
   const chart = page.getByTestId('analysis-chart');
   await expect(chart).toBeVisible();
-  // The formation search ends at its own time (about 2 s on a CI runner) and changes the scale then; `before` of the second test must come after it
-  // (journal 2026-11-23-ui30-scan-race, .claude/rules/tests.md)
+  // Until 1206-A16 the end of the formation search (about 2 s on a CI runner) changed the scale, so `before` had to come after it (journal
+  // 2026-11-23-ui30-scan-race). Now the search does not change the scale, and `chartReady` does not wait for it; the test measures the scale at rest.
   await chartReady(page);
   // Wait until the candles are drawn and the axis no longer changes
   let previous = '';
