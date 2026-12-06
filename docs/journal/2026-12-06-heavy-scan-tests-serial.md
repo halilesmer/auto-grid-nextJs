@@ -42,6 +42,7 @@ Plan 1203-P1, last formation TDF (draft PR 763). With TDF, the formation search 
 | `frontend_nextjs/playwright.config.ts` | Three mocked projects: `mocked-scan` (`testMatch` = heavy files, `workers: 1`) first, then `mocked` (all other files), then `mocked-late` (`testMatch` = late files). |
 | `frontend_nextjs/package.json`, `scripts/features/run.sh`, `scripts/features/precheck.sh` | Run the three projects (`--project=mocked-scan --project=mocked --project=mocked-late`). |
 | `.github/workflows/tests.yml` | Comment only: CI calls `npm run test:e2e`, which runs the three projects. |
+| `hooks/RULES.md` §4.12 | The example command and its sentence name the three mocked projects (Halil's approval). |
 | `frontend_nextjs/e2e/mocked/scan-heavy-lib.spec.ts` | New test SYS-22 (no browser). |
 | `docs/features/features.yaml` | New entry SYS-22. |
 
@@ -109,4 +110,4 @@ Local run with TDF and V2 (same temporary worktree and fixture, now with time st
 - Shard imbalance (separate task): `--shard` splits by test count. Shard 2 is still short (136 s of tests in PR 768, job 3.7 min); shards 1, 3 and 4 take 935–976 s. Possible ways: reorder or split the large `chart-*` files, or separate CI jobs. Not in this PR (coordinator, 2026-12-06).
 - FRM-27 (`formation-page.spec.ts:1070`) was flaky once in PR 768 (free canvas point not found). Watch it in the next runs.
 - TDF (PR 763) is rebased on this change and measured 3 times in CI. If the longest search is above 6 s, option B follows (chart ready separate from the search).
-- `hooks/RULES.md` §4.12 shows `heavy_lock.sh npx playwright test --project=mocked` as an example. With this change that command runs only the parallel project. The rule file changes only on Halil's request.
+- Done in this PR: `hooks/RULES.md` §4.12 showed `heavy_lock.sh npx playwright test --project=mocked`, which now runs only the parallel project. Halil approved the update (2026-12-06, through the coordinator: "Evet, güncelle"); the example and its sentence now name the three projects.
