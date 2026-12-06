@@ -6,7 +6,7 @@ import type { Locator, Page } from '@playwright/test';
 import { MOCK_API } from '../fixtures/env';
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, LIVE_ID, ZONE_ID, expect, makeZone, test } from '../fixtures/test';
-import { cardRoot } from '../fixtures/card';
+import { cardRoot, openOverview } from '../fixtures/card';
 
 const accountSelect = (page: Page) => page.getByRole('combobox', { name: msg('account.select.aria') });
 
@@ -14,16 +14,6 @@ async function chooseAccount(page: Page, id: string) {
   await accountSelect(page).click();
   const listId = await accountSelect(page).getAttribute('aria-controls');
   await page.locator(`[id="${listId}"]`).getByRole('option').filter({ hasText: `(${id})` }).click();
-}
-
-/** Die Karte startet zu, solange eine Formation gezeichnet wird, und unter 1024 px (UI-22): nach dem Scan aufklappen, dann steht „Übersicht“ da */
-async function openCard(page: Page) {
-  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
-  const card = cardRoot(page);
-  const expand = card.getByRole('button', { name: msg('chart.card.expand'), exact: true });
-  if (await expand.count()) await expand.click();
-  await card.getByTestId('chart-card-tab-overview').click();
-  await expect(card.getByTestId('chart-card-overview')).toBeVisible();
 }
 
 /** Ein Element der Kopfleiste. Ist die Leiste zu schmal (UI-17), liegt die Lizenz im ˅-Menü der Aksiyonlar: dann wird es dort gesucht. */
@@ -70,7 +60,7 @@ test.describe('ANA Analyse-Seite', () => {
     // Das Produkt der ersten Zone des Kontos wird gezeigt, das Konto steht in der URL, die Karte nennt das Setup
     await expect.poll(() => { const q = new URL(page.url()).searchParams; return [q.get('account'), q.get('mode')]; }).toEqual([DEMO_ID, null]);
     await expect(cardRoot(page)).toContainText('USOUSD');
-    await openCard(page);
+    await openOverview(page);
     await expect(page.getByText('90 – 110')).toBeVisible();
   });
 
@@ -78,7 +68,7 @@ test.describe('ANA Analyse-Seite', () => {
   test('Statistik ist eine eigene Seite und übersteht das Neuladen', { tag: ['@ANA-01', '@UI-23'] }, async ({ page, worker }) => {
     void worker;
     await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&tf=M15`);
-    await openCard(page);
+    await openOverview(page);
     await expect(page.getByText('90 – 110')).toBeVisible();
 
     await page.goto(`/stats?account=${DEMO_ID}&zone=${ZONE_ID}`);
@@ -136,7 +126,7 @@ test.describe('ANA Analyse-Seite', () => {
   test('Kontowechsel zeigt nie Zonen des alten Kontos', { tag: '@ANA-02' }, async ({ page, worker }) => {
     await page.goto(`/chart?account=${DEMO_ID}&tf=M15`);
     await expect(cardRoot(page)).toContainText('USOUSD');
-    await openCard(page);
+    await openOverview(page);
     await expect(page.getByText('90 – 110')).toBeVisible();
 
     // Dasselbe Konto erneut wählen ändert nichts (das Setup bleibt; die Adresse schreibt `zone` nur nach einer Wahl unter mehreren Setups, UI-22)
@@ -212,14 +202,14 @@ test.describe('ANA Analyse-Seite', () => {
     await page.waitForTimeout(500);
     await expect(cardRoot(page)).toContainText('USOUSD');
     await expect(cardRoot(page)).not.toContainText('XAUUSD');
-    await openCard(page);
+    await openOverview(page);
     await expect(page.getByText('90 – 110')).toBeVisible();
   });
 
   test('Anzeige-Schalter bleiben nach dem Neuladen', { tag: '@ANA-03' }, async ({ page, worker }) => {
     void worker;
     await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&tf=M15`);
-    await openCard(page);
+    await openOverview(page);
     await expect(page.getByText('90 – 110')).toBeVisible();
 
     await page.getByTestId('layers-button').click();
@@ -230,7 +220,7 @@ test.describe('ANA Analyse-Seite', () => {
 
     await page.reload();
     await expect(cardRoot(page)).toContainText('USOUSD');
-    await openCard(page);
+    await openOverview(page);
     await expect(page.getByText('90 – 110')).toBeHidden();
     await page.getByTestId('layers-button').click();
     await expect(page.getByTestId('layers-menu').getByRole('switch', { name: msg('analysis.settings.zoneCard') })).toHaveAttribute(

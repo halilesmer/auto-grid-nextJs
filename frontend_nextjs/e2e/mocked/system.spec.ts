@@ -11,27 +11,17 @@ async function openUpdateCheck(page: import('@playwright/test').Page) {
   await page.getByTestId('settings-tab-update').click();
   await page.getByTestId('settings-sys-check').click();
 }
-import { cardRoot } from '../fixtures/card';
+import { openOverview } from '../fixtures/card';
 import { backoffDelayMs, ERROR_AFTER_RETRIES, shouldReportWsError } from '../../src/lib/wsBackoff';
 
 /** WebSocket.CLOSING (der Test läuft in Node, dort gibt es die Konstante nicht) */
 const WebSocket_CLOSING = 2;
 
-/** Die Karte startet zu, solange eine Formation gezeichnet wird, und unter 1024 px (UI-22): nach dem Scan aufklappen, dann stehen die Live-Werte da */
-async function openCard(page: Page) {
-  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
-  const card = cardRoot(page);
-  const expand = card.getByRole('button', { name: msg('chart.card.expand'), exact: true });
-  if (await expand.count()) await expand.click();
-  await card.getByTestId('chart-card-tab-overview').click();
-  await expect(card.getByTestId('chart-card-overview')).toBeVisible();
-}
-
 test.describe('SYS Verbindung', () => {
   test('WebSocket verbindet mit API-Schlüssel und nach Abbruch neu', { tag: '@SYS-02' }, async ({ page, worker }) => {
     // Die Analyse-Seite zeigt den Live-Chart erst mit gewähltem Konto; der Stream gehört diesem Konto
     await page.goto(`/chart?account=${DEMO_ID}&tf=M15`);
-    await openCard(page);
+    await openOverview(page);
     await expect.poll(() => worker.socketAccounts).toEqual([DEMO_ID]);
     expect(new URL(worker.wsUrls.at(-1)!).searchParams.get('api_key')).toBe('e2e-key');
     const connects = worker.wsUrls.length;
@@ -50,7 +40,7 @@ test.describe('SYS Verbindung', () => {
   for (const event of ['online', 'visibilitychange'] as const) {
     test(`WebSocket gibt nie auf und versucht es bei „${event}“ sofort neu`, { tag: '@SYS-02' }, async ({ page, worker }) => {
       await page.goto(`/chart?account=${DEMO_ID}&tf=M15`);
-      await openCard(page);
+      await openOverview(page);
       await expect.poll(() => worker.openSockets).toBe(1);
 
       // Der Worker (Tunnel) ist weg: Versuche nach 1 s, 2 s, dann wäre der nächste erst nach 4 s dran
@@ -78,7 +68,7 @@ test.describe('SYS Verbindung', () => {
 
   test('WebSocket versucht es nach mehr als 10 Fehlversuchen weiter und verbindet sich wieder', { tag: '@SYS-02' }, async ({ page, worker }) => {
     await page.goto(`/chart?account=${DEMO_ID}&tf=M15`);
-    await openCard(page);
+    await openOverview(page);
     await expect.poll(() => worker.openSockets).toBe(1);
 
     // Ab jetzt läuft die Uhr der Seite von Hand; der Worker ist weg
@@ -118,7 +108,7 @@ test.describe('SYS Verbindung', () => {
       } as typeof WebSocket;
     });
     await page.goto(`/chart?account=${DEMO_ID}&tf=M15`);
-    await openCard(page);
+    await openOverview(page);
     await expect.poll(() => worker.openSockets).toBe(1);
     await expect(page.locator('html')).toHaveAttribute('data-ws-connected', 'true');
     const before = worker.wsUrls.length;

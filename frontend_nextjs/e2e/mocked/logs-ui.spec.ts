@@ -1,21 +1,10 @@
 /** LOG · Logs und Worker-Status · UI · Navigation, Theme, PWA, Zonen-Test-Link. */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Page } from '@playwright/test';
 import { DEMO_ID, ZONE_ID, expect, makeZone, openSetup, test } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
 import { openPageMenu, openSettingsWindow, setTheme } from '../fixtures/header';
-import { cardRoot } from '../fixtures/card';
-
-/** Die Karte startet zu, solange eine Formation gezeichnet wird, und unter 1024 px (UI-22): nach dem Scan aufklappen */
-async function openCard(page: Page) {
-  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
-  const card = cardRoot(page);
-  const expand = card.getByRole('button', { name: msg('chart.card.expand'), exact: true });
-  if (await expand.count()) await expand.click();
-  await card.getByTestId('chart-card-tab-overview').click();
-  await expect(card.getByTestId('chart-card-overview')).toBeVisible();
-}
+import { cardRoot, openOverview } from '../fixtures/card';
 
 test.describe('LOG Logs', () => {
   test('Tabs zeigen Robot- und MT5-Log', { tag: '@LOG-01' }, async ({ page, worker, dashboard }) => {
@@ -308,7 +297,7 @@ test.describe('UI Oberfläche', () => {
     await expect(page.getByTestId('free-chart-panel')).toBeVisible();
     await expect(cardRoot(page)).toBeVisible();
     await expect(cardRoot(page)).toContainText('USOUSD');
-    await openCard(page);
+    await openOverview(page);
     await expect(page.getByText('90 – 110')).toBeVisible();
 
     // Stream zeigt ein anderes Symbol → Hinweis, keine Zonenlinien

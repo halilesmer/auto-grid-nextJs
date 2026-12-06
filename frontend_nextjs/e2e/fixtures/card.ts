@@ -1,6 +1,7 @@
 /** Die Karte des Charts (1107-A21.22): ab lg das Seitenpanel hinter der rechten Leiste, darunter die schwebende Karte. Karte und Favoriten sind ab lg getrennte Panels (beide können offen sein, 1201-A1); `chart-panel` trägt `data-panel`. */
 import type { Locator, Page } from '@playwright/test';
 
+import { expect } from './test';
 import { msg } from './i18n';
 
 export type CardTabId = 'conditions' | 'favorites' | 'overview' | 'trades';
@@ -31,5 +32,22 @@ export async function openCardTab(page: Page, id: CardTabId): Promise<Locator> {
     else await card.getByRole('button', { name: msg('chart.card.expand'), exact: true }).click();
   }
   await page.getByTestId(`chart-card-tab-${id}`).click();
+  return card;
+}
+
+/**
+ * Öffnet die Karte auf „Genel bakış“ und wartet, bis ihr Inhalt da ist. Wartet NICHT auf die Formationssuche (1206-A8):
+ * die Karte hängt nicht an ihr. Seit U4-4b (PR 460, 2026-11-08) schließt keine gezeichnete Formation die Karte mehr, der Zustand kommt aus
+ * `useFormationSidebar` (ab 1024 px beim ersten Besuch offen, darunter zu). Die Suche läuft im Web Worker; „Genel bakış“ und „İşlemler“ hängen am
+ * Setup, nicht an ihr. Mit der Suche gibt es keine Verbindung, die ein Test hier absichern müsste (Messung mit um 6 s verzögerter Suche: Karte
+ * nach 235 ms offen, ab 1024 px und darunter; journal 2026-12-06-card-not-tied-to-scan). Tests, die die Suche brauchen
+ * (Formationen, Zeichnungen, fester Pixel, Hinweis-Abdeckung), warten selbst darauf (`chartReady`, `data-scan-ms`).
+ */
+export async function openOverview(page: Page): Promise<Locator> {
+  const card = cardRoot(page);
+  const expand = card.getByRole('button', { name: msg('chart.card.expand'), exact: true });
+  if (await expand.count()) await expand.click();
+  await card.getByTestId('chart-card-tab-overview').click();
+  await expect(card.getByTestId('chart-card-overview')).toBeVisible();
   return card;
 }

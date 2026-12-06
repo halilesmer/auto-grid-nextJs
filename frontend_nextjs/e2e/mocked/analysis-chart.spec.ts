@@ -7,23 +7,13 @@
 import type { Page } from '@playwright/test';
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, ZONE_ID, expect, makeZone, test, type MockWorker } from '../fixtures/test';
-import { cardRoot } from '../fixtures/card';
+import { openOverview } from '../fixtures/card';
 
 const URL = `/chart?account=${DEMO_ID}&zone=${ZONE_ID}&tf=M15`;
 const DAY = 86400;
 
 function ratesCalls(worker: MockWorker) {
   return worker.calls.filter((c) => c.method === 'GET' && c.path.endsWith('/rates'));
-}
-
-/** Die Karte startet zu, solange eine Formation gezeichnet wird (UI-22): nach dem Scan aufklappen, dann steht „Übersicht“ da */
-async function openCard(page: Page) {
-  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
-  const card = cardRoot(page);
-  const expand = card.getByRole('button', { name: msg('chart.card.expand'), exact: true });
-  if (await expand.count()) await expand.click();
-  await card.getByTestId('chart-card-tab-overview').click();
-  await expect(card.getByTestId('chart-card-overview')).toBeVisible();
 }
 
 async function openSettings(page: Page) {
@@ -127,7 +117,7 @@ test.describe('ANA-05 Zonenband und Stufen', () => {
     await page.reload();
     await (await openSettings(page)).getByRole('switch', { name: msg('analysis.settings.levels') }).click();
     await page.keyboard.press('Escape');
-    await openCard(page);
+    await openOverview(page);
     await expect(page.getByTestId('levels-note')).toHaveText(msg('analysis.chart.levels.fractal'));
   });
 });
@@ -170,7 +160,7 @@ test.describe('ANA-06 Positionen und Orders', () => {
       ],
     });
     await page.goto(URL);
-    await openCard(page);
+    await openOverview(page);
     const note = page.getByTestId('trades-note');
     await expect(note).toHaveText(msg('analysis.chart.trades.count', { positions: 1, orders: 2 }));
     await expect(page.getByTestId('market-hours')).toContainText('02:00-00:00');
@@ -194,7 +184,7 @@ test.describe('ANA-03 Setup-Schalter im Menü „Ebenen“', () => {
       ],
     });
     await page.goto(URL);
-    await openCard(page);
+    await openOverview(page);
     const chart = page.getByTestId('analysis-chart');
     await expect(page.getByTestId('trades-note')).toHaveText(msg('analysis.chart.trades.count', { positions: 1, orders: 2 }));
 
