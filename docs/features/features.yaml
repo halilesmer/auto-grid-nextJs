@@ -3099,6 +3099,7 @@ kategorien:
           - "Playwright-Test e2e/mocked/formation-history-ui-lib.spec.ts (@FRM-55) ausführen (Schlüssel der Menge, Zähler und Filter, Beginn der Suche je Kursor oder 10 Tage, Etikett der Karte)."
           - "Playwright-Test e2e/mocked/formation-history-ui.spec.ts (@FRM-55, „Tek hedef“) ausführen (Zeile mit Stand target: „hedef alındı“, ✓ und R; 1203-D1.2)."
           - "Playwright-Test e2e/mocked/formation-history-ui.spec.ts (@FRM-55) ausführen (Zeilen mit Ergebnis und Enddatum, alte Regelversion, kısmi-Zeile, Klick öffnet ?at=, leer und Fehler getrennt, Kopie ohne Worker, erste Suche schreibt sync und Kursor, Karte „bitti · stop“)."
+          - "Playwright-Test e2e/mocked/formation-history-ui.spec.ts (@FRM-55, „Kart üst etiketi“) ausführen (Kopfleiste der Karte: ein beendeter Handel zeigt sein R mit Vorzeichen und Symbol, im schmalen Layout neben dem Symbol, im breiten in der Pille; 1206-A17)."
           - UI-07 (Tooltips) ausführen.
           - "Live (DEMO-Konto, nur lesen): Geçmiş öffnen; der Fuß zeigt den Stand, die Zeilen stimmen mit GET formation-history überein."
         erwartet: Geçmiş zeigt die beendeten Formationen der Favoriten aus der Aufzeichnung des Workers, ein Klick öffnet den Chart zum Schluss der Endkerze, die Karte nennt eine beendete Formation „bitti“ mit Ergebnis.

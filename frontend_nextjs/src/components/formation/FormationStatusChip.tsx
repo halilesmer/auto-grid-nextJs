@@ -57,6 +57,12 @@ export function FormationStatusChip({ hit, open, onToggle }: { hit: ScanHit | nu
           ) : (
             <VerdictIcon.icon size={13} aria-hidden="true" className={cn('@min-[79rem]/formation-main:hidden', VerdictIcon.tone)} data-testid="status-verdict-icon" data-verdict={hit.candidate.verdict} />
           )}
+          {ended && ended.r !== null ? (
+            // dar düzende pil yok: simgenin yanında işaretli R (1206-A17); renk tek başına taşımaz, eksi/artı işareti ve simge de var
+            <span className={cn('text-xs font-semibold tabular-nums @min-[79rem]/formation-main:hidden', ended.kind === 'stop' ? 'text-danger' : 'text-success')} data-testid="status-ended-r">
+              {format.number(ended.r, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' })}
+            </span>
+          ) : null}
           <span className="hidden items-center gap-1 @min-[79rem]/formation-main:inline-flex" data-testid="status-full">
             {ended && EndedIcon ? (
               <EndedPill ended={ended} testId="status-ended" />

@@ -228,4 +228,29 @@ test.describe('FRM-55 Geçmiş', () => {
     await expect(pill).toContainText(`${msg('formation.ended')} · ${msg('formation.hist.result.stop')}`);
     await expect(page.getByTestId('candidate-item').getByTestId('verdict-pill')).toHaveCount(0);
   });
+
+  test('Kart üst etiketi: bitmiş işlemin R sonucu işaretli, hem dar hem geniş düzende (1206-A17)', { tag: '@FRM-55' }, async ({ page, worker }) => {
+    const butBars = named('e2e/fixtures/formation/but-buy-h4-02.json', parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/but-buy-h4-02.json', 'utf-8')))).bars;
+    const at = 1763582400;
+    const until = at + 14400 * 12;
+    worker.state.settings[DEMO_ID] = { LOOP_INTERVAL_SECONDS: 2, SYMBOLS: groupZones([makeZone({ symbol: 'EURUSD' })]) };
+    worker.state.ratesSeries = { D1: [], H4: butBars.filter((b) => b.time + 14400 <= until).map((b) => [b.time, b.open, b.high, b.low, b.close]), H1: [], M15: [[until - 900, 1, 1, 1, 1]] };
+    await seedFixtureTrend(page, trendOf(butBars), true);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${URL}&form=BUT&at=2025-11-19T20:00`);
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+    const chip = page.getByTestId('formation-status-chip');
+    // dar düzen: simge + işaretli R (renk tek başına taşımaz: ✕ ve eksi işareti)
+    const narrow = page.getByTestId('status-ended-r');
+    await expect(narrow).toBeVisible();
+    await expect(narrow).toHaveText(/^[−-]1,00$/);
+    await expect(narrow).toHaveClass(/text-danger/);
+    await expect(chip.getByTestId('status-ended-icon')).toBeVisible();
+    // sözlü ad R'yi taşır
+    await expect(chip).toHaveAttribute('aria-label', /[−-]1,00/);
+    // geniş düzen: pil R'yi taşır, dar etiket gizlenir
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await expect(page.getByTestId('status-ended')).toContainText(/[−-]1,00/);
+    await expect(narrow).toBeHidden();
+  });
 });
