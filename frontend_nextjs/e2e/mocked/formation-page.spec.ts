@@ -2116,6 +2116,8 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await page.goto(`/chart?account=${DEMO_ID}`);
     await waitForPass(worker, 1);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-favorites-scan-ms', /^\d+$/);
+    // auch die Suche der Seite selbst muss fertig sein: sonst kann sie unter Last nach der Favoriten-Suche enden und die Ausgangswerte unten verschieben
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
     const putsBefore = await scanPuts(page);
     const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('grid-robot-analysis-prefs') ?? '{}').state?.trend?.minSize as number | undefined);
     const applied = await stored();
