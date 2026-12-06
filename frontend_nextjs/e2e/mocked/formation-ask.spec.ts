@@ -41,6 +41,8 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
 
     await page.getByTestId('formation-ask-yes').click();
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
+    // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
+    console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
     await expect(ask).toHaveCount(0);
     expect(new Set(scanTfs(worker))).toEqual(new Set(['D1', 'H4', 'H1', 'M15']));
     // Das Ergebnis steht als Abzeichen in der Formationsreihe; keine Meldung unten, die Bedienelemente verdeckt (1117-C1.2)
@@ -69,6 +71,8 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
     await search.click();
     await expect(page.getByTestId('formation-ask')).toHaveCount(0);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
+    // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
+    console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
     await expect(search).toHaveCount(0);
 
     // Neues Symbol: die Antwort gilt nicht weiter
@@ -80,6 +84,8 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     await page.goto(URL);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
+    // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
+    console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
     await expect(page.getByTestId('formation-ask')).toHaveCount(0);
     await expect(found(page)).toBeVisible();
   });
@@ -106,6 +112,8 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
     await expect(formsNote(page)).toHaveText(msg('chart.formation.searching'));
     release();
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
+    // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
+    console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
     await expect(page.locator('[data-testid^="formation-form-"]').first()).toBeVisible();
     const notes = await page.evaluate(() => (window as unknown as { __notes: string[] }).__notes);
     expect(notes.filter((n) => n.includes(msg('chart.formation.noneTf')))).toEqual([]);
@@ -118,6 +126,8 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
     await page.goto(URL);
     await page.getByTestId('formation-ask-yes').click();
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
+    // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
+    console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
     const done = page.getByRole('status').filter({ hasText: msg('formation.ask.done', { symbol: 'EURUSD' }) });
     await expect(done).toHaveCount(1);
     await expect(done.getByRole('button', { name: msg('formation.ask.show') })).toBeVisible();
@@ -129,6 +139,8 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
     await expect(page.getByTestId('formation-ask')).toHaveCount(0);
     await expect(page.getByTestId('analysis-chart')).toBeVisible();
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
+    // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
+    console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
     expect(new Set(scanTfs(worker))).toEqual(new Set(['D1', 'H4', 'H1', 'M15']));
     await expect(found(page)).toBeVisible();
     await expect(page.getByTestId('formation-form-ABCD')).toBeVisible();
@@ -157,6 +169,8 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
     void worker;
     await page.goto(`${URL}&form=ABCD`);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
+    // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
+    console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
     await page.evaluate(() => { history.pushState(null, '', `/chart${location.search.replace('EURUSD', 'XAUUSD')}`); });
     await expect(page.getByTestId('formation-ask')).toContainText(msg('formation.ask.question', { symbol: 'XAUUSD' }));
   });

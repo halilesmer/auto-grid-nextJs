@@ -67,6 +67,8 @@ test('Tarama bir çizim aracı etkinken biterse fiyat ölçeği değişmez; form
   // The scan ends between the two clicks
   release();
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
+  console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
   await page.waitForTimeout(500); // the chart draws the new scale on the next frames
   await page.mouse.move(x2, y, { steps: 3 }); await page.mouse.click(x2, y);
   await expect.poll(async () => (await stored(page)).length).toBe(1);
@@ -114,6 +116,8 @@ test('Tarama fare basılıyken biter: ölçek yerinde kalır, formasyonu göster
   await page.mouse.move(box.x + box.width * .8, y); await page.mouse.down();
   release();
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
+  console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
   await page.mouse.up();
   // The press ended after the search: the axis did not move (1206-A16 C), the press does not stay stuck
   await expect.poll(async () => { await draw(x1, x2, y); return (await stored(page)).at(-1)!.points[0].price; }).toBeCloseTo(before, 1);
@@ -149,6 +153,8 @@ test('1206-A16 C: tarama bitince fiyat ekseni yerinde kalır; formasyonu yeniden
   const before = await priceAt();
   release();
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
+  console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
   await page.waitForTimeout(500); // the chart would draw a new scale on the next frames
   // Measured before the change: the axis went from 93.7–101.8 to 91.5–117.4 here (×3.2); the same row then held another price
   expect(await priceAt()).toBeCloseTo(before, 1);
