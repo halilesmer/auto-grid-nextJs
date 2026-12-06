@@ -222,13 +222,35 @@ export function zoneRectAt(env: Env, z: { tf: ContextTimeframe; members: readonl
   const bars = env.views.get(z.tf)?.bars;
   if (!bars) return null;
   const dur = TIMEFRAME_SEC[z.tf];
+  const byTime = zoneTimeIndex.on ? indexByTime(bars) : null;
   const rects = z.members.filter((m) => {
-    const idx = bars.findIndex((b) => b.time === m.time);
+    const idx = byTime ? (byTime.get(m.time) ?? -1) : bars.findIndex((b) => b.time === m.time);
     const last = idx < 0 ? undefined : bars[idx + N];
     return last !== undefined && last.time + dur <= dTime;
   }).map((m) => m.rect);
   if (rects.length === 0) return null;
   return { top: Math.max(...rects.map((r) => r.top)), bottom: Math.min(...rects.map((r) => r.bottom)) };
+}
+
+/**
+ * Kerze je Öffnungszeit, einmal je Kerzenliste (1206-A4): `zoneRectAt` sucht für jedes Mitglied jeder Zone die Kerze seines Fraktals. Vorher lief dafür
+ * `findIndex` über alle Kerzen, bei jeder Messung einer Basis neu. Gleiches Ergebnis wie `findIndex`: je Zeit die erste Kerze, sonst keine. Die Tabelle gilt
+ * für genau eine Liste: der Kontext kopiert die Kerzen beim Bau, und jede Ansicht (`FormationContext.view`) ist eine neue Teilliste; niemand fügt danach Kerzen
+ * an oder ändert ihre Zeit. `zoneTimeIndex.on = false`: wieder `findIndex` (nur für den Test der Gleichheit, FRM-60).
+ */
+export const zoneTimeIndex = { on: true };
+const timeIndex = new WeakMap<Bars, Map<number, number>>();
+function indexByTime(bars: Bars): Map<number, number> {
+  let byTime = timeIndex.get(bars);
+  if (!byTime) {
+    byTime = new Map();
+    for (let i = 0; i < bars.length; i++) {
+      const time = bars[i].time;
+      if (!byTime.has(time)) byTime.set(time, i);
+    }
+    timeIndex.set(bars, byTime);
+  }
+  return byTime;
 }
 
 /** Zeitpunkt von D für die Zonenzeilen: das echte D, sonst unbegrenzt (die Zeile misst am Ziel-Preis; ein Zwischenextrem ist kein D) */

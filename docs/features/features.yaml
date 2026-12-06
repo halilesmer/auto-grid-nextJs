@@ -3128,6 +3128,15 @@ kategorien:
           - "Playwright-Test e2e/mocked/formation-earlier-lazy-lib.spec.ts (@FRM-59) ausführen (frühere Kandidaten je Suche höchstens 40, vorher etwa 299; zu jedem Schluss von Fixtures und drei echten Reihen, aufsteigend, absteigend und zufällig gefragt: gezeigter Handel, Handelsbuch und Formationsverlauf gleich dem Weg ohne Abkürzung)."
         erwartet: Eine frühere Suche misst nur die früheren Basen, deren Handel laufen kann, und zeigt zu jedem Schluss denselben Handel wie vorher.
 
+      - id: FRM-60
+        titel: "Harmoniken: Zonenzeilen suchen die Kerze eines Zonenmitglieds einmal je Kerzenliste"
+        beschreibung: "1206-A4. Die heutige Suche der Harmoniken (Gartley, Bat, Butterfly, Crab, Cypher) misst jede Basis im Verlaufsfenster mit Zonen (auf der M15-Seite etwa 2000 Messungen). Jede Messung prüft die Zonenzeile (GAR-10, BAT-11, BUT-12, CRB-12, CYP-09); dafür suchte zoneRectAt (xabcd.ts) für jedes Mitglied jeder Zone die Kerze seines Fraktals mit findIndex über alle Kerzen. Das war der größte Teil der Harmoniken in der kalten Suche. Jetzt baut zoneRectAt je Kerzenliste einmal eine Tabelle Zeit → Kerze (je Zeit die erste Kerze, wie findIndex). Der Kontext kopiert die Kerzen, jede Ansicht ist eine neue Teilliste, also gilt die Tabelle genau für ihre Liste. Das Ergebnis ändert sich nicht (Golden aller Formationen gleich; zu jedem Schluss gleich dem Weg mit findIndex, zoneTimeIndex.on = false). Gemessen wird Arbeit, nicht Zeit: gelesene Kerzen bei wiederholten Aufrufen mit derselben Liste."
+        code: [frontend_nextjs/src/lib/formation/xabcd.ts, frontend_nextjs/e2e/mocked/formation-zone-index-lib.spec.ts]
+        tiers: [e2e]
+        pruefung:
+          - "Playwright-Test e2e/mocked/formation-zone-index-lib.spec.ts (@FRM-60) ausführen (200 Aufrufe mit drei Mitgliedern auf 2000 Kerzen lesen höchstens 4400 Kerzen, vorher 1 191 000; zu jedem Schluss von Harmoniken-Fixtures, EURUSD H4 und XAUUSD H4+H1+M15, aufsteigend, absteigend und zufällig gefragt: Treffer der Harmoniken, Handelsbuch und Formationsverlauf gleich dem Weg mit findIndex)."
+        erwartet: Die Zonenzeilen der Harmoniken lesen jede Kerzenliste einmal und zeigen zu jedem Schluss dieselben Treffer wie vorher.
+
   # ---------------------------------------------------------------------------
   - id: NWS
     titel: Nachrichten (Wirtschaftskalender)
