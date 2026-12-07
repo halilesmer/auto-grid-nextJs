@@ -15,7 +15,6 @@ import { eventName } from '@/lib/formation/alarm';
 import { HISTORY_LIMIT, type HistoryEntry } from '@/lib/formation/alarmHistory';
 import { ruleHasNoSize } from '@/lib/formation/params';
 import { SCAN_FORMATIONS } from '@/lib/formation/scan';
-import { TrendSettingsPanel } from '@/components/chart-workspace/TrendSettingsPanel';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { legSummary } from '@/lib/formation/trdPath';
 import { cn } from '@/lib/utils';
@@ -26,32 +25,21 @@ const REST_STATUS = { none: 'formation.alarm.status.rest.none', gone: 'formation
 const RULE_LABEL = { welle: 'formation.alarm.trend.rule.welle', geruest: 'formation.alarm.trend.rule.geruest', filter: 'formation.alarm.trend.rule.filter', welle382: 'formation.alarm.trend.rule.welle382' } as const satisfies Record<string, MessageKey>;
 const REST_NOTE = { none: 'formation.alarm.rest.none.note', gone: 'formation.alarm.rest.gone.note', checking: 'formation.alarm.checking.note' } as const satisfies Record<string, MessageKey>;
 
-/** Nur lesende Zeile mit den Trend-Einstellungen des Charts; [Ayarlar] klappt dasselbe Panel auf wie das Zahnrad im Chart */
+/** Nur lesende Zeile mit den Trend-Einstellungen des Charts; geändert werden sie über den Reiter „Ayarlar“ bzw. das Zahnrad im Chart (1207-A1: eigener Knopf entfernt) */
 function TrendRow() {
   const t = useT();
   const fmt = useFormat();
   const trend = useAnalysisPrefsStore((s) => s.trend);
-  const [open, setOpen] = useState(false);
   const rule = trend.rule === 'groesse' ? t('cw.trend.minSize') : t(RULE_LABEL[trend.rule]);
   const size = ruleHasNoSize(trend.rule) ? '' : ` · ${fmt.number(trend.minSize, { maximumFractionDigits: 2 })} ATR`;
   const leg = legSummary(trend);
   return (
     <div className="flex flex-col gap-1" data-testid="formation-alarm-trend">
-      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="min-w-0" data-testid="formation-alarm-trend-text">
-          {t('formation.alarm.trend')}: {rule}
-          {size} · {t('formation.alarm.trend.closes', { count: trend.changeCloses })}
-          {leg && ` · ${t(`cw.trend.leg.summary.${leg.kind}` as MessageKey, { value: fmt.number(leg.value, { maximumFractionDigits: 3 }) })}`}
-        </span>
-        <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} hint={t('formation.alarm.trend.settings.hint')} data-testid="formation-alarm-trend-settings">
-          {t('formation.alarm.trend.settings')}
-        </Button>
-      </div>
-      {open && (
-        <div className="alarm-scroll max-h-72 overflow-y-auto rounded-md border border-border" data-testid="formation-alarm-trend-panel">
-          <TrendSettingsPanel />
-        </div>
-      )}
+      <span className="min-w-0 text-xs text-muted-foreground" data-testid="formation-alarm-trend-text">
+        {t('formation.alarm.trend')}: {rule}
+        {size} · {t('formation.alarm.trend.closes', { count: trend.changeCloses })}
+        {leg && ` · ${t(`cw.trend.leg.summary.${leg.kind}` as MessageKey, { value: fmt.number(leg.value, { maximumFractionDigits: 3 }) })}`}
+      </span>
     </div>
   );
 }
