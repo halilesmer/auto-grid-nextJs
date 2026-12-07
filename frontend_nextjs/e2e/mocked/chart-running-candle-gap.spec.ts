@@ -64,3 +64,30 @@ test('Boşluk aralığı içindeki saate uzansa da canlı fiyat canlı mumu çiz
   }).toBe(`${latest}:${price}`);
   expect(errors).toEqual([]);
 });
+
+test('Yayın sonraki saatin mumunu yazıp kesilince aramanın eski koşan mumu grafiği çökertmez', { tag: '@FRM-31' }, async ({ page, worker }) => {
+  // 1207-C1, second cause: the stream writes the live candle of the next hour, then stops (`market_open: false` → no live price).
+  // The running candle of the search is still the one of the previous hour, before the last row of the series: update() would throw.
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const latest = seriesWithGapInCurrentHour(worker);
+  worker.state.ratesMissing = [];
+  await page.goto(URL);
+  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  await expect(page.locator('[data-last-price]')).toHaveCount(1);
+  expect(Number((await page.locator('[data-last-price]').getAttribute('data-last-price'))!.split(':')[0])).toBe(latest);
+  // From here the search gets no new M15 candles: its running candle stays the one of this hour
+  await page.route(/\/api\/market\/[^/]+\/rates\?.*timeframe=M15/, () => {});
+  const chart = page.getByTestId('analysis-chart');
+  await expect.poll(() => worker.openSockets).toBeGreaterThan(0);
+  const push = (price: number, open = true) => worker.pushMetrics({ account_id: DEMO_ID, symbol: 'EURUSD', price, market_open: open });
+  await expect.poll(async () => { push(1.0061); return chart.getAttribute('data-last-bar'); }).toBe(`${latest}:1.0061`);
+  // Three minutes later on the page clock: the next hour has started, the stream writes its candle
+  await page.clock.fastForward('03:00');
+  await expect.poll(async () => { push(1.0062); return chart.getAttribute('data-last-bar'); }).toBe(`${latest + H}:1.0062`);
+  // The stream stops: the running candle of the search (previous hour) comes back
+  push(1.0062, false);
+  await expect(page.locator('[data-last-price]')).toHaveAttribute('data-last-price', new RegExp(`^${latest}:`));
+  await expect(page.getByTestId('chart-page')).toBeVisible();
+  expect(errors).toEqual([]);
+});

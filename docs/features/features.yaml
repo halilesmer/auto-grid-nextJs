@@ -2838,7 +2838,7 @@ kategorien:
         pruefung:
           - Playwright-Test e2e/mocked/formation-page-lib.spec.ts (@FRM-31) ausführen (runningBar mit Preis in der Kerze, über High, unter Low, ohne laufende Kerze oder Preis).
           - Playwright-Test e2e/mocked/formation-page.spec.ts (@FRM-31) ausführen (Chart endet auf dem M15-Preis, Trefferzahlen unverändert).
-          - Playwright-Test e2e/mocked/chart-running-candle-gap.spec.ts (@FRM-31) ausführen (fehlender Bereich bis in die laufende Stunde, H1; die Seite stürzt nicht ab, die laufende Kerze der Suche steht, und der Live-Preis zeichnet seine Kerze).
+          - Playwright-Test e2e/mocked/chart-running-candle-gap.spec.ts (@FRM-31) ausführen (fehlender Bereich bis in die laufende Stunde, H1; die Seite stürzt nicht ab, die laufende Kerze der Suche steht, und der Live-Preis zeichnet seine Kerze; der Stream schreibt die Kerze der nächsten Stunde und bricht ab, die alte laufende Kerze der Suche stürzt die Seite nicht ab).
           - "Im echten Browser auf dem DEMO-Konto prüfen (nur lesen): 15m und D zeigen denselben aktuellen Preis."
         erwartet: Alle Zeitintervalle zeigen denselben aktuellen Preis, die laufende Kerze steht rechts, und die Trefferliste ändert sich dadurch nicht.
 
