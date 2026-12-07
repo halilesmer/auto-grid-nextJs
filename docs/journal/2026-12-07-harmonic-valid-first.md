@@ -46,6 +46,10 @@ In the series gar-sell-h4-01 (the same candles as tdf-flag-h4-01), Crab sell, cl
 
 The first two tests and the last test failed before the change (shown verdict `invalid` at close 105 and 68).
 
+Each context in this test is isolated from the shared memo of earlier closes (`isolateShown`). The memo shares rule-B results between contexts with the same candles and settings (1204-A3.2) and does not know the test switch. Without the isolation, a context with C read the earlier closes of a context without C in the same process: at bat-sell-h4-02 close 106 a fresh context showed the buy Bat instead of the end of the sell Bat. In production the switch does not change, so the memo is correct. With isolated contexts the comparison gives the same 18 differences in the same 7 series.
+
+Changed test: `formation-gar-bat-lib.spec.ts`, "bat-sell-h4-02". It asserted the old priority: at 10-24 16:00 the earlier running buy Bat (verdict invalid) was shown. This is one of the 18 differences of the decision. Now the test asserts the valid sell Bat at 10-24 16:00, the end of the sell trade at 10-24 20:00 (TP2), the running buy Bat again at 10-27 04:00, and its end at 10-27 16:00 (unchanged). The buy Bat stays in the search and shows its end once, as before.
+
 ## Cost
 
 C compares the verdicts of candidates that the search already measured. It adds no measurement.

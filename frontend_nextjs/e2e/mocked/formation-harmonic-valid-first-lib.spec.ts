@@ -13,6 +13,7 @@ import { parseFixture } from '../../src/lib/formation/fixture';
 import type { ContextTimeframe, TrendSettings } from '../../src/lib/formation/params';
 import { scanFormations, type ScanFormation } from '../../src/lib/formation/scan';
 import type { Candidate, FormationBar } from '../../src/lib/formation/types';
+import { isolateShown } from '../../src/lib/formation/shownTrade';
 import { harmonicValidFirst } from '../../src/lib/formation/xabcd';
 import { CHART_TREND_HL2, named, trendOf } from '../fixtures/formation-trend';
 import { XAUUSD_M15_0925_1008 } from '../fixtures/formation-ghost-xau-rows';
@@ -35,9 +36,19 @@ function fixture(name: string): Series {
   return { name, symbol: fx.symbol, tf: fx.timeframe as ContextTimeframe, bars: fx.bars, trend: trendOf(fx.bars) };
 }
 
+/**
+ * Eigener Kontext ohne Merkzettel (`isolateShown`): der Merkzettel teilt frühere Schlüsse zwischen Kontexten derselben Reihe und Einstellungen (1204-A3.2), er kennt den
+ * Schalter `harmonicValidFirst` nicht. Ohne Abschirmung läse ein Kontext mit C die Schlüsse eines Kontexts ohne C
+ */
+function contextOf(s: Series): FormationContext {
+  const ctx = new FormationContext(s.symbol, { [s.tf]: { bars: s.bars, missing: [] } }, { trend: s.trend });
+  isolateShown(ctx);
+  return ctx;
+}
+
 /** Gezeigter Kandidat der Formation zum Schluss der Kerze `i` (frischer Kontext, Kerzen bis `i`) */
 function shownAt(s: Series, form: ScanFormation, i: number): Candidate | undefined {
-  const ctx = new FormationContext(s.symbol, { [s.tf]: { bars: s.bars, missing: [] } }, { trend: s.trend });
+  const ctx = contextOf(s);
   return scanFormations(ctx, s.bars[i].time + TIMEFRAME_SEC[s.tf], [form]).find((h) => h.form === form)?.candidate;
 }
 
@@ -95,8 +106,8 @@ for (const load of SERIES) {
     test(`C verdrängt nie einen gültigen Handel: ${probe.name}, Schlüsse ${from}–${to - 1} (1121-A1.3, 1207-A8)`, { tag: ['@FRM-07', '@FRM-54'] }, () => {
       const s = load();
       const dur = TIMEFRAME_SEC[s.tf];
-      const off = new FormationContext(s.symbol, { [s.tf]: { bars: s.bars, missing: [] } }, { trend: s.trend });
-      const on = new FormationContext(s.symbol, { [s.tf]: { bars: s.bars, missing: [] } }, { trend: s.trend });
+      const off = contextOf(s);
+      const on = contextOf(s);
       const changed: string[] = [];
       try {
         for (let i = from; i < to; i++) {
