@@ -64,8 +64,6 @@ test.describe('UI-12 Kopfleiste bei schmaler Breite', () => {
       await page.goto(url);
       await expect(page.getByTestId(bar)).toBeVisible();
       await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
-      // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
-      console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
       // Einzige Ausnahme: die Formationszeile scrollt waagerecht (overflow-x-auto, so entworfen); für ihre Knöpfe zählt die Box der Zeile
       const outside = await page.getByTestId(bar).evaluate(el => [...el.querySelectorAll<HTMLElement>('button, input, [role=combobox]')]
         .map(b => {

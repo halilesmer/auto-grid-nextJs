@@ -352,8 +352,6 @@ test.describe('ANA-25 Trendlinie: Menü per Rechtsklick und Doppelklick', () => 
     await seedFixtureTrend(page, trendOf(garBars), true);
     await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&form=ABCD`);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
-    // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
-    console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
     await page.getByTestId('trend-toggle').click();
     await expect(chart(page)).toHaveAttribute('data-trend-segments', /\d/);
     await rightClick(page);

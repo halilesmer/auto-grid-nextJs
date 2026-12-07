@@ -275,8 +275,6 @@ test.describe('UI-07 Hinweise: Abdeckung', () => {
     // Die Karte hängt nicht an der Formationssuche, die Abdeckung schon: erst wenn sie fertig ist, kommen auf /chart die Formations-Knöpfe
     // (formation-form-CRB, formation-form-LIB, formation-forms-more, formation-d-badge; gemessen 95 → 99 Bedienelemente). Diese Wartezeit bleibt hier absichtlich.
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
-    // GEÇİCİ ölçüm (1205-A2.2): CI'da tarama süresi; birleşmeden önce kaldırılır
-    console.log('SCANMS', test.info().file.split('/').pop(), test.info().title, await page.getByTestId('chart-page').getAttribute('data-scan-ms'));
     expect(await unhinted(page)).toEqual([]);
   });
 });
