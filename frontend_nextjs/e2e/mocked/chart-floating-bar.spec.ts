@@ -9,6 +9,9 @@ import { msg } from '../fixtures/i18n';
 import { DEMO_ID, expect, test } from '../fixtures/test';
 
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
+// The mock computes its candles from the clock (sine curve), so the formation search and its strips depend on the hour. With the real clock the
+// phone drawing (y 320, PR 770) missed at some hours (02:00, 02:30, 04:00, 05:00 UTC: no floating bar after the click). A fixed weekday clock keeps the chart the same.
+test.use({ fakeNow: '2026-12-02T09:00:00Z' });
 const KEY = 'grid-robot-chart-workspaces-v1';
 test.setTimeout(90_000);
 
