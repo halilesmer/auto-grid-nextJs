@@ -3,6 +3,9 @@ import { DEMO_ID, test, expect } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
 
 const CHART_URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
+// Fixed clock: the mock computes its candles from the clock, so the formation search and the strips of the page change with the hour.
+// At 22:21 UTC the empty click point of the test "Linie unter der Maus" was not on the chart (PR 779). A describe below has its own clock.
+test.use({ fakeNow: '2026-12-07T10:00:00Z' });
 const rsiText = (page: Page) => page.locator('[data-indicator-value="RSI"]').innerText();
 const rowOf = (page: Page, kind: string) => page.locator(`[data-indicator-row="${kind}"]`);
 /** Screen box of one chart pane (price pane first). Lightweight Charts draws one table row per pane. */
@@ -54,6 +57,8 @@ async function hoverRsiLine(page: Page, firstX?: number) {
 test('Indikatorwerte folgen dem Fadenkreuz und kehren zum letzten Wert zurück', { tag: '@ANA-22' }, async ({ page, worker }) => {
   void worker;
   await openChart(page);
+  // The legend row shows "RSI" before the first value; read the last value only when it is there
+  await expect.poll(() => rsiText(page)).toMatch(/\d/);
   const last = await rsiText(page);
   const pane = await paneBox(page, 0);
   await page.mouse.move(pane.x + pane.width * 0.3, pane.y + pane.height * 0.5);
