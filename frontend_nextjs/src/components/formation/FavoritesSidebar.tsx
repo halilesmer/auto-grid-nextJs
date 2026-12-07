@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AlertTriangle, Bell, Loader2, Plus } from 'lucide-react';
 import { useSymbolAlarmMenu } from '@/components/formation/SymbolAlarmMenu';
 import { FavoriteFlag } from '@/components/formation/FormationSelectors';
@@ -79,6 +79,14 @@ export function FavoritesSidebar({ accountId, favorites, rows, ages, nowSec, act
   const gapCount = favorites.filter((s) => gaps[s]).length;
   // Rechtsklick auf eine Zeile: Alarm für das Produkt (1202-A3); die Glocke zeigt einen eigenen Alarm
   const alarmMenu = useSymbolAlarmMenu(accountId);
+  // 1207-A3.2: the age of the rows moves on once a minute, also when nothing else changes
+  const [, setMinute] = useState(0);
+  const hasAges = ages !== undefined;
+  useEffect(() => {
+    if (!hasAges) return;
+    const timer = setInterval(() => setMinute((m) => m + 1), 60_000);
+    return () => clearInterval(timer);
+  }, [hasAges]);
 
   return (
     <aside className="flex h-full min-h-0 flex-col" data-testid="favorites-sidebar" aria-label={t('formation.fav.title')}>

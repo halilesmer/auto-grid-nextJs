@@ -252,6 +252,8 @@ export class MockWorker {
   userPrefsDelayMs = 0;
   /** USR-13: Verzögerung der Antwort auf GET /me/prefs in ms (Ladezustand prüfen) */
   userPrefsGetDelayMs = 0;
+  /** Verzögerung (ms) der GET-Antworten der Aufzeichnung (/formation-history), 1207-A3.3 */
+  formationHistoryGetDelayMs = 0;
   /** USR-13: so viele GET /me/prefs antworten noch mit 500 (Wiederholungen prüfen) */
   userPrefsGetFailures = 0;
   newsAvailable = true;
@@ -468,6 +470,9 @@ export class MockWorker {
 
     if (this.userPrefsDelayMs > 0 && method === 'PUT' && url.pathname.startsWith('/api/me/prefs/')) {
       await new Promise((resolve) => setTimeout(resolve, this.userPrefsDelayMs));
+    }
+    if (this.formationHistoryGetDelayMs > 0 && method === 'GET' && url.pathname.startsWith('/api/formation-history/')) {
+      await new Promise((resolve) => setTimeout(resolve, this.formationHistoryGetDelayMs));
     }
     if (method === 'GET' && url.pathname === '/api/me/prefs') {
       if (this.userPrefsGetDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.userPrefsGetDelayMs));

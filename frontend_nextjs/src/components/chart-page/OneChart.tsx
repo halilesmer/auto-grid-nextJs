@@ -366,11 +366,14 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const historySettings = useMemo<HistorySettings>(() => ({ trend: historyTrend, entryRule: entryRuleOn() }), [historyTrend]);
   const scanSlot = useFavoritesScanStore((s) => Object.values(s.doneAt).reduce((a, b) => Math.max(a, b), 0));
   useFormationHistorySync({ active: favorites.ready && favorites.symbols.length > 0 && sidebar.favoritesOpen, accountId, symbols: favorites.symbols, settings: historySettings, offsetSec, tick: scanSlot });
-  const historyRows = useFormationHistoryStore((s) => (accountId ? s.caches[accountId]?.byKey[setKeyOf(historySettings)]?.rows : undefined));
+  const historyCopy = useFormationHistoryStore((s) => (accountId ? s.caches[accountId]?.byKey[setKeyOf(historySettings)] : undefined));
+  // 1207-A3.3: the browser copy can be old when the list opens (the sync runs only while it is open); open trades count only from a copy read after that moment
+  const listOpenedAt = useFormationHistoryStore((s) => (accountId ? (s.activeSince[`${accountId}|${setKeyOf(historySettings)}`] ?? null) : null));
+  const freshRows = historyCopy && listOpenedAt !== null && historyCopy.fetchedAt >= listOpenedAt ? historyCopy.rows : undefined;
   const openTrades = useMemo<OpenTrade[]>(() => {
     const fav = new Set(favorites.symbols);
-    return openRows(historyRows ?? []).filter((r) => fav.has(r.symbol));
-  }, [historyRows, favorites.symbols]);
+    return openRows(freshRows ?? []).filter((r) => fav.has(r.symbol));
+  }, [freshRows, favorites.symbols]);
   const results = useMemo(
     () => withOpenTrades(Object.fromEntries(favorites.symbols.filter((s) => found[s]).map((s) => [s, found[s]])), openTrades),
     [favorites.symbols, found, openTrades],
@@ -401,7 +404,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     for (const symbol of rows) {
       const at = newestValidAt(results[symbol], favScope, filter);
       if (at === null) continue;
-      out[symbol] = { validAt: Number.isFinite(at) ? at : null, isNew: !Number.isFinite(at) || at >= scanSlot };
+      // 1207-A3.1: before the first favorites scan (slot 0) nothing is new; else every recorded trade would count as new
+      out[symbol] = { validAt: Number.isFinite(at) ? at : null, isNew: scanSlot > 0 && (!Number.isFinite(at) || at >= scanSlot) };
     }
     return out;
   }, [rows, results, favScope, filter, scanSlot]);

@@ -120,6 +120,14 @@ export function useFormationHistorySync({ active, accountId, symbols, settings, 
   // Fingerabdruck statt Objekt: eine neue Instanz mit gleichem Inhalt startet nichts neu
   const settingsJson = JSON.stringify(settings);
 
+  // 1207-A3.3: açılış anı; `tick` ile yeniden taramada değişmez, yalnız açılıp kapanınca
+  useEffect(() => {
+    if (!active || !accountId) return;
+    const key = `${accountId}|${setKey}`;
+    useFormationHistoryStore.getState().setActive(key, true);
+    return () => useFormationHistoryStore.getState().setActive(key, false);
+  }, [active, accountId, setKey]);
+
   useEffect(() => {
     if (!active || !accountId) return;
     const store = useFormationHistoryStore.getState();

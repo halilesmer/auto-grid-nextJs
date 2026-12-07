@@ -74,6 +74,23 @@ test.describe('FRM-55 Geçmiş', () => {
     await expect(page.getByTestId('favorites-row-age')).toBeVisible();
   });
 
+  // 1207-A3.3: an old browser copy (trade still open there, ended on the worker) does not keep the trade in the list after the list opens
+  test('Eine alte Kopie des Browsers hält einen beendeten Handel nicht in Zorunlu şartlar', { tag: '@FRM-29' }, async ({ page, worker }) => {
+    const ended = trade('t', { form: 'CRB', tf: 'D1', status: 'stopped', rule_version: RULE_VERSION.CRB, valid_at: NOW - DAY });
+    seed(worker, [ended]);
+    // The record answers late: the list is open before the copy is read again
+    worker.formationHistoryGetDelayMs = 4000;
+    const old = { ...ended, status: 'tp1', ended: undefined, updated_at: undefined, end_time: null, result_r: null };
+    await page.addInitScript(([account, set, row]) => {
+      localStorage.setItem('grid-robot-formation-history', JSON.stringify({ state: { caches: { [account]: { sets: [], byKey: { [set]: { rows: [row], cursors: [], fetchedAt: 1 } } } } }, version: 1 }));
+    }, [DEMO_ID, SET, old] as const);
+    await open(page, worker);
+    await expect(page.getByTestId('fav-only-valid')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('fav-form-GAR')).toBeVisible();
+    // Before the fix the old copy showed CRB until the record answered
+    await expect(page.getByTestId('fav-form-CRB')).toHaveCount(0, { timeout: 500 });
+  });
+
   test('Zeilen mit Ergebnis, Enddatum, alter Regelversion; Fuß mit Stand und kısmi; Favoritenliste bleibt', { tag: '@FRM-55' }, async ({ page, worker }) => {
     seed(worker, [
       trade('a', { end_time: NOW - 8 * DAY }),
