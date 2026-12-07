@@ -239,14 +239,27 @@ test.describe('FRM-39 Handelsblock AB=CD (TP2, Ergebnisse in R)', () => {
     for (const k of ['stop', 'tp1', 'tp12']) await expect(block.getByTestId(`trade-outcome-${k}`)).toHaveAttribute('data-active', 'false');
   });
 
-  test('Status: Harmonik und andere Formationen haben keine Statuszeile', { tag: '@FRM-39' }, async ({ page, worker }) => {
-    await openPage(page, worker, 'tdf-flag-h4-02', 1770782400, 'TDF');
-    await expect(page.getByTestId('trade-block').getByTestId('trade-status')).toHaveCount(0);
+  // Alle Formationen der Seite tragen seit 1203-P1 Schritt 7 einen Stand nach dem Einstieg (TDF war die letzte). Ein Handel ohne Stand gibt es noch vor dem Einstieg: tdf-bad-h4-02 zum Schluss
+  // von Kerze 168 (1761940800): das Dreieck im Aufbau steht (H1, L1, H2), die Bruchkerze fehlt. Stop und das eine Ziel stehen im Block, der Einstieg fehlt (—), und es gibt keinen Stand.
+  // (Vorher tdf-tri-h4-01 vor der Bruchkerze: dort läuft seit Kerze 168 eine ungültige Schale, und gegen das Dreieck im Aufbau behält sie den Vorrang, 1205-A1.3.)
+  const beforeEntry = async (page: Page, worker: MockWorker) => {
+    await openPage(page, worker, 'tdf-bad-h4-02', 1761940800, 'TDF');
+    const block = page.getByTestId('trade-block');
+    // Vorbedingung: der Block ist gezeichnet, mit Werten für Stop und Ziel und ohne Einstieg (sonst zählen die „0“ unten ins Leere)
+    await expect(block).toBeVisible();
+    await expect(block.getByTestId('trade-entry')).toContainText('—');
+    await expect(block.getByTestId('trade-stop')).not.toHaveText(/^\s*—\s*$/);
+    await expect(block.getByTestId('trade-tp1')).not.toHaveText(/^\s*—\s*$/);
+    return block;
+  };
+
+  test('Status: ein Handel vor dem Einstieg hat keine Statuszeile', { tag: '@FRM-39' }, async ({ page, worker }) => {
+    const block = await beforeEntry(page, worker);
+    await expect(block.getByTestId('trade-status')).toHaveCount(0);
   });
 
-  test('Harmonik und andere Formationen: keine TP2-Zelle, kein Ergebnisfeld', { tag: '@FRM-39' }, async ({ page, worker }) => {
-    await openPage(page, worker, 'tdf-flag-h4-02', 1770782400, 'TDF');
-    const block = page.getByTestId('trade-block');
+  test('Ein Handel vor dem Einstieg: keine TP2-Zelle, kein Ergebnisfeld', { tag: '@FRM-39' }, async ({ page, worker }) => {
+    const block = await beforeEntry(page, worker);
     await expect(block.getByTestId('trade-tp2')).toHaveCount(0);
     await expect(block.getByTestId('trade-outcomes')).toHaveCount(0);
   });

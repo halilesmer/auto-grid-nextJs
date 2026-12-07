@@ -9,13 +9,17 @@
  * der Kerzen. TDF-19 (Kauf erst mit dem Schluss über der Oberkante der Zone von H1) hat beim Dreieck dieselbe Messung wie TDF-04. TDF-26 (kein
  * Einstieg in der Box) ist nach dem Schluss außerhalb ☐ (der Einstieg liegt außerhalb), vorher „nicht messbar“. TDF-27 ist entfallen.
  */
-import type { FormationContext } from './context';
+import type { FormationContext, TimeframeView } from './context';
 import { trendDirUpTo } from './f2618';
 import { nearEdge } from './cdt';
-import { closesBeyond, otherSide, outward, wickEnd, zoneGeometry, type Rect, type ZoneSide } from './frz';
+import { closesBeyond, fractalIndices, otherSide, outward, wickEnd, type Rect, type ZoneSide } from './frz';
 import { closesInRowBeyond, type ObPoint } from './obo';
 import { FRZ_PARAMS, TDF_PARAMS, type ContextTimeframe } from './params';
 import { withTrade, type TradeInput } from './tradeApply';
+import { enteredTrade, finishedBefore, hiddenOf, historyStart } from './shownTrade';
+import { emergencyStopOf } from './trade';
+import { tradeStatusOf, type TradeStatus } from './tradeStatus';
+import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
 import { buildEnv, envFor, type Env } from './reasons';
 import { exemptFor, settle } from './settle';
 import { formationCloses } from './trdFormation';
@@ -33,8 +37,8 @@ import {
   type Impulse,
   type Touch,
 } from './tdf';
-import { basesFor, recentPeaks, type TdfBase, type TdfForm } from './tdfForms';
-import { TRADE_RULES, type Anchor, type Candidate, type Check, type CheckState, type Drawing, type FormationBar, type RuleKind, type RuleStatus, type Verdict } from './types';
+import { basesFor, recentPeaks, zoneAt, type TdfBase, type TdfForm } from './tdfForms';
+import { TRADE_RULES, type Anchor, type Candidate, type Check, type CheckState, type Drawing, type FormationBar, type RuleKind, type RuleStatus, type Side, type Verdict } from './types';
 import { anchorAt, fractalDone, ids, unmeasurable } from './xabcd';
 
 const RULES: Record<string, [RuleKind, RuleStatus]> = {
@@ -165,30 +169,91 @@ const FIB_RULE: Record<TdfForm, number[]> = { flag: [14], triangle: [], bowl: [2
 
 const meets = (c: { top: number; bottom: number }) => c.top >= TDF_PARAMS.touches.top && c.bottom >= TDF_PARAMS.touches.bottom;
 
-function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase): Candidate {
+/** Zustand ohne Wert und ohne abweichende Art: je Zustand ein gemeinsames Objekt (die Zustände werden nur gelesen) */
+const PLAIN: Record<CheckState, Res> = { met: { state: 'met' }, unmet: { state: 'unmet' }, unmeasurable: { state: 'unmeasurable' } };
+
+/** Messung einer Basis: Geometrie (Zonen, Impuls, Bruch, Pause, Ziel) und die Zustände aller Bedingungen; daraus bauen `evaluate` (voll) und `lightOf` (Punkte und Handel) */
+interface Measured {
+  bars: readonly FormationBar[];
+  last: number;
+  cs: ZoneSide;
+  imp: Impulse;
+  zoneH: Rect;
+  floor: Rect | null;
+  /** Bruchkerze (Schluss jenseits der Kante), `null` ohne */
+  brk: number | null;
+  /** Einstiegskerze (1205-A1.1): der erste Schluss, an dem alle Punkte der Basis fertig sind und der noch jenseits der Kante liegt; ohne spätere Reife die Bruchkerze; `null` ohne Einstieg */
+  enter: number | null;
+  pl: ObPoint | null;
+  /** Ziel der Form (Mastprojektion; Dreieck und Box: die Höhe, das nähere); bei der Flagge TP2 */
+  target: number | null;
+  res: Map<string, Res>;
+}
+
+/** Kerze, ab der alle Punkte der Basis fertige Fraktale sind: der letzte Punkt braucht die Nachbarkerzen rechts (ein Fraktal ist erst zum Schluss von Index + Nachbarn bekannt) */
+function matureAt(base: TdfBase): number {
+  const idx: number[] = [base.h1.idx];
+  if (base.form === 'flag') idx.push(base.c1.idx, base.f1.idx, ...(base.c2 ? [base.c2.idx] : []));
+  else if (base.form === 'triangle') idx.push(base.l1.idx, base.h2.idx, ...(base.l2 ? [base.l2.idx] : []));
+  else if (base.form === 'bowl') idx.push(base.low.idx, ...(base.handle ? [base.handle.idx] : []));
+  else idx.push(...base.tops.map((p) => p.idx), ...base.bottoms.map((p) => p.idx));
+  return Math.max(...idx) + FRZ_PARAMS.neighbors;
+}
+
+/**
+ * Einstiegskerze (1205-A1.1, Halil: „bir Mum kaydır“): der Einstieg ist der erste Schluss, an dem die Formation fertig ist. Reift ihr letzter Punkt erst nach dem Bruch (die
+ * Nachbarkerzen des Fraktals kommen später), ist das die Kerze K + n (gemessen n = 1) und sie muss ebenfalls jenseits der Kante schließen (`closesBeyond`); sonst gibt es aus diesem
+ * Bruch keinen Einstieg. Ein späterer Schluss jenseits der Kante ist kein neuer Bruch (der Bruch ist der erste). Fertig im Bruch (n = 0): der Bruch ist der Einstieg. Das Volumen
+ * (TDF-05) bleibt an der Bruchkerze.
+ */
+function entryAfter(bars: readonly FormationBar[], es: ZoneSide, base: TdfBase, brk: number | null, edgeAt: (time: number) => number): number | null {
+  if (brk === null) return null;
+  const e = Math.max(brk, matureAt(base));
+  if (e === brk) return brk;
+  if (e >= bars.length) return null;
+  return closesBeyond(bars[e], edgeAt(bars[e].time), es) ? e : null;
+}
+
+/** Gemerkter Bruch je Basis-Schlüssel (je Kontext und Zeiteinheit): der erste Schluss jenseits der Kante steht fest, sobald er da ist; ohne Bruch bis zu `n` Kerzen sucht die nächste Messung ab dort */
+type BrkMemo = Map<string, { brk?: number; noBreakTo?: { first: FormationBar; n: number } }>;
+
+function measureBase(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase, brkMemo?: BrkMemo, impulse?: Impulse): Measured {
   const view = env.views.get(tf)!;
   const { bars } = view;
   const last = bars.length - 1;
   const cs = otherSide(es);
   const { h1 } = base;
-  const imp = impulseOf(es, h1, env.trends.get(tf)!.pivots);
-  const zoneH = zoneGeometry(bars, h1.idx, es, tf);
+  const imp = impulse ?? impulseOf(es, h1, env.trends.get(tf)!.pivots);
+  const zoneH = zoneAt(bars, h1.idx, es, tf);
   const flatEdge = farEdge(es, zoneH);
   const sign = signOf(es);
   const res = new Map<string, Res>();
-  const put = (id: string, state: CheckState, value?: number, kind?: RuleKind) => res.set(id, { state, value, kind });
+  const put = (id: string, state: CheckState, value?: number, kind?: RuleKind) => res.set(id, value === undefined && kind === undefined ? PLAIN[state] : { state, value, kind });
 
   // Kante der Aktivierung (Flagge: obere Linie, sonst Oberkante der Zone von H1) und Beginn der Suche nach dem Schluss
   const edgeAt = base.form === 'flag' ? (time: number) => lineAt(bars, h1, base.f1, time) : () => flatEdge;
   const from = searchFrom(base);
-  const brk = closeBeyondAfter(bars, es, edgeAt, from);
+  let brk: number | null;
+  if (brkMemo) {
+    const key = baseKey({ es, base });
+    let memo = brkMemo.get(key);
+    if (!memo) brkMemo.set(key, (memo = {}));
+    // der Bruch einer längeren Kerzenliste gilt für eine kürzere nur, wenn er in ihr liegt
+    if (memo.brk !== undefined) brk = memo.brk < bars.length ? memo.brk : null;
+    else {
+      const known = memo.noBreakTo && memo.noBreakTo.first === bars[0] ? memo.noBreakTo.n : 0;
+      brk = bars.length <= known ? null : closeBeyondAfter(bars, es, edgeAt, Math.max(from, known - 1));
+      if (brk !== null) memo.brk = brk;
+      else if (bars.length > known) memo.noBreakTo = { first: bars[0], n: bars.length };
+    }
+  } else brk = closeBeyondAfter(bars, es, edgeAt, from);
   const pe = brk === null ? last : brk - 1;
   const pl = pauseExtreme(bars, cs, h1.idx + 1, pe);
   const depth = pl ? depthOf(es, h1, imp.mast, pl.price) : null;
   const hasS = imp.s !== null && imp.mast > 0;
 
   // Berührungen für die Box und die abwechselnde Zählung (TDF-24, TDF-28, TDF-29)
-  const floor = base.form === 'box' ? zoneGeometry(bars, base.bottoms[0].idx, cs, tf) : null;
+  const floor = base.form === 'box' ? zoneAt(bars, base.bottoms[0].idx, cs, tf) : null;
   const tops = base.form === 'box' ? [h1, ...base.tops.filter((p) => p.idx <= pe && reaches(es, p.price, zoneH))] : [];
   const bottoms = base.form === 'box' && floor ? base.bottoms.filter((p) => p.idx <= pe && reaches(cs, p.price, floor)) : [];
   const touch = (list: readonly ObPoint[], top: boolean): Touch[] => list.map((p) => ({ idx: p.idx, top }));
@@ -206,7 +271,7 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase): 
   put('TDF-04', activation);
   if (brk !== null) put('TDF-05', tri(view.wide[brk]));
   else put('TDF-05', shapeDone ? 'unmet' : U);
-  const zoneS = imp.s ? zoneGeometry(bars, imp.s.idx, cs, tf) : null;
+  const zoneS = imp.s ? zoneAt(bars, imp.s.idx, cs, tf) : null;
   put('TDF-06', zoneS ? flag(closesInRowBeyond(bars, cs, farEdge(cs, zoneS), { from: h1.idx + 1, to: pe, closes: formationCloses(view.trend) })) : U);
   put('TDF-07', depth === null ? U : flag(depth > TDF_PARAMS.maxDepth), depth ?? undefined);
   put('TDF-08', flag(TDF_PARAMS.belowH1.includes(tf)));
@@ -296,6 +361,19 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase): 
     put('TDF-29', pending(enough, brk));
   }
 
+  // Das Verschieben gilt nur für eine Basis mit gültigem Urteil: eine ungültige oder im Aufbau gehaltene Basis (z. B. das Hoch H2 weit über der Zone von H1) bliebe sonst als Handel mit fernem Stop und
+  // Ziel monatelang offen und hielte mit dem Vorrang des laufenden Handels spätere gültige Formationen zurück (Messung 1205-A1.1); sie bleibt ohne Einstieg, wie bisher
+  let enter = entryAfter(bars, es, base, brk, edgeAt);
+  // (ungültig oder im Aufbau: der Einstieg bleibt der Bruch wie bisher; die Regel B zeigt ihn nicht, aber sein Ende lässt die Basis wie bei jedem Handel aus der Auswahl fallen)
+  // gültig nur ohne verletzte Bedingung, mit TDF-04 ☑ und ohne TDF-05 ☐ (`invalidBy`, sonst „im Aufbau“); nur dann entscheidet `settle` mit den Zeichnungen
+  const mayBeValid = () => missesIn(res, base.form) === 0 && res.get('TDF-04')?.state === 'met' && res.get('TDF-05')?.state !== 'unmet';
+  if (brk !== null && enter !== brk && (!mayBeValid() || judge({ bars, last, cs, imp, zoneH, floor, brk, pl, target, res }, es, base).verdict !== 'valid')) enter = brk;
+  return { bars, last, cs, imp, zoneH, floor, brk, enter, pl, target, res };
+}
+
+/** Prüfungen, Zeichnungen, Gründe und Urteil einer gemessenen Basis (ohne Handel) */
+function judge(m: Omit<Measured, 'enter'>, es: ZoneSide, base: TdfBase) {
+  const { bars, last, imp, zoneH, floor, brk, pl, target, res } = m;
   const checks: Check[] = TDF_CHECK_IDS.map((id) => {
     const [defaultKind, status] = RULES[id];
     const own = OWN[base.form].includes(id);
@@ -319,8 +397,35 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase): 
   verdict = settle(verdict, withDrawings, exemptFor('TDF', withDrawings));
   // Der Bruch liegt vor, nur eine nicht messbare Pflicht hält das Urteil auf „im Aufbau“: die Checkliste sagt dann nicht „B nicht erreicht“
   const pointHeld = unsettled === 'valid' && verdict === 'forming';
+  return { withDrawings, drawings, invalidBy, verdict, pointHeld };
+}
 
-  const points: Candidate['points'] = { H1: anchorAt(bars, h1.idx, h1.price) };
+function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase, m: Measured = measureBase(env, tf, es, base)): Candidate {
+  const { bars, imp, brk, target } = m;
+  const { withDrawings, drawings, invalidBy, verdict, pointHeld } = judge(m, es, base);
+
+  const points = pointsOf(bars, base, imp);
+  // B ist der Zielpunkt des Alarms: erst setzen, wenn das Urteil nicht mehr „im Aufbau“ ist
+  if (brk !== null && verdict !== 'forming') points.B = anchorAt(bars, brk, bars[brk].close);
+  const candidate: Candidate = { code: 'TDF', side: sideOf(es), tf, points, checks: withDrawings, drawings, verdict, invalidBy, ...(pointHeld && brk !== null ? { pointHeld, heldPoint: anchorAt(bars, brk, bars[brk].close) } : {}) };
+  const parts = tradePartsOf(m, es, base, tf);
+  // Flagge: zwei Ziele (TP1 = Zone von H1, TP2 = Masthöhe, 1203-P1.11); die übrigen Formen ein Ziel (1203-P1.11.1 a, P1.11.2, P1.11.3)
+  let targets: Pick<TradeInput, 'tp2' | 'single'> = { single: true };
+  if (base.form === 'flag') targets = parts.tp2 === null ? {} : { tp2: parts.tp2 };
+  const trade: TradeInput = {
+    entry: parts.entry,
+    stop: parts.stop,
+    tp1: parts.tp1,
+    ...targets,
+    reason: { ...(m.enter === null ? { entry: 'TDF-04' } : {}), ...(parts.stop === null ? { stop: 'TDF-24' } : {}), ...(target === null ? { tp1: 'TDF-09' } : {}) },
+  };
+  // Stand nach dem Einstieg: Einstiegskerze = Bruchkerze, Not-SL mit der ATR dieser Kerze (Einstieg am Schluss, 1203-P1.3)
+  return withTrade(candidate, env, tf, trade, true, parts.entryIdx === null ? undefined : { entryIdx: parts.entryIdx, fixed: true, entryBy: 'close' });
+}
+
+/** Punkte eines Kandidaten ohne B (H1, Impulsbeginn und die Punkte der Unterform) */
+function pointsOf(bars: readonly FormationBar[], base: TdfBase, imp: Impulse): Candidate['points'] {
+  const points: Candidate['points'] = { H1: anchorAt(bars, base.h1.idx, base.h1.price) };
   if (imp.s) points.S = anchorAt(bars, imp.s.idx, imp.s.price);
   const add = (name: string, p: ObPoint | null | undefined) => {
     if (p) points[name] = anchorAt(bars, p.idx, p.price);
@@ -340,24 +445,37 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase): 
     add('HANDLE', base.handle);
   }
   if (base.form === 'box') add('FLOOR', base.bottoms[0]);
-  // B ist der Zielpunkt des Alarms: erst setzen, wenn das Urteil nicht mehr „im Aufbau“ ist
-  if (brk !== null && verdict !== 'forming') points.B = anchorAt(bars, brk, bars[brk].close);
-  const candidate: Candidate = { code: 'TDF', side: sideOf(es), tf, points, checks: withDrawings, drawings, verdict, invalidBy, ...(pointHeld && brk !== null ? { pointHeld, heldPoint: anchorAt(bars, brk, bars[brk].close) } : {}) };
+  return points;
+}
+
+/** Werte des Handels einer Basis: Einstieg, Stop, Ziele; `entryIdx` nur, wenn der Stand nach dem Einstieg rechenbar ist (Einstieg, Stop und alle Ziele der Form da) */
+interface Parts {
+  entry: number | null;
+  stop: number | null;
+  tp1: number | null;
+  /** nur die Flagge (Masthöhe, E-5) */
+  tp2: number | null;
+  entryIdx: number | null;
+  /** Bruchkerze (B) */
+  brk: number | null;
+}
+
+function tradePartsOf(m: Measured, es: ZoneSide, base: TdfBase, tf: ContextTimeframe): Parts {
+  const { bars, cs, floor, enter, target, zoneH } = m;
   // Einstieg = Schluss der Ausbruchskerze (TDF-04), Stop = jenseits der letzten Fraktalzone der Gegenseite je Form, TP1 = Ziel der Form (Z-TDF-09)
   let lastLow: ObPoint | null = null;
   if (base.form === 'flag') lastLow = base.c2 ?? base.c1;
   else if (base.form === 'triangle') lastLow = base.l2 ?? base.l1;
   // Schale: Stop an der Zone des Schalentiefs (HDL-41, Regelbuch nennt nur diese Vorgabe)
   else if (base.form === 'bowl') lastLow = base.low;
-  const stopZone = lastLow ? zoneGeometry(bars, lastLow.idx, cs, tf) : floor;
-  const trade: TradeInput = {
-    entry: brk !== null ? bars[brk].close : null,
-    stop: stopZone ? farEdge(cs, stopZone) : null,
-    // Flagge: TP1 ist die Widerstandszone der Flagge (nahe Kante der Zone von H1), die Masthöhe ist TP2 (E-5)
-    tp1: base.form === 'flag' ? nearEdge(es, zoneH) : target,
-    reason: { ...(brk === null ? { entry: 'TDF-04' } : {}), ...(stopZone ? {} : { stop: 'TDF-24' }), ...(target === null ? { tp1: 'TDF-09' } : {}) },
-  };
-  return withTrade(candidate, env, tf, trade, true);
+  const stopZone = lastLow ? zoneAt(bars, lastLow.idx, cs, tf) : floor;
+  const entry = enter !== null ? bars[enter].close : null;
+  const stop = stopZone ? farEdge(cs, stopZone) : null;
+  // Flagge: TP1 ist die Widerstandszone der Flagge (nahe Kante der Zone von H1), die Masthöhe ist TP2 (E-5)
+  const tp1 = base.form === 'flag' ? nearEdge(es, zoneH) : target;
+  const tp2 = base.form === 'flag' ? target : null;
+  const ready = enter !== null && entry !== null && stop !== null && tp1 !== null && (base.form !== 'flag' || tp2 !== null);
+  return { entry, stop, tp1, tp2, entryIdx: ready ? enter : null, brk: m.brk };
 }
 
 interface DrawInput {
@@ -422,50 +540,496 @@ function drawingsOf(d: DrawInput): Drawing[] {
 
 const empty = (tf: ContextTimeframe): Candidate => unmeasurable('TDF', tf, TDF_CHECK_IDS, RULES);
 
-const misses = (cand: Candidate, form: TdfForm): number =>
-  cand.checks.filter((c) => (FORM_IDS[form].includes(c.id) && c.state === 'unmet') || (EXCLUSION_IDS[form].includes(c.id) && c.state === 'met')).length;
-
 const RANK: Record<Verdict, number> = { valid: 0, forming: 1, invalid: 2 };
 
-interface Scored {
-  form: TdfForm;
-  candidate: Candidate;
-  misses: number;
-  recent: number;
+/**
+ * Punkte der Identität des Handels (`pointsKey`): H1 und die Punkte, die die Unterform festlegen und nach dem Einstieg nicht wandern (Flagge C1, F1; Dreieck L1;
+ * Box FLOOR). Es fehlen S (der Trend kann den Impulsbeginn verschieben), C2, H2, L2, LOW, HANDLE (der äußerste Punkt einer Folge wandert, 1203-P1 Messung) und B.
+ * Die Schale hat nur H1: Box, Dreieck und Flagge tragen weitere Punkte, also trennt die Identität die Unterformen.
+ */
+export const TDF_IDENTITY = ['H1', 'C1', 'F1', 'L1', 'FLOOR'] as const;
+
+/** Arbeitszähler für Tests (Arbeit statt Zeit): volle Messungen (`evaluate`), Messungen der Zustände und leichte Kandidaten */
+export const tdfWork = { evaluated: 0, measured: 0, light: 0 };
+
+/** Nur für Tests: eine frühere Basis, die nie zählt (`LightMemo.never`), aus dem Index nehmen (`retire`); aus, um das Ergebnis ohne es zu vergleichen */
+export const tdfRetire = { on: true };
+
+const SIDES = ['resistance', 'support'] as const;
+
+interface Sided {
+  es: ZoneSide;
+  base: TdfBase;
+  /** Gemerktes der früheren Basis (`lightOf`); die Basen im Index sind dieselben Objekte über alle Messungen eines Kontexts */
+  memo?: LightMemo;
+  /** `baseKey` (von `basesUpTo` gesetzt) */
+  key?: string;
 }
 
-/** Wenigste verletzte Bedingungen, dann gültig vor im Aufbau vor ungültig, dann das jüngste Impulsende */
-const better = (a: Scored, b: Scored | undefined): boolean => {
-  if (b === undefined || a.misses !== b.misses) return b === undefined || a.misses < b.misses;
-  const [ra, rb] = [RANK[a.candidate.verdict], RANK[b.candidate.verdict]];
-  return ra !== rb ? ra < rb : a.recent > b.recent;
+/** Schlüssel einer Basis: Seite, Unterform und die Kerzen aller ihrer Punkte (ein Punkt, der wandert oder dazukommt, macht eine neue Basis) */
+function baseKey({ es, base: b }: Sided): string {
+  const at = (p: ObPoint | null) => (p ? p.idx : '');
+  if (b.form === 'flag') return `${es}|flag|${b.h1.idx}|${b.c1.idx}|${b.f1.idx}|${at(b.c2)}`;
+  if (b.form === 'triangle') return `${es}|triangle|${b.h1.idx}|${b.l1.idx}|${b.h2.idx}|${at(b.l2)}`;
+  if (b.form === 'bowl') return `${es}|bowl|${b.h1.idx}|${b.low.idx}|${at(b.handle)}`;
+  return `${es}|box|${b.h1.idx}|${b.tops.map((p) => p.idx).join(',')}|${b.bottoms.map((p) => p.idx).join(',')}`;
+}
+
+/** Basen beider Seiten zu den Kerzen `bars`, in der Reihenfolge der Messung: Seite, Impulsende (jüngstes zuerst), dann Flaggen, Dreiecke, Schale, Box */
+const sidedBases = (bars: readonly FormationBar[], tf: ContextTimeframe): Sided[] =>
+  SIDES.flatMap((es) => recentPeaks(bars, es).flatMap((h1) => basesFor(bars, es, tf, h1).map((base) => ({ es, base }))));
+
+/** Kerzen, an denen sich die Basen ändern: ein Fraktal wird fertig (Kerze des Fraktals + Nachbarn), auf beiden Seiten; der Bruch ändert die Basis nicht (Grenzen der Suche, nicht ihr Inhalt) */
+const changeTimesOf = (bars: readonly FormationBar[]): number[] => SIDES.flatMap((side) => fractalIndices(bars, side).map((i) => i + FRZ_PARAMS.neighbors));
+
+/** Basen zum Schluss einer Kerze mit ihren Schlüsseln (in der Reihenfolge von `sidedBases`) */
+interface BasesAt {
+  list: Sided[];
+  keys: string[];
+  set: ReadonlySet<string>;
+}
+
+/** Index der früheren Basen je Kontext und Zeiteinheit, dazu die Basen je Änderungskerze (die Kerzen eines Kontexts ändern sich nicht, ein Präfix gilt für jede längere Liste) */
+const indexOf = new WeakMap<
+  FormationContext,
+  Map<ContextTimeframe, { index: ReturnType<typeof earlierIndexOf<Sided>>; changes: number[]; at: Map<number, BasesAt>; brk: BrkMemo; may: Map<string, boolean>; trades: TradeMemo; cores: Cores }>
+>();
+
+/** Letzte Kerze aus `sorted` (aufsteigend) bis höchstens `k`; −1 ohne eine */
+function lastAtOrBefore(sorted: readonly number[], k: number): number {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (sorted[mid] <= k) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo > 0 ? sorted[lo - 1] : -1;
+}
+
+/** Leichter Kandidat → Umgebung, Basis und die Messung (heutige Basis: gleich gerechnet; frühere: erst bei Bedarf) */
+interface Lazy {
+  env: Env;
+  tf: ContextTimeframe;
+  es: ZoneSide;
+  base: TdfBase;
+  brkMemo?: BrkMemo;
+  m?: Measured;
+  full?: Candidate;
+  misses?: number;
+  verdict?: Verdict;
+  /** heutige Basis: gemerkte Messungen und ihr Schlüssel (`measureShared`) */
+  shared?: { cores: Cores; key: string };
+}
+const lazy = new WeakMap<Candidate, Lazy>();
+/** Unterform eines leichten oder vollen Kandidaten und das Impulsende H1 (für die Reihenfolge) */
+const formOf = new WeakMap<Candidate, { form: TdfForm; recent: number }>();
+
+/**
+ * Messung einer Basis, die in einer längeren Kerzenliste gleich bleibt (dieselbe Basis gilt bis zur nächsten Änderungskerze, `basesUpTo`, also misst jede Suche der Regel B sie neu).
+ * Steht der Bruch in der Liste und sind alle Punkte fertig (`settleAt`: Bruch, Reife der Punkte, TDF-02 und TDF-16 messbar), liest `measureBase` nur noch Kerzen bis zum Bruch, die Nachbarkerzen
+ * der Punkte, Indikatoren je Kerze (kausal), die Trendrichtung bis H1 (aus dem Lauf der Reihe) und den Impuls aus den Wendepunkten des Trends dieser Liste (er kann sich ändern: Teil des
+ * Schlüssels) und die Zonen (TDF-09): gemerkt wird darum nur ohne Zonen (Suche der Regel B, `buildEnvWithoutZones`). Gleich bleiben dann alle Zustände, Bruch, Einstieg und Ziele;
+ * Kerzenliste und letzte Kerze kommen aus der aktuellen Messung (Zeichnungen).
+ */
+type Core = Omit<Measured, 'bars' | 'last'>;
+/** gemerkte Messungen je Basis-Schlüssel (`baseKey`; je Kontext und Zeiteinheit): dieselbe Basis ist in jedem Abschnitt zwischen zwei Änderungskerzen ein eigenes Objekt */
+type Cores = Map<string, { settleAt: number; imp: string; core: Core }[]>;
+const impKey = (imp: Impulse) => `${imp.s?.idx}|${imp.s?.price}|${imp.prev?.idx}|${imp.prev?.price}|${imp.mast}`;
+
+function measureShared(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase, brkMemo?: BrkMemo, shared?: { cores: Cores; key: string }): Measured {
+  const { bars } = env.views.get(tf)!;
+  const last = bars.length - 1;
+  const zoneless = shared !== undefined && env.frz.zones.length === 0 && env.frz.reversed.length === 0;
+  let key: string | null = null;
+  let imp: Impulse | undefined;
+  if (zoneless) {
+    imp = impulseOf(es, base.h1, env.trends.get(tf)!.pivots);
+    key = impKey(imp);
+    const hit = shared!.cores.get(shared!.key)?.find((c) => c.imp === key && last >= c.settleAt);
+    if (hit) return { ...hit.core, bars, last };
+  }
+  const m = measureBase(env, tf, es, base, brkMemo, imp);
+  if (key !== null && m.brk !== null) {
+    const settleAt = Math.max(m.brk, matureAt(base), base.h1.idx + FRZ_PARAMS.neighbors, base.form === 'triangle' ? base.h2.idx + FRZ_PARAMS.neighbors : 0);
+    if (last >= settleAt) {
+      const core: Core = { cs: m.cs, imp: m.imp, zoneH: m.zoneH, floor: m.floor, brk: m.brk, enter: m.enter, pl: m.pl, target: m.target, res: m.res };
+      let list = shared!.cores.get(shared!.key);
+      if (!list) shared!.cores.set(shared!.key, (list = []));
+      list.push({ settleAt, imp: key, core });
+    }
+  }
+  return m;
+}
+
+const measuredOf = (l: Lazy): Measured => {
+  if (!l.m) {
+    tdfWork.measured++;
+    l.m = measureShared(l.env, l.tf, l.es, l.base, l.brkMemo, l.shared);
+  }
+  return l.m;
 };
 
-/** Sucht je geladener Zeiteinheit (hoch → tief) und je Unterform die Punkte; `candidate` ist der beste Kandidat aller Unterformen */
+/** Der volle Kandidat zu einem leichten (nur der gewählte braucht ihn) */
+function fullOf(c: Candidate): Candidate {
+  const l = lazy.get(c);
+  if (!l) return c;
+  if (!l.full) {
+    tdfWork.evaluated++;
+    l.full = evaluate(l.env, l.tf, l.es, l.base, measuredOf(l));
+    formOf.set(l.full, formOf.get(c)!);
+  }
+  return l.full;
+}
+
+/** Verletzte Form-Bedingungen und Ausschlüsse einer Unterform aus den Zuständen (dieselben, die `evaluate` in `invalidBy` zählt) */
+const missesIn = (res: ReadonlyMap<string, Res>, form: TdfForm): number =>
+  FORM_IDS[form].filter((id) => res.get(id)?.state === 'unmet').length + EXCLUSION_IDS[form].filter((id) => res.get(id)?.state === 'met').length;
+
+/** Verletzte Bedingungen (leicht: aus den Zuständen, ohne den vollen Kandidaten) */
+function missesOf(c: Candidate): number {
+  const l = lazy.get(c);
+  if (!l) return missesIn(new Map(c.checks.map((k) => [k.id, { state: k.state }])), formOf.get(c)!.form);
+  return (l.misses ??= missesIn(measuredOf(l).res, l.base.form));
+}
+
+/**
+ * Urteil eines leichten Kandidaten, wie der volle es trägt: mit verletzten Bedingungen immer ungültig (`invalidBy`), sonst das Urteil von `judge` (Prüfliste und `settle`) aus derselben Messung;
+ * `evaluate` übernimmt genau dieses Urteil, `withTrade` ändert es nicht. So braucht die Reihenfolge den vollen Kandidaten (Handel, SIG-Zeilen) nicht
+ */
+function verdictOf(c: Candidate): Verdict {
+  const l = lazy.get(c);
+  if (!l) return c.verdict;
+  if (l.full) return l.full.verdict;
+  return (l.verdict ??= missesOf(c) > 0 ? 'invalid' : judge(measuredOf(l), l.es, l.base).verdict);
+}
+
+/** Rang des Urteils (`verdictOf`) */
+function rankOf(c: Candidate): number {
+  return RANK[verdictOf(c)];
+}
+
+/** Umgebungen, mit denen `analyzeTdf` die Suche selbst ruft (ihr gezeigter Kandidat ist das Ergebnis) */
+const mainEnvs = new WeakSet<Env>();
+
+/**
+ * Der gezeigte Kandidat einer Suche (`finalize`). Die Suche selbst (`analyzeTdf`, `mainEnvs`) bekommt den vollen Kandidaten. Jede andere ist die Suche eines früheren Schlusses (`tradeAt`,
+ * Regel B, ohne Zonen): von ihr bleiben nur Handel, Punkte und Urteil (`recordShown`), der Kandidat selbst wird verworfen. Handel und Punkte des leichten Kandidaten sind die des vollen
+ * (dieselben `parts`, dieselben Punkte; B gehört nicht zur Identität), das Urteil kommt aus `verdictOf`.
+ */
+function shownOf(c: Candidate): Candidate {
+  const l = lazy.get(c);
+  if (l && !mainEnvs.has(l.env) && !l.full) return { ...c, verdict: verdictOf(c) };
+  return fullOf(c);
+}
+
+/**
+ * Reihenfolge der Auswahl wie bisher `better`: wenigste verletzte Bedingungen, dann gültig vor im Aufbau vor ungültig, dann das jüngste Impulsende. Die Liste der heutigen
+ * Basen steht nach Unterformen geordnet (Flagge, Dreieck, Schale, Box; darin in der Reihenfolge der Messung), die Sortierung ist stabil: bei völligem Gleichstand gilt die erste.
+ * So gleicht die eine Reihenfolge der alten in zwei Schichten (beste Basis je Unterform, dann beste Unterform).
+ */
+const compare = (a: Candidate, b: Candidate): number => missesOf(a) - missesOf(b) || rankOf(a) - rankOf(b) || formOf.get(b)!.recent - formOf.get(a)!.recent;
+
+/** Gemerktes je früherer Basis (`Sided.memo`; die Basen in `earlierIndexOf` sind dieselben Objekte): der Bruch steht fest, sobald er da ist, und mit ihm Einstieg, Stop und Ziele; ein beendeter Kandidat ändert sich nicht mehr */
+interface LightMemo {
+  brk?: number;
+  /** Einstiegskerze (steht fest, sobald sie bekannt ist) */
+  enter?: number | null;
+  /** bis zu dieser Kerzenzahl (dieselbe Reihe) gab es keinen Bruch */
+  noBreakTo?: { first: FormationBar; n: number };
+  parts?: Parts;
+  imp?: Impulse;
+  done?: Candidate;
+  /**
+   * Frühere Basis, die in keiner Messung zählt: ohne vollständigen Handel (Einstieg, Stop und Ziele stehen mit dem Bruch fest, `parts`) oder zum Schluss ihrer Einstiegskerze
+   * nicht unter den Basen (`aliveAt`; die Basen der ersten k + 1 Kerzen ändern sich nicht). Die Auswahl liest frühere Kandidaten nur mit eingegangenem Handel
+   * (Vorrang, Hayalet, Handelsbuch), also ist `null` dasselbe wie der Kandidat ohne Handel.
+   */
+  never?: true;
+  /** frühere Basis: zum Schluss ihrer Einstiegskerze unter den Basen (einmal geprüft) */
+  alive?: true;
+}
+
+/**
+ * Stand eines Handels je Kontext und Zeiteinheit, nach seinen Eingaben (Seite, Einstiegskerze, Einstieg, Stop, Not-SL, feste Ziele). Mit festen Zielen ändert sich der Stand nur an zwei
+ * Kerzen: TP1 (nur mit zwei Zielen: der Stop rückt auf den Einstieg, `stopMovedIdx`) und dem Ende (`endIdx`). `tradeStatusOf` läuft die Kerzen nach dem Einstieg ab und liest keine spätere,
+ * also einmal über die ganze Reihe gerechnet: endet der Handel vor der letzten Kerze der Messung, ist das genau der Stand dieser Messung; sonst läuft er noch, und sein Stand hängt nur
+ * davon ab, ob TP1 schon war (je Abschnitt einmal gerechnet). Vorher lief jede Messung (jede Suche der Regel B) die Kerzen vom Einstieg an erneut ab.
+ */
+interface StatusMemo {
+  full: TradeStatus;
+  open: Partial<Record<'beforeTp1' | 'afterTp1', TradeStatus>>;
+}
+interface TradeMemo {
+  /** die ganze Reihe der Zeiteinheit (jede Messung des Kontexts sieht einen vorderen Teil davon) */
+  full: readonly FormationBar[];
+  byInput: Map<string, StatusMemo>;
+}
+
+interface FixedRun {
+  side: Side;
+  entryIdx: number;
+  entry: number;
+  stop: number;
+  emergencyStop: number | null;
+  fixed: { tp1: number; tp2?: number };
+}
+
+function statusOf(memo: TradeMemo, input: FixedRun, bars: readonly FormationBar[]): TradeStatus {
+  const { side, entryIdx, entry, stop, emergencyStop, fixed } = input;
+  const key = `${side}|${entryIdx}|${entry}|${stop}|${emergencyStop}|${fixed.tp1}|${fixed.tp2}`;
+  let m = memo.byInput.get(key);
+  if (!m) memo.byInput.set(key, (m = { full: tradeStatusOf({ ...input, bars: memo.full }), open: {} }));
+  const last = bars.length - 1;
+  const end = m.full.endIdx;
+  if (end !== undefined && end <= last) return m.full;
+  const moved = m.full.stopMovedIdx;
+  const part = moved !== undefined && moved <= last ? 'afterTp1' : 'beforeTp1';
+  return (m.open[part] ??= tradeStatusOf({ ...input, bars }));
+}
+
+/** Kante der Aktivierung: Flagge die obere Linie, sonst die Oberkante der Zone von H1 */
+function edgeOf(bars: readonly FormationBar[], es: ZoneSide, tf: ContextTimeframe, base: TdfBase): (time: number) => number {
+  const { h1 } = base;
+  if (base.form === 'flag') return (time: number) => lineAt(bars, h1, base.f1, time);
+  const edge = farEdge(es, zoneAt(bars, h1.idx, es, tf));
+  return () => edge;
+}
+
+/** Bruchkerze einer Basis (der erste Schluss jenseits der Kante), mit dem Gemerkten der Basis */
+function breakOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase, memo: LightMemo): number | null {
+  if (memo.brk !== undefined) return memo.brk;
+  const { bars } = env.views.get(tf)!;
+  const known = memo.noBreakTo && memo.noBreakTo.first === bars[0] ? memo.noBreakTo.n : 0;
+  if (bars.length <= known) return null;
+  // ohne Bruch in den ersten `known` Kerzen beginnt die Suche dort (dieselben Kerzen, dieselbe Kante)
+  const brk = closeBeyondAfter(bars, es, edgeOf(bars, es, tf, base), Math.max(searchFrom(base), known - 1));
+  if (brk === null) memo.noBreakTo = { first: bars[0], n: bars.length };
+  else memo.brk = brk;
+  return brk;
+}
+
+/**
+ * Leichter Kandidat einer Basis: Punkte, Einstieg (Schluss der Bruchkerze), Stop, Ziele und der Stand, so wie `evaluate` sie rechnet; ohne Prüfungen, Zeichnungen und SIG-Zeilen.
+ * Mit `windowStart` (frühere Basis, 1203-P1.5 b): `null`, wenn der Einstieg nicht im Verlaufsfenster oder nicht vor der letzten Kerze liegt (dann kann die Basis weder Vorrang
+ * haben noch im Verlauf stehen). Ohne `windowStart` (heutige Basis): auch ohne Einstieg und mit Einstieg in der letzten Kerze.
+ */
+function lightOf(
+  env: Env,
+  view: TimeframeView,
+  tf: ContextTimeframe,
+  es: ZoneSide,
+  base: TdfBase,
+  brkMemo: BrkMemo,
+  trades: TradeMemo,
+  memo: LightMemo,
+  windowStart?: number,
+  aliveAt?: (brk: number) => ReadonlySet<string>,
+  shared?: { cores: Cores; key: string },
+): Candidate | null {
+  const { bars } = view;
+  const early = windowStart !== undefined;
+  const brk = early ? breakOf(env, tf, es, base, memo) : null;
+  let l: Lazy | undefined;
+  const lazyOf = (): Lazy => (l ??= { env, tf, es, base, brkMemo, shared });
+  let enter: number | null = null;
+  if (early) {
+    if (memo.never) return null;
+    // der Einstieg liegt höchstens `neighbors − 1` Kerzen nach dem Bruch (ein Punkt vor dem Bruch reift nach den Nachbarkerzen)
+    if (brk === null || brk >= bars.length - 1 || bars[Math.min(brk + FRZ_PARAMS.neighbors, bars.length - 1)].time < windowStart) return null;
+    if (memo.parts === undefined) {
+      // Geometrie und Einstiegskerze (gleich wie bei der heutigen Basis, `measureBase`) stehen mit dem Bruch fest: einmal rechnen
+      const m = measuredOf(lazyOf());
+      memo.parts = tradePartsOf(m, es, base, tf);
+      memo.imp = m.imp;
+      memo.enter = m.enter;
+      if (memo.parts.entryIdx === null) memo.never = true;
+    }
+    if (memo.never) return null;
+    enter = memo.enter!;
+    if (enter >= bars.length - 1 || bars[enter].time < windowStart) return null;
+    // Eine frühere Basis zählt nur, wenn es sie zum Schluss der Einstiegskerze noch gab: eine Basis, deren letzter Punkt (C2, L2, Schalentief, Berührung der Box) erst nach dem Bruch fertig
+    // wurde oder wieder wegfiel, hat die Suche zu diesem Schluss nicht als Basis gesehen (derselbe Handel mit anderem Stop wäre ein Gespenst); einmal je Basis geprüft
+    if (aliveAt && !memo.alive) {
+      if (!aliveAt(enter).has(baseKey({ es, base }))) {
+        memo.never = true;
+        return null;
+      }
+      memo.alive = true;
+    }
+  }
+  // beendet vor der letzten Kerze: kein Kandidat mehr (`finishedBefore`), er wird nie gezeigt; dasselbe Objekt gilt für jede Messung bis zu ihr hin
+  const done = memo.done;
+  if (done && done.trade!.status!.endIdx! < bars.length - 1) return done;
+  tdfWork.light++;
+  // heutige Basis: die Zustände braucht die Auswahl für jede (`misses`); frühere Basis: Geometrie nur einmal, sie steht mit dem Bruch fest
+  let parts = memo.parts;
+  let imp = memo.imp;
+  if (!parts || !imp) {
+    const m = measuredOf(lazyOf());
+    imp = m.imp;
+    parts = tradePartsOf(m, es, base, tf);
+  }
+  const points = pointsOf(bars, base, imp);
+  const side = sideOf(es);
+  const c: Candidate = { code: 'TDF', side, tf, points, checks: [], drawings: [], verdict: 'invalid' };
+  if (parts.entryIdx !== null && parts.entry !== null && parts.stop !== null && parts.tp1 !== null) {
+    const entryIdx = parts.entryIdx;
+    const emergencyStop = emergencyStopOf(parts.stop, side, view.atr[entryIdx] ?? null);
+    const fixed = parts.tp2 === null ? { tp1: parts.tp1 } : { tp1: parts.tp1, tp2: parts.tp2 };
+    const status = statusOf(trades, { entryIdx, side, entry: parts.entry, stop: parts.stop, emergencyStop, fixed }, bars);
+    points.B = anchorAt(bars, parts.brk!, bars[parts.brk!].close);
+    c.trade = {
+      entry: parts.entry,
+      stop: parts.stop,
+      emergencyStop,
+      tp1: parts.tp1,
+      ...(parts.tp2 === null ? {} : { tp2: parts.tp2 }),
+      reason: {},
+      status,
+      entryIdx,
+      ...(parts.tp2 === null ? { single: true as const } : {}),
+    };
+    if (early && status.endIdx !== undefined && status.endIdx < bars.length - 1) memo.done = c;
+  }
+  lazy.set(c, lazyOf());
+  formOf.set(c, { form: base.form, recent: base.h1.idx });
+  return c;
+}
+
+/**
+ * Misst die Basen einer Zeiteinheit (leicht, `lightOf`): die heutigen und die früheren im Verlaufsfenster (1203-P1.5 b). Eine frühere Basis zählt nur mit einem Handel, der im
+ * Fenster und vor der letzten Kerze einging (Bruch vorhanden); Punkte und Einstieg liegen ab dem Bruch fest. Die Basen früherer Kerzen ändern sich nur dort, wo ein Fraktal
+ * fertig wird (`changeTimesOf`). Die heutigen Basen stehen nach Unterformen geordnet (`compare`).
+ */
+function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, at: number): { recent: Candidate[]; earlier: Candidate[]; all?: () => Candidate[]; ended?: (entryIdx: number) => Candidate[] } {
+  const view = env.views.get(tf)!;
+  const { bars } = view;
+  let byTf = indexOf.get(ctx);
+  if (!byTf) indexOf.set(ctx, (byTf = new Map()));
+  let entry = byTf.get(tf);
+  /**
+   * Die Basen zum Schluss der Kerze `k` (die Basen der ersten k + 1 Kerzen). Sie ändern sich nur an einer Änderungskerze (`changeTimesOf`: ein Fraktal wird fertig; der Bruch begrenzt die
+   * Suche nach C2, L2, Schalentief, Henkel und Box nur bei Fraktalen, die vor ihm fertig sind), also gelten die Basen der letzten Änderungskerze bis `k`: einmal je Änderungskerze gerechnet,
+   * für den Index, `aliveAt` und die heutigen Basen. `src` ist die ganze Reihe oder ein vorderer Teil davon mit mehr als k Kerzen (dieselben ersten Kerzen).
+   * Die heutige Basis bekommt in `lightOf` kein Gemerktes, die frühere ihr eigenes (`Sided.memo`): dasselbe Objekt in beiden Rollen ändert also nichts.
+   */
+  const basesUpTo = (src: readonly FormationBar[], k: number): BasesAt => {
+    const c = lastAtOrBefore(entry!.changes, k);
+    const known = c < 0 ? undefined : entry!.at.get(c);
+    if (known) return known;
+    const list = sidedBases(src.slice(0, Math.max(c, -1) + 1), tf);
+    const keys = list.map(baseKey);
+    list.forEach((s, i) => (s.key = keys[i]));
+    const out: BasesAt = { list, keys, set: new Set(keys) };
+    if (c >= 0) entry!.at.set(c, out);
+    return out;
+  };
+  if (!entry) {
+    const full = ctx.series(tf)?.bars ?? [];
+    /**
+     * Kann die Basis in irgendeiner Messung dieses Kontexts als frühere Basis zählen? Bruch (erster Schluss jenseits der Kante) und Reife der Punkte hängen nur von den Kerzen bis dahin ab,
+     * also gelten sie aus der ganzen Reihe für jeden vorderen Teil. Der Einstieg ist der Bruch oder `max(Bruch, Reife)` (`entryAfter`, 1205-A1.1); eine Basis, die zu keinem dieser Schlüsse
+     * unter den Basen war (`lightOf`: `aliveAt`), oder eine ohne Bruch ergibt in `lightOf` nie einen Kandidaten. Sie kommt nicht in den Index (eine Obermenge bleibt: der Rest prüft `lightOf`).
+     */
+    const may = new Map<string, boolean>();
+    // erster Schluss jenseits der Kante je Kante und Beginn (Flagge: Linie H1 → F1 ab F1; sonst die Zone von H1 ab H2 bzw. H1): viele Basen teilen ihn
+    const breaks = new Map<string, number | null>();
+    const breakIn = (s: Sided): number | null => {
+      const from = searchFrom(s.base);
+      const id = s.base.form === 'flag' ? `${s.es}|line|${s.base.h1.idx}|${s.base.f1.idx}` : `${s.es}|zone|${s.base.h1.idx}|${from}`;
+      let brk = breaks.get(id);
+      if (brk === undefined) breaks.set(id, (brk = closeBeyondAfter(full, s.es, edgeOf(full, s.es, tf, s.base), from)));
+      return brk;
+    };
+    const mayTrade = (s: Sided, key: string): boolean => {
+      let ok = may.get(key);
+      if (ok === undefined) {
+        const brk = breakIn(s);
+        // zum Schluss einer Kerze vor der Reife ihrer Punkte gibt es die Basis nicht (ihre Punkte sind fertige Fraktale): dann zählt nur `max(Bruch, Reife)`
+        const e = brk === null ? -1 : Math.max(brk, matureAt(s.base));
+        ok = brk !== null && e < full.length && basesUpTo(full, e).set.has(key);
+        may.set(key, ok);
+      }
+      return ok;
+    };
+    // in den Index kommen nur die Basen, die zählen können
+    const basesAt = (all: readonly FormationBar[], k: number): Sided[] => {
+      const { list, keys } = basesUpTo(all, k);
+      return list.filter((s, i) => mayTrade(s, keys[i]));
+    };
+    const index = earlierIndexOf<Sided>(ctx, { form: 'TDF', keyOf: baseKey, basesAt, changeTimes: changeTimesOf, frozenEnd: true });
+    const changes = [...new Set(changeTimesOf(full))].sort((a, b) => a - b);
+    byTf.set(tf, (entry = { index, changes, at: new Map(), brk: new Map(), may, trades: { full, byInput: new Map() }, cores: new Map() }));
+  }
+  const { index, brk: brkMemo, trades, cores } = entry;
+  const recent: Candidate[] = [];
+  const now = basesUpTo(bars, bars.length - 1);
+  const current = now.set;
+  const byForm = new Map<TdfForm, Candidate[]>();
+  for (const [i, s] of now.list.entries()) {
+    // heutige Basis: nichts Gemerktes außer der Messung, die gleich bleibt (`measureShared`)
+    const c = lightOf(env, view, tf, s.es, s.base, brkMemo, trades, {}, undefined, undefined, { cores, key: now.keys[i] })!;
+    const list = byForm.get(s.base.form);
+    if (list) list.push(c);
+    else byForm.set(s.base.form, [c]);
+  }
+  for (const f of FORMS) recent.push(...(byForm.get(f) ?? []));
+  if (bars.length === 0) return { recent, earlier: [] };
+  const windowStart = historyStart(tf, at);
+  const aliveAt = (k: number): ReadonlySet<string> => basesUpTo(bars, k).set;
+  // ein beendeter Handel bleibt beendet (`LightMemo.done`): der Index gibt die Basis Messungen nach dem Ende nur in der vollen Liste (`frozenEnd`, 1205-A2.5)
+  const m = index.measure({ tf, bars, windowStart, current }, (s) => {
+    const memo = (s.memo ??= {});
+    const c = memo.never ? null : lightOf(env, view, tf, s.es, s.base, brkMemo, trades, memo, windowStart, aliveAt);
+    // nie mehr: zum Schluss der Einstiegskerze nicht unter den Basen, oder ohne vollständigen Handel (beides steht fest, gleich zu welchem Schluss gefragt wird); der Index
+    // liefert die Basis nicht mehr (`retire`), vorher übersprang sie jede Abfrage hier
+    if (memo.never && tdfRetire.on) index.retire({ tf, bars, key: s.key! });
+    return c;
+  });
+  return { recent, earlier: m.active, all: m.all, ended: m.ended };
+}
+
+/**
+ * Sucht je geladener Zeiteinheit (hoch → tief) und je Unterform (Flagge, Dreieck, Schale, Konsolidierung) die Punkte und misst die Aktivierung; es gilt die gemeinsame Auswahl
+ * (`tradeSearchOf`): ein laufender Handel vor den Basen der letzten Kerze, sonst der beste Kandidat aller Unterformen (`compare`). Ein beendeter Handel ist keine Basis mehr, auch nicht
+ * in `forms` (der beste Kandidat je Unterform); der verborgene Handel (Regel B) ebenso.
+ */
 export function analyzeTdf(ctx: FormationContext, t: number): TdfAnalysis[] {
   const tfs = ctx.timeframes();
   const root = tfs.length > 0 ? buildEnv(ctx, t, tfs[0]) : null;
   if (!root) return [];
+  // die heutigen Basen der ersten Messung je Zeiteinheit (die der Suche selbst; die Regel B misst danach frühere Schlüsse)
+  const firstRecent = new Map<ContextTimeframe, Candidate[]>();
+  const search = tradeSearchOf(ctx, {
+    form: 'TDF',
+    points: TDF_IDENTITY,
+    compare,
+    misses: missesOf,
+    measure: (env, tf, at) => {
+      const m = measure(ctx, env, tf, at);
+      if (!firstRecent.has(tf)) firstRecent.set(tf, m.recent);
+      return m;
+    },
+    finalize: shownOf,
+  });
   return tfs.map((tf) => {
     const env = envFor(root, ctx, t, tf);
+    mainEnvs.add(env);
+    const shown = search.shownAt(env, tf, t);
     const bars = env.views.get(tf)!.bars;
-    const bestOf = new Map<TdfForm, Scored>();
-    for (const es of ['resistance', 'support'] as const) {
-      for (const h1 of recentPeaks(bars, es)) {
-        for (const base of basesFor(bars, es, tf, h1)) {
-          const candidate = evaluate(env, tf, es, base);
-          const scored: Scored = { form: base.form, candidate, misses: misses(candidate, base.form), recent: h1.idx };
-          if (better(scored, bestOf.get(base.form))) bestOf.set(base.form, scored);
-        }
-      }
+    const last = bars.length - 1;
+    // beste Basis je Unterform unter den heutigen Basen ohne beendete und verborgene Handel
+    const hidden = hiddenOf(tf, bars, search.tradeAt);
+    const bestOf = new Map<TdfForm, Candidate>();
+    for (const c of [...(firstRecent.get(tf) ?? [])].sort(compare)) {
+      const form = formOf.get(c)!.form;
+      if (bestOf.has(form) || (last >= 0 && (finishedBefore(c, last) || (enteredTrade(c) && c.trade!.entryIdx! < last && hidden(c))))) continue;
+      bestOf.set(form, c);
     }
-    const forms = FORMS.filter((f) => bestOf.has(f)).map((f) => ({ form: f, candidate: bestOf.get(f)!.candidate }));
-    let top: Scored | undefined;
-    for (const f of FORMS) {
-      const s = bestOf.get(f);
-      if (s && better(s, top)) top = s;
-    }
-    return { tf, form: top?.form ?? null, candidate: top ? top.candidate : empty(tf), forms };
+    const shownForm = shown ? formOf.get(shown)?.form : undefined;
+    const forms = FORMS.filter((f) => bestOf.has(f)).map((f) => ({ form: f, candidate: fullOf(bestOf.get(f)!) }));
+    return { tf, form: shownForm ?? null, candidate: shown ?? empty(tf), forms };
   });
 }
 

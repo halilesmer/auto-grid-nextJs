@@ -369,9 +369,13 @@ frm('Zeitpunkt: die Prüfung bis zur Kerze vor dem Bruch ist im Aufbau und bleib
   expect(run(FLAG, FLAG_SPEC, { t: t(77) }).verdict).toBe('valid');
 });
 
+// Die Suche zeigt nur die aktuelle Formation (1203-P1 Schritt 7): ein Handel, der vor der letzten Kerze endete, ist kein Kandidat mehr. Die Reihen der Suche enden darum mit der Bruchkerze
+// (Einstieg in der letzten Kerze); dieselben Punkte und Urteile wie vorher bei t = 1e9 über die ganze Reihe.
+const upTo = (rows: Row[], brk: number): Row[] => rows.slice(0, brk + 1);
+
 frm('Abgrenzung Flagge und Dreieck: F1 unter der Zone von H1 ist eine Flagge, H2 in der Zone ein Dreieck; die Suche bietet nur die passende Unterform an', () => {
-  const flag = analyzeTdf(new FormationContext('TEST', { H4: barsOf(FLAG, H4) }, { trend: FIXTURE_TREND }), 1e9)[0];
-  const tri = analyzeTdf(new FormationContext('TEST', { H4: barsOf(TRI, H4) }, { trend: FIXTURE_TREND }), 1e9)[0];
+  const flag = analyzeTdf(new FormationContext('TEST', { H4: barsOf(upTo(FLAG, 77), H4) }, { trend: FIXTURE_TREND }), 1e9)[0];
+  const tri = analyzeTdf(new FormationContext('TEST', { H4: barsOf(upTo(TRI, 78), H4) }, { trend: FIXTURE_TREND }), 1e9)[0];
   expect(flag.forms.find((f) => f.form === 'flag')?.candidate.verdict).toBe('valid');
   expect(tri.forms.find((f) => f.form === 'triangle')?.candidate.verdict).toBe('valid');
   // Mit F1 in der Zone von H1 ist die Flagge nach Regel 11 ungültig
@@ -430,7 +434,7 @@ frm('Zeichnungen: Flagge hat obere Linie, Kopie und Mast; Dreieck Zone und Unter
 });
 
 frm('analyzeTdf: sucht die Punkte selbst; Kauf nach Hochs, Verkauf nach Tiefs; Kontext mit mehreren Zeiteinheiten bleibt je Zeiteinheit getrennt', () => {
-  const up = analyzeTdf(new FormationContext('TEST', { H4: barsOf(FLAG, H4) }, { trend: FIXTURE_TREND }), 1e9);
+  const up = analyzeTdf(new FormationContext('TEST', { H4: barsOf(upTo(FLAG, 77), H4) }, { trend: FIXTURE_TREND }), 1e9);
   expect(up).toHaveLength(1);
   expect(up[0].tf).toBe('H4');
   const flag = up[0].forms.find((f) => f.form === 'flag')!.candidate;
@@ -440,7 +444,7 @@ frm('analyzeTdf: sucht die Punkte selbst; Kauf nach Hochs, Verkauf nach Tiefs; K
   expect(Object.keys(flag.points)).toEqual(['H1', 'S', 'C1', 'F1', 'C2', 'B']);
   expect(flag.points.H1.time).toBe(pv(5) * H4);
   expect(flag.points.B.time).toBe(77 * H4);
-  const down = analyzeTdf(new FormationContext('TEST', { H4: barsOf(mirror(FLAG), H4), D1: barsOf(FLAG, D1) }, { trend: FIXTURE_TREND }), 1e9);
+  const down = analyzeTdf(new FormationContext('TEST', { H4: barsOf(mirror(upTo(FLAG, 77)), H4), D1: barsOf(upTo(FLAG, 77), D1) }, { trend: FIXTURE_TREND }), 1e9);
   expect(down.map((x) => x.tf)).toEqual(['D1', 'H4']);
   expect(down[1].forms.find((f) => f.form === 'flag')?.candidate.side).toBe('sell');
   expect(down[0].forms.find((f) => f.form === 'flag')?.candidate.side).toBe('buy');
@@ -448,9 +452,9 @@ frm('analyzeTdf: sucht die Punkte selbst; Kauf nach Hochs, Verkauf nach Tiefs; K
 
 frm('analyzeTdf: Dreieck, Schale und Box werden selbst gefunden', () => {
   const pick = (rows: Row[], form: TdfForm) => analyzeTdf(new FormationContext('TEST', { H4: barsOf(rows, H4) }, { trend: FIXTURE_TREND }), 1e9)[0].forms.find((f) => f.form === form)?.candidate;
-  expect(pick(TRI, 'triangle')?.verdict).toBe('valid');
-  expect(pick(BOWL, 'bowl')?.verdict).toBe('valid');
-  expect(pick(BOX, 'box')?.verdict).toBe('valid');
+  expect(pick(upTo(TRI, 78), 'triangle')?.verdict).toBe('valid');
+  expect(pick(upTo(BOWL, 83), 'bowl')?.verdict).toBe('valid');
+  expect(pick(upTo(BOX, 86), 'box')?.verdict).toBe('valid');
 });
 
 frm('analyzeTdf: ruhige Reihe und fehlender Kontext liefern nichts Gültiges', () => {
@@ -487,6 +491,11 @@ interface Real {
   expect: Record<string, CheckState>;
   /** Abweichung von der Trend-Einstellung der Fixture: der Mastbeginn ist ein Wendepunkt des Trendzugs (1203-A2.1) */
   trend?: Partial<TrendSettings>;
+  /**
+   * Prüfung eigener Punkte (`checkTdfCandidate`, Kerzenbeginn der Punkte) statt der Suche: die Basis wird nicht gezeigt (1203-P1 Schritt 7). Ihr letzter Punkt (H2) reift erst nach dem Bruch, ihr
+   * Urteil ist ungültig (TDF-16), also bleibt der Einstieg der Bruch und die Regel B zeigt den Handel nie (1205-A1.1). Die Messung der Basis selbst ist dieselbe.
+   */
+  own?: Record<string, number>;
 }
 
 const REAL: Real[] = [
@@ -508,14 +517,23 @@ const REAL: Real[] = [
   // Negativ: Pause tiefer als 0.618 (07 ☑), gehört zur Harmonik; noch kein Bruch
   { file: 'tdf-bad-h4-01', t: 1763985600, form: 'flag', side: 'buy', verdict: 'invalid', points: { H1: 1763654400, S: 1763524800, C1: 1763740800, F1: 1763942400 }, expect: { '01': M, '02': M, '03': N, '06': N, '07': M, '08': N, '10': M, '13': M, '14': N } },
   // Negativ: Dreieck, H2 erreicht die Zone nicht (16 ☐). Die vorige Korrektur ist der vorige Schenkel des Trendzugs (1203-A2.1): Verhältnis 0,81 (18 ☑)
-  { file: 'tdf-bad-h4-02', t: 1762747200, form: 'triangle', side: 'sell', verdict: 'invalid', points: { H1: 1762185600, S: 1762142400, L1: 1762200000, H2: 1762300800, B: 1762315200 }, expect: { '01': M, '02': M, '03': N, '04': M, '05': M, '06': N, '07': N, '08': N, '09': M, '16': N, '18': M, '20': N, '28': N } },
+  { file: 'tdf-bad-h4-02', t: 1762747200, own: { H1: 1762185600, L1: 1762200000, H2: 1762300800 }, form: 'triangle', side: 'sell', verdict: 'invalid', points: { H1: 1762185600, S: 1762142400, L1: 1762200000, H2: 1762300800, B: 1762315200 }, expect: { '01': M, '02': M, '03': N, '04': M, '05': M, '06': N, '07': N, '08': N, '09': M, '16': N, '18': M, '20': N, '28': N } },
 ];
 
 for (const r of REAL) {
   frm(`echte Reihe ${r.file} (${r.form}) bei t=${r.t}`, () => {
     const fx = loadReal(r.file);
     const known = fx.bars.filter((b) => b.time + H4 <= r.t);
-    const pick = (bars: typeof known) => analyzeTdf(new FormationContext(fx.symbol, { H4: bars }, { trend: { ...trendOf(bars), ...r.trend } }), r.t)[0].forms.find((f) => f.form === r.form)!.candidate;
+    const at = (bars: typeof known, time: number, top: boolean): Anchor => {
+      const b = bars.find((x) => x.time === time)!;
+      return { time, price: top === (r.side === 'buy') ? b.high : b.low };
+    };
+    const pick = (bars: typeof known) => {
+      const ctx = new FormationContext(fx.symbol, { H4: bars }, { trend: { ...trendOf(bars), ...r.trend } });
+      if (!r.own) return analyzeTdf(ctx, r.t)[0].forms.find((f) => f.form === r.form)!.candidate;
+      const o = r.own;
+      return checkTdfCandidate(ctx, r.t, { form: 'triangle', tf: 'H4', h1: at(bars, o.H1, true), l1: at(bars, o.L1, false), h2: at(bars, o.H2, true) });
+    };
     const c = pick(known);
     expect(c.side).toBe(r.side);
     expect(c.verdict).toBe(r.verdict);

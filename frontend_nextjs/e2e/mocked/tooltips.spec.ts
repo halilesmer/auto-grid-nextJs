@@ -10,6 +10,7 @@ import { DEMO_ID, RUNNING_METRICS, ZONE_ID, expect, makeZone, openSetup, test, t
 import { msg } from '../fixtures/i18n';
 import { openConnectionDialog, openHeaderMenu, openPageMenu } from '../fixtures/header';
 import { cardRoot, openOverview } from '../fixtures/card';
+import { nowMs } from '../fixtures/mock-worker';
 
 const CONTROLS =
   'button, a[href], input, select, textarea, [role="switch"], [role="button"], [role="tab"], [role="radio"], [role="combobox"]';
@@ -255,7 +256,8 @@ test.describe('UI-07 Hinweise: Abdeckung', () => {
   });
 
   test('Formasyon- und Chart-Seite', { tag: '@UI-07' }, async ({ page, worker, dashboard }) => {
-    void worker;
+    // 1207-A2: the clock mock with 30 days of history instead of all of it: the same formation buttons, a much shorter search
+    worker.state.ratesSince = Math.floor(nowMs() / 1000) - 30 * 86400;
     await page.goto('/chart');
     await expect(page.getByRole('heading', { name: msg('nav.chart') })).toBeVisible();
     expect(await unhinted(page)).toEqual([]);

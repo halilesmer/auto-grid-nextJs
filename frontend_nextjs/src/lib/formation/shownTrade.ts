@@ -376,14 +376,51 @@ export function deferMeasured(
 /** Höchstens so viele zurückgestellte Messungen je Handelsbuch (eine Formation einer Seite hat etwa 70 Suchen) */
 const MAX_DEFERRED = 256;
 
-function noteInto(trades: Map<string, LedgerTrade>, tf: ContextTimeframe, bars: Bars, c: Candidate, names: readonly string[]): void {
-  if (!enteredTrade(c) || bars.length === 0) return;
+/** Kennung eines notierten Kandidaten (`noteInto`), je Kandidat-Objekt einmal gebaut */
+interface NoteId {
+  tf: ContextTimeframe;
+  names: readonly string[];
+  key: string;
+  points: string;
+  id: string;
+  entryTime: number;
+  endTime: number | null;
+}
+/**
+ * Die Kennung hängt nur von Feldern ab, die nach dem Bau eines Kandidaten niemand mehr ändert (Seite, Einstieg, Einstiegskerze, Endkerze des Stands, Punkte) und von den Kerzen derselben Reihe
+ * (jede Messung eines Kontexts sieht einen vorderen Teil derselben Reihe, die Einstiegs- und Endkerze liegen darin). Eine Formation misst denselben Kandidaten oft wieder (frühere Basen mit
+ * beendetem Handel, jede Suche der Regel B); die Zeichenketten baute `noteInto` dann jedes Mal neu. Gilt nur für dieselbe Zeiteinheit und dieselben Punktnamen, sonst neu gebaut.
+ */
+const noteIds = new WeakMap<Candidate, NoteId>();
+/** Nur für Tests: jede gemerkte Kennung neu bauen und vergleichen (wirft bei einem Unterschied) */
+export const noteIdCheck = { on: false };
+
+function noteIdOf(tf: ContextTimeframe, bars: Bars, c: Candidate, names: readonly string[]): NoteId {
+  const known = noteIds.get(c);
+  if (known && known.tf === tf && known.names === names) {
+    if (noteIdCheck.on) {
+      const fresh = buildNoteId(tf, bars, c, names);
+      if (fresh.id !== known.id || fresh.entryTime !== known.entryTime || fresh.endTime !== known.endTime) throw new Error(`noteInto: gemerkte Kennung ${known.id} ≠ ${fresh.id}`);
+    }
+    return known;
+  }
+  const built = buildNoteId(tf, bars, c, names);
+  noteIds.set(c, built);
+  return built;
+}
+
+function buildNoteId(tf: ContextTimeframe, bars: Bars, c: Candidate, names: readonly string[]): NoteId {
   const key = tradeKey(c, bars)!;
   const points = pointsKey(c, names);
-  const id = `${tf}|${key}|${points}`;
+  const endIdx = c.trade!.status!.endIdx;
+  return { tf, names, key, points, id: `${tf}|${key}|${points}`, entryTime: bars[c.trade!.entryIdx!].time, endTime: endIdx === undefined ? null : bars[endIdx].time };
+}
+
+function noteInto(trades: Map<string, LedgerTrade>, tf: ContextTimeframe, bars: Bars, c: Candidate, names: readonly string[]): void {
+  if (!enteredTrade(c) || bars.length === 0) return;
+  const { key, points, id, entryTime, endTime } = noteIdOf(tf, bars, c, names);
   const measuredTo = bars[bars.length - 1].time;
   const known = trades.get(id);
   if (known && known.measuredTo >= measuredTo) return;
-  const endIdx = c.trade!.status!.endIdx;
-  trades.set(id, { tf, candidate: c, key, points, entryTime: bars[c.trade!.entryIdx!].time, endTime: endIdx === undefined ? null : bars[endIdx].time, measuredTo });
+  trades.set(id, { tf, candidate: c, key, points, entryTime, endTime, measuredTo });
 }

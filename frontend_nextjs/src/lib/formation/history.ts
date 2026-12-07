@@ -24,10 +24,10 @@ import { isSingleTarget, rerun, runOf, type TradeRun, type TradeStatus, type Tra
 import type { Anchor, Candidate, FormationBar, Side, Verdict } from './types';
 
 /**
- * Formationen der Aufzeichnung (1202-A3.16): nur sie rechnen einen Stand nach dem Einstieg (`run`). OBO, LIB, CDT und 2618 sind dabei (1203-P1 Schritt 3 bis 6); TDF kommt mit seinem
- * eigenen PR dazu (1203-P1), wenn ihre Suche die gemeinsame Auswahl (`tradeSearchOf`, tradeSelect.ts) nutzt; der Kern (feste Ziele, ein Ziel, `target`) steht schon hier.
+ * Formationen der Aufzeichnung (1202-A3.16): nur sie rechnen einen Stand nach dem Einstieg (`run`). OBO, LIB, CDT, 2618 und TDF sind dabei (1203-P1 Schritt 3 bis 7): ihre Suche nutzt
+ * die gemeinsame Auswahl (`tradeSearchOf`, tradeSelect.ts) mit festen Zielen, ein oder zwei (TDF-Flagge).
  */
-export const HISTORY_FORMS = ['ABCD', 'GAR', 'BAT', 'BUT', 'CRB', 'CYP', 'OBO', 'LIB', 'CDT', '2618'] as const satisfies readonly ScanFormation[];
+export const HISTORY_FORMS = ['ABCD', 'GAR', 'BAT', 'BUT', 'CRB', 'CYP', 'OBO', 'LIB', 'CDT', '2618', 'TDF'] as const satisfies readonly ScanFormation[];
 export type HistoryForm = (typeof HISTORY_FORMS)[number];
 
 /** Zum Schluss seiner Einstiegskerze gezeigter Handel */

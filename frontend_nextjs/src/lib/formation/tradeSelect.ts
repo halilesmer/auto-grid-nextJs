@@ -9,6 +9,9 @@
  * - Vorrang (1121-A1.3): ein eingegangener Handel, der vor der letzten Kerze einging, noch läuft (oder in ihr endet) und nicht verborgen ist, wird gezeigt,
  *   auch wenn die Suche ihn nur noch auf einer früheren Basis findet (`earlier`, Basis und Einstieg am Einstieg eingefroren, 1122-A28.1). Unter mehreren
  *   gilt der zuerst eingegangene; bei gleicher Einstiegskerze die beim Einstieg gezeigten Punkte (`frozenOf`), dann die wenigsten `misses`.
+ * - Gültig geht vor (1205-A1.3 = C, Halil 2026-12-05): ist der beste Kandidat der letzten Kerze gültig, hat ein ungültiger laufender Handel keinen Vorrang; ein
+ *   gültiger laufender Handel behält ihn. Der ungültige wird übersprungen, ein später eingegangener gültiger laufender Handel zählt weiter. Gegen einen ungültigen
+ *   oder im Aufbau stehenden besten Kandidaten behält auch der ungültige laufende Handel den Vorrang. Urteil = das des vollen Kandidaten (`finalize`).
  * - Gleiche Kerze (1202-A3.2.3 = B): endet der Vorrang in der letzten Kerze und trägt die beste Basis einen Handel, der in derselben Kerze eingeht, gilt der neue.
  * - Hayalet (1120-A42.1, 1122-A28.1): derselbe Handel (Schlüssel) auf einer anderen Basis mit anderem Ausgang, nachdem die beim Einstieg gezeigte Basis endete.
  * - Identität: Seite, Einstiegskerze, Einstieg (`tradeKey`) und die Punkte `points`; Punkte, die nach dem Einstieg wandern (CDT `H2`), gehören nicht dazu.
@@ -185,10 +188,15 @@ export function tradeSearchOf(ctx: FormationContext, s: TradeSearch): TradeSearc
     const open = [...ordered.filter(running), ...earlier.filter((c) => running(c) && entryInHistory(tf, bars, c, at))];
     open.sort((x, y) => x.trade!.entryIdx! - y.trade!.entryIdx!);
     let kept: { candidate: Candidate; unmet: number; entryIdx: number; frozen: boolean } | null = null;
+    // Gültig geht vor (1205-A1.3): das Urteil des besten Kandidaten erst, wenn ein laufender Handel geprüft wird, und einmal
+    const verdictOf = (c: Candidate) => (s.finalize ? s.finalize(c) : c).verdict;
+    let bestValid: boolean | undefined;
+    const outranked = (c: Candidate) => c !== best && (bestValid ??= best !== null && verdictOf(best) === 'valid') && verdictOf(c) === 'invalid';
     for (const c of open) {
       const entryIdx = c.trade!.entryIdx!;
       if (kept !== null && entryIdx > kept.entryIdx) break;
-      if (skip(c)) continue;
+      // übersprungen, nicht abgebrochen: ein später eingegangener gültiger laufender Handel zählt weiter
+      if (skip(c) || outranked(c)) continue;
       const unmet = s.misses(c);
       const isFrozen = frozen(c);
       if (kept !== null && (kept.frozen > isFrozen || (kept.frozen === isFrozen && unmet >= kept.unmet))) continue;
@@ -305,6 +313,8 @@ export interface EarlierLight {
 export interface EarlierIndex<B> {
   (o: EarlierQuery): B[];
   measure: (o: EarlierQuery, light: (b: B) => Candidate | null) => EarlierLight;
+  /** nimmt eine Basis heraus, die in keiner Abfrage mehr zählt (TDF, 1205-A2; siehe `earlierIndexOf`) */
+  retire: (o: { tf: ContextTimeframe; bars: Bars; key: string }) => void;
 }
 
 /**
@@ -359,6 +369,8 @@ interface Span {
   to: number;
   /** die Basis der Spanne (dasselbe Objekt wie in `seen`) */
   owner: Seen<unknown>;
+  /** die Basis ist ausgeschieden (`retire`): die Spanne zählt nicht mehr und fällt beim nächsten Verdichten aus `spans` */
+  dead?: true;
 }
 interface Seen<B> {
   base: B;
@@ -376,6 +388,8 @@ interface Seen<B> {
   ended: number;
   /** Einstiegskerze dieses Handels (mit `ended` gesetzt) */
   entry: number;
+  /** ausgeschieden (`retire`): kommt in keiner Abfrage und keinem weiteren Schritt mehr vor */
+  retired?: true;
 }
 interface BaseIndex<B> {
   /** erste gerechnete Kerze: der Index beginnt eine Fensterlänge vor dem ersten Fenster, das er bediente (nicht an der ersten Kerze der Reihe) */
@@ -394,9 +408,11 @@ interface BaseIndex<B> {
   maxLen: number;
   /** Zähler der Abfragen (Stempel in `Seen.query`) */
   queries: number;
+  /** tote Spannen in `spans` (verdichtet, sobald es ein Viertel ist) */
+  dead: number;
 }
 
-const emptyIndex = <B>(): Omit<BaseIndex<B>, 'start'> => ({ done: -1, seen: new Map(), open: [], steps: 0, spans: [], unclosed: new Set(), maxLen: 0, queries: 0 });
+const emptyIndex = <B>(): Omit<BaseIndex<B>, 'start'> => ({ done: -1, seen: new Map(), open: [], steps: 0, spans: [], unclosed: new Set(), maxLen: 0, queries: 0, dead: 0 });
 
 const indexes = new WeakMap<FormationContext, Map<string, BaseIndex<never>>>();
 
@@ -438,10 +454,30 @@ function spansFromUpTo(spans: readonly Span[], k: number): number {
  * Messung (`measure`, 1205-A2.5): misst die Basen mit `light` der Formation. Mit `frozenEnd` merkt sich der Index das Ende eines beendeten Handels; eine Messung, deren letzte
  * Kerze nach diesem Ende liegt, misst die Basis nicht (`active` ohne sie) und hält nur ihren Platz im Fenster fest (`young` und `seq`, ohne Sortierung). Die volle Liste
  * (`all`) sortiert diese Plätze wie die Abfrage und misst die übrigen Basen mit demselben `light` nach: dieselben Kandidaten in derselben Reihenfolge wie ohne Abkürzung.
+ *
+ * `retire` (TDF, 1205-A2): die Formation nimmt eine Basis heraus, die in keiner Abfrage mehr zählt, gleich zu welchem Schluss (z. B. zum Schluss ihrer Einstiegskerze nicht unter den Basen).
+ * Sie kommt danach in keiner Abfrage und keinem Schritt mehr vor; Spannen, Reihenfolge (`seq`) und Ergebnis der übrigen Basen bleiben, wie sie sind (`maxLen` bleibt eine obere
+ * Grenze der übrigen geschlossenen Spannen). Ein Neuaufbau (früheres Fenster) vergisst es; die Formation muss die Basis dann selbst überspringen.
  */
 export function earlierIndexOf<B>(ctx: FormationContext, spec: EarlierSpec<B>): EarlierIndex<B> {
   /** Kennung dieses Index in der Aufzeichnung der Abfragen (`recorded`) */
   const self = {};
+  const retire = ({ tf, bars, key }: { tf: ContextTimeframe; bars: Bars; key: string }) => {
+    if (bars.length === 0) return;
+    const ix = indexes.get(ctx)?.get(`${spec.form}|${tf}|${bars[0].time}`) as BaseIndex<B> | undefined;
+    const e = ix?.seen.get(key);
+    if (!ix || !e || e.retired) return;
+    e.retired = true;
+    for (const sp of e.spans) {
+      ix.unclosed.delete(sp);
+      sp.dead = true;
+      ix.dead++;
+    }
+    if (ix.dead * 4 > ix.spans.length) {
+      ix.spans = ix.spans.filter((sp) => !sp.dead);
+      ix.dead = 0;
+    }
+  };
   /** Index der Reihe, gerechnet bis vor die letzte Kerze; `null` ohne Fenster */
   const prepare = ({ tf, bars, windowStart }: EarlierQuery): { ix: BaseIndex<B>; first: number; last: number } | null => {
     const last = bars.length - 1;
@@ -466,6 +502,7 @@ export function earlierIndexOf<B>(ctx: FormationContext, spec: EarlierSpec<B>): 
       for (const b of spec.basesAt(bars, k)) {
         const key = spec.keyOf(b);
         let e = index.seen.get(key);
+        if (e?.retired) continue;
         if (!e) index.seen.set(key, (e = { base: b, key, spans: [], seq: index.seen.size, query: -1, young: -1, step: -1, openBefore: false, ended: Infinity, entry: -1 }));
         // erstes Auftreten in diesem Schritt: galt sie im Schritt davor? (dieselbe Basis zweimal in einem Schritt liest denselben Stand, wie vorher die Menge)
         if (e.step !== step) {
@@ -481,7 +518,7 @@ export function earlierIndexOf<B>(ctx: FormationContext, spec: EarlierSpec<B>): 
         }
       }
       for (const e of index.open) {
-        if (e.step === step) continue;
+        if (e.step === step || e.retired) continue;
         const span = e.spans[e.spans.length - 1];
         span.to = k;
         index.unclosed.delete(span);
@@ -512,7 +549,7 @@ export function earlierIndexOf<B>(ctx: FormationContext, spec: EarlierSpec<B>): 
     for (let i = spansFromUpTo(ix.spans, last - 1) - 1; i >= 0; i--) {
       const sp = ix.spans[i];
       if (sp.from + ix.maxLen <= first) break;
-      if (sp.to !== Infinity) take(sp);
+      if (sp.to !== Infinity && !sp.dead) take(sp);
     }
     tradeSelectWork.listed += hits.length;
     return hits;
@@ -599,5 +636,5 @@ export function earlierIndexOf<B>(ctx: FormationContext, spec: EarlierSpec<B>): 
     };
     return { active, all: () => (full ??= measured(every())), ended };
   };
-  return Object.assign(query, { measure });
+  return Object.assign(query, { measure, retire });
 }

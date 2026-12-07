@@ -6,6 +6,7 @@
 import type { Page } from '@playwright/test';
 import { DEMO_ID, ZONE_ID, expect, test } from '../fixtures/test';
 import { cardRoot } from '../fixtures/card';
+import { nowMs } from '../fixtures/mock-worker';
 
 const PAGES = [
   { name: 'frei', url: `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`, bar: 'chart-topbar' },
@@ -57,7 +58,8 @@ test.describe('UI-12 Kopfleiste bei schmaler Breite', () => {
   // abgeschnitten, und scrollIntoView (Fokus, Playwright) schiebt die ganze Seite samt Werkzeugleiste nach links (1117, chart-toolbar.spec.ts:170)
   for (const { name, url, bar } of PAGES) {
     test(`375 × 812, ${name}: kein Teil der Kopfleiste ragt aus dem Bildschirm, die Chartseite läuft nicht waagerecht über`, { tag: '@UI-12' }, async ({ page, worker }) => {
-      void worker;
+      // 1207-A2: the clock mock with 30 days of history instead of all of it: the same formation buttons, a much shorter search
+      worker.state.ratesSince = Math.floor(nowMs() / 1000) - 30 * 86400;
       await page.setViewportSize({ width: 375, height: 812 });
       await page.goto(url);
       await expect(page.getByTestId(bar)).toBeVisible();
