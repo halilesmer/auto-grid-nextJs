@@ -6,7 +6,7 @@ import { ratesWindow, TIMEFRAME_SEC, type Bar } from '@/lib/analysis/candles';
 import type { ContextInput } from '@/lib/formation/context';
 import { HISTORY_FORMS, type HistoryForm, type HistoryRecord } from '@/lib/formation/history';
 import { runHistoryScan, type HistoryScanRequest, type HistoryScanResponse } from '@/lib/formation/historyScanRun';
-import { endedRows, scanForms, scanPlan, setKeyOf, type HistorySettings } from '@/lib/formation/historyView';
+import { endedRows, openRows, scanForms, scanPlan, setKeyOf, type HistorySettings } from '@/lib/formation/historyView';
 import { CONTEXT_TIMEFRAMES } from '@/lib/formation/params';
 import { LOAD_DAYS } from '@/lib/formation/requests';
 import { RULE_VERSION } from '@/lib/formation/ruleVersion';
@@ -106,8 +106,10 @@ async function scanSymbol(p: {
  * (je Produkt ab dem Kursor, ohne Kursor 10 Tage). Läuft nur, solange das Fenster „Geçmiş“ offen ist (1202-A3.20); die Favoritensuche schreibt nichts.
  * Ein Tab sucht (Web Lock `grid-formation-history`), die anderen lesen das Ergebnis nach dem Hinweis im BroadcastChannel.
  */
-export function useFormationHistorySync({ active, accountId, symbols, settings, offsetSec }: {
+export function useFormationHistorySync({ active, accountId, symbols, settings, offsetSec, tick = 0 }: {
   active: boolean;
+  /** 1207-A2.1: değişince yeniden taranır (Favoriler: her yeni M15 taraması, açık işlemlerin durumu güncel kalsın) */
+  tick?: number;
   accountId: string | null;
   symbols: readonly string[];
   settings: HistorySettings;
@@ -134,7 +136,7 @@ export function useFormationHistorySync({ active, accountId, symbols, settings, 
       const [sets, got] = await Promise.all([formationHistoryApi.sets(accountId, signal), formationHistoryApi.trades(accountId, setKey, signal)]);
       if (signal.aborted) throw new DOMException('aborted', 'AbortError');
       useFormationHistoryStore.getState().setSets(accountId, sets);
-      useFormationHistoryStore.getState().setCopy(accountId, setKey, { rows: endedRows(got.trades), cursors: got.cursors, fetchedAt: Date.now() });
+      useFormationHistoryStore.getState().setCopy(accountId, setKey, { rows: [...openRows(got.trades), ...endedRows(got.trades)], cursors: got.cursors, fetchedAt: Date.now() });
       return got;
     };
 
@@ -202,5 +204,5 @@ export function useFormationHistorySync({ active, accountId, symbols, settings, 
       worker?.terminate();
       useFormationHistoryStore.getState().setProgress(null);
     };
-  }, [active, accountId, setKey, symbolsKey, settingsJson, offsetSec]);
+  }, [active, accountId, setKey, symbolsKey, settingsJson, offsetSec, tick]);
 }

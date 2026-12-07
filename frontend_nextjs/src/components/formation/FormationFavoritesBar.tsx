@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 
 /** Kurznamen wie bei TradingView; intern bleiben es die Zeiteinheiten der Erkennung. „ALL“ = Knopf „Hepsi“ (alle vier). */
 export const TF_LABEL: Record<Exclude<FavoritesTf, 'ALL'>, string> = { M15: '15m', H1: '1h', H4: '4h', D1: 'D' };
+/** Geçmiş penceresinin zaman dilimi şeridi: „Hepsi“ ve dört zaman dilimi */
 export const TF_ORDER: readonly FavoritesTf[] = ['ALL', ...[...CONTEXT_TIMEFRAMES].reverse()];
 
 /**
@@ -24,25 +25,37 @@ export const chip = (pressed: boolean) => cn(base, 'h-7 overflow-hidden rounded-
 export const tfLabel = (t: ReturnType<typeof useT>, tf: FavoritesTf) => (tf === 'ALL' ? t('formation.fav.tf.all') : TF_LABEL[tf]);
 
 /**
- * Zeitraum-Zeile der Favoriten: „Hepsi“ und die vier Zeiträume als ein Streifen (fünf einzelne Knöpfe passen nicht in die Leiste).
- * Die Zahl = Favoriten mit einer Formation im Zeitraum (mit „Zorunlu şartlar“ nur gültige, mit „Takip“ nur Takip). Filtert ohne neue Anfragen.
+ * Zeitraum-Zeile der Favoriten (1207-A2): der letzte Schritt nach Art und Formation, ein Filter ohne Pflicht. Nichts gedrückt = alle vier Zeiträume;
+ * ein zweiter Klick hebt die Wahl auf. Zeiträume ohne Formation im Umfang (mit gewählter Formation: ohne diese Formation) sind gesperrt.
+ * Die Zahl = Favoriten mit einer Formation im Zeitraum. Der Chart wechselt erst beim Klick auf ein Produkt. Filtert ohne neue Anfragen.
  */
-export function FavoritesTimeframes({ results, scope, onTimeframe }: {
+export function FavoritesTimeframes({ results, scope, form, onTimeframe }: {
   results: FormedBySymbol;
   scope: FavoritesScope;
-  onTimeframe: (tf: FavoritesTf) => void;
+  form: ScanFormation | null;
+  onTimeframe: (tf: Exclude<FavoritesTf, 'ALL'>) => void;
 }) {
   const t = useT();
+  const formName = form ? t(`formation.form.${form}` as MessageKey) : null;
   return (
     <div role="group" aria-label={t('formation.tf.label')} className="pointer-events-auto flex h-[38px] min-w-0 items-center lg:h-auto" data-testid="favorites-timeframes">
       <div className="flex h-7 max-w-full items-stretch overflow-x-auto rounded-lg border border-border bg-card [&>span+span]:border-l [&>span+span]:border-border">
-        {TF_ORDER.map((x) => {
-          const count = timeframeCount(results, { ...scope, tf: x });
-          const label = tfLabel(t, x);
-          const hint = x === 'ALL' ? t('formation.fav.tf.all.hint', { count }) : t('formation.fav.tf.hint', { tf: label, count });
+        {[...CONTEXT_TIMEFRAMES].reverse().map((x) => {
+          const count = timeframeCount(results, { ...scope, tf: x }, form);
+          const label = TF_LABEL[x];
+          const off = count === 0 && x !== scope.tf;
+          let hint = formName ? t('formation.fav.tf.form.hint', { tf: label, form: formName, count }) : t('formation.fav.tf.hint', { tf: label, count });
+          if (off) hint = formName ? t('formation.fav.tf.off.form.hint', { tf: label, form: formName }) : t('formation.fav.tf.off.hint', { tf: label });
           return (
             <Tooltip key={x} content={hint} role="presentation">
-              <button type="button" aria-pressed={x === scope.tf} data-testid={`fav-tf-${x}`} onClick={() => onTimeframe(x)} className={cn(base, 'px-[5px]', look(x === scope.tf))}>
+              <button
+                type="button"
+                aria-pressed={x === scope.tf}
+                disabled={off}
+                data-testid={`fav-tf-${x}`}
+                onClick={() => onTimeframe(x)}
+                className={cn(base, 'px-[5px]', look(x === scope.tf), off && 'cursor-not-allowed opacity-40 hover:text-muted-foreground')}
+              >
                 {label}
                 <CountBadge count={count} active={false} />
               </button>

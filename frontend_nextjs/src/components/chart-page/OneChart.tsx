@@ -56,10 +56,13 @@ import { hasFormations } from '@/lib/chart/chartUrl';
 import { matchesFormationRsi } from '@/lib/chart-workspace/indicators';
 import { chartWorkspaceKey, legacyDocumentsForMerge, legacyLinkFor, legacyWorkspaceKeys, mergeLegacyDocuments } from '@/lib/chart-workspace/legacyKeys';
 import { formatAt, resolveAsOf } from '@/lib/formation/asOf';
-import type { HistoryRow } from '@/lib/formation/historyView';
+import { openRows, setKeyOf, type HistoryRow, type HistorySettings } from '@/lib/formation/historyView';
+import { entryRuleOn } from '@/lib/formation/entryRuleSwitch';
+import { useFormationHistorySync } from '@/hooks/useFormationHistorySync';
+import { useFormationHistoryStore } from '@/store/useFormationHistoryStore';
 import { drawingPriceRange, drawsZigzag } from '@/lib/formation/drawingLayout';
 import { CONTEXT_TIMEFRAMES, RSI_PARAMS, type ContextTimeframe } from '@/lib/formation/params';
-import { favoriteSymbols, favoriteTarget, FINAL_POINT, formedSummary, hitsCount, SCAN_FORMATIONS, type FavoritesScope, type FavoritesTf, type ScanFormation, type ScanHit } from '@/lib/formation/scan';
+import { favoriteSymbols, favoriteTarget, FINAL_POINT, formedSummary, hitsCount, newestValidAt, SCAN_FORMATIONS, withOpenTrades, type FavoritesScope, type OpenTrade, type ScanFormation, type ScanHit } from '@/lib/formation/scan';
 import { buildShotData, shotFileName } from '@/lib/formation/shotData';
 import { composeShot, shotBlob, type ChartPicture } from '@/lib/formation/shotImage';
 import { buildTrendPath, usableTrendSettings } from '@/lib/formation/trdPath';
@@ -357,7 +360,21 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const found = useFavoritesScanStore((s) => s.results);
   const favoritesScanMs = useFavoritesScanStore((s) => s.scanMs);
   const hasFavorites = favorites.ready && favorites.symbols.length > 0;
-  const results = useMemo(() => Object.fromEntries(favorites.symbols.filter((s) => found[s]).map((s) => [s, found[s]])), [favorites.symbols, found]);
+  // 1207-A2.1: open trades of the record (Geçmiş) stay in "Zorunlu şartlar" until they end. While the favorites list is open, the record is scanned
+  // again after each favorites scan; with the list closed nothing extra loads (the alarm search does not need the record)
+  const historyTrend = useAnalysisPrefsStore((s) => s.trend);
+  const historySettings = useMemo<HistorySettings>(() => ({ trend: historyTrend, entryRule: entryRuleOn() }), [historyTrend]);
+  const scanSlot = useFavoritesScanStore((s) => Object.values(s.doneAt).reduce((a, b) => Math.max(a, b), 0));
+  useFormationHistorySync({ active: favorites.ready && favorites.symbols.length > 0 && sidebar.favoritesOpen, accountId, symbols: favorites.symbols, settings: historySettings, offsetSec, tick: scanSlot });
+  const historyRows = useFormationHistoryStore((s) => (accountId ? s.caches[accountId]?.byKey[setKeyOf(historySettings)]?.rows : undefined));
+  const openTrades = useMemo<OpenTrade[]>(() => {
+    const fav = new Set(favorites.symbols);
+    return openRows(historyRows ?? []).filter((r) => fav.has(r.symbol));
+  }, [historyRows, favorites.symbols]);
+  const results = useMemo(
+    () => withOpenTrades(Object.fromEntries(favorites.symbols.filter((s) => found[s]).map((s) => [s, found[s]])), openTrades),
+    [favorites.symbols, found, openTrades],
+  );
   // From lg the card lives in the right rail and its panel (1107-A21.22); below lg it floats over the chart as before
   const wide = useMediaQuery('(min-width: 1024px)');
   // 1201-A1.5: card and favorites open and close on their own; the button "Kart" reopens the card tab that was open last (stored in the sidebar state)
@@ -367,30 +384,35 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   };
   const [formFilter, setFormFilter] = useState<ScanFormation | null>(null);
   const favTf: ContextTimeframe = contextTf ?? 'H4';
-  // "Hepsi" and the pressed button ("Zorunlu şartlar" or "Takip") stay in the browser; with a timeframe the favorites follow the chart timeframe
+  // 1207-A2: order of the steps: kind ("Zorunlu şartlar", "Takip"), formation, then a timeframe as an optional filter (none = all four).
+  // The choice stays in the browser; the chart changes its timeframe only on a click on a product.
   const favView = useFavoritesView();
-  const favScope = useMemo<FavoritesScope>(() => ({ tf: favView.allTimeframes ? 'ALL' : favTf, mode: favView.mode }), [favView.allTimeframes, favView.mode, favTf]);
-  // A filter that the selected timeframe does not have no longer applies
-  const filter = formFilter && formedSummary(results, favScope).some((x) => x.form === formFilter) ? formFilter : null;
+  const formScope = useMemo<FavoritesScope>(() => ({ tf: 'ALL', mode: favView.mode }), [favView.mode]);
+  // A formation that the kind does not have no longer applies
+  const filter = formFilter && formedSummary(results, formScope).some((x) => x.form === formFilter) ? formFilter : null;
+  // A timeframe without the formation (or without any formation) no longer applies
+  const favPickedTf = favView.tf && formedSummary(results, { tf: favView.tf, mode: favView.mode }).some((x) => filter === null || x.form === filter) ? favView.tf : null;
+  const favScope = useMemo<FavoritesScope>(() => ({ tf: favPickedTf ?? 'ALL', mode: favView.mode }), [favPickedTf, favView.mode]);
   const rows = useMemo(() => favoriteSymbols(favorites.symbols, results, favScope, filter), [favorites.symbols, results, favScope, filter]);
-  const pickFavoriteTimeframe = (next: FavoritesTf) => {
-    // "Hepsi" filters the favorites only; the chart keeps its timeframe
-    if (next === 'ALL') {
-      favView.setAllTimeframes(true);
-      return;
+  // 1207-A2: "YENİ" = valid in the latest favorites scan (the record does not know it yet, or it became valid in this M15 slot); age from the moment "valid"
+  const favAges = useMemo(() => {
+    if (favScope.mode !== 'valid') return undefined;
+    const out: Record<string, { validAt: number | null; isNew: boolean }> = {};
+    for (const symbol of rows) {
+      const at = newestValidAt(results[symbol], favScope, filter);
+      if (at === null) continue;
+      out[symbol] = { validAt: Number.isFinite(at) ? at : null, isNew: !Number.isFinite(at) || at >= scanSlot };
     }
-    favView.setAllTimeframes(false);
-    setActive(null);
-    setView({ tf: next });
-  };
+    return out;
+  }, [rows, results, favScope, filter, scanSlot]);
   /** Opens a favorite in the chart: product, formation and timeframe; `byFilter` = the formation button chose it, the panel stays open below 1024 px */
-  const showFavorite = (next: string, form: ScanFormation | null, byFilter = false) => {
+  const showFavorite = (next: string, form: ScanFormation | null, byFilter = false, scope: FavoritesScope = favScope) => {
     clearSelection();
     // Favorites apply live: a click in a past view opens the product live (FRM-38)
     if (pastAt !== null) setAt(null);
     setSymbol(next);
-    // With a timeframe: its formation while the chart is on it (as before); "Hepsi": the chart timeframe if the formation is there, else the highest one with it
-    const target = favoriteTarget(results[next], favScope, form, contextTf);
+    // With a timeframe (1207-A2): that timeframe; without: the chart timeframe if the formation is there, else the highest one with it
+    const target = favoriteTarget(results[next], scope, form, contextTf);
     if (target) setView(target);
     else if (byFilter && form) setView({ form });
     // Unter 1024 px liegt die Karte über dem Chart
@@ -407,9 +429,12 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     }
     setFormFilter(next);
     setActive(null);
-    // 1204: the formation is the last step of the filter: the first product of the filtered table opens at once
-    const first = favoriteSymbols(favorites.symbols, results, favScope, next)[0];
-    if (first) showFavorite(first, next, true);
+    // 1204: the first product of the filtered table opens at once; a chosen timeframe without this formation no longer applies (1207-A2)
+    const keepTf = favView.tf !== null && formedSummary(results, { tf: favView.tf, mode: favView.mode }).some((x) => x.form === next);
+    const scope: FavoritesScope = keepTf && favView.tf ? { tf: favView.tf, mode: favView.mode } : formScope;
+    if (!keepTf && favView.tf !== null) favView.clearTf();
+    const first = favoriteSymbols(favorites.symbols, results, scope, next)[0];
+    if (first) showFavorite(first, next, true, scope);
     else setView({ form: next });
   };
   const openFavorite = (next: string) => {
@@ -434,9 +459,9 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   };
   const favoriteViews = hasFavorites
     ? {
-        timeframes: <FavoritesTimeframes results={results} scope={favScope} onTimeframe={pickFavoriteTimeframe} />,
+        timeframes: <FavoritesTimeframes results={results} scope={favScope} form={filter} onTimeframe={favView.toggleTf} />,
         modes: <FavoritesModes mode={favView.mode} onToggle={favView.toggleMode} onHistory={() => setHistoryOpen((v) => !v)} historyOpen={historyOpen} />,
-        forms: <FavoritesForms results={results} scope={favScope} filter={filter} onForm={pickFavoriteForm} />,
+        forms: <FavoritesForms results={results} scope={formScope} filter={filter} onForm={pickFavoriteForm} />,
       }
     : null;
   const alarm = useFormationAlarm(accountId);
@@ -611,6 +636,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       accountId={accountId}
       favorites={favorites.symbols}
       rows={rows}
+      ages={favAges}
+      nowSec={now}
       activeSymbol={urlSymbol}
       cardSymbol={wide && sidebar.cardOpen ? urlSymbol : null}
       timeframes={favoriteViews?.timeframes}

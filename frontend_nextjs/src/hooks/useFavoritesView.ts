@@ -1,16 +1,20 @@
 import { useSyncExternalStore } from 'react';
+import { CONTEXT_TIMEFRAMES, type ContextTimeframe } from '@/lib/formation/params';
 import type { FavoritesMode } from '@/lib/formation/scan';
 
 const STORAGE_KEY = 'grid-robot-favorites-view';
 
-/** Ansicht der Favoriten (FRM-29, FRM-51): „Hepsi“ statt des Chart-Zeitraums, und welche Treffer zählen („Zorunlu şartlar“, „Takip“ oder alle) */
+/**
+ * Ansicht der Favoriten (FRM-29, FRM-51, 1207-A2): welche Treffer zählen („Zorunlu şartlar“, „Takip“ oder alle) und ein Zeitraum als Filter.
+ * `tf: null` = alle vier Zeiträume; der Zeitraum ist der letzte Schritt nach Art und Formation und folgt nicht dem Chart.
+ */
 export interface FavoritesView {
-  allTimeframes: boolean;
+  tf: ContextTimeframe | null;
   mode: FavoritesMode;
 }
 
-/** Startwert, auch auf dem Server und bei der Hydration: der Chart-Zeitraum, nur gültige (so zählten die Favoriten bisher) */
-const DEFAULT_VIEW: FavoritesView = { allTimeframes: false, mode: 'valid' };
+/** Startwert, auch auf dem Server und bei der Hydration: alle Zeiträume, nur gültige */
+const DEFAULT_VIEW: FavoritesView = { tf: null, mode: 'valid' };
 
 const MODES: readonly FavoritesMode[] = ['valid', 'watch', 'all'];
 
@@ -32,10 +36,11 @@ function readRaw(): string | null {
 
 function parse(raw: string | null): FavoritesView {
   try {
-    const value = JSON.parse(raw ?? 'null') as { allTimeframes?: unknown; mode?: unknown; onlyValid?: unknown } | null;
+    const value = JSON.parse(raw ?? 'null') as { tf?: unknown; mode?: unknown; onlyValid?: unknown } | null;
     if (value && typeof value === 'object') {
+      // Ältere Einträge (`allTimeframes`) haben keinen Zeitraum: es gelten alle
       return {
-        allTimeframes: typeof value.allTimeframes === 'boolean' ? value.allTimeframes : DEFAULT_VIEW.allTimeframes,
+        tf: CONTEXT_TIMEFRAMES.includes(value.tf as ContextTimeframe) ? (value.tf as ContextTimeframe) : null,
         mode: modeOf(value),
       };
     }
@@ -75,14 +80,19 @@ function change(next: FavoritesView) {
   listeners.forEach((listener) => listener());
 }
 
-/** Favoriten-Ansicht, im Browser gemerkt: „Hepsi“ an/aus und welcher der Knöpfe „Zorunlu şartlar“/„Takip“ gedrückt ist (höchstens einer) */
+/** Favoriten-Ansicht, im Browser gemerkt: gewählter Zeitraum (oder alle) und welcher der Knöpfe „Zorunlu şartlar“/„Takip“ gedrückt ist (höchstens einer) */
 export function useFavoritesView() {
   const view = useSyncExternalStore(subscribe, getSnapshot, () => DEFAULT_VIEW);
-  const setAllTimeframes = (allTimeframes: boolean) => change({ ...getSnapshot(), allTimeframes });
+  /** Wählt den Zeitraum; ein zweiter Klick auf denselben hebt ihn auf (dann zählen alle) */
+  const toggleTf = (tf: ContextTimeframe) => {
+    const current = getSnapshot();
+    change({ ...current, tf: current.tf === tf ? null : tf });
+  };
+  const clearTf = () => change({ ...getSnapshot(), tf: null });
   /** Drückt den Knopf der Art und lässt den anderen los; ein zweiter Klick lässt ihn los (dann zählen alle) */
   const toggleMode = (mode: Exclude<FavoritesMode, 'all'>) => {
     const current = getSnapshot();
     change({ ...current, mode: current.mode === mode ? 'all' : mode });
   };
-  return { ...view, setAllTimeframes, toggleMode };
+  return { ...view, toggleTf, clearTf, toggleMode };
 }

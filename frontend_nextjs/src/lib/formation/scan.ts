@@ -187,6 +187,37 @@ export interface FormedHit {
   watch?: true;
   /** Nur Takip: das Paar hat keinen gezählten Treffer (Formation ohne C, deren vorletzter Punkt fehlt) */
   watchOnly?: true;
+  /** 1207-A2.1: Moment „gültig“ (MT5-Sekunden) des offenen Handels aus der Aufzeichnung; fehlt, solange die Aufzeichnung den Handel noch nicht kennt */
+  validAt?: number;
+}
+
+/** Offener Handel der Aufzeichnung (Geçmiş, FRM-54), so viel die Favoriten brauchen */
+export interface OpenTrade {
+  symbol: string;
+  form: ScanFormation;
+  tf: ContextTimeframe;
+  valid_at: number;
+}
+
+/**
+ * 1207-A2.1: Ein gültiger Treffer bleibt in „Zorunlu şartlar“, bis sein Handel endet (Stop, Rest am Einstieg, TP2 ohne offenes TP3, TP3, Ziel), nicht nur
+ * solange die Suche ihn zeigt. Offene Handel der Aufzeichnung kommen als gültige Paare dazu; ein Paar, das die Suche schon hat, wird gültig und bekommt den Moment.
+ */
+export function withOpenTrades(results: FormedBySymbol, open: readonly OpenTrade[]): FormedBySymbol {
+  if (open.length === 0) return results;
+  const out: Record<string, FormedHit[]> = Object.fromEntries(Object.entries(results).map(([s, hits]) => [s, [...hits]]));
+  for (const trade of open) {
+    const hits = (out[trade.symbol] ??= []);
+    const i = hits.findIndex((h) => h.form === trade.form && h.tf === trade.tf);
+    if (i < 0) {
+      hits.push({ form: trade.form, tf: trade.tf, validAt: trade.valid_at });
+      continue;
+    }
+    const known = hits[i];
+    const next: FormedHit = { form: known.form, tf: known.tf, ...(known.watch ? { watch: true as const } : {}), validAt: Math.max(known.validAt ?? 0, trade.valid_at) };
+    hits[i] = next;
+  }
+  return out;
 }
 
 /** Gezählte und Takip-Treffer, je Formation und Zeitraum einmal; hat ein Paar einen gültigen und einen Treffer im Aufbau, gilt der gültige */
@@ -243,21 +274,42 @@ export function formedSummary(results: FormedBySymbol, scope: FavoritesScope): {
   })).filter((x) => x.symbols.length > 0);
 }
 
-/** Zahl der Produkte mit mindestens einer Formation im Umfang */
-export const timeframeCount = (results: FormedBySymbol, scope: FavoritesScope): number =>
-  Object.keys(results).filter((symbol) => results[symbol].some((h) => inScope(h, scope))).length;
+/** Zahl der Produkte mit mindestens einer Formation im Umfang (mit `form` nur dieser Formation) */
+export const timeframeCount = (results: FormedBySymbol, scope: FavoritesScope, form: ScanFormation | null = null): number =>
+  Object.keys(results).filter((symbol) => results[symbol].some((h) => inScope(h, scope) && (form === null || h.form === form))).length;
 
-/** Favoriten der Tabelle: mit der Formation im Umfang; ohne Formation alle Favoriten */
-export const favoriteSymbols = (favorites: readonly string[], results: FormedBySymbol, scope: FavoritesScope, form: ScanFormation | null): string[] =>
-  form === null ? [...favorites] : favorites.filter((s) => results[s]?.some((h) => h.form === form && inScope(h, scope)));
+/**
+ * Jüngster Moment „gültig“ eines Produkts im Umfang (1207-A2): ein gültiger Treffer, den die Aufzeichnung noch nicht kennt, ist der jüngste (`Infinity`);
+ * ohne gültigen Treffer `null`.
+ */
+export function newestValidAt(hits: readonly FormedHit[] | undefined, scope: FavoritesScope, form: ScanFormation | null): number | null {
+  let newest: number | null = null;
+  for (const h of hits ?? []) {
+    if (h.forming || !inScope(h, scope) || (form !== null && h.form !== form)) continue;
+    const at = h.validAt ?? Infinity;
+    if (newest === null || at > newest) newest = at;
+  }
+  return newest;
+}
+
+/**
+ * Favoriten der Tabelle: mit der Formation im Umfang; ohne Formation alle Favoriten. Mit „Zorunlu şartlar“ (1207-A2) zuerst die Produkte mit gültiger Formation,
+ * jüngste zuerst; die übrigen danach in der Reihenfolge der Favoritenliste.
+ */
+export function favoriteSymbols(favorites: readonly string[], results: FormedBySymbol, scope: FavoritesScope, form: ScanFormation | null): string[] {
+  const list = form === null ? [...favorites] : favorites.filter((s) => results[s]?.some((h) => h.form === form && inScope(h, scope)));
+  if (scope.mode !== 'valid') return list;
+  const at = new Map(list.map((s) => [s, newestValidAt(results[s], scope, form)]));
+  // Array.sort ist stabil: gleiche Momente und Produkte ohne gültige Formation behalten die Reihenfolge der Liste
+  return list.sort((a, b) => (at.get(b) ?? -Infinity) - (at.get(a) ?? -Infinity) || 0);
+}
 
 /**
  * Klick auf einen Favoriten: Formation und Zeitraum, die der Chart öffnet. Mit `form` nur diese Formation, sonst die erste im Umfang.
- * Der Chart-Zeitraum bleibt, wenn die Formation dort steht; sonst (nur bei „Hepsi“ möglich) der höchste Zeitraum mit Formation. Ohne Formation `null`.
- * Mit einem Zeitraum öffnet der Klick nur, wenn der Chart auf diesem Zeitraum steht (ein Chart auf M5 bleibt, wie bisher).
+ * Mit gewähltem Zeitraum (1207-A2: ein Filter, der Chart folgt ihm erst beim Klick) dieser Zeitraum. Ohne Zeitraum bleibt der Chart-Zeitraum, wenn die
+ * Formation dort steht; sonst der höchste Zeitraum mit Formation. Ohne Formation `null`.
  */
 export function favoriteTarget(hits: readonly FormedHit[] | undefined, scope: FavoritesScope, form: ScanFormation | null, chartTf: ContextTimeframe | null): FormedHit | null {
-  if (scope.tf !== 'ALL' && scope.tf !== chartTf) return null;
   const own = (hits ?? []).filter((h) => inScope(h, scope) && (form === null || h.form === form));
   const tf = chartTf !== null && own.some((h) => h.tf === chartTf) ? chartTf : CONTEXT_TIMEFRAMES.find((x) => own.some((h) => h.tf === x));
   const hit = own.find((h) => h.tf === tf);

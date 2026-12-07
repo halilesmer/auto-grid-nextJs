@@ -1225,9 +1225,9 @@
       "tests": 7
     },
     "e2e": {
-      "datum": "2026-12-04",
+      "datum": "2026-12-07",
       "status": "passed",
-      "tests": 36
+      "tests": 39
     },
     "unit": {
       "datum": "2026-12-01",
@@ -1237,9 +1237,9 @@
   },
   "FRM-30": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-07",
       "status": "passed",
-      "tests": 24
+      "tests": 29
     }
   },
   "FRM-31": {
@@ -1356,7 +1356,7 @@
   },
   "FRM-51": {
     "e2e": {
-      "datum": "2026-12-02",
+      "datum": "2026-12-07",
       "status": "passed",
       "tests": 7
     }
@@ -1366,6 +1366,13 @@
       "datum": "2026-12-07",
       "status": "passed",
       "tests": 18
+    }
+  },
+  "FRM-55": {
+    "e2e": {
+      "datum": "2026-12-07",
+      "status": "passed",
+      "tests": 15
     }
   },
   "LOG-01": {

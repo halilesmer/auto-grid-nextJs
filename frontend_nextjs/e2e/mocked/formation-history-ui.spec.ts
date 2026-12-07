@@ -55,6 +55,25 @@ const toggle = (page: Page) => page.getByTestId('fav-history').click();
 test.beforeEach(({ page }) => noPriceClock(page));
 
 test.describe('FRM-55 Geçmiş', () => {
+  // 1207-A2.1: an open trade of the record stays in "Zorunlu şartlar" until it ends; with an open TP3 a TP2 does not end it; an ended one goes to Geçmiş only
+  test('Offene Handel der Aufzeichnung bleiben in Zorunlu şartlar, bis sie enden (TP3 offen hält TP2)', { tag: '@FRM-29' }, async ({ page, worker }) => {
+    seed(worker, [
+      trade('o', { form: 'BUT', tf: 'H4', status: 'tp1', rule_version: RULE_VERSION.BUT, ended: false, end_time: null, result_r: null, valid_at: NOW - 2 * DAY }),
+      trade('t', { form: 'CRB', tf: 'D1', status: 'tp12', big_open: true, rule_version: RULE_VERSION.CRB, ended: false, end_time: null, result_r: null, valid_at: NOW - DAY }),
+      trade('x', { form: 'BAT', tf: 'H1', status: 'stopped', rule_version: RULE_VERSION.BAT }),
+    ]);
+    await open(page, worker);
+    await expect(page.getByTestId('fav-only-valid')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('fav-form-BUT').getByTestId('hit-badge')).toHaveText('1');
+    await expect(page.getByTestId('fav-form-CRB').getByTestId('hit-badge')).toHaveText('1');
+    await expect(page.getByTestId('fav-form-BAT')).toHaveCount(0);
+    // The timeframe follows the formation: CRB is on D1 only
+    await page.getByTestId('fav-form-CRB').click();
+    await expect(page.getByTestId('fav-tf-D1')).toBeEnabled();
+    await expect(page.getByTestId('fav-tf-H1')).toBeDisabled();
+    await expect(page.getByTestId('favorites-row-age')).toBeVisible();
+  });
+
   test('Zeilen mit Ergebnis, Enddatum, alter Regelversion; Fuß mit Stand und kısmi; Favoritenliste bleibt', { tag: '@FRM-55' }, async ({ page, worker }) => {
     seed(worker, [
       trade('a', { end_time: NOW - 8 * DAY }),

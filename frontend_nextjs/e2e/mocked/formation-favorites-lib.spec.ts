@@ -4,7 +4,7 @@
  * FRM-29 Suche über Favoriten und Filter
  */
 import { test, expect } from '@playwright/test';
-import { favoriteSymbols, favoriteTarget, formedHits, formedSummary, timeframeCount, type FavoritesScope, type FormedHit, type ScanFormation, type ScanHit } from '../../src/lib/formation/scan';
+import { favoriteSymbols, favoriteTarget, formedHits, formedSummary, newestValidAt, timeframeCount, withOpenTrades, type FavoritesScope, type FormedHit, type ScanFormation, type ScanHit } from '../../src/lib/formation/scan';
 import type { Verdict } from '../../src/lib/formation/types';
 
 const frm = (name: string, body: () => void) => test(name, { tag: '@FRM-29' }, body);
@@ -79,11 +79,16 @@ frm('timeframeCount zählt Produkte mit mindestens einer Formation im Zeitraum, 
   expect(timeframeCount(results, all('H1'))).toBe(1);
   expect(timeframeCount(results, valid('ALL'))).toBe(2);
   expect(timeframeCount(results, all('ALL'))).toBe(3);
+  // 1207-A2: mit gewählter Formation nur Produkte mit dieser Formation (gesperrte Zeiträume)
+  expect(timeframeCount(results, valid('H4'), 'CDT')).toBe(1);
+  expect(timeframeCount(results, valid('D1'), 'CDT')).toBe(0);
 });
 
 frm('favoriteSymbols filtert die Tabelle nach Formation und behält die Reihenfolge der Favoriten', () => {
   const favorites = ['XAUUSD', 'GBPUSD', 'EURUSD', 'USDJPY'];
-  expect(favoriteSymbols(favorites, results, valid('H4'), null)).toEqual(favorites);
+  // 1207-A2: mit „Zorunlu şartlar“ stehen Produkte mit gültiger Formation oben, die übrigen in der Reihenfolge der Liste
+  expect(favoriteSymbols(favorites, results, valid('H4'), null)).toEqual(['GBPUSD', 'EURUSD', 'XAUUSD', 'USDJPY']);
+  expect(favoriteSymbols(favorites, results, all('H4'), null)).toEqual(favorites);
   expect(favoriteSymbols(favorites, results, valid('H4'), 'ABCD')).toEqual(['GBPUSD', 'EURUSD']);
   expect(favoriteSymbols(favorites, results, valid('H4'), 'CDT')).toEqual(['GBPUSD']);
   expect(favoriteSymbols(favorites, results, valid('D1'), 'CDT')).toEqual([]);
@@ -104,7 +109,40 @@ frm('favoriteTarget: Chart-Zeitraum, wenn die Formation dort steht, sonst der h�
   expect(favoriteTarget(results.GBPUSD, valid('H4'), null, 'H4')).toEqual({ form: 'ABCD', tf: 'H4' });
   expect(favoriteTarget(results.GBPUSD, valid('H4'), 'CDT', 'H4')).toEqual({ form: 'CDT', tf: 'H4' });
   expect(favoriteTarget(results.GBPUSD, valid('D1'), null, 'D1')).toBeNull();
-  // Ein Chart auf einem Zeitraum ohne Formationssuche (z. B. M5) bleibt, wie bisher
-  expect(favoriteTarget(results.GBPUSD, valid('H4'), null, null)).toBeNull();
+  // 1207-A2: ein gewählter Zeitraum gilt auch, wenn der Chart woanders steht (der Chart folgt ihm erst beim Klick)
+  expect(favoriteTarget(results.GBPUSD, valid('H4'), null, null)).toEqual({ form: 'ABCD', tf: 'H4' });
+  expect(favoriteTarget(results.GBPUSD, valid('H4'), null, 'D1')).toEqual({ form: 'ABCD', tf: 'H4' });
   expect(favoriteTarget(undefined, valid('ALL'), null, 'H4')).toBeNull();
+});
+
+// 1207-A2.1: ein gültiger Treffer bleibt in „Zorunlu şartlar“, bis sein Handel endet; die jüngste Gültigkeit steht oben
+frm('withOpenTrades hält offene Handel der Aufzeichnung als gültige Paare, auch wenn die Suche sie nicht mehr zeigt', () => {
+  const found = { EURUSD: [{ form: 'ABCD', tf: 'H4', forming: true }] as FormedHit[], GBPUSD: [{ form: 'GAR', tf: 'H1' }] as FormedHit[] };
+  const merged = withOpenTrades(found, [
+    { symbol: 'EURUSD', form: 'ABCD', tf: 'H4', valid_at: 100 },
+    { symbol: 'USDJPY', form: 'BAT', tf: 'D1', valid_at: 300 },
+  ]);
+  // Die Suche sieht ABCD nur noch im Aufbau, der Handel ist offen: das Paar gilt als gültig
+  expect(merged.EURUSD).toEqual([{ form: 'ABCD', tf: 'H4', validAt: 100 }]);
+  // Nicht mehr in der Suche: das Paar kommt aus der Aufzeichnung
+  expect(merged.USDJPY).toEqual([{ form: 'BAT', tf: 'D1', validAt: 300 }]);
+  expect(merged.GBPUSD).toEqual([{ form: 'GAR', tf: 'H1' }]);
+  // Die Eingabe bleibt unverändert
+  expect(found.EURUSD).toEqual([{ form: 'ABCD', tf: 'H4', forming: true }]);
+  expect(withOpenTrades(found, [])).toBe(found);
+});
+
+frm('favoriteSymbols sortiert mit Zorunlu şartlar nach der jüngsten Gültigkeit; noch nicht aufgezeichnete stehen ganz oben', () => {
+  const merged = withOpenTrades({ GBPUSD: [{ form: 'GAR', tf: 'H1' }] as FormedHit[] }, [
+    { symbol: 'EURUSD', form: 'ABCD', tf: 'H4', valid_at: 100 },
+    { symbol: 'USDJPY', form: 'BAT', tf: 'D1', valid_at: 300 },
+  ]);
+  const favorites = ['XAUUSD', 'EURUSD', 'USDJPY', 'GBPUSD'];
+  expect(favoriteSymbols(favorites, merged, valid('ALL'), null)).toEqual(['GBPUSD', 'USDJPY', 'EURUSD', 'XAUUSD']);
+  expect(newestValidAt(merged.GBPUSD, valid('ALL'), null)).toBe(Infinity);
+  expect(newestValidAt(merged.USDJPY, valid('ALL'), null)).toBe(300);
+  expect(newestValidAt(merged.USDJPY, valid('H4'), null)).toBeNull();
+  expect(newestValidAt(merged.XAUUSD, valid('ALL'), null)).toBeNull();
+  // Takip und „alle“ behalten die Reihenfolge der Liste
+  expect(favoriteSymbols(favorites, merged, all('ALL'), null)).toEqual(favorites);
 });

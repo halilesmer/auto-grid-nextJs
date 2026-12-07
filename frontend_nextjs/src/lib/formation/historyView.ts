@@ -61,6 +61,10 @@ export interface HistoryFilter {
 export const endedRows = (rows: readonly HistoryRow[]): HistoryRow[] =>
   rows.filter(rowEnded).sort((a, b) => (b.end_time ?? 0) - (a.end_time ?? 0) || a.key.localeCompare(b.key));
 
+/** 1207-A2.1: işlemi sürenler (bitmemiş, şimdiki kural sürümü); Favoriler'de „Zorunlu şartlar“ listesinde kalırlar. En yeni geçerlilik üstte. */
+export const openRows = (rows: readonly HistoryRow[]): HistoryRow[] =>
+  rows.filter((r) => !rowEnded(r) && !isOldRule(r)).sort((a, b) => b.valid_at - a.valid_at || a.key.localeCompare(b.key));
+
 /** Zaman dilimi şeridi: her zaman diliminin satır sayısı (form süzgeci uygulanmış) */
 export function tfCounts(rows: readonly HistoryRow[], form: HistoryForm | null): Record<TfFilter, number> {
   const out: Record<TfFilter, number> = { ALL: 0, M15: 0, H1: 0, H4: 0, D1: 0 };
