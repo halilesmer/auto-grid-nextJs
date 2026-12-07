@@ -57,9 +57,9 @@ test('FRM-58: soğuk taramada trend her seri için bir kez koşar (M15 mock sayf
   clearShownMemo();
   trendWork.steps = 0;
   scanFormations(ctx, at);
-  // Şerit (seri başına bir koşu ve uzun bacak kuralının iç koşusu) ile LIB, CDT, 2618 ve OBO'nun kendi yön koşuları (`trendDirAt`): yüklenen mumların
-  // birkaç katı. Önceden: her erken kapanış için yeni koşu (~196 000 adım, yüklenen mumların ~39 katı).
-  expect(trendWork.steps, `adım ${trendWork.steps}, yüklenen mum ${loaded}`).toBeLessThanOrEqual(8 * loaded);
+  // Şerit (seri başına bir koşu ve uzun bacak kuralının iç koşusu): yüklenen mumların ~1,07 katı (5 398). Önceden: her erken kapanış için yeni koşu (~196 000 adım,
+  // yüklenen mumların ~39 katı); 1203-P1.16'ya kadar LIB, CDT, 2618 ve OBO'nun kendi yön koşuları da (`trendDirAt`, 15 846 adım ≈ 3,1 kat).
+  expect(trendWork.steps, `adım ${trendWork.steps}, yüklenen mum ${loaded}`).toBeLessThanOrEqual(2 * loaded);
 });
 
 test('FRM-58: bağlam önekindeki trend yönü şeritten okunur ve sıfırdan kurulanla aynıdır', { tag: '@FRM-58' }, () => {

@@ -18,7 +18,7 @@ import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
 import { emergencyStopOf } from './trade';
 import { tradeStatusOf } from './tradeStatus';
 import type { Pivot, TrendModel } from './trd';
-import { trendDirAt } from './trendDirAt';
+import { formationTrendDir } from './trdFormation';
 import { analyzeCyp } from './cypChecks';
 import { trendDirUpTo } from './f2618';
 import { analyzeGar } from './garChecks';
@@ -427,7 +427,7 @@ const indexOf = new WeakMap<FormationContext, Map<ContextTimeframe, { index: Ret
 /** Zu einem leichten Kandidaten: Umgebung, Basis und der volle Kandidat (erst bei Bedarf gerechnet) */
 const lazy = new WeakMap<Candidate, { env: Env; tf: ContextTimeframe; base: Sided; main: boolean; full?: Candidate; misses?: number }>();
 
-const trendAtOf = (env: Env, tf: ContextTimeframe) => (idx: number) => trendDirAt(env.views.get(tf)!, idx);
+const trendAtOf = (env: Env, tf: ContextTimeframe) => (idx: number) => formationTrendDir(env.views.get(tf)!, idx);
 
 /** Wie `misses`, auch für einen leichten Kandidaten (aus `formStates`, ohne ihn voll zu rechnen) */
 function missesOf(c: Candidate): number {

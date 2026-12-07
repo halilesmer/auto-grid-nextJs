@@ -8,7 +8,9 @@ import { gapToRect } from './abcd';
 import type { ContextTimeframe } from './params';
 import { ABCD_PARAMS } from './params';
 import { touches, type Env } from './reasons';
-import { engulfAt, zoneSideOf } from './sig';
+import { engulfAt, zoneSideOf, type Engulf } from './sig';
+import type { TimeframeView } from './context';
+import { seriesOf } from './trdFormation';
 import type { Rect } from './frz';
 import type { CheckState, Side } from './types';
 
@@ -50,6 +52,77 @@ export function reversalCandlesAt(env: Env, tf: ContextTimeframe, side: Side, an
   return scanReversals(env, tf, side, anchor, scans, false, false).all;
 }
 
+/** Merkzettel der Engulf-Kerzen je Reihe (1203-P1.16); `on = false` prüft jede Kerze bei jedem Aufruf neu (Vergleich im Test) */
+export const reversalMemo = { on: true };
+/** Zähler: geprüfte Kerzen (`engulfAt`) aller Suchen nach Umkehrkerzen */
+export const reversalWork = { read: 0 };
+
+/** Engulf-Kerzen einer Seite in einer Reihe, alle Kerzen bis vor `scanned` geprüft, aufsteigend nach letzter Kerze */
+interface EngulfList {
+  scanned: number;
+  list: Engulf[];
+}
+const engulfLists = new WeakMap<TimeframeView, Record<Side, EngulfList>>();
+
+/**
+ * Die Engulf-Kerzen der Reihe, deren vorderer Teil `view` ist, bis mindestens zur letzten Kerze von `view` geprüft; null, wenn `view` kein gemeldeter vorderer Teil ist.
+ * Ein Engulf hängt nur von seinen Kerzen und der Volumenstärke bis dahin ab (`engulfAt` liest k − 2 bis k, `wideRange` ist kausal): jede Ansicht derselben Reihe
+ * liest die Einträge vor ihrer Länge, eine längere prüft nur die neuen Kerzen. Ort und Volumenstärke prüft der Aufrufer je Punkt. `bars`: die Kerzen der ganzen Reihe
+ * (die Liste kann über die Ansicht hinausreichen).
+ */
+function engulfsOf(view: TimeframeView, side: Side): { list: Engulf[]; bars: TimeframeView['bars'] } | null {
+  const full = seriesOf(view);
+  const n = view.bars.length;
+  if (!full || n > full.bars.length || (n > 0 && full.bars[n - 1] !== view.bars[n - 1])) return null;
+  let bySide = engulfLists.get(full);
+  if (!bySide) engulfLists.set(full, (bySide = { buy: { scanned: 0, list: [] }, sell: { scanned: 0, list: [] } }));
+  const m = bySide[side];
+  for (let k = m.scanned; k < n; k++) {
+    reversalWork.read++;
+    const e = engulfAt(view.bars, view.wide, k, side);
+    if (e) m.list.push(e);
+  }
+  m.scanned = Math.max(m.scanned, n);
+  return { list: m.list, bars: full.bars };
+}
+
+/** Erster Engulf, dessen letzte Kerze ab `time` öffnet (Liste aufsteigend), sonst die Länge */
+function firstEngulfFrom(list: readonly Engulf[], bars: readonly { time: number }[], time: number): number {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (bars[list[mid].idx].time < time) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Erste Kerze mit Öffnungszeit ab `time` (aufsteigend), sonst die Länge */
+function firstAtOrAfter(bars: readonly { time: number }[], time: number): number {
+  let lo = 0;
+  let hi = bars.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (bars[mid].time < time) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Umkehrkerze aus einem Engulf am Ort `places` (☑), `unknown` bei unbekannter Volumenstärke, sonst null (Engulf-Kerzen nicht volumenstark oder nicht am Ort) */
+function candleOf(view: TimeframeView, e: Engulf, side: Side, places: readonly Rect[]): ReversalCandle | 'unknown' | null {
+  const strong = [e.prevWide, ...(e.count === 2 ? [e.engulfWide] : [])];
+  if (strong.some((w) => w === false)) return null;
+  let at = false;
+  for (let i = e.prevIdx; i <= e.idx && !at; i++) if (places.some((r) => touches(r, view.bars[i]))) at = true;
+  if (!at) return null;
+  if (strong.some((w) => w === null)) return 'unknown';
+  let tip = side === 'buy' ? Infinity : -Infinity;
+  for (let i = e.prevIdx + 1; i <= e.idx; i++) tip = side === 'buy' ? Math.min(tip, view.bars[i].low) : Math.max(tip, view.bars[i].high);
+  return { state: 'met', tf: view.tf as ContextTimeframe, close: view.bars[e.idx].close, tip, time: view.bars[e.idx].time };
+}
+
 function scanReversals(
   env: Env,
   tf: ContextTimeframe,
@@ -74,18 +147,25 @@ function scanReversals(
   for (const x of scans) {
     const view = env.views.get(x);
     if (!view) continue;
-    for (let k = 0; k < view.bars.length; k++) {
-      if (view.bars[k].time < from) continue;
-      const e = engulfAt(view.bars, view.wide, k, side);
-      if (!e) continue;
-      const strong = [e.prevWide, ...(e.count === 2 ? [e.engulfWide] : [])];
-      if (strong.some((w) => w === false)) continue;
-      if (!view.bars.slice(e.prevIdx, e.idx + 1).some((b) => places.some((r) => touches(r, b)))) continue;
-      if (strong.some((w) => w === null)) unknown = true;
+    // Engulf-Kerzen ab der Kerze des Punkts: aus der Liste der Reihe (gemerkt) oder Kerze für Kerze
+    const memo = reversalMemo.on ? engulfsOf(view, side) : null;
+    const engulfs: Iterable<Engulf> = memo
+      ? (function* () {
+          const { list, bars } = memo;
+          for (let j = firstEngulfFrom(list, bars, from); j < list.length && list[j].idx < view.bars.length; j++) yield list[j];
+        })()
+      : (function* () {
+          for (let k = firstAtOrAfter(view.bars, from); k < view.bars.length; k++) {
+            reversalWork.read++;
+            const e = engulfAt(view.bars, view.wide, k, side);
+            if (e) yield e;
+          }
+        })();
+    for (const e of engulfs) {
+      const hit = candleOf(view, e, side, places);
+      if (hit === null) continue;
+      if (hit === 'unknown') unknown = true;
       else {
-        const own = view.bars.slice(e.prevIdx + 1, e.idx + 1);
-        const tip = side === 'buy' ? Math.min(...own.map((b) => b.low)) : Math.max(...own.map((b) => b.high));
-        const hit: ReversalCandle = { state: 'met', tf: x, close: view.bars[e.idx].close, tip, time: view.bars[e.idx].time };
         if (firstOnly) return { first: hit, all: [hit], unknown };
         all.push(hit);
       }

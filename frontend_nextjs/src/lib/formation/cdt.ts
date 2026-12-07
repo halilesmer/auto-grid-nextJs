@@ -6,7 +6,6 @@
  * `cdtCore` misst die vier Bedingungen, die auch ABCD-24 braucht (CDT-05, CDT-06, CDT-12, CDT-15).
  */
 import { wickEnd, zoneGeometry, closesBeyond, outward, otherSide, type Rect, type ZoneGeometry, type ZoneSide } from './frz';
-import type { Pivot } from './trd';
 import { formationTrendDir } from './trdFormation';
 import { CDT_PARAMS } from './params';
 import { rsiExtreme, tradeSideOf } from './sig';
@@ -40,7 +39,7 @@ export interface CdtShape extends CdtBase {
 }
 
 /** Äußerster Docht auf der Seite `es` nach Kerze `from` (ohne `from`); null ohne spätere Kerze */
-function extremeAfter(bars: Bars, from: number, es: ZoneSide): CdtPoint | null {
+export function extremeAfter(bars: Bars, from: number, es: ZoneSide): CdtPoint | null {
   let best: CdtPoint | null = null;
   for (let k = from + 1; k < bars.length; k++) {
     const price = wickEnd(bars[k], es);
@@ -69,7 +68,7 @@ export function shapeOn(bars: Bars, tf: Env['tf'], base: CdtBase, es: ZoneSide, 
  * Wendepunkt nach H1 und H2 (TRD-02). Innere Gegenbewegungen der Korrektur zählen nicht (TRD-13). Ohne H2 bleibt der erste
  * Wendepunkt.
  */
-function correctionLow(bars: Bars, first: CdtPoint, h2: CdtPoint | null | undefined, cs: ZoneSide): CdtPoint {
+export function correctionLow(bars: Bars, first: CdtPoint, h2: CdtPoint | null | undefined, cs: ZoneSide): CdtPoint {
   let n = first;
   if (!h2) return n;
   for (let k = first.idx + 1; k < h2.idx; k++) {
@@ -79,31 +78,8 @@ function correctionLow(bars: Bars, first: CdtPoint, h2: CdtPoint | null | undefi
   return n;
 }
 
-/** H2 des Doppeltops nach N: der äußerste Docht seit N (wie `shapeOn` ohne eigenen Punkt) */
-export type SecondTopOf = (bars: Bars, base: CdtBase, es: ZoneSide) => CdtPoint | null | undefined;
-const extremeSinceN: SecondTopOf = (bars, base, es) => extremeAfter(bars, base.n.idx, es);
-
-/**
- * Kandidatenpaare: H1 ist einer der letzten `lookbackPivots` Wendepunkte vor dem jüngsten, N das Korrekturtief bis zu dem H2,
- * das `secondTopOf` liefert (`correctionLow`); jüngstes Paar zuerst. `secondTopOf` muss H2 als frühesten bzw. äußersten Punkt
- * seit N wählen: dann bleibt H2 gleich, wenn N innerhalb der Korrektur nach rechts rückt. Welches Paar gilt, entscheidet
- * `analyzeCdt` an den Bedingungen CDT-01 bis CDT-06 und CDT-15.
- */
-export function selectBases(env: Env, tf: Env['tf'], secondTopOf: SecondTopOf = extremeSinceN): (CdtBase & { es: ZoneSide })[] {
-  const pivots = env.trends.get(tf)?.pivots ?? [];
-  const bars = env.views.get(tf)?.bars ?? [];
-  const pt = (p: Pivot): CdtPoint => ({ idx: p.idx, price: p.price });
-  const out: (CdtBase & { es: ZoneSide })[] = [];
-  for (let i = pivots.length - 2; i >= Math.max(0, pivots.length - 1 - CDT_PARAMS.lookbackPivots); i--) {
-    const es = pivots[i].side;
-    const base = { h1: pt(pivots[i]), n: pt(pivots[i + 1]) };
-    out.push({ h1: base.h1, n: correctionLow(bars, base.n, secondTopOf(bars, base, es), otherSide(es)), es });
-  }
-  return out;
-}
-
 /** Preis des Impulsbeginns der Bewegung zu H1: Beginn der Fib-Messung, die an H1 endet, sonst der Wendepunkt davor */
-function impulseStart(env: Env, tf: Env['tf'], es: ZoneSide, h1: CdtPoint): number | null {
+export function impulseStart(env: Env, tf: Env['tf'], es: ZoneSide, h1: CdtPoint): number | null {
   const leg = env.fibs.get(tf)?.legs.find((l) => l.end.idx === h1.idx);
   if (leg) return leg.start.price;
   const before = [...(env.trends.get(tf)?.pivots ?? [])].reverse().find((p) => p.idx < h1.idx && p.side !== es);

@@ -3131,7 +3131,7 @@ kategorien:
         code: [frontend_nextjs/src/lib/formation/trd.ts, frontend_nextjs/src/lib/formation/trdFormation.ts, frontend_nextjs/src/lib/formation/reasons.ts, frontend_nextjs/src/lib/formation/context.ts, frontend_nextjs/e2e/mocked/formation-trend-tape-lib.spec.ts, frontend_nextjs/e2e/mocked/formation-trend-run-lib.spec.ts]
         tiers: [e2e]
         pruefung:
-          - "Playwright-Test e2e/mocked/formation-trend-tape-lib.spec.ts (@FRM-58) ausführen (kalte Suche: höchstens 8 × geladene Kerzen, vorher etwa 39 ×; Richtung und Trend rückwärts angefragt: höchstens 2 × Reihenlänge, gleich dem neu gebauten Trend)."
+          - "Playwright-Test e2e/mocked/formation-trend-tape-lib.spec.ts (@FRM-58) ausführen (kalte Suche: höchstens 2 × geladene Kerzen, vorher etwa 39 ×, bis 1203-P1.16 mit den eigenen Richtungsläufen von LIB, CDT, 2618 und OBO etwa 3,1 ×; Richtung und Trend rückwärts angefragt: höchstens 2 × Reihenlänge, gleich dem neu gebauten Trend)."
           - "Playwright-Test e2e/mocked/formation-trend-run-lib.spec.ts (TrendTape, @FRM-58) ausführen (jede Fixture, jede Regel des Trendzugs, jede Kerzenzahl in gemischter Reihenfolge: Bild tief gleich buildTrend)."
         erwartet: Eine kalte Suche läuft den Trendzug je Reihe einmal, und Trend und Trendrichtung sind dieselben wie neu gebaut.
       - id: FRM-59
@@ -3151,6 +3151,24 @@ kategorien:
         pruefung:
           - "Playwright-Test e2e/mocked/formation-zone-index-lib.spec.ts (@FRM-60) ausführen (200 Aufrufe mit drei Mitgliedern auf 2000 Kerzen lesen höchstens 4400 Kerzen, vorher 1 191 000; zu jedem Schluss von Harmoniken-Fixtures, EURUSD H4 und XAUUSD H4+H1+M15, aufsteigend, absteigend und zufällig gefragt: Treffer der Harmoniken, Handelsbuch und Formationsverlauf gleich dem Weg mit findIndex)."
         erwartet: Die Zonenzeilen der Harmoniken lesen jede Kerzenliste einmal und zeigen zu jedem Schluss dieselben Treffer wie vorher.
+
+      - id: FRM-61
+        titel: "Formationssuche: kopierte Bausteine von OBO, LIB, CDT und 2618 haben eine Quelle"
+        beschreibung: "1203-P1.16. Wegen der Regelversionen waren Funktionen kopiert: eine Änderung einer Datei in RULE_FILES hob die Version jeder Formation an, die die Datei listet. Seit der Golden je Formation (1206-A2.1) braucht eine Änderung ohne andere Ausgabe keine Version. Jetzt hat jeder Baustein eine Quelle: Trendrichtung bis zu einer Kerze aus formationTrendDir (Lauf je Reihe, TrendTape) statt trendDirAt.ts und der Kopie in oboChecks.ts; startAt in f2618.ts (startOf liest es mit den Wendepunkten der Umgebung, f2618Base.ts mit denen einer früheren Kerze); extremeAfter, correctionLow und impulseStart aus cdt.ts statt Kopien in cdtBase.ts; pivotsAt und pairsAt in cdtBase.ts; die Bedingungen CDT-01 bis CDT-06 aus cdtFormStates (cdtBase.ts) für CDT und 2618. Das unbenutzte selectBases in cdt.ts ist weg. Das Ergebnis ändert sich nicht (Golden aller Formationen gleich)."
+        code: [frontend_nextjs/src/lib/formation/cdt.ts, frontend_nextjs/src/lib/formation/cdtBase.ts, frontend_nextjs/src/lib/formation/cdtChecks.ts, frontend_nextjs/src/lib/formation/f2618.ts, frontend_nextjs/src/lib/formation/f2618Base.ts, frontend_nextjs/src/lib/formation/f2618Checks.ts, frontend_nextjs/src/lib/formation/oboChecks.ts, frontend_nextjs/src/lib/formation/libChecks.ts, frontend_nextjs/e2e/mocked/formation-copies-lib.spec.ts]
+        tiers: [e2e]
+        pruefung:
+          - "Playwright-Test e2e/mocked/formation-copies-lib.spec.ts (@FRM-61) ausführen (jede Formations-Fixture, Standard-Trend der Seite und Fixture-Trend, etwa 60 Schlüsse rückwärts: die eingefrorenen alten Kopien und die eine Quelle geben bei jeder Eingabe dasselbe: Trendrichtung je Kerze, Beginn des Impulses, Extrem, Korrekturtief, Impulsbeginn, Paare zu früheren Kerzen, CDT-01 bis CDT-06 und Tiefe)."
+        erwartet: Jeder Baustein hat eine Quelle, und jede Eingabe gibt dasselbe wie die alte Kopie.
+
+      - id: FRM-62
+        titel: "Formationssuche: Engulf-Kerzen der Umkehrsuche je Reihe einmal geprüft"
+        beschreibung: "1203-P1.16. CDT (CDT-13 und die Bestätigungskerze) und die Harmoniken suchen für jede Basis und jeden früheren Schluss der Regel B die Umkehrkerzen ab dem Punkt (reversalAt, reversalCandlesAt in reversal.ts). Vorher ging jeder Aufruf die Kerzen ab Kerze 0 durch und prüfte ab dem Punkt jede Kerze auf einen Engulf: in der kalten Suche der M15-Seite 2 514 873 Kerzen. Ein Engulf hängt nicht vom Punkt ab und nur von Kerzen bis zu seiner letzten Kerze (engulfAt liest k − 2 bis k, die Volumenstärke ist kausal). Jetzt merkt sich reversal.ts die Engulf-Kerzen je Reihe des Kontexts und Seite; eine Ansicht derselben Reihe (vorderer Teil, notePrefix) liest die Einträge vor ihrer Länge, eine längere prüft nur die neuen Kerzen. Je Punkt bleiben Ort (Band und Zonen) und Volumenstärke. Eine Ansicht, die kein gemeldeter vorderer Teil ist, prüft wie vorher jede Kerze. Das Ergebnis ändert sich nicht (Golden aller Formationen gleich; gleich dem Weg ohne Merkzettel, reversalMemo.on = false). Gemessen wird Arbeit, nicht Zeit: Zähler reversalWork.read auf der M15-Seite des Mock-Workers mit dem Standard-Trend der Seite."
+        code: [frontend_nextjs/src/lib/formation/reversal.ts, frontend_nextjs/src/lib/formation/trdFormation.ts, frontend_nextjs/e2e/mocked/formation-reversal-memo-lib.spec.ts]
+        tiers: [e2e]
+        pruefung:
+          - "Playwright-Test e2e/mocked/formation-reversal-memo-lib.spec.ts (@FRM-62) ausführen (kalte Suche: höchstens 3 × geladene Kerzen, vorher 2 514 873 ≈ 497 ×; Treffer der kalten Suche und zu jedem vierten Schluss der Fixtures von CDT, 2618, ABCD und Libra, aufsteigend und absteigend: gleich dem Weg ohne Merkzettel)."
+        erwartet: Die Umkehrsuche prüft jede Kerze einer Reihe einmal und zeigt dieselben Treffer wie vorher.
 
   # ---------------------------------------------------------------------------
   - id: NWS
