@@ -173,9 +173,9 @@ export function breakOf(bars: Bars, c: LibPoint, p2: LibPoint, cs: ZoneSide, upT
   return null;
 }
 
-/** Eine Kerze nach P2 schließt jenseits der Docht-Spitze von P2 (LIB-13) */
-export function closedBeyondP2(bars: Bars, p2: LibPoint, es: ZoneSide): boolean {
-  for (let k = p2.idx + 1; k < bars.length; k++) if (closesBeyond(bars[k], p2.price, es)) return true;
+/** Eine Kerze nach P2, spätestens Kerze `upTo`, schließt jenseits der Docht-Spitze von P2 (LIB-13) */
+export function closedBeyondP2(bars: Bars, p2: LibPoint, es: ZoneSide, upTo = bars.length - 1): boolean {
+  for (let k = p2.idx + 1; k <= Math.min(upTo, bars.length - 1); k++) if (closesBeyond(bars[k], p2.price, es)) return true;
   return false;
 }
 
