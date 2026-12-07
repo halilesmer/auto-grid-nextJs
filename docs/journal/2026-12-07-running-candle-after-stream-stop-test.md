@@ -25,7 +25,7 @@ Open item of `2026-12-07-running-candle-before-gap-slot` (PR 776): the second po
 
 ## Evidence
 - Guard removed: 1 failed (above). Guard in place: the three tests of the file, `--repeat-each=3`: 9 of 9 passed.
-- Precheck: see the PR.
+- Precheck: catalog, worker, lint, tsc ok; e2e 5727 of 5727 passed, no flaky test.
 
 ## Open
 - None.
