@@ -2832,12 +2832,13 @@ kategorien:
 
       - id: FRM-31
         titel: "Laufende Kerze auf dem Formasyon-Chart"
-        beschreibung: "Der Chart auf /chart (Modus Formation) zeigt rechts zusätzlich die laufende Kerze in der normalen Kerzenfarbe. Der Preis ist der Schluss der laufenden M15-Kerze (Nachladen alle 60 s), darum zeigen alle Zeitintervalle denselben aktuellen Preis. Suche, Alarm, RSI und Zeichnungen enden weiter an der letzten geschlossenen Kerze (kein Blick in die Zukunft); die laufende Kerze wird nie vor oder auf der letzten geschlossenen Kerze geschrieben. Der Bild-Export zeigt sie mit."
-        code: [frontend_nextjs/src/lib/analysis/candles.ts, frontend_nextjs/src/hooks/useFormationScan.ts, frontend_nextjs/src/components/formation/FormationChart.tsx, frontend_nextjs/src/components/formation/FormationLayer.tsx, frontend_nextjs/src/components/formation/FormationActions.tsx, frontend_nextjs/src/components/formation/FormationForms.tsx]
+        beschreibung: "Der Chart auf /chart (Modus Formation) zeigt rechts zusätzlich die laufende Kerze in der normalen Kerzenfarbe. Der Preis ist der Schluss der laufenden M15-Kerze (Nachladen alle 60 s), darum zeigen alle Zeitintervalle denselben aktuellen Preis. Suche, Alarm, RSI und Zeichnungen enden weiter an der letzten geschlossenen Kerze (kein Blick in die Zukunft); die laufende Kerze wird nie vor oder auf der letzten geschlossenen Kerze geschrieben. Liegt die letzte Zeile der Serie nach dem Beginn der laufenden Kerze (eine Leerstelle eines fehlenden Bereichs, der nicht auf einer Kerzengrenze beginnt, oder eine frühere Live-Kerze), wird die Serie vorher bis vor die laufende Kerze neu gesetzt; der Chart wirft keinen Fehler (1207-C1). Der Bild-Export zeigt sie mit."
+        code: [frontend_nextjs/src/lib/analysis/candles.ts, frontend_nextjs/src/components/analysis/chart/ChartCore.tsx, frontend_nextjs/src/hooks/useFormationScan.ts, frontend_nextjs/src/components/formation/FormationChart.tsx, frontend_nextjs/src/components/formation/FormationLayer.tsx, frontend_nextjs/src/components/formation/FormationActions.tsx, frontend_nextjs/src/components/formation/FormationForms.tsx]
         tiers: [e2e]
         pruefung:
           - Playwright-Test e2e/mocked/formation-page-lib.spec.ts (@FRM-31) ausführen (runningBar mit Preis in der Kerze, über High, unter Low, ohne laufende Kerze oder Preis).
           - Playwright-Test e2e/mocked/formation-page.spec.ts (@FRM-31) ausführen (Chart endet auf dem M15-Preis, Trefferzahlen unverändert).
+          - Playwright-Test e2e/mocked/chart-running-candle-gap.spec.ts (@FRM-31) ausführen (Leerstelle nach dem Beginn der laufenden Kerze, H1; die Seite stürzt nicht ab, die laufende Kerze steht).
           - "Im echten Browser auf dem DEMO-Konto prüfen (nur lesen): 15m und D zeigen denselben aktuellen Preis."
         erwartet: Alle Zeitintervalle zeigen denselben aktuellen Preis, die laufende Kerze steht rechts, und die Trefferliste ändert sich dadurch nicht.
 

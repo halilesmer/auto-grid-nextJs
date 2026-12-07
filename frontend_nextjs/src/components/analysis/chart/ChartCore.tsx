@@ -210,8 +210,18 @@ const LINE_STYLE = { solid: LineStyle.Solid, dashed: LineStyle.Dashed, dotted: L
  * Ansicht um eine Kerze weiter, wenn die letzte Kerze sichtbar ist (`shiftVisibleRangeOnNewBar`); das bleibt so, auch wenn die
  * Ansicht alle Kerzen zeigt: kein neues Einpassen (1118-A2.1 = B, wie TradingView).
  */
-function writeLastBar(candles: ISeriesApi<'Candlestick'>, item: CandlestickData<UTCTimestamp>) {
+function writeLastBar(
+  candles: ISeriesApi<'Candlestick'>,
+  item: CandlestickData<UTCTimestamp>,
+  end: { current: number | null },
+  points: readonly ChartPoint[],
+  appearance: Appearance,
+) {
+  // update() wirft, wenn die letzte Zeile der Serie später liegt (eine Leerstelle nach dem Beginn der Kerze oder eine frühere Live-Kerze):
+  // dann die Serie bis vor die Kerze neu setzen. Nach der laufenden Kerze gibt es nichts zu zeichnen (1207-C1)
+  if (end.current !== null && item.time < end.current) candles.setData(seriesPoints(points.filter((p) => p.time < item.time), appearance));
   candles.update(item);
+  end.current = item.time;
 }
 
 function toneColor(c: ChartColors, tone: LineTone) {
@@ -275,6 +285,8 @@ export function ChartCore({
   const shownRunning = useRef<{ view: string; bar: Bar } | null>(null);
   // Laufende Kerze der Suche gezeigt (1) oder nicht (0)
   const runningCount = useRef(0);
+  // Zeit der letzten Zeile der Kerzenserie, Leerstellen eingeschlossen (writeLastBar)
+  const seriesEnd = useRef<number | null>(null);
   const [alignedView, setAlignedView] = useState<string | null>(null);
   const [workspaceTail, setWorkspaceTail] = useState<{ key: string; bar: Bar } | null>(null);
   const appearance = useChartWorkspaceStore(useShallow(s => s.preview ?? s.appearance));
@@ -415,6 +427,7 @@ export function ChartCore({
       // Ein neu angelegter Chart (z. B. StrictMode im Dev-Modus) muss wieder ausgerichtet werden
       fittedKey.current = null;
       lastBar.current = null;
+      seriesEnd.current = null;
       shownRunning.current = null;
       runningCount.current = 0;
     };
@@ -541,6 +554,7 @@ export function ChartCore({
     const previousTimes = fittedKey.current === viewKey ? chart.timeScale().getVisibleRange() : null;
     pointsRef.current = data.points;
     candles.setData(seriesPoints(data.points, appearance));
+    seriesEnd.current = data.points.at(-1)?.time ?? null;
     if (previousTimes && previousFirst !== undefined && data.points.length > 0 && data.points[0].time < previousFirst) {
       const points = data.points;
       cancelAnimationFrame(keepViewFrame.current);
@@ -840,7 +854,7 @@ export function ChartCore({
     if (!bar || (lastPoint && bar.time < lastPoint.time)) return;
     const last = data.bars.at(-1), previous = last?.time === bar.time ? data.bars.at(-2) : last;
     const override = appearance.previous && previous ? previousStyle(bar.close >= previous.close, appearance.body, appearanceColors(appearance)) : {};
-    writeLastBar(candlesRef.current, { ...bar, ...override, time: bar.time as UTCTimestamp });
+    writeLastBar(candlesRef.current, { ...bar, ...override, time: bar.time as UTCTimestamp }, seriesEnd, data.points, appearance);
     lastBar.current = bar;
     const frame = requestAnimationFrame(() => setWorkspaceTail({ key: viewKey, bar }));
     // Stand der letzten Kerze am Element (Tests und Fehlersuche; der Chart zeichnet in <canvas>)
@@ -856,6 +870,7 @@ export function ChartCore({
     if (!closed || !runningBar || runningBar.time <= closed.time) {
       if (runningCount.current) {
         candles.setData(seriesPoints(data.points, appearance));
+        seriesEnd.current = data.points.at(-1)?.time ?? null;
       }
       runningCount.current = 0;
       shownRunning.current = null;
@@ -870,7 +885,7 @@ export function ChartCore({
     const bar = prev ? { ...runningBar, high: Math.max(runningBar.high, prev.high), low: Math.min(runningBar.low, prev.low) } : runningBar;
     shownRunning.current = { view: viewKey, bar };
     const style = appearance.previous ? previousStyle(bar.close >= closed.close, appearance.body, appearanceColors(appearance)) : {};
-    writeLastBar(candles, { ...bar, ...style, time: bar.time as UTCTimestamp });
+    writeLastBar(candles, { ...bar, ...style, time: bar.time as UTCTimestamp }, seriesEnd, data.points, appearance);
     // Stand der letzten Kerze am Element (Tests und Fehlersuche; der Chart zeichnet in <canvas>)
     surfaceRef.current?.setAttribute('data-last-price', `${runningBar.time}:${runningBar.close}`);
     surfaceRef.current?.setAttribute('data-last-range', `${bar.low}:${bar.high}`);
