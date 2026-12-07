@@ -37,15 +37,27 @@ export function FavoritesAddButton({ onAdd }: { onAdd: () => void }) {
   );
 }
 
+/** Alter seit dem Moment „gültig“ (1207-A2): Minuten, Stunden oder Tage */
+function ageText(t: ReturnType<typeof useT>, sec: number): string {
+  const min = Math.max(0, Math.round(sec / 60));
+  if (min < 60) return t('formation.fav.age.min', { n: min });
+  if (min < 1440) return t('formation.fav.age.hour', { n: Math.round(min / 60) });
+  return t('formation.fav.age.day', { n: Math.round(min / 1440) });
+}
+
 /**
- * Favoriten-Reiter der Seitenleiste (FRM-29): Zeitraum-Zeile, Knöpfe „Zorunlu şartlar“ und „Takip“, Formations-Zeile, Tabelle. Die Zeilen kommen als Inhalt
+ * Favoriten-Reiter der Seitenleiste (FRM-29, 1207-A2): Knöpfe „Zorunlu şartlar“ und „Takip“, Formations-Zeile, Zeitraum-Zeile, Tabelle. Die Zeilen kommen als Inhalt
  * von der Seite, damit sie sich mit der Kopfleiste über dem Chart nie doppeln. Die Preise werden nur abgefragt, solange die Leiste offen ist.
  */
-export function FavoritesSidebar({ accountId, favorites, rows, activeSymbol, cardSymbol = null, timeframes, modes, forms, asOfPast = false, onPick, onToggle }: {
+export function FavoritesSidebar({ accountId, favorites, rows, ages, nowSec, activeSymbol, cardSymbol = null, timeframes, modes, forms, asOfPast = false, onPick, onToggle }: {
   accountId: string;
   /** Alle Favoriten (für Preise und Hinweise), `rows` = die Tabelle nach Filter */
   favorites: readonly string[];
   rows: readonly string[];
+  /** 1207-A2, nur mit „Zorunlu şartlar“: je Produkt mit gültiger Formation der Moment „gültig“ (MT5-Sekunden, `null` = noch nicht aufgezeichnet) und ob er neu ist */
+  ages?: Readonly<Record<string, { validAt: number | null; isNew: boolean }>>;
+  /** Jetzt in MT5-Sekunden, für das Alter */
+  nowSec?: () => number;
   activeSymbol: string | null;
   /** Product whose card is open beside the panel (1201-A1.8): its row gets the primary line and `aria-expanded` */
   cardSymbol?: string | null;
@@ -79,9 +91,9 @@ export function FavoritesSidebar({ accountId, favorites, rows, activeSymbol, car
               <span className="inline-flex h-[18px] items-center rounded-[5px] border border-success/40 px-1.5 text-[10px] text-success" data-testid="favorites-live-tag">{t('formation.fav.live')}</span>
             </Tooltip>
           )}
-          <div className="shrink-0 px-2 pb-0.5 pt-2">{timeframes}</div>
-          {modes && <div className="shrink-0 px-2 pb-1 pt-1.5">{modes}</div>}
-          <div className="shrink-0 border-b border-border">{forms}</div>
+          {modes && <div className="shrink-0 px-2 pb-1 pt-2">{modes}</div>}
+          <div className="shrink-0">{forms}</div>
+          <div className="shrink-0 border-b border-border px-2 pb-2">{timeframes}</div>
           {(progress || gapCount > 0 || failed) && (
             <div className="shrink-0 space-y-0.5 px-3 py-1 text-[10px] text-muted-foreground">
               {progress && (
@@ -126,13 +138,23 @@ export function FavoritesSidebar({ accountId, favorites, rows, activeSymbol, car
                               </span>
                             </Tooltip>
                           )}
+                          {ages?.[symbol]?.isNew && (
+                            <Tooltip content={t('formation.fav.new.hint')} role="presentation">
+                              <span className="rounded-[4px] bg-primary px-1 text-[9px] font-bold leading-[14px] text-primary-foreground" data-testid="favorites-row-new">{t('formation.fav.new')}</span>
+                            </Tooltip>
+                          )}
                           {gap && (
                             <span role="img" aria-label={t('formation.fav.gap')} data-testid="favorites-row-gap" data-gap={gap}>
                               <AlertTriangle size={11} className="text-warning" />
                             </span>
                           )}
                         </span>
-                        <span className="block truncate text-[10px] text-muted-foreground">{details[symbol.toUpperCase()]?.description ?? ''}</span>
+                        <span className="block truncate text-[10px] text-muted-foreground">
+                          {ages?.[symbol]?.validAt != null && nowSec && (
+                            <span data-testid="favorites-row-age">{ageText(t, nowSec() - (ages[symbol].validAt ?? 0))}{details[symbol.toUpperCase()]?.description ? ' · ' : ''}</span>
+                          )}
+                          {details[symbol.toUpperCase()]?.description ?? ''}
+                        </span>
                       </span>
                       <span className="text-right tabular-nums">{quote ? format.price(quote.last, quote.digits) : '—'}</span>
                       <span className="text-right"><Change quote={quote} /></span>

@@ -1292,15 +1292,16 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
   });
 
   // 1107-A21: the chart loads its own candles for a new timeframe; the filter starts no new search (scan runs of the page and of the favorites stay)
-  test('Klick auf einen Zeitraum filtert ohne neue Suche', { tag: '@FRM-29' }, async ({ page, worker }) => {
+  // 1207-A2: the timeframe is an optional filter after kind and formation; the chart does not follow it
+  test('Klick auf einen Zeitraum filtert ohne neue Suche und ohne den Chart zu wechseln', { tag: '@FRM-29' }, async ({ page, worker }) => {
     await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);
     const runs = await page.getByTestId('chart-page').getAttribute('data-scan-runs');
     const favoritesBefore = await page.getByTestId('chart-page').getAttribute('data-favorites-scan-ms');
-    await page.getByTestId('fav-tf-D1').click();
-    await expect(page.getByTestId('favorites-forms-empty')).toHaveText(msg('formation.fav.noForms'));
-    await expect(page).toHaveURL(/tf=D1/);
     await page.getByTestId('fav-tf-H4').click();
+    await expect(page.getByTestId('fav-tf-H4')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('fav-form-GAR')).toBeVisible();
+    await page.getByTestId('fav-tf-H4').click();
+    await expect(page.getByTestId('fav-tf-H4')).toHaveAttribute('aria-pressed', 'false');
     await page.waitForTimeout(1000);
     expect(await page.getByTestId('chart-page').getAttribute('data-scan-runs')).toBe(runs);
     expect(await page.getByTestId('chart-page').getAttribute('data-favorites-scan-ms')).toBe(favoritesBefore);
@@ -1353,7 +1354,6 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
 
   test('Klick auf die Zeile öffnet Produkt, Formation und Zeitraum im Chart', { tag: '@FRM-29' }, async ({ page, worker }) => {
     await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);
-    await page.getByTestId('fav-tf-H1').click();
     await page.getByTestId('fav-tf-H4').click();
     await page.locator('[data-testid="favorites-row"][data-symbol="GBPUSD"] button').nth(1).click();
     await expect(page).toHaveURL(/symbol=GBPUSD/);
@@ -1440,49 +1440,34 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
     await expect(page.getByTestId('chart-card-tab-favorites')).toHaveAttribute('aria-selected', 'true');
   });
 
-  // Halil 2026-12-01: after one timeframe there was no way back to all of them
-  test('Hepsi zählt alle Zeiträume, lässt den Chart-Zeitraum und bleibt nach dem Neuladen', { tag: '@FRM-29' }, async ({ page, worker }) => {
+  // 1207-A2: no timeframe = all four; a timeframe without a formation is locked; the choice stays; the chart keeps its timeframe
+  test('Ohne Zeitraum zählen alle, Zeiträume ohne Formation sind gesperrt, die Wahl bleibt nach dem Neuladen', { tag: '@FRM-29' }, async ({ page, worker }) => {
     await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);
-    await expect(page.getByTestId('fav-tf-ALL')).toHaveText(new RegExp(`^${msg('formation.fav.tf.all')}`));
-    await expect(page.getByTestId('fav-tf-ALL')).toHaveAttribute('aria-pressed', 'false');
-    await page.getByTestId('fav-tf-D1').click();
-    await expect(page).toHaveURL(/tf=D1/);
-    await expect(page.getByTestId('favorites-forms-empty')).toBeVisible();
-    await page.getByTestId('fav-tf-ALL').click();
-    await expect(page.getByTestId('fav-tf-ALL')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('fav-tf-D1')).toHaveAttribute('aria-pressed', 'false');
-    // The chart stays on D1; the favorites show the Gartley of H4
-    await expect(page).toHaveURL(/tf=D1/);
-    await expect(page.getByTestId('fav-tf-ALL').getByTestId('hit-badge')).toHaveText('2');
+    await expect(page.getByTestId('fav-tf-ALL')).toHaveCount(0);
+    for (const tf of ['M15', 'H1', 'H4', 'D1']) await expect(page.getByTestId(`fav-tf-${tf}`)).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('fav-tf-D1')).toBeDisabled();
+    await expect(page.getByTestId('fav-tf-H4')).toBeEnabled();
     await expect(page.getByTestId('fav-form-GAR').getByTestId('hit-badge')).toHaveText('2');
+    await page.getByTestId('fav-tf-H4').click();
     await page.reload();
     await showCardTab(page, 'favorites');
-    await expect(page.getByTestId('fav-tf-ALL')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('fav-form-GAR')).toBeVisible();
-    // A timeframe ends Hepsi and moves the chart again
-    await page.getByTestId('fav-tf-H4').click();
-    await expect(page.getByTestId('fav-tf-ALL')).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByTestId('fav-tf-H4')).toHaveAttribute('aria-pressed', 'true');
-    // H4 is the default timeframe: the address leaves `tf` out
-    await expect(page).not.toHaveURL(/tf=/);
-  });
-
-  test('Mit Hepsi öffnet die Zeile den Chart-Zeitraum, wenn die Formation dort steht, sonst den höchsten mit Formation', { tag: '@FRM-29' }, async ({ page, worker }) => {
-    await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);
-    // D1 has no formation: the click opens H4, the highest timeframe with the Gartley
-    await page.getByTestId('fav-tf-D1').click();
-    await expect(page).toHaveURL(/tf=D1/);
-    await page.getByTestId('fav-tf-ALL').click();
+    // Without a timeframe the row opens the highest timeframe with the formation (H4 is the default: the address leaves `tf` out)
+    await page.getByTestId('fav-tf-H4').click();
     await page.locator('[data-testid="favorites-row"][data-symbol="GBPUSD"] button').nth(1).click();
-    // H4 is the default timeframe: the address leaves `tf` out
     await expect(page).toHaveURL(/symbol=GBPUSD/);
     await expect(page).toHaveURL(/form=GAR/);
     await expect(page).not.toHaveURL(/tf=/);
-    // On H4 the chart keeps its timeframe
-    await page.locator('[data-testid="favorites-row"][data-symbol="EURUSD"] button').nth(1).click();
-    await expect(page).toHaveURL(/symbol=EURUSD/);
-    await expect(page).not.toHaveURL(/tf=/);
-    await expect(page.getByTestId('fav-tf-ALL')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('Die Zeilen der Favoriten stehen in der Reihenfolge Art, Formation, Zeitraum', { tag: '@FRM-29' }, async ({ page, worker }) => {
+    await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);
+    const top = (id: string) => page.getByTestId(id).evaluate((el) => el.getBoundingClientRect().top);
+    const modes = await top('favorites-modes');
+    const forms = await top('favorites-forms');
+    const tfs = await top('favorites-timeframes');
+    expect(modes).toBeLessThan(forms);
+    expect(forms).toBeLessThan(tfs);
   });
 
   test('Zorunlu şartlar ist gedrückt; losgelassen zählen auch Formationen im Aufbau, und die Wahl bleibt', { tag: '@FRM-29' }, async ({ page, worker }) => {
@@ -1543,14 +1528,15 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
   test('Alle Knöpfe der Favoriten haben eine Form: gedrückt mit Linie unten, gleich hoch', { tag: '@FRM-29' }, async ({ page, worker }) => {
     await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);
     await page.getByTestId('fav-form-GAR').click();
+    await page.getByTestId('fav-tf-H4').click();
     const line = (id: string) => page.getByTestId(id).evaluate((el) => {
       const after = getComputedStyle(el, '::after');
       return { content: after.content, height: after.height };
     });
     for (const id of ['fav-tf-H4', 'fav-only-valid', 'fav-form-GAR']) expect(await line(id), id).toEqual({ content: '""', height: '2px' });
-    for (const id of ['fav-tf-ALL', 'fav-tf-D1']) expect((await line(id)).content, id).toBe('none');
+    for (const id of ['fav-tf-H1', 'fav-tf-D1']) expect((await line(id)).content, id).toBe('none');
     const height = (locator: ReturnType<Page['getByTestId']>) => locator.evaluate((el) => Math.round(el.getBoundingClientRect().height));
-    const strip = await height(page.getByTestId('fav-tf-ALL').locator('xpath=ancestor::div[1]'));
+    const strip = await height(page.getByTestId('fav-tf-H4').locator('xpath=ancestor::div[1]'));
     expect(await height(page.getByTestId('fav-only-valid'))).toBe(strip);
     expect(await height(page.getByTestId('fav-form-GAR'))).toBe(strip);
   });
