@@ -22,7 +22,7 @@ import { formationTrendDir } from './trdFormation';
 import { analyzeCyp } from './cypChecks';
 import { trendDirUpTo } from './f2618';
 import { analyzeGar } from './garChecks';
-import { fractalIndices, outward, wickEnd, zoneGeometry, type ZoneSide } from './frz';
+import { closesBeyond, fractalIndices, outward, wickEnd, zoneGeometry, type ZoneSide } from './frz';
 import {
   breakOf,
   chooseEntry,
@@ -73,7 +73,7 @@ export const LIB_CHECK_IDS: readonly string[] = Object.keys(RULES);
 const FORM_IDS = ['LIB-01', 'LIB-02', 'LIB-03', 'LIB-04', 'LIB-07', 'LIB-12'];
 const EXCLUSION_IDS = ['LIB-13', 'LIB-14', 'LIB-15', 'LIB-16'];
 
-/** Punkte der Identität des Handels (`pointsKey`): alle liegen ab der Berührung fest (K und E liegen auf der Einstiegskerze) */
+/** Punkte der Identität des Handels (`pointsKey`): alle liegen ab der Berührung fest (K liegt auf der Berührung, E auf der Einstiegskerze) */
 export const LIB_IDENTITY = ['P1', 'P2', 'P3'] as const;
 
 export interface LibPointsInput {
@@ -145,15 +145,28 @@ function cypherAtEntry(cyphers: readonly Candidate[], tf: ContextTimeframe, side
   return flag(live.some((k) => Math.abs(entryOfCypher(k.points.X, k.points.C) - price) <= near));
 }
 
-/** Messung zu einer Basis: Form, Ziel, gewählter Einstieg (E-2 a), Berührung (nur bei fertigem P3) und Korrektur C */
+type TrendAt = (idx: number) => 'up' | 'down' | null;
+
+/** Einstieg eines Handels: Kerze, Preis und Art (Berührung der Kante in der Kerze oder Schluss der Kerze, 1207-A7.1) */
+interface EntryAt {
+  idx: number;
+  price: number;
+  by: 'touch' | 'close';
+}
+
+/**
+ * Messung zu einer Basis: Form, Ziel, gewählter Einstieg (E-2 a), Berührung (nur bei fertigem P3), Korrektur C und der Einstieg des Handels (`enter`; null ohne
+ * Berührung oder nach einer Berührung vor dem fertigen P3, die zum Schluss der Reife nicht mehr jenseits der Kante liegt)
+ */
 interface Measure {
   s: LibShape | null;
   target: number | null;
   entry: ReturnType<typeof chooseEntry> | null;
   c: LibPoint | null;
+  enter: EntryAt | null;
 }
 
-function measureOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, p3: LibPoint | null): Measure {
+function measureOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, p3: LibPoint | null, trendAt: TrendAt): Measure {
   const { bars } = env.views.get(tf)!;
   const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
   const pivots = env.trends.get(tf)?.pivots ?? [];
@@ -164,16 +177,38 @@ function measureOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, 
   const touched = shape && entry && entry.price !== shape.first ? { ...shape, ...measureTouch(bars, es, cs, shape.p3, entry.price) } : shape;
   // Solange P3 kein fertiges Fraktal ist, gilt keine Berührung: K, LIB-12 und das Ziel warten (die Wendebewegung kann noch weiterlaufen)
   const s = touched && !fractalDone(bars, touched.p3, cs) ? { ...touched, touch: null } : touched;
-  return { s, target, entry, c: s ? s.c : correctionOf(pivots, cs, base.p1, base.p2) };
+  const m: Measure = { s, target, entry, c: s ? s.c : correctionOf(pivots, cs, base.p1, base.p2), enter: null };
+  m.enter = enterOf(env, tf, es, base, m, trendAt);
+  return m;
+}
+
+/**
+ * Einstieg des Handels (1207-A7.1, wie 1205-A1.1 bei TDF): P3 ist ein Fraktal und erst zum Schluss der Kerze P3 + Nachbarn fertig (Reife). Liegt die erste
+ * Berührung danach, ist sie der Einstieg (in der Kerze, an der Kante). Liegt sie davor oder in der Kerze der Reife, war beim Berühren noch keine Libra da:
+ * der Einstieg ist der Schluss der Reife, wenn er jenseits der Kante liegt (Preis = Schluss); sonst gibt es keinen Einstieg, und eine spätere Berührung zählt
+ * nicht (sie ist nicht die erste). Das gilt nur für eine Basis, die zum Schluss der Reife gültig ist (1207-A7.2, wie 1205-A1.2): LIB-13 zählt dafür nur
+ * Schlüsse bis zur Reife, alle anderen Zustände stehen mit der Berührung fest. Eine andere Basis behält die Berührung als Einstieg, wie bisher.
+ */
+function enterOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, m: Measure, trendAt: TrendAt): EntryAt | null {
+  const { s, entry } = m;
+  if (!s || !s.touch || !entry) return null;
+  const touch: EntryAt = { idx: s.touch.idx, price: entry.price, by: 'touch' };
+  const ripe = s.p3.idx + FRZ_PARAMS.neighbors;
+  if (touch.idx > ripe) return touch;
+  const fs = formStates(env, tf, es, base, m, trendAt, ripe);
+  const validAtRipe = FORM_IDS.every((id) => fs[id as StateId] === 'met') && EXCLUSION_IDS.every((id) => fs[id as StateId] === 'unmet');
+  if (!validAtRipe) return touch;
+  const bar = env.views.get(tf)!.bars[ripe];
+  return closesBeyond(bar, entry.price, es) ? { idx: ripe, price: bar.close, by: 'close' } : null;
 }
 
 type StateId = 'LIB-01' | 'LIB-02' | 'LIB-03' | 'LIB-04' | 'LIB-07' | 'LIB-12' | 'LIB-13' | 'LIB-14' | 'LIB-15' | 'LIB-16';
 
 /**
  * Zustände der Bedingungen, an denen die Auswahl misst (`FORM_IDS`, `EXCLUSION_IDS`): `evaluate` und die leichte Messung (`lightOf`) lesen dieselben Werte,
- * also zählt `misses` in beiden gleich.
+ * also zählt `misses` in beiden gleich. Mit `upTo` zählt LIB-13 nur Schlüsse bis zu dieser Kerze (Urteil zum Schluss der Reife, `enterOf`).
  */
-function formStates(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, m: Measure, trendAt: (idx: number) => 'up' | 'down' | null): Record<StateId, CheckState> {
+function formStates(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, m: Measure, trendAt: TrendAt, upTo?: number): Record<StateId, CheckState> {
   const view = env.views.get(tf)!;
   const { bars } = view;
   const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
@@ -188,6 +223,7 @@ function formStates(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase,
   // Der Trend dreht nach zwei Schlüssen (TRD-17): gemessen mit den Kerzen bis zur Bestätigung von P3 (zwei Nachbarkerzen rechts)
   const confirmed = s ? Math.min(s.p3.idx + FRZ_PARAMS.neighbors, last) : 0;
   const higher = LIB_PARAMS.needsHigherTrend.includes(tf);
+  const swingsTo = s?.touch ? s.touch.idx : last;
   const h4 = env.trends.get('H4')?.dir ?? null;
   const higherState: CheckState = h4 === null ? U : flag(h4 === wanted);
   return {
@@ -198,20 +234,21 @@ function formStates(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase,
     // Nur M15 braucht die H4-Richtung; sonst ist die Bedingung nicht anwendbar und steht als ☑ (Verstärkung)
     'LIB-07': higher ? higherState : 'met',
     'LIB-12': s ? flag(s.touch !== null) : U,
-    'LIB-13': flag(closedBeyondP2(bars, p2, es)),
+    'LIB-13': flag(closedBeyondP2(bars, p2, es, upTo)),
     'LIB-14': s ? flag((s.touch ? s.touch.idx : last) - s.p3.idx > LIB_PARAMS.maxBarsToTouch) : U,
-    'LIB-15': s ? flag(swingsAfter(bars, s.p3, cs, s.touch ? s.touch.idx : last).length > LIB_PARAMS.maxFractals) : U,
+    // bis zur Kerze P3 + Nachbarn kann nach P3 kein Fraktal fertig sein (es braucht die Nachbarn rechts): keine Schwungpunkte, ohne die Liste zu bauen
+    'LIB-15': s ? flag(swingsTo - s.p3.idx > FRZ_PARAMS.neighbors && swingsAfter(bars, s.p3, cs, swingsTo).length > LIB_PARAMS.maxFractals) : U,
     'LIB-16': flag(LIB_PARAMS.belowH1.includes(tf)),
   };
 }
 
-function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, p3: LibPoint | null, harmonics: Harmonics, cyphers: Cyphers, trendAt: (idx: number) => 'up' | 'down' | null): Candidate {
+function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, p3: LibPoint | null, harmonics: Harmonics, cyphers: Cyphers, trendAt: TrendAt): Candidate {
   const view = env.views.get(tf)!;
   const { bars } = view;
   const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
   const { p1, p2 } = base;
-  const m = measureOf(env, tf, es, base, p3);
-  const { s, target, entry, c } = m;
+  const m = measureOf(env, tf, es, base, p3, trendAt);
+  const { s, target, entry, c, enter } = m;
   const fs = formStates(env, tf, es, base, m, trendAt);
   const last = bars.length - 1;
   const checks: Check[] = [];
@@ -241,7 +278,7 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, p
   add('LIB-15', fs['LIB-15']);
   add('LIB-16', fs['LIB-16']);
 
-  const drawings = s && target !== null && entry ? drawingsOf(bars, s, target, entry.price) : [];
+  const drawings = s && target !== null && entry ? drawingsOf(bars, s, target, { idx: enter?.idx ?? s.touch?.idx ?? null, price: enter?.price ?? entry.price }) : [];
   const withDrawings = checks.map((k) => ({
     ...k,
     drawings: [...new Set(drawings.filter((z) => z.rules.includes(k.id)).map((z) => z.id))],
@@ -266,25 +303,34 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, p
   if (s) {
     points.P3 = anchorAt(bars, s.p3.idx, s.p3.price);
     if (s.touch) points.K = anchorAt(bars, s.touch.idx, s.touch.level);
-    // gewählter Einstieg (LIB-09 und CYP-10 vergleichen ihn mit dem Cypher-Einstieg)
-    if (entry) points.E = anchorAt(bars, s.touch ? s.touch.idx : last, entry.price);
+    // Einstieg (CYP-10 vergleicht ihn mit dem Cypher-Einstieg): nach der Berührung der Einstieg des Handels (Berührung oder Schluss der Reife, 1207-A7.1; ohne Einstieg
+    // kein E, 1207-A7.3), davor die gewählte Kante an der letzten Kerze
+    if (s.touch && enter) points.E = anchorAt(bars, enter.idx, enter.price);
+    else if (!s.touch && entry) points.E = anchorAt(bars, last, entry.price);
   }
   const candidate: Candidate = { code: 'LIB', side: tradeSideOf(es), tf, points, checks: withDrawings, drawings, verdict, invalidBy };
   // Einstieg = gewählte Kante (E-2 a), Stop = P2 (Schluss darüber, LIB-13), ein festes Ziel = Fraktalzone von P3 (kein TP2, 1203-P1.10); ohne P3 fehlen Einstieg und Ziel.
-  // Stand nach dem Einstieg: Einstiegskerze = Berührung, Not-SL mit der ATR der Kerze davor (Einstieg bei Berührung, 1203-P1.3)
+  // Stand nach dem Einstieg: Einstiegskerze = Berührung, Not-SL mit der ATR der Kerze davor (Einstieg bei Berührung, 1203-P1.3); Berührung vor dem fertigen P3: Einstieg
+  // am Schluss der Reife mit der ATR dieser Kerze, oder kein Einstieg (`enterOf`, 1207-A7.1)
+  const entryPrice = s?.touch ? (enter?.price ?? null) : (entry?.price ?? null);
+  // ohne gewählte Kante fehlt P3 (LIB-04); mit Kante, aber ohne Einstieg nach der Berührung lag der Schluss der Reife nicht jenseits der Kante (LIB-12)
+  let entryReason: { entry?: string } = {};
+  if (!entry) entryReason = { entry: 'LIB-04' };
+  else if (entryPrice === null) entryReason = { entry: 'LIB-12' };
   return withTrade(
     candidate,
     env,
     tf,
-    { single: true, entry: entry?.price ?? null, stop: p2.price, tp1: target, reason: { ...(entry ? {} : { entry: 'LIB-04' }), ...(target === null ? { tp1: 'LIB-04' } : {}) } },
+    { single: true, entry: entryPrice, stop: p2.price, tp1: target, reason: { ...entryReason, ...(target === null ? { tp1: 'LIB-04' } : {}) } },
     true,
-    s?.touch ? { entryIdx: s.touch.idx, fixed: true, entryBy: 'touch' } : undefined,
+    enter ? { entryIdx: enter.idx, fixed: true, entryBy: enter.by } : undefined,
   );
 }
 
-function drawingsOf(bars: readonly FormationBar[], s: LibShape, target: number, entryPrice: number): Drawing[] {
+/** `entryAt`: Einstieg auf der Linie Z-LIB-06 (Kerze des Einstiegs, ohne Einstieg die Berührung; `idx` null ohne Berührung: an der letzten Kerze) */
+function drawingsOf(bars: readonly FormationBar[], s: LibShape, target: number, entryAt: { idx: number | null; price: number }): Drawing[] {
   const lastTime = bars[bars.length - 1].time;
-  const { p1, p2, p3, zone, touch } = s;
+  const { p1, p2, p3, zone } = s;
   const side = tradeSideOf(s.es);
   const at = (idx: number, price: number): Anchor => ({ time: bars[idx].time, price });
   const reached = targetReachedAt(bars, s, target);
@@ -304,7 +350,7 @@ function drawingsOf(bars: readonly FormationBar[], s: LibShape, target: number, 
     {
       id: 'Z-LIB-06',
       tool: 'trendline',
-      anchors: [at(p3.idx, p3.price), { time: touch ? bars[touch.idx].time : lastTime, price: entryPrice }, { time: lastTime, price: target }],
+      anchors: [at(p3.idx, p3.price), { time: entryAt.idx !== null ? bars[entryAt.idx].time : lastTime, price: entryAt.price }, { time: lastTime, price: target }],
       rules: ids('LIB', [12]),
       side,
     },
@@ -435,34 +481,36 @@ function missesOf(c: Candidate): number {
   if (!l) return misses(c);
   if (l.misses === undefined) {
     const { es, pair, p3 } = l.base;
-    const fs = formStates(l.env, l.tf, es, pair, measureOf(l.env, l.tf, es, pair, p3), trendAtOf(l.env, l.tf));
+    const trendAt = trendAtOf(l.env, l.tf);
+    const fs = formStates(l.env, l.tf, es, pair, measureOf(l.env, l.tf, es, pair, p3, trendAt), trendAt);
     l.misses = FORM_IDS.filter((id) => fs[id as StateId] === 'unmet').length + EXCLUSION_IDS.filter((id) => fs[id as StateId] === 'met').length;
   }
   return l.misses;
 }
 
 /**
- * Leichter Kandidat einer Basis: Punkte P1 bis P3, Einstieg (gewählte Kante), Stop (P2), das eine Ziel und der Stand, so wie `evaluate` sie rechnet; ohne Prüfungen,
+ * Leichter Kandidat einer Basis: Punkte P1 bis P3, Einstieg des Handels (`enterOf`), Stop (P2), das eine Ziel und der Stand, so wie `evaluate` sie rechnet; ohne Prüfungen,
  * Zeichnungen und SIG-Zeilen. Die Auswahl rechnet mit den leichten (der Handel ist derselbe, `misses` zählt dieselben Zustände), der gezeigte wird voll gerechnet (`fullOf`).
- * Mit `windowStart` (frühere Basis, 1203-P1.5 b): `null`, wenn die Berührung nicht im Verlaufsfenster oder nicht vor der letzten Kerze liegt.
+ * Mit `windowStart` (frühere Basis, 1203-P1.5 b): `null`, wenn der Einstieg fehlt oder nicht im Verlaufsfenster oder nicht vor der letzten Kerze liegt.
  */
 function lightOf(env: Env, tf: ContextTimeframe, base: Sided, main: boolean, windowStart?: number): Candidate | null {
   const view = env.views.get(tf)!;
   const { bars } = view;
   const { es, pair, p3 } = base;
-  const m = measureOf(env, tf, es, pair, p3);
+  const m = measureOf(env, tf, es, pair, p3, trendAtOf(env, tf));
   const touch = m.s?.touch ?? null;
-  if (windowStart !== undefined && (touch === null || touch.idx >= bars.length - 1 || bars[touch.idx].time < windowStart)) return null;
+  const enter = m.enter;
+  if (windowStart !== undefined && (enter === null || enter.idx >= bars.length - 1 || bars[enter.idx].time < windowStart)) return null;
   libWork.light++;
   const side = tradeSideOf(es);
   const points: Candidate['points'] = { P1: anchorAt(bars, pair.p1.idx, pair.p1.price), P2: anchorAt(bars, pair.p2.idx, pair.p2.price) };
   if (m.s) points.P3 = anchorAt(bars, m.s.p3.idx, m.s.p3.price);
   if (touch) points.K = anchorAt(bars, touch.idx, touch.level);
   const c: Candidate = { code: 'LIB', side, tf, points, checks: [], drawings: [], verdict: 'invalid' };
-  if (touch && m.entry && m.target !== null) {
-    const emergencyStop = emergencyStopOf(pair.p2.price, side, view.atr[touch.idx - 1] ?? null);
-    const status = tradeStatusOf({ bars, entryIdx: touch.idx, side, entry: m.entry.price, stop: pair.p2.price, emergencyStop, fixed: { tp1: m.target } });
-    c.trade = { entry: m.entry.price, stop: pair.p2.price, emergencyStop, tp1: m.target, reason: {}, status, entryIdx: touch.idx, single: true };
+  if (enter && m.target !== null) {
+    const emergencyStop = emergencyStopOf(pair.p2.price, side, view.atr[enter.idx - (enter.by === 'close' ? 0 : 1)] ?? null);
+    const status = tradeStatusOf({ bars, entryIdx: enter.idx, side, entry: enter.price, stop: pair.p2.price, emergencyStop, fixed: { tp1: m.target } });
+    c.trade = { entry: enter.price, stop: pair.p2.price, emergencyStop, tp1: m.target, reason: {}, status, entryIdx: enter.idx, single: true };
   }
   lazy.set(c, { env, tf, base, main });
   return c;
@@ -488,7 +536,7 @@ const compare = (a: Candidate, b: Candidate): number => {
 
 /**
  * Misst die Basen einer Zeiteinheit (leicht, `lightOf`): die heutigen und die früheren im Verlaufsfenster (1203-P1.5 b). Eine frühere Basis zählt nur mit einem
- * Handel, dessen Berührung im Fenster und vor der letzten Kerze liegt; P1, P2, P3 und die Einstiegskerze liegen ab der Berührung fest.
+ * Handel, dessen Einstieg im Fenster und vor der letzten Kerze liegt; P1, P2, P3 und die Einstiegskerze liegen ab der Reife von P3 fest.
  */
 function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, at: number, main: boolean): { recent: Candidate[]; earlier: Candidate[] } {
   const bars = env.views.get(tf)!.bars;
