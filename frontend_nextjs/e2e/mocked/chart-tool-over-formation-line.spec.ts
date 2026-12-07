@@ -10,6 +10,8 @@ import { DEMO_ID, expect, test } from '../fixtures/test';
 
 // The mock candles and the formation lines on them follow the clock: a fixed clock gives the same chart on every run
 test.use({ fakeNow: '2026-11-17T15:20:00Z' });
+// 1207-A2: the same clock mock with 30 days of history instead of all of it: the same formation lines in the view, a much shorter search
+test.beforeEach(({ worker }) => { worker.state.ratesSince = Date.parse('2026-11-17T15:20:00Z') / 1000 - 30 * 86400; });
 test.setTimeout(90_000);
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
 const KEY = 'grid-robot-chart-workspaces-v1';
