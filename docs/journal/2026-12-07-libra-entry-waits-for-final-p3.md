@@ -54,8 +54,24 @@ TDF decides the move with the verdict of the current measurement. For TDF this i
   - Record of six fixtures: no LIB trade enters before R; an entry in R is at its close. `enc-buy-h4-01`: the trade with the entry in candle 231 (104.52611, close of R back above the edge) is not in the record any more.
 - Red at `main`: 6 of the 7 first tests (the guard "not valid at R" is green on both).
 
+## Effect on the record
+`historyTrades` (LIB) over the 110 fixtures and the 3 real series, `main` after PR 774 against this branch:
+- 282 → 260 trades.
+- Touch in R (K = P3 + 2): 53 trades before. 32 go out of the record (the close of R was back behind the edge: a back-dated entry of a false touch). 21 stay in the same candle, with the close of R as the entry price.
+- Touch in P3 + 1: 7 new trades (entry at the close of R). Before, rule B hid them.
+- Indirect (selection, the priority of running trades): +4 trades with a later touch, −1 (`tdf-bowl-h4-01`, entry candle 194).
+
 ## Golden
+- Written after the rebase on PR 774 (P1.16) and PR 772, with `--workers=1`, `KEY_MAX=75000 EVALUATED_MAX=6000`.
+- Golden for each formation (`formation-form-golden.json`): LIB changes in 51 keys, CYP in 2 keys (`trd-ref-d1-usdjpy@0.8`, `walk:but-sell-h4-01`). No other formation changes.
+- CYP changes only by CYP-10 (a Libra entry near the Cypher entry; it reads E and K of the Libra). Compared with `main` on the same scans: in `trd-ref-d1-usdjpy@0.8` the moved Libra (entry at the close of R) is now valid and has E, so CYP-10 goes ☐ → ☑. In `walk:but-sell-h4-01` CYP-10 goes ☑ → ☐ at two closes. The CYP verdict stays invalid in all three scans.
+- `RULE_VERSION`: LIB 7 → 8, CYP 6 → 7. `rule-version-check.mjs`: no other formation needs a new version (OBO lists the changed files, its golden is equal).
 
 ## Scan cost
+Node proxy of the browser scan (as in the TDF measurement): one cold `scanFormations` in a new process on the M15 mock page (USOUSD, 2026-12-04 12:21, `DEFAULT_TREND_SETTINGS`), `main` after PR 774 and this branch in turn, same Mac, under the heavy lock.
+- First version: median of 10 runs `main` 1321 ms, branch 1423 ms (+8 %). Cause: `enterOf` asks `formStates` once more for each base with a touch in P3 + 1 or P3 + 2 (most bases with a touch), and LIB-15 (`swingsAfter`) copies the candles and reads all fractals each time.
+- Fix: LIB-15 does not build the list of swing points when the touch (or the last candle) is at most P3 + neighbors. No fractal after P3 can be final there (it needs its right neighbors), so the result is the same. The golden of all formations is equal before and after the fix.
+- After the fix: median of 10 runs `main` 1271 ms, branch 1298 ms (+2 %, inside the noise of single runs: 1234 to 1609 ms on `main`).
 
 ## Open
+- LIB-09 compares the Cypher entry with the selected edge, not with the entry of the trade (close of R for a moved entry). CYP-10 reads E, which is the entry of the trade. The difference is in a bonus rule only; it was not changed (1207-A7.3 keeps LIB-11 at the edge).

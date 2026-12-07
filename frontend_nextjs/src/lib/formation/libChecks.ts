@@ -223,6 +223,7 @@ function formStates(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase,
   // Der Trend dreht nach zwei Schlüssen (TRD-17): gemessen mit den Kerzen bis zur Bestätigung von P3 (zwei Nachbarkerzen rechts)
   const confirmed = s ? Math.min(s.p3.idx + FRZ_PARAMS.neighbors, last) : 0;
   const higher = LIB_PARAMS.needsHigherTrend.includes(tf);
+  const swingsTo = s?.touch ? s.touch.idx : last;
   const h4 = env.trends.get('H4')?.dir ?? null;
   const higherState: CheckState = h4 === null ? U : flag(h4 === wanted);
   return {
@@ -235,7 +236,8 @@ function formStates(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase,
     'LIB-12': s ? flag(s.touch !== null) : U,
     'LIB-13': flag(closedBeyondP2(bars, p2, es, upTo)),
     'LIB-14': s ? flag((s.touch ? s.touch.idx : last) - s.p3.idx > LIB_PARAMS.maxBarsToTouch) : U,
-    'LIB-15': s ? flag(swingsAfter(bars, s.p3, cs, s.touch ? s.touch.idx : last).length > LIB_PARAMS.maxFractals) : U,
+    // bis zur Kerze P3 + Nachbarn kann nach P3 kein Fraktal fertig sein (es braucht die Nachbarn rechts): keine Schwungpunkte, ohne die Liste zu bauen
+    'LIB-15': s ? flag(swingsTo - s.p3.idx > FRZ_PARAMS.neighbors && swingsAfter(bars, s.p3, cs, swingsTo).length > LIB_PARAMS.maxFractals) : U,
     'LIB-16': flag(LIB_PARAMS.belowH1.includes(tf)),
   };
 }
