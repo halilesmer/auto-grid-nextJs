@@ -2,6 +2,9 @@ import type { Locator, Page } from '@playwright/test';
 import { DEMO_ID, test, expect } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
 
+// 1207-A3: the mock candles follow the clock; at some hours the click point of the hover test missed the price area (precheck 2026-12-08). Same pattern as chart-floating-bar.spec.ts.
+test.use({ fakeNow: '2026-12-07T13:00:00Z' });
+
 const CHART_URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
 const rsiText = (page: Page) => page.locator('[data-indicator-value="RSI"]').innerText();
 const rowOf = (page: Page, kind: string) => page.locator(`[data-indicator-row="${kind}"]`);
