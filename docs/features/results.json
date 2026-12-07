@@ -1314,7 +1314,7 @@
   },
   "FRM-43": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-07",
       "status": "passed",
       "tests": 5
     }
@@ -1359,6 +1359,13 @@
       "datum": "2026-12-02",
       "status": "passed",
       "tests": 7
+    }
+  },
+  "FRM-52": {
+    "e2e": {
+      "datum": "2026-12-07",
+      "status": "passed",
+      "tests": 18
     }
   },
   "LOG-01": {

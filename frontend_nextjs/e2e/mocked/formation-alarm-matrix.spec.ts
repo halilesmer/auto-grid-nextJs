@@ -51,6 +51,67 @@ test.describe('FRM-52 Alarm-Matrix', () => {
     expect((await stored(page)).enabled).toEqual([]);
   });
 
+  test('Bereiche Favoriler und Eklenenler: jeder Favorit hat eine Zeile, leere Kästchen erben, Klick legt eine eigene Zeile an, ↺ löscht sie', { tag: '@FRM-52' }, async ({ page, worker }) => {
+    await open(page, worker);
+    await expect(page.getByTestId('alarm-section-favorites')).toContainText(msg('formation.alarm.section.favorites'));
+    await expect(page.getByTestId('alarm-section-extras')).toContainText(msg('formation.alarm.section.extras'));
+    for (const symbol of ['EURUSD', 'GBPJPY']) await expect(page.getByTestId(`alarm-row-${symbol}`)).toHaveAttribute('data-own', 'false');
+    // geerbt: Werte der Gruppenzeile, leer gezeichnet
+    const target = page.getByTestId('alarm-cell-EURUSD-target');
+    await expect(target).toHaveAttribute('data-inherited', 'true');
+    const before = await target.getAttribute('aria-checked');
+    const box = await page.getByTestId('alarm-cell-EURUSD-sound').boundingBox();
+    await target.click();
+    await expect(page.getByTestId('alarm-row-EURUSD')).toHaveAttribute('data-own', 'true');
+    await expect(target).not.toHaveAttribute('data-inherited', 'true');
+    await expect(target).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true');
+    expect((await stored(page)).enabled).toContain(`${DEMO_ID}|EURUSD`);
+    // Das ↺ hat seinen Platz schon vorher: keine Spalte verschiebt sich
+    expect((await page.getByTestId('alarm-cell-EURUSD-sound').boundingBox())!.x).toBeCloseTo(box!.x, 0);
+    await page.getByTestId('formation-alarm-extra-EURUSD').click();
+    await expect(page.getByTestId('alarm-row-EURUSD')).toHaveAttribute('data-own', 'false');
+    expect((await stored(page)).enabled).not.toContain(`${DEMO_ID}|EURUSD`);
+    // US30 ist kein Favorit: Bereich Eklenenler
+    await expect(page.getByTestId('alarm-row-US30')).toBeVisible();
+  });
+
+  test('Bereiche klappen auf und zu und bleiben nach dem Neuladen so', { tag: '@FRM-52' }, async ({ page, worker }) => {
+    // zwei volle Seitenaufbauten
+    test.slow();
+    await open(page, worker);
+    await page.getByTestId('alarm-section-extras').click();
+    await expect(page.getByTestId('alarm-section-extras')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('alarm-row-US30')).toHaveCount(0);
+    await page.getByTestId('alarm-section-favorites').click();
+    await expect(page.getByTestId('alarm-row-favorites')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('formation-alarm')).toBeEnabled({ timeout: 30_000 });
+    await page.getByTestId('formation-alarm').click();
+    await page.getByTestId('formation-alarm-panel').getByRole('tab', { name: msg('formation.alarm.tab.settings') }).click();
+    await expect(page.getByTestId('alarm-section-extras')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('alarm-row-US30')).toHaveCount(0);
+    await page.getByTestId('alarm-section-extras').click();
+    await expect(page.getByTestId('alarm-row-US30')).toBeVisible();
+  });
+
+  test('+ fügt ein Produkt hinzu: oben mit Auswahl des Bereichs, am Bereich direkt; Favoriler schreibt die Favoritenliste', { tag: '@FRM-52' }, async ({ page, worker }) => {
+    await open(page, worker);
+    await page.getByTestId('alarm-add').click();
+    await expect(page.getByTestId('alarm-add-menu')).toBeVisible();
+    await page.getByTestId('alarm-add-menu-extras').click();
+    // EURUSD ist Favorit und fehlt in der Liste
+    await expect(page.getByTestId('alarm-add-option-XAUUSD')).toBeVisible();
+    await expect(page.getByTestId('alarm-add-option-EURUSD')).toHaveCount(0);
+    await page.getByTestId('alarm-add-option-XAUUSD').click();
+    await expect(page.getByTestId('alarm-row-XAUUSD')).toBeVisible();
+    await expect.poll(async () => (await stored(page)).enabled).toContain(`${DEMO_ID}|XAUUSD`);
+    await page.getByTestId('alarm-add-favorites').click();
+    await page.getByTestId('alarm-add-search').fill('uso');
+    await page.getByTestId('alarm-add-option-USOUSD').click();
+    await expect.poll(() => worker.state.favorites[DEMO_ID]).toContain('USOUSD');
+    await expect(page.getByTestId('alarm-row-USOUSD')).toHaveAttribute('data-own', 'false');
+  });
+
   test('Hepsi: drei Zustände je Zeile und im Kopf, Zeile setzt und löscht alle Felder', { tag: '@FRM-52' }, async ({ page, worker }) => {
     worker.userPrefs.admin = { formation_alarm: { active: true, events: { watch: true, valid: true, target: true }, forms: ['ABCD'], system: true, sound: true } };
     // Erlaubnis „default“: die Spalte Bildirim ist nicht gesperrt, „Hepsi“ erfasst sie

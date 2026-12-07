@@ -45,13 +45,14 @@ test.describe('FRM-43 Hauptschalter und Trend-Zeile', () => {
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('grid-robot-formation-alarm') ?? '{}').enabled)).toHaveLength(2);
   });
 
-  test('Trend-Zeile zeigt Regel, Größe und Schlüsse nur lesend; [Ayarlar] klappt das Trend-Panel auf', { tag: '@FRM-43' }, async ({ page, worker }) => {
+  test('Trend-Zeile zeigt Regel, Größe und Schlüsse nur lesend, ohne eigenen Ayarlar-Knopf', { tag: '@FRM-43' }, async ({ page, worker }) => {
     await open(page, worker, true);
     const row = page.getByTestId('formation-alarm-trend-text');
     // Standard seit 2026-11-12: EWO + Fibo 382 (ohne Größe, darum ohne „ATR“)
     await expect(row).toContainText(msg('cw.trend.rule.welle382'));
-    await page.getByTestId('formation-alarm-trend-settings').click();
-    await expect(page.getByTestId('formation-alarm-trend-panel')).toBeVisible();
+    // 1207-A1: der Knopf klappte das Trend-Panel im Menü auf und teilte das Fenster; entfernt
+    await expect(page.getByTestId('formation-alarm-trend-settings')).toHaveCount(0);
+    await expect(page.getByTestId('formation-alarm-trend-panel')).toHaveCount(0);
   });
 
   test('375 px: kein Querscroll mit Schalter und Trend-Zeile', { tag: '@FRM-43' }, async ({ page, worker }) => {
