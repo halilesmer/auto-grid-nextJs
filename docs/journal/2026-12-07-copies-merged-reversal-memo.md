@@ -66,18 +66,33 @@ Rejected or not done:
 - Red tests first (counter in the main tree `2bf8ba93`, same definition): FRM-62 cold scan read 2 514 873 candles (limit 3 × 5063 loaded); FRM-58 15 846 trend steps (limit 2 × 5063). On this branch: 9 802 and 5 398, both passed.
 - `formation-copies-lib.spec.ts`: 110 fixtures passed (10 s). Mutation check: a changed `extremeAfter` (≥ instead of >), a changed old trend direction and a changed `startAt` fail the test; changes that give the same value for all inputs (side check of `startAt` when a candle has only one pivot) do not.
 - `formation-reversal-memo-lib.spec.ts`: 23 passed (cold scan of the M15 page and each fourth close of the CDT, 2618, ABCD and Libra fixtures, ascending and descending: equal to the path without memo).
-- Full golden: `GOLDEN_FULL_DIR=<dir> npx playwright test formation-scan-golden-lib --workers=1` in main (`2bf8ba93`) and this branch: 118 passed each, 826 result files each, `diff -r`: no difference. Then `GOLDEN_UPDATE=1 KEY_MAX=75000 EVALUATED_MAX=6000` on this branch: 118 passed, `formation-scan-golden.json` and `formation-form-golden.json` did not change.
+- Full golden: `GOLDEN_FULL_DIR=<dir> npx playwright test formation-scan-golden-lib --workers=1` in main and this branch: 118 passed each, 826 result files each, `diff -r`: no difference. Then `GOLDEN_UPDATE=1 KEY_MAX=75000 EVALUATED_MAX=6000` on this branch: 118 passed, `formation-scan-golden.json` and `formation-form-golden.json` did not change. Done twice: on `2bf8ba93`, and after the rebase on `e8dd489e` (with PR 772).
+- `rule-version-check.mjs --base origin/main`: exit 0 (the golden of each formation is equal, no new rule version).
+- `scripts/features/precheck.sh`: catalog, worker, lint, tsc ok; e2e 5712 passed, 0 failed, 1 flaky (UI-21 `modal-backdrop.spec.ts`, not related). The first run found the deleted `trendDirAt.ts` in the code list of FRM-54; fixed.
 - All `formation-*-lib` tests with the history oracle: 3129 passed (19.3 min, 3 workers).
 
 ### Cost (Node)
 Tool: `zz-cost.spec.ts` (notes of 1205), four pages (three real page times and the M15 mock page), `DEFAULT_TREND_SETTINGS`, 2 warm-up runs, best of 3. Three trees one after the other, 3 rounds, under the heavy lock. Sum of the per-page minimum (M15 page in brackets).
 
-COST_TABLE
+Load average 1.8–3.6 during the run. Main = `e8dd489e`, before OBO = `e5c8ef9d`.
+
+| Tree | Cold | Next candle | Same data |
+|---|---|---|---|
+| Before OBO (`e5c8ef9d`) | 902 (233) ms | 845 (217) ms | 727 (182) ms |
+| main | 3799 (970) ms = 4.21 × | 1625 (408) ms = 1.92 × | 1592 (402) ms = 2.19 × |
+| This branch | 3411 (862) ms = 3.78 × | 1377 (342) ms = 1.63 × | 1348 (337) ms = 1.85 × |
+
+Gain against main: cold −10 %, next candle −15 %, same data −15 %. A fresh process with one cold scan of the M15 page (4 rounds): before OBO 421–434 ms, main 1318–1373 ms, this branch 1163–1218 ms.
 
 ### Cost (browser)
 M15 mock page, fixed clock 2026-12-04 12:21 UTC, production build of each tree, `data-scan-ms` of the first scan (fresh worker), 2 Playwright workers, 6 runs, two series (the second in reverse order).
 
-BROWSER_TABLE
+| Tree | Series 1 | Series 2 |
+|---|---|---|
+| main (`e8dd489e`) | 1697–1831 ms (load 2.0) | 1819–1889 ms (load 5.8) |
+| This branch | 1530–1673 ms (load 3.6) | 1503–1707 ms (load 4.4) |
+
+The gain is about 10 %. The target (total below 2 × the tree before OBO) is met for the next candle (1.63 ×) and the same data (1.85 ×), not for the cold scan (3.78 ×). The rest of the cold cost is rule B itself (see "Rejected or not done").
 
 ## For P1.15 (Libra)
 `libChecks.ts` changes in two lines only: the import `trendDirAt` → `formationTrendDir` (from `trdFormation.ts`), and `trendAtOf` calls `formationTrendDir(env.views.get(tf)!, idx)`.
