@@ -57,6 +57,8 @@ async function hoverRsiLine(page: Page, firstX?: number) {
 test('Indikatorwerte folgen dem Fadenkreuz und kehren zum letzten Wert zurück', { tag: '@ANA-22' }, async ({ page, worker }) => {
   void worker;
   await openChart(page);
+  // The value of the last candle comes after the label; read it only when a number shows (CI 2026-12-07: "RSI" without value)
+  await expect.poll(() => rsiText(page)).toMatch(/\d/);
   const last = await rsiText(page);
   const pane = await paneBox(page, 0);
   await page.mouse.move(pane.x + pane.width * 0.3, pane.y + pane.height * 0.5);
