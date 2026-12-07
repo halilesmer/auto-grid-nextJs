@@ -421,6 +421,10 @@ function candidateOfBase(env: Env, tf: ContextTimeframe, bars: Bars, h: Omit<His
  * zeigt sein Ende einmal (1121-A1.3, Entscheidung 1120-A42.1). Gesucht wird er unter allen Basen, deren X im Verlaufsfenster der Zeiteinheit liegt
  * (`HISTORY_DAYS`). Unter mehreren gilt der zuerst eingegangene (ein späterer Einstieg verdrängt ihn nicht), bei gleicher Einstiegskerze der mit den
  * wenigsten `misses`, dann der jüngste.
+ * Gültig geht vor (1205-A1.3 = C, Entscheidung 1207-A8, wie `tradeSearchOf` in tradeSelect.ts): ist die beste Basis der letzten Kerze gültig, hat ein ungültiger
+ * laufender Handel keinen Vorrang; er wird übersprungen, ein später eingegangener gültiger laufender Handel zählt weiter. Ein gültiger laufender Handel behält den Vorrang,
+ * gegen eine ungültige oder im Aufbau stehende beste Basis auch der ungültige. Urteil = das des gemessenen Kandidaten. Derselbe Handel (`tradeKey`) kann dabei mit einer
+ * anderen, gültigen Basis erscheinen als der beim Einstieg gezeigten (Reihe gar-sell-h4-01, Crab, Einstieg Kerze 344).
  * Gleiche Kerze (Entscheidung 1202-A3.2.3 = B, Halil 2026-12-03: „B: yeni giriş öne“): endet der Handel mit Vorrang in der letzten Kerze und trägt die beste
  * Basis (nicht verborgen, kein Hayalet, kein `drop`) einen Handel, der in derselben Kerze eingeht, zeigt die Suche den neuen Einstieg. Das Ende des alten
  * Handels steht im Formationsverlauf (1202-A3). Sonst hielte das Ende die Kerze, und der neue Handel wäre nach Regel B für immer verborgen. Ohne neuen
@@ -433,6 +437,9 @@ function candidateOfBase(env: Env, tf: ContextTimeframe, bars: Bars, h: Omit<His
  * `drop` (nur die Butterfly, 1202-A1.1): Kandidaten, die nie gezeigt werden sollen. Sie scheiden schon in der Auswahl aus (beste Basis, Vorrang eines laufenden Handels),
  * damit eine ausgeschlossene Basis mit Handel keine gleichzeitig gültige Basis verdrängt. Ohne `drop` bleibt alles wie bisher.
  */
+/** Schalter für Tests (1207-A8): `on = false` zeigt wie vorher auch einen ungültigen laufenden Handel vor einem gültigen besten Kandidaten */
+export const harmonicValidFirst = { on: true };
+
 export function analyzeXabcd(
   ctx: FormationContext,
   t: number,
@@ -566,9 +573,13 @@ export function analyzeXabcd(
     // der zuerst eingegangene nicht verborgene Handel; `hidden` (rechnet frühere Schlüsse) nur, bis er gefunden ist
     open.sort((x, y) => x.entryIdx - y.entryIdx);
     let kept: { candidate: Candidate; unmet: number; entryIdx: number; frozen: boolean } | null = null;
+    // Gültig geht vor (1205-A1.3 = C, 1207-A8): ist die beste Basis der letzten Kerze gültig, hat ein ungültiger laufender Handel keinen Vorrang
+    const bestValid = harmonicValidFirst.on && best !== null && best.candidate.verdict === 'valid';
+    const outranked = (c: Candidate) => bestValid && c !== best!.candidate && c.verdict === 'invalid';
     for (const o of open) {
       if (kept !== null && o.entryIdx > kept.entryIdx) break;
-      if (skip(o.candidate)) continue;
+      // übersprungen, nicht abgebrochen: ein später eingegangener gültiger laufender Handel zählt weiter
+      if (skip(o.candidate) || outranked(o.candidate)) continue;
       // nicht verborgen und gleiche Einstiegskerze: derselbe Handel (der gezeigte), also zuerst die beim Einstieg gezeigten Punkte, dann wenigste `misses`
       const unmet = misses(o.candidate);
       const isFrozen = frozen(o.candidate);

@@ -619,8 +619,8 @@ test.describe('GAR und BAT: echte Kerzen', () => {
   });
 
   frm('bat-sell-h4-02: Verkauf-Bat mit D weit jenseits von X → A ist gültig', () => {
-    // Die Suche zeigt zu dieser Zeit den früher eingegangenen, noch laufenden Kauf-Bat (1121-A1.3, 1120-A48.1);
-    // der Verkauf-Bat wird mit seinen Punkten geprüft (X 10-23 08:00, A 10-23 20:00, B 10-24 00:00, C 10-24 04:00)
+    // Die Suche zeigt zu dieser Zeit diesen Verkauf-Bat (gültig geht vor dem laufenden ungültigen Kauf-Bat, 1205-A1.3, 1207-A8);
+    // hier wird er mit seinen Punkten geprüft (X 10-23 08:00, A 10-23 20:00, B 10-24 00:00, C 10-24 04:00)
     const fixture = loadFixture('bat-sell-h4-02');
     const ctx = new FormationContext(fixture.symbol, { H4: fixture.bars }, { trend: trendOf(fixture.bars) });
     const pt = (iso: string, price: number) => ({ time: at(iso), price });
@@ -631,11 +631,24 @@ test.describe('GAR und BAT: echte Kerzen', () => {
     expect(c.verdict).toBe('valid');
   });
 
-  frm('bat-sell-h4-02: der laufende Kauf-Bat bleibt in der Suche und zeigt sein Ende einmal', () => {
-    const shown = analyzeAt('BAT', 'bat-sell-h4-02', '2025-10-24T16:00');
+  frm('bat-sell-h4-02: der gültige Verkauf-Bat geht vor, der laufende ungültige Kauf-Bat bleibt in der Suche und zeigt sein Ende einmal', () => {
+    // Bis 1207-A8 zeigte die Suche hier den früher eingegangenen, noch laufenden Kauf-Bat (1121-A1.3). Er ist ungültig; der Verkauf-Bat geht in dieser Kerze ein
+    // und ist gültig: gültig geht vor (1205-A1.3 = C, 1207-A8)
+    const sell = analyzeAt('BAT', 'bat-sell-h4-02', '2025-10-24T16:00');
+    expect(sell.side).toBe('sell');
+    expect(sell.verdict).toBe('valid');
+    expect(time(sell, 'X')).toBe('2025-10-23T08:00');
+    expect(sell.trade!.status).toMatchObject({ kind: 'open' });
+    // der Verkauf-Handel endet mit der Kerze 10-24 16:00 (Schluss 20:00, TP2): die Suche zeigt dieses Ende einmal
+    const sellEnd = analyzeAt('BAT', 'bat-sell-h4-02', '2025-10-24T20:00');
+    expect(sellEnd.side).toBe('sell');
+    expect(sellEnd.trade!.status).toMatchObject({ kind: 'tp12' });
+    expect(sellEnd.trade!.status!.endIdx).toBeDefined();
+    // danach zeigt die Suche wieder den laufenden Kauf-Bat: er blieb in der Suche
+    const shown = analyzeAt('BAT', 'bat-sell-h4-02', '2025-10-27T04:00');
     expect(shown.side).toBe('buy');
+    expect(shown.verdict).toBe('invalid');
     expect(time(shown, 'X')).toBe('2025-10-22T12:00');
-    expect(shown.trade!.status).toMatchObject({ kind: 'open' });
     expect(shown.trade!.status!.endIdx).toBeUndefined();
     // der Kauf-Handel endet mit der Kerze 10-27 12:00 (Schluss 16:00): die Suche zeigt dieses Ende einmal.
     // Der Verkauf-Bat wird danach nicht der Kandidat: sein eigener Handel endete schon vorher (Kerze 10-24 16:00, TP2).
