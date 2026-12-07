@@ -75,6 +75,14 @@ import type { ZoneSettings } from '@/store/types';
 const DEFAULT_FORMATION: ScanFormation = 'ABCD';
 const NO_BARS: Bar[] = [];
 
+/**
+ * End of the gap slots: "now", but not after the opening time of the running candle (`live_from`). The running candle has prices, and
+ * a gap slot after its opening time would come after it in the series: the live price would not be drawn (1207-C1.3).
+ */
+function gapEnd(liveFrom: number | null, now: number): number {
+  return liveFrom === null ? now : Math.min(now, liveFrom);
+}
+
 /** The chart library throws on candles whose time falls: a series that is not in order is sorted and loses double times (the scan reports such data on its own) */
 function ascending(bars: Bar[]): Bar[] {
   if (bars.every((b, i) => i === 0 || b.time > bars[i - 1].time)) return bars;
@@ -203,7 +211,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const data = useMemo(() => {
     if (!ratesData) return null;
     // No gap slots on W1 and MN: the missing D1 ranges show in the banner only.
-    return buildChartData(ratesData.bars, calendar ? [] : ratesData.missing, tfSec, now());
+    return buildChartData(ratesData.bars, calendar ? [] : ratesData.missing, tfSec, gapEnd(ratesData.liveFrom, now()));
   }, [ratesData, calendar, tfSec, now]);
   const dailyMissing = useMemo(() => (calendar && d1.data ? buildChartData(d1.data.bars, d1.data.missing, DAY_SEC, now()).missing : null), [calendar, d1.data, now]);
   const signalBars = useSignalBars(ratesData, timeframe, offsetSec, now);
@@ -283,7 +291,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     // On the formation timeframes the series never holds the candle of the request (it comes with the search or the stream): the series does not change when the search ends
     if (contextTf && pastAt === null && ratesData.liveFrom !== null) {
       const liveFrom = ratesData.liveFrom;
-      return buildChartData(ratesData.bars.filter((b) => b.time < liveFrom), ratesData.missing, tfSec, now());
+      return buildChartData(ratesData.bars.filter((b) => b.time < liveFrom), ratesData.missing, tfSec, gapEnd(liveFrom, now()));
     }
     return data;
   }, [data, calendarLive, contextTf, pastAt, ratesData, tfSec, now]);
