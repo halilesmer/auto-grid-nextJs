@@ -76,11 +76,11 @@ export function useAlarmRules(accountId: string | null) {
   );
   /** Neue Zeile für ein Produkt; ohne Angabe beginnt sie mit den Werten der Zeile „Alle Favoriten“ */
   const addRow = useCallback(
-    (symbol: string, rule?: AlarmRule) => {
+    (symbol: string, rule?: AlarmRule, quiet = false) => {
       if (accountId === null) return;
       const scope = `${accountId}|${symbol}`;
       update((current) => ({ ...current, enabled: [...current.enabled.filter((x) => x !== scope), scope], rules: { ...current.rules, [scope]: rule ?? favoritesRule(current.prefs) } }));
-      toast.info(t('formation.alarm.enabled', { symbol }), { duration: 6000 });
+      if (!quiet) toast.info(t('formation.alarm.enabled', { symbol }), { duration: 6000 });
       if (rule?.system) void askPermission();
     },
     [accountId, update, askPermission],
@@ -175,10 +175,10 @@ export function useFormationAlarm(pageAccount: string | null) {
   const allRowsState = allState(ruleList, rules.locked);
 
   return {
-    account: alarmAccount, accountId, pageAccount: pageAccount !== null, active: stored.active, prefs: stored.prefs, favoritesEnabled, favoriteCount: rules.favorites.symbols.length,
+    account: alarmAccount, accountId, pageAccount: pageAccount !== null, active: stored.active, prefs: stored.prefs, favoritesEnabled, favoriteCount: rules.favorites.symbols.length, favorites: rules.favorites,
     favoritesRow: rules.favoritesRow, rows: own, ownRule: rules.ownRule, locked: rules.locked, allRowsState,
     status, permission, history, clearHistory, openEntry,
-    setFavorites, setRuleField: rules.setRuleField, setRowAll: rules.setRowAll, setAllRows: rules.setAllRows, removeRow: rules.removeRow,
+    setFavorites, setRuleField: rules.setRuleField, setRowAll: rules.setRowAll, setAllRows: rules.setAllRows, removeRow: rules.removeRow, addRow: rules.addRow,
     setEvent, setForm, setSound, setSystem, setActive,
   };
 }
