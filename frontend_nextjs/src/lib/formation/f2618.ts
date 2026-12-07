@@ -9,6 +9,7 @@ import { closesBeyond, outward, wickEnd, zoneGeometry, type ZoneSide } from './f
 import { legDirOf, levelPrice, type FibLeg } from './fib';
 import { F2618_PARAMS } from './params';
 import type { Env } from './reasons';
+import type { Pivot } from './trd';
 import { formationTrendDir } from './trdFormation';
 import { fractalDone } from './xabcd';
 import type { FormationBar } from './types';
@@ -79,14 +80,18 @@ export function impulseEnds(bars: Bars, h2: CdtPoint, cs: ZoneSide): CdtPoint[] 
 }
 
 /**
- * Beginn des Impulses zu I (E-8): ist I ein Wendepunkt des Trendzugs, der Wendepunkt davor auf der Seite von H2 (nicht vor H2),
- * sonst H2.
+ * Beginn des Impulses zu I (E-8) mit gegebenen Wendepunkten (alt → neu): ist I ein Wendepunkt, der Wendepunkt davor auf der Seite von H2 (nicht vor H2), sonst H2.
+ * Die Auswahl früherer Basen gibt die Wendepunkte einer früheren Kerze (`frozenShape` in f2618Base.ts).
  */
-export function startOf(env: Env, tf: Env['tf'], s: CdtShape, h2: CdtPoint, i: CdtPoint): CdtPoint {
-  const pivots = env.trends.get(tf)?.pivots ?? [];
+export function startAt(pivots: readonly Pivot[], s: Pick<CdtShape, 'es' | 'cs'>, h2: CdtPoint, i: CdtPoint): CdtPoint {
   const at = pivots.findIndex((p) => p.idx === i.idx && p.side === s.cs);
   const prev = at > 0 ? pivots[at - 1] : undefined;
   return prev && prev.side === s.es && prev.idx >= h2.idx ? { idx: prev.idx, price: prev.price } : h2;
+}
+
+/** Beginn des Impulses zu I (E-8) mit den Wendepunkten des Trendzugs der Umgebung */
+export function startOf(env: Env, tf: Env['tf'], s: CdtShape, h2: CdtPoint, i: CdtPoint): CdtPoint {
+  return startAt(env.trends.get(tf)?.pivots ?? [], s, h2, i);
 }
 
 /** Messung von Berührung und Korrekturtiefe nach I; neue Extreme jenseits von I beenden den Suchbereich (nächster Impuls) */

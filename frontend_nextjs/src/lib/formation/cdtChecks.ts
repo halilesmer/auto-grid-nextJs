@@ -6,16 +6,15 @@
  * also „ausgeschlossen“. Ohne die nötigen Daten ist der Zustand „nicht messbar“. Die Art von CDT-13 hängt von CDT-12 ab.
  */
 import type { FormationContext } from './context';
-import { closesBeyond, outward, probeFractal, wickEnd, zoneGeometry, type ZoneSide } from './frz';
+import { outward, probeFractal, wickEnd, zoneGeometry, type ZoneSide } from './frz';
 import { gapToRect } from './abcd';
 import {
-  cdtCore,
+  correctionLow,
   flag,
+  impulseStart,
   tri,
-  depthOf,
   meanRangeBefore,
   nearEdge,
-  previousPivotOfSide,
   shapeOn,
   type CdtBase,
   type CdtPoint,
@@ -23,13 +22,12 @@ import {
 } from './cdt';
 import { levelPrice } from './fib';
 import { CDT_PARAMS, FIB_PARAMS, FRZ_PARAMS, RSI_PARAMS, type ContextTimeframe } from './params';
-import { correctionLow, firstBaseOf, impulseStart, pairsSweep, pivotPairs, type CdtFirstShape } from './cdtBase';
+import { cdtFormStates, firstBaseOf, pairsSweep, pivotPairs, type CdtFirstShape } from './cdtBase';
 import { cdtStopException } from './cdtStopException';
 import { historyStart } from './shownTrade';
 import { emergencyStopOf } from './trade';
 import { withTrade, type TradeInput } from './tradeApply';
 import { tradeStatusOf } from './tradeStatus';
-import { trendDirAt } from './trendDirAt';
 import type { TrendModel } from './trd';
 import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
 import { TIMEFRAME_SEC } from '../analysis/candles';
@@ -100,23 +98,10 @@ function evaluate(env: Env, tf: ContextTimeframe, s: CdtFirstShape, withTradeBlo
     return probe.leftBars === N && probe.rightBars === N && probe.beyond === 0;
   };
 
-  // Form
-  add('CDT-01', flag(fractalDone(h1.idx, es) && h1.price === wickEnd(bars[h1.idx], es)));
-  const prev = previousPivotOfSide(env, tf, es, h1.idx);
-  if (prev === null) add('CDT-02', U);
-  else {
-    let closed = false;
-    for (let k = prev.idx + 1; k <= h1.idx; k++) if (closesBeyond(bars[k], prev.price, es)) closed = true;
-    add('CDT-02', flag(closed));
-  }
-  add('CDT-03', flag(fractalDone(n.idx, cs) && n.price === wickEnd(bars[n.idx], cs)));
-  const depth = depthOf(env, tf, es, h1, n.price);
-  add('CDT-04', depth === null ? U : flag(depth >= CDT_PARAMS.minCorrection), depth ?? undefined);
-  // Trendrichtung bei H2 (CDT-06) aus einem Lauf je Reihe (`trendDirAt`, derselbe Wert wie `formationTrendDir`): die Regel B misst die heutigen Paare zu jedem früheren
-  // Schluss voll, und `formationTrendDir` baute dabei den Trendzug für jede Ansicht neu (1204-A2.5)
-  const core = cdtCore(env, tf, es, h1, h2, zone, (idx) => trendDirAt(view, idx));
-  add('CDT-05', core.c05);
-  add('CDT-06', core.c06);
+  // Form, Verhältnisse und Vortrend (CDT-01 bis CDT-06): dieselben Werte wie 2618 (`cdtFormStates`)
+  const form = cdtFormStates(env, tf, s);
+  const { core } = form;
+  ['CDT-01', 'CDT-02', 'CDT-03', 'CDT-04', 'CDT-05', 'CDT-06'].forEach((id, j) => add(id, form.states[j], id === 'CDT-04' ? (form.depth ?? undefined) : undefined));
 
   // Ort und Kontext
   const higherTf = neighborTf(env, tf, -1);

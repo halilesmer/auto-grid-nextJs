@@ -28,6 +28,11 @@ export function notePrefix(view: TimeframeView, full: TimeframeView): void {
   prefixOf.set(view, full);
 }
 
+/** Ganze Reihe, deren vorderer Teil `view` ist (`notePrefix`); undefined ohne Meldung */
+export function seriesOf(view: TimeframeView): TimeframeView | undefined {
+  return prefixOf.get(view);
+}
+
 /**
  * Lauf mit Bildern über die ganze Reihe (1205-A2): `snapshot(n)` gleicht `formationTrend` über die ersten n Kerzen (Etikett, Kerzen, Wave und Einstellungen wie
  * dort), für jede Ansicht derselben Reihe. Die Reihe darf sich nicht ändern (die Reihe eines Kontexts).

@@ -1,34 +1,16 @@
 /**
- * Bausteine der 2618 für die gemeinsame Auswahl (1203-P1 Schritt 6): die Pivots, die zu einer früheren Kerze galten (Spannen des Trendzugs), der Beginn des Impulses
- * mit diesen Pivots, alle laufenden Extreme nach H2 (mögliche I) und die Messung von Berührung und Beginn zusammen. `startAt` ist eine Kopie von `startOf` aus `f2618.ts`
- * (dort nicht ausgeführt): `f2618.ts` steht in den Listen mehrerer Formationen, eine Änderung würde ihre Regelversionen anheben (wie `cdtBase.ts` und `trendDirAt.ts`).
- * Das Zusammenführen der Kopien ist ein späterer Schritt (1203-P1.16).
+ * Bausteine der 2618 für die gemeinsame Auswahl (1203-P1 Schritt 6): der Beginn des Impulses mit den Wendepunkten einer früheren Kerze (`startAt` aus f2618.ts mit
+ * `pivotsAt` aus cdtBase.ts), alle laufenden Extreme nach H2 (mögliche I) und die Messung von Berührung und Beginn zusammen. Die Bedingungen CDT-01 bis CDT-06 kommen
+ * aus `cdtFormStates` (cdtBase.ts), dieselben wie in cdtChecks.ts (1203-P1.16: vorher Kopien).
  */
-import { cdtCore, depthOf, flag, previousPivotOfSide, type CdtPoint, type CdtShape } from './cdt';
+import { type CdtPoint, type CdtShape } from './cdt';
 import { legDirOf, type FibLeg } from './fib';
-import { measureTouch, breakOf, type F2618Shape } from './f2618';
-import { closesBeyond, outward, probeFractal, wickEnd, type ZoneSide } from './frz';
-import { CDT_PARAMS, FRZ_PARAMS } from './params';
-import type { Env } from './reasons';
-import { trendDirAt } from './trendDirAt';
+import { measureTouch, breakOf, startAt, type F2618Shape } from './f2618';
+import { outward, wickEnd, type ZoneSide } from './frz';
 import type { Pivot, PivotSpan, TrendModel } from './trd';
-import type { CheckState, FormationBar } from './types';
+import type { FormationBar } from './types';
 
 type Bars = readonly FormationBar[];
-
-/** Die Pivots, die nach Kerze `k` galten (Spannen: gezeichnet ab Kerze `from`, weg ab Kerze `to`), alt → neu; gleich `trend.pivots` der Umgebung zu den ersten k + 1 Kerzen */
-export const pivotsAt = (trend: Pick<TrendModel, 'spans'> | undefined, k: number): Pivot[] =>
-  (trend?.spans ?? [])
-    .filter((sp) => sp.from <= k && k < sp.to)
-    .map((sp) => sp.pivot)
-    .sort((a, b) => a.idx - b.idx);
-
-/** Beginn des Impulses zu I (E-8) mit gegebenen Pivots: ist I ein Wendepunkt, der Wendepunkt davor auf der Seite von H2 (nicht vor H2), sonst H2 (`startOf` in f2618.ts) */
-export function startAt(pivots: readonly Pivot[], s: Pick<CdtShape, 'es' | 'cs'>, h2: CdtPoint, i: CdtPoint): CdtPoint {
-  const at = pivots.findIndex((p) => p.idx === i.idx && p.side === s.cs);
-  const prev = at > 0 ? pivots[at - 1] : undefined;
-  return prev && prev.side === s.es && prev.idx >= h2.idx ? { idx: prev.idx, price: prev.price } : h2;
-}
 
 /** Alle laufenden Extreme der Seite von N seit H2 (neuer Docht jenseits des bisherigen Extrems), alt → neu, ohne Prüfung des Fraktals: mögliche I eines Handels, der später überholt wurde */
 export function runningExtremes(bars: Bars, h2: CdtPoint, cs: ZoneSide, end: number = bars.length): CdtPoint[] {
@@ -69,37 +51,6 @@ export function frozenShape(bars: Bars, trend: Pick<TrendModel, 'spans'> | undef
     }
   }
   return { ...first!, touch: null };
-}
-
-/**
- * Die Zustände von CDT-01 bis CDT-06 für ein Paar (Reihenfolge wie `CDT_FORM` in f2618Checks.ts): dieselben Rechnungen wie `evaluate` in cdtChecks.ts für diese sechs Bedingungen
- * (dort nicht ausgeführt, siehe oben), mit der Trendrichtung aus dem Lauf je Reihe (`trendDirAt`) statt `formationTrendDir` je Kerze. 2618 liest nur diese sechs; die übrigen
- * Prüfungen des Doppeltops (RSI, Umkehrkerze, Fib-Level, Zeichnungen) braucht es dafür nicht.
- */
-export function cdtFormStates(env: Env, tf: Env['tf'], s: CdtShape): CheckState[] {
-  const view = env.views.get(tf)!;
-  const { bars } = view;
-  const N = FRZ_PARAMS.neighbors;
-  const { es, cs, h1, n, h2, zone } = s;
-  const fractalDone = (idx: number, side: ZoneSide) => {
-    const probe = probeFractal(bars, idx, side);
-    return probe.leftBars === N && probe.rightBars === N && probe.beyond === 0;
-  };
-  const out: CheckState[] = [];
-  out.push(flag(fractalDone(h1.idx, es) && h1.price === wickEnd(bars[h1.idx], es)));
-  const prev = previousPivotOfSide(env, tf, es, h1.idx);
-  if (prev === null) out.push('unmeasurable');
-  else {
-    let closed = false;
-    for (let k = prev.idx + 1; k <= h1.idx; k++) if (closesBeyond(bars[k], prev.price, es)) closed = true;
-    out.push(flag(closed));
-  }
-  out.push(flag(fractalDone(n.idx, cs) && n.price === wickEnd(bars[n.idx], cs)));
-  const depth = depthOf(env, tf, es, h1, n.price);
-  out.push(depth === null ? 'unmeasurable' : flag(depth >= CDT_PARAMS.minCorrection));
-  const core = cdtCore(env, tf, es, h1, h2, zone, (idx) => trendDirAt(view, idx));
-  out.push(core.c05, core.c06);
-  return out;
 }
 
 const spanIndex = new WeakMap<object, Map<string, { from: number; to: number }[]>>();
@@ -145,7 +96,7 @@ export function farthestFrom(bars: Bars, side: ZoneSide): number[] {
 
 const sortedSpans = new WeakMap<object, PivotSpan[]>();
 
-/** Die Wendepunkte mit Kerze in [lo, hi], die nach Kerze `k` galten, alt → neu: wie `pivotsAt` gefiltert auf den Bereich, ohne alle Spannen zu prüfen */
+/** Die Wendepunkte mit Kerze in [lo, hi], die nach Kerze `k` galten, alt → neu: wie `pivotsAt` (cdtBase.ts) gefiltert auf den Bereich, ohne alle Spannen zu prüfen */
 export function alivePivotsIn(trend: Pick<TrendModel, 'spans'> | undefined, k: number, lo: number, hi: number): Pivot[] {
   if (!trend) return [];
   let sorted = sortedSpans.get(trend);

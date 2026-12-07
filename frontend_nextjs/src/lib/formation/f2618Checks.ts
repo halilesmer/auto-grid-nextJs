@@ -8,11 +8,11 @@
  * Das Signal am Einstieg hat keine Zeile: ohne RSI, Wave und Umkehrkerze (E-2). Die Formation ist ein Verkauf nach einem Doppeltop,
  * ein Kauf nach einem Doppelboden.
  */
-import { nearEdge, shapeOn, type CdtBase, type CdtPoint, type CdtShape } from './cdt';
-import { correctionLow, pairsSweep, pivotPairs, type CdtPair } from './cdtBase';
+import { correctionLow, nearEdge, shapeOn, type CdtBase, type CdtPoint, type CdtShape } from './cdt';
+import { cdtFormStates, pairsSweep, pivotPairs, type CdtPair } from './cdtBase';
 import type { FormationContext } from './context';
 import { closedBeyondStop, impulseEnds, secondTop, shapeOf2618, stopEdge, wideAgainst, type F2618Shape } from './f2618';
-import { cdtFormStates, farthestFrom, frozenShape, shapeWithStart } from './f2618Base';
+import { farthestFrom, frozenShape, shapeWithStart } from './f2618Base';
 import { legLength, levelPrice, type FibLeg } from './fib';
 import { otherSide, outward, wickEnd, zoneGeometry, type ZoneSide } from './frz';
 import { CONTEXT_TIMEFRAMES, F2618_PARAMS, FRZ_PARAMS, type ContextTimeframe } from './params';
@@ -23,7 +23,7 @@ import { tradeStatusOf } from './tradeStatus';
 import type { TrendModel } from './trd';
 import { earlierIndexOf, earlierLazy, tradeSearchOf, type Measured } from './tradeSelect';
 import { tradeSideOf } from './sig';
-import { trendDirAt } from './trendDirAt';
+import { formationTrendDir } from './trdFormation';
 import { buildEnv, envFor, type Env } from './reasons';
 import { exemptFor, settle } from './settle';
 import { anchorAt, fractalDone, ids, unmeasurable } from './xabcd';
@@ -113,7 +113,7 @@ function evaluate(env: Env, tf: ContextTimeframe, c: CdtShape, cdtStates: CheckS
   add('2618-05', s ? flag(s.touch !== null) : U, s?.depth);
 
   const upTo = s ? (s.touch?.idx ?? s.windowEnd) : null;
-  const dir = upTo === null ? null : trendDirAt(view, upTo);
+  const dir = upTo === null ? null : formationTrendDir(view, upTo);
   const wanted = c.es === 'resistance' ? 'down' : 'up';
   add('2618-06', dir === null ? U : flag(dir === wanted));
 
@@ -324,7 +324,7 @@ const lazy = new WeakMap<Candidate, { env: Env; tf: ContextTimeframe; shape: Cdt
 function fullOf(c: Candidate): Candidate {
   const l = lazy.get(c);
   if (!l) return c;
-  l.full ??= evaluate(l.env, l.tf, l.shape, cdtFormStates(l.env, l.tf, l.shape), l.i, l.start);
+  l.full ??= evaluate(l.env, l.tf, l.shape, cdtFormStates(l.env, l.tf, l.shape).states, l.i, l.start);
   return l.full;
 }
 
@@ -452,7 +452,8 @@ function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, now: num
   const bars = env.views.get(tf)!.bars;
   const pairs: CdtPair[] = pivotPairs(env, tf);
   const recent: Candidate[] = [];
-  const covered = new Set<string>();
+  /** heutige Impulsenden (Kerze von I) je Paar: voll gemessen, in der früheren Liste übersprungen */
+  const covered = new Map<string, Set<number>>();
   const shapes = new Map<string, CdtShape>();
   const tfKey = `${tf}|${bars[0]?.time}|`;
   const lockedOf = new Map<CdtShape, CdtPoint | undefined>();
@@ -460,11 +461,13 @@ function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, now: num
     const { shape, locked } = pairShapeOf(lightMemoOf(ctx, tfKey + pairKey(p)), bars, tf, p);
     shapes.set(pairKey(p), shape);
     lockedOf.set(shape, locked);
-    const cdt = cdtFormStates(env, tf, shape);
+    const cdt = cdtFormStates(env, tf, shape).states;
     const ends: (CdtPoint | null)[] = shape.h2 ? impulseEnds(bars, shape.h2, shape.cs).reverse() : [];
+    let coveredOfPair = covered.get(pairKey(p));
+    if (!coveredOfPair) covered.set(pairKey(p), (coveredOfPair = new Set()));
     for (const i of ends.length > 0 ? ends : [null]) {
       recent.push(evaluate(env, tf, shape, cdt, i));
-      if (i) covered.add(`${pairKey(p)}|${i.idx}`);
+      if (i) coveredOfPair.add(i.idx);
     }
   }
   if (bars.length === 0) return { recent, earlier: [] };
@@ -497,14 +500,19 @@ function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, now: num
    * (`memo.done`): in dieser Messung (letzte Kerze nach dem Ende) wären sie derselbe beendete Kandidat oder keiner, zählen also nur für Hayalet und Handelsbuch. Die volle
    * Liste (`active` falsch) misst sie nach und übernimmt die schon gemessenen (`got`): dieselben Kandidaten wie ohne Abkürzung.
    */
-  const got = new Map<string, Candidate | null>();
+  const got = new Map<string, Map<number, Candidate | null>>();
   /** übersprungene beendete Kandidaten (`active`) im Verlaufsfenster, für Hayalet (`ended`) */
   const skipped: Candidate[] = [];
   const collect = (active: boolean): Candidate[] => {
     const earlier: Candidate[] = [];
     for (const p of [...pairs, ...gone]) {
-      const memo = lightMemoOf(ctx, tfKey + pairKey(p));
-      const known = shapes.get(pairKey(p));
+      // Schlüssel des Paares einmal je Paar (vorher je I neu gebaut)
+      const pk = pairKey(p);
+      const memo = lightMemoOf(ctx, tfKey + pk);
+      const known = shapes.get(pk);
+      const coveredOfPair = covered.get(pk);
+      let gotOfPair = got.get(pk);
+      if (!gotOfPair) got.set(pk, (gotOfPair = new Map()));
       const { shape: full, locked } = known ? { shape: known, locked: lockedOf.get(known) } : pairShapeOf(memo, bars, tf, p);
       // H2 zum Schluss der Berührung (die Suche damals sah nur die Kerzen bis dahin): das erste fertige Fraktal in der Zone von H1, bis dahin der äußerste Docht seit N (`shapeOn`).
       // Mögliche H2 sind darum das heutige H2 und jedes laufende Extrem der Seite von H1 seit dem Anfang von N; ob es zur Berührung galt, prüft `lightOf`
@@ -554,7 +562,7 @@ function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, now: num
             ext.next[n] = n + 1;
             continue;
           }
-          if (h2.idx === coveredHere && covered.has(`${pairKey(p)}|${i.idx}`)) continue;
+          if (h2.idx === coveredHere && coveredOfPair?.has(i.idx)) continue;
           if (active) {
             const done = memo.done.get(key);
             const hit = memo.ends.get(key);
@@ -564,9 +572,8 @@ function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, now: num
               continue;
             }
           }
-          const id = `${pairKey(p)}|${key}`;
-          let c = got.get(id);
-          if (c === undefined) got.set(id, (c = lightOf(ctx, env, tf, p, memo, h2, i, i.idx !== lastI, windowStart)));
+          let c = gotOfPair.get(key);
+          if (c === undefined) gotOfPair.set(key, (c = lightOf(ctx, env, tf, p, memo, h2, i, i.idx !== lastI, windowStart)));
           if (memo.ends.get(key) === null) ext.next[n] = n + 1;
           if (c) earlier.push(c);
         }
@@ -617,7 +624,7 @@ export function check2618Candidate(ctx: FormationContext, t: number, input: F261
   const h2: CdtPoint | undefined = input.h2 && idxH2 !== undefined ? { idx: idxH2, price: input.h2.price } : secondTop(bars, base, es, input.tf);
   const shape = shapeOn(bars, input.tf, base, es, h2);
   if (shape.h2 && idxI !== undefined && idxI <= shape.h2.idx) return empty(input.tf);
-  const cdt = cdtFormStates(env, input.tf, shape);
+  const cdt = cdtFormStates(env, input.tf, shape).states;
   let end: CdtPoint | null = null;
   if (input.i && idxI !== undefined) end = { idx: idxI, price: input.i.price };
   else if (shape.h2) end = impulseEnds(bars, shape.h2, shape.cs).pop() ?? null;
