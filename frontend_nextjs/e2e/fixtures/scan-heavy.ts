@@ -35,6 +35,7 @@ export const SCAN_LIGHT_SPECS: readonly string[] = [
   'chart-formation-toggle.spec.ts',
   'chart-header.spec.ts',
   'chart-one-chart.spec.ts',
+  'chart-running-candle-gap.spec.ts', // 0.7–0.9 s on the Mac, one worker (2026-12-07, 1207-C1)
   'formation-d-arrow.spec.ts',
   'formation-entry-ui.spec.ts',
   'formation-harmonic-trade-ui.spec.ts',
