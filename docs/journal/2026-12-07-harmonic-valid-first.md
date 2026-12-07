@@ -50,4 +50,11 @@ The first two tests and the last test failed before the change (shown verdict `i
 
 C compares the verdicts of candidates that the search already measured. It adds no measurement.
 
-TIMING
+Browser, M15 mock page (`data-scan-ms` of the first scan, `DEFAULT_TREND_SETTINGS`), production build, 2 workers, 6 runs per build, the same tree with the switch on and off:
+
+| Build | Load (1 min) | ms |
+|---|---|---|
+| C on | 4.5 | 1885–2178 |
+| C off (as before) | 7.2 | 2086–2333 |
+
+A first measurement at a higher load (6–14) also showed no consistent difference (C off 1872–2256 and 2067–2225 ms, C on 2099–2369 and 1854–2173 ms).
