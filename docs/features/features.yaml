@@ -2524,6 +2524,15 @@ kategorien:
           - "Playwright-Logiktest e2e/mocked/backtest-zone-z0-lib.spec.ts ausführen (@BKT-31, PR-3: Telemetrie-Tur mit z0 setzt Zone-Anfang = Tur-Anfang + z0 + Op-Kosten und zoneOverhead der unteren Zonen; ohne z0 und bei liveOrders bleibt die alte Formel; zoneAt vor snapAt wird auf snapAt gezogen und gezählt)."
         erwartet: "Die Tests bestehen. Mit Tur-Raster läuft jede Tur ohne Angabe in zwei Phasen (Kopf bei snapAt, Zonen bei zoneAt) und das Protokoll trägt run.turnPhases; mit turnPhases false oder ohne Raster ist der Lauf bytegleich zum Ein-Zeitpunkt-Weg. PR-4 (Schalter CALIBRATE_DEFAULT ein, REPLAY_LOOP_FROM_ACCOUNT_DEFAULT aus): bei ausgeschaltetem Schalter bleibt der Lauf bytegleich; eingeschaltet berechnet der Lauf das Profil aus den 3 Handelstagen vor dem Auswertungsfenster (nur GET) und schreibt es ins Protokoll. PR-3: bei Telemetrie-Turen mit z0 liegt der Zone-Anfang bei Tur-Anfang + z0 + untere Zonen (Op-Kosten + zoneOverhead), sonst gilt die alte Formel (mit dem Schalter botTurns aus bleibt alles bytegleich)."
 
+      - id: BKT-32
+        titel: "Formations-Backtest: Kennzahlen, Kombinationen, Befunde und Kreisanteile (Rechenkern)"
+        beschreibung: "Plan 1208-B1, Schritt 2. Reine Funktionen (frontend_nextjs/src/lib/formation/backtestStats.ts) über beendete Zeilen des Formationsverlaufs; keine Oberfläche. backtestStats: Zahl der Handel mit R (Zeilen ohne result_r zählen nur in noR), Summe und Mittel R, Trefferquote (R > 0), Profitfaktor (noLoss ohne Verlust), größter Rückgang der laufenden Summe nach Schlusszeit (gleiche Schlusszeit = ein Schritt), Monate (UTC-Monat von closeOf) mit Summe und Zahl, positive Monate, Robustheit = Mittel R × √n, Etikett few (n < 8), robust (Punkte > 1,5 und höchstens ein Handelsmonat nicht positiv), promising (Punkte > 0), weak. groupStats je Formation, Zeiteinheit, Symbol und deren Verbindungen (Gruppe ohne Handel mit R fehlt); sortGroups nach Punkten, Summe R, Mittel R, Zahl. findingsOf: Kombination = Formation × Zeiteinheit; robusteste (ab 8 Handeln, sonst enough = false) mit ihrem besten Symbol, beste und schwächste Zeiteinheit und Symbol (nur eine vorhanden: keine schwächste), zu meidende Kombination nur ab 8 Handeln mit Summe R < 0 und nie gleich der robustesten. pieSlices: Gewinner je Formation, Anteil an allen Gewinnern, eigene Trefferquote."
+        code: [frontend_nextjs/src/lib/formation/backtestStats.ts, frontend_nextjs/e2e/mocked/backtest-formation-stats-lib.spec.ts]
+        tiers: [e2e]
+        pruefung:
+          - "Playwright-Logiktest e2e/mocked/backtest-formation-stats-lib.spec.ts ausführen (@BKT-32: Zahlen von Hand nachgerechnet; leere Eingabe ohne Befund; eine Kombination ist robusteste und nie zugleich zu meidende; profitable Kombination wird nie gemieden; eine Zeiteinheit ohne schwächste; Zeiteinheit ohne R zählt nicht; Zeile ohne R fehlt in den R-Zahlen)."
+        erwartet: Die Tests bestehen. Die Befunde widersprechen sich auch bei leerer Auswahl und bei nur einer Kombination nicht.
+
   # ---------------------------------------------------------------------------
   - id: FRM
     titel: Formationserkennung
