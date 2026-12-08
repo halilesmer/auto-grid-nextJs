@@ -518,7 +518,8 @@ test.describe('FRM-20 Chart-Overlay und Hover', () => {
       await openPage(page, worker, `${URL}&form=ABCD`, FORMING_NOW);
       const overlay = page.getByTestId('formation-overlay');
       await expect(overlay.locator('text', { hasText: 'D?' })).toHaveCount(1);
-      const badge = page.getByTestId('formation-d-badge').first();
+      // Das Abzeichen der gewählten ABCD, nicht das erste: seit 1208-A3 haben auch die übrigen Formationen im Aufbau (hier Libra) eines, das näher am Kurs vorn steht
+      const badge = page.locator('[data-testid="formation-d-badge"][data-id="ABCD-H4"]');
       await expect(badge).toHaveAttribute('data-status', 'forming');
       // Der Stand steht als Text im Abzeichen, nicht nur in der Farbe
       await expect(badge).toContainText(`${msg('formation.form.ABCD')} · ${msg('formation.verdict.forming')}`);

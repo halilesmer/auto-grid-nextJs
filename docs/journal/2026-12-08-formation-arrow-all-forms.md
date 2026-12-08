@@ -48,6 +48,7 @@ Design: https://claude.ai/artifact/YJHChuBgYUg9BdUcRhUFYH. The design was approv
 - Trend continuation with an open shape (flag without C2, box without enough touches): the arrow shows, and the tooltip says that the shape must be complete first.
 - The "D? zone" band collects only D levels. The new badges of the other five formations do not join it.
 - The old stub "B?" from the zigzag to the last close is removed for these two formations, so that there is only one "B?". Head and shoulders keeps the dashed line from the right shoulder to the price.
+- Visible effect on the harmonic formations: when one of the five formations is also forming on the same timeframe, there are two or more badges, and they stack at the right edge (the existing rule for more than one badge). The test `formation-page.spec.ts` (FRM-44) took the first badge as the badge of ABCD; it now takes the badge with the ID of ABCD.
 - Invalid reasons, the open trade label, the stop and target areas and the B break stay with the six harmonic formations. This was not part of the request.
 
 ## Open points
