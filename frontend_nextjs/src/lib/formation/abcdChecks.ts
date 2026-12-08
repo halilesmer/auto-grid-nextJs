@@ -36,7 +36,7 @@ import { legDir, type TrendModel } from './trd';
 import { abcdIsCdt } from './cdt';
 import { evaluate as evaluateBat } from './batChecks';
 import { evaluate as evaluateGar } from './garChecks';
-import { buildEnv, buildEnvWithoutZones, dirSide, envFor, neighborTf, touches, type Env } from './reasons';
+import { buildEnv, buildEnvWithoutZones, dirSide, envFor, higherTrendTf, neighborTf, touches, type Env } from './reasons';
 import { reversalAt } from './reversal';
 import { earlyReversalOf, type EarlyReversal } from './earlyReversal';
 import { reentryOf, reentryWindowOpen } from './reentry';
@@ -488,7 +488,9 @@ export function entryChecksAt(E: Env, zonesOf: () => Env | null, p: AbcdPoints, 
   const nearExtreme = (value: number) => (side === 'sell' ? value >= ABCD_PARAMS.rsiNear.sell : value <= ABCD_PARAMS.rsiNear.buy);
   out = { ...out, waiting, rsi: rsiD, s17: rsiD === null ? U : flag(!!rsiExtreme(rsiD, side)), s18: rsiD === null ? U : flag(nearExtreme(rsiD)) };
   const higherTf = neighborTf(E, tf, -1);
-  const higherDir = higherTf ? (E.trends.get(higherTf)?.dir ?? null) : null;
+  // Trend der nächsthöheren Zeiteinheit (ABCD-14, ABCD-21): auf D1 ist das W1 (1208-A6.3.1); die Fib-Legs unten bleiben bei `higherTf` (W1 hat keine Fib)
+  const trendTf = higherTrendTf(E, tf);
+  const higherDir = trendTf ? (E.trends.get(trendTf)?.dir ?? null) : null;
   if (higherDir && dirSide(higherDir) !== side) {
     const div = divergenceOf(trend, es, s.b.idx, d.idx);
     // ABCD-21 ☑ (Gegentrend ohne Divergenz) ist dasselbe wie ABCD-19 ☐ als Pflicht
@@ -819,7 +821,6 @@ function evaluateFull(
   const secondLevels = level.secondLevels();
   const tradeZone = zoneSideOf(side);
   const nearZones = nearZonesOf(env.frz, bars, view, s, near, tf);
-  const higherTf = neighborTf(env, tf, -1);
   const lowerTf = neighborTf(env, tf, 1);
 
   add('ABCD-09', near === null ? U : flag(inner.some(isNear)));
@@ -837,7 +838,9 @@ function evaluateFull(
   if (near === null || (higherZones.length === 0 && noHigherContext)) add('ABCD-12', U);
   else add('ABCD-12', flag(higherZones.length > 0));
   add('ABCD-13', nearZones.length === 0 ? U : flag(nearZones.every((z) => z.testsBeforeD === 0)));
-  const higherDir = higherTf ? (env.trends.get(higherTf)?.dir ?? null) : null;
+  // Trend der nächsthöheren Zeiteinheit (ABCD-14, ABCD-19 bedingt, ABCD-21): auf D1 ist das W1 (1208-A6.3.1)
+  const trendTf = higherTrendTf(env, tf);
+  const higherDir = trendTf ? (env.trends.get(trendTf)?.dir ?? null) : null;
   const withTrend = higherDir ? dirSide(higherDir) === side : null;
   add('ABCD-14', tri(withTrend));
   add('ABCD-15', near === null ? U : flag(hasConfluence), confluent.length);
