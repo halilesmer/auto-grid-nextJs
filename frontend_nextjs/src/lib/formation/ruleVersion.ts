@@ -16,7 +16,7 @@ export const RULE_VERSION: Record<ScanFormation, number> = {
   BUT: 3,
   CRB: 5,
   CYP: 7,
-  CDT: 4,
+  CDT: 5,
   LIB: 8,
   OBO: 7,
   TDF: 6,

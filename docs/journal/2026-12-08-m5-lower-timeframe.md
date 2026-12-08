@@ -70,7 +70,8 @@ Rules that now read M5 under M15:
 | all three | CRB | CRB-16 unmeasurable → unmet |
 | EURUSD 11-12 05:00 | 2618 | SIG-29 in the trade block unmeasurable → unmet |
 
-- Rule versions: ABCD, GAR, CRB and 2618 go up by one.
+- Rule versions: ABCD, GAR, CRB and 2618 go up by one (their golden changed). CDT also goes up by one (hooks/RULES.md §4.20): on M15, CDT-13 is required without an RSI extreme, and an engulf on M5 can now give a CDT trade that the fixtures do not show.
+- BAT, CYP, LIB, OBO, TDF and BUT keep their version. On M15 they change only SIG-29 in the trade block or a bonus condition (BUT-16); the history record (entry, stop, targets, status) does not contain these.
 
 ### Measurement (page scan, `pageScan`, mock candles, fixed clock)
 - Same process, the runs with and without M5 alternate (8 runs each after one warm-up).
