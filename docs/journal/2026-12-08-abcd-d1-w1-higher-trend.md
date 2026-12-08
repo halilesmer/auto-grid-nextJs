@@ -26,10 +26,14 @@ areas: [frontend, tests]
 | `lib/formation/abcdChecks.ts` | The higher trend for ABCD-14, ABCD-19 (conditional kind) and ABCD-21 comes from `higherTrendTf`: W1 above D1, otherwise `neighborTf`. Both places: the early check in `evaluate` and the check list. The Fibonacci legs of the higher timeframe (ABCD-15) stay on `neighborTf`, because W1 has no Fibonacci. |
 | `e2e/mocked/formation-abcd-lib.spec.ts` | `run` accepts `tf: 'D1'` and W1 rows. Four new cases: the same rows as the H4 cases one level higher (W1 up + no divergence → ABCD-21 met and invalid; W1 up + divergence → ABCD-19 required; W1 down → ABCD-14 met; no W1 → unmeasurable). |
 | `docs/features/features.yaml` | FRM-05 text and test list. |
+| `lib/formation/ruleVersion.ts` | `RULE_VERSION.ABCD` 4 → 5 (the ABCD golden hash changed, `hooks/RULES.md` §4.20). |
+| `e2e/fixtures/formation-scan-golden.json`, `formation-form-golden.json` | Rewritten (`GOLDEN_UPDATE=1 KEY_MAX=75000 EVALUATED_MAX=6000 ... --workers=1`). |
 
 ## Verification
 - Red before the code: the three cases with W1 failed (ABCD-14 and ABCD-21 unmeasurable); the case without W1 passed.
-- Green after: see the PR.
+- Green after: `formation-abcd-lib.spec.ts` 201 passed.
+- Precheck before the golden update: 5765 passed, 3 failed. The 3 failures were the three page runs of `formation-scan-golden-lib.spec.ts` (all four timeframes, so D1 with W1). Only the ABCD hash changed; the 110 single-timeframe fixtures and the candle walks stayed equal.
+- Full JSON before (old `abcdChecks.ts`) and after, compared hit by hit: 38 hits in each page run, before and after. In each run exactly one hit changed: the AB=CD buy on D1. ABCD-14 unmeasurable → unmet (buy against the W1 trend), ABCD-19 kind bonus → required (divergence met), ABCD-21 unmeasurable → unmet. The verdict stays invalid (other causes). No other formation, no other field.
 
 ## Open items from 1208-A6 (not in this change)
 - 1208-A6.3.2: on D1, ABCD-12 counts the own D1 zone as a zone of the higher timeframe (`isHigher` includes D1). Other timeframes need a real higher zone.
