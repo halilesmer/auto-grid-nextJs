@@ -1,0 +1,52 @@
+---
+date: 2026-12-08
+author: Claude
+type: plan
+status: open
+pr: []
+features: []
+areas: [frontend, backtest, formation-history]
+---
+
+# Backtest page: Formation tab and Grid tab
+
+## Request
+Halil, 2026-12-06 to 2026-12-08 (plan 1208-B1, approved 2026-12-08, authority "tam"). The backtest page gets two tabs. The tab "Grid" holds the current backtest page without changes. The tab "Formation" shows the formation history in detail: which formation, on which timeframe and on which product, gives the most robust result. A click on a trade opens a chart window that shows the trade. The "Geçmiş" window on the chart page does not change. The design was finished in a design artifact (owner only): page "Formasyon sekmesi · bütün görünümler", 11 views as tabs.
+
+## Solution
+Six PRs. Each PR has its own catalog entry, tagged tests, UI text in tr/en/de with a `hint`, and an update of this entry.
+
+| Step | PR content | Depends on |
+|---|---|---|
+| 1 | Tabs on `/backtest`: Formation and Grid; the tab is in the URL (`tab=`). Grid renders the current `BacktestView` without changes. The default tab stays Grid until step 6. | — |
+| 2 | Pure functions with unit tests: total R, hit rate, average R, profit factor, max drawdown, positive months, robustness score, confidence label, combinations (formation × timeframe × product), findings, pie shares. | — |
+| 3 | Formation tab: filters (account, trend rule with 5 options, product, formation, timeframe, date range), filter badges, views "Pie" and "Findings". | 1, 2 |
+| 4 | Backward scan: first a measurement of the scan cost in the browser, then a scan without gaps from the start of the selected date range, with progress. The worker rejects a backward scan that leaves a gap. | 3 |
+| 5 | The other 9 views: heat map, ranking, podium, cube, scatter, drill-down, curves, consistency, comparison. | 3 |
+| 6 | Chart window (modal) for one trade: candles, points X A B C D, entry, stop, TP lines, result mark, link "open on chart page". After this step the default tab is Formation, and the e2e tests of the Grid page use `?tab=grid`. | 3 (the component can start earlier) |
+
+Product filter: "Favorites" (the formation favorites of the chart page), "All" (all saved products), "Selected before" (max. 30 per account, in the browser, each with a remove button), and a search in the products of the system. The date range uses `DateRangePicker`.
+
+## Why
+- The formation history covers only 10 days back from the first scan of a product (`scanPlan`, `HISTORY_FIRST_DAYS`). A backtest of months needs a backward scan. The worker already accepts an earlier `scanned_from` (`formation_history_db._upsert_cursor` keeps the minimum), but it does not check that the backward scan ends at the old `scanned_from`. Thus step 4 adds that check.
+- The scan runs in the browser. The cost of a scan of 6 months for many products is not known. Thus step 4 starts with a measurement.
+- 45 e2e spec files open `/backtest` and expect the Grid page. Thus the default tab changes only in step 6, when the Formation tab is complete. A user does not see an incomplete tab as the default.
+- Robustness score = average R × √(number of trades). A total R from few trades can be luck; the square root gives a lower rank to combinations with few trades. Confidence: fewer than 8 trades = "few samples".
+- "Avoid" is shown only for a combination with at least 8 trades and a negative total R. The design review on 2026-12-08 found that, without this rule, one combination could be "most robust" and "avoid" at the same time.
+- The Formation tab does not share the selected history set with the "Geçmiş" window (`useFormationHistoryStore.selectedKey`). A selection on the backtest page must not change the chart page.
+- A change of the trend rule selects a different history set (the set key includes the trend settings). A set that was not scanned is scanned.
+
+## Verification
+Not verified. This is a plan. The design was checked on 2026-12-08: 73 states of the final design page were run in Node (each view, filter combinations, empty selections, clicks). 7 defects in the design code were found and fixed.
+
+## Open points
+- [ ] Step 1: tabs.
+- [ ] Step 2: pure functions.
+- [ ] Step 3: Formation tab, filters, Pie and Findings.
+- [ ] Step 4: backward scan (measurement first).
+- [ ] Step 5: the other 9 views.
+- [ ] Step 6: chart window, default tab Formation.
+- [ ] SVG text with values did not show in the design tool. This is a defect of the design tool only; the product uses HTML or lightweight-charts labels.
+
+## Lessons
+Run the design code with test states before the owner approves a design. Empty selections and a single combination gave wrong or conflicting text.
