@@ -3,7 +3,7 @@ date: 2026-12-08
 author: Claude
 type: plan
 status: open
-pr: [790]
+pr: [790, 791]
 features: [BKT-32, BKT-33]
 areas: [frontend, backtest, formation-history]
 ---
