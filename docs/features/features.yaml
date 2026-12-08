@@ -2523,6 +2523,16 @@ kategorien:
           - "Playwright-Logiktest e2e/mocked/backtest-turn-phases-lib.spec.ts ausführen (@BKT-31: DEFAULT_PROFILE gleich den alten Konstanten; mergeTelemetry behält snap/nsl/z0/nsl0; snapAt = start + snap, snap null = start; botTurnsFor reicht snapAt durch)."
           - "Playwright-Logiktest e2e/mocked/backtest-zone-z0-lib.spec.ts ausführen (@BKT-31, PR-3: Telemetrie-Tur mit z0 setzt Zone-Anfang = Tur-Anfang + z0 + Op-Kosten und zoneOverhead der unteren Zonen; ohne z0 und bei liveOrders bleibt die alte Formel; zoneAt vor snapAt wird auf snapAt gezogen und gezählt)."
         erwartet: "Die Tests bestehen. Mit Tur-Raster läuft jede Tur ohne Angabe in zwei Phasen (Kopf bei snapAt, Zonen bei zoneAt) und das Protokoll trägt run.turnPhases; mit turnPhases false oder ohne Raster ist der Lauf bytegleich zum Ein-Zeitpunkt-Weg. PR-4 (Schalter CALIBRATE_DEFAULT ein, REPLAY_LOOP_FROM_ACCOUNT_DEFAULT aus): bei ausgeschaltetem Schalter bleibt der Lauf bytegleich; eingeschaltet berechnet der Lauf das Profil aus den 3 Handelstagen vor dem Auswertungsfenster (nur GET) und schreibt es ins Protokoll. PR-3: bei Telemetrie-Turen mit z0 liegt der Zone-Anfang bei Tur-Anfang + z0 + untere Zonen (Op-Kosten + zoneOverhead), sonst gilt die alte Formel (mit dem Schalter botTurns aus bleibt alles bytegleich)."
+      - id: BKT-33
+        titel: "Backtest-Seite: Reiter „Formation | Grid“ (Plan 1208-B1, Schritt 1)"
+        beschreibung: "Neben dem Titel „Backtest“ stehen die Reiter „Formation“ und „Grid“. Der Reiter steht in der Adresse (tab=formation oder tab=grid); ohne oder mit unbekanntem Wert gilt Grid. Grid ist die bisherige Backtest-Seite. Formation zeigt vorerst nur einen Hinweis, dass der Formations-Backtest folgt. Die übrigen Parameter der Adresse bleiben beim Wechsel erhalten, und Grid behält seinen Zustand (laufende Tests, offene Bereiche)."
+        code: [frontend_nextjs/src/components/backtest/BacktestTabs.tsx, frontend_nextjs/src/app/backtest/page.tsx, frontend_nextjs/src/components/backtest/BacktestView.tsx]
+        tiers: [e2e]
+        pruefung:
+          - "/backtest öffnen: „Grid“ ist gewählt, darunter die bisherige Seite."
+          - "„Formation“ wählen: die Adresse bekommt tab=formation; nach dem Neuladen bleibt der Reiter."
+          - "Zurück auf „Grid“: Konto, Setup und Zeitraum sind unverändert."
+        erwartet: "Der gewählte Reiter steht in der Adresse und bleibt beim Neuladen; unter „Grid“ fehlt nichts gegenüber der bisherigen Seite."
 
       - id: BKT-32
         titel: "Formations-Backtest: Kennzahlen, Kombinationen, Befunde und Kreisanteile (Rechenkern)"

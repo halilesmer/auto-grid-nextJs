@@ -4,7 +4,7 @@ author: Claude
 type: plan
 status: open
 pr: [790]
-features: [BKT-32]
+features: [BKT-32, BKT-33]
 areas: [frontend, backtest, formation-history]
 ---
 
@@ -36,6 +36,14 @@ Product filter: "Favorites" (the formation favorites of the chart page), "All" (
 - The Formation tab does not share the selected history set with the "Geçmiş" window (`useFormationHistoryStore.selectedKey`). A selection on the backtest page must not change the chart page.
 - A change of the trend rule selects a different history set (the set key includes the trend settings). A set that was not scanned is scanned.
 
+## Step 1: facts for the next steps
+| Fact | Detail |
+|---|---|
+| Component | `BacktestTabs` holds the title and the tabs. `BacktestView` is the Grid tab; only its title moved out. |
+| Grid stays mounted | After the first opening, the Grid tab is hidden, not removed. A removal stops the running tests and the workers of the replay chart (`useBacktestRun`). |
+| Hidden with width | The Grid panel uses `invisible h-0 overflow-hidden`, not `hidden`. A chart that is created in a `display: none` panel gets width 0 and stays squashed (`ChartCore`, `EquityOverlay`). Review finding; the test failed with width 0 before the correction. |
+| Step 6 | The test link of a zone (`ZoneHeader`, `/backtest?account=&zone=`) must also get `tab=grid` when the default changes. |
+
 ## Step 2: decisions
 `frontend_nextjs/src/lib/formation/backtestStats.ts` (BKT-32): `backtestStats`, `groupStats`, `sortGroups`, `findingsOf`, `pieSlices`. The input is the ended rows of the formation history.
 
@@ -51,12 +59,18 @@ Product filter: "Favorites" (the formation favorites of the chart page), "All" (
 The most robust combination can have a negative total R, when all combinations with enough trades lose. Step 3 must read `best.stats.totalR` before the text praises the combination.
 
 ## Verification
-Not verified. This is a plan. The design was checked on 2026-12-08: 73 states of the final design page were run in Node (each view, filter combinations, empty selections, clicks). 7 defects in the design code were found and fixed.
+| Command | Result |
+|---|---|
+| `npx playwright test e2e/mocked/backtest-tabs.spec.ts --project=mocked` | 3 passed (before the implementation: 3 failed) |
+| `scripts/features/precheck.sh` (step 1, before the rebase on PR 790) | see the PR description |
+| `scripts/features/run.sh BKT-33` (after the rebase) | 3 passed; catalog check, `tsc` ok; lint 0 errors |
+
+Steps 3 to 6: not verified. The design was checked on 2026-12-08: 73 states of the final design page were run in Node (each view, filter combinations, empty selections, clicks). 7 defects in the design code were found and fixed.
 
 Step 2, 2026-12-08: `scripts/features/run.sh e2e BKT-32`: 19 tests passed. 7 deliberate defects in `backtestStats.ts` (sort order, rounding, two label limits, pie order, weakest group) each made at least one test fail.
 
 ## Open points
-- [ ] Step 1: tabs.
+- [x] Step 1: tabs (BKT-33).
 - [x] Step 2: pure functions.
 - [ ] Step 3: Formation tab, filters, Pie and Findings.
 - [ ] Step 4: backward scan (measurement first).

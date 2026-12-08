@@ -61,6 +61,9 @@ export default defineArea(
     "backtest.compare.notes": "Her sütun tamamlanan bir sonucu gösterir; iki mum yolu ayrı alternatiflerdir. Model ve veri uyarıları seçilen sonucun üstündedir. Toplam eğri bağımsız sermayelerin toplamıdır; ortak marjin veya portföy simülasyonu değildir. Seyrek equity örnekleri arasında son bilinen değer kullanılır.",
 
     'nav.backtest': 'Backtest',
+    'backtest.tab.formation': 'Formasyon',
+    'backtest.tab.grid': 'Grid',
+    'backtest.tab.formation.empty': 'Formasyon backtest’i yakında burada.',
     'backtest.title': 'Backtest',
     'backtest.subtitle': 'Bir setup’ın kopyasını geçmiş fiyatlarla tarayıcıda test edin. Gerçek setup ve hesap hiç değişmez.',
     'backtest.noAccount.text': 'Backtest için yukarıdan bir hesap seçin.',
@@ -325,6 +328,9 @@ export default defineArea(
     "backtest.compare.notes": "Each column shows a completed result; the two candle paths are separate alternatives. Model and data warnings appear above the selected result. The sum combines independent capitals; it does not simulate shared margin or a portfolio. Between equity samples the last known value is used.",
 
     'nav.backtest': 'Backtest',
+    'backtest.tab.formation': 'Formation',
+    'backtest.tab.grid': 'Grid',
+    'backtest.tab.formation.empty': 'The formation backtest will appear here soon.',
     'backtest.title': 'Backtest',
     'backtest.subtitle': 'Test a copy of a setup against past prices in the browser. The real setup and the account never change.',
     'backtest.noAccount.text': 'Select an account above for the backtest.',
@@ -594,6 +600,9 @@ export default defineArea(
     "backtest.compare.notes": "Jede Spalte zeigt ein fertiges Ergebnis; beide Kerzenwege sind getrennte Alternativen. Modell- und Datenhinweise stehen über dem gewählten Ergebnis. Die Summe addiert unabhängige Startkapitalien; sie simuliert keine gemeinsame Margin und kein Portfolio. Zwischen Equity-Stützstellen gilt der letzte bekannte Wert.",
 
     'nav.backtest': 'Backtest',
+    'backtest.tab.formation': 'Formation',
+    'backtest.tab.grid': 'Grid',
+    'backtest.tab.formation.empty': 'Der Formations-Backtest erscheint bald hier.',
     'backtest.title': 'Backtest',
     'backtest.subtitle': 'Eine Kopie eines Setups wird im Browser mit alten Kursen getestet. Das echte Setup und das Konto ändern sich nie.',
     'backtest.noAccount.text': 'Wähle oben ein Konto für den Backtest.',

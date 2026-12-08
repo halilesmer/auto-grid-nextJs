@@ -10,6 +10,8 @@ import settingsHints from './settingsHints';
 // (grid_execution/levels.py, config.py, placement.py, grid_order_manager.py).
 const existingHints = defineArea(
   {
+    "backtest.tab.formation.hint": "Formasyon geçmişine dayalı backtest’i gösterir. Henüz boş; sonuçlar sonraki sürümlerde gelecek.",
+    "backtest.tab.grid.hint": "Grid setup’larını geçmiş fiyatlarla test ettiğiniz görünüm.",
     "backtest.presets.title.hint": "Kendi şablonlarınızı yükleyin, adlandırın, silin veya zone’a aktarın.",
     "backtest.presets.name.hint": "1–80 karakter; aynı adlı şablonlara izin verilir.",
     "backtest.presets.save.hint": "Bu setup’ın parametrelerini saklar. Geçerli sembol ve ad gerekir; kullanıcı başına en fazla 100 şablon.",
@@ -743,6 +745,8 @@ const existingHints = defineArea(
     "formation.ask.retry.hint": "Taramayı yeniden başlatır.",
   },
   {
+    "backtest.tab.formation.hint": "Shows the backtest based on the formation history. Still empty; results follow in later versions.",
+    "backtest.tab.grid.hint": "The view where you test grid setups against past prices.",
     "backtest.presets.title.hint": "Load, rename, delete or apply your own presets to a zone.",
     "backtest.presets.name.hint": "1–80 characters; duplicate names are allowed.",
     "backtest.presets.save.hint": "Stores this setup’s parameters. Requires a valid symbol and name; at most 100 presets per user.",
@@ -1476,6 +1480,8 @@ const existingHints = defineArea(
     "formation.ask.retry.hint": "Starts the search again.",
   },
   {
+    "backtest.tab.formation.hint": "Zeigt den Backtest aus der Formations-Historie. Noch leer; Ergebnisse folgen in späteren Versionen.",
+    "backtest.tab.grid.hint": "Die Ansicht, in der Grid-Setups mit alten Kursen getestet werden.",
     "backtest.presets.title.hint": "Eigene Presets laden, umbenennen, löschen oder in eine Zone übernehmen.",
     "backtest.presets.name.hint": "1–80 Zeichen; gleiche Namen sind erlaubt.",
     "backtest.presets.save.hint": "Speichert die Parameter dieses Setups. Gültiges Symbol und Name erforderlich; höchstens 100 Presets je Benutzer.",

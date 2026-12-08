@@ -79,7 +79,7 @@ function RunErrorAlert({ setupId }: { setupId: string }) {
 }
 
 /**
- * Seite /backtest (BKT-06/08): lokale Setup-Kopien mit getrennten Läufen. Der Zustand (Konto, Setup, Zeitraum) steht in der Adresse; der
+ * Reiter „Grid“ der Seite /backtest (BKT-06/08; Titel und Reiter: BacktestTabs): lokale Setup-Kopien mit getrennten Läufen. Der Zustand (Konto, Setup, Zeitraum) steht in der Adresse; der
  * Test-Knopf eines Setups übergibt eine Kopie mit ungespeicherten Änderungen (useBacktestHandoffStore). Gerechnet wird im
  * Web Worker (useBacktestRun). Die Seite speichert nie ein Setup.
  */
@@ -416,11 +416,8 @@ export function BacktestView() {
   };
 
   return (
-    <div className="w-full space-y-5 px-4 py-6 md:px-8 md:py-8">
-      <header className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground md:text-3xl">{t('backtest.title')}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{t('backtest.subtitle')}</p>
-      </header>
+    <div className="w-full space-y-5 px-4 pt-2 pb-6 md:px-8 md:pb-8">
+      <p className="text-sm text-muted-foreground">{t('backtest.subtitle')}</p>
 
       <div data-testid="bt-model-limits">
         <Alert tone="info" title={t('backtest.model.title')}>
