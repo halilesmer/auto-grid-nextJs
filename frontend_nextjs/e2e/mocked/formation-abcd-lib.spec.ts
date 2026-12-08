@@ -560,6 +560,18 @@ test.describe('ABCD: Abdeckung und Eigenschaften', () => {
     expect(states(c, ['ABCD-14', 'ABCD-21'])).toEqual([U, U]);
   });
 
+  // 1208-A6.3.2 (Halil: A): ABCD-12 zählt nur Zonen einer höheren Zeiteinheit als der Formation, auf jeder Zeiteinheit gleich. Die eigene D1-Zone
+  // eines D1-AB=CD ist keine; W1 hat keine Zonen (FRZ-27), also ist ABCD-12 auf D1 nicht messbar, wie auf H4 ohne D1.
+  frm('D1: die eigene D1-Zone am D zählt für ABCD-10, nicht für ABCD-12', () => {
+    const c = run({ D1: Z_INSIDE }, ZABC, { tf: 'D1' });
+    expect(states(c, ['ABCD-10', 'ABCD-12'])).toEqual([M, U]);
+  });
+
+  frm('D1 mit W1: W1 hat keine Zonen, ABCD-12 bleibt nicht messbar', () => {
+    const c = run({ W1: D1_UP, D1: Z_INSIDE }, ZABC, { tf: 'D1' });
+    expect(states(c, ['ABCD-10', 'ABCD-12'])).toEqual([M, U]);
+  });
+
   frm('Urteil: gültig, im Aufbau und ungültig', () => {
     expect([
       run({ H4: S_CONFLUENCE }, ABC).verdict,
