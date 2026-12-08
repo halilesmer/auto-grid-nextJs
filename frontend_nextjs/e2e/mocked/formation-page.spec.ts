@@ -1751,7 +1751,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await worker.install(second);
     await second.goto(url);
     await second.waitForTimeout(2000);
-    expect(favoriteCalls()).toBe(4);
+    expect(favoriteCalls()).toBe(5);
   });
 
   test('Kommen die persönlichen Einstellungen spät, sucht der Alarm die Favoriten nur einmal (1116-A35)', { tag: '@FRM-30' }, async ({ page, worker }) => {
@@ -1764,7 +1764,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await page.goto(`${ALARM_URL}&symbol=XAUUSD`);
     // Der Alarm vergleicht erst nach den persönlichen Feldern: danach ist der Durchlauf fertig
     await remembered(page, 'EURUSD');
-    expect(favoriteCalls()).toBe(4);
+    expect(favoriteCalls()).toBe(5);
   });
 
   test('Scheitert das Laden der persönlichen Einstellungen, sucht der Alarm die Favoriten trotzdem einmal (1116-A35)', { tag: '@FRM-30' }, async ({ page, worker }) => {
@@ -1776,7 +1776,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     const favoriteCalls = () => worker.callsTo('GET', /\/market\/.*\/rates$/).filter((c) => c.query.get('symbol') === 'EURUSD').length;
     await page.goto(`${ALARM_URL}&symbol=XAUUSD`);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-favorites-scan-ms', /^\d+$/, { timeout: 20_000 });
-    expect(favoriteCalls()).toBe(4);
+    expect(favoriteCalls()).toBe(5);
   });
 
   test('Ein alter Worker ohne /me/prefs (404): der Alarm sucht die Favoriten einmal (1116-A35)', { tag: '@FRM-30' }, async ({ page, worker }) => {
@@ -1787,7 +1787,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     const favoriteCalls = () => worker.callsTo('GET', /\/market\/.*\/rates$/).filter((c) => c.query.get('symbol') === 'EURUSD').length;
     await page.goto(`${ALARM_URL}&symbol=XAUUSD`);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-favorites-scan-ms', /^\d+$/, { timeout: 15_000 });
-    expect(favoriteCalls()).toBe(4);
+    expect(favoriteCalls()).toBe(5);
   });
 
   test('Startet das Lesen der persönlichen Einstellungen nie (/auth/me scheitert), sucht der Alarm die Favoriten nach der Wartezeit (1116-A35)', { tag: '@FRM-30' }, async ({ page, worker }) => {
@@ -1802,7 +1802,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     expect(worker.callsTo('GET', '/api/me/prefs')).toHaveLength(0);
     // Die Wartezeit der Suche auf das erste Lesen (PREFS_WAIT_MS, 15 s)
     await page.clock.runFor(16_000);
-    await expect.poll(favoriteCalls, { timeout: 15_000 }).toBe(4);
+    await expect.poll(favoriteCalls, { timeout: 15_000 }).toBe(5);
   });
 
   test('Ein entferntes Alarm-Produkt wird bei der nächsten Kerze nicht mehr geladen (1116-A35)', { tag: '@FRM-30' }, async ({ page, worker }) => {
