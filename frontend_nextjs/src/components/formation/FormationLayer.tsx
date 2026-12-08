@@ -135,9 +135,16 @@ function PrimView({ prim, side, style, onMenu, toolActive }: { prim: Prim; side:
 }
 
 
+/** Giriş çizgisi: waagerecht eine Linie; entlang Nacken- oder Flaggenlinie in zwei Stücken mit Knick an der letzten Kerze */
+function LevelPath({ level, ...props }: { level: NonNullable<DArrowModel['level']> } & React.SVGProps<SVGElement>) {
+  const attrs = props as React.SVGProps<SVGPolylineElement> & React.SVGProps<SVGLineElement>;
+  if (level.mid) return <polyline points={`${level.x1},${level.y1} ${level.mid.x},${level.mid.y} ${level.x2},${level.y2}`} fill="none" {...(attrs as React.SVGProps<SVGPolylineElement>)} />;
+  return <line x1={level.x1} x2={level.x2} y1={level.y} y2={level.y} {...(attrs as React.SVGProps<SVGLineElement>)} />;
+}
+
 /** D-Pfeil (1124-F2, D oku 1201-A1): Giriş çizgisi, uzaklık oku, durum etiketi (ya da bugünkü kutu), Grund bei Ungültig; der Hover nennt Bedingungen und Rest */
 function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: DArrowModel; aria: string; opts: EntrySettings; style: FormationStyle; onMenu: OpenLineMenu; toolActive: boolean }) {
-  const { level, arrow, arrowLabel, ring, reason, pill, hit, tip, tag, dRing } = model;
+  const { level, arrow, arrowLabel, ring, reason, pill, hit, tip, tag, dRing, marker } = model;
   const pillW = pillWidth(pill);
   const pillX = Math.max(2, pill.x - pillW);
   const halo = { stroke: 'var(--card)', strokeWidth: 3, strokeLinejoin: 'round' as const, paintOrder: 'stroke' as const };
@@ -171,9 +178,9 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: D
       )}
       {showLevel && (
         <g data-testid="formation-d-level" data-strength={level.strength} opacity={faint ? 0.55 : 1}>
-          <line x1={level.x1} x2={level.x2} y1={level.y} y2={level.y} stroke={levelColor} strokeWidth={levelWidth} strokeDasharray={levelDash} />
-          <text x={level.x1 + 6} y={level.y - 6 + (level.labelDy ?? 0)} fontSize={11} fontWeight={600} fill={levelColor} {...halo}>{level.label}</text>
-          {!invalid && <line x1={level.x1} x2={level.x2} y1={level.y} y2={level.y} stroke="transparent" strokeWidth={14} style={hitStyle} data-testid="entry-hit" onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'entry')} onDoubleClick={e => onMenu('double', e, 'entry')} />}
+          <LevelPath level={level} stroke={levelColor} strokeWidth={levelWidth} strokeDasharray={levelDash} />
+          <text x={level.x1 + 6} y={(level.y1 ?? level.y) - 6 + (level.labelDy ?? 0)} fontSize={11} fontWeight={600} fill={levelColor} {...halo}>{level.label}</text>
+          {!invalid && <LevelPath level={level} stroke="transparent" strokeWidth={14} style={hitStyle} data-testid="entry-hit" onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'entry')} onDoubleClick={e => onMenu('double', e, 'entry')} />}
         </g>
       )}
       {reason && (
@@ -193,15 +200,28 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: D
           <text x={reason.b.x + 10} y={reason.b.y + (reason.dir > 0 ? -9 : 17)} fontSize={11} fontWeight={700} fill="var(--danger)" {...halo}>{reason.b.label}</text>
         </g>
       )}
-      {/* D? halkasının menü isabeti (A1.4): hover alanının üstünde, ok isabetinin altında, çizimdeki halka başka bir SVG'de */}
-      {dRing && opts.dq === 'entry' && <circle cx={dRing.x} cy={dRing.y} r={10} fill="none" style={{ pointerEvents: toolActive ? 'none' : 'all' }} data-testid="ring-hit" onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'ring')} onDoubleClick={e => onMenu('double', e, 'ring')} />}
+      {marker && (
+        <g data-testid="formation-d-marker" data-label={marker.label} data-x={Math.round(marker.x)} data-y={Math.round(marker.y)}>
+          <circle cx={marker.x} cy={marker.y} r={5} fill="none" stroke={SIDE_COLOR[model.side]} strokeWidth={2} />
+          <text x={marker.x} y={marker.labelY} textAnchor={marker.anchor} fontSize={13} fontWeight={600} fill={SIDE_COLOR[model.side]} {...halo}>{marker.label}</text>
+          {marker.note && <text data-testid="formation-d-note" x={marker.x} y={marker.noteY} textAnchor={marker.anchor} fontSize={11} fontWeight={600} fill="var(--foreground)" {...halo}>{marker.note}</text>}
+        </g>
+      )}
+      {/* Halka (A3.1.1): der Hover nennt dasselbe wie die Fläche um den Pfeil; bei „D? yeri = Giriş çizgisi“ öffnet Doppel-/Rechtsklick das Menü der Marke (A1.4). Unter dem Treffer des Pfeils (er endet 8 px vor der Ringmitte und behält sein Menü) */}
+      {dRing && model.state !== 'invalid' && (
+        <foreignObject x={dRing.x - 10} y={dRing.y - 10} width={20} height={20} style={{ pointerEvents: toolActive ? 'none' : 'all' }} data-testid={opts.dq === 'entry' ? 'ring-hit' : 'ring-tip'} data-tooltip-scope onWheel={forwardWheel} onContextMenu={e => { if (opts.dq === 'entry') onMenu('context', e, 'ring'); }} onDoubleClick={e => { if (opts.dq === 'entry') onMenu('double', e, 'ring'); }}>
+          <Tooltip content={tipContent} side="bottom" className="block size-full"><span className="block size-full rounded-full" aria-label={aria} /></Tooltip>
+        </foreignObject>
+      )}
       {arrow && dist.visible && (() => {
         const a = Math.atan2(arrow.y2 - arrow.y1, arrow.x2 - arrow.x1);
-        const p1 = [arrow.x2 - 10 * Math.cos(a - 0.45), arrow.y2 - 10 * Math.sin(a - 0.45)];
-        const p2 = [arrow.x2 - 10 * Math.cos(a + 0.45), arrow.y2 - 10 * Math.sin(a + 0.45)];
+        // Die Spitze wächst mit der Strichdicke (2 px = 10 px)
+        const head = 6 + 2 * dist.width;
+        const p1 = [arrow.x2 - head * Math.cos(a - 0.45), arrow.y2 - head * Math.sin(a - 0.45)];
+        const p2 = [arrow.x2 - head * Math.cos(a + 0.45), arrow.y2 - head * Math.sin(a + 0.45)];
         return (
-          <g data-testid="formation-d-arrow-line" data-x2={Math.round(arrow.x2)} data-y2={Math.round(arrow.y2)} data-color={arrowColor}>
-            <line x1={arrow.x1} y1={arrow.y1} x2={arrow.x2 - Math.cos(a) * 8} y2={arrow.y2 - Math.sin(a) * 8} stroke={arrowColor} strokeWidth={dist.width} strokeDasharray={arrowDash} strokeLinecap="round" className={arrowDash ? 'd-arrow-flow' : undefined} />
+          <g data-testid="formation-d-arrow-line" data-x1={Math.round(arrow.x1)} data-y1={Math.round(arrow.y1)} data-x2={Math.round(arrow.x2)} data-y2={Math.round(arrow.y2)} data-head={head} data-color={arrowColor}>
+            <line x1={arrow.x1} y1={arrow.y1} x2={arrow.x2 - Math.cos(a) * head * 0.8} y2={arrow.y2 - Math.sin(a) * head * 0.8} stroke={arrowColor} strokeWidth={dist.width} strokeDasharray={arrowDash} strokeLinecap="round" className={arrowDash ? 'd-arrow-flow' : undefined} />
             <polygon points={`${arrow.x2},${arrow.y2} ${p1.join(',')} ${p2.join(',')}`} fill={arrowColor} />
             {arrowLabel && <text data-testid="formation-d-arrow-pips" x={arrowLabel.x} y={arrowLabel.y} textAnchor="end" fontSize={11} fontWeight={700} fill={arrowColor} {...halo}>{arrowLabel.text}</text>}
             <line x1={arrow.x1} y1={arrow.y1} x2={arrow.x2} y2={arrow.y2} stroke="transparent" strokeWidth={14} style={hitStyle} data-testid="distance-hit" onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'distance')} onDoubleClick={e => onMenu('double', e, 'distance')} />
@@ -270,6 +290,14 @@ export interface FormationLayerProps {
   workspaceKey?: string;
 }
 
+/** Ab diesem Weg ist ein Druck auf das Abzeichen ein Ziehen und kein Klick (1208-A3.5) */
+const DRAG_THRESHOLD_PX = 4;
+
+const badgeCursor = (draggable: boolean, selected: boolean) => {
+  if (draggable) return 'ew-resize';
+  return selected ? 'default' : 'pointer';
+};
+
 const NO_D: DLayout = { badges: [], rings: [], bands: [] };
 const NO_HITS: readonly ScanHit[] = [];
 
@@ -285,6 +313,10 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
   // Canlı fiyat (A1.3): geçmiş görünümde yok; redraw kapanışı değil bunu okur, `running` değişince yeniden çizilir
   const liveRef = useRef<number | null>(null);
   useEffect(() => { liveRef.current = asOf ? null : (running?.close ?? null); }, [asOf, running]);
+  // 1208-A3.5: waagerechte Verschiebung der Abzeichen je Formation, nur solange der Chart steht
+  const [badgeShift, setBadgeShift] = useState<Record<string, number>>({});
+  const [dragging, setDragging] = useState<string | null>(null);
+  const dragRef = useRef<{ key: string; startX: number; shift: number; moved: boolean } | null>(null);
   const lineMenuMode = appearance.lineMenu;
   const [lineMenu, setLineMenu] = useState<{ x: number; y: number; target: FormationLineRole | EntryMark } | null>(null);
   const closeLineMenu = useCallback(() => setLineMenu(null), []);
@@ -360,6 +392,8 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
         y,
         text: label,
         fmt: fmtN,
+        opts: entry,
+        live: liveRef.current,
       });
       const groups = layoutDrawings({
         candidate: hit.candidate,
@@ -377,6 +411,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
         text: (key, params) => t(key as never, { tf: hit.tf, up: UPPER_TIMEFRAME[hit.tf], ...params }),
         fmt: (n) => number(n, { maximumFractionDigits: 3 }),
         opts: entry,
+        live: liveRef.current,
       });
       const dArrow = layoutDArrow({
         candidate: hit.candidate,
@@ -546,6 +581,18 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
       {overlay.d.badges.map((b) => {
         const color = b.status === 'valid' ? 'var(--success)' : 'var(--warning)';
         const pick = () => { const h = [hit, ...others].find((o) => `${o.form}-${o.tf}` === b.id); if (h && !b.selected) onSelectHit?.(h); };
+        // Nur „oluşuyor“ lässt sich ziehen; die Verschiebung bleibt im Zeichenbereich
+        const draggable = b.status === 'forming';
+        const key = `${symbol ?? ''}-${b.id}`;
+        const clampShift = (v: number) => Math.max(2 - b.bx, Math.min(overlay.width - b.w - 2 - b.bx, v));
+        const shift = draggable && badgeShift[key] ? clampShift(badgeShift[key]) : 0;
+        const bx = b.bx + shift;
+        const centre = bx + b.w / 2;
+        // Verbindung zum Ring, sobald das gezogene Abzeichen nicht mehr über ihm steht (auch während des Ziehens)
+        const linked = (shift !== 0 || dragging === key) && Math.abs(centre - b.x) > b.w / 2;
+        const from = b.by > b.y ? b.by : b.by + b.h;
+        const len = Math.hypot(b.x - centre, b.y - from) || 1;
+        const endDrag = () => { setDragging(null); };
         return (
           <g
             key={b.id}
@@ -553,20 +600,41 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
             data-id={b.id}
             data-status={b.status}
             data-selected={b.selected ? 'true' : 'false'}
+            data-shift={Math.round(shift)}
             role="button"
             tabIndex={0}
             data-tooltip-scope
             aria-label={t('formation.expectedD.select', { name: b.label })}
             aria-pressed={b.selected}
             opacity={b.selected ? 1 : 0.55}
-            style={{ pointerEvents: 'all', cursor: b.selected ? 'default' : 'pointer' }}
-            onClick={pick}
+            style={{ pointerEvents: 'all', cursor: badgeCursor(draggable, b.selected), touchAction: draggable ? 'none' : undefined }}
+            // Maus gibt dem Abzeichen keinen Fokus: der Fokusrahmen läge sonst um Abzeichen samt Verbindungslinie
+            onMouseDown={(e) => e.preventDefault()}
+            onPointerDown={(e) => {
+              if (!draggable || e.button !== 0) return;
+              dragRef.current = { key, startX: e.clientX, shift, moved: false };
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              const d = dragRef.current;
+              if (!d || d.key !== key || e.buttons === 0) return;
+              const delta = e.clientX - d.startX;
+              // unter der Schwelle bleibt es ein Klick
+              if (!d.moved && Math.abs(delta) < DRAG_THRESHOLD_PX) return;
+              d.moved = true;
+              setDragging(key);
+              setBadgeShift((s) => ({ ...s, [key]: clampShift(d.shift + delta) }));
+            }}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onClick={() => { const moved = dragRef.current?.moved; dragRef.current = null; if (!moved) pick(); }}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }}
           >
-            <rect x={b.bx} y={b.by} width={b.w} height={b.h} rx={4} fill="var(--card)" stroke={color} strokeWidth={b.selected ? 2 : 1.2} />
-            <text x={b.bx + 8} y={b.by + b.h / 2 + 4} fill="var(--foreground)" fontSize={11} fontWeight={600}>{b.label}</text>
+            {linked && <line data-testid="formation-d-badge-link" x1={centre} y1={from} x2={b.x - ((b.x - centre) / len) * 9} y2={b.y - ((b.y - from) / len) * 9} stroke={color} strokeWidth={1} strokeDasharray="3 3" style={{ pointerEvents: 'none' }} />}
+            <rect x={bx} y={b.by} width={b.w} height={b.h} rx={4} fill="var(--card)" stroke={color} strokeWidth={b.selected ? 2 : 1.2} />
+            <text x={bx + 8} y={b.by + b.h / 2 + 4} fill="var(--foreground)" fontSize={11} fontWeight={600}>{b.label}</text>
             {/* Tooltip ist HTML: in SVG über ein foreignObject mit durchsichtiger Fläche auf dem Abzeichen */}
-            <foreignObject x={b.bx} y={b.by} width={b.w} height={b.h}>
+            <foreignObject x={bx} y={b.by} width={b.w} height={b.h}>
               <Tooltip content={t('formation.expectedD.select.hint')} side="bottom" className="block size-full"><span className="block size-full" /></Tooltip>
             </foreignObject>
           </g>

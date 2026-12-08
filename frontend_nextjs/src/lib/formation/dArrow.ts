@@ -1,5 +1,5 @@
 /**
- * D-Pfeil (1124-F2): was der Kurs tun muss, bevor das D einer Harmonik steht.
+ * D-Pfeil (1124-F2, alle Formationen seit 1208-A3): was der Kurs tun muss, bevor der Endpunkt einer Formation steht.
  * Reine Funktion: Koordinaten kommen als Funktionen herein; das Ergebnis ist ein Modell in Pixeln, das `FormationLayer` zeichnet.
  *
  * Zustände:
@@ -8,15 +8,19 @@
  *  - `bBreak`:  die Pflicht „eine Kerze schließt jenseits von B“ fehlt: der Pfeil geht zu B, das D-Niveau ist blass.
  *  - `invalid`: ungültig. Kein D-Pfeil. Ist die B-Tiefe die Ursache, zeigt die Zeichnung am B den Grund (rote Linie, roter Pfeil, Pip).
  * Bei einem gebildeten D (gültig mit Punkt D) und bei allen anderen Urteilen gibt es kein Modell.
+ *
+ * Formationen, deren Endpunkt nicht D ist (CDT, LIB, OBO, TDF, 2618; `pendingEntryOf`), kennen nur `wait`, `near` und `signal` (CDT: Zone berührt, Einstieg wartet; kein Pfeil).
+ * Ihren Ring mit Namen und Notiz (`marker`) zeichnet dieses Modell, bei den Harmoniken zeichnet ihn `drawingLayout.ts`. Ungültig und offener Handel bleiben den Harmoniken.
+ * Der Pfeil geht schräg (waagerecht 30 % des senkrechten Wegs) vom Kurs zum Ring (1208-A3.4).
  */
-import { expectedD } from './drawingLayout';
-import { ENTRY_FIB, entryLevelOf, fibLevel } from './entryLevel';
+import { ARROW_SLANT, ringSpot } from './drawingLayout';
+import { ENTRY_FIB, entryLevelOf, fibLevel, pendingEntryOf, type PendingEntry } from './entryLevel';
 import type { EntrySettings } from './entrySettings';
 import { CHAR_PX } from './labelFit';
 import { FINAL_POINT, type ScanFormation } from './scan';
 import type { Candidate, Side } from './types';
 
-export type DArrowState = 'wait' | 'near' | 'bBreak' | 'invalid' | 'open';
+export type DArrowState = 'wait' | 'near' | 'signal' | 'bBreak' | 'invalid' | 'open';
 
 /** Rest bis zum D (in Pips), ab dem der Ring blinkt */
 export const NEAR_PIPS = 5;
@@ -108,7 +112,9 @@ export interface DArrowModel {
   state: DArrowState;
   side: Side;
   /** D-Niveau: Linie über den Chart, Beschriftung links */
-  level: { y: number; x1: number; x2: number; label: string; strength: 'strong' | 'faint'; /** Kesikli (fiyat gelmeden) */ dashed?: boolean; /** Senkrechte Verschiebung der Schrift, wenn sie sonst eine andere überdeckt (`separateLabels`) */ labelDy?: number } | null;
+  level: { y: number; /** Nur schräge Linie (Nacken, Flagge): Höhe bei `x1` und `x2`, Knick an der letzten Kerze, `y` gilt am Ring */ y1?: number; y2?: number; mid?: { x: number; y: number }; x1: number; x2: number; label: string; strength: 'strong' | 'faint'; /** Kesikli (fiyat gelmeden) */ dashed?: boolean; /** Senkrechte Verschiebung der Schrift, wenn sie sonst eine andere überdeckt (`separateLabels`) */ labelDy?: number } | null;
+  /** Ring am Endpunkt mit Name und Notiz; nur Formationen, deren Endpunkt nicht D ist */
+  marker?: { x: number; y: number; label: string; labelY: number; note: string | null; noteY: number; anchor: 'middle' | 'end' } | null;
   /** Pfeil vom letzten Schluss zum Ziel (D-Ring oder B) */
   arrow: { x1: number; y1: number; x2: number; y2: number; color: string } | null;
   /** Pip yazısı okun yanında */
@@ -145,11 +151,25 @@ export interface DArrowModel {
 
 const dLevelOf = entryLevelOf;
 
+/** Senkrechter Abstand der Pfeilspitze von der Ringmitte (px) */
+const TIP_GAP = 8;
+
+/** Schräger Pfeil (1208-A3.4) von Höhe `fromY` zum Ziel (`tx`, `ty`): die Gerade liefe in die Ringmitte, die Spitze hält `TIP_GAP` davor (auf derselben Geraden) */
+function slanted(tx: number, ty: number, fromY: number) {
+  const rise = Math.abs(ty - fromY);
+  const up = fromY < ty ? -1 : 1;
+  // Kurs fast am Niveau: der Abstand schrumpft mit, sonst zeigte der Pfeil vom Ring weg
+  const gap = Math.min(TIP_GAP, rise / 2);
+  return { x1: tx - ARROW_SLANT * rise, y1: fromY, x2: tx - ARROW_SLANT * gap, y2: ty + up * gap };
+}
+
 const COLOR = { buy: 'var(--success)', sell: 'var(--danger)', warn: 'var(--warning)', bad: 'var(--danger)', target: 'var(--info)', muted: 'var(--muted-foreground)' } as const;
 
 export function layoutDArrow(input: DArrowInput): DArrowModel | null {
   const { candidate: c, form, width, lastBar, barSec, pip, x, y, text, fmt, ratio: fmtRatio, pips, ruleName } = input;
-  if (FINAL_POINT[form] !== 'D' || pip <= 0) return null;
+  const harmonic = FINAL_POINT[form] === 'D';
+  // Ungültig und offener Handel zeigen nur die Harmoniken
+  if (pip <= 0 || (!harmonic && c.verdict !== 'forming')) return null;
   const rules = RULES[form];
   const side = c.side;
   const lx0 = x(lastBar.time);
@@ -161,8 +181,9 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
   const targetLabel = (ratio: number | null) =>
     ratio !== null && ENTRY_FIB[form] ? text('formation.dArrow.targetRatio', { leg: ENTRY_FIB[form]!.leg, ratio: fmt(ratio) }) : text('formation.dArrow.target');
   const levelX1 = (() => {
-    const p = c.points.X ?? c.points.A;
-    const px = p ? x(p.time) : null;
+    // Beginn der Giriş çizgisi: X bzw. A der Harmoniken, sonst die Stelle des Niveaus
+    const from = harmonic ? (c.points.X ?? c.points.A)?.time : (pendingEntryOf(c, form)?.from ?? undefined);
+    const px = from === undefined ? null : x(from);
     return px === null ? 0 : Math.max(0, px);
   })();
 
@@ -276,48 +297,43 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
     };
   }
 
-  // ---- Im Aufbau: ein erwartetes D gibt es nur dann, wenn Niveau und Zeit stehen ----
+  // ---- Im Aufbau: ein erwarteter Endpunkt steht nur, wenn Niveau und Ring bestimmbar sind (`ringSpot`) ----
   if (c.verdict !== 'forming') return null;
-  const exp = expectedD(c, form, { time: lastBar.time, step: barSec });
-  const price = exp?.price ?? dLevel?.price ?? null;
-  if (price === null) return null;
-  const ex = exp ? x(exp.time) : null;
-  const dx = Math.min(width - 8, Math.max(ex ?? lx0, lx0));
-  const dy = y(price);
-  if (dy === null) return null;
+  const spot = ringSpot({ candidate: c, form, width, lastBar, barSec, x, y, opts: input.opts, live: input.live });
+  if (!spot) return null;
+  const { price, x: dx, y: dy, pending } = spot;
   const ratio = dLevel && Math.abs(dLevel.price - price) < 1e-9 ? dLevel.ratio : null;
   const breakCheck = rules?.bBreak ? c.checks.find((k) => k.id === rules.bBreak) : undefined;
   const bPending = breakCheck?.state === 'unmet';
-  const missingRules = c.checks.filter((k) => k.kind === 'required' && k.state !== 'met').map((k) => ruleName(k.id));
-  // A1.3: Messpunkt = laufender Preis (Standard) oder letzter Schluss; der Pfeil beginnt dort
-  const remaining = Math.abs(fromPrice - price) / pip;
-  const fromY = o ? y(fromPrice) : ly;
-  const fromX = o && live !== null ? (x(lastBar.time + barSec) ?? lx) : lx;
-  const strongLevelX1 = levelX1;
-  const leg = dLevel?.leg ?? null;
-  // A1.1: Giriş çizgisi; „D hedefi“ çizgisi ihr aufgegangen. Kaynak yazısı kapalıysa yalnız „Giriş“
-  const entryLabel = o?.source && ratio !== null && leg ? text('formation.dArrow.entrySource', { leg, ratio: fmt(ratio) }) : text('formation.dArrow.entry');
-  const levelLabel = o ? entryLabel : targetLabel(ratio);
+  const missingRules = c.checks.filter((k) => k.kind === 'required' && k.state !== 'met' && (harmonic || !k.inactive)).map((k) => ruleName(k.id));
+  // CDT: Zone berührt, Einstieg wartet (A3.3): kein Pfeil, kein Rest
+  const waiting = pending?.waiting ?? null;
+  // A1.3: Messpunkt = laufender Preis (Standard) oder letzter Schluss; der Pfeil beginnt auf dessen Höhe
+  const remaining = waiting ? 0 : Math.abs(fromPrice - price) / pip;
+  const fromY = spot.fromY;
   const lineVisible = !o || o.entryWhen === 'always';
   const arrowText = (n: number) => (o?.pips ? text('formation.dArrow.pips', { pips: pips(n) }) : null);
   const fromCloseNote = o && o.from === 'close' ? text('formation.dArrow.fromClose') : '';
+  // A1.1: Giriş çizgisi; „D hedefi“ çizgisi ihr aufgegangen. Kaynak yazısı kapalıysa yalnız „Giriş“
+  const entryLabel = o?.source && ratio !== null && dLevel?.leg ? text('formation.dArrow.entrySource', { leg: dLevel.leg, ratio: fmt(ratio) }) : text('formation.dArrow.entry');
+  const levelLabel = o || !harmonic ? entryLabel : targetLabel(ratio);
+  const label = (tx: number, a: { x1: number; y1: number; x2: number; y2: number }, n: number) => (o && arrowText(n) ? { x: (a.x1 + tx) / 2 - 8, y: (a.y1 + a.y2) / 2 + 4, text: arrowText(n)! } : null);
 
   if (bPending && c.points.B) {
     const B = c.points.B;
     const by = y(B.price);
     if (by !== null) {
-      const above = (fromY ?? ly) < by;
-      const ty = by + (above ? -8 : 8);
+      const above = fromY < by;
       const arrowColor = o && o.arrowColor === 'gray' ? COLOR.muted : COLOR.warn;
-      const x1 = o ? fromX : lx;
-      const y1 = o ? (fromY ?? ly) : ly;
+      const tx = Math.min(width - 8, Math.max(dx, spot.fromX + ARROW_SLANT * Math.abs(by - fromY)));
+      const line = slanted(tx, by, fromY);
       const toB = Math.abs(fromPrice - B.price) / pip;
       return {
         state: 'bBreak',
         side,
-        level: lineVisible ? { y: dy, x1: strongLevelX1, x2: width - 6, label: levelLabel, strength: 'faint', dashed: true } : null,
-        arrow: { x1, y1, x2: dx - 2, y2: ty, color: arrowColor },
-        arrowLabel: o && arrowText(toB) ? { x: x1 - 8, y: (y1 + ty) / 2 + 4, text: arrowText(toB)! } : null,
+        level: lineVisible ? { y: dy, x1: levelX1, x2: width - 6, label: levelLabel, strength: 'faint', dashed: true } : null,
+        arrow: { ...line, color: arrowColor },
+        arrowLabel: label(tx, line, toB),
         ring: null,
         reason: null,
         pill: { x: Math.max(2, dx - 12), y: by + (above ? -26 : 26), main: text('formation.dArrow.bPill', { price: fmt(B.price) }), badge: text('formation.dArrow.bBadge'), color: COLOR.warn },
@@ -325,7 +341,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
         entryPrice: price,
         bPrice: B.price,
         dRing: { x: dx, y: dy },
-        hit: { x: Math.max(0, Math.min(lx, dx) - 150), y: Math.min(ly, by) - 44, w: Math.abs(dx - lx) + 170, h: Math.abs(by - ly) + 70 },
+        hit: { x: Math.max(0, Math.min(lx, dx) - 150), y: Math.min(ly, by) - 44, w: Math.abs(tx - lx) + 170, h: Math.abs(by - ly) + 70 },
         tip: {
           title: text('formation.dArrow.tip.b.title'),
           body: text('formation.dArrow.tip.b.body', { price: fmt(B.price) }),
@@ -335,30 +351,84 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
     }
   }
 
-  const near = remaining <= NEAR_PIPS;
+  const near = !waiting && remaining <= NEAR_PIPS;
   const color = COLOR[side];
-  const above = ly < dy;
-  const ty = dy + (above ? -8 : 8);
   const arrowColor = o && o.arrowColor === 'gray' ? COLOR.muted : color;
-  const x1 = o ? fromX : lx;
-  const y1 = o ? (fromY ?? ly) : ly;
+  const line = waiting ? null : slanted(dx, dy, fromY);
+  let state: DArrowState = near ? 'near' : 'wait';
+  if (waiting) state = 'signal';
+  // Ring unter dem Kurs: Name und Notiz stehen darunter, sonst darüber
+  const under = dy >= fromY;
+  let note: string | null = pending?.how === 'close' ? text('formation.dArrow.note.close') : null;
+  if (waiting) note = text(waiting === 'CDT-13' ? 'formation.dArrow.note.reversal' : 'formation.dArrow.note.rsi');
+  const edge = dx > width - (note ? note.length * CHAR_PX / 2 + 4 : 16);
+  const marker: DArrowModel['marker'] = pending ? { x: dx, y: dy, label: `${FINAL_POINT[form]}?`, labelY: dy + (under ? 19 : -11), note, noteY: dy + (under ? 33 : -26), anchor: edge ? 'end' : 'middle' } : null;
+  // Giriş çizgisi: waagerecht auf dem Niveau; bei Nacken- und Flaggenlinie entlang der Linie
+  const level: DArrowModel['level'] = lineVisible ? { y: dy, x1: levelX1, x2: width - 6, label: levelLabel, strength: 'strong', dashed: true } : null;
+  let tagY = dy;
+  if (pending?.sloped) {
+    // Rechts der letzten Kerze zählt der Kerzenabstand; links davon fehlen Wochenenden auf der Achse, darum zwei Stücke: Ankerpunkt → letzte Kerze → Rand
+    const nextX = x(lastBar.time + barSec);
+    const rightY = nextX === null || nextX === spot.lastX ? dy : y(pending.priceAt(lastBar.time + ((width - 6 - spot.lastX) / (nextX - spot.lastX)) * barSec));
+    const midY = y(pending.priceAt(lastBar.time));
+    const anchorX = pending.from === null ? null : x(pending.from);
+    const anchorY = pending.from === null ? null : y(pending.priceAt(pending.from));
+    if (rightY !== null && midY !== null) {
+      if (level) {
+        const mid = { x: Math.min(width - 6, spot.lastX), y: midY };
+        let start = mid;
+        if (anchorX !== null && anchorY !== null && anchorX < mid.x) {
+          // Anker links außerhalb: am Rand abschneiden
+          const cut = Math.max(0, anchorX);
+          start = { x: cut, y: anchorY + ((mid.y - anchorY) * (cut - anchorX)) / (mid.x - anchorX) };
+        }
+        Object.assign(level, { x1: start.x, y1: start.y, mid, y2: rightY });
+      }
+      tagY = rightY;
+    }
+  }
+  const waitingText = waiting ? note! : `${text(near ? 'formation.dArrow.tag.near' : 'formation.dArrow.tag.waiting', { pips: pips(remaining) })}${fromCloseNote}`;
+  const meta = text('formation.dArrow.tip.meta', { close: fmt(fromPrice), pips: pips(remaining), missing: missingRules.join(', ') || (harmonic ? '' : '—') });
   return {
-    state: near ? 'near' : 'wait',
+    state,
     side,
-    level: lineVisible ? { y: dy, x1: strongLevelX1, x2: width - 6, label: levelLabel, strength: 'strong', dashed: true } : null,
-    arrow: { x1, y1, x2: dx - 5, y2: o ? dy + ((fromY ?? ly) < dy ? -8 : 8) : ty, color: arrowColor },
-    arrowLabel: o && arrowText(remaining) ? { x: x1 - 8, y: (y1 + dy) / 2 + 4, text: arrowText(remaining)! } : null,
+    level,
+    marker,
+    arrow: line ? { ...line, color: arrowColor } : null,
+    arrowLabel: line ? label(dx, line, remaining) : null,
     ring: near ? { x: dx, y: dy } : null,
     reason: null,
-    pill: { x: Math.max(2, dx - 14), y: dy + (above ? 26 : -26), main: `${sideWord} ${fmt(price)}`, badge: text('formation.dArrow.badge', { pips: pips(remaining) }), color },
-    tag: o?.status === 'tag' ? tagOf(dy, fromY, tagSide, `${text(near ? 'formation.dArrow.tag.near' : 'formation.dArrow.tag.waiting', { pips: pips(remaining) })}${fromCloseNote}`, color, { pulse: near && o.pulse }) : null,
+    pill: { x: Math.max(2, dx - 14), y: dy + (ly < dy ? 26 : -26), main: `${sideWord} ${fmt(price)}`, badge: waiting ? note! : text('formation.dArrow.badge', { pips: pips(remaining), point: FINAL_POINT[form] }), color },
+    tag: o?.status === 'tag' ? tagOf(tagY, fromY, tagSide, waitingText, color, { pulse: near && o.pulse }) : null,
     entryPrice: price,
     dRing: { x: dx, y: dy },
-    hit: { x: Math.max(0, Math.min(lx, dx) - 150), y: Math.min(ly, dy) - 44, w: Math.abs(dx - lx) + 170, h: Math.abs(dy - ly) + 70 },
-    tip: {
-      title: text(near ? 'formation.dArrow.tip.near.title' : 'formation.dArrow.tip.wait.title', { side: sideWord }),
-      body: text('formation.dArrow.tip.wait.body', { price: fmt(price), side: sideWord }),
-      meta: text('formation.dArrow.tip.meta', { close: fmt(fromPrice), pips: pips(remaining), missing: missingRules.join(', ') }),
-    },
+    hit: { x: Math.max(0, Math.min(lx, dx) - 150), y: Math.min(ly, dy) - 44, w: Math.abs(dx - lx) + 170, h: Math.abs(dy - ly) + (marker ? 96 : 70) },
+    tip: pending
+      ? { ...pointTip(pending, waiting), meta }
+      : {
+          title: text(near ? 'formation.dArrow.tip.near.title' : 'formation.dArrow.tip.wait.title', { side: sideWord }),
+          body: text('formation.dArrow.tip.wait.body', { price: fmt(price), side: sideWord }),
+          meta,
+        },
   };
+
+  /** Titel und Text der Formationen ohne D (1208-A3.1.1): was erwartet wird und wie der Einstieg entsteht */
+  function pointTip(p: PendingEntry, wait: PendingEntry['waiting']): { title: string; body: string } {
+    const params = { point: FINAL_POINT[form], side: text(side === 'buy' ? 'formation.dArrow.word.buy' : 'formation.dArrow.word.sell'), price: fmt(price) };
+    if (wait) {
+      const kind = wait === 'CDT-13' ? 'reversal' : 'rsi';
+      return { title: text(`formation.dArrow.tip.signal.${kind}.title`, params), body: text(`formation.dArrow.tip.signal.${kind}.body`, params) };
+    }
+    const title = text('formation.dArrow.tip.point.title', params);
+    if (p.how === 'close') {
+      let shape = p.sloped ? 'flag' : 'zone';
+      if (form === 'OBO') shape = 'neck';
+      const body = text(`formation.dArrow.tip.close.${shape}.${side === 'buy' ? 'above' : 'below'}`, params);
+      return { title, body: p.shapeOpen ? `${body} ${text('formation.dArrow.tip.close.shapeOpen')}` : body };
+    }
+    if (p.how === 'touch') return { title, body: text(form === 'LIB' ? 'formation.dArrow.tip.touch.edge' : 'formation.dArrow.tip.touch.fib', params) };
+    // CDT: RSI an H1 steht fest; fehlt das Extrem, braucht der Einstieg die Umkehrkerze (CDT-13)
+    const rsiMet = c.checks.find((k) => k.id === 'CDT-12')?.state === 'met';
+    return { title, body: text(rsiMet ? 'formation.dArrow.tip.cdt.rsi' : 'formation.dArrow.tip.cdt.reversal', params) };
+  }
 }
