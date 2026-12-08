@@ -3,8 +3,8 @@ date: 2026-12-08
 author: Claude
 type: plan
 status: open
-pr: []
-features: []
+pr: [790]
+features: [BKT-32]
 areas: [frontend, backtest, formation-history]
 ---
 
@@ -36,12 +36,28 @@ Product filter: "Favorites" (the formation favorites of the chart page), "All" (
 - The Formation tab does not share the selected history set with the "Geçmiş" window (`useFormationHistoryStore.selectedKey`). A selection on the backtest page must not change the chart page.
 - A change of the trend rule selects a different history set (the set key includes the trend settings). A set that was not scanned is scanned.
 
+## Step 2: decisions
+`frontend_nextjs/src/lib/formation/backtestStats.ts` (BKT-32): `backtestStats`, `groupStats`, `sortGroups`, `findingsOf`, `pieSlices`. The input is the ended rows of the formation history.
+
+| Point | Decision |
+|---|---|
+| "Combination" in the findings | formation × timeframe; the product is a second answer (`bestSymbolOfBest`) |
+| Rank of "best" and "weakest" (timeframe, product, combination) | robustness score |
+| "Avoid" with more than one candidate | the lowest score among combinations with ≥ 8 trades and total R < 0 |
+| Trades that close at the same time | one step of the drawdown curve, because their order is not known |
+| A group where no row has `result_r` | not in the list |
+| Sums near zero (rounding rest) | zero, thus not a profit and not a positive month |
+
+The most robust combination can have a negative total R, when all combinations with enough trades lose. Step 3 must read `best.stats.totalR` before the text praises the combination.
+
 ## Verification
 Not verified. This is a plan. The design was checked on 2026-12-08: 73 states of the final design page were run in Node (each view, filter combinations, empty selections, clicks). 7 defects in the design code were found and fixed.
 
+Step 2, 2026-12-08: `scripts/features/run.sh e2e BKT-32`: 19 tests passed. 7 deliberate defects in `backtestStats.ts` (sort order, rounding, two label limits, pie order, weakest group) each made at least one test fail.
+
 ## Open points
 - [ ] Step 1: tabs.
-- [ ] Step 2: pure functions.
+- [x] Step 2: pure functions.
 - [ ] Step 3: Formation tab, filters, Pie and Findings.
 - [ ] Step 4: backward scan (measurement first).
 - [ ] Step 5: the other 9 views.
