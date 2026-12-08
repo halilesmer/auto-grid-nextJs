@@ -7,6 +7,7 @@
  * Der Zustand liegt in `state` und kann pro Test verändert werden.
  */
 import { spreadGuardError } from '../../src/lib/spreadGuardSettings';
+import { MAX_PREF_BYTES, prefBytes } from '../../src/lib/chart-workspace/chartPrefs';
 import { defaultZone } from '../../src/utils/zoneHelpers';
 import { parsePresetData, type BacktestPreset } from '../../src/lib/backtest/presets';
 import type { Page, Route, WebSocketRoute } from '@playwright/test';
@@ -1128,6 +1129,7 @@ export class MockWorker {
     if (seg[0] === 'me' && seg[1] === 'prefs' && seg.length === 3 && method === 'PUT') {
       const value = (body as { value?: unknown } | null)?.value;
       if (!/^[a-z0-9_-]{1,40}$/.test(seg[2]) || !value || typeof value !== 'object' || Array.isArray(value)) return { status: 422, body: { detail: 'invalid user pref' } };
+      if (prefBytes(value) > MAX_PREF_BYTES) return { status: 413, body: { detail: 'value too large' } };
       if (this.userPrefsFail) return { status: 500, body: { detail: 'user prefs failed' } };
       this.userPrefs[principal.id] = { ...(this.userPrefs[principal.id] ?? {}), [seg[2]]: value as Json };
       return ok({ user_id: principal.id, key: seg[2], value });

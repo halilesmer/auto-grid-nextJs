@@ -1,6 +1,6 @@
 /**
  * Zeilen der Alarm-Matrix (1202-A3): „Alle Favoriten“ und je Produkt eine eigene Zeile. Reine Funktionen ohne React und Speicher.
- * Die Zeile „Alle Favoriten“ ist `prefs` (Ereignisse, Systemmeldung, Ton; Worker). Die Produktzeilen liegen je Konto im Browser (`rules`).
+ * Die Zeile „Alle Favoriten“ ist `prefs` (Ereignisse, Systemmeldung, Ton; Worker). Die Produktzeilen liegen je Konto im Worker (`rules`, alarmRows.ts).
  */
 import { ALARM_EVENTS, type AlarmEvent, type AlarmRule } from './alarm';
 import type { AlarmPrefs } from './alarmPersonal';
@@ -37,7 +37,7 @@ export function setAll(rule: AlarmRule, on: boolean, locked: readonly RuleField[
 
 export const isAlarmEvent = (value: unknown): value is AlarmEvent => ALARM_EVENTS.includes(value as AlarmEvent);
 
-/** Gespeicherte Produktzeile aus dem Browser: Fehlendes ist aus */
+/** Gespeicherte Produktzeile aus dem alten Browser-Eintrag: Fehlendes ist aus */
 export function parseRule(value: unknown): AlarmRule | null {
   if (typeof value !== 'object' || value === null) return null;
   const v = value as { events?: Record<string, unknown>; system?: unknown; sound?: unknown };

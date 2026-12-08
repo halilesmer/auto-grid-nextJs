@@ -9,6 +9,8 @@ import { DEFAULT_ALERTS, normalizeAlerts } from '@/lib/newsAlerts';
 import { DEFAULT_FILTER, normalizeFilter } from '@/lib/news';
 import { isThemePreference, type ThemePreference } from '@/lib/theme';
 import { DEFAULT_PERSONAL, parsePersonal, personalValue, readLegacyPersonal, stripLegacyPersonal } from '@/lib/formation/alarmPersonal';
+import { DEFAULT_ROWS, legacyRowsAreForeign, parseRows, readLegacyRows, retireLegacyRows, rowsValue, sameRows } from '@/lib/formation/alarmRows';
+import { favoritesRule } from '@/lib/formation/alarmScope';
 import { CHART_PREFS_BACKUP_KEY, CHART_PREFS_OWNER_KEY, CHART_PREF_KEYS, MAX_PREF_BYTES, isChartPrefKey, pickLegacyAppearance, prefBytes, registerChartPrefWriter, type ChartPrefKey } from '@/lib/chart-workspace/chartPrefs';
 import { applyChartPref, currentChartPref, defaultChartPref, differsFromDefault } from './chartPrefsBridge';
 import { useAnalysisPrefsStore } from './useAnalysisPrefsStore';
@@ -39,6 +41,7 @@ export type PrefKey =
   | 'chart_tf'
   | 'chart_colors'
   | 'formation_alarm'
+  | 'formation_alarm_rows'
   | 'metrics_pinned'
   | ChartPrefKey;
 export type PrefStatus = 'saving' | 'saved' | 'failed';
@@ -149,6 +152,8 @@ function current(key: PrefKey): Record<string, unknown> {
       return { colors: [...useCustomColorsStore.getState().colors] };
     case 'formation_alarm':
       return personalValue(useAlarmPrefsStore.getState().personal);
+    case 'formation_alarm_rows':
+      return rowsValue(useAlarmPrefsStore.getState().rows);
     case 'metrics_pinned':
       return { pinned: useMetricsPrefsStore.getState().pinned };
   }
@@ -193,6 +198,9 @@ function apply(key: PrefKey, value: Record<string, unknown>): void {
     case 'formation_alarm':
       useAlarmPrefsStore.setState({ personal: parsePersonal(value), loaded: true });
       break;
+    case 'formation_alarm_rows':
+      useAlarmPrefsStore.setState({ rows: parseRows(value), rowsLoaded: true });
+      break;
     case 'metrics_pinned':
       useMetricsPrefsStore.setState({ pinned: value.pinned !== false });
       break;
@@ -200,7 +208,7 @@ function apply(key: PrefKey, value: Record<string, unknown>): void {
 }
 
 /** Worker'da değer yok: varsayılan geçerli olur. Bildirim süresi seçilmediyse eski süreler (toast'ta null) kalır. */
-function resetToDefault(key: 'toast_duration' | 'news_filter' | 'news_alerts' | 'chart_tf' | 'chart_colors' | 'formation_alarm' | 'metrics_pinned'): void {
+function resetToDefault(key: 'toast_duration' | 'news_filter' | 'news_alerts' | 'chart_tf' | 'chart_colors' | 'formation_alarm' | 'formation_alarm_rows' | 'metrics_pinned'): void {
   if (key === 'toast_duration') {
     useToastPrefsStore.setState({ seconds: parseToastSeconds(undefined) });
     setUserToastMs(null);
@@ -208,6 +216,7 @@ function resetToDefault(key: 'toast_duration' | 'news_filter' | 'news_alerts' | 
   else if (key === 'news_alerts') apply(key, { alerts: DEFAULT_ALERTS.alerts.map((a) => ({ ...a })) });
   else if (key === 'chart_tf') apply(key, {});
   else if (key === 'formation_alarm') apply(key, personalValue(DEFAULT_PERSONAL));
+  else if (key === 'formation_alarm_rows') apply(key, rowsValue(DEFAULT_ROWS));
   else if (key === 'metrics_pinned') apply(key, { pinned: true });
   else apply(key, { colors: [] });
 }
@@ -228,6 +237,8 @@ function setStatus(key: PrefKey, status: PrefStatus | undefined, clearAfterMs?: 
 /** Worker'dan okunan tercihleri uygular (kullanıcı bu arada dokunduysa onun değeri kalır). */
 function applyLoaded(prefs: Record<string, unknown>, userId: string | null): void {
   const untouched = (key: PrefKey) => versions[key] === undefined;
+  // Vor applyChartPrefs gelesen (das den Besitzer neu setzt): gehören die alten Alarm-Zeilen einem anderen Benutzer?
+  const foreignRows = legacyRowsAreForeign(userId, browserOwner());
   const loc = prefs.locale as { locale?: unknown } | undefined;
   if (untouched('locale') && isLocale(loc?.locale)) apply('locale', { locale: loc.locale });
   const th = prefs.theme as { theme?: unknown } | undefined;
@@ -235,15 +246,16 @@ function applyLoaded(prefs: Record<string, unknown>, userId: string | null): voi
   if (untouched('tooltip_delay')) apply('tooltip_delay', { ...parseDelay(prefs.tooltip_delay) });
   if (untouched('tooltip_hold')) apply('tooltip_hold', { ...parseHold(prefs.tooltip_hold) });
   // Yeni anahtarlar: değer varsa uygulanır; yoksa varsayılana dönülür (önceki kullanıcının değeri kalmasın)
-  for (const key of ['toast_duration', 'news_filter', 'news_alerts', 'chart_tf', 'chart_colors', 'formation_alarm', 'metrics_pinned'] as const) {
+  for (const key of ['toast_duration', 'news_filter', 'news_alerts', 'chart_tf', 'chart_colors', 'formation_alarm', 'formation_alarm_rows', 'metrics_pinned'] as const) {
     const stored = prefs[key];
     // Alarm und Kennzahlen-Schalter sind vor dem Laden nicht schreibbar: der Worker-Wert gilt auch nach Benutzerwechsel oder neuem Laden
-    const serverOwned = key === 'formation_alarm' || key === 'metrics_pinned';
+    const serverOwned = key === 'formation_alarm' || key === 'formation_alarm_rows' || key === 'metrics_pinned';
     if (serverOwned) delete confirmed[key];
     if (!serverOwned && !untouched(key)) continue;
     // Kein Wert im Worker: die alten Browser-Werte werden unten übernommen (USR-15), bis dahin gelten sie
     if (!isRecord(stored) && key === 'formation_alarm' && readLegacyPersonal()) continue;
     if (!isRecord(stored) && key === 'metrics_pinned' && readLegacyPinned() !== null) continue;
+    if (!isRecord(stored) && key === 'formation_alarm_rows' && !foreignRows && legacyRows()) continue;
     if (isRecord(stored)) apply(key, stored);
     else resetToDefault(key);
   }
@@ -253,6 +265,11 @@ function applyLoaded(prefs: Record<string, unknown>, userId: string | null): voi
   if (!serverKeys.has('chart_colors')) void migrateLocalColors();
   if (!serverKeys.has('formation_alarm')) void migrateLocalAlarm();
   else stripLegacyPersonal(); // der Worker hat den Wert: alte Browser-Felder sind überholt
+  // Zeilen eines anderen Benutzers bleiben unberührt im Browser
+  if (!foreignRows) {
+    if (serverKeys.has('formation_alarm_rows')) dropLocalRows();
+    else void migrateLocalRows();
+  }
   if (!serverKeys.has('metrics_pinned')) void migrateLocalPinned();
   else removeLegacyPinned();
 }
@@ -343,7 +360,7 @@ export const useUserPrefsStore = create<UserPrefsState>()(() => ({
       if (!opts?.quiet) toast.error(t('prefs.toast.notloaded.text', { name: label().name }), { title: t('prefs.toast.notloaded'), duration: 8_000 });
       return;
     }
-    if (isChartPrefKey(key) && prefBytes(value) > MAX_PREF_BYTES) {
+    if ((isChartPrefKey(key) || key === 'formation_alarm_rows') && prefBytes(value) > MAX_PREF_BYTES) {
       // Worker değer başına 8 KB kabul eder: önce kullanıcıya nedenini söyle (413 yerine)
       if (!opts?.quiet) toast.error(t('prefs.toast.toolarge.text', { name: label().name }), { title: t('prefs.toast.toolarge'), duration: 8_000 });
       return;
@@ -507,6 +524,32 @@ async function migrateLocalAlarm(): Promise<void> {
   useAlarmPrefsStore.setState({ personal: legacy, loaded: true });
   await useUserPrefsStore.getState().change('formation_alarm', personalValue(legacy), alarmLabel, { silent: true, quiet: true });
   if (useUserPrefsStore.getState().status.formation_alarm === 'saved') stripLegacyPersonal();
+}
+
+function browserOwner(): string | null {
+  try {
+    return localStorage.getItem(CHART_PREFS_OWNER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+const legacyRows = () => readLegacyRows(favoritesRule(useAlarmPrefsStore.getState().personal.prefs));
+
+/** Produktzeilen aus dem Browser (1208-A1): kein Wert im Worker → sie werden einmal geschrieben, danach gelöscht. */
+async function migrateLocalRows(): Promise<void> {
+  const legacy = legacyRows();
+  if (!legacy || versions.formation_alarm_rows !== undefined) return;
+  // Bis der Worker bestätigt, gelten die alten Zeilen
+  useAlarmPrefsStore.setState({ rows: legacy, rowsLoaded: true });
+  await useUserPrefsStore.getState().change('formation_alarm_rows', rowsValue(legacy), alarmLabel, { silent: true, quiet: true });
+  if (useUserPrefsStore.getState().status.formation_alarm_rows === 'saved') retireLegacyRows();
+}
+
+/** Der Worker hat Zeilen: die alten verschwinden, abweichende werden gesichert. */
+function dropLocalRows(): void {
+  const legacy = legacyRows();
+  retireLegacyRows(legacy && !sameRows(legacy, useAlarmPrefsStore.getState().rows) ? legacy : null);
 }
 
 /** „Kennzahlen angeheftet“ aus dem Browser (USR-15), gleiches Muster. */

@@ -1633,7 +1633,9 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
   const gartley = (symbol: string) => msg('formation.alarm.notice.both', { form: msg('formation.form.GAR'), side: msg('formation.side.buy'), symbol, tf: 'H4', point: 'D' });
   const ratesCalls = (worker: MockWorker) => worker.callsTo('GET', /\/market\/.*\/rates$/).length;
 
-  /** Gespeicherter Alarm im Browser vor dem ersten Laden; `memory` = gemerkter Stand je `${Konto}|${Symbol}` */
+  /** Eigene Zeilen des Demo-Kontos im Worker (1208-A1) */
+  const alarmRows = (worker: MockWorker) => Object.keys((worker.userPrefs.admin?.formation_alarm_rows as Record<string, { rows?: object }> | undefined)?.[DEMO_ID]?.rows ?? {});
+  /** Alter Alarm-Eintrag im Browser vor dem ersten Laden (die Übernahme schreibt ihn in den Worker); `memory` = gemerkter Stand je `${Konto}|${Symbol}` */
   async function seed(page: Page, stored: { active?: boolean; favoritesEnabled?: string[]; enabled?: string[]; memory?: Record<string, unknown>; forms?: string[]; system?: boolean; history?: Record<string, unknown[]>; account?: string }) {
     // Nur Gartley, damit jede Meldung einzeln kommt; `forms` wählt andere Formationen
     const { forms = ['GAR'], system = true, ...rest } = stored;
@@ -1811,7 +1813,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await remembered(page, 'GBPUSD');
     await openAlarmSettings(page);
     await page.getByTestId('formation-alarm-extra-EURUSD').click();
-    await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key) ?? '{}').enabled.length === 1, KEY);
+    await expect.poll(() => alarmRows(worker).length).toBe(1);
     await page.keyboard.press('Escape');
     const before = worker.callsTo('GET', /\/market\/.*\/rates$/).length;
     const since = () => worker.callsTo('GET', /\/market\/.*\/rates$/).slice(before).map((c) => c.query.get('symbol'));
@@ -1893,10 +1895,9 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     // Erst der Chart des Kontos: ein Panel, das in der Ladeleiste (ohne Konto) geöffnet wird, geht beim Wechsel verloren (UI-15, 1119-A9.1)
     await expect(page.getByTestId('timeframe-select')).toBeVisible();
     await openAlarmSettings(page);
-    const stored = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}'), KEY);
     await page.getByRole('switch', { name: msg('formation.alarm.favorites') }).click();
     await expect(page.getByRole('switch', { name: msg('formation.alarm.favorites') })).toBeChecked();
-    expect((await stored()).favoritesEnabled).toContain(DEMO_ID);
+    await expect.poll(() => (worker.userPrefs.admin?.formation_alarm_rows as Record<string, { fav?: boolean }> | undefined)?.[DEMO_ID]?.fav).toBe(true);
     await page.getByTestId('alarm-cell-favorites-system').click();
     await expect(page.getByTestId('alarm-cell-favorites-system')).toHaveAttribute('aria-checked', 'true');
     // Die Systemmeldung gehört dem Benutzer und liegt im Worker (USR-15)
@@ -1965,7 +1966,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await page.goto('/chart?symbol=EURUSD');
     await openAlarmSettings(page);
     await page.getByTestId('formation-alarm-extra-EURUSD').click();
-    await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key) ?? '{}').enabled.length === 0, KEY);
+    await expect.poll(() => alarmRows(worker).length).toBe(0);
   });
 
   test('Ein von einem anderen Tab neu gemerktes Konto wird gegen eine frische Kontoliste geprüft', { tag: '@FRM-30' }, async ({ page, worker }) => {

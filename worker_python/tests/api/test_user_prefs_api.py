@@ -92,3 +92,17 @@ def test_deleting_a_user_removes_the_preference_file(client, multi, worker_dir):
     assert client.delete(f"/api/users/{multi['ids']['anna']}", headers=multi["admin"]).status_code == 200
     assert not path.exists()
 
+
+
+@pytest.mark.feature("FRM-52")
+def test_alarm_rows_roundtrip_and_size(client, multi):
+    # 1208-A1: formasyon alarmının sembol satırları; hesap → {fav, rows: sembol → bit maskesi}.
+    # 400 satır genel 8 KB sınırının altında kalır (sınır büyütülmedi); kullanıcılar birbirini görmez.
+    value = {
+        f"1000000{a}": {"fav": True, "rows": {f"SYMBOL{i:03d}": 31 for i in range(100)}}
+        for a in range(4)
+    }
+    url = "/api/me/prefs/formation_alarm_rows"
+    assert client.put(url, json={"value": value}, headers=multi["anna"]).status_code == 200
+    assert client.get("/api/me/prefs", headers=multi["anna"]).json()["prefs"]["formation_alarm_rows"] == value
+    assert client.get("/api/me/prefs", headers=multi["ben"]).json()["prefs"] == {}

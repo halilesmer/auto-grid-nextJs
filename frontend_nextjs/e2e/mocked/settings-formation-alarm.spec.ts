@@ -26,17 +26,19 @@ async function openFormationTab(page: Page) {
 }
 
 test.describe('USR-15 Formasyon alarmı: Übernahme', () => {
-  test('Ohne Wert im Worker werden die persönlichen Felder aus dem Browser einmal geschrieben; Konto-Felder bleiben', { tag: '@USR-15' }, async ({ page, worker, dashboard }) => {
+  test('Ohne Wert im Worker werden die Felder des Benutzers aus dem Browser einmal geschrieben; der Stand des Geräts bleibt', { tag: '@USR-15' }, async ({ page, worker, dashboard }) => {
     const legacy = { active: false, prefs: { events: { valid: true, target: false }, forms: ['ABCD', 'GAR'], system: false, sound: true }, enabled: [`${DEMO_ID}|EURUSD`], favoritesEnabled: [DEMO_ID], memory: {}, history: {}, account: DEMO_ID };
     await seedLocal(page, { [KEY]: JSON.stringify(legacy) });
     await dashboard.open(DEMO_ID);
     await expect.poll(() => worker.userPrefs.admin?.formation_alarm).toEqual({ active: false, events: { watch: false, valid: true, target: false }, forms: ['ABCD', 'GAR'], system: false, sound: true });
-    // Das lokale Exemplar verliert nur die persönlichen Felder
+    // Die Zeile ohne Regel erbt Ereignisse und Ton der alten Auswahl (Zorunlu şartlar 2 + Ses 16)
+    await expect.poll(() => worker.userPrefs.admin?.formation_alarm_rows).toEqual({ [DEMO_ID]: { fav: true, rows: { EURUSD: 18 } } });
+    // Das lokale Exemplar verliert die Felder des Benutzers
     await expect.poll(async () => (await local(page, KEY))?.prefs).toBeUndefined();
+    await expect.poll(async () => (await local(page, KEY))?.enabled).toBeUndefined();
     const rest = await local(page, KEY);
     expect(rest.active).toBeUndefined();
-    expect(rest.enabled).toEqual([`${DEMO_ID}|EURUSD`]);
-    expect(rest.favoritesEnabled).toEqual([DEMO_ID]);
+    expect(rest.favoritesEnabled).toBeUndefined();
     expect(rest.account).toBe(DEMO_ID);
   });
 

@@ -1362,10 +1362,15 @@
     }
   },
   "FRM-52": {
-    "e2e": {
-      "datum": "2026-12-07",
+    "api": {
+      "datum": "2026-12-08",
       "status": "passed",
-      "tests": 19
+      "tests": 1
+    },
+    "e2e": {
+      "datum": "2026-12-08",
+      "status": "passed",
+      "tests": 25
     }
   },
   "FRM-55": {
@@ -2146,9 +2151,9 @@
   },
   "USR-09": {
     "api": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-08",
       "status": "passed",
-      "tests": 18
+      "tests": 1
     },
     "e2e": {
       "datum": "2026-11-15",
@@ -2191,7 +2196,7 @@
   },
   "USR-15": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-08",
       "status": "passed",
       "tests": 6
     }

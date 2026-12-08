@@ -13,11 +13,14 @@ import { formationUrl, notificationPermission } from '@/lib/formation/alarmNotif
 import { save, serverSnapshot, snapshot, subscribe, type Stored } from '@/lib/formation/alarmStore';
 import { SCAN_FORMATIONS, type ScanFormation } from '@/lib/formation/scan';
 import { useFavoritesScanStore } from '@/store/useFavoritesScanStore';
+import { useUserPrefsStore } from '@/store/useUserPrefsStore';
 
 const noSubscription = () => () => {};
 const NO_HISTORY: HistoryEntry[] = [];
+/** Vor dem Lesen aus dem Worker wird nichts gespeichert (der Fehlerhinweis kommt dann aus `change`): keine Erfolgsmeldung */
+const prefsReady = () => useUserPrefsStore.getState().loadState === 'ready';
 
-/** Ändert eine Zeile der Matrix: „Alle Favoriten“ liegt in `prefs` (Worker), eine Produktzeile in `rules` (Browser); ohne eigene Zeile beginnt sie bei „Alle Favoriten“ */
+/** Ändert eine Zeile der Matrix: „Alle Favoriten“ liegt in `prefs`, eine Produktzeile in `rules` (beide im Worker); ohne eigene Zeile beginnt sie bei „Alle Favoriten“ */
 function changeRow(current: Stored, accountId: string, row: string, change: (rule: AlarmRule) => AlarmRule): Stored {
   const inherited = favoritesRule(current.prefs);
   if (row === FAVORITES_ROW) {
@@ -80,7 +83,7 @@ export function useAlarmRules(accountId: string | null) {
       if (accountId === null) return;
       const scope = `${accountId}|${symbol}`;
       update((current) => ({ ...current, enabled: [...current.enabled.filter((x) => x !== scope), scope], rules: { ...current.rules, [scope]: rule ?? favoritesRule(current.prefs) } }));
-      if (!quiet) toast.info(t('formation.alarm.enabled', { symbol }), { duration: 6000 });
+      if (!quiet && prefsReady()) toast.info(t('formation.alarm.enabled', { symbol }), { duration: 6000 });
       if (rule?.system) void askPermission();
     },
     [accountId, update, askPermission],
@@ -145,7 +148,7 @@ export function useFormationAlarm(pageAccount: string | null) {
         ...current,
         favoritesEnabled: on ? [...current.favoritesEnabled.filter((x) => x !== accountId), accountId] : current.favoritesEnabled.filter((x) => x !== accountId),
       }));
-      if (on) toast.info(t('formation.alarm.favorites.enabled'), { duration: 6000 });
+      if (on && prefsReady()) toast.info(t('formation.alarm.favorites.enabled'), { duration: 6000 });
       // Beim Einschalten fragt der Browser nach der Erlaubnis; wird sie erteilt, geht die Systemmeldung an
       if (on && notificationPermission() === 'default') {
         await Notification.requestPermission();
