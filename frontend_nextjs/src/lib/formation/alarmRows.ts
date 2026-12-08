@@ -1,0 +1,135 @@
+/**
+ * Produktzeilen und Favoriten-Schalter des Formationsalarms (1208-A1): gehören dem Benutzer und liegen im Worker
+ * (`user_prefs`, Schlüssel `formation_alarm_rows`). Gemerkter Stand, Verlauf und Konto bleiben im localStorage.
+ * Ohne Store-Import, damit `useUserPrefsStore` und `alarmStore` ohne Kreis darauf zugreifen.
+ *
+ * Wert im Worker je Konto: `{ fav?: true, rows?: { <Produkt>: <Bitmaske> } }`. Eine Zeile als Zahl statt als Objekt braucht
+ * etwa 14 statt 140 Byte: die allgemeine Grenze von 8 KB je Wert reicht so für mehrere hundert Zeilen.
+ */
+import type { AlarmRule } from './alarm';
+import { getField, parseRule, setField, type RuleField } from './alarmScope';
+import { ALARM_STORAGE_KEY } from './alarmPersonal';
+
+export const ALARM_ROWS_BACKUP_KEY = 'grid-robot-formation-alarm-rows-backup';
+/** Besitzer der alten Zeilen, sobald ein anderer Benutzer diesen Browser benutzt */
+const ALARM_ROWS_OWNER_KEY = 'grid-robot-formation-alarm-rows-owner';
+
+/**
+ * Gehören die alten Zeilen einem anderen Benutzer? `browserOwner` = Besitzer des Browser-Speichers vor diesem Laden. Er wird beim
+ * Laden überschrieben, darum merken sich die Zeilen ihren Besitzer selbst; sie bleiben liegen, bis er wieder da ist.
+ */
+export function legacyRowsAreForeign(userId: string | null, browserOwner: string | null): boolean {
+  try {
+    const owner = localStorage.getItem(ALARM_ROWS_OWNER_KEY) ?? browserOwner;
+    if (owner === null || userId === null || owner === userId) return false;
+    localStorage.setItem(ALARM_ROWS_OWNER_KEY, owner);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface AlarmRows {
+  /** Produkte mit eigener Zeile: `${konto}|${produkt}` */
+  enabled: string[];
+  /** Stufen und Kanäle je `${konto}|${produkt}` */
+  rules: Record<string, AlarmRule>;
+  /** Konten, für die alle Favoriten gemeldet werden */
+  favoritesEnabled: string[];
+}
+
+export const DEFAULT_ROWS: AlarmRows = { enabled: [], rules: {}, favoritesEnabled: [] };
+
+/** Bit n der Maske = Feld n. Gespeichertes Format: die Reihenfolge bleibt, auch wenn die Matrix ihre Spalten umstellt. */
+const BITS: readonly RuleField[] = ['watch', 'valid', 'target', 'system', 'sound'];
+const NO_RULE: AlarmRule = { events: { watch: false, valid: false, target: false }, system: false, sound: false };
+
+const toMask = (rule: AlarmRule) => BITS.reduce((mask, field, i) => (getField(rule, field) ? mask | (1 << i) : mask), 0);
+const fromMask = (mask: number) => BITS.reduce((rule, field, i) => setField(rule, field, (mask & (1 << i)) !== 0), NO_RULE);
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+interface AccountValue {
+  fav?: true;
+  rows?: Record<string, number>;
+}
+
+/** Der Wert für `PUT /me/prefs/formation_alarm_rows` */
+export function rowsValue(rows: AlarmRows): Record<string, unknown> {
+  const accounts = new Map<string, AccountValue>();
+  const account = (id: string) => {
+    const found = accounts.get(id) ?? {};
+    accounts.set(id, found);
+    return found;
+  };
+  for (const id of rows.favoritesEnabled) account(id).fav = true;
+  for (const scope of rows.enabled) {
+    const cut = scope.indexOf('|');
+    const rule = rows.rules[scope];
+    if (cut < 1 || !rule) continue;
+    (account(scope.slice(0, cut)).rows ??= {})[scope.slice(cut + 1)] = toMask(rule);
+  }
+  return Object.fromEntries(accounts);
+}
+
+/** Wert aus dem Worker: alles wird geprüft, Ungültiges fällt weg */
+export function parseRows(value: unknown): AlarmRows {
+  const result: AlarmRows = { enabled: [], rules: {}, favoritesEnabled: [] };
+  if (!isRecord(value)) return result;
+  for (const [id, entry] of Object.entries(value)) {
+    if (!isRecord(entry)) continue;
+    if (entry.fav === true) result.favoritesEnabled.push(id);
+    for (const [symbol, mask] of Object.entries(isRecord(entry.rows) ? entry.rows : {})) {
+      if (typeof mask !== 'number' || !Number.isInteger(mask)) continue;
+      const scope = `${id}|${symbol}`;
+      result.enabled.push(scope);
+      result.rules[scope] = fromMask(mask);
+    }
+  }
+  return result;
+}
+
+export const sameRows = (a: AlarmRows, b: AlarmRows) => JSON.stringify(rowsValue(a)) === JSON.stringify(rowsValue(b));
+
+/** Die Felder des alten Browser-Eintrags (vor 1208-A1), geprüft; Fehlendes ist leer */
+export function parseLegacyRows(data: Record<string, unknown>): AlarmRows {
+  const rules: AlarmRows['rules'] = {};
+  for (const [scope, value] of Object.entries(isRecord(data.rules) ? data.rules : {})) {
+    const rule = parseRule(value);
+    if (rule) rules[scope] = rule;
+  }
+  return { enabled: strings(data.enabled), rules, favoritesEnabled: strings(data.favoritesEnabled) };
+}
+
+/**
+ * Zeilen aus dem alten Browser-Eintrag (Quelle der einmaligen Übernahme); null = nichts zu übernehmen. Ein leerer Eintrag
+ * zählt nicht, damit ein leeres Gerät im Worker nichts anlegt. Eine Zeile ohne Regel (Stand von vor der Matrix) erbt `inherited`.
+ */
+export function readLegacyRows(inherited: AlarmRule): AlarmRows | null {
+  try {
+    const data: unknown = JSON.parse(localStorage.getItem(ALARM_STORAGE_KEY) ?? 'null');
+    if (!isRecord(data)) return null;
+    const rows = parseLegacyRows(data);
+    if (rows.enabled.length === 0 && rows.favoritesEnabled.length === 0) return null;
+    return { ...rows, rules: Object.fromEntries(rows.enabled.map((scope) => [scope, rows.rules[scope] ?? inherited])) };
+  } catch {
+    return null;
+  }
+}
+
+/** Entfernt die alten Zeilen aus dem Browser-Eintrag. `backup`: der Worker hat andere Zeilen, diese werden vorher einmal gesichert. */
+export function retireLegacyRows(backup: AlarmRows | null = null): void {
+  try {
+    const data: unknown = JSON.parse(localStorage.getItem(ALARM_STORAGE_KEY) ?? 'null');
+    if (!isRecord(data) || !('enabled' in data || 'rules' in data || 'favoritesEnabled' in data)) return;
+    if (backup && !localStorage.getItem(ALARM_ROWS_BACKUP_KEY)) localStorage.setItem(ALARM_ROWS_BACKUP_KEY, JSON.stringify(rowsValue(backup)));
+    delete data.enabled;
+    delete data.rules;
+    delete data.favoritesEnabled;
+    localStorage.setItem(ALARM_STORAGE_KEY, JSON.stringify(data));
+    localStorage.removeItem(ALARM_ROWS_OWNER_KEY);
+  } catch {
+    /* gesperrter Speicher: beim nächsten Öffnen erneut */
+  }
+}

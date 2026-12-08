@@ -3,7 +3,7 @@
  * Ohne React-Bezug außer `subscribe`/`snapshot`/`serverSnapshot` für `useSyncExternalStore`.
  */
 import type { AlarmMemory, AlarmRule } from './alarm';
-import { parseRule } from './alarmScope';
+import { parseLegacyRows, rowsValue, sameRows, type AlarmRows } from './alarmRows';
 import { parseHistory, type HistoryEntry } from './alarmHistory';
 import { ALARM_STORAGE_KEY, DEFAULT_PERSONAL, parsePersonal, personalValue, samePersonal, type AlarmPersonal, type AlarmPrefs } from './alarmPersonal';
 import { alarmLabel, useUserPrefsStore } from '@/store/useUserPrefsStore';
@@ -14,21 +14,21 @@ const STORAGE_KEY = ALARM_STORAGE_KEY;
 export type { AlarmPrefs };
 
 /**
- * Der Alarm-Stand besteht aus zwei Teilen: den persönlichen Feldern des Benutzers (`active`, `prefs`; im Worker, USR-15)
- * und den Feldern je Konto (localStorage). `snapshot()` liefert beide zusammen; `save()` verteilt sie wieder.
+ * Der Alarm-Stand besteht aus zwei Teilen: den Feldern des Benutzers im Worker (`active`, `prefs`, USR-15; `enabled`, `rules`,
+ * `favoritesEnabled`, 1208-A1) und dem Stand dieses Geräts (localStorage). `snapshot()` liefert beide; `save()` verteilt sie.
  */
 export interface Stored {
   /** Hauptschalter des Alarms: aus = keine Suche, keine Meldung; alle Auswahlen bleiben. (Benutzer, Worker) */
   active: boolean;
   /** Ereignisse, Formationen, Systemmeldung, Ton (Benutzer, Worker) */
   prefs: AlarmPrefs;
-  /** Die persönlichen Felder sind aus dem Worker gelesen: vorher sucht und meldet der Alarm nicht */
+  /** Die Felder des Benutzers sind aus dem Worker gelesen: vorher sucht und meldet der Alarm nicht */
   personalLoaded: boolean;
-  /** Schalter je Konto und Symbol: `${konto}|${symbol}` */
+  /** Schalter je Konto und Symbol: `${konto}|${symbol}` (Benutzer, Worker) */
   enabled: string[];
-  /** Zeilen der Produkte mit eigenem Alarm: Stufen und Kanäle je `${konto}|${symbol}`. Ein Produkt in `enabled` ohne Eintrag erbt „Alle Favoriten“ (bis die Übernahme sie einträgt). */
+  /** Zeilen der Produkte mit eigenem Alarm: Stufen und Kanäle je `${konto}|${symbol}`. Ein Produkt in `enabled` ohne Eintrag erbt „Alle Favoriten“. (Benutzer, Worker) */
   rules: Record<string, AlarmRule>;
-  /** Konten, für die alle Favoriten gemeldet werden */
+  /** Konten, für die alle Favoriten gemeldet werden (Benutzer, Worker) */
   favoritesEnabled: string[];
   memory: Record<string, AlarmMemory>;
   /** Meldungsverlauf je Konto, neueste zuerst; getrennt von `memory`. Fehlt in älteren Speicherständen. */
@@ -37,10 +37,12 @@ export interface Stored {
   account: string | null;
 }
 
-/** Die Felder je Konto (im Browser gespeichert) */
-type LocalPart = Omit<Stored, 'active' | 'prefs' | 'personalLoaded'>;
+/** Der Stand dieses Geräts (im Browser gespeichert) */
+type LocalPart = Pick<Stored, 'memory' | 'history' | 'account'>;
+/** Alter Eintrag: vor 1208-A1 standen auch die Zeilen im Browser */
+type EntryPart = LocalPart & AlarmRows;
 
-const LOCAL_DEFAULTS: LocalPart = { enabled: [], rules: {}, favoritesEnabled: [], memory: {}, history: {}, account: null };
+const LOCAL_DEFAULTS: EntryPart = { enabled: [], rules: {}, favoritesEnabled: [], memory: {}, history: {}, account: null };
 
 export const DEFAULTS: Stored = { ...DEFAULT_PERSONAL, personalLoaded: false, ...LOCAL_DEFAULTS };
 
@@ -52,7 +54,7 @@ const isSeen = (value: unknown): value is { valid: boolean; target: boolean; wat
 };
 
 /** Gespeicherte Daten stammen aus dem Browser und können fehlen oder veraltet sein: alles wird geprüft, Fehlendes nimmt den Standard */
-export function parseLocal(raw: string | null): LocalPart {
+export function parseLocal(raw: string | null): EntryPart {
   if (!raw) return LOCAL_DEFAULTS;
   const data: Partial<Record<keyof Stored, unknown>> = JSON.parse(raw) ?? {};
   const memory: Stored['memory'] = {};
@@ -64,22 +66,15 @@ export function parseLocal(raw: string | null): LocalPart {
     const valid = parseHistory(entries);
     if (valid.length > 0) history[accountId] = valid;
   }
-  const rules: Stored['rules'] = {};
-  for (const [scope, value] of Object.entries((typeof data.rules === 'object' && data.rules !== null ? data.rules : {}) as Record<string, unknown>)) {
-    const rule = parseRule(value);
-    if (rule) rules[scope] = rule;
-  }
   return {
-    rules,
-    enabled: Array.isArray(data.enabled) ? data.enabled.filter((x): x is string => typeof x === 'string') : [],
-    favoritesEnabled: Array.isArray(data.favoritesEnabled) ? data.favoritesEnabled.filter((x): x is string => typeof x === 'string') : [],
+    ...parseLegacyRows(data as Record<string, unknown>),
     memory,
     history,
     account: typeof data.account === 'string' && data.account !== '' ? data.account : null,
   };
 }
 
-/** Ganzer alter Eintrag (Konto-Felder plus die früheren persönlichen Felder); die Prüfungen laufen ohne Browser darüber */
+/** Ganzer alter Eintrag (Stand des Geräts plus die früheren Felder des Benutzers); die Prüfungen laufen ohne Browser darüber */
 export function parseStored(raw: string | null): Stored {
   const legacy = raw ? (JSON.parse(raw) as { active?: unknown; prefs?: unknown } | null) : null;
   const personal = parsePersonal({ active: legacy?.active, ...(typeof legacy?.prefs === 'object' && legacy.prefs ? legacy.prefs : {}) });
@@ -88,14 +83,15 @@ export function parseStored(raw: string | null): Stored {
 
 let local: LocalPart | null = null;
 let merged: Stored | null = null;
-let mergedFrom: { local: LocalPart; personal: AlarmPersonal; loaded: boolean } | null = null;
+let mergedFrom: { local: LocalPart; personal: AlarmPersonal; rows: AlarmRows; loaded: boolean } | null = null;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
 
 function readLocal(): LocalPart {
   if (local) return local;
   try {
-    local = parseLocal(localStorage.getItem(STORAGE_KEY));
+    const { memory, history, account } = parseLocal(localStorage.getItem(STORAGE_KEY));
+    local = { memory, history, account };
   } catch (error) {
     // Speicher gesperrt oder Inhalt kaputt: der Alarm läuft mit Standardwerten im Arbeitsspeicher weiter
     console.warn('formation alarm: stored settings unreadable', error);
@@ -104,22 +100,23 @@ function readLocal(): LocalPart {
   return local;
 }
 
-/** Konto-Felder und persönliche Felder zusammen; dieselbe Referenz, solange sich keiner der Teile ändert (useSyncExternalStore) */
+/** Stand des Geräts und Felder des Benutzers zusammen; dieselbe Referenz, solange sich keiner der Teile ändert (useSyncExternalStore) */
 export function snapshot(): Stored {
-  const { personal, loaded } = useAlarmPrefsStore.getState();
+  const { personal, loaded, rows, rowsLoaded } = useAlarmPrefsStore.getState();
   const part = readLocal();
-  if (merged && mergedFrom && mergedFrom.local === part && mergedFrom.personal === personal && mergedFrom.loaded === loaded) return merged;
-  mergedFrom = { local: part, personal, loaded };
-  merged = { ...part, active: personal.active, prefs: personal.prefs, personalLoaded: loaded };
+  const both = loaded && rowsLoaded;
+  if (merged && mergedFrom && mergedFrom.local === part && mergedFrom.personal === personal && mergedFrom.rows === rows && mergedFrom.loaded === both) return merged;
+  mergedFrom = { local: part, personal, rows, loaded: both };
+  merged = { ...part, ...rows, active: personal.active, prefs: personal.prefs, personalLoaded: both };
   return merged;
 }
 
 /**
- * Speichert beide Teile: die Konto-Felder im Browser, geänderte persönliche Felder im Worker (USR-15).
- * Alte persönliche Felder im Browser-Eintrag bleiben bis zur Übernahme stehen (sie sind deren Quelle).
+ * Speichert beide Teile: den Stand des Geräts im Browser, geänderte Felder des Benutzers im Worker (USR-15, 1208-A1).
+ * Alte Felder des Benutzers im Browser-Eintrag bleiben bis zur Übernahme stehen (sie sind deren Quelle).
  */
 export function save(next: Stored) {
-  const part: LocalPart = { enabled: next.enabled, rules: next.rules, favoritesEnabled: next.favoritesEnabled, memory: next.memory, history: next.history, account: next.account };
+  const part: LocalPart = { memory: next.memory, history: next.history, account: next.account };
   local = part;
   try {
     let old: Record<string, unknown> = {};
@@ -136,6 +133,10 @@ export function save(next: Stored) {
   const personal: AlarmPersonal = { active: next.active, prefs: next.prefs };
   if (!samePersonal(personal, useAlarmPrefsStore.getState().personal)) {
     void useUserPrefsStore.getState().change('formation_alarm', personalValue(personal), alarmLabel, { silent: true });
+  }
+  const rows: AlarmRows = { enabled: next.enabled, rules: next.rules, favoritesEnabled: next.favoritesEnabled };
+  if (!sameRows(rows, useAlarmPrefsStore.getState().rows)) {
+    void useUserPrefsStore.getState().change('formation_alarm_rows', rowsValue(rows), alarmLabel, { silent: true });
   }
   notify();
 }

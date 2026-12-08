@@ -11,7 +11,7 @@ import { useFavorites, useFavoritesLoader } from '@/hooks/useFavorites';
 import { isAbortError } from '@/lib/apiError';
 import { ratesWindow, TIMEFRAME_SEC, type Bar } from '@/lib/analysis/candles';
 import { evaluateAlarm, type AlarmMemory, type AlarmNotice, type AlarmRule } from '@/lib/formation/alarm';
-import { effectiveRule, favoritesRule } from '@/lib/formation/alarmScope';
+import { effectiveRule } from '@/lib/formation/alarmScope';
 import { appendHistory, historyEntries } from '@/lib/formation/alarmHistory';
 import { announce, batchOf } from '@/lib/formation/alarmNotify';
 import { save, serverSnapshot, snapshot, subscribe } from '@/lib/formation/alarmStore';
@@ -277,7 +277,7 @@ export default function FormationScanRunner() {
   const offsetSec = clock.clock?.reliable ? clock.clock.offset_sec : null;
   const favoritesKey = favorites.symbols.join('|');
   const bellKey = accountId ? symbolsOf(accountId, stored.enabled).sort().join('|') : '';
-  // Bevor die persönlichen Felder aus dem Worker da sind, sucht und meldet der Alarm nicht (USR-15)
+  // Bevor die Felder des Benutzers (auch die Zeilen) aus dem Worker da sind, sucht und meldet der Alarm nicht (USR-15)
   const alarmActive = stored.active && stored.personalLoaded;
   const favoritesAlarm = accountId !== null && stored.favoritesEnabled.includes(accountId);
   // Aus Schlüsseln abgeleitet, damit eine neue Liste mit gleichem Inhalt die Suche nicht neu startet
@@ -298,15 +298,6 @@ export default function FormationScanRunner() {
   useEffect(() => {
     favoriteSymbolsRef.current = new Set(favorites.symbols);
   }, [favorites.symbols]);
-  // Produkte mit eigenem Alarm aus der Zeit vor der Matrix erben die Zeile „Alle Favoriten“: einmal eintragen, sobald die persönlichen Felder da sind (1202-A3)
-  useEffect(() => {
-    if (!stored.personalLoaded) return;
-    const current = snapshot();
-    const missing = current.enabled.filter((scope) => current.rules[scope] === undefined);
-    if (missing.length === 0) return;
-    const inherited = favoritesRule(current.prefs);
-    save({ ...current, rules: { ...current.rules, ...Object.fromEntries(missing.map((scope) => [scope, inherited])) } });
-  }, [stored.personalLoaded, stored.enabled, stored.rules]);
   // Die Trend-Einstellungen ändern Linie und Treffer: ein Wechsel startet die Suche neu (Dependency des Laufs unten)
   const trendKey = useAnalysisPrefsStore((s) => trendFingerprint(s.trend));
   const searchedTrend = useRef<string | null>(null);

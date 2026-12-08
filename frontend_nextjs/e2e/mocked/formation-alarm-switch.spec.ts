@@ -4,6 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
+import { parseRows } from '../../src/lib/formation/alarmRows';
 import { parseFixture } from '../../src/lib/formation/fixture';
 import { groupZones, makeZone } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
@@ -42,7 +43,7 @@ test.describe('FRM-43 Hauptschalter und Trend-Zeile', () => {
     await expect(page.getByTestId('formation-alarm-status')).not.toContainText(msg('formation.alarm.status.paused'));
     await page.locator('#formation-alarm-active').click();
     await expect(bell).toHaveAttribute('data-enabled', 'false');
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('grid-robot-formation-alarm') ?? '{}').enabled)).toHaveLength(2);
+    expect(parseRows(worker.userPrefs.admin?.formation_alarm_rows).enabled).toHaveLength(2);
   });
 
   test('Trend-Zeile zeigt Regel, Größe und Schlüsse nur lesend, ohne eigenen Ayarlar-Knopf', { tag: '@FRM-43' }, async ({ page, worker }) => {

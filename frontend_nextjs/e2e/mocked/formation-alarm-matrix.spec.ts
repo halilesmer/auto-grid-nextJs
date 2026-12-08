@@ -3,6 +3,7 @@
  * FRM-52 Alarm-Matrix und Takip als Stufe · FRM-53 Alarm per Rechtsklick
  */
 import type { Page } from '@playwright/test';
+import { parseRows } from '../../src/lib/formation/alarmRows';
 import { rightClickChartCanvas } from '../fixtures/chart-alarm';
 import { groupZones, makeZone } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
@@ -10,7 +11,8 @@ import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/tes
 
 const KEY = 'grid-robot-formation-alarm';
 const URL = `/chart?account=${DEMO_ID}&zone=${ZONE_ID}`;
-const stored = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}'), KEY);
+/** Zeilen und Favoriten-Schalter liegen im Worker (1208-A1) */
+const stored = (worker: MockWorker) => parseRows(worker.userPrefs.admin?.formation_alarm_rows);
 
 async function open(page: Page, worker: MockWorker, local: Record<string, unknown> = {}, tab: 'history' | 'settings' = 'settings') {
   worker.state.settings[DEMO_ID] = { LOOP_INTERVAL_SECONDS: 2, SYMBOLS: groupZones([makeZone({ symbol: 'EURUSD' })]) };
@@ -48,7 +50,7 @@ test.describe('FRM-52 Alarm-Matrix', () => {
     // Das Produkt lässt sich über × entfernen
     await page.getByTestId('formation-alarm-extra-US30').click();
     await expect(page.getByTestId('alarm-row-US30')).toHaveCount(0);
-    expect((await stored(page)).enabled).toEqual([]);
+    await expect.poll(() => stored(worker).enabled).toEqual([]);
   });
 
   test('Bereiche Favoriler und Eklenenler: jeder Favorit hat eine Zeile, leere Kästchen erben, Klick legt eine eigene Zeile an, ↺ löscht sie', { tag: '@FRM-52' }, async ({ page, worker }) => {
@@ -65,12 +67,12 @@ test.describe('FRM-52 Alarm-Matrix', () => {
     await expect(page.getByTestId('alarm-row-EURUSD')).toHaveAttribute('data-own', 'true');
     await expect(target).not.toHaveAttribute('data-inherited', 'true');
     await expect(target).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true');
-    expect((await stored(page)).enabled).toContain(`${DEMO_ID}|EURUSD`);
+    await expect.poll(() => stored(worker).enabled).toContain(`${DEMO_ID}|EURUSD`);
     // Das ↺ hat seinen Platz schon vorher: keine Spalte verschiebt sich
     expect((await page.getByTestId('alarm-cell-EURUSD-sound').boundingBox())!.x).toBeCloseTo(box!.x, 0);
     await page.getByTestId('formation-alarm-extra-EURUSD').click();
     await expect(page.getByTestId('alarm-row-EURUSD')).toHaveAttribute('data-own', 'false');
-    expect((await stored(page)).enabled).not.toContain(`${DEMO_ID}|EURUSD`);
+    await expect.poll(() => stored(worker).enabled).not.toContain(`${DEMO_ID}|EURUSD`);
     // US30 ist kein Favorit: Bereich Eklenenler
     await expect(page.getByTestId('alarm-row-US30')).toBeVisible();
   });
@@ -128,7 +130,7 @@ test.describe('FRM-52 Alarm-Matrix', () => {
     await expect(page.getByTestId('alarm-add-option-EURUSD')).toHaveCount(0);
     await page.getByTestId('alarm-add-option-XAUUSD').click();
     await expect(page.getByTestId('alarm-row-XAUUSD')).toBeVisible();
-    await expect.poll(async () => (await stored(page)).enabled).toContain(`${DEMO_ID}|XAUUSD`);
+    await expect.poll(() => stored(worker).enabled).toContain(`${DEMO_ID}|XAUUSD`);
     await page.getByTestId('alarm-add-favorites').click();
     await page.getByTestId('alarm-add-search').fill('uso');
     await page.getByTestId('alarm-add-option-USOUSD').click();
@@ -156,13 +158,13 @@ test.describe('FRM-52 Alarm-Matrix', () => {
     await page.getByTestId('alarm-all-header').click();
     for (const row of ['favorites', 'US30']) await expect(page.getByTestId(`alarm-all-${row}`)).toHaveAttribute('aria-checked', 'false');
     await expect.poll(() => worker.userPrefs.admin.formation_alarm).toMatchObject({ events: { watch: false, valid: false, target: false }, system: false, sound: false });
-    expect((await stored(page)).rules[`${DEMO_ID}|US30`]).toEqual({ events: { watch: false, valid: false, target: false }, system: false, sound: false });
+    await expect.poll(() => stored(worker).rules[`${DEMO_ID}|US30`]).toEqual({ events: { watch: false, valid: false, target: false }, system: false, sound: false });
     // Eine einzelne Zelle macht die Zeile wieder „mixed“
     await page.getByTestId('alarm-cell-US30-sound').click();
     await expect(page.getByTestId('alarm-all-US30')).toHaveAttribute('aria-checked', 'mixed');
   });
 
-  test('Zelle der Zeile „Alle Favoriten“ geht in den Worker, Zelle eines Produkts in den Browser; Takip ist neu und aus', { tag: '@FRM-52' }, async ({ page, worker }) => {
+  test('Zelle der Zeile „Alle Favoriten“ geht in den Worker, Zelle eines Produkts in dessen Zeile; Takip ist neu und aus', { tag: '@FRM-52' }, async ({ page, worker }) => {
     worker.userPrefs.admin = { formation_alarm: { active: true, events: { valid: true, target: true }, forms: ['ABCD'], system: false, sound: false } };
     await open(page, worker);
     // Ein alter Wert ohne Takip: Takip ist aus
@@ -170,7 +172,7 @@ test.describe('FRM-52 Alarm-Matrix', () => {
     await page.getByTestId('alarm-cell-favorites-watch').click();
     await expect.poll(() => worker.userPrefs.admin.formation_alarm).toMatchObject({ events: { watch: true, valid: true, target: true } });
     await page.getByTestId('alarm-cell-US30-target').click();
-    expect((await stored(page)).rules[`${DEMO_ID}|US30`].events.target).toBe(true);
+    await expect.poll(() => stored(worker).rules[`${DEMO_ID}|US30`]?.events.target).toBe(true);
   });
 
   test('Ohne Erlaubnis des Browsers ist die Spalte Bildirim blass und gesperrt, der Hinweis sagt warum', { tag: '@FRM-52' }, async ({ page, worker }) => {
@@ -180,7 +182,7 @@ test.describe('FRM-52 Alarm-Matrix', () => {
     await expect(cell).toHaveAttribute('aria-disabled', 'true');
     await expect(cell).toHaveAttribute('aria-checked', 'false');
     await cell.click({ force: true });
-    expect((await stored(page)).rules[`${DEMO_ID}|US30`].system).toBe(true);
+    await expect.poll(() => stored(worker).rules[`${DEMO_ID}|US30`]?.system).toBe(true);
     // Der Zeiger stand schon auf der Zelle: erst weg, dann hin, sonst gibt es kein Enter-Ereignis
     await page.mouse.move(0, 0);
     await cell.hover();
@@ -216,17 +218,17 @@ test.describe('FRM-53 Alarm per Rechtsklick', () => {
     await chartRightClick(page);
     await page.getByRole('menuitem', { name: new RegExp(`^${msg('formation.alarm.ctx.create')}`) }).click();
     await page.getByTestId('symbol-alarm-create').click();
-    await expect.poll(async () => (await stored(page)).enabled).toEqual([`${DEMO_ID}|EURUSD`]);
-    await expect.poll(async () => (await stored(page)).rules[`${DEMO_ID}|EURUSD`]).toMatchObject({ events: { watch: false, valid: true, target: true } });
+    await expect.poll(() => stored(worker).enabled).toEqual([`${DEMO_ID}|EURUSD`]);
+    await expect.poll(() => stored(worker).rules[`${DEMO_ID}|EURUSD`]).toMatchObject({ events: { watch: false, valid: true, target: true } });
     // Zweiter Rechtsklick: Alarmı düzenle ändert sofort, Alarmı kaldır löscht die Zeile
     await chartRightClick(page);
     await page.getByRole('menuitem', { name: new RegExp(`^${msg('formation.alarm.ctx.edit')}`) }).click();
     await page.getByRole('menuitemcheckbox', { name: msg('formation.alarm.event.watch') }).click();
-    await expect.poll(async () => (await stored(page)).rules[`${DEMO_ID}|EURUSD`].events.watch).toBe(true);
+    await expect.poll(() => stored(worker).rules[`${DEMO_ID}|EURUSD`]?.events.watch).toBe(true);
     await page.keyboard.press('Escape');
     await chartRightClick(page);
     await page.getByRole('menuitem', { name: msg('formation.alarm.ctx.remove') }).click();
-    await expect.poll(async () => (await stored(page)).enabled).toEqual([]);
+    await expect.poll(() => stored(worker).enabled).toEqual([]);
   });
 
   test('Favorit mit Alle Favoriten: das Menü nennt den vorhandenen Alarm; „ayrı aşamalar“ legt eine eigene Zeile an', { tag: '@FRM-53' }, async ({ page, worker }) => {
@@ -236,7 +238,7 @@ test.describe('FRM-53 Alarm per Rechtsklick', () => {
     await expect(page.getByTestId('symbol-alarm-favorite-note')).toContainText(msg('formation.alarm.ctx.favorite.on'));
     await page.getByRole('menuitem', { name: new RegExp(`^${msg('formation.alarm.ctx.separate')}`) }).click();
     await page.getByTestId('symbol-alarm-create').click();
-    await expect.poll(async () => (await stored(page)).enabled).toEqual([`${DEMO_ID}|EURUSD`]);
+    await expect.poll(() => stored(worker).enabled).toEqual([`${DEMO_ID}|EURUSD`]);
   });
 
   test('Rechtsklick auf eine Zeichnung oder ein Bedienelement öffnet das Alarm-Menü nicht', { tag: '@FRM-53' }, async ({ page, worker }) => {

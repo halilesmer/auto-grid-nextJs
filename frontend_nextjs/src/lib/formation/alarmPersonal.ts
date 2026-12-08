@@ -1,6 +1,6 @@
 /**
  * Persönliche Felder des Formationsalarms (USR-15): gehören dem Benutzer und liegen im Worker (`user_prefs`, Schlüssel
- * `formation_alarm`). Konto-Felder (Schalter je Symbol, Favoriten, gemerkter Stand, Verlauf) bleiben im localStorage.
+ * `formation_alarm`). Produktzeilen und Favoriten-Schalter: `alarmRows.ts`. Gemerkter Stand und Verlauf bleiben im localStorage.
  * Ohne Store-Import, damit `useUserPrefsStore` und `alarmStore` ohne Kreis darauf zugreifen.
  */
 import { SCAN_FORMATIONS } from './scan';
@@ -9,7 +9,7 @@ import type { AlarmEvent, AlarmSettings } from './alarm';
 export const ALARM_STORAGE_KEY = 'grid-robot-formation-alarm';
 
 export interface AlarmPrefs extends AlarmSettings {
-  /** Ereignisse, Systemmeldung und Ton sind die Zeile „Alle Favoriten“ der Matrix (Produktzeilen: `rules` im Browser) */
+  /** Ereignisse, Systemmeldung und Ton sind die Zeile „Alle Favoriten“ der Matrix (Produktzeilen: `rules`, alarmRows.ts) */
   /** Browser-Meldung zusätzlich zur Karte im Fenster */
   system: boolean;
   sound: boolean;

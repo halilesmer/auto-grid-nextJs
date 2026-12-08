@@ -2,7 +2,7 @@
 date: 2026-12-07
 author: Claude
 type: fix
-status: open
+status: done
 pr: []
 features: [FRM-52]
 areas: [frontend, tests]
@@ -33,4 +33,4 @@ How the code works (the hints now say this):
 | `frontend_nextjs/e2e/mocked/formation-alarm-matrix.spec.ts` | New FRM-52 test: hint of an inherited box, of the same box after the click (field hint + own note), of ↺, and of a row under "Eklenenler" (no own note). |
 
 ## Open
-- The own rows are kept only in the browser (`localStorage`), the Favorites row on the worker. On another computer or browser a symbol with own settings follows the Favorites row. The code does not say if this split is intended. Decision for the project owner: keep it, or move the own rows to the worker too.
+- None. The project owner decided to move the own rows to the worker (1208-A1): see `2026-12-08-alarm-rows-on-worker.md`.
