@@ -32,7 +32,7 @@ const M: CheckState = 'met';
 const N: CheckState = 'unmet';
 const frm = (name: string, fn: () => void) => test(name, { tag: '@FRM-05' }, fn);
 
-const STEP = { D1, H4 } as const;
+const STEP = { W1: 7 * D1, D1, H4 } as const;
 type Tf = keyof typeof STEP;
 
 const ctxOf = (input: Partial<Record<Tf, Row[]>>) => {
@@ -42,22 +42,24 @@ const ctxOf = (input: Partial<Record<Tf, Row[]>>) => {
 };
 
 /** Wick einer Zeile: Hoch oder Tief */
-const wick = (rows: Row[], idx: number, high: boolean): Anchor => ({ time: idx * H4, price: high ? rows[idx][1] : rows[idx][2] });
+const wick = (rows: Row[], idx: number, high: boolean, step: number = H4): Anchor => ({ time: idx * step, price: high ? rows[idx][1] : rows[idx][2] });
 
-/** Prüft A, B, C (und D) einer Verkaufs-Formation; `sell = false` für die gespiegelte Kauf-Formation */
+/** Prüft A, B, C (und D) einer Verkaufs-Formation; `sell = false` für die gespiegelte Kauf-Formation; `tf`: Formations-Zeiteinheit (H4 oder D1) */
 function run(
   input: Partial<Record<Tf, Row[]>>,
   at: { a: number; b: number; c: number; d?: number },
-  options: { sell?: boolean; t?: number } = {},
+  options: { sell?: boolean; t?: number; tf?: 'H4' | 'D1' } = {},
 ): Candidate {
-  const rows = input.H4!;
+  const tf = options.tf ?? 'H4';
+  const rows = input[tf]!;
+  const step = STEP[tf];
   const sell = options.sell ?? true;
   return checkAbcdCandidate(ctxOf(input), options.t ?? END, {
-    tf: 'H4',
-    a: wick(rows, at.a, !sell),
-    b: wick(rows, at.b, sell),
-    c: wick(rows, at.c, !sell),
-    ...(at.d === undefined ? {} : { d: wick(rows, at.d, sell) }),
+    tf,
+    a: wick(rows, at.a, !sell, step),
+    b: wick(rows, at.b, sell, step),
+    c: wick(rows, at.c, !sell, step),
+    ...(at.d === undefined ? {} : { d: wick(rows, at.d, sell, step) }),
   });
 }
 
@@ -530,6 +532,32 @@ test.describe('ABCD: Abdeckung und Eigenschaften', () => {
   frm('Bedingte Art: ABCD-19 ist Pflicht gegen den Trend, sonst Verstärkung', () => {
     expect(find(run({ D1: D1_UP, H4: DIV_BEAR }, DIV), 'ABCD-19').kind).toBe('required');
     expect(find(run({ D1: D1_DOWN, H4: DIV_BEAR }, DIV), 'ABCD-19').kind).toBe('bonus');
+  });
+
+  // 1208-A6.3.1: auf D1 ist W1 die nächsthöhere Zeiteinheit (aus D1 gebildet, nur Trend, RSI, Divergenz). Dieselben Reihen wie die H4-Fälle oben,
+  // eine Stufe höher: das Urteil muss dasselbe sein wie auf H4 mit D1.
+  frm('D1 mit W1: gegen den Trend und keine Divergenz schließt aus, wie auf H4', () => {
+    const c = run({ W1: D1_UP, D1: DIV_NONE }, DIV, { tf: 'D1' });
+    expect(states(c, ['ABCD-14', 'ABCD-19', 'ABCD-21'])).toEqual([N, N, M]);
+    expect(c.verdict).toBe('invalid');
+    expect(c.invalidBy).toContain('ABCD-21');
+  });
+
+  frm('D1 mit W1: gegen den Trend mit Divergenz, ABCD-19 ist Pflicht, kein Ausschluss', () => {
+    const c = run({ W1: D1_UP, D1: DIV_BEAR }, DIV, { tf: 'D1' });
+    expect(states(c, ['ABCD-14', 'ABCD-19', 'ABCD-21'])).toEqual([N, M, N]);
+    expect(find(c, 'ABCD-19').kind).toBe('required');
+  });
+
+  frm('D1 mit W1: mit dem Trend kein Ausschluss, ABCD-19 bleibt Verstärkung', () => {
+    const c = run({ W1: D1_DOWN, D1: DIV_NONE }, DIV, { tf: 'D1' });
+    expect(states(c, ['ABCD-14', 'ABCD-19', 'ABCD-21'])).toEqual([M, N, N]);
+    expect(find(c, 'ABCD-19').kind).toBe('bonus');
+  });
+
+  frm('D1 ohne W1: Trend der höheren Zeiteinheit nicht messbar', () => {
+    const c = run({ D1: DIV_NONE }, DIV, { tf: 'D1' });
+    expect(states(c, ['ABCD-14', 'ABCD-21'])).toEqual([U, U]);
   });
 
   frm('Urteil: gültig, im Aufbau und ungültig', () => {
