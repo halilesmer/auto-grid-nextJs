@@ -59,6 +59,10 @@ async function open(page: Page) {
   // Until 1206-A16 the end of the formation search (about 2 s on a CI runner) changed the scale, so `before` had to come after it (journal
   // 2026-11-23-ui30-scan-race). Now the search does not change the scale, and `chartReady` does not wait for it; the test measures the scale at rest.
   await chartReady(page);
+  // The formation of this page (a forming double top) puts its entry price on the price axis when the search ends (1208-A3). The tests compare axis
+  // images, so they start after that; otherwise the label arrives between two images
+  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  await expect(page.getByTestId('formation-d-arrow')).toBeAttached();
   // Wait until the candles are drawn and the axis no longer changes
   let previous = '';
   await expect.poll(async () => { const now = await still(page); const same = now === previous && now.length > 0; previous = now; return same; }, { intervals: [300] }).toBe(true);
