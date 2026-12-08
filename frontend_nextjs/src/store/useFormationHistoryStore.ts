@@ -28,6 +28,12 @@ interface State {
   progress: { done: number; total: number } | null;
   /** Taraması hata veren ürünler */
   failed: string[];
+  /** 1207-A3.3: senkronizasyonun açıldığı an (Date.now), `${hesap}|${küme}`; bundan önce okunan kopya eski sayılır. Saklanmaz. */
+  activeSince: Record<string, number>;
+  /** Açık senkronizasyon sayısı (Favoriler listesi ve Geçmiş penceresi aynı kümeyi açabilir); son kapanınca an silinir */
+  activeCount: Record<string, number>;
+  /** `true`: bir senkronizasyon açıldı (ilkse an yazılır); `false`: kapandı */
+  setActive: (key: string, on: boolean) => void;
   setSets: (accountId: string, sets: ApiSet[]) => void;
   setCopy: (accountId: string, setKey: string, copy: HistoryCopy) => void;
   select: (key: string | null) => void;
@@ -50,6 +56,17 @@ export const useFormationHistoryStore = create<State>()(
       status: 'idle',
       progress: null,
       failed: [],
+      activeSince: {},
+      activeCount: {},
+      setActive: (key, on) =>
+        set((s) => {
+          const count = Math.max(0, (s.activeCount[key] ?? 0) + (on ? 1 : -1));
+          const activeCount = { ...s.activeCount, [key]: count };
+          const activeSince = { ...s.activeSince };
+          if (count === 0) delete activeSince[key];
+          else if (activeSince[key] === undefined) activeSince[key] = Date.now();
+          return { activeCount, activeSince };
+        }),
       setSets: (accountId, sets) => set((s) => ({ caches: { ...s.caches, [accountId]: { ...(s.caches[accountId] ?? empty), sets } } })),
       setCopy: (accountId, setKey, copy) =>
         set((s) => {
