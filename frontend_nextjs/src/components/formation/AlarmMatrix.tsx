@@ -223,19 +223,24 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
     setPicker(null);
   };
 
-  /** Kästchen einer Zeile; `inherited` = Favorit ohne eigene Zeile, ein Klick legt sie mit dem geänderten Wert an */
-  const cellHint = (field: RuleField, scope: string, blocked: boolean, inherited: boolean) => {
+  /** Kästchen einer Zeile; `inherited` = Favorit ohne eigene Zeile, ein Klick legt sie mit dem geänderten Wert an; `own` = Favorit mit eigener Zeile (Hinweis nennt, dass die Zeile Favoriten nicht mehr wirkt) */
+  const withOwnNote = (hint: string, scope: string, own: boolean) => (own ? `${hint} ${t('formation.alarm.cell.own.note', { scope })}` : hint);
+  const cellHint = (field: RuleField, scope: string, blocked: boolean, inherited: boolean, own: boolean) => {
     if (blocked) return t('formation.alarm.cell.system.blocked.hint');
     if (inherited)
       return t('formation.alarm.cell.inherited.hint', {
         scope,
         column: column(field),
       });
-    return t(`formation.alarm.cell.${FIELD_KEY[field]}.hint` as MessageKey, {
+    return withOwnNote(
+      t(`formation.alarm.cell.${FIELD_KEY[field]}.hint` as MessageKey, {
+        scope,
+      }),
       scope,
-    });
+      own,
+    );
   };
-  const rowCells = (key: string, rule: AlarmRule, scope: string, inherited: boolean) => {
+  const rowCells = (key: string, rule: AlarmRule, scope: string, inherited: boolean, own = false) => {
     const state = allState([rule], locked);
     return (
       <>
@@ -250,7 +255,7 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
                     scope,
                     column: t('formation.alarm.col.all'),
                   })
-                : t('formation.alarm.row.all.hint', { scope })
+                : withOwnNote(t('formation.alarm.row.all.hint', { scope }), scope, own)
             }
             onChange={() => (inherited ? alarm.addRow(key, setAll(favoritesRow, state !== 'all', locked), true) : alarm.setRowAll(key, state !== 'all'))}
             testId={`alarm-all-${key}`}
@@ -268,7 +273,7 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
                   scope,
                   column: column(field),
                 })}
-                hint={cellHint(field, scope, blocked, inherited)}
+                hint={cellHint(field, scope, blocked, inherited, own)}
                 onChange={() => (inherited ? alarm.addRow(key, setField(favoritesRow, field, !value), true) : alarm.setRuleField(key, field, !value))}
                 disabled={blocked}
                 testId={`alarm-cell-${key}-${field}`}
@@ -389,7 +394,7 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
                     <span className="flex min-w-0 items-center gap-1 border-t border-border py-2 pl-6 pr-2 text-sm">
                       <span className="min-w-0 truncate">{symbol}</span>
                       {/* Platz für ↺ bleibt immer frei: ein Klick auf ein Kästchen verschiebt keine Spalte */}
-                      <Tooltip content={t('formation.alarm.row.reset.hint')} role="presentation" className={own ? undefined : 'invisible'}>
+                      <Tooltip content={t('formation.alarm.row.reset.hint', { symbol })} role="presentation" className={own ? undefined : 'invisible'}>
                         <button
                           type="button"
                           aria-label={t('formation.alarm.row.reset', {
@@ -405,7 +410,7 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
                         </button>
                       </Tooltip>
                     </span>
-                    {rowCells(symbol, own ?? favoritesRow, symbol, own === null)}
+                    {rowCells(symbol, own ?? favoritesRow, symbol, own === null, own !== null)}
                   </div>
                 );
               })}

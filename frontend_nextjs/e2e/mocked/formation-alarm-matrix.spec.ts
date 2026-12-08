@@ -75,6 +75,30 @@ test.describe('FRM-52 Alarm-Matrix', () => {
     await expect(page.getByTestId('alarm-row-US30')).toBeVisible();
   });
 
+  test('Hinweise erklären geerbt (umrandet), eigen (gefüllt) und ↺', { tag: '@FRM-52' }, async ({ page, worker }) => {
+    await open(page, worker);
+    const tooltip = page.getByRole('tooltip');
+    const column = msg('formation.alarm.col.target');
+    const target = page.getByTestId('alarm-cell-EURUSD-target');
+    await target.hover();
+    await expect(tooltip).toContainText(msg('formation.alarm.cell.inherited.hint', { scope: 'EURUSD', column }));
+    await page.mouse.move(0, 0);
+    await target.click();
+    await expect(page.getByTestId('alarm-row-EURUSD')).toHaveAttribute('data-own', 'true');
+    await page.mouse.move(0, 0);
+    await target.hover();
+    await expect(tooltip).toContainText(msg('formation.alarm.cell.target.hint', { scope: 'EURUSD' }));
+    await expect(tooltip).toContainText(msg('formation.alarm.cell.own.note', { scope: 'EURUSD' }));
+    await page.mouse.move(0, 0);
+    await page.getByTestId('formation-alarm-extra-EURUSD').hover();
+    await expect(tooltip).toContainText(msg('formation.alarm.row.reset.hint', { symbol: 'EURUSD' }));
+    // Die Zeile Favoriten und Produkte unter Eklenenler bekommen den Hinweis „eigen“ nicht
+    await page.mouse.move(0, 0);
+    await page.getByTestId('alarm-cell-US30-target').hover();
+    await expect(tooltip).toContainText(msg('formation.alarm.cell.target.hint', { scope: 'US30' }));
+    await expect(tooltip).not.toContainText(msg('formation.alarm.cell.own.note', { scope: 'US30' }));
+  });
+
   test('Bereiche klappen auf und zu und bleiben nach dem Neuladen so', { tag: '@FRM-52' }, async ({ page, worker }) => {
     // zwei volle Seitenaufbauten
     test.slow();
