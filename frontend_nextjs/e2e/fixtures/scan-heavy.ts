@@ -20,6 +20,7 @@
 export const SCAN_HEAVY_SPECS: readonly string[] = [
   'chart-card-scan.spec.ts',
   'chart-dock-formation.spec.ts',
+  'chart-price-scale.spec.ts', // waits since 1208-A3 (formation price on the axis); search 1.0 s on the Mac, one worker
   'chart-scan-scale-tool.spec.ts',
   'chart-tool-over-formation-line.spec.ts',
   'chart-topbar.spec.ts',
@@ -44,6 +45,7 @@ export const SCAN_LIGHT_SPECS: readonly string[] = [
   'formation-obo-trade-ui.spec.ts',
   'formation-page.spec.ts',
   'formation-past.spec.ts',
+  'formation-point-arrow.spec.ts',
   'formation-trade.spec.ts',
 ];
 
@@ -71,7 +73,6 @@ export const SCAN_LATE_SPECS: readonly string[] = [
   'chart-magnet.spec.ts',
   'chart-older-heavy.spec.ts',
   'chart-page.spec.ts',
-  'chart-price-scale.spec.ts',
   'chart-toolbar-groups.spec.ts',
   'chart-toolbar.spec.ts',
   'chart-workspace.spec.ts',

@@ -5,7 +5,7 @@
  */
 import { FINAL_POINT, type ScanFormation } from './scan';
 import { TRADE_RULES, type Anchor, type Candidate, type Drawing } from './types';
-import { entryLevelOf } from './entryLevel';
+import { entryLevelOf, pendingEntryOf, type PendingEntry } from './entryLevel';
 import type { EntrySettings } from './entrySettings';
 import type { FormationLineRole } from './lineStyle';
 
@@ -44,6 +44,8 @@ export interface LayoutInput {
   fmt: (n: number) => string;
   /** Giriş çizgisi ve D oku ayarları (D oku 1201-A1.8); fehlt: bugünkü eski görünüm */
   opts?: EntrySettings;
+  /** Laufender Preis (nur ohne `asOf`): Beginn des Pfeils bei `opts.from === 'live'`, also auch die Lage des Rings (1208-A3.4) */
+  live?: number | null;
 }
 
 /** Zonen im RSI-Pane: ihre „Preise“ sind RSI-Werte */
@@ -61,10 +63,17 @@ export const drawsZigzag = (c: Candidate): boolean => c.drawings.some((d) => d.t
  * Zeit = C plus die Dauer von AB (liegt rechts der letzten Kerze). Null, wenn die Formation kein D hat, fertig ist oder das Niveau fehlt.
  */
 export function expectedD(c: Candidate, form: ScanFormation, after?: { time: number; step: number }): { time: number; price: number } | null {
+  // Endpunkt nicht D (1208-A3): eine Kerze hinter der letzten, Preis aus `pendingEntryOf`
+  if (FINAL_POINT[form] !== 'D') {
+    const pending = after ? pendingEntryOf(c, form) : null;
+    if (!pending || !after) return null;
+    const time = after.time + after.step;
+    return { time, price: pending.priceAt(time) };
+  }
   // Wie beim Zeichnen: ein gemessenes D zählt erst, wenn es im Zickzack steht (Ziel erreicht)
   const d = c.points.D;
   const reached = d !== undefined && c.drawings.some((x) => x.tool === 'zigzag' && x.anchors.some((a) => a.time === d.time && a.price === d.price));
-  if (FINAL_POINT[form] !== 'D' || c.verdict !== 'forming' || reached) return null;
+  if (c.verdict !== 'forming' || reached) return null;
   const { A, B, C } = c.points;
   if (!A || !B || !C) return null;
   // Giriş seviyesi tek kaynak (D oku 1201-A1.6): önce formun Fib seviyesi, AB=CD çizgisi değil
@@ -75,11 +84,87 @@ export function expectedD(c: Candidate, form: ScanFormation, after?: { time: num
   return { time: after ? Math.max(time, after.time + after.step) : time, price };
 }
 
+/** Neigung des Abstandspfeils (1208-A3.4): waagerechter Weg = 30 % des senkrechten */
+export const ARROW_SLANT = 0.3;
+
+export interface RingSpotInput {
+  candidate: Candidate;
+  form: ScanFormation;
+  width: number;
+  lastBar: { time: number; close: number };
+  barSec: number;
+  x: (time: number) => number | null;
+  y: (price: number) => number | null;
+  opts?: EntrySettings;
+  live?: number | null;
+}
+
+/** Lage des Rings am erwarteten Endpunkt und der Start des Pfeils */
+export interface RingSpot {
+  x: number;
+  y: number;
+  price: number;
+  fromY: number;
+  fromPrice: number;
+  /** Waagerechte Grundstellung am letzten Kurs (Beginn ohne Neigung) */
+  fromX: number;
+  /** x der letzten Kerze */
+  lastX: number;
+  /** nur Formationen, deren Endpunkt nicht D ist */
+  pending: PendingEntry | null;
+}
+
+/**
+ * Ring am erwarteten Endpunkt, eine Quelle für Zeichnung, Abzeichen und Pfeil. Grundstellung: die erwartete Zeit des D, sonst eine Kerze hinter der letzten.
+ * 1208-A3.4: der Ring rückt so weit nach rechts, dass der Pfeil vom Kurs mit der Neigung `ARROW_SLANT` dort endet (am rechten Rand begrenzt).
+ */
+export function ringSpot(input: RingSpotInput): RingSpot | null {
+  const { candidate: c, form, width, lastBar, barSec, x, y, opts, live } = input;
+  if (c.verdict !== 'forming') return null;
+  const lx0 = x(lastBar.time);
+  const ly = y(lastBar.close);
+  if (lx0 === null || ly === null) return null;
+  const livePrice = opts && opts.from === 'live' && live !== undefined && live !== null ? live : null;
+  const fromPrice = livePrice ?? lastBar.close;
+  const fromY = y(fromPrice) ?? ly;
+  const nextX = x(lastBar.time + barSec);
+  const fromX = livePrice !== null ? (nextX ?? lx0 + 6) : lx0 + 6;
+  const final = FINAL_POINT[form] !== 'D' ? pendingEntryOf(c, form) : null;
+  let base: number;
+  let price: number;
+  if (FINAL_POINT[form] === 'D') {
+    const exp = expectedD(c, form, { time: lastBar.time, step: barSec });
+    const level = exp?.price ?? entryLevelOf(c, form)?.price ?? null;
+    if (level === null) return null;
+    price = level;
+    base = Math.max((exp ? x(exp.time) : null) ?? lx0, lx0);
+  } else {
+    if (!final) return null;
+    // Ausbruch per Schluss: steht der letzte Schluss schon jenseits der Kante, wartet nichts mehr auf diesen Weg
+    const edge = final.priceAt(lastBar.time);
+    if (final.how === 'close' && (c.side === 'buy' ? lastBar.close > edge : lastBar.close < edge)) return null;
+    price = final.priceAt(lastBar.time + barSec);
+    base = nextX ?? lx0 + 6;
+  }
+  const place = (at: number) => {
+    const py = y(at);
+    return py === null ? null : { y: py, x: Math.max(8, Math.min(width - 8, Math.max(base, fromX + ARROW_SLANT * Math.abs(py - fromY)))) };
+  };
+  let spot = place(price);
+  // Schräge Linie: der Ring sitzt auf der Linie an seiner Stelle (Zeit aus dem Kerzenabstand, nie vor der nächsten Kerze), zwei Schritte genügen.
+  // Der Preis für Text, Achse und Pips bleibt der der nächsten Kerze: er darf nicht mit Zoom oder Verschieben wandern
+  if (final?.sloped && nextX !== null && nextX !== lx0) {
+    for (let k = 0; k < 2 && spot; k++) spot = place(final.priceAt(lastBar.time + Math.max(1, (spot.x - lx0) / (nextX - lx0)) * barSec));
+  }
+  return spot ? { x: spot.x, y: spot.y, price, fromY, fromPrice, fromX, lastX: lx0, pending: final } : null;
+}
+
 const pointName = (c: Candidate, time: number, price: number): string | null =>
   Object.entries(c.points).find(([, a]) => a.time === time && a.price === price)?.[0] ?? null;
 
 export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
-  const { candidate, form, width, lastBar, barSec, stack, x, y, yRsi, text, fmt, opts } = input;
+  const { candidate, form, width, lastBar, barSec, stack, x, y, yRsi, text, fmt, opts, live } = input;
+  const spot = barSec ? ringSpot({ candidate, form, width, lastBar, barSec, x, y, opts, live }) : null;
   // D oku 1201-A1.5: Stop rot, Hedefe grün, Boyama; nur Formationen, deren Endpunkt D ist, und nur mit `opts`
   const dForm = FINAL_POINT[form] === 'D' && opts !== undefined;
   // Handelszeichnungen tragen keine Regel-IDs (`TRADE_RULES` = leer)
@@ -195,11 +280,11 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
           return prims;
         }
         // Erwartetes D (A5.5): gestrichelter Weg von C zum Zielniveau, in der Zukunft rechts der letzten Kerze (am Rand abgeschnitten)
-        const exp = forming ? expectedD(candidate, form, barSec ? { time: lastBar.time, step: barSec } : undefined) : null;
+        const exp = forming && FINAL_POINT[form] === 'D' ? expectedD(candidate, form, barSec ? { time: lastBar.time, step: barSec } : undefined) : null;
         const ex = exp ? x(exp.time) : null;
         const ey = exp ? y(exp.price) : null;
         if (forming && last && exp && ex !== null && ey !== null) {
-          const dx = Math.min(width - 8, Math.max(ex, last.px));
+          const dx = spot ? spot.x : Math.min(width - 8, Math.max(ex, last.px));
           prims.push({ kind: 'line', x1: last.px, y1: last.py, x2: dx, y2: ey, tone: 'side', role: 'expected', dashed: true, width: 2 });
           prims.push({ kind: 'circle', x: dx, y: ey, r: 5, tone: 'side', open: true, ring: true });
           // Name unter/über dem Ring, Preis auf der anderen Seite am rechten Rand; nahe am Rand steht der Name links vom Ring
@@ -218,6 +303,9 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
               prims.push({ kind: 'text', x: hx - 14, y: hy + (candidate.side === 'sell' ? -9 : 17), text: text(candidate.side === 'sell' ? 'formation.draw.highest' : 'formation.draw.lowest'), tone: 'muted' });
             }
           }
+        } else if (forming && last && spot?.pending) {
+          // 1208-A3: Ring und „B?“ am Einstieg zeichnet der Abstandspfeil; bei Kopf-Schulter bleibt der Weg von der rechten Schulter zum Kurs
+          if (form === 'OBO' && lx !== null && ly !== null) prims.push({ kind: 'line', x1: last.px, y1: last.py, x2: lx, y2: ly, tone: 'side', role: 'expected', dashed: true, width: 2 });
         } else if (forming && last && ly !== null) {
           if (lx !== null) {
             prims.push({ kind: 'line', x1: last.px, y1: last.py, x2: lx, y2: ly, tone: 'side', role: 'expected', dashed: true, width: 2 });
@@ -432,33 +520,43 @@ export interface DLayoutInput {
   y: (price: number) => number | null;
   text: LayoutInput['text'];
   fmt: (n: number) => string;
+  /** Wie bei `ringSpot`: bestimmen mit dem Beginn des Pfeils die Lage des Rings (1208-A3.4) */
+  opts?: EntrySettings;
+  live?: number | null;
 }
 
 const BADGE_H = 20;
 const BADGE_GAP = 4;
 /** Abstand von der D-Mitte bis zur nahen Kante des Abzeichens: der D-Buchstabe (ca. 16 px) liegt dazwischen */
 const D_LETTER_SPACE = 24;
+/** Wie `D_LETTER_SPACE`, mit der Notiz („kapanış“) unter dem Namen */
+const NOTE_SPACE = 40;
 export const BAND_ATR = 1.5;
 
 export function layoutExpectedD(input: DLayoutInput): DLayout {
-  const { items, selectedId, width, height, lastTime, barSec, close, atr, x, y, text, fmt } = input;
+  const { items, selectedId, width, height, lastTime, barSec, close, atr, x, y, text, fmt, opts, live } = input;
   const found = items.flatMap((it) => {
     const c = it.candidate;
     const name = text(`formation.form.${it.form}`);
-    let at: { time: number; price: number } | null = null;
+    let at: { price: number; x: number; y: number; below: boolean; space: number } | null = null;
     let status: DBadge['status'] = 'forming';
-    if (c.verdict === 'forming') at = expectedD(c, it.form, { time: lastTime, step: barSec });
-    else if (c.verdict === 'valid' && c.points.D) {
-      at = c.points.D;
+    if (c.verdict === 'forming') {
+      // Ring wie beim Pfeil (`ringSpot`); Formationen ohne D: das Abzeichen sitzt hinter dem Ring, vom Kurs aus gesehen
+      const spot = ringSpot({ candidate: c, form: it.form, width, lastBar: { time: lastTime, close }, barSec, x, y, opts, live });
+      const pending = spot?.pending;
+      const noted = pending ? pending.how === 'close' || pending.waiting !== null : false;
+      if (spot && (pending || expectedD(c, it.form, { time: lastTime, step: barSec }))) {
+        at = { price: spot.price, x: spot.x, y: spot.y, below: pending ? spot.y >= spot.fromY : c.side === 'buy', space: noted ? NOTE_SPACE : D_LETTER_SPACE };
+      }
+    } else if (c.verdict === 'valid' && c.points.D) {
       status = 'valid';
+      const px = x(c.points.D.time);
+      const py = y(c.points.D.price);
+      if (px !== null && py !== null) at = { price: c.points.D.price, x: Math.min(width - 8, px), y: py, below: c.side === 'buy', space: D_LETTER_SPACE };
     }
     if (!at) return [];
-    // Fehlt der Pixelwert der D-Zeit (Zeit nicht abbildbar), sitzt das Abzeichen an der letzten Kerze wie der Ring in layoutDrawings (R1-07)
-    const px = x(at.time) ?? (status === 'forming' ? x(lastTime) : null);
-    const py = y(at.price);
-    if (px === null || py === null) return [];
     const label = status === 'valid' ? `${name} ✓` : `${name} · ${text('formation.verdict.forming')}`;
-    return [{ id: it.id, selected: it.id === selectedId, status, side: c.side, price: at.price, x: Math.min(width - 8, px), y: py, label, w: label.length * 6.6 + 16 }];
+    return [{ id: it.id, selected: it.id === selectedId, status, ...at, label, w: label.length * 6.6 + 16, hasD: FINAL_POINT[it.form] === 'D' }];
   });
   found.sort((a, b) => Math.abs(a.price - close) - Math.abs(b.price - close));
 
@@ -470,7 +568,7 @@ export function layoutExpectedD(input: DLayoutInput): DLayout {
     if (found.length === 1) {
       // Kauf: D ist ein Tief, das Abzeichen sitzt unter dem D-Buchstaben; Verkauf: D ist ein Hoch, es sitzt darüber. Waagerecht mittig auf D.
       bx = Math.max(2, Math.min(width - f.w - 2, f.x - f.w / 2));
-      by = f.side === 'sell' ? f.y - D_LETTER_SPACE - BADGE_H : f.y + D_LETTER_SPACE;
+      by = f.below ? f.y + f.space : f.y - f.space - BADGE_H;
       by = Math.max(2, Math.min(height - BADGE_H - 2, by));
     } else {
       // Ein Stapel am rechten Rand, das nächste D oben
@@ -483,7 +581,8 @@ export function layoutExpectedD(input: DLayoutInput): DLayout {
 
   const bands: DBand[] = [];
   if (atr !== null && atr > 0) {
-    const sorted = [...found].filter((f) => f.status === 'forming').sort((a, b) => a.price - b.price);
+    // „D? bölgesi“ sammelt nur D-Niveaus, nicht die Einstiege der übrigen Formationen (K, H2, B)
+    const sorted = [...found].filter((f) => f.status === 'forming' && f.hasD).sort((a, b) => a.price - b.price);
     let group: typeof sorted = [];
     const flush = () => {
       if (group.length >= 2) {

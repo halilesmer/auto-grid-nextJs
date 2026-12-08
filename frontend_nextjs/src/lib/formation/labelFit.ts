@@ -49,13 +49,19 @@ export interface Separated {
 /** Verschiebt Abzeichen, D?-Abzeichen und Niveau-Schrift, bis keine Schrift mehr eine andere überdeckt */
 export function separateLabels(model: DArrowModel, badges: readonly DBadge[], height: number): Separated {
   const fixed: Rect[] = [];
-  const { reason, ring, level } = model;
+  const { reason, ring, level, marker } = model;
   if (reason) {
     fixed.push(textRect(reason.x2, reason.lineY + (reason.dir > 0 ? 14 : -6), reason.lineLabel, 'end'));
     if (reason.arrow && reason.arrowLabel) fixed.push(textRect(reason.arrowLabel.x, reason.arrowLabel.y, reason.arrowLabel.text, 'end'));
     fixed.push(textRect(reason.b.x + 10, reason.b.y + (reason.dir > 0 ? -9 : 17), reason.b.label, 'start'));
   }
   if (ring) fixed.push({ x: ring.x - 9, y: ring.y - 9, w: 18, h: 18 });
+  if (model.arrowLabel) fixed.push(textRect(model.arrowLabel.x, model.arrowLabel.y, model.arrowLabel.text, 'end'));
+  if (marker) {
+    const centered = (t: string, baseline: number) => textRect(marker.anchor === 'end' ? marker.x : marker.x + (t.length * CHAR_PX) / 2, baseline, t, 'end');
+    fixed.push({ x: marker.x - 6, y: marker.y - 6, w: 12, h: 12 }, centered(marker.label, marker.labelY));
+    if (marker.note) fixed.push(centered(marker.note, marker.noteY));
+  }
 
   const out = badges.map((b) => ({ ...b }));
   const rectOf = (b: DBadge): Rect => ({ x: b.bx, y: b.by, w: b.w, h: b.h });
@@ -70,7 +76,7 @@ export function separateLabels(model: DArrowModel, badges: readonly DBadge[], he
     const tg = model.tag;
     const top = tg.y + (tg.below ? 8 : -8 - tg.h);
     const tagRect: Rect = { x: tg.x2 - tg.w, y: top, w: tg.w, h: tg.h };
-    const levelRect0: Rect | null = level ? textRect(level.x1 + 6, level.y - 6, level.label, 'start') : null;
+    const levelRect0: Rect | null = level ? textRect(level.x1 + 6, (level.y1 ?? level.y) - 6, level.label, 'start') : null;
     const dy = freeShift(tagRect, [...fixed, ...out.map(rectOf), ...(levelRect0 ? [levelRect0] : [])], height, 12);
     const moved = { ...tagRect, y: tagRect.y + dy };
     const levelDy0 = levelRect0 ? freeShift(levelRect0, [...fixed, ...out.map(rectOf), moved], height, 14) : 0;
@@ -80,7 +86,7 @@ export function separateLabels(model: DArrowModel, badges: readonly DBadge[], he
   const w = pillWidth(model.pill);
   const pillX = Math.max(2, model.pill.x - w);
   const pillRect: Rect = { x: pillX, y: model.pill.y - 11, w, h: 22 };
-  const levelRect: Rect | null = level ? textRect(level.x1 + 6, level.y - 6, level.label, 'start') : null;
+  const levelRect: Rect | null = level ? textRect(level.x1 + 6, (level.y1 ?? level.y) - 6, level.label, 'start') : null;
   const pillDy = freeShift(pillRect, [...fixed, ...badgeRects, ...(levelRect ? [levelRect] : [])], height, 12);
   const pillMoved = { ...pillRect, y: pillRect.y + pillDy };
   const levelDy = levelRect ? freeShift(levelRect, [...fixed, ...badgeRects, pillMoved], height, 14) : 0;

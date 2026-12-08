@@ -454,7 +454,7 @@ const existingHints = defineArea(
       'Kararı kaydeder; emirler MT5\'te kalır, bot onlara dokunmaz ve bu pencere bir daha açılmaz.',
     'vps.online.restart.hint': 'Worker’ı worker API’si üzerinden yeniden başlatır (run_uvicorn_watchdog.bat açar). Botlar çalışmaya devam eder; yalnızca yönetici anahtarıyla, watchdog altında kullanılabilir.',
     // --- Analiz ---
-    'formation.expectedD.select.hint': 'Bu formasyonu seçer: grafikteki beklenen D yolu, çizgiler ve koşullar ona geçer. Seçili rozet zaten etkindir.',
+    'formation.expectedD.select.hint': 'Bu formasyonu seçer: grafikteki beklenen D yolu, çizgiler ve koşullar ona geçer. Seçili rozet zaten etkindir. “Oluşuyor” rozeti fareyle sağa sola sürüklenir; kesikli çizgi onu halkaya bağlar.',
     'formation.group.toggle.hint': '{group} grubunu daraltır veya genişletir.',
     'formation.status.open.hint': 'Seçili aday: {summary}. Tıklayınca koşullar kartta açılır.',
     'formation.status.close.hint': 'Seçili aday: {summary}. Tıklayınca kart kapanır.',
@@ -1187,7 +1187,7 @@ const existingHints = defineArea(
       'Saves the decision; the orders stay in MT5, the bot leaves them alone and this window does not open again.',
     'vps.online.restart.hint': 'Restarts the worker through the worker API (run_uvicorn_watchdog.bat brings it back). Bots keep running; admin key only, and only under the restart loop.',
     // --- Analysis ---
-    'formation.expectedD.select.hint': 'Selects this formation: the expected D path, the lines and the conditions on the chart switch to it. The selected badge is already active.',
+    'formation.expectedD.select.hint': 'Selects this formation: the expected D path, the lines and the conditions on the chart switch to it. The selected badge is already active. A “forming” badge can be dragged left or right with the mouse; a dashed line joins it to the ring.',
     'formation.group.toggle.hint': 'Collapses or expands the group {group}.',
     'formation.status.open.hint': 'Selected candidate: {summary}. Click to open the conditions in the card.',
     'formation.status.close.hint': 'Selected candidate: {summary}. Click to close the card.',
@@ -1920,7 +1920,7 @@ const existingHints = defineArea(
       'Speichert die Entscheidung; die Orders bleiben in MT5, der Bot fasst sie nicht an und dieses Fenster erscheint nicht wieder.',
     'vps.online.restart.hint': 'Startet den Worker über die Worker-API neu (run_uvicorn_watchdog.bat startet ihn wieder). Bots laufen weiter; nur mit Admin-Schlüssel und nur unter der Neustart-Schleife.',
     // --- Analyse ---
-    'formation.expectedD.select.hint': 'Wählt diese Formation: erwarteter D-Weg, Linien und Bedingungen im Chart wechseln zu ihr. Das gewählte Abzeichen ist bereits aktiv.',
+    'formation.expectedD.select.hint': 'Wählt diese Formation: erwarteter D-Weg, Linien und Bedingungen im Chart wechseln zu ihr. Das gewählte Abzeichen ist bereits aktiv. Ein Abzeichen „im Aufbau“ lässt sich mit der Maus waagerecht ziehen; eine gestrichelte Linie verbindet es mit dem Ring.',
     'formation.group.toggle.hint': 'Klappt die Gruppe {group} ein oder aus.',
     'formation.status.open.hint': 'Gewählter Kandidat: {summary}. Klick öffnet die Bedingungen in der Karte.',
     'formation.status.close.hint': 'Gewählter Kandidat: {summary}. Klick schließt die Karte.',
