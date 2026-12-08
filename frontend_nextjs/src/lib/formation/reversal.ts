@@ -5,7 +5,7 @@
  * Das Regelbuch nennt keine zeitliche Grenze; geprüft werden alle Kerzen ab der Kerze des Punkts.
  */
 import { gapToRect } from './abcd';
-import type { ContextTimeframe } from './params';
+import type { CandleTimeframe, ContextTimeframe } from './params';
 import { ABCD_PARAMS } from './params';
 import { touches, type Env } from './reasons';
 import { engulfAt, zoneSideOf, type Engulf } from './sig';
@@ -24,14 +24,15 @@ export interface ReversalAnchor {
  * Ort = Band um den Preis des Punkts (`ABCD_PARAMS.nearAtr` × ATR der Formations-Zeiteinheit) und Fraktalzonen der
  * Trade-Seite, die höchstens so weit vom Punkt entfernt liegen. Ohne ATR oder bei unbekannter Volumenstärke nicht messbar.
  */
-export function reversalAt(env: Env, tf: ContextTimeframe, side: Side, anchor: ReversalAnchor, scans: readonly ContextTimeframe[]): CheckState {
+export function reversalAt(env: Env, tf: ContextTimeframe, side: Side, anchor: ReversalAnchor, scans: readonly CandleTimeframe[]): CheckState {
   return reversalCandleAt(env, tf, side, anchor, scans).state;
 }
 
 /** Die erste gefundene Umkehrkerze: Zeiteinheit, Schluss der letzten Engulf-Kerze und ihre Spitze (Kauf: tiefstes Tief der Engulf-Kerzen, Verkauf: höchstes Hoch) */
 export interface ReversalCandle {
   state: CheckState;
-  tf?: ContextTimeframe;
+  /** Zeiteinheit der Engulf-Kerze: die der Formation oder die tiefere (unter M15 auch M5) */
+  tf?: CandleTimeframe;
   close?: number;
   tip?: number;
   /** Öffnungszeit der Engulf-Kerze (Zeiteinheit `tf`) */
@@ -39,7 +40,7 @@ export interface ReversalCandle {
 }
 
 /** Wie `reversalAt`, liefert bei ☑ zusätzlich die Kerze selbst; `reversalAt` gibt nur den Zustand zurück */
-export function reversalCandleAt(env: Env, tf: ContextTimeframe, side: Side, anchor: ReversalAnchor, scans: readonly ContextTimeframe[]): ReversalCandle {
+export function reversalCandleAt(env: Env, tf: ContextTimeframe, side: Side, anchor: ReversalAnchor, scans: readonly CandleTimeframe[]): ReversalCandle {
   const { first, unknown } = scanReversals(env, tf, side, anchor, scans, true);
   return first ?? { state: unknown ? 'unmeasurable' : 'unmet' };
 }
@@ -48,7 +49,7 @@ export function reversalCandleAt(env: Env, tf: ContextTimeframe, side: Side, anc
  * Alle Umkehrkerzen (☑) ab der Kerze von `anchor`, in der Reihenfolge der Zeiteinheiten `scans` und dann der Zeit; leer ohne ATR. Der Ort ist nur das Band um den Preis
  * des Punkts, ohne Fraktalzonen: die Zonen ändern sich mit der Zeit (Bruch, Umkehr), und ein Einstieg darf sich später nicht mehr ändern (kein Blick in die Zukunft).
  */
-export function reversalCandlesAt(env: Env, tf: ContextTimeframe, side: Side, anchor: ReversalAnchor, scans: readonly ContextTimeframe[]): ReversalCandle[] {
+export function reversalCandlesAt(env: Env, tf: ContextTimeframe, side: Side, anchor: ReversalAnchor, scans: readonly CandleTimeframe[]): ReversalCandle[] {
   return scanReversals(env, tf, side, anchor, scans, false, false).all;
 }
 
@@ -120,7 +121,7 @@ function candleOf(view: TimeframeView, e: Engulf, side: Side, places: readonly R
   if (strong.some((w) => w === null)) return 'unknown';
   let tip = side === 'buy' ? Infinity : -Infinity;
   for (let i = e.prevIdx + 1; i <= e.idx; i++) tip = side === 'buy' ? Math.min(tip, view.bars[i].low) : Math.max(tip, view.bars[i].high);
-  return { state: 'met', tf: view.tf as ContextTimeframe, close: view.bars[e.idx].close, tip, time: view.bars[e.idx].time };
+  return { state: 'met', tf: view.tf as CandleTimeframe, close: view.bars[e.idx].close, tip, time: view.bars[e.idx].time };
 }
 
 function scanReversals(
@@ -128,7 +129,7 @@ function scanReversals(
   tf: ContextTimeframe,
   side: Side,
   anchor: ReversalAnchor,
-  scans: readonly ContextTimeframe[],
+  scans: readonly CandleTimeframe[],
   firstOnly: boolean,
   withZones = true,
 ): { first: ReversalCandle | null; all: ReversalCandle[]; unknown: boolean } {

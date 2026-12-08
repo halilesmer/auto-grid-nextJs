@@ -7,14 +7,14 @@
 import { FormationContext, type ContextInput } from '../../src/lib/formation/context';
 import type { ContextTimeframe } from '../../src/lib/formation/params';
 import type { Anchor, Candidate, CheckState } from '../../src/lib/formation/types';
-import { D1, END, H1, H4, barsOf, plain, zig, type Row } from './formation-rows';
+import { D1, END, H1, H4, M15, M5, barsOf, plain, zig, type Row } from './formation-rows';
 import { FIXTURE_TREND } from './formation-trend';
 
 export const U: CheckState = 'unmeasurable';
 export const M: CheckState = 'met';
 export const N: CheckState = 'unmet';
 
-export const STEP = { D1, H4, H1 } as const;
+export const STEP = { D1, H4, H1, M15, M5 } as const;
 export type Tf = keyof typeof STEP;
 
 export const ctxOf = (input: Partial<Record<Tf, Row[]>>, symbol = 'TEST') => {
@@ -116,10 +116,12 @@ export function wickOnlyD(rows: Row[], at: At, level: number): Row[] {
   return out;
 }
 
-/** H1-Reihe bis zur Kerze von D (Index `at.d` in H4) ohne Umkehrkerze, mit einem Engulf in Kaufrichtung danach, wenn `engulf` */
-export function lowerRows(at: At, price: number, engulf: boolean): Row[] {
-  const perH4 = H4 / H1;
-  const start = at.d! * perH4;
+/**
+ * Tiefere Reihe bis zur Kerze von D (Index `at.d` in der Formations-Zeiteinheit) ohne Umkehrkerze, mit einem Engulf in Kaufrichtung danach, wenn `engulf`.
+ * `per`: Kerzen der tieferen Zeiteinheit je Formationskerze (H1 je H4 = 4, M5 je M15 = 3)
+ */
+export function lowerRows(at: At, price: number, engulf: boolean, per = H4 / H1): Row[] {
+  const start = at.d! * per;
   const rows: Row[] = Array.from({ length: start + 4 }, () => plain(price + 1, price + 1));
   if (engulf) {
     rows[start + 1] = [price + 0.5, price + 0.6, price - 0.1, price];

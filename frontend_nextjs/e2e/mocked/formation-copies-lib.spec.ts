@@ -39,7 +39,7 @@ function oldTrendDirAt(view: TimeframeView, idx: number): Dir {
   if (!byFirst) oldDirs.set(view.trend, (byFirst = new WeakMap()));
   let cur = byFirst.get(first);
   if (!cur || (idx >= cur.length && idx >= cur.dirs.length)) {
-    const tf = view.tf === 'W1' ? 'D1' : view.tf;
+    const tf = ({ W1: 'D1', M5: 'M15' } as const)[view.tf as 'W1' | 'M5'] ?? (view.tf as 'D1' | 'H4' | 'H1' | 'M15');
     const dirs = cur ? cur.dirs : [];
     byFirst.set(first, (cur = { run: new TrendRun(tf, view.bars, view.wave, view.trend), length: view.bars.length, dirs }));
     cur.dirs = [];

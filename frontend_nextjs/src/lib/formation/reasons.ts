@@ -6,7 +6,7 @@ import type { FormationContext, TimeframeView } from './context';
 import { buildFib, breakoutOf, bandOf, levelPrice, type FibModel } from './fib';
 import { analyzeFrz, type FrzAnalysis, type FrzOptions } from './frzChecks';
 import type { Rect } from './frz';
-import { CONTEXT_TIMEFRAMES, FIB_PARAMS, type ContextTimeframe, type TrendTimeframe } from './params';
+import { CONTEXT_TIMEFRAMES, FIB_PARAMS, LOWER_ONLY_TF, type CandleTimeframe, type ContextTimeframe, type TrendTimeframe } from './params';
 import { divergenceOf, engulfAt, engulfZones, rsiExtreme, zoneSideOf } from './sig';
 import type { TrendDir, TrendModel } from './trd';
 import { formationTrend, seriesTape, withTrendDirMemo } from './trdFormation';
@@ -169,13 +169,19 @@ function computeEnv(ctx: FormationContext, t: number, tf: ContextTimeframe, frzO
   const makeView = new Map<TrendTimeframe, () => TimeframeView>();
   const makeTrend = new Map<TrendTimeframe, () => TrendModel>();
   const makeFib = new Map<ContextTimeframe, () => FibModel>();
-  // geladene Zeiteinheiten (`view` ist dann nie null); W1 (aus D1 gebildet) liefert nur Trend, RSI und Divergenz: keine Fib, keine Zonen
-  const loaded: TrendTimeframe[] = [...ctx.timeframes(), ...(ctx.series('W1') ? (['W1'] as const) : [])];
+  // geladene Zeiteinheiten (`view` ist dann nie null); W1 (aus D1 gebildet) liefert nur Trend, RSI und Divergenz, M5 nur die tiefere Zeiteinheit von M15
+  // (1208-A6.3.3): keine Fib, keine Zonen
+  const extra: TrendTimeframe[] = (['W1', LOWER_ONLY_TF] as const).filter((x) => ctx.series(x));
+  const loaded: TrendTimeframe[] = [...ctx.timeframes(), ...extra];
   for (const x of loaded) makeView.set(x, () => ctx.view(x, t)!);
-  // mit Zonen sofort gerechnet (die Zonen lesen alle Fibs); ohne Zonen erst beim ersten Lesen, auch die Ansichten (eine Suche der Regel B liest selten alle Zeiteinheiten)
-  const views: Map<TrendTimeframe, TimeframeView> = zones ? new Map([...makeView].map(([x, make]) => [x, make()])) : new LazyMap(makeView);
+  // mit Zonen sofort gerechnet (die Zonen lesen alle Fibs); ohne Zonen erst beim ersten Lesen, auch die Ansichten (eine Suche der Regel B liest selten alle Zeiteinheiten).
+  // M5 immer erst beim ersten Lesen: nur Regeln einer M15-Formation lesen sie, und ihre Reihe ist die längste
+  const eager = (x: TrendTimeframe) => zones && x !== LOWER_ONLY_TF;
+  const views: Map<TrendTimeframe, TimeframeView> = new LazyMap(makeView);
+  for (const x of loaded) if (eager(x)) views.get(x);
   for (const x of loaded) makeTrend.set(x, () => trendOf(ctx, x, views.get(x)!));
-  const trends: Map<TrendTimeframe, TrendModel> = zones ? new Map([...makeTrend].map(([x, make]) => [x, make()])) : new LazyMap(makeTrend);
+  const trends: Map<TrendTimeframe, TrendModel> = new LazyMap(makeTrend);
+  for (const x of loaded) if (eager(x)) trends.get(x);
   for (const x of ctx.timeframes()) if (views.has(x)) makeFib.set(x, () => buildFib(trends.get(x)!));
   const fibs: Map<ContextTimeframe, FibModel> = zones ? new Map([...makeFib].map(([x, make]) => [x, make()])) : new LazyMap(makeFib);
   const frz = zones ? analyzeFrz(ctx, t, { entryTf: tf, fibTargets: fibTargetsOf(fibs), ...frzOptions }) : { zones: [], reversed: [] };
@@ -192,6 +198,16 @@ export function envFor(base: Env, ctx: FormationContext, t: number, tf: ContextT
 export const neighborTf = (env: Env, tf: ContextTimeframe, step: -1 | 1): ContextTimeframe | undefined => {
   const next = CONTEXT_TIMEFRAMES[CONTEXT_TIMEFRAMES.indexOf(tf) + step];
   return next && env.views.has(next) ? next : undefined;
+};
+
+/**
+ * Nächsttiefere geladene Zeiteinheit für Regeln, die Kerzen oder den Trend der tieferen Zeiteinheit lesen (Umkehrkerze, Engulf, Trendrichtung): wie
+ * `neighborTf(env, tf, 1)`, unter M15 aber M5 (1208-A6.3.3, Halil: B; Regelbuch „Formations-ZE oder tiefer“, Halil 2026-11-19: eine ZE tiefer). Nicht für
+ * Fib und Zonen: M5 hat keine, dafür bleibt `neighborTf`.
+ */
+export const lowerTfOf = (env: Env, tf: ContextTimeframe): CandleTimeframe | undefined => {
+  if (tf !== CONTEXT_TIMEFRAMES[CONTEXT_TIMEFRAMES.length - 1]) return neighborTf(env, tf, 1);
+  return env.views.has(LOWER_ONLY_TF) ? LOWER_ONLY_TF : undefined;
 };
 
 /** Höhere Zeiteinheit für den Trend: wie `neighborTf`, über D1 aber W1 (aus D1 gebildet), wenn geladen. Nur für Regeln, die W1 ausdrücklich lesen (CYP-02); GAR-19 liest `env.trends.get('W1')` selbst. */
@@ -234,7 +250,7 @@ export function computeReasons(env: Env, side: Side, options: ReasonOptions = {}
   const last = view.bars.length - 1;
   const zoneSide = zoneSideOf(side);
   const higherTfs = CONTEXT_TIMEFRAMES.filter((x) => CONTEXT_TIMEFRAMES.indexOf(x) < CONTEXT_TIMEFRAMES.indexOf(env.tf) && env.views.has(x));
-  const lowerTf = neighborTf(env, env.tf, 1);
+  const lowerTf = lowerTfOf(env, env.tf);
   const trend = env.trends.get(env.tf)!;
   const fib = env.fibs.get(env.tf)!;
   const out: Reason[] = [];

@@ -640,6 +640,9 @@ export class MockWorker {
     const cols = { t: [] as number[], o: [] as number[], h: [] as number[], l: [] as number[], c: [] as number[] };
     const mid = (t: number) => 97 + 2 * Math.sin(t / 43200) + 0.3 * Math.sin(t / 2700);
     const series = this.state.ratesSeries?.[timeframe];
+    // M5 ist nur die tiefere Zeiteinheit von M15 (1208-A6.3.3): ein Test mit festen Kerzen ohne M5-Reihe bekommt keine M5-Kerzen, sonst änderten
+    // Sinus-Kerzen die Prüfungen seiner festen M15-Reihe (Umkehrkerze, Engulf); die Formationssuche gilt M5 dann als nicht geladen
+    const noLower = !series && timeframe === 'M5' && Object.keys(this.state.ratesSeries ?? {}).length > 0;
     if (series) {
       // Feste Kerzen: der Zeitraum der Anfrage zählt nicht, die Reihe endet, wo der Test es will
       for (const [t, o, h, l, c] of series) {
@@ -650,7 +653,7 @@ export class MockWorker {
         cols.c.push(c);
       }
     }
-    for (let t = since === null ? a : Math.max(a, Math.ceil(since / tf) * tf); !series && t < end && t <= latest; t += tf) {
+    for (let t = since === null ? a : Math.max(a, Math.ceil(since / tf) * tf); !series && !noLower && t < end && t <= latest; t += tf) {
       const weekday = new Date(t * 1000).getUTCDay();
       if (tf < 86400 && !this.state.ratesAllDays && (weekday === 0 || weekday === 6)) continue;
       if (missing.some((m) => t >= m.from && t < m.to)) continue;

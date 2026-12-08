@@ -120,7 +120,7 @@ test.afterAll(() => {
   if (UPDATE) writeFileSync(GOLDEN, `${JSON.stringify({ __keyBuildsMax: Number(process.env.KEY_MAX ?? 0), __evaluatedMax: Number(process.env.EVALUATED_MAX ?? 0), ...Object.fromEntries(Object.entries(written).sort()) }, null, 1)}\n`);
 });
 
-/** Kerzen wie der Mock-Worker sie liefert (Sinuskurve, Wochenende nur bei D1), für die vier Zeiteinheiten der Seite; feste Uhr, daher stabil */
+/** Kerzen wie der Mock-Worker sie liefert (Sinuskurve, Wochenende nur bei D1), für die fünf Zeiteinheiten der Seite (Kontext plus M5); feste Uhr, daher stabil */
 const mid = (t: number) => 97 + 2 * Math.sin(t / 43200) + 0.3 * Math.sin(t / 2700);
 function mockBars(tf: number, from: number, to: number): FormationBar[] {
   const out: FormationBar[] = [];
@@ -136,14 +136,15 @@ export function pageScan(nowIso: string, symbol: string) {
   const now = Date.parse(nowIso) / 1000;
   const dayEnd = Math.floor(now / DAY_SEC) * DAY_SEC + DAY_SEC;
   const from = (days: number) => dayEnd - days * DAY_SEC;
-  // Tage wie die Seite sie lädt (`LOAD_DAYS` von formationRequests: Verlaufsfenster plus Vorlauf, D1 der Verlauf für W1)
+  // Tage wie die Seite sie lädt (`LOAD_DAYS` von formationRequests: Verlaufsfenster plus Vorlauf, D1 der Verlauf für W1, M5 wie M15)
   const d1 = mockBars(86400, from(LOAD_DAYS.D1), dayEnd).filter((b) => b.time <= now);
   const upTo = (bars: FormationBar[], tf: number) => bars.filter((b) => b.time <= Math.floor(now / tf) * tf);
   const h4 = upTo(mockBars(14400, from(LOAD_DAYS.H4), dayEnd), 14400);
   const h1 = upTo(mockBars(3600, from(LOAD_DAYS.H1), dayEnd), 3600);
   const m15 = upTo(mockBars(900, from(LOAD_DAYS.M15), dayEnd), 900);
+  const m5 = upTo(mockBars(300, from(LOAD_DAYS.M5), dayEnd), 300);
   const daily = splitDaily(d1, []);
-  const input = { D1: daily.d1, W1: daily.w1, H4: { bars: h4, missing: [] }, H1: { bars: h1, missing: [] }, M15: { bars: m15, missing: [] } } as ContextInput;
+  const input = { D1: daily.d1, W1: daily.w1, H4: { bars: h4, missing: [] }, H1: { bars: h1, missing: [] }, M15: { bars: m15, missing: [] }, M5: { bars: m5, missing: [] } } as ContextInput;
   const at = m15[m15.length - 1].time;
   const ctx = new FormationContext(symbol, input, { trend: fixtureTrend('gar-buy-h4-01') });
   resetWork();
@@ -152,7 +153,7 @@ export function pageScan(nowIso: string, symbol: string) {
   return { hash: hashOf(`page:${symbol}@${nowIso}`, hits), forms: byForm(hits), ms: Math.round(performance.now() - started), work: { ...xabcdWork }, abcdFull: abcdWork.full, trendSteps: trendWork.steps, hits: hits.length, blocks: blocksOf(hits) };
 }
 
-// Seitenläufe (alle vier Zeiteinheiten wie der Chart, Mock-Kerzen, feste Uhr): Treffer wie aufgezeichnet; Arbeit begrenzt (Zahl der Messungen, nicht Zeit)
+// Seitenläufe (alle Zeiteinheiten wie der Chart, dazu M5, Mock-Kerzen, feste Uhr): Treffer wie aufgezeichnet; Arbeit begrenzt (Zahl der Messungen, nicht Zeit)
 const PAGE = [['2026-11-12T16:21:00Z', 'USOUSD'], ['2026-11-12T05:00:00Z', 'EURUSD'], ['2026-11-12T14:00:00Z', 'EURUSD']] as const;
 const LIMITS = JSON.parse(readFileSync('e2e/fixtures/formation-scan-golden.json', 'utf-8')) as { __keyBuildsMax?: number; __evaluatedMax?: number };
 const KEY_MAX = LIMITS.__keyBuildsMax;

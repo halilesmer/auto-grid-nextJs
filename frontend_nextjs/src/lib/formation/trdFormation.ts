@@ -3,16 +3,21 @@
  * Einstellungen), derselben Linie, die der Chart zeichnet. Es gibt keinen eigenen feinen Zug mehr.
  */
 import type { TimeframeView } from './context';
-import type { TrendOptions } from './params';
+import type { ContextTimeframe, TrendOptions, TrendTimeframe } from './params';
 import { buildTrend, TrendTape, type TrendDir, type TrendModel } from './trd';
+
+/**
+ * Etikett des Trendmodells: W1 rechnet als D1, M5 als M15. `tf` wirkt im Trendmodell nur in der Zonengeometrie (Manipulation nur H4); W1 und M5 haben keine
+ * Zonen und werden nur auf Richtung, Wendepunkte und Divergenz gelesen
+ */
+const MODEL_TF: Partial<Record<TrendTimeframe, ContextTimeframe>> = { W1: 'D1', M5: 'M15' };
+const modelTf = (tf: TrendTimeframe): ContextTimeframe => MODEL_TF[tf] ?? (tf as ContextTimeframe);
 
 /** Trendzug der Formationen über die Kerzen bis einschließlich `upTo` */
 export function formationTrend(view: TimeframeView, upTo: number = view.bars.length - 1): TrendModel {
   const bars = view.bars.slice(0, upTo + 1);
   const wave = view.wave.slice(0, upTo + 1);
-  // W1 hat kein eigenes Trendmodell-Etikett: `tf` wirkt nur in der Zonengeometrie (Manipulation nur H4); das W1-Modell wird nur auf Richtung und Divergenz gelesen
-  const tf = view.tf === 'W1' ? 'D1' : view.tf;
-  return buildTrend(tf, bars, wave, view.trend);
+  return buildTrend(modelTf(view.tf), bars, wave, view.trend);
 }
 
 /** Ansicht → ganze Reihe, deren vorderer Teil sie ist (`FormationContext.view`, `notePrefix`) */
@@ -39,8 +44,8 @@ export function seriesOf(view: TimeframeView): TimeframeView | undefined {
  */
 export function seriesTape(full: TimeframeView): TrendTape {
   let tape = tapes.get(full);
-  // W1 rechnet mit dem Etikett D1 (wie `formationTrend`)
-  if (!tape) tapes.set(full, (tape = new TrendTape(full.tf === 'W1' ? 'D1' : full.tf, full.bars, full.wave, full.trend)));
+  // Etikett wie `formationTrend` (W1 als D1, M5 als M15)
+  if (!tape) tapes.set(full, (tape = new TrendTape(modelTf(full.tf), full.bars, full.wave, full.trend)));
   return tape;
 }
 
