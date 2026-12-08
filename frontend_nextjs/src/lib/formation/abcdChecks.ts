@@ -831,11 +831,12 @@ function evaluateFull(
   add('ABCD-10', near === null ? U : flag(nearZones.length > 0 || hasConfluence));
   add('ABCD-11', near === null ? U : 'met', near ?? undefined);
   const tfRank = CONTEXT_TIMEFRAMES.indexOf(tf);
-  const isHigher = (x: ContextTimeframe) => CONTEXT_TIMEFRAMES.indexOf(x) < tfRank || x === CONTEXT_TIMEFRAMES[0];
+  // ABCD-12 (1208-A6.3.2, Halil: A): nur Zonen einer höheren Zeiteinheit als der Formation, auf jeder Zeiteinheit gleich (wie G10). Auf D1 gibt es keine:
+  // W1 hat keine Zonen (FRZ-27), die eigene D1-Zone zählt nicht, also nicht messbar
+  const isHigher = (x: ContextTimeframe) => CONTEXT_TIMEFRAMES.indexOf(x) < tfRank;
   const higherZones = nearZones.filter((z) => isHigher(z.tf));
-  const higherLoaded = CONTEXT_TIMEFRAMES.some((x) => CONTEXT_TIMEFRAMES.indexOf(x) < tfRank && env.views.has(x));
-  const noHigherContext = !higherLoaded && tf !== CONTEXT_TIMEFRAMES[0];
-  if (near === null || (higherZones.length === 0 && noHigherContext)) add('ABCD-12', U);
+  const higherLoaded = CONTEXT_TIMEFRAMES.some((x) => isHigher(x) && env.views.has(x));
+  if (near === null || (higherZones.length === 0 && !higherLoaded)) add('ABCD-12', U);
   else add('ABCD-12', flag(higherZones.length > 0));
   add('ABCD-13', nearZones.length === 0 ? U : flag(nearZones.every((z) => z.testsBeforeD === 0)));
   // Trend der nächsthöheren Zeiteinheit (ABCD-14, ABCD-19 bedingt, ABCD-21): auf D1 ist das W1 (1208-A6.3.1)
