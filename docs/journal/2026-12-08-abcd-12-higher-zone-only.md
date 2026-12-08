@@ -39,6 +39,7 @@ areas: [frontend, tests]
 - Golden before the rewrite: 12 of 118 failed (9 D1 fixtures and the three page runs), only the ABCD hash.
 - Full JSON of all 826 golden keys, old and new code, compared: 59 keys differ. The only difference in them is the state of ABCD-12: 28 × met → unmeasurable, 31 × unmet → unmeasurable. No other check, field, verdict, trade or formation. In `formation-form-golden.json` only the ABCD hash changed (59 of 936 keys).
 - After the rewrite: `formation-scan-golden-lib.spec.ts` 118 passed.
+- `scripts/features/precheck.sh` after the merge of `origin/main` (PR 787): catalog, worker, lint, tsc and e2e OK; e2e 5771 passed, 0 failed, 0 flaky.
 
 ## Open items
 - 1208-A7 (Halil, 2026-12-08): after the formation review, in a separate session: an explanation of the formation rules (what a rule is, how required rules and bonus rules are set) as a page and at the formation as a button or tooltip. Visible UI: design first, i18n in all languages.
