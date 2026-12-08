@@ -5,6 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { noPriceClock } from '../fixtures/no-price-clock';
+import { chartReady } from '../fixtures/chart-ready';
 import type { Page } from '@playwright/test';
 import { parseFixture } from '../../src/lib/formation/fixture';
 import { FormationContext } from '../../src/lib/formation/context';
@@ -129,6 +130,29 @@ test.describe('FRM-49 D-Pfeil auf der Seite', () => {
       }
     });
   }
+
+  // 1208-A4.1: auch das Abzeichen einer gültigen Formation („Butterfly ✓“) lässt sich waagerecht ziehen, nicht nur „oluşuyor“
+  test('Abzeichen „✓“ ziehen: waagerecht, gestrichelte Verbindung zum D', { tag: '@FRM-49' }, async ({ page, worker }) => {
+    await open(page, worker, CASES.find((c) => c.state === 'done')!);
+    await chartReady(page);
+    const badge = page.locator('[data-testid="formation-d-badge"][data-id="BUT-H4"]');
+    await expect(badge).toHaveAttribute('data-status', 'valid');
+    await expect(badge).toContainText('✓');
+    const rect = badge.locator('rect').first();
+    const before = (await rect.boundingBox())!;
+    const grab = { x: before.x + before.width / 2, y: before.y + before.height / 2 };
+    await page.mouse.move(grab.x, grab.y);
+    await page.mouse.down();
+    await page.mouse.move(grab.x - 200, grab.y + 40, { steps: 8 });
+    await page.mouse.up();
+    await expect(badge).toHaveAttribute('data-shift', '-200');
+    const after = (await rect.boundingBox())!;
+    expect(after.x).toBeCloseTo(before.x - 200, 0);
+    expect(after.y).toBeCloseTo(before.y, 0);
+    await expect(page.getByTestId('formation-d-badge-link')).toHaveCount(1);
+    await page.mouse.move(5, 5);
+    await page.screenshot({ path: test.info().outputPath('formation-d-arrow-valid-badge-dragged.png') });
+  });
 
   test('reduzierte Bewegung: der Ring blinkt nicht', { tag: '@FRM-49' }, async ({ page, worker }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });

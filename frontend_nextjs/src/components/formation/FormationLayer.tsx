@@ -293,11 +293,6 @@ export interface FormationLayerProps {
 /** Ab diesem Weg ist ein Druck auf das Abzeichen ein Ziehen und kein Klick (1208-A3.5) */
 const DRAG_THRESHOLD_PX = 4;
 
-const badgeCursor = (draggable: boolean, selected: boolean) => {
-  if (draggable) return 'ew-resize';
-  return selected ? 'default' : 'pointer';
-};
-
 const NO_D: DLayout = { badges: [], rings: [], bands: [] };
 const NO_HITS: readonly ScanHit[] = [];
 
@@ -581,11 +576,10 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
       {overlay.d.badges.map((b) => {
         const color = b.status === 'valid' ? 'var(--success)' : 'var(--warning)';
         const pick = () => { const h = [hit, ...others].find((o) => `${o.form}-${o.tf}` === b.id); if (h && !b.selected) onSelectHit?.(h); };
-        // Nur „oluşuyor“ lässt sich ziehen; die Verschiebung bleibt im Zeichenbereich
-        const draggable = b.status === 'forming';
+        // Jedes Abzeichen lässt sich ziehen, „oluşuyor“ wie „✓“ (1208-A3.5, 1208-A4.1); die Verschiebung bleibt im Zeichenbereich
         const key = `${symbol ?? ''}-${b.id}`;
         const clampShift = (v: number) => Math.max(2 - b.bx, Math.min(overlay.width - b.w - 2 - b.bx, v));
-        const shift = draggable && badgeShift[key] ? clampShift(badgeShift[key]) : 0;
+        const shift = badgeShift[key] ? clampShift(badgeShift[key]) : 0;
         const bx = b.bx + shift;
         const centre = bx + b.w / 2;
         // Verbindung zum Ring, sobald das gezogene Abzeichen nicht mehr über ihm steht (auch während des Ziehens)
@@ -607,11 +601,11 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
             aria-label={t('formation.expectedD.select', { name: b.label })}
             aria-pressed={b.selected}
             opacity={b.selected ? 1 : 0.55}
-            style={{ pointerEvents: 'all', cursor: badgeCursor(draggable, b.selected), touchAction: draggable ? 'none' : undefined }}
+            style={{ pointerEvents: 'all', cursor: 'ew-resize', touchAction: 'none' }}
             // Maus gibt dem Abzeichen keinen Fokus: der Fokusrahmen läge sonst um Abzeichen samt Verbindungslinie
             onMouseDown={(e) => e.preventDefault()}
             onPointerDown={(e) => {
-              if (!draggable || e.button !== 0) return;
+              if (e.button !== 0) return;
               dragRef.current = { key, startX: e.clientX, shift, moved: false };
               e.currentTarget.setPointerCapture(e.pointerId);
             }}
