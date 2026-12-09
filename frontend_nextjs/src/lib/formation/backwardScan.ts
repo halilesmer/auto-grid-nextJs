@@ -172,6 +172,9 @@ export interface BackwardParams {
   deps: BackwardDeps;
 }
 
+/** Yazım istekleri hiç iptal edilmez: yarım bırakılmış parça paketi imleci kıpırdatmaz ama kullanıcı "Durdur"u parça sınırında bekler */
+const WRITE_SIGNAL = new AbortController().signal;
+
 const versionsOf = (forms: readonly HistoryForm[]): Record<string, number> => Object.fromEntries(forms.map((f) => [f, RULE_VERSION[f]]));
 
 /** Worker'ın 409 "gap" yanıtı mı (axios hatası) */
@@ -248,10 +251,10 @@ export async function runBackwardScan(p: BackwardParams): Promise<BackwardResult
           id: ++reqId, symbol, input, from: chunk.from, to: chunk.to, trend: p.settings.trend, entryRule: p.settings.entryRule, open: [], forms: [...forms],
         });
         if (!res.ok) throw new Error('scan failed');
-        if (signal.aborted) return result(true);
         const trades = recheckOpen(res.trades, barsByTf, nowTo);
         const body = { set_key: p.setKey, settings: p.settings, symbol, versions: versionsOf(forms) };
-        for (const packet of syncPackets(trades, chunk, Math.min(chunk.to, ...holes))) cursors = await deps.sync({ ...body, ...packet }, signal);
+        // Durdurma parça sınırında etkili olur: hesaplanmış parça yazılır (altı saniyelik iş boşa gitmez), yazım isteği iptal edilmez
+        for (const packet of syncPackets(trades, chunk, Math.min(chunk.to, ...holes))) cursors = await deps.sync({ ...body, ...packet }, WRITE_SIGNAL);
         chunksDone += 1;
         report('chunk', j + 1, chunks.length, Math.round(performance.now() - started));
       }

@@ -276,3 +276,16 @@ test('motor: worker boşluk (409) verirse ürün başarısız sayılır, öteki 
   expect(server.stored.has('open|GBPUSD')).toBe(true);
   expect(res.cancelled).toBe(false);
 });
+
+test('motor: durdurma çalışan parçanın taraması sırasında gelirse parça yine yazılır, sonrakine geçilmez', TAG, async () => {
+  const server = new FakeServer(cursorsOf('EURUSD', NOW - 5 * DAY, NOW));
+  const r = rig(server);
+  const ctl = new AbortController();
+  const inner = r.deps.scan;
+  const deps: BackwardDeps = { ...r.deps, scan: async (req) => (ctl.abort(), inner(req)) };
+  const res = await run(r, { signal: ctl.signal, deps });
+  expect(res.cancelled).toBe(true);
+  expect(res.chunksDone).toBe(1);
+  expect(server.syncs).toHaveLength(1);
+  expect(server.list().every((c) => c.scanned_from === NOW - 35 * DAY)).toBe(true);
+});

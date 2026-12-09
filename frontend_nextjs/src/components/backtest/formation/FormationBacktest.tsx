@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountDropdown } from '@/components/account/components';
 import { useAccounts } from '@/components/account/hooks';
 import { BrokerClockNotice } from '@/components/analysis/BrokerClockNotice';
@@ -18,12 +18,13 @@ import { entryRuleOn } from '@/lib/formation/entryRuleSwitch';
 import { HISTORY_FORMS, type HistoryForm } from '@/lib/formation/history';
 import { endedRows, setKeyOf, slimRow, type HistoryRow, type HistorySettings } from '@/lib/formation/historyView';
 import { TREND_RULES, type ContextTimeframe, type TrendRule } from '@/lib/formation/params';
-import { brokerToday, DAY_SEC, dayStart, rangeBounds } from '@/lib/serverTime';
-import { formationHistoryApi } from '@/services/formationHistoryApi';
+import { brokerNow, brokerToday, DAY_SEC, dayStart, rangeBounds } from '@/lib/serverTime';
+import { formationHistoryApi, type ApiCursor } from '@/services/formationHistoryApi';
 import { selectAccount, useAccountStore } from '@/store';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { useBacktestFormationStore } from '@/store/useBacktestFormationStore';
 import { useFormationHistoryStore } from '@/store/useFormationHistoryStore';
+import { BackwardStrip } from './BackwardStrip';
 import { CompareView } from './CompareView';
 import { ConsistencyView } from './ConsistencyView';
 import { CubeView } from './CubeView';
@@ -42,6 +43,9 @@ const VIEWS = ['pie', 'findings', 'heat', 'rank', 'podium', 'cube', 'scatter', '
 type View = (typeof VIEWS)[number];
 const NO_ROWS: HistoryRow[] = [];
 const NO_RECENT: string[] = [];
+const NO_CURSORS: ApiCursor[] = [];
+/** Geriye taramada görünümler en sık bu aralıkla (ms) yeni satırları okur; son okuma her zaman yapılır */
+const RELOAD_MS = 3000;
 const select = 'w-full min-w-0 rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground';
 
 /**
@@ -102,15 +106,39 @@ export function FormationBacktest() {
   // Die Kopie im Browser ist auf 1500 Zeilen gekürzt; für den Backtest wird die ganze Menge vom Worker gelesen, sobald eine Suche endet
   const [full, setFull] = useState<{ key: string; rows: HistoryRow[] } | null>(null);
   const fullKey = `${accountId}|${setKey}`;
-  useEffect(() => {
-    if (!accountKnown || !accountId || status !== 'ready') return;
+  const fullAbort = useRef<AbortController | null>(null);
+  const loadFull = useCallback(() => {
+    if (!accountKnown || !accountId) return;
+    fullAbort.current?.abort();
     const controller = new AbortController();
+    fullAbort.current = controller;
     formationHistoryApi
       .trades(accountId, setKey, controller.signal)
       .then((got) => setFull({ key: `${accountId}|${setKey}`, rows: got.trades.map(slimRow) }))
       .catch(() => undefined);
-    return () => controller.abort();
-  }, [accountKnown, accountId, setKey, status]);
+  }, [accountKnown, accountId, setKey]);
+  useEffect(() => {
+    if (status !== 'ready') return;
+    loadFull();
+    return () => fullAbort.current?.abort();
+  }, [status, loadFull]);
+  // Geriye tarama her parçayı yazar (2b): görünümler yeni satırları alır; art arda gelenler RELOAD_MS ile seyreltilir, sonuncusu mutlaka okunur
+  const lastLoad = useRef(0);
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const onWritten = useCallback(() => {
+    const wait = RELOAD_MS - (Date.now() - lastLoad.current);
+    if (wait <= 0) {
+      lastLoad.current = Date.now();
+      loadFull();
+    } else if (reloadTimer.current === undefined) {
+      reloadTimer.current = setTimeout(() => {
+        reloadTimer.current = undefined;
+        lastLoad.current = Date.now();
+        loadFull();
+      }, wait);
+    }
+  }, [loadFull]);
+  useEffect(() => () => clearTimeout(reloadTimer.current), []);
 
   const allRows = useMemo(() => endedRows(full?.key === fullKey ? full.rows : (copy?.rows ?? NO_ROWS)), [full, fullKey, copy]);
   const saved = useMemo(() => savedSymbols(allRows, copy?.cursors ?? []), [allRows, copy]);
@@ -199,6 +227,20 @@ export function FormationBacktest() {
       )}
       {status === 'unreachable' && <Alert tone="warning" title={t('btf.scan.unreachable')} />}
       {failed.length > 0 && <Alert tone="warning" title={t('btf.scan.failed', { symbols: failed.join(', ') })} />}
+      <BackwardStrip
+        accountId={accountId}
+        symbols={symbolsToScan}
+        settings={settings}
+        setKey={setKey}
+        cursors={copy?.cursors ?? NO_CURSORS}
+        ready={status === 'ready'}
+        rangeFrom={bounds.from}
+        now={Math.floor(brokerNow(offsetSec ?? 0) / 900) * 900}
+        offsetSec={offsetSec}
+        auto={symbolSel.kind === 'one'}
+        tradeCount={rows.length}
+        onWritten={onWritten}
+      />
       <AnimatedTabs
         tabs={VIEWS.map((id) => ({ id, label: t(`btf.view.${id}` as MessageKey), hint: t(`btf.view.${id}.hint` as MessageKey) }))}
         activeTab={view}

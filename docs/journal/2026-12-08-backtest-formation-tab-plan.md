@@ -92,7 +92,13 @@ Step 2, 2026-12-08: `scripts/features/run.sh e2e BKT-32`: 19 tests passed. 7 del
 - [x] Step 1: tabs (BKT-33).
 - [x] Step 2: pure functions.
 - [x] Step 3: Formation tab, filters, Pie and Findings (BKT-35).
-- [ ] Step 4: backward scan. Measurement done (`2026-12-09-backtest-backward-scan-measurement.md`). **2a done** (engine `lib/formation/backwardScan.ts`, hook `useFormationBackwardScan`, worker gap check, BKT-37). **2b open** (start control, estimate, progress, cancel; needs Halil's design approval).
+- [x] Step 4: backward scan (BKT-37). Measurement (`2026-12-09-backtest-backward-scan-measurement.md`), engine and worker gap check (2a, PR 798), strip in the Formation tab (2b).
+  - Decision 1209-B9.1 = A (Halil, 2026-12-09, "önerini gerçekleştir"): one selected product scans backward by itself after the forward scan; Favorites and All show a strip with the estimate and the button "Geriye tara". The scan starts only with the button there.
+  - Strip (below the filter card, above the view bar): missing range, scanning (product i/N, month j/M, bar, remaining time, "Durdur"), stopped ("Devam et"), done (hides after 4 s). A warning line shows when the range starts more than 12 months back. No range start ("Hepsi" date range) means no backward scan and no strip.
+  - "Durdur" ends the scan after the running chunk; that chunk is still written. The write request is never aborted.
+  - The estimate starts from the measurement (6.5 s per 30-day chunk, 3 s candle load per product) and uses the real chunk times after the start.
+  - Views read the new rows after each written chunk, at most every 3 s; the last state is always read.
+  - Not done: finding 3 (forward scan, M15 record open longer than 20 days).
 - [x] Step 5: the other 9 views (BKT-36).
   - Views, in the order of the design: Pie, Findings, Heat map, Ranking, Podium, Cube, Scatter, Drill-down, Curves, Consistency, Compare. Each view is one file in `components/backtest/formation/` and gets the same filtered rows.
   - New pure functions in `backtestStats.ts`: `equityCurve`, `scatterOf`, `robustCombos`, `monthGrid`. Unit tests: `backtest-formation-views-lib.spec.ts`.

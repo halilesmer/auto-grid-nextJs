@@ -139,3 +139,14 @@ The coordinator accepted the recommendation without change. Phase 2a (engine and
 - The chunked result was not compared with one pass over the same range on real candles (the one pass does not fit in the browser heap). Only a range up to about 60 days can be compared.
 - Compute time in the real browser (Web Worker) is not measured yet.
 
+## Check B11.1 (2026-12-09, read only, heavy-run lock): chunks against one pass on live candles
+Method: `chunked backward scan equals one pass` in `e2e/live/formation-history-scan-cost.spec.ts` (`SCAN_COST_COMPARE=60`). The same candles feed `runHistoryScan` once over the range (one pass) and `runBackwardScan` (chunks, fake sync that keeps the better record per key). Both end at the same `to`. Nothing was written to the worker.
+
+| Product | Chunk | Chunks | One pass | Chunked | Same | Only one pass | Only chunked | Other state |
+|---|---|---|---|---|---|---|---|---|
+| EURUSD | 30 days | 2 | 25 | 25 | 25 | 0 | 0 | 0 |
+| EURUSD | 20 days | 3 | 25 | 25 | 25 | 0 | 0 | 0 |
+| XAUUSD | 30 days | 2 | 36 | 36 | 36 | 0 | 0 | 0 |
+
+"Same" compares status, end time, result R and the two open flags. No difference was found for 60 days. Limit: 60 days is the longest range that fits in one pass; 182 days could not be compared.
+

@@ -256,6 +256,10 @@ export class MockWorker {
   userPrefsGetDelayMs = 0;
   /** Verzögerung (ms) der GET-Antworten der Aufzeichnung (/formation-history), 1207-A3.3 */
   formationHistoryGetDelayMs = 0;
+  /** Verzögerung (ms) der POST-Antworten /formation-history/{Konto}/sync (BKT-37: Rückwärts-Scan sichtbar machen, Anhalten prüfen) */
+  formationHistorySyncDelayMs = 0;
+  /** Zahl der angenommenen sync-Anfragen je Konto (BKT-37) */
+  formationHistorySyncs: { symbol: string; scanned_from: number; scanned_to: number; trades: number }[] = [];
   /** USR-13: so viele GET /me/prefs antworten noch mit 500 (Wiederholungen prüfen) */
   userPrefsGetFailures = 0;
   newsAvailable = true;
@@ -475,6 +479,9 @@ export class MockWorker {
     }
     if (this.formationHistoryGetDelayMs > 0 && method === 'GET' && url.pathname.startsWith('/api/formation-history/')) {
       await new Promise((resolve) => setTimeout(resolve, this.formationHistoryGetDelayMs));
+    }
+    if (this.formationHistorySyncDelayMs > 0 && method === 'POST' && /^\/api\/formation-history\/[^/]+\/sync$/.test(url.pathname)) {
+      await new Promise((resolve) => setTimeout(resolve, this.formationHistorySyncDelayMs));
     }
     if (method === 'GET' && url.pathname === '/api/me/prefs') {
       if (this.userPrefsGetDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.userPrefsGetDelayMs));
@@ -1177,6 +1184,10 @@ export class MockWorker {
     }
 
     if (seg[0] === 'formation-history' && (seg.length === 2 || seg.length === 3)) {
+      if (method === 'POST' && seg[2] === 'sync') {
+        const b = body as Record<string, unknown> | null;
+        this.formationHistorySyncs.push({ symbol: String(b?.symbol), scanned_from: Number(b?.scanned_from), scanned_to: Number(b?.scanned_to), trades: Array.isArray(b?.trades) ? b.trades.length : 0 });
+      }
       return handleFormationHistory(s.formationHistory, (id) => s.accounts.some((a) => String(a.id) === id), method, seg, url.searchParams, body as Record<string, unknown> | null);
     }
     if (seg[0] === 'favorites') {

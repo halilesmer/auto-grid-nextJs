@@ -18,6 +18,8 @@ export interface BackwardScanStart {
   /** Aralık başı (MT5 saniyesi) */
   rangeStart: number;
   offsetSec: number | null;
+  /** Her biten parçadan ve ürün sonundan sonra (kayıtlar yazıldı): görünümler yeni satırları okuyabilir */
+  onWritten?: () => void;
 }
 
 export interface BackwardScanState {
@@ -26,9 +28,12 @@ export interface BackwardScanState {
   result: BackwardResult | null;
   /** Çalışmayı bitiremeyen hata (worker'a ulaşılamadı vb.) */
   error: boolean;
+  /** Bu çalışmada biten parça sayısı ve toplam süreleri (ms): kalan süre tahmini gerçek değerlerle güncellenir */
+  chunksDone: number;
+  chunkMsTotal: number;
 }
 
-const IDLE: BackwardScanState = { running: false, progress: null, result: null, error: false };
+const IDLE: BackwardScanState = { running: false, progress: null, result: null, error: false, chunksDone: 0, chunkMsTotal: 0 };
 
 /**
  * Geriye tarama (1208-B1 adım 4, BKT-37): seçilen ürünlerin formasyon geçmişini `rangeStart`'a kadar uzatır (`runBackwardScan`: ürün başına bugünkü ileri tarama,
@@ -50,7 +55,7 @@ export function useFormationBackwardScan(): BackwardScanState & { start: (p: Bac
     const ctl = new AbortController();
     controller.current = ctl;
     const { signal } = ctl;
-    setState({ running: true, progress: null, result: null, error: false });
+    setState({ ...IDLE, running: true });
     const setKey = setKeyOf(p.settings);
     const { accountId } = p;
 
@@ -81,7 +86,15 @@ export function useFormationBackwardScan(): BackwardScanState & { start: (p: Bac
         };
         const result = await runBackwardScan({
           symbols: p.symbols, settings: p.settings, setKey, cursors: got.cursors, rangeStart: p.rangeStart, now, end, forms: HISTORY_FORMS, signal, deps,
-          onProgress: (progress) => setState((s) => ({ ...s, progress })),
+          onProgress: (progress) => {
+            setState((s) => ({
+              ...s,
+              progress,
+              chunksDone: s.chunksDone + (progress.phase === 'chunk' ? 1 : 0),
+              chunkMsTotal: s.chunkMsTotal + (progress.phase === 'chunk' ? (progress.chunkMs ?? 0) : 0),
+            }));
+            if (progress.phase === 'chunk' || progress.phase === 'symbol-done') p.onWritten?.();
+          },
         });
         // Tarayıcı kopyasını ve öteki sekmeleri yenile (iptalde de: yazılan parçalar görünsün)
         await readHistorySet(accountId, setKey, new AbortController().signal).catch(() => undefined);
@@ -90,10 +103,10 @@ export function useFormationBackwardScan(): BackwardScanState & { start: (p: Bac
           channel.postMessage({ type: 'synced', accountId, setKey });
           channel.close();
         }
-        setState({ running: false, progress: null, result, error: false });
+        setState((s) => ({ ...s, running: false, progress: null, result, error: false }));
       } catch (err) {
         if (!isAbortError(err) && !signal.aborted) console.error('Formation backward scan unreachable', err);
-        setState({ running: false, progress: null, result: null, error: !isAbortError(err) && !signal.aborted });
+        setState((s) => ({ ...s, running: false, progress: null, result: null, error: !isAbortError(err) && !signal.aborted }));
       } finally {
         worker?.terminate();
       }
@@ -102,7 +115,7 @@ export function useFormationBackwardScan(): BackwardScanState & { start: (p: Bac
     if (typeof navigator !== 'undefined' && navigator.locks) {
       navigator.locks.request(`${LOCK_NAME}:${accountId}`, { signal }, run).catch((err) => {
         if (!isAbortError(err)) console.error('Formation history lock failed', err);
-        setState((s) => (s.running ? { ...IDLE } : s));
+        setState((s) => (s.running ? { ...s, running: false } : s));
       });
     } else {
       void run();

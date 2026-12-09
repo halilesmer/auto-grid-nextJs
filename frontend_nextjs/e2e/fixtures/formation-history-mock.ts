@@ -88,9 +88,10 @@ export function handleFormationHistory(
     // Cursor zuerst prüfen: bei Lücke wird nichts geschrieben
     for (const [form, version] of Object.entries(ver)) {
       const c = set.cursors.find((x) => x.symbol === symbol && x.form === form);
-      if (c && version === c.rule_version && scanned_from > c.scanned_to) {
+      // wie `_upsert_cursor`: ileri boşluk (scanned_from kayıtlı sonun ötesinde) ve geriye boşluk (scanned_to kayıtlı başlangıcın gerisinde, BKT-37)
+      if (c && version === c.rule_version && (scanned_from > c.scanned_to || (scanned_from < c.scanned_from && scanned_to < c.scanned_from))) {
         if (!staged) delete mine[set_key];
-        return { status: 409, body: { detail: { code: 'gap', symbol, form, scanned_to: c.scanned_to } } };
+        return { status: 409, body: { detail: { code: 'gap', symbol, form, scanned_to: c.scanned_to, scanned_from: c.scanned_from } } };
       }
     }
     set.last_used_at = now;
