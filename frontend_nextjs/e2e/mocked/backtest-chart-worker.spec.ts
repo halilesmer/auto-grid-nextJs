@@ -19,7 +19,7 @@ test('Echter Web Worker: synthetisches Jahr, paginierte M1-Daten, Lücken und Ch
       override postMessage(request: WorkerRequest) { traffic.requests.push(request); super.postMessage(request); }
     };
   });
-  await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&from=2025-01-01&to=2025-12-31`);
+  await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&from=2025-01-01&to=2025-12-31&tab=grid`);
   await page.getByTestId('bt-run').click();
   const chart = page.getByTestId('bt-chart');
   await expect(chart.getByTestId('analysis-chart')).toBeVisible({ timeout: 90000 });

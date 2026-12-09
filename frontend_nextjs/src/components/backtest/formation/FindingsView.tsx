@@ -8,11 +8,13 @@ import { winExtras } from '@/lib/formation/backtestFilter';
 import type { HistoryRow } from '@/lib/formation/historyView';
 import { cn } from '@/lib/utils';
 import { tone, useBtText } from './btText';
+import { PICK } from './shared';
+import type { OpenTrade } from './useTradeWindow';
 
 const CONF_TONE = { few: 'neutral', robust: 'success', promising: 'warning', weak: 'danger' } as const satisfies Record<Confidence, string>;
 
 /** Görünüm „Bulgular“ (BKT-35): cümleler `findingsOf` ve `winExtras`'tan; toplamı ekside olan en iyi kombinasyon övülmez */
-export function FindingsView({ rows }: { rows: readonly HistoryRow[] }) {
+export function FindingsView({ rows, onOpen }: { rows: readonly HistoryRow[]; onOpen: OpenTrade }) {
   const x = useBtText();
   const { t } = x;
   const f = useMemo(() => findingsOf(rows), [rows]);
@@ -75,14 +77,14 @@ export function FindingsView({ rows }: { rows: readonly HistoryRow[] }) {
             const c = x.conf(g.stats.confidence);
             return (
               <li key={g.key} className="border-b border-border/60 last:border-b-0">
-                <Tooltip content={t('btf.top.row.hint')} className="block w-full">
-                  <div className="grid grid-cols-[minmax(0,1fr)_5rem_4.5rem_3rem_6.5rem] items-center gap-2 px-3.5 py-2 text-sm" data-testid="bt-top-row">
+                <Tooltip content={x.opens(t('btf.top.row.hint'))} className="block w-full">
+                  <button type="button" onClick={() => onOpen(g.rows)} className={cn('grid w-full grid-cols-[minmax(0,1fr)_5rem_4.5rem_3rem_6.5rem] items-center gap-2 px-3.5 py-2 text-sm', PICK)} data-testid="bt-top-row">
                     <b className="truncate font-semibold">{name(g)}</b>
                     <span className="font-mono text-xs text-muted-foreground">{t('btf.top.row', { count: g.stats.n })}</span>
                     <span className={cn('font-mono text-xs', tone(g.stats.totalR))}>{x.total(g.stats.totalR)}</span>
                     <span className="font-mono text-xs">{x.pct(g.stats.hitRate)}</span>
                     <Badge tone={CONF_TONE[g.stats.confidence]} hint={c.hint} className="justify-self-start">{c.label}</Badge>
-                  </div>
+                  </button>
                 </Tooltip>
               </li>
             );

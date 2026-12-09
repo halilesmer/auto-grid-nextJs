@@ -347,3 +347,8 @@ export function cubeBarHeight(totalR: number, n: number, maxAbs: number, usable:
   if (n === 0 || maxAbs <= 0) return CUBE_MIN_PX;
   return Math.max(CUBE_MIN_PX, Math.min(usable, (Math.abs(totalR) / maxAbs) * usable));
 }
+
+/** Bir kombinasyona tıklanınca açılan işlem (BKT-34): en son biten (kapanış zamanı); eşitlikte anahtar. Satır yoksa null. */
+export function lastEndedRow(rows: readonly HistoryRow[]): HistoryRow | null {
+  return rows.reduce<HistoryRow | null>((best, r) => (!best || closeOf(r) > closeOf(best) || (closeOf(r) === closeOf(best) && r.key.localeCompare(best.key) < 0) ? r : best), null);
+}

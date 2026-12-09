@@ -224,7 +224,7 @@ test.describe('UI-07 Hinweise: Abdeckung', () => {
 
   test('Backtest-Seite mit Ergebnis: jedes Bedienelement erklärt sich', { tag: '@UI-07' }, async ({ page, worker }) => {
     void worker;
-    await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7`);
+    await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7&tab=grid`);
     await expect(page.getByTestId('backtest-settings')).toBeVisible();
     expect(await unhinted(page)).toEqual([]);
 
@@ -264,7 +264,7 @@ test.describe('UI-07 Hinweise: Abdeckung', () => {
 
     await dashboard.open(DEMO_ID);
     await dashboard.zone().getByRole('link', { name: msg('zone.header.test') }).click();
-    await expect(page).toHaveURL(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}`);
+    await expect(page).toHaveURL(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&tab=grid`);
     expect(await unhinted(page)).toEqual([]);
     await page.getByRole('navigation').getByRole('link', { name: msg('nav.chart') }).click();
     await expect(page).toHaveURL(`/chart?account=${DEMO_ID}`);

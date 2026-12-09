@@ -10,7 +10,7 @@ import { DEMO_ID, LIVE_ID, ZONE_ID, expect, test } from '../fixtures/test';
 import { setTheme } from '../fixtures/header';
 
 const MON = 1790553600;
-const URL = `/backtest?account=${DEMO_ID}&zone=${ZONE_ID}`;
+const URL = `/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&tab=grid`;
 const csv = (times: number[]) => 'time,open,high,low,close\n' + times.map((t) => `${t},1,2,0.5,1.5`).join('\n') + '\n';
 const rowOffsetCsv = (rows: readonly (readonly [number, number])[]) => 'time,open,high,low,close,broker_offset_sec\n' +
   rows.map(([time, offset]) => `${time},1,2,0.5,1.5,${offset}`).join('\n') + '\n';
@@ -229,9 +229,9 @@ test.describe('BKT CSV-Import', () => {
       status: 'committed' as const, size_bytes: 10, received_bytes: 10, next_chunk: 1, bars: 3, first_t: MON, last_t: MON + 120,
       gaps: 0, offset_sec: 0, created_at: MON, committed_at: MON, text: '' };
     worker.state.csvImports.push({ ...file, server: 'Broker-Demo' });
-    await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}`);
+    await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&tab=grid`);
     await expect(page.getByTestId('csv-series')).toHaveCount(1);
-    await page.goto(`/backtest?account=${LIVE_ID}`);
+    await page.goto(`/backtest?account=${LIVE_ID}&tab=grid`);
     await expect(page.getByTestId('csv-panel')).toBeVisible();
     await expect(page.getByTestId('csv-series')).toHaveCount(0);
     await expect(page.getByText(msg('csv.empty'))).toBeVisible();

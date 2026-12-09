@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 import type { CsvImportRow } from '../fixtures/data';
 import { DEMO_ID, ZONE_ID, expect, makeZone, test } from '../fixtures/test';
 
-const URL = `/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7`;
+const URL = `/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7&tab=grid`;
 const DAY = 86400;
 const MAGIC = 200001;
 

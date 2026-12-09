@@ -4,7 +4,7 @@
  */
 import { DEMO_ID, ZONE_ID, expect, makeZone, test } from '../fixtures/test';
 
-const URL = `/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7`;
+const URL = `/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7&tab=grid`;
 
 test.describe('BKT-15 Zeitraum mit Uhrzeit', () => {
   test('Datum und Uhrzeit übernehmen, Adresse trägt sie, Neuladen behält sie', { tag: '@BKT-15' }, async ({ page, worker }) => {

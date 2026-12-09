@@ -13,6 +13,9 @@ export const CARD = 'rounded-lg border border-border bg-card p-3.5';
 
 const CONF_TONE = { few: 'neutral', robust: 'success', promising: 'warning', weak: 'danger' } as const satisfies Record<Confidence, string>;
 
+/** Grafik penceresini açan satır, hücre, kart ve noktaların ortak görünümü */
+export const PICK = 'cursor-pointer text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+
 /** Seçimde biten işlem yoksa her görünümün göstereceği tek metin */
 export function EmptyCard({ id }: { id: string }) {
   const { t } = useBtText();

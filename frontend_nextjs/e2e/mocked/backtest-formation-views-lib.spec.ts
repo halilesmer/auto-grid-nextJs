@@ -2,7 +2,7 @@
  * BKT-36 (saf): formasyon backtest'inin dokuz ek görünümünün hesapları (1208-B1 adım 5): birikimli eğri, saçılım noktaları, övülebilir kombinasyonlar, ay tablosu.
  */
 import { expect, test } from '@playwright/test';
-import { CUBE_MIN_PX, cubeBarHeight, cubeMaxAbs, equityCurve, monthGrid, robustCombos, scatterOf } from '../../src/lib/formation/backtestStats';
+import { CUBE_MIN_PX, cubeBarHeight, cubeMaxAbs, equityCurve, lastEndedRow, monthGrid, robustCombos, scatterOf } from '../../src/lib/formation/backtestStats';
 import { placeLabels, type LabelBounds, type LabelInput } from '../../src/lib/formation/scatterLabels';
 import type { HistoryRow } from '../../src/lib/formation/historyView';
 
@@ -168,4 +168,13 @@ test('cubeBarHeight: göreli ölçek, en büyük çubuk hücrenin tamamı; işle
   expect(cubeBarHeight(5, 0, 8, 36)).toBe(CUBE_MIN_PX);
   // bütün toplamlar sıfırsa bölme yok
   expect(cubeBarHeight(0, 3, 0, 36)).toBe(CUBE_MIN_PX);
+});
+
+test('lastEndedRow: en son kapanan işlem; aynı anda kapananlarda anahtar; satır yoksa null (BKT-34)', { tag: '@BKT-34' }, () => {
+  const old = row({ key: 'a', end_time: at(1, 2) });
+  const late = row({ key: 'c', end_time: at(2, 2) });
+  const tie = row({ key: 'b', end_time: at(2, 2) });
+  expect(lastEndedRow([old, late, tie])?.key).toBe('b');
+  expect(lastEndedRow([tie, late, old])?.key).toBe('b');
+  expect(lastEndedRow([])).toBeNull();
 });

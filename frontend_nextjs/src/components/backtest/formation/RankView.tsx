@@ -8,7 +8,8 @@ import type { HistoryRow } from '@/lib/formation/historyView';
 import type { MessageKey } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { tone, useBtText } from './btText';
-import { CARD, ConfBadge, EmptyCard, MetricLabel } from './shared';
+import { CARD, ConfBadge, EmptyCard, MetricLabel, PICK } from './shared';
+import type { OpenTrade } from './useTradeWindow';
 
 const SORTS = ['score', 'totalR', 'avgR', 'n'] as const satisfies readonly SortBy[];
 /** Sıralamada en çok bu kadar satır gösterilir */
@@ -16,7 +17,7 @@ export const RANK_LIMIT = 14;
 const COLS = 'grid-cols-[2.5rem_minmax(0,1.6fr)_3.5rem_4.5rem_4rem_4rem_5rem_4.5rem_5rem_6.5rem]';
 
 /** Görünüm „Sıralama“ (BKT-36): formasyon × zaman dilimi × ürün kombinasyonları, seçilen ölçüte göre */
-export function RankView({ rows }: { rows: readonly HistoryRow[] }) {
+export function RankView({ rows, onOpen }: { rows: readonly HistoryRow[]; onOpen: OpenTrade }) {
   const x = useBtText();
   const { t } = x;
   const [by, setBy] = useState<SortBy>('score');
@@ -54,8 +55,8 @@ export function RankView({ rows }: { rows: readonly HistoryRow[] }) {
           const s = g.stats;
           const name = `${x.form(g.form)} · ${g.tf} · ${g.symbol}`;
           return (
-            <Tooltip key={g.key} content={t('btf.rank.row.hint', { name, total: x.total(s.totalR), count: s.n })} className="block w-full">
-              <div className={cn('grid items-center gap-2 border-b border-border/60 px-3.5 py-2 text-sm last:border-b-0', COLS)} data-testid="bt-rank-row" data-key={g.key}>
+            <Tooltip key={g.key} content={x.opens(t('btf.rank.row.hint', { name, total: x.total(s.totalR), count: s.n }))} className="block w-full">
+              <button type="button" onClick={() => onOpen(g.rows)} className={cn('grid w-full items-center gap-2 border-b border-border/60 px-3.5 py-2 text-sm', COLS, PICK, i === shown.length - 1 && 'border-b-0')} data-testid="bt-rank-row" data-key={g.key}>
                 <span className="font-mono text-muted-foreground">{i + 1}</span>
                 <b className="truncate font-semibold">{name}</b>
                 <span className="font-mono text-xs">{s.n}</span>
@@ -66,7 +67,7 @@ export function RankView({ rows }: { rows: readonly HistoryRow[] }) {
                 <span className="font-mono text-xs text-danger">{x.dd(s.maxDrawdown)}</span>
                 <span className="font-mono text-xs">{x.months(s)}</span>
                 <ConfBadge confidence={s.confidence} />
-              </div>
+              </button>
             </Tooltip>
           );
         })}

@@ -10,6 +10,8 @@ export function useBtText() {
   const signed = (x: number, digits: number) => fmt.number(x, { minimumFractionDigits: digits, maximumFractionDigits: digits, signDisplay: 'exceptZero' });
   return {
     t,
+    /** Pencereyi açan öğenin ipucu: kendi açıklaması + tıklayınca ne açıldığı */
+    opens: (hint: string) => `${hint} ${t('btf.trade.opens')}`,
     total: (x: number) => `${signed(x, 1)} R`,
     avg: (x: number) => signed(x, 2),
     /** Ay hücresi: tam sayı R, işaretli */

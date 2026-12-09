@@ -53,7 +53,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function openResult(page: import('@playwright/test').Page) {
-  await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7`);
+  await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7&tab=grid`);
   await page.getByTestId('bt-path').selectOption('both');
   await page.getByTestId('bt-run').click();
   await expect(page.getByTestId('bt-chart').first()).toHaveAttribute('data-bars', '200');

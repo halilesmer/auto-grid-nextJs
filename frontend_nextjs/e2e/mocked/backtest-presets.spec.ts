@@ -1,7 +1,7 @@
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, ZONE_ID, expect, test } from '../fixtures/test';
 
-const URL = `/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7`;
+const URL = `/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7&tab=grid`;
 
 test('Duplikate behalten getrennte Ergebnisse und können verglichen werden', { tag: ['@BKT-08', '@BKT-13'] }, async ({ page, worker }) => {
   void worker;
@@ -56,7 +56,7 @@ test('Übernahme erzeugt genau eine neue inaktive ungespeicherte Zone', { tag: '
 });
 
 test('Preset mit Uhrzeiten wird vom Worker-Vertrag angenommen', { tag: ['@BKT-11', '@BKT-15'] }, async ({ page, worker }) => {
-  await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&from=2026-10-22&to=2026-10-28&ft=09%3A30%3A00&tt=17%3A45%3A30`);
+  await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&from=2026-10-22&to=2026-10-28&ft=09%3A30%3A00&tt=17%3A45%3A30&tab=grid`);
   await page.getByTestId('bt-setup').getByRole('button', { name: msg('backtest.presets.save'), exact: true }).click();
   const panel = page.getByTestId('bt-presets');
   await panel.locator('input').fill('Timed preset');

@@ -146,7 +146,7 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await open(page, worker, '&symbol=EURUSD');
     await expect(page.getByTestId('range-trigger')).toContainText(msg('analysis.range.preset.all'));
     expect(param(page, 'range')).toBeNull();
-    await page.goto(`/backtest?account=${DEMO_ID}`);
+    await page.goto(`/backtest?account=${DEMO_ID}&tab=grid`);
     await expect(page.getByTestId('range-trigger')).toContainText(msg('analysis.range.preset.last30'));
   });
 

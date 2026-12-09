@@ -1,39 +1,40 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Tooltip } from '@/components/ui/tooltip';
-import { robustCombos, scatterOf } from '@/lib/formation/backtestStats';
+import { groupStats, robustCombos, scatterOf } from '@/lib/formation/backtestStats';
 import type { HistoryRow } from '@/lib/formation/historyView';
 import { placeLabels, type LabelInput } from '@/lib/formation/scatterLabels';
 import { cn } from '@/lib/utils';
 import { tone, useBtText } from './btText';
-import { CARD, EmptyCard } from './shared';
+import { CARD, EmptyCard, PICK } from './shared';
+import type { OpenTrade } from './useTradeWindow';
 
 /** Etiket kutusunun tahmini ölçüsü: 10 px yazıda karakter başına 6 px (gerçek yazıdan geniştir, çarpışma payı), yükseklik 12 px */
 const LABEL_CHAR_PX = 6;
 const LABEL_H = 12;
 
-/** Çizim alanının ölçüsü (px); ölçülene kadar 0 (etiket çizilmez) */
+/** Çizim alanının ölçüsü (px); ölçülene kadar 0 (etiket çizilmez). Ref işlevdir: veri sonradan gelince beliren alan da ölçülür. */
 function useSize() {
-  const ref = useRef<HTMLDivElement>(null);
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
-    const el = ref.current;
     if (!el) return;
     const measure = () => setSize({ width: el.clientWidth, height: el.clientHeight });
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
-  return { ref, size };
+  }, [el]);
+  return { ref: setEl, size };
 }
 
 /** Görünüm „Saçılım“ (BKT-36): yatay işlem sayısı, dikey ortalama R; nokta büyüklüğü |toplam R|. Çizim HTML'dir (SVG metni yok). */
-export function ScatterView({ rows }: { rows: readonly HistoryRow[] }) {
+export function ScatterView({ rows, onOpen }: { rows: readonly HistoryRow[]; onOpen: OpenTrade }) {
   const x = useBtText();
   const { t } = x;
   const sc = useMemo(() => scatterOf(rows), [rows]);
+  const byKey = useMemo(() => new Map(groupStats(rows, ['form', 'tf']).map((g) => [g.key, g.rows])), [rows]);
   const top = useMemo(() => robustCombos(rows).slice(0, 5), [rows]);
   const nameOf = (g: { form: string; tf: string }) => `${x.form(g.form)} · ${g.tf}`;
   const { ref, size } = useSize();
@@ -74,11 +75,11 @@ export function ScatterView({ rows }: { rows: readonly HistoryRow[] }) {
             {sc.points.map((p) => (
               <Tooltip
                 key={p.key}
-                content={t('btf.scatter.point.hint', { name: nameOf(p), n: p.n, avg: x.avg(p.avgR), total: x.total(p.totalR) })}
+                content={x.opens(t('btf.scatter.point.hint', { name: nameOf(p), n: p.n, avg: x.avg(p.avgR), total: x.total(p.totalR) }))}
                 className="absolute -translate-x-1/2 -translate-y-1/2"
                 style={{ left: `${p.fx * 100}%`, top: `${50 - p.fy * 50}%` }}
               >
-                <span className={cn('block rounded-full opacity-60', p.totalR >= 0 ? 'bg-success' : 'bg-danger')} style={{ width: p.radius * 2, height: p.radius * 2 }} data-testid="bt-scatter-point" data-key={p.key} />
+                <button type="button" onClick={() => onOpen(byKey.get(p.key) ?? [])} aria-label={nameOf(p)} className={cn('block cursor-pointer rounded-full opacity-60 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', p.totalR >= 0 ? 'bg-success' : 'bg-danger')} style={{ width: p.radius * 2, height: p.radius * 2 }} data-testid="bt-scatter-point" data-key={p.key} />
               </Tooltip>
             ))}
             {sc.points.map((p) => {
@@ -98,10 +99,10 @@ export function ScatterView({ rows }: { rows: readonly HistoryRow[] }) {
         <span className="text-muted-foreground">{t('btf.scatter.top')}</span>
         {top.length === 0 && <span className="text-muted-foreground">{t('btf.scatter.top.none')}</span>}
         {top.map((g) => (
-          <Tooltip key={g.key} content={t('btf.scatter.point.hint', { name: nameOf(g), n: g.stats.n, avg: x.avg(g.stats.avgR), total: x.total(g.stats.totalR) })}>
-            <span className="rounded-full border border-border bg-card px-3 py-1.5" data-testid="bt-scatter-chip">
+          <Tooltip key={g.key} content={x.opens(t('btf.scatter.point.hint', { name: nameOf(g), n: g.stats.n, avg: x.avg(g.stats.avgR), total: x.total(g.stats.totalR) }))}>
+            <button type="button" onClick={() => onOpen(g.rows)} className={cn('rounded-full border border-border bg-card px-3 py-1.5', PICK)} data-testid="bt-scatter-chip">
               <b>{nameOf(g)}</b> <span className={cn('font-mono', tone(g.stats.totalR))}>{x.total(g.stats.totalR)}</span>
-            </span>
+            </button>
           </Tooltip>
         ))}
       </div>

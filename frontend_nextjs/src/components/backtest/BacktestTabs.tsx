@@ -19,7 +19,7 @@ const panelId = (tab: string) => `bt-panel-${tab}`;
 export function BacktestTabs() {
   const t = useT();
   const { params, update } = useUrlUpdate();
-  const tab: BacktestTab = params.get('tab') === 'formation' ? 'formation' : 'grid';
+  const tab: BacktestTab = params.get('tab') === 'grid' ? 'grid' : 'formation';
   const [gridOpened, setGridOpened] = useState(tab === 'grid');
   if (tab === 'grid' && !gridOpened) setGridOpened(true);
 

@@ -6,13 +6,14 @@ import { groupStats, robustCombos } from '@/lib/formation/backtestStats';
 import type { HistoryRow } from '@/lib/formation/historyView';
 import { tone, useBtText } from './btText';
 import { cn } from '@/lib/utils';
-import { BarPanel, EmptyCard } from './shared';
+import { BarPanel, EmptyCard, PICK } from './shared';
+import type { OpenTrade } from './useTradeWindow';
 
 /** Basamağın altındaki sütunun yüksekliği (px): 1., 2., 3. */
 const HEIGHTS = [180, 140, 110];
 
 /** Görünüm „Podyum“ (BKT-36): toplamı artıda olan en sağlam üç kombinasyon; altında formasyon, zaman dilimi ve ürün dökümü. Kazandıran kombinasyon yoksa podyum boştur. */
-export function PodiumView({ rows }: { rows: readonly HistoryRow[] }) {
+export function PodiumView({ rows, onOpen }: { rows: readonly HistoryRow[]; onOpen: OpenTrade }) {
   const x = useBtText();
   const { t } = x;
   const places = useMemo(() => robustCombos(rows).slice(0, 3).map((g) => ({ g, best: groupStats(g.rows, ['symbol'])[0] ?? null })), [rows]);
@@ -31,8 +32,8 @@ export function PodiumView({ rows }: { rows: readonly HistoryRow[] }) {
             const s = g.stats;
             const name = `${x.form(g.form)} · ${g.tf}`;
             return (
-              <Tooltip key={g.key} content={t('btf.podium.card.hint', { name, place: i + 1 })} className="block">
-                <div className="flex w-72 flex-col gap-1.5 rounded-xl border border-border bg-card p-3.5" data-testid="bt-podium-place" data-place={i + 1}>
+              <Tooltip key={g.key} content={x.opens(t('btf.podium.card.hint', { name, place: i + 1 }))} className="block">
+                <button type="button" onClick={() => onOpen(g.rows)} className={cn('flex w-72 flex-col gap-1.5 rounded-xl border border-border bg-card p-3.5', PICK)} data-testid="bt-podium-place" data-place={i + 1}>
                   <span className="text-3xl font-extrabold text-warning">{t('btf.podium.place', { place: i + 1 })}</span>
                   <b className="text-lg">{name}</b>
                   <span className={cn('font-mono text-2xl font-bold', tone(s.totalR))}>{x.total(s.totalR)}</span>
@@ -43,8 +44,8 @@ export function PodiumView({ rows }: { rows: readonly HistoryRow[] }) {
                       {t('btf.podium.best')} <b className="text-foreground">{best.symbol}</b> ({x.total(best.stats.totalR)})
                     </span>
                   )}
-                  <div className="rounded-lg bg-gradient-to-b from-primary/25 to-card" style={{ height: HEIGHTS[i] }} aria-hidden="true" />
-                </div>
+                  <span className="block rounded-lg bg-gradient-to-b from-primary/25 to-card" style={{ height: HEIGHTS[i] }} aria-hidden="true" />
+                </button>
               </Tooltip>
             );
           })}
