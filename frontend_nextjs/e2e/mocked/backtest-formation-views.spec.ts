@@ -251,4 +251,65 @@ test.describe('BKT Formation-Reiter: weitere Ansichten', () => {
     await open(page, 'heat');
     await expect(page.locator('[data-testid="bt-heat-cell"][data-form="BAT"][data-tf="H1"] [data-testid="bt-heat-score"]')).toHaveText('-3,0');
   });
+
+  test('Cube: göreli ölçek, en büyük çubuk hücrenin kullanılabilir yüksekliği, lejantta „en uzun çubuk“', { tag: '@BKT-36' }, async ({ page, worker }) => {
+    seed(worker);
+    await page.goto(URL);
+    await open(page, 'cube');
+    // En büyük |toplam R|: BUT·H4·EURUSD +7,5 R → 36 px; BAT·H1·XAUUSD −4,0 R → 4/7,5 × 36 = 19,2 px
+    await expect(page.getByTestId('bt-cube-scale')).toHaveText(msg('btf.cube.scale', { value: '7,5' }));
+    const heightOf = async (form: string, tfIndex: number, symIndex: number) =>
+      (await page.locator(`[data-testid="bt-cube-row"][data-form="${form}"]`).getByTestId('bt-cube-cell').nth(tfIndex).getByRole('img').nth(symIndex).boundingBox())?.height ?? 0;
+    expect(await heightOf('BUT', 1, 0)).toBeCloseTo(36, 0);
+    expect(await heightOf('BAT', 2, 1)).toBeCloseTo(19.2, 0);
+    // işlemsiz çubuk 2 px
+    expect(await heightOf('BUT', 1, 1)).toBeCloseTo(2, 0);
+    // süzgeç değişince ölçek değişir: yalnız BAT kaldı → en büyük 4,0 R
+    await page.getByTestId('bt-form').selectOption('BAT');
+    await expect(page.getByTestId('bt-cube-scale')).toHaveText(msg('btf.cube.scale', { value: '4,0' }));
+    expect(await heightOf('BAT', 2, 0)).toBeCloseTo(36, 0); // tek ürün (XAUUSD) kaldı
+  });
+
+  test('Scatter: yoğun kümede görünen etiketler birbirine, noktalara ve çerçeveye çarpmaz; en sağlam beşin etiketi görünür', { tag: '@BKT-36' }, async ({ page, worker }) => {
+    seed(worker);
+    // yoğun küme: 6 formasyon × 4 zaman dilimi, sabit tohumlu
+    let st = 7;
+    const rnd = () => { st = (st * 16807) % 2147483647; return st / 2147483647; };
+    const dense: Record<string, unknown>[] = [];
+    for (const form of ['BUT', 'GAR', 'BAT', 'CRB', 'CYP', 'ABCD']) {
+      for (const tf of ['D1', 'H4', 'H1', 'M15']) {
+        const n = 3 + Math.floor(rnd() * 22);
+        for (let i = 0; i < n; i += 1) dense.push(rnd() < 0.5 ? win({ form, tf, end_time: NOW - Math.floor(2 + rnd() * 60) * DAY }) : trade({ form, tf, end_time: NOW - Math.floor(2 + rnd() * 60) * DAY }));
+      }
+    }
+    worker.state.formationHistory[DEMO_ID] = { [SET]: makeSet(dense) as never };
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(URL);
+    await open(page, 'scatter');
+    const points = page.getByTestId('bt-scatter-point');
+    await expect(points).toHaveCount(24);
+    const labels = page.getByTestId('bt-scatter-label');
+    await expect(labels.first()).toBeVisible();
+    const lb = await Promise.all((await labels.all()).map(async (l) => ({ key: await l.getAttribute('data-key'), b: (await l.boundingBox())! })));
+    const pb = await Promise.all((await points.all()).map(async (p) => ({ key: await p.getAttribute('data-key'), b: (await p.boundingBox())! })));
+    const hit = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    expect(lb.length).toBeGreaterThan(0);
+    for (let i = 0; i < lb.length; i += 1) {
+      for (let j = i + 1; j < lb.length; j += 1) expect(hit(lb[i].b, lb[j].b), `${lb[i].key} × ${lb[j].key}`).toBe(false);
+      for (const p of pb) if (p.key !== lb[i].key) expect(hit(lb[i].b, p.b), `${lb[i].key} × nokta ${p.key}`).toBe(false);
+    }
+    // çerçeve: etiketler kartın içinde
+    const card = (await page.getByTestId('bt-scatter').locator('[role="img"]').boundingBox())!;
+    for (const l of lb) {
+      expect(l.b.x).toBeGreaterThanOrEqual(card.x);
+      expect(l.b.x + l.b.width).toBeLessThanOrEqual(card.x + card.width);
+      expect(l.b.y).toBeGreaterThanOrEqual(card.y);
+      expect(l.b.y + l.b.height).toBeLessThanOrEqual(card.y + card.height);
+    }
+    // En sağlam beşin etiketi görünür (önce onlar yerleşir): her chip'in adı bir etikette bulunur
+    const chips = await page.getByTestId('bt-scatter-chip').locator('b').allTextContents();
+    const shown = await labels.allTextContents();
+    expect(chips.length).toBeGreaterThan(0);
+    for (const c of chips) expect(shown, c).toContain(c);
+  });
 });

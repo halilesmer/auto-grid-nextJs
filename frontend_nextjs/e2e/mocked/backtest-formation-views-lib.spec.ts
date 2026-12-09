@@ -2,7 +2,8 @@
  * BKT-36 (saf): formasyon backtest'inin dokuz ek görünümünün hesapları (1208-B1 adım 5): birikimli eğri, saçılım noktaları, övülebilir kombinasyonlar, ay tablosu.
  */
 import { expect, test } from '@playwright/test';
-import { equityCurve, monthGrid, robustCombos, scatterOf } from '../../src/lib/formation/backtestStats';
+import { CUBE_MIN_PX, cubeBarHeight, cubeMaxAbs, equityCurve, monthGrid, robustCombos, scatterOf } from '../../src/lib/formation/backtestStats';
+import { placeLabels, type LabelBounds, type LabelInput } from '../../src/lib/formation/scatterLabels';
 import type { HistoryRow } from '../../src/lib/formation/historyView';
 
 const TAG = { tag: '@BKT-36' };
@@ -83,4 +84,88 @@ test('monthGrid: işlem olan aylar sıralı, işlemsiz hücre null, artı ay say
   expect(gar?.cells).toEqual([null, { month: '2026-02', totalR: 2, n: 2 }, null]);
   expect(gar).toMatchObject({ positiveMonths: 1, activeMonths: 1 });
   expect(monthGrid([])).toEqual({ months: [], rows: [] });
+});
+
+// --- Saçılım etiket yerleşimi ve küp ölçeği (düzeltme turu) ---
+
+const box = (cx: number, cy: number, over: Partial<LabelInput> = {}): LabelInput => ({ key: `p${cx}-${cy}`, cx, cy, r: 6, w: 80, h: 12, rank: null, n: 5, ...over });
+const BOUNDS: LabelBounds = { width: 600, height: 300 };
+const rect = (b: { x: number; y: number; w: number; h: number }) => b;
+const overlap = (a: ReturnType<typeof rect>, b: ReturnType<typeof rect>) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+test('placeLabels: tek nokta üstte yer alır', TAG, () => {
+  const p = box(300, 150);
+  const out = placeLabels([p], BOUNDS).get(p.key);
+  expect(out?.side).toBe('top');
+  expect(out).toMatchObject({ x: 260, y: 150 - 8 - 12, w: 80, h: 12 });
+});
+
+test('placeLabels: üst doluysa alt, sonra sağ, sonra sol denenir', TAG, () => {
+  // üstteki nokta A'nın üst yerini kapatır; B'nin etiketi A'nın üstüne gelirdi
+  const a = box(300, 150, { key: 'a', rank: 0 });
+  const above = box(300, 130, { key: 'blocker', r: 6 });
+  const res = placeLabels([a, above], BOUNDS);
+  expect(res.get('a')?.side).toBe('bottom');
+  // kenara yakın: üst çerçeve dışına taşıyor → alta düşer
+  const edge = box(300, 10, { key: 'edge' });
+  expect(placeLabels([edge], BOUNDS).get('edge')?.side).toBe('bottom');
+  // sağ kenarda: üst, alt ve sağ taşar, sol sığar
+  const side = box(590, 150, { key: 'side' });
+  expect(placeLabels([side], BOUNDS).get('side')?.side).toBe('left');
+  // köşede dört yön de taşar: etiket gizlenir
+  const corner = box(595, 295, { key: 'corner' });
+  expect(placeLabels([corner], BOUNDS).get('corner')).toBeNull();
+});
+
+test('placeLabels: dört yön de doluysa etiket gizlenir (null), nokta yine listede', TAG, () => {
+  const centre = box(300, 150, { key: 'c', rank: 0 });
+  const around = [box(300, 128, { key: 't', r: 14 }), box(300, 172, { key: 'b', r: 14 }), box(358, 150, { key: 'r', r: 14 }), box(242, 150, { key: 'l', r: 14 })];
+  const res = placeLabels([centre, ...around], BOUNDS);
+  expect(res.has('c')).toBe(true);
+  expect(res.get('c')).toBeNull();
+});
+
+test('placeLabels: en sağlam beş önce yerleşir; çakışmada işlem sayısı çok olan sonra kalır', TAG, () => {
+  // iki nokta aynı yerde değil ama etiketleri üstte çakışır; ikisi de tek yerde kalacak kadar sıkışık
+  const top = box(300, 150, { key: 'top', rank: 0, n: 3 });
+  const busy = box(330, 150, { key: 'busy', rank: null, n: 99 });
+  const res = placeLabels([busy, top], BOUNDS);
+  expect(res.get('top')?.side).toBe('top');
+  // busy üst yeri top'un etiketiyle çakıştığı için başka yöne gider
+  expect(res.get('busy')?.side).not.toBe('top');
+});
+
+test('placeLabels: yerleşen hiçbir iki etiket kesişmez, başka noktaya çarpmaz, çerçeveden taşmaz (yoğun rastgele küme)', TAG, () => {
+  let seed = 3;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let round = 0; round < 25; round++) {
+    const pts = Array.from({ length: 40 }, (_, i) => box(Math.round(rnd() * 600), Math.round(rnd() * 300), { key: `k${i}`, r: 5 + Math.round(rnd() * 14), w: 60 + Math.round(rnd() * 40), n: Math.floor(rnd() * 60), rank: i < 5 ? i : null }));
+    const res = placeLabels(pts, BOUNDS);
+    const shown = pts.flatMap((p) => { const b = res.get(p.key); return b ? [{ p, b }] : []; });
+    for (const { b } of shown) {
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.w).toBeLessThanOrEqual(BOUNDS.width);
+      expect(b.y + b.h).toBeLessThanOrEqual(BOUNDS.height);
+    }
+    for (let i = 0; i < shown.length; i++) {
+      for (let j = i + 1; j < shown.length; j++) expect(overlap(shown[i].b, shown[j].b)).toBe(false);
+      for (const q of pts) if (q.key !== shown[i].p.key) expect(overlap(shown[i].b, { x: q.cx - q.r, y: q.cy - q.r, w: q.r * 2, h: q.r * 2 })).toBe(false);
+    }
+    // her noktanın bir kaydı var; en sağlam beşin hepsi ya yerleşti ya da dört yönü gerçekten doluydu
+    expect(res.size).toBe(pts.length);
+  }
+});
+
+test('cubeBarHeight: göreli ölçek, en büyük çubuk hücrenin tamamı; işlemli çubuk en az 2 px; n = 0 tam 2 px', TAG, () => {
+  expect(cubeMaxAbs([2, -8, 3])).toBe(8);
+  expect(cubeMaxAbs([])).toBe(0);
+  expect(cubeBarHeight(8, 5, 8, 36)).toBe(36);
+  expect(cubeBarHeight(-8, 5, 8, 36)).toBe(36);
+  expect(cubeBarHeight(4, 5, 8, 36)).toBe(18);
+  expect(cubeBarHeight(0.01, 1, 8, 36)).toBe(CUBE_MIN_PX);
+  expect(cubeBarHeight(0, 4, 8, 36)).toBe(CUBE_MIN_PX);
+  expect(cubeBarHeight(5, 0, 8, 36)).toBe(CUBE_MIN_PX);
+  // bütün toplamlar sıfırsa bölme yok
+  expect(cubeBarHeight(0, 3, 0, 36)).toBe(CUBE_MIN_PX);
 });

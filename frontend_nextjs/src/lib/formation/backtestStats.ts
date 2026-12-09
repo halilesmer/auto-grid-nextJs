@@ -332,3 +332,18 @@ export function monthGrid(rows: readonly HistoryRow[]): MonthGrid {
     })),
   };
 }
+
+/** İşlemi olan küp çubuğu en az bu kadar piksel yüksekliğinde görünür */
+export const CUBE_MIN_PX = 2;
+
+/** Küp görünümündeki en büyük |toplam R|: girdi, formasyon × zaman dilimi × ürün gruplarının toplam R'leri; boşsa 0 */
+export const cubeMaxAbs = (totals: readonly number[]): number => Math.max(0, ...totals.map(Math.abs));
+
+/**
+ * Küp çubuğunun yüksekliği (px): göreli ölçek, |toplam R| / `maxAbs` × `usable`. İşlemi olan çubuk en az `CUBE_MIN_PX`, işlemi olmayan (n = 0) tam `CUBE_MIN_PX`.
+ * Bütün toplamlar sıfırsa (`maxAbs` 0) işlemli çubuk da `CUBE_MIN_PX` olur.
+ */
+export function cubeBarHeight(totalR: number, n: number, maxAbs: number, usable: number): number {
+  if (n === 0 || maxAbs <= 0) return CUBE_MIN_PX;
+  return Math.max(CUBE_MIN_PX, Math.min(usable, (Math.abs(totalR) / maxAbs) * usable));
+}

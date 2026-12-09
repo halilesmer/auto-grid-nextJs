@@ -2,14 +2,14 @@
 
 import { useMemo } from 'react';
 import { Tooltip } from '@/components/ui/tooltip';
-import { groupStats } from '@/lib/formation/backtestStats';
+import { cubeBarHeight, cubeMaxAbs, groupStats } from '@/lib/formation/backtestStats';
 import { HISTORY_FORMS } from '@/lib/formation/history';
 import type { HistoryRow } from '@/lib/formation/historyView';
 import { CARD, EmptyCard } from './shared';
 import { TF_ORDER, useBtText } from './btText';
 
-/** Çubuk yüksekliği: |toplam R| × 2,2 px, en çok 34 px; işlemi olan çubuk en az 2 px görünür */
-const barHeight = (totalR: number, n: number): number => (n === 0 ? 2 : Math.min(34, Math.abs(totalR) * 2.2 + 2));
+/** Hücrenin çubuklara ayrılan yüksekliği (px): h-11 (44) eksi dikey iç boşluk (8) */
+const USABLE_PX = 36;
 
 const barTone = (total: number): string => {
   if (total > 0) return 'bg-success';
@@ -23,6 +23,7 @@ export function CubeView({ rows }: { rows: readonly HistoryRow[] }) {
   const groups = useMemo(() => groupStats(rows, ['form', 'tf', 'symbol']), [rows]);
   const symbols = useMemo(() => [...new Set(groups.map((g) => g.symbol))].sort((a, b) => a.localeCompare(b)), [groups]);
   const byKey = useMemo(() => new Map(groups.map((g) => [g.key, g])), [groups]);
+  const maxAbs = useMemo(() => cubeMaxAbs(groups.map((g) => g.stats.totalR)), [groups]);
   const forms = HISTORY_FORMS.filter((f) => groups.some((g) => g.form === f));
 
   if (groups.length === 0) return <EmptyCard id="cube" />;
@@ -49,7 +50,7 @@ export function CubeView({ rows }: { rows: readonly HistoryRow[] }) {
                       role="img"
                       aria-label={g ? t('btf.cube.bar', { symbol: s, total: x.total(total) }) : t('btf.cube.bar.none', { symbol: s })}
                       className={barTone(total)}
-                      style={{ width: 10, height: barHeight(total, n), borderRadius: 2 }}
+                      style={{ width: 10, height: cubeBarHeight(total, n, maxAbs, USABLE_PX), borderRadius: 2 }}
                     />
                   );
                 })}
@@ -63,6 +64,9 @@ export function CubeView({ rows }: { rows: readonly HistoryRow[] }) {
         <span className="text-success">{t('btf.cube.win')}</span>
         <span className="text-danger">{t('btf.cube.loss')}</span>
         <span>{t('btf.cube.height')}</span>
+        <Tooltip content={t('btf.cube.scale.hint')}>
+          <span data-testid="bt-cube-scale">{t('btf.cube.scale', { value: x.score(maxAbs) })}</span>
+        </Tooltip>
       </div>
     </div>
   );
