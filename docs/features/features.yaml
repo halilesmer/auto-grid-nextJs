@@ -2543,6 +2543,18 @@ kategorien:
           - "Playwright-Logiktest e2e/mocked/backtest-formation-stats-lib.spec.ts ausführen (@BKT-32: Zahlen von Hand nachgerechnet; leere Eingabe ohne Befund; eine Kombination ist robusteste und nie zugleich zu meidende; profitable Kombination wird nie gemieden; eine Zeiteinheit ohne schwächste; Zeiteinheit ohne R zählt nicht; Zeile ohne R fehlt in den R-Zahlen)."
         erwartet: Die Tests bestehen. Die Befunde widersprechen sich auch bei leerer Auswahl und bei nur einer Kombination nicht.
 
+      - id: BKT-35
+        titel: "Formations-Backtest: Reiter „Formation“ mit Filterkarte, Pie und Findings (Plan 1208-B1, Schritt 3)"
+        beschreibung: "Der Reiter „Formation“ der Seite /backtest zeigt eine Filterkarte (Konto, Trendregel mit 5 Regeln, Symbol, Formation, Zeiteinheit, Zeitraum mit DateRangePicker; beim Öffnen springt der Cursor in „Von“) und zwei Ansichten: „Pie“ und „Findings“ (Standard bleibt der Reiter Grid). Die Zahl neben jeder Option der Filter Symbol, Formation und Zeiteinheit zählt die Handel mit R unter den übrigen Filtern. Symbol: Favoriten, Hepsi (alle gespeicherten Produkte), früher gewählte Produkte (je Konto höchstens 30, im Browser, mit ×) und die Systemsuche (FormationSymbolSelect). Ein Regelwechsel wählt die Menge dieser Regel (Chart-Trend mit der Regel); fehlt sie, startet die Suche (useFormationHistorySync; useFormationHistoryStore.selectedKey bleibt unberührt). Pie: Anteil und Name je Scheibe; eine Scheibe wählen ändert keinen Filter, blendet die allgemeine Karte aus, zeigt Zeiteinheiten und Produkte der Formation nebeneinander und verkleinert die Pie; „Alle Formationen“ kehrt zurück. Findings (findingsOf plus letzter Gewinn-Wert und Formation mit der größten Summe): bei leerer Auswahl „Bu seçimde biten işlem yok“, bei zu wenigen Handeln „Az örnek, en iyi görünen“, bei negativer Summe der besten Kombination steht kein Lob (Text „en az kaybettiren“); keine Zeile „Antwort“. Rechenkern: BKT-32; Filter: lib/formation/backtestFilter.ts."
+        code: [frontend_nextjs/src/components/backtest/formation/FormationBacktest.tsx, frontend_nextjs/src/components/backtest/formation/PieView.tsx, frontend_nextjs/src/components/backtest/formation/FindingsView.tsx, frontend_nextjs/src/components/backtest/formation/SymbolFilter.tsx, frontend_nextjs/src/lib/formation/backtestFilter.ts, frontend_nextjs/src/store/useBacktestFormationStore.ts, frontend_nextjs/e2e/mocked/backtest-formation.spec.ts, frontend_nextjs/e2e/mocked/backtest-formation-filter-lib.spec.ts]
+        tiers: [e2e]
+        pruefung:
+          - "/backtest?tab=formation öffnen: Filterkarte und die Ansichten „Pie“ und „Findings“ (in dieser Reihenfolge) stehen da."
+          - "Eine Formation wählen: die Zahlen neben den Zeiteinheiten ändern sich, die Zahlen neben den Formationen nicht."
+          - "In der Pie eine Zeile wählen: die Filter bleiben, die Pie wird kleiner, Zeiteinheiten und Produkte stehen nebeneinander; „Alle Formationen“ kehrt zurück."
+          - "Unter „Findings“ eine leere Auswahl, eine mit unter 8 Handeln und eine Trendregel, deren beste Kombination verliert, wählen: die Texte stimmen."
+        erwartet: "Alle Filter wirken auf beide Ansichten; die Zahlen folgen den übrigen Filtern; Scheibenwahl und Rückkehr ändern keinen Filter; Findings lobt nie eine Kombination mit negativer Summe und hat keine Zeile „Antwort“."
+
   # ---------------------------------------------------------------------------
   - id: FRM
     titel: Formationserkennung

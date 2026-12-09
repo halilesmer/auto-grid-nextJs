@@ -21,7 +21,8 @@ async function expectGrid(page: Page) {
 
 async function expectFormation(page: Page) {
   await expect(formationTab(page)).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId('bt-formation')).toContainText(msg('backtest.tab.formation.empty'));
+  await expect(page.getByTestId('bt-formation')).toBeVisible();
+  await expect(page.getByTestId('bt-filters')).toBeVisible();
   await expect(page.getByTestId('backtest-controls')).toBeHidden();
 }
 

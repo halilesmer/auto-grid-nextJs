@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { Alert } from '@/components/ui/alert';
 import AnimatedTabs from '@/components/ui/animated-tabs';
 import { useUrlUpdate } from '@/hooks/useUrlUpdate';
 import { useT } from '@/i18n';
 import { BacktestView } from './BacktestView';
+import { FormationBacktest } from './formation/FormationBacktest';
 
 const TABS = ['formation', 'grid'] as const;
 type BacktestTab = (typeof TABS)[number];
@@ -38,7 +38,7 @@ export function BacktestTabs() {
       </header>
       <div role="tabpanel" id={panelId('formation')} aria-labelledby="bt-page-tabs-tab-formation" hidden={tab !== 'formation'}>
         <div className="px-4 py-6 md:px-8 md:py-8" data-testid="bt-formation">
-          <Alert tone="info" title={t('backtest.tab.formation.empty')} />
+          {tab === 'formation' && <FormationBacktest />}
         </div>
       </div>
       {/* Nicht `hidden`: ein Chart, der im Hintergrund entsteht, braucht die Breite (ChartCore, EquityOverlay) */}
