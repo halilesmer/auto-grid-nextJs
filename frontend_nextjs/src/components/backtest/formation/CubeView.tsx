@@ -42,6 +42,11 @@ export function CubeView({ rows, onOpen }: { rows: readonly HistoryRow[]; onOpen
           {TF_ORDER.map((tf) => {
             const name = `${x.form(f)} · ${tf}`;
             const inCell = groups.filter((g) => g.form === f && g.tf === tf).flatMap((g) => g.rows);
+            // Düğmenin içindekiler ekran okuyucuda okunmaz: çubukların değerleri düğmenin adına eklenir
+            const values = symbols.flatMap((s) => {
+              const g = byKey.get(`${f}|${tf}|${s}`);
+              return g ? [t('btf.cube.bar', { symbol: s, total: x.total(g.stats.totalR) })] : [];
+            });
             const bars = symbols.map((s) => {
               const g = byKey.get(`${f}|${tf}|${s}`);
               const n = g?.stats.n ?? 0;
@@ -60,7 +65,7 @@ export function CubeView({ rows, onOpen }: { rows: readonly HistoryRow[]; onOpen
             return (
               <Tooltip key={tf} content={inCell.length > 0 ? x.opens(t('btf.cube.cell.hint', { name })) : t('btf.cube.cell.hint', { name })} className="block">
                 {inCell.length > 0 ? (
-                  <button type="button" onClick={() => onOpen(inCell)} aria-label={name} className={cn(box, PICK)} data-testid="bt-cube-cell">{bars}</button>
+                  <button type="button" onClick={() => onOpen(inCell)} aria-label={`${name}: ${values.join(', ')}`} className={cn(box, PICK)} data-testid="bt-cube-cell">{bars}</button>
                 ) : (
                   <div className={box} data-testid="bt-cube-cell">{bars}</div>
                 )}

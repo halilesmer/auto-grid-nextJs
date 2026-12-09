@@ -16,7 +16,8 @@ export type OpenTrade = (rows: readonly HistoryRow[]) => void;
 export function useTradeWindow({ accountId, setKey, records }: { accountId: string | null; setKey: string; records: ReadonlyMap<string, HistoryRecord> | null }) {
   const owner = `${accountId}|${setKey}`;
   const [picked, setPicked] = useState<{ owner: string; record: HistoryRecord } | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  // Uyarı, istek anındaki kayıtlar değişince (tam küme okununca) ya da pencere kapatılınca kalkar
+  const [failed, setFailed] = useState<{ owner: string; records: typeof records; reason: 'unreachable' | 'missing' } | null>(null);
   // Yavaş gelen eski istek, sonraki tıklamanın ya da kapatmanın üstüne yazmasın
   const latest = useRef(0);
 
@@ -37,10 +38,10 @@ export function useTradeWindow({ accountId, setKey, records }: { accountId: stri
           const record = got.trades.find((x) => x.key === row.key);
           if (turn !== latest.current) return;
           if (record) setPicked({ owner, record });
-          else setFailed(owner);
+          else setFailed({ owner, records, reason: 'missing' });
         })
         .catch(() => {
-          if (turn === latest.current) setFailed(owner);
+          if (turn === latest.current) setFailed({ owner, records, reason: 'unreachable' });
         });
     },
     [accountId, setKey, owner, records],
@@ -48,7 +49,8 @@ export function useTradeWindow({ accountId, setKey, records }: { accountId: stri
   const close = useCallback(() => {
     latest.current += 1;
     setPicked(null);
+    setFailed(null);
   }, []);
 
-  return { record: picked?.owner === owner ? picked.record : null, failed: failed === owner, open, close };
+  return { record: picked?.owner === owner ? picked.record : null, failed: failed?.owner === owner && failed.records === records ? failed.reason : null, open, close };
 }

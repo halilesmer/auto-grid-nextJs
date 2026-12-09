@@ -229,7 +229,8 @@ export function FormationBacktest() {
       {status === 'scanning' && progress && (
         <p className="text-xs text-muted-foreground" role="status" data-testid="bt-scan-progress">{t('btf.scan.running', { done: progress.done, total: progress.total })}</p>
       )}
-      {trade.failed && status !== 'unreachable' && <Alert tone="warning" title={t('btf.scan.unreachable')} />}
+      {trade.failed === 'unreachable' && status !== 'unreachable' && <Alert tone="warning" title={t('btf.scan.unreachable')} />}
+      {trade.failed === 'missing' && <Alert tone="warning" title={t('btf.trade.missing')} />}
       {status === 'unreachable' && <Alert tone="warning" title={t('btf.scan.unreachable')} />}
       {failed.length > 0 && <Alert tone="warning" title={t('btf.scan.failed', { symbols: failed.join(', ') })} />}
       <BackwardStrip
