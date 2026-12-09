@@ -22,7 +22,9 @@ import v8 from 'node:v8';
 import { barsOf, ratesWindow, TIMEFRAME_SEC } from '../../src/lib/analysis/candles';
 import type { RatesResponse } from '../../src/services/marketApi';
 import type { ContextInput } from '../../src/lib/formation/context';
-import { HISTORY_FORMS, type HistoryRecord } from '../../src/lib/formation/history';
+import { runBackwardScan } from '../../src/lib/formation/backwardScan';
+import { HISTORY_FORMS, isEnded, type HistoryRecord } from '../../src/lib/formation/history';
+import { RULE_VERSION } from '../../src/lib/formation/ruleVersion';
 import { runHistoryScan } from '../../src/lib/formation/historyScanRun';
 import { CANDLE_TIMEFRAMES, DEFAULT_TREND_SETTINGS, type CandleTimeframe } from '../../src/lib/formation/params';
 import { LOAD_DAYS } from '../../src/lib/formation/requests';
@@ -261,4 +263,76 @@ test('browser heap limit (read only)', async ({ page }) => {
   await page.goto('about:blank');
   const mem = await page.evaluate(() => (performance as unknown as { memory?: { jsHeapSizeLimit: number } }).memory?.jsHeapSizeLimit ?? null);
   console.log(`[load ${load()}] chromium jsHeapSizeLimit ${mem === null ? 'n/a' : Math.round(mem / 1048576)} MB`);
+});
+
+
+/**
+ * B11.1 (1209): parçalı geriye tarama (`runBackwardScan`, 30 günlük parçalar) ile aynı aralığın tek geçişi gerçek mumlarda aynı kayıtları verir mi?
+ * SCAN_COST_COMPARE=<gün> (ör. 60) ve SCAN_COST_SYMBOLS ile koşar. Yazım sahte: kayıtlar bellekte toplanır (worker'ın yükseltme kuralı: bitmiş ve en yeni `checked_to`).
+ * Karşılaştırma `to` anında yapılır: tek geçiş ve parçalar aynı `to`'ya kadar.
+ */
+test('chunked backward scan equals one pass (read only)', async ({ api, account, request }) => {
+  const days = Number(process.env.SCAN_COST_COMPARE ?? 0);
+  test.skip(!(days > 0), 'SCAN_COST_COMPARE=<days>');
+  const chunkDays = Number(process.env.SCAN_COST_COMPARE_CHUNK ?? 30);
+  const out: Record<string, unknown> = { at: new Date().toISOString(), days, chunkDays, symbols: {} };
+  for (const symbol of SYMBOLS) {
+    const end = Math.ceil(Date.now() / 1000 / DAY) * DAY + DAY;
+    const probe = Math.floor(Date.now() / 1000);
+    const results = await Promise.all(CANDLE_TIMEFRAMES.map((tf) => loadTf(request, api, account.id, symbol, tf, probe - days * DAY - LOAD_DAYS[tf] * DAY - DAY, end)));
+    const loaded = new Map<CandleTimeframe, Loaded>(results.map((r, i) => [CANDLE_TIMEFRAMES[i], r.data]));
+    const m15 = loaded.get('M15')!;
+    const last = m15.bars[m15.bars.length - 1];
+    const to = scanTime(last.time, m15.liveFrom === last.time);
+    const from = Math.floor((to - days * DAY) / 900) * 900;
+
+    // tek geçiş
+    const one = scanOnce(symbol, inputOf(loaded, CANDLE_TIMEFRAMES, from), from, to);
+    gc();
+
+    // parçalı: motor, sahte bağımlılıklarla; imleç = `to`'da (bugünkü ileri tarama bitmiş gibi)
+    const stored = new Map<string, HistoryRecord>();
+    const cursors = HISTORY_FORMS.map((form) => ({ symbol, form, rule_version: RULE_VERSION[form], scanned_from: to, scanned_to: to, partial_from: null }));
+    const chunkRuns: { from: number; to: number }[] = [];
+    const res = await runBackwardScan({
+      symbols: [symbol], settings: { trend: DEFAULT_TREND_SETTINGS, entryRule: true }, setKey: 'compare', cursors, rangeStart: from, now: to, end, chunkDays, signal: new AbortController().signal,
+      deps: {
+        forward: async (_s, c) => c,
+        loadCandles: async (_s, tf, f, t) => {
+          const d = loaded.get(tf)!;
+        return { bars: d.bars.filter((b) => b.time >= f && b.time < t), missing: d.missing.filter((m) => m.to > f && m.from < t), liveFrom: d.liveFrom };
+        },
+        scan: async (r) => {
+          chunkRuns.push({ from: r.from, to: r.to });
+          return runHistoryScan(r);
+        },
+        sync: async (body) => {
+          for (const t of body.trades) {
+            const old = stored.get(t.key);
+            const better = !old || (isEnded(t.status, t.big_open, t.reentry_open) && !isEnded(old.status, old.big_open, old.reentry_open)) || t.checked_to > old.checked_to;
+            if (better) stored.set(t.key, t);
+          }
+          return cursors;
+        },
+      },
+    });
+    expect(res.failed).toEqual([]);
+
+    const oneBy = new Map(one.trades.map((t) => [t.key, t]));
+    const onlyOne = [...oneBy.keys()].filter((k) => !stored.has(k));
+    const onlyChunked = [...stored.keys()].filter((k) => !oneBy.has(k));
+    const sig = (t: HistoryRecord) => `${t.status}|${t.end_time}|${t.result_r}|${t.big_open}|${t.reentry_open}`;
+    const diff = [...oneBy.keys()].filter((k) => stored.has(k) && sig(oneBy.get(k)!) !== sig(stored.get(k)!));
+    const sample = (keys: string[], m: Map<string, HistoryRecord>) => keys.slice(0, 8).map((k) => ({ key: k.split('|').slice(0, 2).join('|'), entry: m.get(k)?.entry_time, valid: m.get(k)?.valid_at, sig: m.get(k) ? sig(m.get(k)!) : null }));
+    const summary = {
+      onePass: one.trades.length, chunked: stored.size, chunks: chunkRuns.length, same: [...oneBy.keys()].filter((k) => stored.has(k) && !diff.includes(k)).length,
+      onlyOnePass: onlyOne.length, onlyChunked: onlyChunked.length, differentState: diff.length,
+      sampleOnlyOnePass: sample(onlyOne, oneBy), sampleOnlyChunked: sample(onlyChunked, stored),
+      sampleDifferent: diff.slice(0, 8).map((k) => ({ key: k.split('|').slice(0, 2).join('|'), one: sig(oneBy.get(k)!), chunked: sig(stored.get(k)!) })),
+    };
+    (out.symbols as Record<string, unknown>)[symbol] = summary;
+    console.log(`[load ${load()}] ${symbol} compare ${days}d chunk ${chunkDays}d: ${JSON.stringify(summary)}`);
+  }
+  mkdirSync(OUT_DIR, { recursive: true });
+  writeFileSync(path.join(OUT_DIR, `compare-${Date.now()}.json`), JSON.stringify(out, null, 2));
 });
