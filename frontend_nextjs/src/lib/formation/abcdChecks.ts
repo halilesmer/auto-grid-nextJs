@@ -27,7 +27,7 @@ import {
 } from './abcd';
 import { levelPrice, legLength, type FibLeg } from './fib';
 import { wideAgainst } from './f2618';
-import { ABCD_PARAMS, BAT_PARAMS, CONTEXT_TIMEFRAMES, FRZ_PARAMS, GAR_PARAMS, HARMONIC_PARAMS, type ContextTimeframe } from './params';
+import { ABCD_PARAMS, BAT_PARAMS, CONTEXT_TIMEFRAMES, FRZ_PARAMS, GAR_PARAMS, HARMONIC_PARAMS, type CandleTimeframe, type ContextTimeframe } from './params';
 import { emergencyStopOf, fibPrice, strongZoneAt, targetEnd } from './trade';
 import { tradeStatusOf } from './tradeStatus';
 import { abcdTrade, withTrade, type TradeInput } from './tradeApply';
@@ -36,7 +36,7 @@ import { legDir, type TrendModel } from './trd';
 import { abcdIsCdt } from './cdt';
 import { evaluate as evaluateBat } from './batChecks';
 import { evaluate as evaluateGar } from './garChecks';
-import { buildEnv, buildEnvWithoutZones, dirSide, envFor, higherTrendTf, neighborTf, touches, type Env } from './reasons';
+import { buildEnv, buildEnvWithoutZones, dirSide, envFor, higherTrendTf, lowerTfOf, neighborTf, touches, type Env } from './reasons';
 import { reversalAt } from './reversal';
 import { earlyReversalOf, type EarlyReversal } from './earlyReversal';
 import { reentryOf, reentryWindowOpen } from './reentry';
@@ -425,7 +425,7 @@ interface EntryChecks {
 }
 
 /** Umkehrkerze (ABCD-20) zuerst nur im Band um D (ohne Zonen); `needZones`, wenn eine starke Engulf-Kerze das Band verfehlt (eine Zone könnte sie tragen) */
-function reversalBandOnly(env: Env, tf: ContextTimeframe, side: 'buy' | 'sell', anchor: AbcdPoint, scans: readonly ContextTimeframe[]): { state: CheckState; needZones: boolean } {
+function reversalBandOnly(env: Env, tf: ContextTimeframe, side: 'buy' | 'sell', anchor: AbcdPoint, scans: readonly CandleTimeframe[]): { state: CheckState; needZones: boolean } {
   const base = env.views.get(tf);
   const atr = base ? (base.atr[anchor.idx] ?? null) : null;
   if (!base || atr === null) return { state: 'unmeasurable', needZones: false };
@@ -546,7 +546,7 @@ export function entryChecksAt(E: Env, zonesOf: () => Env | null, p: AbcdPoints, 
   }
   const rsiPath = out.s17 === 'met' || out.s18 === 'met';
   if (withReversal && !rsiPath) {
-    const lowerTf = neighborTf(E, tf, 1);
+    const lowerTf = lowerTfOf(E, tf);
     const scans = lowerTf ? [tf, lowerTf] : [tf];
     const band = reversalBandOnly(E, tf, side, d, scans);
     let st = band.state;
@@ -821,7 +821,7 @@ function evaluateFull(
   const secondLevels = level.secondLevels();
   const tradeZone = zoneSideOf(side);
   const nearZones = nearZonesOf(env.frz, bars, view, s, near, tf);
-  const lowerTf = neighborTf(env, tf, 1);
+  const lowerTf = lowerTfOf(env, tf);
 
   add('ABCD-09', near === null ? U : flag(inner.some(isNear)));
 

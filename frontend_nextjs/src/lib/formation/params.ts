@@ -19,8 +19,17 @@ export const ATR_PERIOD = 14;
 /** Zeiteinheiten des Kontexts (FRZ-27), von hoch nach tief */
 export const CONTEXT_TIMEFRAMES = ['D1', 'H4', 'H1', 'M15'] as const satisfies readonly Timeframe[];
 export type ContextTimeframe = (typeof CONTEXT_TIMEFRAMES)[number];
-/** Zeiteinheiten für Trend, RSI und Divergenz: der Kontext plus W1 (aus D1 gebildet, nur höhere Zeiteinheit von D1) */
-export type TrendTimeframe = 'W1' | ContextTimeframe;
+/**
+ * Nur tiefere Zeiteinheit (1208-A6.3.3, Halil: B): M5 ist die nächsttiefere Zeiteinheit von M15, wie M15 die von H1. M5 liefert Kerzen, RSI, Wave, ATR,
+ * Volumenstärke und Trend für die Regeln, die die tiefere Zeiteinheit lesen (Umkehrkerze, Engulf); keine Zonen, keine Fib, keine Suche (ABCD-25).
+ * Das Gegenstück zu W1 (nur höhere Zeiteinheit von D1).
+ */
+export const LOWER_ONLY_TF = 'M5' as const satisfies Timeframe;
+/** Zeiteinheiten mit geladenen Kerzen aus dem Worker: der Kontext plus M5 (von hoch nach tief) */
+export const CANDLE_TIMEFRAMES = [...CONTEXT_TIMEFRAMES, LOWER_ONLY_TF] as const;
+export type CandleTimeframe = (typeof CANDLE_TIMEFRAMES)[number];
+/** Zeiteinheiten einer Umgebung (Ansicht, Trend, RSI, Divergenz): der Kontext, W1 (aus D1 gebildet, nur höhere Zeiteinheit von D1) und M5 (nur tiefere von M15) */
+export type TrendTimeframe = 'W1' | CandleTimeframe;
 
 /** Fraktal-Zone (FRZ). Mit „Annahme“ markierte Zahlen sind gewählt, nicht gemessen. */
 export const FRZ_PARAMS = {

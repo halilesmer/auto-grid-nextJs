@@ -6,10 +6,10 @@
  * Lücken (`missing`) stehen nicht darin: sie trennen Fraktal-Nachbarn (FRM-33), darum hängt useFormationScan sie selbst an den Suchschlüssel.
  */
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
-import { CONTEXT_TIMEFRAMES, type ContextTimeframe } from './params';
+import { CANDLE_TIMEFRAMES, type CandleTimeframe } from './params';
 
 /** Geschlossen: time + Dauer ≤ at (wie FormationContext.closedCount) und vor der Live-Kerze */
-export function closedSignature(tf: ContextTimeframe, bars: readonly { time: number }[], liveFrom: number | null, at: number): string {
+export function closedSignature(tf: CandleTimeframe, bars: readonly { time: number }[], liveFrom: number | null, at: number): string {
   const dur = TIMEFRAME_SEC[tf];
   let lo = 0;
   let hi = bars.length;
@@ -23,8 +23,9 @@ export function closedSignature(tf: ContextTimeframe, bars: readonly { time: num
   return `${tf}:${lo}:${last}`;
 }
 
-export type ScanSignatureInput = Record<ContextTimeframe, { bars: readonly { time: number }[]; liveFrom: number | null }>;
+/** Je Zeiteinheit mit Kerzen aus dem Worker, auch M5 (nur tiefere Zeiteinheit von M15): ohne M5-Kerzen bis zur Suchzeit wäre die Suche unvollständig */
+export type ScanSignatureInput = Record<CandleTimeframe, { bars: readonly { time: number }[]; liveFrom: number | null }>;
 
 export function scanSignature(input: ScanSignatureInput, at: number): string {
-  return CONTEXT_TIMEFRAMES.map((tf) => closedSignature(tf, input[tf].bars, input[tf].liveFrom, at)).join(',');
+  return CANDLE_TIMEFRAMES.map((tf) => closedSignature(tf, input[tf].bars, input[tf].liveFrom, at)).join(',');
 }

@@ -16,7 +16,7 @@ import { appendHistory, historyEntries } from '@/lib/formation/alarmHistory';
 import { announce, batchOf } from '@/lib/formation/alarmNotify';
 import { save, serverSnapshot, snapshot, subscribe } from '@/lib/formation/alarmStore';
 import { FormationContext, type ContextInput } from '@/lib/formation/context';
-import { CONTEXT_TIMEFRAMES } from '@/lib/formation/params';
+import { CANDLE_TIMEFRAMES, LOWER_ONLY_TF } from '@/lib/formation/params';
 import { formationRequests, gapInHistory } from '@/lib/formation/requests';
 import { pruneTfCache, readTf, type TfCache } from '@/lib/formation/scanCadence';
 import { trendFingerprint } from '@/lib/formation/trdPath';
@@ -81,14 +81,16 @@ type TfRead = Awaited<ReturnType<typeof loadAll>>;
 /** Gemerkte Antworten je (Konto, Produkt, Zeiteinheit): eine Zeiteinheit wird erst nach einer neuen Kerze neu gelesen (`scanCadence`). Je Tab; der Tab mit dem Lock liest, ein Tab, der den Lock übernimmt, liest einmal alles neu. */
 const tfReads: TfCache<TfRead> = new Map();
 
-/** Ein Produkt: vier Zeiteinheiten laden, suchen, gezählte Treffer behalten (gültig oder im Aufbau, `formedHits`). Rechenzeit geht in `spent`. */
+/** Ein Produkt: fünf Zeiteinheiten laden (Kontext plus M5), suchen, gezählte Treffer behalten (gültig oder im Aufbau, `formedHits`). Rechenzeit geht in `spent`. */
 async function scanSymbol(accountId: string, symbol: string, to: number, nowSec: number, signal: AbortSignal, spent: { ms: number }): Promise<{ formed: FormedHit[]; hits: ScanHit[]; gap: ScanGap | null }> {
   const requests = formationRequests(accountId, symbol, to);
   const loaded = await Promise.all(
-    CONTEXT_TIMEFRAMES.map(async (tf) => {
+    CANDLE_TIMEFRAMES.map(async (tf) => {
       const r = requests[tf];
       const win = ratesWindow(r.from, r.to, TIMEFRAME_SEC[tf]);
-      return [tf, await readTf(tfReads, `${accountId}|${symbol}|${tf}`, tf, nowSec, () => loadAll(accountId, { symbol, timeframe: tf, from: win.from, to: win.to }, signal))] as const;
+      // M5 im Takt von M15: die Suche läuft zum Schluss der M15-Kerze und liest nur M5-Kerzen bis dahin (1208-A6.3.3)
+      const cadence = tf === LOWER_ONLY_TF ? 'M15' : tf;
+      return [tf, await readTf(tfReads, `${accountId}|${symbol}|${tf}`, cadence, nowSec, () => loadAll(accountId, { symbol, timeframe: tf, from: win.from, to: win.to }, signal))] as const;
     }),
   );
   const started = performance.now();

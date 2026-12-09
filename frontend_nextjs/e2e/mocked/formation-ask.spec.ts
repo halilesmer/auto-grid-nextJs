@@ -42,7 +42,8 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
     await page.getByTestId('formation-ask-yes').click();
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
     await expect(ask).toHaveCount(0);
-    expect(new Set(scanTfs(worker))).toEqual(new Set(['D1', 'H4', 'H1', 'M15']));
+    // Kontext plus M5 als tiefere Zeiteinheit von M15 (1208-A6.3.3)
+    expect(new Set(scanTfs(worker))).toEqual(new Set(['D1', 'H4', 'H1', 'M15', 'M5']));
     // Das Ergebnis steht als Abzeichen in der Formationsreihe; keine Meldung unten, die Bedienelemente verdeckt (1117-C1.2)
     await expect(found(page)).toBeVisible();
     await expect(found(page)).toContainText('H4');
@@ -129,7 +130,8 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
     await expect(page.getByTestId('formation-ask')).toHaveCount(0);
     await expect(page.getByTestId('analysis-chart')).toBeVisible();
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
-    expect(new Set(scanTfs(worker))).toEqual(new Set(['D1', 'H4', 'H1', 'M15']));
+    // Kontext plus M5 als tiefere Zeiteinheit von M15 (1208-A6.3.3)
+    expect(new Set(scanTfs(worker))).toEqual(new Set(['D1', 'H4', 'H1', 'M15', 'M5']));
     await expect(found(page)).toBeVisible();
     await expect(page.getByTestId('formation-form-ABCD')).toBeVisible();
     expect(new globalThis.URL(page.url()).searchParams.get('form')).toBe('ABCD');

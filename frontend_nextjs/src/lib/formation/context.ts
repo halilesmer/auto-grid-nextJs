@@ -7,7 +7,7 @@
 import { TIMEFRAME_SEC, type MissingRange } from '@/lib/analysis/candles';
 import { gapBetween } from '@/lib/analysis/fractals';
 import { atrSeries, narrowRange, rsi, wave, wideRange, type Series } from './indicators';
-import { CONTEXT_TIMEFRAMES, DEFAULT_TREND_SETTINGS, type ContextTimeframe, type TrendSettings, type TrendTimeframe } from './params';
+import { CONTEXT_TIMEFRAMES, DEFAULT_TREND_SETTINGS, LOWER_ONLY_TF, type ContextTimeframe, type TrendSettings, type TrendTimeframe } from './params';
 import { notePrefix } from './trdFormation';
 import { usableTrendSettings } from './trdPath';
 import { W1_SEC } from './weekly';
@@ -32,7 +32,10 @@ type GapRange = Pick<MissingRange, 'from' | 'to'>;
 /** Kerzen einer Zeiteinheit, optional mit den fehlenden Datenbereichen (wie im Chart: sie trennen Fraktal-Nachbarn) */
 export type TimeframeInput = readonly FormationBar[] | { bars: readonly FormationBar[]; missing: readonly GapRange[] };
 
-/** W1 (aus D1 gebildet, weekly.ts) dient nur Trend, RSI und Divergenz und ist nicht Teil von `timeframes()` */
+/**
+ * W1 (aus D1 gebildet, weekly.ts) dient nur Trend, RSI und Divergenz, M5 nur als tiefere Zeiteinheit von M15 (1208-A6.3.3); beide sind nicht Teil von
+ * `timeframes()`: keine Zonen, keine Fib, keine Suche
+ */
 export type ContextInput = Partial<Record<TrendTimeframe, TimeframeInput>>;
 
 const durationOf = (tf: TrendTimeframe): number => (tf === 'W1' ? W1_SEC : TIMEFRAME_SEC[tf]);
@@ -60,11 +63,13 @@ export class FormationContext {
     this.entryRule = options.entryRule ?? true;
     const trend = usableTrendSettings(options.trend ?? DEFAULT_TREND_SETTINGS);
     this.settingsKey = JSON.stringify({ symbol, ...options, trend, entryRule: this.entryRule });
-    for (const tf of [...CONTEXT_TIMEFRAMES, 'W1'] as const) {
+    for (const tf of [...CONTEXT_TIMEFRAMES, 'W1', LOWER_ONLY_TF] as const) {
       const given = input[tf];
       if (!given) continue;
       const missing = 'bars' in given ? given.missing : [];
       const bars = 'bars' in given ? given.bars : given;
+      // M5 ohne Kerzen gilt als nicht geladen: die Regeln der tieferen Zeiteinheit bleiben dann wie ohne M5 (nicht messbar statt ☐)
+      if (tf === LOWER_ONLY_TF && bars.length === 0) continue;
       for (let i = 0; i < bars.length; i++) {
         const b = bars[i];
         if (![b.time, b.open, b.high, b.low, b.close].every(Number.isFinite)) {

@@ -29,7 +29,7 @@ export interface FormationScan {
   scanMs: number | null;
   /** Wie oft die Suche dieser Seite gerechnet hat (nur zur Beobachtung in Tests: ein Entwurf darf sie nicht erhöhen) */
   scanRuns: number;
-  /** Die Kerzen aller vier Zeiteinheiten sind da (auch die laufende Kerze); die Suche selbst kann noch rechnen (nur zur Beobachtung in Tests, 1206-A16 C) */
+  /** Die Kerzen aller fünf Zeiteinheiten (Kontext plus M5) sind da (auch die laufende Kerze); die Suche selbst kann noch rechnen (nur zur Beobachtung in Tests, 1206-A16 C) */
   ratesReady: boolean;
   digits: number | null;
   /** Laufende Kerze je Zeiteinheit mit dem gemeinsamen Preis, nur zur Anzeige (null: keine) */
@@ -55,7 +55,7 @@ const NO_ATR: ScanAtr = {};
 const tfData = (data: { bars: Bar[]; liveFrom: number | null } | null) => ({ bars: data?.bars ?? [], liveFrom: data?.liveFrom ?? null });
 
 /**
- * Lädt D1/H4/H1/M15 des Symbols (jeweils mit dem 60-s-Nachladen von useMarketRates) und sucht alle Formationen
+ * Lädt D1/H4/H1/M15 und M5 (nur tiefere Zeiteinheit von M15) des Symbols (jeweils mit dem 60-s-Nachladen von useMarketRates) und sucht alle Formationen
  * auf allen Zeiteinheiten. Die Suche läuft neu, sobald sich die geschlossenen Daten einer Zeiteinheit ändern
  * (scanSignature; jede Zeiteinheit lädt mit eigenem Takt, eine höhere kann nach M15 kommen), und bei Wechsel
  * von Konto oder Symbol; zwischen zwei Kerzen ändert sich nichts Geschlossenes.
@@ -81,24 +81,26 @@ export function useFormationScan(
   const h4 = useMarketRates(requests?.H4 ?? null, nowSec);
   const h1 = useMarketRates(requests?.H1 ?? null, nowSec);
   const m15 = useMarketRates(requests?.M15 ?? null, nowSec);
+  // M5 nur als tiefere Zeiteinheit von M15 (1208-A6.3.3): keine Suche auf M5
+  const m5 = useMarketRates(requests?.M5 ?? null, nowSec);
   const ready = requests !== null;
   // Grundlage der Formationen (Trend-Einstellungen im Chart); ein Wechsel löst eine neue Suche aus
   const trend = useAnalysisPrefsStore((st) => st.trend);
   const trendKey = trendFingerprint(trend);
   useEffect(() => { useAnalysisPrefsStore.persist.rehydrate(); }, []);
 
-  const loadError = d1.error ?? h4.error ?? h1.error ?? m15.error;
-  const allLoaded = Boolean(d1.data && h4.data && h1.data && m15.data && m15.data.bars.length > 0);
+  const loadError = d1.error ?? h4.error ?? h1.error ?? m15.error ?? m5.error;
+  const allLoaded = Boolean(d1.data && h4.data && h1.data && m15.data && m5.data && m15.data.bars.length > 0);
 
   const lastM15 = m15.data?.bars[m15.data.bars.length - 1];
   const liveAt = lastM15 && m15.data ? scanTime(lastM15.time, m15.data.liveFrom === lastM15.time) : null;
   // Nie hinter die laufende Kerze: ohne verlässliche Brokeruhr könnte pastAt in der Zukunft liegen (vorläufige Werte)
   const at = pastAt !== null && liveAt !== null ? Math.min(pastAt, liveAt) : (pastAt ?? liveAt);
   const signature = allLoaded && at !== null
-    ? scanSignature({ D1: tfData(d1.data), H4: tfData(h4.data), H1: tfData(h1.data), M15: tfData(m15.data) }, at)
+    ? scanSignature({ D1: tfData(d1.data), H4: tfData(h4.data), H1: tfData(h1.data), M15: tfData(m15.data), M5: tfData(m5.data) }, at)
     : null;
   // Ein neuer fehlender Bereich trennt Fraktal-Nachbarn: auch ohne neue Kerze neu suchen
-  const gaps = [d1, h4, h1, m15].map((r) => r.data?.missing.map((m) => `${m.from}-${m.to}`).join(';') ?? '').join(',');
+  const gaps = [d1, h4, h1, m15, m5].map((r) => r.data?.missing.map((m) => `${m.from}-${m.to}`).join(';') ?? '').join(',');
   const key = signature !== null ? `${accountId}|${symbol}|${at}|${trendKey}|${signature}|${gaps}` : null;
 
   // Neuester Stand der Kerzen für die Suche, ohne sie bei jedem Nachladen neu zu starten
@@ -106,7 +108,7 @@ export function useFormationScan(
   useEffect(() => {
     const input = (d: { bars: Bar[]; missing: MissingRange[] } | null) => ({ bars: d?.bars ?? [], missing: d?.missing ?? [] });
     const daily = splitDaily(d1.data?.bars ?? [], d1.data?.missing ?? []);
-    latest.current = { D1: daily.d1, W1: daily.w1, H4: input(h4.data), H1: input(h1.data), M15: input(m15.data) };
+    latest.current = { D1: daily.d1, W1: daily.w1, H4: input(h4.data), H1: input(h1.data), M15: input(m15.data), M5: input(m5.data) };
   });
 
   const [settled, setSettled] = useState<Settled | null>(null);

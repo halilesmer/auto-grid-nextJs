@@ -10,7 +10,7 @@ import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import type { FormationContext } from './context';
 import { closesBeyond, outward, probeFractal, wickEnd, type Rect, type ZoneSide } from './frz';
 import { CONTEXT_TIMEFRAMES, HARMONIC_PARAMS, FRZ_PARAMS, type ContextTimeframe } from './params';
-import { buildEnv, dirSide, envFor, neighborTf, type Env } from './reasons';
+import { buildEnv, dirSide, envFor, lowerTfOf, neighborTf, type Env } from './reasons';
 import { enteredTrade, entryInHistory, finishedBefore, frozenOf, hiddenOf, historyStart, noteTrade, pointsKey, recordShown, shownKeysOf, tradeAtOf, tradeKey, tradeLedgerOf } from './shownTrade';
 import { reversalAt } from './reversal';
 import { engulfZones, rsiExtreme, trailingRun, divergenceOf, zoneSideOf } from './sig';
@@ -863,7 +863,7 @@ export function higherWith(env: Env, tf: ContextTimeframe, side: Side): CheckSta
 
 /** Umkehrkerze in Trade-Richtung (Engulf, SIG-23 bis SIG-26, `reversalAt`) in der nächsttieferen geladenen Zeiteinheit ab der Kerze von D; ohne D oder tiefere Zeiteinheit nicht messbar */
 export function lowerReversal(env: Env, tf: ContextTimeframe, s: XabcdShape): CheckState {
-  const lower = neighborTf(env, tf, 1);
+  const lower = lowerTfOf(env, tf);
   const view = lower ? env.views.get(lower) : undefined;
   if (!s.d || !view) return 'unmeasurable';
   const from = env.views.get(tf)!.bars[s.d.idx].time;

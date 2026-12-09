@@ -11,6 +11,7 @@ export const H1 = 3600;
 export const H4 = 14400;
 export const D1 = 86400;
 export const M15 = 900;
+export const M5 = 300;
 export const END = 100_000_000;
 
 export const barsOf = (rows: Row[], step = H4, start = 0): FormationBar[] =>

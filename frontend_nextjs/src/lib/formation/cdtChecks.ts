@@ -21,7 +21,7 @@ import {
   type CdtShape,
 } from './cdt';
 import { levelPrice } from './fib';
-import { CDT_PARAMS, FIB_PARAMS, FRZ_PARAMS, RSI_PARAMS, type ContextTimeframe } from './params';
+import { CDT_PARAMS, FIB_PARAMS, FRZ_PARAMS, RSI_PARAMS, type CandleTimeframe, type ContextTimeframe } from './params';
 import { cdtFormStates, firstBaseOf, pairsSweep, pivotPairs, type CdtFirstShape } from './cdtBase';
 import { cdtStopException } from './cdtStopException';
 import { historyStart } from './shownTrade';
@@ -31,7 +31,7 @@ import { tradeStatusOf } from './tradeStatus';
 import type { TrendModel } from './trd';
 import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
 import { TIMEFRAME_SEC } from '../analysis/candles';
-import { buildEnv, dirSide, envFor, neighborTf, type Env } from './reasons';
+import { buildEnv, dirSide, envFor, lowerTfOf, neighborTf, type Env } from './reasons';
 import { reversalAt, reversalCandlesAt } from './reversal';
 import { divergenceOf, rsiExtreme, tradeSideOf } from './sig';
 import { exemptFor, settle } from './settle';
@@ -124,7 +124,7 @@ function evaluate(env: Env, tf: ContextTimeframe, s: CdtFirstShape, withTradeBlo
 
   // Signal
   add('CDT-12', core.c12, view.rsi[h1.idx] ?? undefined);
-  const lowerTf = neighborTf(env, tf, 1);
+  const lowerTf = lowerTfOf(env, tf);
   // Ohne RSI-Extrem gilt die Bestätigungskerze als Einstieg (1205-B1.1): mit ihr ist CDT-13 ☑, auch wenn H2 danach weitergewandert ist
   const geo = tradeGeometry(bars, tf, s.first ?? n, h1, es);
   const confirm = h2 && geo && core.c12 === 'unmet' ? confirmGeometry(env, tf, s.first ?? n, h1, es, geo) : null;
@@ -238,7 +238,7 @@ function confirmGeometry(env: Env, tf: ContextTimeframe, first: CdtPoint, h1: Cd
   const bars = env.views.get(tf)!.bars;
   const side = tradeSideOf(es);
   const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
-  const lowerTf = neighborTf(env, tf, 1);
+  const lowerTf = lowerTfOf(env, tf);
   const scans = lowerTf ? [tf, lowerTf] : [tf];
   const sec = TIMEFRAME_SEC[tf];
   const zone = zoneGeometry(bars, h1.idx, es, tf);
@@ -255,7 +255,7 @@ function confirmGeometry(env: Env, tf: ContextTimeframe, first: CdtPoint, h1: Cd
     while (end < bars.length && outward(es, wickEnd(bars[end], es)) <= outward(es, h2!.price)) end++;
     let best: { close: number; closeAt: number; idx: number; by: 'touch' | 'close' } | null = null;
     for (const hit of reversalCandlesAt(env, tf, side, h2!, scans)) {
-      const x = hit.tf as ContextTimeframe;
+      const x = hit.tf as CandleTimeframe;
       let idx = bars.length - 1;
       while (idx > 0 && bars[idx].time > hit.time!) idx--;
       if (idx < k || idx >= end) continue;

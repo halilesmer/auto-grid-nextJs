@@ -10,7 +10,7 @@
  */
 import { outward, type Rect, type ZoneSide } from './frz';
 import { bandOf, breakoutOf, refState } from './fib';
-import { FIB_PARAMS, RSI_PARAMS, SIG_PARAMS, TRD_PARAMS, type ContextTimeframe } from './params';
+import { FIB_PARAMS, RSI_PARAMS, SIG_PARAMS, TRD_PARAMS, type CandleTimeframe, type ContextTimeframe } from './params';
 import {
   buildEnv,
   computeReasons,
@@ -18,7 +18,7 @@ import {
   dirSide,
   envFor,
   lastBarOf,
-  neighborTf,
+  lowerTfOf,
   touches,
   type Env,
   type Reason,
@@ -157,7 +157,7 @@ function placeRects(env: Env, zoneSide: ZoneSide | null, skipEngulf = -1): Rect[
   return rects;
 }
 
-function engulfOf(env: Env, tf: ContextTimeframe, side: Side | undefined, maxBars: 1 | 2): Engulf | null {
+function engulfOf(env: Env, tf: CandleTimeframe, side: Side | undefined, maxBars: 1 | 2): Engulf | null {
   const view = env.views.get(tf);
   if (!view || view.bars.length === 0) return null;
   const k = view.bars.length - 1;
@@ -177,7 +177,7 @@ function evaluate(env: Env, explicit: SigPointsInput | null, options: SigOptions
   const last = bars.length - 1;
   const bar = lastBarOf(env, tf);
   const side = options.side;
-  const lowerTf = neighborTf(env, tf, 1);
+  const lowerTf = lowerTfOf(env, tf);
   const rsiNow = last >= 0 ? view.rsi[last] : null;
   const checks: Check[] = [];
   const add = (id: string, state: CheckState, value?: number) => checks.push(mk(id, state, value));
@@ -387,7 +387,7 @@ export function tradeSigChecks(env: Env, tf: ContextTimeframe, side: Side, trade
   const div = trend ? divergenceOf(trend, zs) : null;
   const vetoState: CheckState = div && div.a.wave !== null && div.b.wave !== null ? flag(div.tie) : U;
   const veto: Check = { ...mk(side === 'buy' ? 'SIG-15' : 'SIG-16', vetoState), veto: true };
-  const lowerTf = neighborTf(env, tf, 1);
+  const lowerTf = lowerTfOf(env, tf);
   const lowerEngulf = lowerTf ? engulfOf(env, lowerTf, side, 2) !== null : null;
   const full = trade.entry !== null && trade.stop !== null && trade.tp1 !== null;
   const [state, value] = crvCheck(full ? { entry: trade.entry!, stop: trade.stop!, tp1: trade.tp1! } : undefined, side, lowerEngulf);

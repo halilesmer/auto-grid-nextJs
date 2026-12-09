@@ -37,11 +37,11 @@ test.describe('FRM-21 scanKey', () => {
     expect(closedSignature('D1', [], null, 1000)).toBe('D1:0:-');
   });
 
-  test('scanSignature fügt die Zeiteinheiten in fester Reihenfolge zusammen', { tag: '@FRM-21' }, () => {
+  test('scanSignature fügt die Zeiteinheiten in fester Reihenfolge zusammen, M5 (tiefere Zeiteinheit von M15) zuletzt', { tag: '@FRM-21' }, () => {
     const sig = scanSignature(
-      { D1: { bars: [], liveFrom: null }, H4: { bars: [], liveFrom: null }, H1: { bars: [bar(0), bar(H1)], liveFrom: null }, M15: { bars: [], liveFrom: null } },
+      { D1: { bars: [], liveFrom: null }, H4: { bars: [], liveFrom: null }, H1: { bars: [bar(0), bar(H1)], liveFrom: null }, M15: { bars: [], liveFrom: null }, M5: { bars: [bar(0)], liveFrom: null } },
       2 * H1,
     );
-    expect(sig).toBe('D1:0:-,H4:0:-,H1:2:3600,M15:0:-');
+    expect(sig).toBe('D1:0:-,H4:0:-,H1:2:3600,M15:0:-,M5:1:0');
   });
 });

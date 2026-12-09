@@ -7,7 +7,7 @@ import type { ContextInput } from '@/lib/formation/context';
 import { HISTORY_FORMS, type HistoryForm, type HistoryRecord } from '@/lib/formation/history';
 import { runHistoryScan, type HistoryScanRequest, type HistoryScanResponse } from '@/lib/formation/historyScanRun';
 import { endedRows, openRows, scanForms, scanPlan, setKeyOf, type HistorySettings } from '@/lib/formation/historyView';
-import { CONTEXT_TIMEFRAMES } from '@/lib/formation/params';
+import { CANDLE_TIMEFRAMES } from '@/lib/formation/params';
 import { LOAD_DAYS } from '@/lib/formation/requests';
 import { RULE_VERSION } from '@/lib/formation/ruleVersion';
 import { scanTime } from '@/lib/formation/scan';
@@ -51,7 +51,7 @@ function scanInWorker(worker: Worker | null, request: HistoryScanRequest): Promi
   });
 }
 
-/** Ein Produkt: vier Zeiteinheiten laden (ab `from` mit Vorlauf), suchen, schreiben. Gibt die neuen Kursoren zurück. */
+/** Ein Produkt: fünf Zeiteinheiten laden (Kontext plus M5, ab `from` mit Vorlauf), suchen, schreiben. Gibt die neuen Kursoren zurück. */
 async function scanSymbol(p: {
   accountId: string; symbol: string; settings: HistorySettings; setKey: string; cursors: ApiCursor[]; open: HistoryRecord[];
   offsetSec: number | null; signal: AbortSignal; worker: Worker | null; id: number;
@@ -62,7 +62,7 @@ async function scanSymbol(p: {
   const { from } = plan;
   const end = dayStart(brokerToday(p.offsetSec ?? 0)) + DAY_SEC;
   const loaded = await Promise.all(
-    CONTEXT_TIMEFRAMES.map(async (tf) => {
+    CANDLE_TIMEFRAMES.map(async (tf) => {
       const win = ratesWindow(from - LOAD_DAYS[tf] * DAY_SEC, end, TIMEFRAME_SEC[tf]);
       return [tf, await loadAll(accountId, { symbol, timeframe: tf, from: win.from, to: win.to }, signal)] as const;
     }),

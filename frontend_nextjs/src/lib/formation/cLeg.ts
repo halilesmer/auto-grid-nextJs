@@ -14,7 +14,7 @@ import { ABCD_PARAMS, type ContextTimeframe } from './params';
 import { dReached, shapeOf, type AbcdShape } from './abcd';
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import { outward, wickEnd, type Rect, type ZoneSide } from './frz';
-import { neighborTf, touches, type Env } from './reasons';
+import { lowerTfOf, touches, type Env } from './reasons';
 import { reversalCandleAt } from './reversal';
 import { divergenceOf, zoneSideOf, type EngulfZone } from './sig';
 import { emergencyStopOf } from './trade';
@@ -53,7 +53,7 @@ export function noPeakDivergence(trend: TrendModel, s: AbcdShape): CheckState {
 
 /** Umkehrkerze in C-Bein-Richtung in der nächsttieferen geladenen Zeiteinheit ab der C-Kerze (wie `lowerReversal` im Harmonik-Code) */
 export function lowerCandleAt(env: Env, tf: ContextTimeframe, s: AbcdShape): LowerCandle {
-  const lower = neighborTf(env, tf, 1);
+  const lower = lowerTfOf(env, tf);
   const view = lower ? env.views.get(lower) : undefined;
   const base = env.views.get(tf);
   if (!lower || !view || !base) return { state: 'unmeasurable' };
@@ -81,7 +81,7 @@ export interface LowerAbcd {
  * Nicht messbar: keine tiefere Zeiteinheit, keine Wendepunkte dort oder Daten beginnen nach der B-Kerze. Keine Zone, kein RSI, keine Divergenz.
  */
 export function lowerAbcdAt(env: Env, tf: ContextTimeframe, s: AbcdShape): LowerAbcd {
-  const lower = neighborTf(env, tf, 1);
+  const lower = lowerTfOf(env, tf);
   const view = lower ? env.views.get(lower) : undefined;
   const trend = lower ? env.trends.get(lower) : undefined;
   const base = env.views.get(tf);

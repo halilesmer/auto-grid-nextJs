@@ -8,7 +8,7 @@ import type { FormationContext, TimeframeView } from './context';
 import { otherSide, type ZoneSide } from './frz';
 import { channelBaseAt, channelBases, legLens, widthAt, type Channel, type ChannelBase } from './lineChannel';
 import { LINE_CHANNEL_PARAMS, type ContextTimeframe } from './params';
-import { buildEnv, envFor, neighborTf, type Env } from './reasons';
+import { buildEnv, envFor, lowerTfOf, type Env } from './reasons';
 import type { TrendDir } from './trd';
 import { formationTrend } from './trdFormation';
 import type { Anchor, Candidate } from './types';
@@ -23,7 +23,7 @@ export function trendDirAt(view: TimeframeView, idx: number): TrendDir | null {
 
 /** Trend der nächsttieferen geladenen Zeiteinheit zum Schluss der Kerze `idx` der Formations-Zeiteinheit; undefined ohne tiefere Zeiteinheit */
 export function lowerTrendDir(env: Env, tf: ContextTimeframe, idx: number): TrendDir | null | undefined {
-  const lowerTf = neighborTf(env, tf, 1);
+  const lowerTf = lowerTfOf(env, tf);
   if (!lowerTf) return undefined;
   const bars = env.views.get(tf)!.bars;
   const cut = bars[idx].time + TIMEFRAME_SEC[tf];
