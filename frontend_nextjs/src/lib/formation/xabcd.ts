@@ -9,7 +9,7 @@ import { shapeOf, extremeAfter, gapToRect, type AbcdShape } from './abcd';
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import type { FormationContext } from './context';
 import { closesBeyond, outward, probeFractal, wickEnd, type Rect, type ZoneSide } from './frz';
-import { CONTEXT_TIMEFRAMES, HARMONIC_PARAMS, FRZ_PARAMS, type ContextTimeframe } from './params';
+import { CONTEXT_TIMEFRAMES, HARMONIC_PARAMS, FRZ_PARAMS, type ContextTimeframe, type TrendTimeframe } from './params';
 import { buildEnv, dirSide, envFor, lowerTfOf, neighborTf, type Env } from './reasons';
 import { enteredTrade, entryInHistory, finishedBefore, frozenOf, hiddenOf, historyStart, noteTrade, pointsKey, recordShown, shownKeysOf, tradeAtOf, tradeKey, tradeLedgerOf } from './shownTrade';
 import { reversalAt } from './reversal';
@@ -197,13 +197,11 @@ export function oneMove(bars: Bars, s: XabcdShape): boolean {
 /** Abstand zweier Preise in Vielfachen der ATR; null ohne ATR */
 export const atrDistance = (a: number, b: number, atr: number | null): number | null => (atr === null || atr <= 0 ? null : Math.abs(a - b) / atr);
 
-/** Schluss jenseits von X in der H4-Reihe (ersatzweise der Formations-Zeiteinheit) nach der Kerze von X */
+/** Schluss jenseits von X in der Reihe der Formations-Zeiteinheit nach der Kerze von X (GAR-18, BAT-17; 1209-A9.3: nicht mehr fest H4) */
 export function closedBeyondX(env: Env, tf: ContextTimeframe, s: XabcdShape): boolean {
-  const close = HARMONIC_PARAMS.closeTimeframe as ContextTimeframe;
-  const viewTf = env.views.has(close) ? close : tf;
-  const view = env.views.get(viewTf)!;
-  const xTime = env.views.get(tf)!.bars[s.x.idx].time;
-  const dur = TIMEFRAME_SEC[viewTf];
+  const view = env.views.get(tf)!;
+  const xTime = view.bars[s.x.idx].time;
+  const dur = TIMEFRAME_SEC[tf];
   // die Kerze, die X enthält, zählt mit: sie schließt nach X
   return view.bars.some((b) => b.time + dur > xTime && closesBeyond(b, s.x.price, s.es));
 }
@@ -289,20 +287,29 @@ export function wideShareOfMove(wide: readonly (boolean | null)[], s: XabcdShape
 }
 
 /**
- * Höhere Zeiteinheit gegen den Trade (GAR-19): Divergenz in D1 und W1 an den Extremen und RSI(7) in H4 lange im Extrem.
- * W1 wird aus D1 gebildet (weekly.ts); fehlt es, ist der Teil nicht messbar. Ein ☐ eines Teils macht die Bedingung ☐.
+ * Höhere Zeiteinheiten über `tf`, nächste zuerst, bis W1 (1209-A9.4): M15 → H1, H4, D1, W1; H1 → H4, D1, W1; H4 → D1, W1; D1 → W1.
+ * Der RSI-Lauf misst in der ersten, die Divergenz in der zweiten und dritten.
  */
-export function higherAgainst(env: Env, side: Side): CheckState {
+export const higherTfs = (tf: ContextTimeframe): TrendTimeframe[] => [...CONTEXT_TIMEFRAMES.slice(0, CONTEXT_TIMEFRAMES.indexOf(tf)).reverse(), 'W1'];
+
+/**
+ * Höhere Zeiteinheit gegen den Trade (GAR-19, 1209-A9.4): RSI(7) lange im Extrem in der nächsthöheren Zeiteinheit und Divergenz an den Extremen in der
+ * zweit- und dritthöheren (bis W1). W1 wird aus D1 gebildet (weekly.ts). Fehlt für einen Teil die Zeiteinheit (über W1 hinaus) oder die Daten, ist der Teil
+ * nicht messbar; in D1 gibt es keine zweithöhere Zeiteinheit, dort ist die Bedingung nicht messbar. Ein ☐ eines Teils macht die Bedingung ☐.
+ */
+export function higherAgainst(env: Env, tf: ContextTimeframe, side: Side): CheckState {
   const against: Side = side === 'buy' ? 'sell' : 'buy';
-  const d1 = env.trends.get('D1');
-  const div = d1 ? divergenceOf(d1, zoneSideOf(against)) : null;
-  const divD1 = !div || div.a.wave === null || div.b.wave === null ? null : div.tie;
-  const w1 = env.trends.get('W1');
-  const divW1Raw = w1 ? divergenceOf(w1, zoneSideOf(against)) : null;
-  const divW1 = !divW1Raw || divW1Raw.a.wave === null || divW1Raw.b.wave === null ? null : divW1Raw.tie;
-  const h4 = env.views.get('H4');
-  const rsiRun = h4 ? trailingRun(h4.rsi.map((v) => rsiExtreme(v, against))) >= HARMONIC_PARAMS.longRun : null;
-  const parts: (boolean | null)[] = [divD1, divW1, rsiRun];
+  const up = higherTfs(tf);
+  const divAt = (htf: TrendTimeframe): boolean | null => {
+    const trend = env.trends.get(htf);
+    const div = trend ? divergenceOf(trend, zoneSideOf(against)) : null;
+    return !div || div.a.wave === null || div.b.wave === null ? null : div.tie;
+  };
+  const rsiView = up[0] ? env.views.get(up[0]) : undefined;
+  const rsiRun = rsiView ? trailingRun(rsiView.rsi.map((v) => rsiExtreme(v, against))) >= HARMONIC_PARAMS.longRun : null;
+  const divTfs = up.slice(1, 3);
+  if (divTfs.length === 0) return 'unmeasurable';
+  const parts: (boolean | null)[] = [rsiRun, ...divTfs.map(divAt)];
   if (parts.includes(false)) return 'unmet';
   return parts.includes(null) ? 'unmeasurable' : 'met';
 }

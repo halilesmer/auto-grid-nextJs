@@ -18,9 +18,8 @@ import { analyzeBat, BAT_CHECK_IDS, checkBatCandidate } from '../../src/lib/form
 import { analyzeGar, checkGarCandidate, GAR_CHECK_IDS } from '../../src/lib/formation/garChecks';
 import type { ContextTimeframe } from '../../src/lib/formation/params';
 import type { Anchor, Candidate, CheckState } from '../../src/lib/formation/types';
-import { buildEnv } from '../../src/lib/formation/reasons';
-import { higherAgainst } from '../../src/lib/formation/xabcd';
-import { D1, END, H4, M15, barsOf, mirror, plain, walk, zig, type Row } from '../fixtures/formation-rows';
+import { D1, END, H1, H4, M15, M5, barsOf, mirror, plain, zig, type Row } from '../fixtures/formation-rows';
+import { lowerRows } from '../fixtures/formation-harmonic';
 import { expectTradeShape } from '../fixtures/formation-trade';
 import { FIXTURE_TREND, named, trendOf } from '../fixtures/formation-trend';
 
@@ -29,7 +28,7 @@ const M: CheckState = 'met';
 const N: CheckState = 'unmet';
 const frm = (name: string, fn: () => void) => test(name, { tag: '@FRM-07' }, fn);
 
-const STEP = { D1, H4, M15 } as const;
+const STEP = { D1, H4, H1, M15, M5 } as const;
 type Tf = keyof typeof STEP;
 type Code = 'GAR' | 'BAT';
 
@@ -142,6 +141,7 @@ const GAR_CHOP_D = chop(GAR_BASE, 29, 31);
 /** Höhere Ausdehnung: D unter 106.41 − 0.001 */
 /** Langer letzter Zug (10 Kerzen): RSI(7) am Tief unter 20 */
 const GAR_RSI = zig([100, 130, 111.46, 122.92, 106.41], [18, 4, 4, 10], 3);
+const D1_UP = zig([100, 120, 110, 140, 125, 160], 8, 3);
 const D1_FLAT = zig([100, 130, 111.46, 122.92, 106.41], LEGS, 3);
 
 const BAT_B_TOL = zig([100, 130, 114.995, 120.8, 103.42], LEGS, 3);
@@ -178,7 +178,7 @@ const CASES: Case[] = [
     candidate: () => run('GAR', { H4: GAR_BASE }),
     expect: {
       'GAR-01': M, 'GAR-02': M, 'GAR-03': M, 'GAR-04': M, 'GAR-05': M, 'GAR-06': M, 'GAR-07': M, 'GAR-08': M, 'GAR-09': M,
-      'GAR-11': M, 'GAR-12': M, 'GAR-15': N, 'GAR-16': N, 'GAR-17': N, 'GAR-18': N, 'GAR-19': N, 'GAR-20': N,
+      'GAR-11': M, 'GAR-12': M, 'GAR-15': N, 'GAR-16': N, 'GAR-17': N, 'GAR-18': N, 'GAR-19': U,
     },
   },
   {
@@ -224,10 +224,10 @@ const CASES: Case[] = [
     expect: { 'GAR-05': N, 'GAR-07': U, 'GAR-13': U, 'GAR-14': U },
   },
   {
-    name: 'GAR 06/GAR 08: C an 0.8 von A → B (jenseits von 0.786, über der Grenze des AB=CD)',
+    name: 'GAR 06/GAR 08: C an 0.8 von A → B (jenseits von 0.786: GAR-06 ☐; GAR-08 gilt bis 0.886, nicht nur bis 0.728, 1208-A9.2)',
     code: 'GAR',
     candidate: () => run('GAR', { H4: GAR_C_DEEP }),
-    expect: { 'GAR-06': N, 'GAR-08': N, 'GAR-16': N },
+    expect: { 'GAR-06': N, 'GAR-08': M, 'GAR-16': N },
   },
   {
     name: 'GAR 07: D an 0.89 von X → A statt 0.786',
@@ -248,10 +248,10 @@ const CASES: Case[] = [
     expect: { 'GAR-11': N },
   },
   {
-    name: 'GAR 12/GAR 20: Formation in M15',
+    name: 'GAR 12: Formation in M15 (kein Ausschluss mehr, 1208-A9.1)',
     code: 'GAR',
     candidate: () => run('GAR', { M15: GAR_BASE }, AT, { tf: 'M15' }),
-    expect: { 'GAR-12': N, 'GAR-20': M },
+    expect: { 'GAR-12': N, 'GAR-16': N },
   },
   {
     name: 'GAR 13: langer letzter Zug, RSI(7) am Tief unter 20',
@@ -290,10 +290,52 @@ const CASES: Case[] = [
     expect: { 'GAR-18': M },
   },
   {
-    name: 'GAR 19: ohne H4 und W1 nicht messbar',
+    name: 'GAR 19: D1 hat keine zweithöhere Zeiteinheit, nicht messbar (1208-A9.4)',
     code: 'GAR',
     candidate: () => run('GAR', { D1: D1_FLAT }, AT, { tf: 'D1' }),
     expect: { 'GAR-19': U },
+  },
+  {
+    name: 'GAR 19: RSI(7) in D1 nicht im Extrem → ☐ (1208-A9.4)',
+    code: 'GAR',
+    candidate: () => run('GAR', { H4: GAR_BASE, D1: D1_FLAT }),
+    expect: { 'GAR-19': N },
+  },
+  {
+    name: 'GAR 22: D1 steigt, Kauf in Trend-Richtung (1208-A9.5)',
+    code: 'GAR',
+    candidate: () => run('GAR', { H4: GAR_BASE, D1: D1_UP }),
+    expect: { 'GAR-22': M },
+  },
+  {
+    name: 'GAR 22: D1 fällt, Kauf gegen die höhere Zeiteinheit',
+    code: 'GAR',
+    candidate: () => run('GAR', { H4: GAR_BASE, D1: mirror(D1_UP) }),
+    expect: { 'GAR-22': N },
+  },
+  {
+    name: 'GAR 22: ohne höhere Zeiteinheit nicht messbar',
+    code: 'GAR',
+    candidate: () => run('GAR', { H4: GAR_BASE }),
+    expect: { 'GAR-22': U },
+  },
+  {
+    name: 'GAR 23: Engulf in H1 ab der Kerze von D (1208-A9.5)',
+    code: 'GAR',
+    candidate: () => run('GAR', { H4: GAR_BASE, H1: lowerRows(AT, 106.41, true) }),
+    expect: { 'GAR-23': M },
+  },
+  {
+    name: 'GAR 23: H1 ohne Umkehrkerze',
+    code: 'GAR',
+    candidate: () => run('GAR', { H4: GAR_BASE, H1: lowerRows(AT, 106.41, false) }),
+    expect: { 'GAR-23': N },
+  },
+  {
+    name: 'GAR 23: ohne tiefere Zeiteinheit nicht messbar',
+    code: 'GAR',
+    candidate: () => run('GAR', { H4: GAR_BASE }),
+    expect: { 'GAR-23': U },
   },
   {
     name: 'GAR Spiegel: Verkauf-Gartley hat dieselben Zustände',
@@ -301,7 +343,7 @@ const CASES: Case[] = [
     candidate: () => run('GAR', { H4: mirror(GAR_BASE) }, AT, { buy: false }),
     expect: {
       'GAR-01': M, 'GAR-02': M, 'GAR-03': M, 'GAR-04': M, 'GAR-05': M, 'GAR-06': M, 'GAR-07': M, 'GAR-08': M, 'GAR-09': M,
-      'GAR-11': M, 'GAR-12': M, 'GAR-15': N, 'GAR-16': N, 'GAR-17': N, 'GAR-18': N, 'GAR-20': N,
+      'GAR-11': M, 'GAR-12': M, 'GAR-15': N, 'GAR-16': N, 'GAR-17': N, 'GAR-18': N,
     },
   },
   {
@@ -437,7 +479,9 @@ test.describe('GAR und BAT: Abgrenzung, Urteil und Zeichnungen', () => {
     expect(run('GAR', { H4: GAR_BASE }).verdict).toBe('valid');
     expect(run('GAR', { H4: GAR_D_SHORT }).verdict).toBe('forming');
     expect(run('GAR', { H4: GAR_CLOSE_X }).verdict).toBe('invalid');
-    expect(run('GAR', { H4: GAR_C_DEEP }).verdict).toBe('invalid');
+    // C an 0.8 ist erlaubt (1208-A9.2); erst C an 0.9 (GAR-16) schließt aus
+    expect(run('GAR', { H4: GAR_C_DEEP }).verdict).toBe('valid');
+    expect(run('GAR', { H4: GAR_C_886 }).verdict).toBe('invalid');
     expect(run('GAR', { H4: GAR_C_SHALLOW }).verdict).toBe('invalid');
   });
 
@@ -449,8 +493,8 @@ test.describe('GAR und BAT: Abgrenzung, Urteil und Zeichnungen', () => {
   });
 
   test('Ungültig mit wartendem D: invalidBy nennt nur die verursachende Regel, nicht GAR-05 und nicht BAT-07', { tag: '@FRM-19' }, () => {
-    const gar = run('GAR', { H4: zig([100, 130, 111.46, 126.29, 107.75], LEGS, 3) });
-    expect([gar.verdict, state(gar, 'GAR-05'), gar.invalidBy]).toEqual(['invalid', N, ['GAR-08']]);
+    const gar = run('GAR', { H4: zig([100, 130, 111.46, 117.02, 107.75], LEGS, 3) });
+    expect([gar.verdict, state(gar, 'GAR-05'), gar.invalidBy]).toEqual(['invalid', N, ['GAR-04', 'GAR-08', 'GAR-09']]);
     const bat = run('BAT', { H4: zig([100, 130, 115, 127, 104.5], LEGS, 3) });
     expect([bat.verdict, state(bat, 'BAT-07'), bat.invalidBy]).toEqual(['invalid', N, ['BAT-08', 'BAT-09']]);
     expect(run('GAR', { H4: GAR_BASE }).invalidBy).toEqual([]);
@@ -683,7 +727,7 @@ const REAL_RUNS: [Code, string, string][] = [
   ['BAT', 'bat-bad-h4-01', '2025-10-30T00:00'],
 ];
 
-/** GAR-19 wird nur mit Wochenkerzen ☑: der Fall steht im Block „GAR-19 mit Wochenkerzen aus D1“ unten, nicht in CASES */
+/** GAR-19 wird nur mit mehreren höheren Zeiteinheiten ☑: die Fälle stehen in formation-gar-a9-lib.spec.ts, nicht in CASES */
 const NEVER_MET = ['GAR-19'];
 
 test.describe('GAR und BAT: Abdeckung', () => {
@@ -705,35 +749,7 @@ test.describe('GAR und BAT: Abdeckung', () => {
   });
 });
 
-// ---- GAR-19 mit W1 (Befund 16, Variante A) ---------------------------------------------------------------------
-
-/** Hoch 130 nach 10 Kerzen (Wave 18,1), zweites Hoch 131 nach 16 Kerzen Gegenbewegung (Wave 10,5): Divergenz */
-const W1_DIVERGENT = [...Array.from({ length: 40 }, () => plain(100, 100)), ...zig([100, 130, 110, 131], [10, 6, 16], 3)];
-/** Hoch 140 in 4 Kerzen, zweites Hoch 141 nach 16 Kerzen: die Wave am zweiten Hoch ist stärker, keine Divergenz */
-const W1_STRONG = [...Array.from({ length: 40 }, () => plain(100, 100)), ...zig([100, 140, 120, 141], [4, 6, 16], 3)];
-/** RSI(7) in H4 lange im Extrem: 40 Kerzen +2 je Kerze */
-const H4_RUN = walk(100, Array.from({ length: 40 }, (_, i) => 102 + 2 * i));
-
-function gar19(input: { D1?: Row[]; W1?: Row[]; H4?: Row[] }): CheckState {
-  const bars: ContextInput = {};
-  if (input.D1) bars.D1 = barsOf(input.D1, D1);
-  if (input.W1) bars.W1 = barsOf(input.W1, 7 * D1);
-  if (input.H4) bars.H4 = barsOf(input.H4, H4);
-  const env = buildEnv(new FormationContext('T', bars, { trend: FIXTURE_TREND }), END, input.H4 ? 'H4' : 'D1')!;
-  return higherAgainst(env, 'buy');
-}
-
-test.describe('GAR-19 mit Wochenkerzen aus D1', () => {
-  frm('W1- und D1-Divergenz gegen den Trade + H4 sechsmal im Extrem → ☑', () => {
-    expect(gar19({ D1: W1_DIVERGENT, W1: W1_DIVERGENT, H4: H4_RUN })).toBe(M);
-  });
-  frm('W1 ohne Divergenz → ☐', () => {
-    expect(gar19({ D1: W1_DIVERGENT, W1: W1_STRONG, H4: H4_RUN })).toBe(N);
-  });
-  frm('ohne W1-Daten → nicht messbar', () => {
-    expect(gar19({ D1: W1_DIVERGENT, H4: H4_RUN })).toBe(U);
-  });
-});
+// GAR-19 (RSI-Lauf und Divergenz in den höheren Zeiteinheiten, 1208-A9.4): e2e/mocked/formation-gar-a9-lib.spec.ts
 
 for (const [code, base] of [['GAR', GAR_BASE], ['BAT', BAT_BASE]] as const) {
   test(`Handelsblock ${code}: Einstieg am D, Ziel und Stop aus der Fib A → D; keine Veto-Zeile`, { tag: ['@FRM-39', '@FRM-40'] }, () => {

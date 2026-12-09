@@ -278,11 +278,9 @@ export const HARMONIC_PARAMS = {
   space: { bars: 30, atr: 4 },
   /** GAR-12, BAT-12: Zeiteinheiten ab H4 */
   highTimeframes: ['H4', 'D1'] as readonly string[],
-  /** GAR-20, BAT-16: Zeiteinheiten, in denen die Harmonik nicht gilt */
+  /** BAT-16, CYP-14: Zeiteinheiten, in denen die Harmonik nicht gilt (GAR-20 entfiel, 1209-A9.1) */
   excludedTimeframes: ['M15'] as readonly string[],
-  /** GAR-18, BAT-17: Zeiteinheit des Schlusses jenseits von X */
-  closeTimeframe: 'H4',
-  /** GAR-19 (Annahme): „lange im Extrem“ = so viele H4-Schlüsse in Folge */
+  /** GAR-19 (Annahme): „lange im Extrem“ = so viele Schlüsse in Folge in der nächsthöheren Zeiteinheit */
   longRun: 6,
   /** BAT-02 (Annahme): Anteil volumenstarker Kerzen von X → A */
   wideShare: 0.5,

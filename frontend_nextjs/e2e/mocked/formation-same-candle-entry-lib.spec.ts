@@ -12,7 +12,7 @@
  *   eine Kauf-Basis ohne Einstieg.
  * - bat-sell-h4-01 (EURJPY H4, Cypher): der Verkauf mit Einstieg in Kerze 267 endet in Kerze 279 (12-04 12:00) mit TP1 und TP2. In derselben Kerze geht
  *   der Kauf der Basis X 12-01 12:00 bei 180.4097 ein. Vorher: nie gezeigt.
- * - Synthetische Reihe (`zig`, Gartley): der Kauf mit Einstieg in Kerze 23 endet in Kerze 29; in Kerze 29 geht ein Verkauf ein.
+ * - Synthetische Reihe (`zig`, Gartley): der Kauf mit Einstieg in Kerze 23 endet in Kerze 33; in Kerze 33 geht ein Verkauf ein (Anstieg über 10 Kerzen, damit SIG-38 nicht greift).
  * Ohne neuen Einstieg in der Endkerze bleibt alles wie bisher: das Ende zeigt sich einmal (formation-ended-trade-drop-lib.spec.ts).
  */
 import { readFileSync } from 'node:fs';
@@ -76,17 +76,19 @@ test.describe('Suche: endet ein Handel in der letzten Kerze und geht dort ein ne
     for (const i of [280, 281, 282]) expect(view(shownAfter(analyzeCyp, fx, i)), `Kerze ${i}`).toEqual(next);
   });
 
-  // Synthetisch: Gartley-Kauf X 100, A 114.82, B 86.06, C 94.15, D 69.79; danach Anstieg bis 104.75 (TP des Kaufs) und ein Verkauf auf der nächsten Basis
-  const ZIG = zig([100, 114.82, 86.06, 94.15, 69.79, 104.75, 73.95, 87.69], [4, 3, 8, 8, 4, 4, 6], 6);
+  // Synthetisch: Gartley-Kauf X 100, A 114.82, B 86.06, C 94.15, D 69.79; danach Anstieg bis 104.75 (TP des Kaufs) und ein Verkauf auf der nächsten Basis.
+  // Der Anstieg läuft über 10 Kerzen: mit 4 Kerzen wäre die Kerze vor dem Verkauf volumenstark gegen ihn und SIG-38 (1209-E-6) würde den Einstieg verhindern;
+  // dieser Test misst den Wechsel in derselben Kerze, nicht SIG-38 (formation-gar-a9-lib.spec.ts)
+  const ZIG = zig([100, 114.82, 86.06, 94.15, 69.79, 104.75, 73.95, 87.69], [4, 3, 8, 8, 10, 4, 6], 6);
   const zigFx = { symbol: 'TEST', timeframe: 'H4', bars: barsOf(ZIG, H4) };
-  frm('Synthetisch (zig), Gartley: der Kauf endet in Kerze 29, der Verkauf aus Kerze 29 ist gezeigt und bleibt gezeigt', () => {
-    const before = view(shownAfter(analyzeGar, zigFx, 28, FIXTURE_TREND));
+  frm('Synthetisch (zig), Gartley: der Kauf endet in Kerze 33, der Verkauf aus Kerze 33 ist gezeigt und bleibt gezeigt', () => {
+    const before = view(shownAfter(analyzeGar, zigFx, 32, FIXTURE_TREND));
     expect(before).toMatchObject({ side: 'buy', entryIdx: 23, end: null });
-    const at29 = view(shownAfter(analyzeGar, zigFx, 29, FIXTURE_TREND));
-    expect(at29).toMatchObject({ side: 'sell', entryIdx: 29, status: 'open', end: null });
-    const at30 = view(shownAfter(analyzeGar, zigFx, 30, FIXTURE_TREND));
-    expect(at30.entryIdx, 'der neue Handel ist beim Einstieg gezeigt, also nicht verborgen (Regel B)').toBe(29);
-    expect(at30.points).toEqual(at29.points);
+    const at33 = view(shownAfter(analyzeGar, zigFx, 33, FIXTURE_TREND));
+    expect(at33).toMatchObject({ side: 'sell', entryIdx: 33, status: 'open', end: null });
+    const at34 = view(shownAfter(analyzeGar, zigFx, 34, FIXTURE_TREND));
+    expect(at34.entryIdx, 'der neue Handel ist beim Einstieg gezeigt, also nicht verborgen (Regel B)').toBe(33);
+    expect(at34.points).toEqual(at33.points);
   });
 
   frm('Formationsverlauf: das Ende des alten Handels und der neue Handel stehen beide im Verlauf (fib-levelprice-h1-01, Gartley)', () => {

@@ -19,6 +19,8 @@ export interface Env {
   trends: Map<TrendTimeframe, TrendModel>;
   fibs: Map<ContextTimeframe, FibModel>;
   frz: FrzAnalysis;
+  /** Nur in einer Umgebung ohne Zonen (`buildEnvWithoutZones`): rechnet dieselbe Umgebung mit Zonen, für die Regel, die eine Zone liest (SIG-38-Ausnahme GAR-10, 1209-E-6) */
+  withZones?: () => Env | null;
 }
 
 /** Fibonacci-Ziele für FRZ-24: Ränder der Korrekturzone (0.382 und 0.618, FIB-10) und Ausdehnungen (FIB-18) aller Impulse des laufenden Trends jeder geladenen Zeiteinheit (wie CDT-10) */
@@ -74,9 +76,10 @@ export function buildEnvWithoutZones(ctx: FormationContext, t: number, tf: Conte
   let env = scope?.envs.get(key);
   if (env === undefined) {
     env = computeEnv(ctx, t, tf, {}, false);
+    if (env) env.withZones = () => buildEnv(ctx, t, tf);
     scope?.envs.set(key, env);
   }
-  return env && (env.tf === tf ? env : { ...env, tf });
+  return env && (env.tf === tf ? env : { ...env, tf, withZones: () => buildEnv(ctx, t, tf) });
 }
 
 /**
