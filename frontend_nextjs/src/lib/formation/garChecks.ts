@@ -3,18 +3,18 @@
  * `analyzeGar` sucht je geladener Zeiteinheit die letzten Punkte X, A, B, C aus den Wendepunkten und misst D;
  * `checkGarCandidate` prüft eigene Punkte, auch wenn sie keine Formation ergeben (Zeichnung und ☐ gibt es trotzdem).
  *
- * Lesart der Zustände: bei Ereignis-Bedingungen (GAR-05, GAR-15 bis GAR-20) heißt ☑ „liegt vor“, bei Ausschlüssen
+ * Lesart der Zustände: bei Ereignis-Bedingungen (GAR-05, GAR-15 bis GAR-19) heißt ☑ „liegt vor“, bei Ausschlüssen
  * also „ausgeschlossen“. Ohne die nötigen Daten ist der Zustand „nicht messbar“. Pflicht-Level (GAR-03 bis GAR-05)
  * gelten bis 1 Pip davor als berührt, die Verbots-Level (GAR-15, GAR-16) ohne Toleranz.
  */
 import type { FormationContext } from './context';
-import { zoneGeometry, outward } from './frz';
+import { zoneGeometry, outward, type ZoneSide } from './frz';
 import { nearEdge } from './cdt';
 import { divergenceOf, rsiExtreme } from './sig';
 import { exemptFor, settle } from './settle';
 import { ABCD_PARAMS, FIB_PARAMS, GAR_PARAMS, HARMONIC_PARAMS, type ContextTimeframe } from './params';
 import { frozenEntryDrawings, frozenStopDrawings, harmonicFreeze, harmonicStop, harmonicTargetEnd, harmonicTrade, withTrade, type HarmonicFreeze } from './tradeApply';
-import type { Env } from './reasons';
+import { dirSide, higherTrendTf, type Env } from './reasons';
 import {
   analyzeXabcd,
   anchorAt,
@@ -24,6 +24,7 @@ import {
   enoughSpace,
   fractalDone,
   higherAgainst,
+  lowerReversal,
   ids,
   lenAB,
   levelAB,
@@ -60,8 +61,9 @@ const RULES: Record<string, [RuleKind, RuleStatus]> = {
   'GAR-17': ['exclusion', 'confirmed'],
   'GAR-18': ['exclusion', 'confirmed'],
   'GAR-19': ['exclusion', 'assumption'],
-  'GAR-20': ['exclusion', 'confirmed'],
   'GAR-21': ['bonus', 'secondary'],
+  'GAR-22': ['bonus', 'secondary'],
+  'GAR-23': ['bonus', 'secondary'],
 };
 
 /** Bedingungen mit Prüfung, in der Reihenfolge des Regelwerks */
@@ -83,6 +85,27 @@ const mk = (id: string, state: CheckState, value?: number): Check => {
   const [kind, status] = RULES[id];
   return { id, kind, status, state, ...(value === undefined ? {} : { value }), drawings: [] };
 };
+
+const stateOfId = (list: readonly Check[], id: string): CheckState => list.find((k) => k.id === id)!.state;
+
+/**
+ * E-6 (SIG-38) am Gartley-D: die letzte geschlossene Kerze vor der Berührung (`touchIdx − 1`) ist volumenstark und läuft gegen den Trade (gegen einen Verkauf
+ * steigt sie, gegen einen Kauf fällt sie) und die Ausnahme (GAR-08 ☑ und GAR-10 ☑, Cross-Zone) gilt nicht. Nicht messbar (`wide` null) blockiert nicht.
+ */
+export function sig38Blocks(
+  view: { bars: readonly { open: number; close: number }[]; wide: readonly (boolean | null)[] },
+  es: ZoneSide,
+  touchIdx: number,
+  gar08: CheckState,
+  gar10: CheckState | (() => CheckState),
+): boolean {
+  const k = touchIdx - 1;
+  if (k < 0 || view.wide[k] !== true) return false;
+  const b = view.bars[k];
+  if (!(es === 'resistance' ? b.close > b.open : b.close < b.open)) return false;
+  // die Ausnahme (Cross-Zone) wird erst gemessen, wenn die Kerze auffällt: GAR-10 liest Zonen
+  return !(gar08 === 'met' && (typeof gar10 === 'function' ? gar10() : gar10) === 'met');
+}
 
 export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: number): Candidate {
   const view = env.views.get(tf)!;
@@ -113,7 +136,8 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   add('GAR-07', rD === null ? U : flag(Math.abs(rD - G.dAtX.level) <= G.dAtX.tolerance), rD ?? undefined);
 
   // Ort und Kontext
-  add('GAR-08', flag(rC !== null && rC >= ABCD_PARAMS.minCorrection && rC <= ABCD_PARAMS.maxCorrection), rC ?? undefined);
+  // 1209-A9.2: die Obergrenze von C gibt GAR-16 (0.886); die AB=CD-Grenze (0.728) gilt hier nicht mehr
+  add('GAR-08', flag(rC !== null && rC >= ABCD_PARAMS.minCorrection && rC < G.cExclude), rC ?? undefined);
   const atr = view.atr[d ? d.idx : last] ?? null;
   const dist = atrDistance(abcd.level1, dTarget, atr);
   add('GAR-09', dist === null ? U : flag(dist <= HARMONIC_PARAMS.nearAtr), dist ?? undefined);
@@ -133,14 +157,28 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   const zoneA = zoneGeometry(bars, a.idx, cs);
   add('GAR-17', flag(outward(cs, c.price) >= outward(cs, nearEdge(cs, zoneA))));
   add('GAR-18', flag(closedBeyondX(env, tf, s)));
-  add('GAR-19', higherAgainst(env, side));
-  add('GAR-20', flag(HARMONIC_PARAMS.excludedTimeframes.includes(tf)));
+  add('GAR-19', higherAgainst(env, tf, side));
   const xPos = trend.pivots.findIndex((p) => p.idx === pivotIdxOf(x) && p.side === es);
   const oneStep = xPos >= 0 && trend.pivots[xPos + 1]?.idx === pivotIdxOf(a);
   add('GAR-21', flag(fractals && impulse && oneStep));
+  // 1209-A9.5: Trend der nächsthöheren Zeiteinheit (in D1: W1) in Trade-Richtung; Umkehrkerze nach D in der nächsttieferen (in M15: M5)
+  const higherTf = higherTrendTf(env, tf);
+  const higherDir = higherTf ? env.trends.get(higherTf)?.dir : null;
+  add('GAR-22', higherDir ? flag(dirSide(higherDir) === side) : U);
+  add('GAR-23', lowerReversal(env, tf, s));
 
   // Einstieg am D-Level, Stop ab der ersten Berührung eingefroren
-  const freeze = reached ? harmonicFreeze(bars, s, dTarget, tol, true) : null;
+  const touch = reached ? harmonicFreeze(bars, s, dTarget, tol, true) : null;
+  // 1209-E-6 (SIG-38): eine volumenstarke Kerze gegen den Trade vor der Berührung verbietet den Einstieg, außer GAR-08 und GAR-10 gelten beide (Cross-Zone).
+  // Kein Einstieg: kein Handel und keine Einfrierung, der Handelsblock nennt SIG-38 als Grund. Das Urteil der Formation bleibt.
+  // Entscheidung nur zum Schluss der Berührungskerze (wie ABCD-27): ein eingegangener Handel verschwindet später nicht; ein am Einstieg verhinderter bleibt nach Regel B (1122-A3.2) verborgen.
+  const blocked = touch !== null && touch.idx === last && sig38Blocks(view, es, touch.idx, stateOfId(checks, 'GAR-08'), () => {
+      // eine Umgebung ohne Zonen (frühere Schlüsse, Handelsbuch) misst GAR-10 in der vollen Umgebung desselben Schlusses, wie die Suche
+      const full = env.withZones ? env.withZones() : env;
+      if (!full) return stateOfId(checks, 'GAR-10');
+      return flag(zonesNear(full, tf, s, d && reached ? d.price : dTarget, 0, reached).length > 0);
+    });
+  const freeze = blocked ? null : touch;
   const drawings = drawingsOf(env, tf, s, dTarget, reached, freeze);
   const withDrawings = checks.map((k) => ({
     ...k,
@@ -150,7 +188,7 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   const stateOf = (id: string) => checks.find((k) => k.id === id)!.state;
   // GAR-05 (Endpunkt) wartet nur: im Aufbau
   const causesInvalid = (k: Check) =>
-    (['GAR-15', 'GAR-16', 'GAR-17', 'GAR-18', 'GAR-19', 'GAR-20'].includes(k.id) && k.state === 'met') ||
+    (['GAR-15', 'GAR-16', 'GAR-17', 'GAR-18', 'GAR-19'].includes(k.id) && k.state === 'met') ||
     (k.kind === 'required' && k.state === 'unmet' && k.id !== 'GAR-05');
   const invalidBy = checks.filter(causesInvalid).map((k) => k.id);
   let verdict: Verdict = 'valid';
@@ -166,7 +204,8 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   };
   if (d) points.D = anchorAt(bars, d.idx, d.price);
   const candidate: Candidate = { code: 'GAR', side, tf, points, checks: withDrawings, drawings, verdict, invalidBy };
-  return withTrade(candidate, env, tf, harmonicTrade(a, d ?? null, reached, HARMONIC_PARAMS.targets, 'GAR-05', freeze), false, freeze ? { entryIdx: freeze.idx, from: a.price, targets: HARMONIC_PARAMS.targets } : undefined);
+  const input = blocked ? { entry: null, stop: null, tp1: null, reason: { entry: 'SIG-38', stop: 'SIG-38', tp1: 'SIG-38' } } : harmonicTrade(a, d ?? null, reached, HARMONIC_PARAMS.targets, 'GAR-05', freeze);
+  return withTrade(candidate, env, tf, input, false, freeze ? { entryIdx: freeze.idx, from: a.price, targets: HARMONIC_PARAMS.targets } : undefined);
 }
 
 function drawingsOf(env: Env, tf: ContextTimeframe, s: XabcdShape, dTarget: number, reached: boolean, freeze: HarmonicFreeze | null): Drawing[] {

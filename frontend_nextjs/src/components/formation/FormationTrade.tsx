@@ -41,6 +41,7 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
     if (!id) return null;
     if (id === 'noRule') return t('formation.trade.reason.noRule');
     if (id === 'noZone') return t('formation.trade.reason.noZone');
+    if (id === 'SIG-38') return t('formation.trade.reason.wideAgainst');
     return t('formation.trade.reason.rule');
   };
   // Erken dönüş (1114-A4.5): Einstieg am Engulf-Schluss, Ziele aus Zonen, kein Stand und keine Ergebnisse

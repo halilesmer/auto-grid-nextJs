@@ -15,7 +15,7 @@ const RSI_D: Text = ['D noktasında RSI(7) uç bölgede', 'RSI(7) at D is in the
 const DIV_D: Text = ['D noktasında Wave sapması', 'Wave divergence at D', 'Wave-Divergenz bei D'];
 const ZONE_D_IN: Text = ['D bir bölgenin içinde', 'D lies inside a zone', 'D liegt in einer Zone'];
 const PRZ: Text = ['PRZ seviyesi D’ye yakın', 'The PRZ level is near D', 'PRZ-Level liegt nahe D'];
-const CLOSE_X: Text = ['H4 kapanışı X’in ötesinde', 'An H4 close beyond X', 'H4-Schluss jenseits von X'];
+const CLOSE_X: Text = ['Formasyonun zaman diliminde kapanış X’in ötesinde', 'A close beyond X in the timeframe of the formation', 'Schluss jenseits von X in der Zeiteinheit der Formation'];
 
 export const RULE_TEXTS: Record<string, Text> = {
   'ABCD-01': ['A, B, C sırayla fitil uçlarında; AB trend yönünde bir itki', 'A, B, C follow in order on wick ends; AB is an impulse in the trend direction', 'A, B, C folgen der Reihe nach an Dochtspitzen; AB ist ein Impuls in Trendrichtung'],
@@ -54,7 +54,7 @@ export const RULE_TEXTS: Record<string, Text> = {
   'GAR-05': ['D, AB’nin uzantı hedefine ulaşır', 'D reaches the extension target of AB', 'D erreicht das Verlängerungsziel von AB'],
   'GAR-06': ['C temiz: düzeltme sınırın altında', 'C is clean: the correction stays below the limit', 'C ist sauber: Korrektur bleibt unter der Grenze'],
   'GAR-07': ['D, XA’nın Fib 0,786’sında', 'D sits at Fib 0.786 of XA', 'D liegt bei Fib 0,786 von XA'],
-  'GAR-08': ['C düzeltme derinliği Fib 0,382 – 0,728', 'The correction depth of C is Fib 0.382 to 0.728', 'Korrekturtiefe von C zwischen Fib 0,382 und 0,728'],
+  'GAR-08': ['C düzeltme derinliği en az Fib 0,382 (üst sınırı GAR-16 belirler)', 'The correction depth of C is at least Fib 0.382 (GAR-16 sets the upper limit)', 'Korrekturtiefe von C mindestens Fib 0,382 (die Obergrenze setzt GAR-16)'],
   'GAR-09': ['AB=CD D’si ile Gartley D’si yakın (ATR)', 'The AB=CD D and the Gartley D are close (ATR)', 'AB=CD-D und Gartley-D liegen nah (ATR)'],
   'GAR-10': ZONE_D_IN,
   'GAR-11': SPACE,
@@ -65,9 +65,10 @@ export const RULE_TEXTS: Record<string, Text> = {
   'GAR-16': ['C fazla derin', 'C is too deep', 'C zu tief'],
   'GAR-17': ['C, A bölgesinin ötesine geçti', 'C went beyond the zone of A', 'C liegt jenseits der Zone von A'],
   'GAR-18': CLOSE_X,
-  'GAR-19': ['Üst trend uzun süredir aşırı bölgede, ters yönde', 'The higher trend has stayed long in the extreme, against the trade', 'Höherer Trend lange im Extrem gegen den Trade'],
-  'GAR-20': ['Zaman dilimi M15', 'Timeframe is M15', 'Zeiteinheit M15'],
+  'GAR-19': ['Üst zaman dilimlerinde trend uzun süredir aşırı bölgede, ters yönde', 'The higher timeframes have stayed long in the extreme, against the trade', 'Höhere Zeiteinheiten lange im Extrem gegen den Trade'],
   'GAR-21': ['Tek adımda oluşmuş temiz yapı', 'A clean structure formed in one step', 'Saubere Struktur in einem Zug'],
+  'GAR-22': ['Bir üst zaman dilimindeki trend işlem yönünde', 'The trend of the next higher timeframe runs with the trade', 'Trend der nächsthöheren Zeiteinheit in Handelsrichtung'],
+  'GAR-23': ['D’den sonra alt zaman diliminde dönüş mumu', 'A reversal candle in the lower timeframe after D', 'Umkehrkerze in der tieferen Zeiteinheit nach D'],
 
   'BAT-01': ['X ve A tamamlanmış fraktal, X→A bir itki', 'X and A are finished fractals, X→A is an impulse', 'X und A sind fertige Fraktale, X→A ist ein Impuls'],
   'BAT-02': ['X→A’da güçlü mumların payı yüksek', 'A high share of strong candles on X→A', 'Hoher Anteil volumenstarker Kerzen auf X→A'],
@@ -76,7 +77,7 @@ export const RULE_TEXTS: Record<string, Text> = {
   'BAT-05': ['B, XA’nın Fib 0,5’ine ulaşır', 'B reaches Fib 0.5 of XA', 'B erreicht Fib 0,5 von XA'],
   'BAT-06': ['C, AB’nin en az düzeltmesine ulaşır', 'C reaches the minimum correction of AB', 'C erreicht die Mindestkorrektur von AB'],
   'BAT-07': ['D, XA’nın Fib 0,886’sında ve B’nin ötesinde', 'D sits at Fib 0.886 of XA, beyond B', 'D liegt bei Fib 0,886 von XA, jenseits von B'],
-  'BAT-08': ['C düzeltme derinliği Fib 0,382 – 0,728', 'The correction depth of C is Fib 0.382 to 0.728', 'Korrekturtiefe von C zwischen Fib 0,382 und 0,728'],
+  'BAT-08': ['C düzeltme derinliği en az Fib 0,382 (üst sınırı GAR-16 belirler)', 'The correction depth of C is at least Fib 0.382 (GAR-16 sets the upper limit)', 'Korrekturtiefe von C mindestens Fib 0,382 (die Obergrenze setzt GAR-16)'],
   'BAT-09': ['AB=CD D’si ile Bat D’si yakın (ATR)', 'The AB=CD D and the Bat D are close (ATR)', 'AB=CD-D und Bat-D liegen nah (ATR)'],
   'BAT-10': SPACE,
   'BAT-11': ZONE_D_IN,
