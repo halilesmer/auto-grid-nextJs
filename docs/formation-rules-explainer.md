@@ -51,7 +51,7 @@ Fitil gövdenin en az 2 katıysa manipülasyon fitili sayılır. Bu her zaman di
 
 ## 8. ABCD-28: BC inversion
 
-Henüz kodda yok; sıradaki değişiklikte gelecek.
+Kodda var: ABCD-28, takviye (yalnız sayaç; hüküm, giriş, stop ve hedef değişmez). D, 1,618 / 2,0 / 2,618 seviyelerinden birine yakınsa ☑ olur: D = C'den B yönüne k × |C − B|. "Yakın", ABCD-11 ile aynıdır: D'deki ATR(14) × 0,5. Seviyeler bir varsayımdır (Halil, 1208-A6.2.6).
 
 Saf AB=CD'de D, BC'nin ters oranındadır (1 / r). r, C'nin AB'yi geri aldığı orandır.
 
