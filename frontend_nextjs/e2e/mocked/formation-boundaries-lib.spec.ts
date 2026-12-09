@@ -16,6 +16,8 @@ const H4 = 14400;
 const D1 = 86400;
 const DUR = { M15, H1, H4, D1 } as const;
 const bar = (time: number, low: number, high: number, body: number): FormationBar => ({ time, low, high, open: body, close: body });
+/** Fraktal-Tief mit der Körperkante `edge`: Körper 0,6 × Docht, also kein Manipulationsdocht (FRZ-16 gilt in jeder Zeiteinheit, 1208-A6.3.4.2); die Zone ist [low; edge] */
+const fractal = (time: number, low: number, high: number, edge: number): FormationBar => ({ time, low, high, open: edge, close: edge + 0.6 * (edge - low) });
 const reflect = (b: FormationBar): FormationBar => ({ time: b.time, low: -b.high, high: -b.low, open: -b.open, close: -b.close });
 
 const ZONE_SPECS = [
@@ -33,7 +35,7 @@ for (const spec of ZONE_SPECS) {
         // Frühere D1-Unterstützung mit Breite 1. Das Ziel liegt an der Unterkante oder 0.001 darunter.
         const low = spec.target + edge.gap;
         const h4 = Array.from({ length: 50 }, (_, i) => bar(i * H4, 2999, 3001, 3000));
-        const d1 = Array.from({ length: 5 }, (_, i) => i === 2 ? bar(i * D1, low, low + 3, low + 1) : bar(i * D1, low + 2, low + 4, low + 3));
+        const d1 = Array.from({ length: 5 }, (_, i) => i === 2 ? fractal(i * D1, low, low + 3, low + 1) : bar(i * D1, low + 2, low + 4, low + 3));
         const ctx = new FormationContext('TEST', { H4: buy ? h4 : h4.map(reflect), D1: buy ? d1 : d1.map(reflect) }, { trend: FIXTURE_TREND });
         const anchor = (idx: number, price: number) => ({ time: idx * H4, price: buy ? price : -price });
         const candidate = spec.check(ctx, 50 * H4, {
@@ -53,7 +55,7 @@ for (const spec of ZONE_SPECS) {
     // ohne D endet die Reihe bei C: kein Docht danach, an dem ein D gemessen werden könnte
     const length = dAt === null ? 43 : 50;
     const h4 = Array.from({ length }, (_, i) => bar(i * H4, 2999, 3001, 3000));
-    const d1 = Array.from({ length: 5 }, (_, i) => i === 2 ? bar(i * D1, zoneAt, zoneAt + 3, zoneAt + 1) : bar(i * D1, zoneAt + 2, zoneAt + 4, zoneAt + 3));
+    const d1 = Array.from({ length: 5 }, (_, i) => i === 2 ? fractal(i * D1, zoneAt, zoneAt + 3, zoneAt + 1) : bar(i * D1, zoneAt + 2, zoneAt + 4, zoneAt + 3));
     const ctx = new FormationContext('TEST', { H4: h4, D1: d1 }, { trend: FIXTURE_TREND });
     const anchor = (idx: number, price: number) => ({ time: idx * H4, price });
     return spec.check(ctx, length * H4, {
@@ -101,7 +103,7 @@ for (const spec of ZONE_SPECS) {
         const low = spec.target;
         const d1 = Array.from({ length: 14 }, (_, i) => i)
           .filter((i) => !c.skip?.includes(i))
-          .map((i) => i === c.dip ? bar(i * D1, low, low + 3, low + 1) : bar(i * D1, low + 2 + i * 0.01, low + 4 + i * 0.01, low + 3 + i * 0.01));
+          .map((i) => i === c.dip ? fractal(i * D1, low, low + 3, low + 1) : bar(i * D1, low + 2 + i * 0.01, low + 4 + i * 0.01, low + 3 + i * 0.01));
         const ctx = new FormationContext('TEST', { H4: buy ? h4 : h4.map(reflect), D1: buy ? d1 : d1.map(reflect) }, { trend: FIXTURE_TREND });
         const anchor = (idx: number, price: number) => ({ time: idx * H4, price: buy ? price : -price });
         const candidate = spec.check(ctx, 84 * H4, {
@@ -128,7 +130,7 @@ for (const spec of ZONE_SPECS) {
         const h4 = Array.from({ length: 84 }, (_, i) => bar(i * H4, 2999, 3001, 3000));
         const t = spec.target;
         const z = t + c.shift;
-        const dips: Record<number, FormationBar> = { 3: bar(3 * D1, z - 2.5, z + 3, z - 0.1), 6: bar(6 * D1, z - 0.2, z + 3, z + 1.5) };
+        const dips: Record<number, FormationBar> = { 3: fractal(3 * D1, z - 2.5, z + 3, z - 0.1), 6: fractal(6 * D1, z - 0.2, z + 3, z + 1.5) };
         const d1 = Array.from({ length: 14 }, (_, i) => dips[i] ?? bar(i * D1, z + 4 + i * 0.01, z + 6 + i * 0.01, z + 5 + i * 0.01));
         const ctx = new FormationContext('TEST', { H4: buy ? h4 : h4.map(reflect), D1: buy ? d1 : d1.map(reflect) }, { trend: FIXTURE_TREND });
         const anchor = (idx: number, price: number) => ({ time: idx * H4, price: buy ? price : -price });

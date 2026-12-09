@@ -171,7 +171,7 @@ function measureOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, 
   const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
   const pivots = env.trends.get(tf)?.pivots ?? [];
   const shape: LibShape | null = p3 ? shapeOfLib(bars, pivots, es, cs, base, p3) : null;
-  const target = shape ? targetEdge(cs, zoneGeometry(bars, shape.p3.idx, cs, tf)) : null;
+  const target = shape ? targetEdge(cs, zoneGeometry(bars, shape.p3.idx, cs)) : null;
   const entry = shape && target !== null ? chooseEntry(shape, target) : null;
   // LIB-12 und alles, was an der Berührung hängt, messen an der Kante des gewählten Einstiegs (E-2 a), nicht an der zuerst erreichten
   const touched = shape && entry && entry.price !== shape.first ? { ...shape, ...measureTouch(bars, es, cs, shape.p3, entry.price) } : shape;

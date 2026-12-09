@@ -3,7 +3,7 @@
  * Index i = Fraktalkerze, „rechts“ sind spätere Kerzen. Die Liste enthält nur geschlossene Kerzen
  * (FormationContext.view), so gibt es keinen Blick in die Zukunft.
  */
-import { FRZ_PARAMS, type ContextTimeframe } from './params';
+import { FRZ_PARAMS } from './params';
 import type { FormationBar } from './types';
 
 export type ZoneSide = 'resistance' | 'support';
@@ -124,7 +124,7 @@ export interface ZoneGeometry extends Rect {
 }
 
 /** Zone einer Fraktalkerze (FRZ-11 mit FRZ-13 bis FRZ-16) */
-export function zoneGeometry(bars: Bars, i: number, side: ZoneSide, tf: ContextTimeframe): ZoneGeometry {
+export function zoneGeometry(bars: Bars, i: number, side: ZoneSide): ZoneGeometry {
   const b = bars[i];
   const left = i > 0 ? bars[i - 1] : undefined;
   const right = i + 1 < bars.length ? bars[i + 1] : undefined;
@@ -132,8 +132,7 @@ export function zoneGeometry(bars: Bars, i: number, side: ZoneSide, tf: ContextT
   const baseHeight = Math.abs(extreme - bodyEdge(b, side));
   const wickless = baseHeight === 0;
   const thin = right ? baseHeight > 0 && baseHeight < FRZ_PARAMS.thinRatio * span(right) : null;
-  const manip = FRZ_PARAMS.manipulation;
-  const manipulation = tf === manip.timeframe && baseHeight > 0 && baseHeight >= manip.ratio * Math.abs(b.close - b.open);
+  const manipulation = baseHeight > 0 && baseHeight >= FRZ_PARAMS.manipulation.ratio * Math.abs(b.close - b.open);
 
   // Rechnung in Außen-Koordinaten u: weiter außen = größer. far = Dochtseite, near = zum Kurs hin.
   const uExtreme = outward(side, extreme);

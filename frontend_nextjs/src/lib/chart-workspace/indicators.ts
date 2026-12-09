@@ -81,7 +81,7 @@ export interface IndicatorResult { main: Value[]; extra: Value[][]; divergences:
 
 /**
  * the rulebook settings (1119-B1.4): RSI = SIG-01 (length 7, close, bands 80/20, no smoothing); EWO = SIG-10 (SMA 5 − SMA 35 of the
- * median price (high + low) / 2, a price difference, not a percent). The formation rules compute with the same numbers.
+ * median price (high + low) / 2, a price difference, not a percent). The formation rules use the same periods; their wave runs on the close (Halil 1208-A6.2.3.1).
  * New RSI and EWO indicators start with them; the dialog's defaults menu applies them to an existing one.
  * Exception: a new EWO uses the source of the trend line (close since 2026-11-25, Halil 1125-A1.5), so the pane and the line show the same colour.
  */

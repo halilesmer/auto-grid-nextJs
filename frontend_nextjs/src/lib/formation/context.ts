@@ -7,7 +7,7 @@
 import { TIMEFRAME_SEC, type MissingRange } from '@/lib/analysis/candles';
 import { gapBetween } from '@/lib/analysis/fractals';
 import { atrSeries, narrowRange, rsi, wave, wideRange, type Series } from './indicators';
-import { CONTEXT_TIMEFRAMES, DEFAULT_TREND_SETTINGS, LOWER_ONLY_TF, type ContextTimeframe, type TrendSettings, type TrendTimeframe } from './params';
+import { CONTEXT_TIMEFRAMES, DEFAULT_TREND_SETTINGS, LOWER_ONLY_TF, WAVE_PARAMS, type ContextTimeframe, type TrendSettings, type TrendTimeframe } from './params';
 import { notePrefix } from './trdFormation';
 import { usableTrendSettings } from './trdPath';
 import { W1_SEC } from './weekly';
@@ -87,7 +87,7 @@ export class FormationContext {
         bars: markGaps(bars, missing),
         missing: [...missing],
         rsi: rsi(bars),
-        wave: wave(bars),
+        wave: wave(bars, WAVE_PARAMS.fast, WAVE_PARAMS.slow, WAVE_PARAMS.source),
         atr: atrSeries(bars),
         wide: wideRange(bars),
         narrow: narrowRange(bars),

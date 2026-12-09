@@ -424,7 +424,7 @@ test.describe('FIB: echte Kerzen', () => {
     expect(Math.abs(find(c, 'FIB-08').value! - 23700)).toBeLessThan(halfAtr(ctx, 'H1', t));
   });
 
-  frm('fib-counter-d1-01 und -h4-01 (weicht von der Testliste ab: Ausdehnung nur 0,047): Tages-Impuls 0,89027 → 0,92262 mit Korrektur 0,48, kaum Ausdehnung, Fraktal der H4 in der Zone des Hochs', () => {
+  frm('fib-counter-d1-01 und -h4-01 (weicht von der Testliste ab: Ausdehnung nur 0,047): Tages-Impuls 0,89027 → 0,92262 mit Korrektur 0,48, kaum Ausdehnung, Fraktal der H4 außerhalb der schmalen Manipulationszone des Hochs', () => {
     const d1 = loadFixture('fib-counter-d1-01');
     const h4 = loadFixture('fib-counter-h4-01');
     const ctx = new FormationContext('TEST', { D1: d1.bars, H4: h4.bars }, { trend: fixtureTrend('fib-counter-d1-01') });
@@ -438,6 +438,7 @@ test.describe('FIB: echte Kerzen', () => {
     expect(state(day.candidate, 'FIB-20')).toBe(N);
     expect(find(day.candidate, 'FIB-20').value).toBeCloseTo(0.047, 3);
     const intraday = analyzeFib(ctx, t).find((a) => a.tf === 'H4')!;
-    expect([state(intraday.candidate, 'FIB-29'), state(intraday.candidate, 'FIB-30')]).toEqual([N, M]);
+    // FRZ-16 gilt auch in D1 (1208-A6.3.4.2): die Kerze 2025-09-12 hat Docht 0,00223 ≥ 2 × Körper 0,00039, die Zone des Hochs ist [0,92039; 0,92083] statt [0,92039; 0,92262]
+    expect([state(intraday.candidate, 'FIB-29'), state(intraday.candidate, 'FIB-30')]).toEqual([N, N]);
   });
 });

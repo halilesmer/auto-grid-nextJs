@@ -476,7 +476,7 @@ export interface TrendLine {
 
 /** Anker eines Punkts: bei einem Manipulationsdocht (FRZ-16) das äußerste Dochtende der direkten Nachbarn */
 function anchorOf(m: TrendModel, p: Pivot): { time: number; price: number; replaced: boolean } {
-  const geom = zoneGeometry(m.bars, p.idx, p.side, m.tf);
+  const geom = zoneGeometry(m.bars, p.idx, p.side);
   if (!geom.manipulation) return { time: m.bars[p.idx].time, price: p.price, replaced: false };
   const nb = [p.idx - 1, p.idx + 1].filter((k) => k >= 0 && k < m.bars.length);
   let best = nb[0];

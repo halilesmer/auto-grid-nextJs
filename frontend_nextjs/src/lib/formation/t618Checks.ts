@@ -146,8 +146,8 @@ function evaluate(env: Env, tf: ContextTimeframe, model: TrendModel, pPos: numbe
   if (s.touch) points.K = anchorAt(bars, s.touch.idx, s.touch.level);
   const candidate: Candidate = { code: 'T618', side: reversalSide(es), tf, points, checks: withDrawings, drawings, verdict, invalidBy };
   // Einstieg = Level 0.618 der Fib P → I, Stop = jenseits der Fraktalzone von P, TP1 = nahe Kante der Fraktalzone von I
-  const pZone = zoneGeometry(bars, p.idx, es, tf);
-  const iZone = zoneGeometry(bars, i.idx, cs, tf);
+  const pZone = zoneGeometry(bars, p.idx, es);
+  const iZone = zoneGeometry(bars, i.idx, cs);
   const trade: TradeInput = {
     entry: levelPrice(s.leg, T618_PARAMS.entryLevel),
     stop: es === 'resistance' ? pZone.top : pZone.bottom,
@@ -160,10 +160,10 @@ function evaluate(env: Env, tf: ContextTimeframe, model: TrendModel, pPos: numbe
 type Return = NonNullable<ReturnType<typeof returnTouch>>;
 
 /** Z-T618-01 (die schräge Linie durch die Startpunkte der letzten 2 Impulse, bis zur letzten Kerze verlängert) und die Stop-Zone an P */
-function drawingsOfLine(bars: readonly FormationBar[], l1: ObPoint, l2: ObPoint, line: TrendLine | null, p: ObPoint, es: ZoneSide, tf: ContextTimeframe): Drawing[] {
+function drawingsOfLine(bars: readonly FormationBar[], l1: ObPoint, l2: ObPoint, line: TrendLine | null, p: ObPoint, es: ZoneSide): Drawing[] {
   const last = bars.length - 1;
   const side: Side = reversalSide(es);
-  const pZone = zoneGeometry(bars, p.idx, es, tf);
+  const pZone = zoneGeometry(bars, p.idx, es);
   return [
     {
       id: 'Z-T618-01',
@@ -186,9 +186,9 @@ function drawingsOf(env: Env, tf: ContextTimeframe, model: TrendModel, pPos: num
   const cs = otherSide(es);
   const side = reversalSide(es);
   const lastTime = bars[bars.length - 1].time;
-  const iZone = zoneGeometry(bars, i.idx, cs, tf);
+  const iZone = zoneGeometry(bars, i.idx, cs);
   const entry = levelPrice(s.leg, T618_PARAMS.entryLevel);
-  const [lineDrawing, pZoneDrawing] = drawingsOfLine(bars, pv[pPos - 3], pv[pPos - 1], line, p, es, tf);
+  const [lineDrawing, pZoneDrawing] = drawingsOfLine(bars, pv[pPos - 3], pv[pPos - 1], line, p, es);
   const out: Drawing[] = [
     lineDrawing,
     {

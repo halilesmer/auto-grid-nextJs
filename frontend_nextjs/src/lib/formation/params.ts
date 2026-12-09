@@ -7,8 +7,8 @@ import type { Timeframe } from '@/lib/analysis/candles';
 /** RSI-Einstellung (SIG-01): Periode, Schlusskurs, Linien */
 export const RSI_PARAMS = { period: 7, overbought: 80, oversold: 20 } as const;
 
-/** Wave = SMA(schnell) − SMA(langsam) des Medianpreises (High + Low) / 2 (SIG-10, Annahme) */
-export const WAVE_PARAMS = { fast: 5, slow: 35 } as const;
+/** Wave = SMA(schnell) − SMA(langsam) des Schlusskurses (SIG-10; Quelle: Halil, 1208-A6.2.3.1, wie Chart-EWO und Trendlinie) */
+export const WAVE_PARAMS = { fast: 5, slow: 35, source: 'close' } as const;
 
 /** Volumenstarke Kerze (SIG-34, Annahme): Spanne ≥ factor × mittlere Spanne der letzten `lookback` Kerzen */
 export const WIDE_RANGE_PARAMS = { factor: 1.5, lookback: 20 } as const;
@@ -41,9 +41,9 @@ export const FRZ_PARAMS = {
   thinWiden: 0.5,
   /** FRZ-15: ohne Docht gilt dieser Anteil der Spanne der linken Nachbarkerze */
   wicklessDepth: 0.5,
-  /** FRZ-16 (Annahme): Manipulationsdocht = Docht ≥ ratio × Körper, nur in dieser Zeiteinheit */
-  manipulation: { ratio: 2, timeframe: 'H4' },
-  /** FRZ-20: Zonen je Seite. M15 ist eine Annahme (keine Zahl im Regelwerk) */
+  /** FRZ-16 (Verhältnis: Annahme): Manipulationsdocht = Docht ≥ ratio × Körper; in jeder Zeiteinheit, gemessen an der Kerze der Zeiteinheit der Zone (Halil, 1208-A6.3.4.2) */
+  manipulation: { ratio: 2 },
+  /** FRZ-20: Zonen je Seite. M15 = 1 hat Halil entschieden (1208-A6.3.4.1; keine Zahl im Regelwerk) */
   zonesPerSide: { D1: 2, H4: 2, H1: 1, M15: 1 },
   /** FRZ-21 (Annahme, 2025-11-04 von 1 auf 2: die D1-Zone des DAX-Beispiels liegt 1,9 × ATR entfernt): „nahe am Kurs“ = Abstand ≤ dieses Vielfache der ATR(14) der höheren Zeiteinheit; gilt auch für FRZ-28 (D1-Zone zusätzlich in H1 zeigen) */
   nearAtr: 2,
@@ -97,7 +97,7 @@ export const SIG_PARAMS = {
 export const TREND_RULES = ['groesse', 'welle', 'geruest', 'filter', 'welle382'] as const;
 export type TrendRule = (typeof TREND_RULES)[number];
 
-/** Preis, aus dem der EWO des Trendzugs rechnet: Mitte der Kerze (high + low) / 2 wie SIG-10 oder Schluss (Halil 2026-11-25, 1125-A1) */
+/** Preis, aus dem der EWO des Trendzugs rechnet: Mitte der Kerze (high + low) / 2 oder Schluss (Halil 2026-11-25, 1125-A1) */
 export const EWO_SOURCES = ['hl2', 'close'] as const;
 export type EwoSource = (typeof EWO_SOURCES)[number];
 
@@ -151,7 +151,7 @@ export const TRD_PARAMS = {
     atrPeriod: ATR_PERIOD,
     ewoFast: WAVE_PARAMS.fast,
     ewoSlow: WAVE_PARAMS.slow,
-    /** Rechenbasis der Bibliothek wie SIG-10 */
+    /** Rechenbasis der Bibliothek ohne Einstellung (der Chart-Standard `DEFAULT_TREND_SETTINGS` nimmt den Schluss) */
     ewoSource: 'hl2' as EwoSource,
     /** Regel `filter`: Eine Korrektur fällt weg, wenn der EWO in ihr weniger als diesen Anteil zurückkam */
     ewoRetreat: 0.2,

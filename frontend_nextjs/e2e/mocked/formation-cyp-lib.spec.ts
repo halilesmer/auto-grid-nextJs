@@ -478,7 +478,8 @@ test.describe('CYP: echte Kerzen', () => {
     // zum Schluss der Endkerze (Rest am Einstieg 11-06 16:00): danach ist der beendete Handel kein Kandidat mehr (1202-A3.1), sein Ende zeigt sich einmal (1120-A42.1)
     const c = analyzeAt('cyp-sell-h4-01', '2025-11-06T20:00');
     expect(c.side).toBe('sell');
-    expect(states(c, CORE)).toEqual([M, M, M, M, M, M]);
+    // CYP-05 ☐: die Wave aus dem Schluss (1208-A6.2.3.1) zeigt an dieser Reihe keine Divergenz; aus (Hoch + Tief) / 2 war sie da
+    expect(states(c, CORE)).toEqual([M, M, M, N, M, M]);
     expect(state(c, 'CYP-11')).toBe(M);
     expect(c.verdict).toBe('invalid');
   });
@@ -588,7 +589,8 @@ const REAL_RUNS: [string, string][] = [
 test.describe('CYP: invalidBy', () => {
   test('Ungültig mit wartendem D: invalidBy nennt nur die verursachende Regel, nicht CYP-07', { tag: '@FRM-19' }, () => {
     const c = run({ H4: cyp([100, 130, 122, 139, 109.2]) });
-    expect([c.verdict, state(c, 'CYP-07'), c.invalidBy]).toEqual(['invalid', N, ['CYP-03', 'CYP-05']]);
+    // CYP-05 ist hier erfüllt, seit die Wave aus dem Schluss rechnet (1208-A6.2.3.1)
+    expect([c.verdict, state(c, 'CYP-07'), c.invalidBy]).toEqual(['invalid', N, ['CYP-03']]);
   });
 });
 

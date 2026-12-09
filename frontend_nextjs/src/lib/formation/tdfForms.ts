@@ -47,20 +47,20 @@ interface BoxBase {
 export type TdfBase = FlagBase | TriangleBase | BowlBase | BoxBase;
 
 /**
- * `zoneGeometry` mit Gedächtnis: die Zone hängt nur von der Fraktalkerze, ihren direkten Nachbarn, der Seite und der Zeiteinheit ab (frz.ts). Die Basen und ihre Messung fragen dieselben
+ * `zoneGeometry` mit Gedächtnis: die Zone hängt nur von der Fraktalkerze, ihren direkten Nachbarn und der Seite ab (frz.ts). Die Basen und ihre Messung fragen dieselben
  * Zonen sehr oft (jede Änderungskerze, jede Suche der Regel B). Gemerkt je Kerze-Objekt, geprüft an denselben Nachbar-Objekten (fehlt der rechte Nachbar, ist es ein anderer Eintrag).
  * Die Zone wird nur gelesen.
  */
-const zoneMemo = new WeakMap<FormationBar, { left: FormationBar | undefined; right: FormationBar | undefined; side: ZoneSide; tf: ContextTimeframe; zone: ZoneGeometry }[]>();
-export function zoneAt(bars: Bars, i: number, side: ZoneSide, tf: ContextTimeframe): ZoneGeometry {
+const zoneMemo = new WeakMap<FormationBar, { left: FormationBar | undefined; right: FormationBar | undefined; side: ZoneSide; zone: ZoneGeometry }[]>();
+export function zoneAt(bars: Bars, i: number, side: ZoneSide): ZoneGeometry {
   const b = bars[i];
   const left = i > 0 ? bars[i - 1] : undefined;
   const right = i + 1 < bars.length ? bars[i + 1] : undefined;
   let list = zoneMemo.get(b);
   if (!list) zoneMemo.set(b, (list = []));
-  for (const e of list) if (e.side === side && e.tf === tf && e.left === left && e.right === right) return e.zone;
-  const zone = zoneGeometry(bars, i, side, tf);
-  list.push({ left, right, side, tf, zone });
+  for (const e of list) if (e.side === side && e.left === left && e.right === right) return e.zone;
+  const zone = zoneGeometry(bars, i, side);
+  list.push({ left, right, side, zone });
   return zone;
 }
 
@@ -123,7 +123,7 @@ function after(points: readonly ObPoint[], idx: number): ObPoint[] {
 
 function flagBases(bars: Bars, es: ZoneSide, tf: ContextTimeframe, h1: ObPoint): FlagBase[] {
   const cs = otherSide(es);
-  const zone = zoneAt(bars, h1.idx, es, tf);
+  const zone = zoneAt(bars, h1.idx, es);
   const out: FlagBase[] = [];
   for (const c1 of after(peaks(bars, cs), h1.idx).slice(0, TDF_PARAMS.maxWaves)) {
     // F1 liegt unter der Zone von H1 (sonst ist es ein Dreieck) und die Linie H1 → F1 fällt
@@ -138,7 +138,7 @@ function flagBases(bars: Bars, es: ZoneSide, tf: ContextTimeframe, h1: ObPoint):
 
 function triangleBases(bars: Bars, es: ZoneSide, tf: ContextTimeframe, h1: ObPoint): TriangleBase[] {
   const cs = otherSide(es);
-  const zone = zoneAt(bars, h1.idx, es, tf);
+  const zone = zoneAt(bars, h1.idx, es);
   const edge = farEdge(es, zone);
   const out: TriangleBase[] = [];
   const touching = after(peaks(bars, es), h1.idx).filter((p) => reaches(es, p.price, zone));
@@ -153,7 +153,7 @@ function triangleBases(bars: Bars, es: ZoneSide, tf: ContextTimeframe, h1: ObPoi
 
 function bowlBases(bars: Bars, es: ZoneSide, tf: ContextTimeframe, h1: ObPoint): BowlBase[] {
   const cs = otherSide(es);
-  const edge = farEdge(es, zoneAt(bars, h1.idx, es, tf));
+  const edge = farEdge(es, zoneAt(bars, h1.idx, es));
   const brk = closeBeyondAfter(bars, es, () => edge, h1.idx);
   const end = brk ?? bars.length;
   const low = innerExtreme(bars, cs, h1.idx, end);
@@ -166,13 +166,13 @@ function bowlBases(bars: Bars, es: ZoneSide, tf: ContextTimeframe, h1: ObPoint):
 
 function boxBases(bars: Bars, es: ZoneSide, tf: ContextTimeframe, h1: ObPoint): BoxBase[] {
   const cs = otherSide(es);
-  const zoneH = zoneAt(bars, h1.idx, es, tf);
+  const zoneH = zoneAt(bars, h1.idx, es);
   const edge = farEdge(es, zoneH);
   const brk = closeBeyondAfter(bars, es, () => edge, h1.idx);
   const end = brk === null ? bars.length - 1 : brk - 1;
   const lows = after(peaks(bars, cs), h1.idx).filter((p) => p.idx <= end);
   if (lows.length === 0) return [];
-  const floor = zoneAt(bars, lows[0].idx, cs, tf);
+  const floor = zoneAt(bars, lows[0].idx, cs);
   const bottoms = lows.filter((p) => reaches(cs, p.price, floor));
   const tops = after(peaks(bars, es), h1.idx).filter((p) => p.idx <= end && reaches(es, p.price, zoneH));
   return [{ form: 'box', h1, tops, bottoms }];

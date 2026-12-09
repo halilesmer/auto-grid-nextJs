@@ -87,10 +87,10 @@ const HI_STAIRS = (() => {
 
 /**
  * Hochs 130@14, 135@38, 138@62 (12 Kerzen je Zug). Wave-Spitzen im Fenster vor dem Hoch (nachgerechnet, SMA 5 − SMA 35 des
- * Medianpreises): 9,835 am Hoch 135 und 7,183 am Hoch 138. Preis höher, Wave niedriger: Divergenz. RSI am Hoch 138 = 88,5.
+ * Schlusses): 10,304 am Hoch 135 und 7,563 am Hoch 138. Preis höher, Wave niedriger: Divergenz. RSI am Hoch 138 = 88,5.
  */
 const DIV_BEAR = zig([100, 130, 112, 135, 120, 138], 12);
-/** Das dritte Hoch 150: Wave-Spitze 14,626 über 9,835, keine Divergenz */
+/** Das dritte Hoch 150: Wave-Spitze 15,335 über 10,304, keine Divergenz */
 const DIV_NONE = zig([100, 130, 112, 135, 120, 150], 12);
 /** Wie DIV_BEAR, der letzte Zug aus Treppen: RSI am Hoch 138 = 75,3 */
 const DIV_STAIRS = (() => {

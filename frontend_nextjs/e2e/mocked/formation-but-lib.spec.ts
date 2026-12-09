@@ -72,6 +72,9 @@ const NO_CLOSE = wickOnlyD(BASE, AT, 112);
 /** Kurzer Zug A → B (10 Kerzen): die Wave am B ist nicht stärker als am D, keine Divergenz */
 const FLAT_LEGS = [10, 10, 6, 6];
 const NO_DIVERGENCE = harmonic([100, 130, 106, 120.16, 91.8], FLAT_LEGS);
+/** Sehr kurzer Zug C → D (4 Kerzen): die Wave aus dem Schluss bleibt am D schwächer als am B (Divergenz). In der Basis (6 Kerzen) ist sie am D stärker (−11,50 gegen −10,87; 1208-A6.2.3.1) */
+const DIV_LEGS = [10, 30, 6, 4];
+const DIVERGENCE = harmonic([100, 130, 106, 120.16, 91.8], DIV_LEGS);
 /** Lauter Anlauf zu D: RSI(7) am Tief bleibt über 20 */
 const CHOP_D = chop(BASE, AT.d! - 5, AT.d! - 1);
 /** D1-Aufwärts- und Abwärtstrend für BUT-15 */
@@ -94,7 +97,7 @@ interface Case {
 
 const BASE_EXPECT: Record<string, CheckState> = {
   'BUT-01': M, 'BUT-02': M, 'BUT-03': N, 'BUT-04': M, 'BUT-05': N, 'BUT-06': M, 'BUT-07': M, 'BUT-08': N, 'BUT-09': M, 'BUT-10': M,
-  'BUT-11': N, 'BUT-13': M, 'BUT-14': M, 'BUT-15': U, 'BUT-16': U,
+  'BUT-11': N, 'BUT-13': M, 'BUT-14': N, 'BUT-15': U, 'BUT-16': U,
 };
 
 const CASES: Case[] = [
@@ -124,6 +127,7 @@ const CASES: Case[] = [
   { name: 'BUT 10: B an 104.5, die AB-Ausdehnung 1.618 liegt weit vom Ziel-D', candidate: () => run({ H4: B_EXT }), expect: { 'BUT-10': N } },
   { name: 'BUT 11: C an 115.84, AB = CD fällt auf das Ziel-D', candidate: () => run({ H4: C_INNER }), expect: { 'BUT-11': M } },
   { name: 'BUT 13: lauter Anlauf zu D, RSI(7) am Tief über 20', candidate: () => run({ H4: CHOP_D }), expect: { 'BUT-13': N } },
+  { name: 'BUT 14: kurzer Zug C → D, Wave am D schwächer als am B (Divergenz)', candidate: () => run({ H4: DIVERGENCE }, atOf(DIV_LEGS)), expect: { 'BUT-14': M } },
   { name: 'BUT 14: gleich lange Züge A → B und C → D, keine Divergenz', candidate: () => run({ H4: NO_DIVERGENCE }, atOf(FLAT_LEGS)), expect: { 'BUT-14': N } },
   { name: 'BUT 15: D1 steigt, Kauf in Trend-Richtung', candidate: () => run({ H4: BASE, D1: D1_UP }), expect: { 'BUT-15': M } },
   { name: 'BUT 15: D1 fällt, Kauf gegen die höhere Zeiteinheit', candidate: () => run({ H4: BASE, D1: D1_DOWN }), expect: { 'BUT-15': N } },
