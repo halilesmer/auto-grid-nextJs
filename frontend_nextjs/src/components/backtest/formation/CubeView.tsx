@@ -1,0 +1,69 @@
+'use client';
+
+import { useMemo } from 'react';
+import { Tooltip } from '@/components/ui/tooltip';
+import { groupStats } from '@/lib/formation/backtestStats';
+import { HISTORY_FORMS } from '@/lib/formation/history';
+import type { HistoryRow } from '@/lib/formation/historyView';
+import { CARD, EmptyCard } from './shared';
+import { TF_ORDER, useBtText } from './btText';
+
+/** Çubuk yüksekliği: |toplam R| × 2,2 px, en çok 34 px; işlemi olan çubuk en az 2 px görünür */
+const barHeight = (totalR: number, n: number): number => (n === 0 ? 2 : Math.min(34, Math.abs(totalR) * 2.2 + 2));
+
+const barTone = (total: number): string => {
+  if (total > 0) return 'bg-success';
+  return total < 0 ? 'bg-danger' : 'bg-border';
+};
+
+/** Görünüm „Küp“ (BKT-36): formasyon × zaman dilimi hücresinde ürün başına bir çubuk, yükseklik toplam R */
+export function CubeView({ rows }: { rows: readonly HistoryRow[] }) {
+  const x = useBtText();
+  const { t } = x;
+  const groups = useMemo(() => groupStats(rows, ['form', 'tf', 'symbol']), [rows]);
+  const symbols = useMemo(() => [...new Set(groups.map((g) => g.symbol))].sort((a, b) => a.localeCompare(b)), [groups]);
+  const byKey = useMemo(() => new Map(groups.map((g) => [g.key, g])), [groups]);
+  const forms = HISTORY_FORMS.filter((f) => groups.some((g) => g.form === f));
+
+  if (groups.length === 0) return <EmptyCard id="cube" />;
+  const cols = 'grid-cols-[9rem_repeat(4,minmax(0,1fr))]';
+  return (
+    <div className={CARD} data-testid="bt-cube">
+      <div className={`grid gap-2 ${cols}`}>
+        <span />
+        {TF_ORDER.map((tf) => <span key={tf} className="text-center font-mono text-muted-foreground">{tf}</span>)}
+      </div>
+      {forms.map((f) => (
+        <div key={f} className={`mt-2 grid gap-2 ${cols}`} data-testid="bt-cube-row" data-form={f}>
+          <b className="self-center truncate">{x.form(f)}</b>
+          {TF_ORDER.map((tf) => (
+            <Tooltip key={tf} content={t('btf.cube.cell.hint', { name: `${x.form(f)} · ${tf}` })} className="block">
+              <div className="flex h-11 items-end justify-center gap-1.5 rounded-lg bg-background p-1" data-testid="bt-cube-cell">
+                {symbols.map((s) => {
+                  const g = byKey.get(`${f}|${tf}|${s}`);
+                  const n = g?.stats.n ?? 0;
+                  const total = g?.stats.totalR ?? 0;
+                  return (
+                    <div
+                      key={s}
+                      role="img"
+                      aria-label={g ? t('btf.cube.bar', { symbol: s, total: x.total(total) }) : t('btf.cube.bar.none', { symbol: s })}
+                      className={barTone(total)}
+                      style={{ width: 10, height: barHeight(total, n), borderRadius: 2 }}
+                    />
+                  );
+                })}
+              </div>
+            </Tooltip>
+          ))}
+        </div>
+      ))}
+      <div className="mt-2.5 flex flex-wrap gap-3.5 text-[11px] text-muted-foreground">
+        <span>{t('btf.cube.order', { symbols: symbols.join(' · ') })}</span>
+        <span className="text-success">{t('btf.cube.win')}</span>
+        <span className="text-danger">{t('btf.cube.loss')}</span>
+        <span>{t('btf.cube.height')}</span>
+      </div>
+    </div>
+  );
+}
