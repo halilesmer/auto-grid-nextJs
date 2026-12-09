@@ -86,6 +86,8 @@ Step 5, 2026-12-09: `backtest-formation-views-lib.spec.ts` (7 tests) and `backte
 
 Step 6, 2026-12-09: `npx playwright test backtest-formation backtest-backward backtest-tabs --project=mocked`: 88 passed, 2 failed (wrong expectations in the new window tests); after the correction `backtest-formation-views.spec.ts` window tests: passed. See the PR for `precheck.sh`.
 
+Clock-dependent test, 2026-12-09: main CI run 48404609867 failed in `backtest-backward-scan.spec.ts` (2 tests). The run started at 21:02 UTC, 00:02 broker time. The range is 90 days plus the broker time of day. In the first 15 minutes after broker midnight it is exactly 90 days: 3 chunks, not 4. The code is correct. The spec now uses a fixed clock (`fakeNow`), and a second test covers the midnight case.
+
 Design check: The design was checked on 2026-12-08: 73 states of the final design page were run in Node (each view, filter combinations, empty selections, clicks). 7 defects in the design code were found and fixed.
 
 Step 2, 2026-12-08: `scripts/features/run.sh e2e BKT-32`: 19 tests passed. 7 deliberate defects in `backtestStats.ts` (sort order, rounding, two label limits, pie order, weakest group) each made at least one test fail.

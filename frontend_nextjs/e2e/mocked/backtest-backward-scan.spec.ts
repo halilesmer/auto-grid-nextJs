@@ -18,27 +18,33 @@ const DAY = 86400;
 const OFFSET = 3 * 3600;
 const SET = setKeyOf({ trend: DEFAULT_TREND_SETTINGS, entryRule: true });
 /** Broker-Jetzt auf M15 abgerundet (die Seite rechnet ebenso) */
-const NOW = Math.floor((Date.now() / 1000 + OFFSET) / 900) * 900;
-const day = (ago: number) => dayOf(NOW - ago * DAY);
+const brokerM15 = (iso: string) => Math.floor((Date.parse(iso) / 1000 + OFFSET) / 900) * 900;
+/** Feste Uhr (Broker 15:00): die Zahl der Stücke hängt von der Tageszeit ab, mit echter Uhr kippt sie kurz nach Broker-Mitternacht */
+const CLOCK = '2026-11-18T12:00:00Z';
+const NOW = brokerM15(CLOCK);
+/** Kenar saat: broker 00:02. Aralık tam 90 gün olur, dördüncü (kısa) parça kalmaz */
+const MIDNIGHT_CLOCK = '2026-12-09T21:02:00Z';
+test.use({ fakeNow: CLOCK });
+const day = (ago: number, now = NOW) => dayOf(now - ago * DAY);
 
-const trade = (key: string, over: Record<string, unknown> = {}) => ({
+const trade = (key: string, over: Record<string, unknown> = {}, NOW_ = NOW) => ({
   key, symbol: 'EURUSD', form: 'BUT', tf: 'H4', side: 'buy', rule_version: 1, points: {}, entry: 1.1, stop: 1.09, tp1: 1.11, tp2: 1.12, tp_big: null, run: null,
-  entry_time: NOW - 9 * DAY, valid_at: NOW - 9 * DAY + 14400, status: 'tp12', big_open: false, reentry_open: false, end_time: NOW - 8 * DAY, stop_by: 'close', result_r: 1.5, partial: false, checked_to: NOW, ended: true, updated_at: 1, ...over,
+  entry_time: NOW_ - 9 * DAY, valid_at: NOW_ - 9 * DAY + 14400, status: 'tp12', big_open: false, reentry_open: false, end_time: NOW_ - 8 * DAY, stop_by: 'close', result_r: 1.5, partial: false, checked_to: NOW_, ended: true, updated_at: 1, ...over,
 });
 
 /** `from`: Tage zurück, ab denen die Kursoren beginnen (Standard: 10 Tage, wie nach der ersten Suche) */
-function seed(worker: MockWorker, symbols = ['EURUSD', 'XAUUSD', 'GBPUSD'], from = 10) {
+function seed(worker: MockWorker, symbols = ['EURUSD', 'XAUUSD', 'GBPUSD'], from = 10, now = NOW) {
   worker.state.settings[DEMO_ID] = { LOOP_INTERVAL_SECONDS: 2, SYMBOLS: groupZones([makeZone({ symbol: 'EURUSD' })]) };
   // M15-Kerze endet genau am Kursorende: die Vorwärtssuche findet nichts nachzuholen
-  worker.state.ratesSeries = { D1: [], H4: [], H1: [], M15: [[NOW - 900, 1, 1, 1, 1]], M5: [] };
+  worker.state.ratesSeries = { D1: [], H4: [], H1: [], M15: [[now - 900, 1, 1, 1, 1]], M5: [] };
   worker.state.favorites[DEMO_ID] = ['EURUSD', 'XAUUSD'];
-  const cursors = HISTORY_FORMS.flatMap((form) => symbols.map((symbol) => ({ symbol, form, rule_version: RULE_VERSION[form], scanned_from: NOW - from * DAY, scanned_to: NOW, partial_from: null })));
+  const cursors = HISTORY_FORMS.flatMap((form) => symbols.map((symbol) => ({ symbol, form, rule_version: RULE_VERSION[form], scanned_from: now - from * DAY, scanned_to: now, partial_from: null })));
   worker.state.formationHistory[DEMO_ID] = {
-    [SET]: { settings: { trend: DEFAULT_TREND_SETTINGS, entryRule: true }, created_at: Date.now() - 120_000, last_used_at: Date.now() - 120_000, trades: { a: trade('a') } as never, cursors },
+    [SET]: { settings: { trend: DEFAULT_TREND_SETTINGS, entryRule: true }, created_at: Date.now() - 120_000, last_used_at: Date.now() - 120_000, trades: { a: trade('a', {}, now) } as never, cursors },
   };
 }
 
-const url = (fromAgo: number, extra = '') => `/backtest?account=${DEMO_ID}&tab=formation&from=${day(fromAgo)}&to=${day(0)}${extra}`;
+const url = (fromAgo: number, now = NOW) => `/backtest?account=${DEMO_ID}&tab=formation&from=${day(fromAgo, now)}&to=${day(0, now)}`;
 const strip = (page: Page, id: 'missing' | 'running' | 'stopped' | 'done' | 'limit') => page.getByTestId(`bt-back-${id}`);
 const cursorStart = (worker: MockWorker, symbol: string) => Math.min(...worker.state.formationHistory[DEMO_ID][SET].cursors.filter((c) => c.symbol === symbol).map((c) => c.scanned_from));
 
@@ -175,5 +181,23 @@ test.describe('BKT Geriye tarama şeridi', () => {
     await page.waitForTimeout(800);
     await expect(page.getByTestId('bt-back').locator('[data-testid^="bt-back-"]')).toHaveCount(0);
     expect(worker.formationHistorySyncs).toHaveLength(0);
+  });
+});
+
+test.describe('BKT Geriye tarama: broker gece yarısı', () => {
+  test.use({ fakeNow: MIDNIGHT_CLOCK });
+
+  test('Aralık tam 90 gün: ürün başına 3 parça, kısa dördüncü parça yok', TAG, async ({ page, worker }) => {
+    const now = brokerM15(MIDNIGHT_CLOCK);
+    seed(worker, ['EURUSD', 'XAUUSD', 'GBPUSD'], 10, now);
+    await page.goto(url(100, now));
+    await page.getByTestId('bt-back-start').click();
+    await expect(strip(page, 'done')).toBeVisible({ timeout: 20_000 });
+    for (const symbol of ['EURUSD', 'XAUUSD']) {
+      const mine = worker.formationHistorySyncs.filter((s) => s.symbol === symbol);
+      expect(mine).toHaveLength(3);
+      expect(mine.map((s) => s.scanned_to - s.scanned_from)).toEqual([30 * DAY, 30 * DAY, 30 * DAY]);
+      expect(cursorStart(worker, symbol)).toBe(now - 100 * DAY);
+    }
   });
 });
