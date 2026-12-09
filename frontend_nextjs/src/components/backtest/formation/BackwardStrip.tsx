@@ -6,10 +6,11 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useFormationBackwardScan } from '@/hooks/useFormationBackwardScan';
 import { useFormat } from '@/i18n';
+import { BACKWARD_MAX_DAYS } from '@/lib/formation/backwardScan';
 import { backwardPlan, durationParts, estimateMs, remainingMs, stripState } from '@/lib/formation/backwardStrip';
 import { HISTORY_FORMS } from '@/lib/formation/history';
 import type { HistorySettings } from '@/lib/formation/historyView';
-import { dayOf, formatDayInput } from '@/lib/serverTime';
+import { DAY_SEC, dayOf, formatDayInput } from '@/lib/serverTime';
 import type { ApiCursor } from '@/services/formationHistoryApi';
 import { useBtText } from './btText';
 
@@ -25,7 +26,7 @@ interface Props {
   cursors: readonly ApiCursor[];
   /** İleri tarama bitti ve kayıt okundu */
   ready: boolean;
-  /** Aralık başı (MT5 saniyesi); null = zaman aralığı "Hepsi", geriye tarama yok */
+  /** Aralık başı (MT5 saniyesi); null = tarih süzgeci "Tümü": 12 ay sınırına kadar, yalnız düğmeyle (karar 1209-B16.1) */
   rangeFrom: number | null;
   /** Şimdi (MT5 saniyesi) */
   now: number;
@@ -40,13 +41,15 @@ interface Props {
 
 /**
  * Geriye tarama şeridi (1208-B1 adım 4, 2b, BKT-37): süzgeç kartının altında, görünüm çubuğunun üstünde. Durumlar: eksik aralık, taranıyor, durduruldu, bitti;
- * 12 aydan eski aralık için ayrıca uyarı. Tek ürün seçiliyse tarama kendiliğinden başlar; Favoriler ve Hepsi'de yalnız "Geriye tara" düğmesiyle.
+ * 12 aydan eski aralık için ayrıca uyarı. Tarihli aralıkta tek ürün seçiliyse tarama kendiliğinden başlar; Favoriler, Hepsi ve tarih süzgeci "Tümü" iken yalnız "Geriye tara" düğmesiyle.
  */
 export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, ready, rangeFrom, now, offsetSec, auto, tradeCount, onWritten }: Props) {
   const { t } = useBtText();
   const fmt = useFormat();
   const scan = useFormationBackwardScan();
-  const plan = useMemo(() => backwardPlan(cursors, symbols, HISTORY_FORMS, rangeFrom, now), [cursors, symbols, rangeFrom, now]);
+  // "Tümü": sınır zamanla ilerler, bu yüzden çalışmanın kimliği (`key`) bundan değil `rangeFrom`'dan kurulur
+  const start = rangeFrom ?? now - BACKWARD_MAX_DAYS * DAY_SEC;
+  const plan = useMemo(() => backwardPlan(cursors, symbols, HISTORY_FORMS, start, now), [cursors, symbols, start, now]);
   // Çalışmanın kimliği: seçim değişince (hesap, kural, ürünler, aralık) eski çalışmanın sonucu yeni seçime ait sayılmaz ve çalışan tarama durur
   const key = `${accountId}|${setKey}|${symbols.join(',')}|${rangeFrom}`;
   const autoKey = useRef<string | null>(null);
@@ -61,12 +64,12 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
 
   const begin = () => {
     setRun({ key, total: plan.chunks });
-    scan.start({ accountId, symbols: plan.needed, settings, rangeStart: rangeFrom as number, offsetSec, onWritten });
+    scan.start({ accountId, symbols: plan.needed, settings, rangeStart: start, offsetSec, onWritten });
   };
 
   // Tek ürün: ileri tarama bitince, bu seçim için bir kez kendiliğinden başlar (durdurulan ya da hata veren seçim yeniden başlamaz)
   useEffect(() => {
-    if (!auto || !ready || scan.running || plan.missing === null || autoKey.current === key) return;
+    if (!auto || rangeFrom === null || !ready || scan.running || plan.missing === null || autoKey.current === key) return;
     autoKey.current = key;
     begin();
   });
@@ -86,6 +89,7 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
     const p = durationParts(ms);
     return t(p.unit === 'second' ? 'btf.back.seconds' : 'btf.back.minutes', { count: p.n });
   };
+  const products = (count: number) => t('btf.back.products', { count });
   const days = plan.missing ? { from: formatDayInput(dayOf(plan.missing.from)), to: formatDayInput(dayOf(plan.missing.to)) } : null;
   const prog = scan.progress;
   const total = run?.total ?? 0;
@@ -104,7 +108,7 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
       {state === 'missing' && days && (
         <div className={`${box} flex-row items-center gap-3 border-border bg-card`} data-testid="bt-back-missing" role="status">
           <Info className="size-4 shrink-0 text-info" aria-hidden />
-          <span className="min-w-0 flex-1">{t('btf.back.missing', { from: days.from, to: days.to, products: plan.needed.length, time: time(estimateMs(plan)) })}</span>
+          <span className="min-w-0 flex-1">{t('btf.back.missing', { from: days.from, to: days.to, products: products(plan.needed.length), time: time(estimateMs(plan)) })}</span>
           <Button variant="primary" hint={t('btf.back.start.hint')} onClick={begin} data-testid="bt-back-start">{t('btf.back.start')}</Button>
         </div>
       )}
@@ -124,14 +128,14 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
       )}
       {state === 'stopped' && (
         <div className={`${box} flex-row items-center gap-3 border-border bg-card`} data-testid="bt-back-stopped" role="status">
-          <span className="min-w-0 flex-1">{t('btf.back.stopped', { done: plan.done, n: plan.done + plan.needed.length, time: time(estimateMs(plan)) })}</span>
+          <span className="min-w-0 flex-1">{t('btf.back.stopped', { done: plan.done, products: products(plan.done + plan.needed.length), time: time(estimateMs(plan)) })}</span>
           <Button variant="primary" hint={t('btf.back.resume.hint')} onClick={begin} data-testid="bt-back-resume">{t('btf.back.resume')}</Button>
         </div>
       )}
       {state === 'done' && (
         <div className={`${box} flex-row items-center gap-3 border-success/30 bg-success/[0.07]`} data-testid="bt-back-done" role="status">
           <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden />
-          <span className="min-w-0 flex-1">{t('btf.back.done', { products: symbols.length, trades: fmt.number(tradeCount) })}</span>
+          <span className="min-w-0 flex-1">{t('btf.back.done', { products: products(symbols.length), trades: t('btf.back.trades', { count: tradeCount, n: fmt.number(tradeCount) }) })}</span>
         </div>
       )}
       {limitDate && (ready || scan.running) && (

@@ -104,7 +104,7 @@ test.describe('ZON-20 Drei Kästen', () => {
 
   test('Backtest-Editor behält sein Layout (zwei Spalten, kein Schutz-Kasten)', { tag: '@ZON-20' }, async ({ page, worker }) => {
     worker.setZones(DEMO_ID, [makeZone({ magic: 200001 })]);
-    await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7`);
+    await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7&tab=grid`);
     await expect(page.getByTestId('bt-setup')).toBeVisible();
     await page.getByTestId('bt-setup').getByRole('button', { name: msg('backtest.setups.edit'), exact: true }).click();
     const editor = page.getByTestId('bt-setup-editor');

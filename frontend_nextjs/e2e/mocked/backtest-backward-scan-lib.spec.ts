@@ -14,6 +14,7 @@ import { DEFAULT_TREND_SETTINGS } from '../../src/lib/formation/params';
 import { RULE_VERSION } from '../../src/lib/formation/ruleVersion';
 import type { FormationBar } from '../../src/lib/formation/types';
 import type { ApiCursor, SyncBody } from '../../src/services/formationHistoryApi';
+import { translate } from '../../src/i18n/translate';
 
 const TAG = { tag: '@BKT-37' };
 const DAY = 86400;
@@ -289,3 +290,13 @@ test('motor: durdurma çalışan parçanın taraması sırasında gelirse parça
   expect(server.syncs).toHaveLength(1);
   expect(server.list().every((c) => c.scanned_from === NOW - 35 * DAY)).toBe(true);
 });
+
+test('şerit metni: tekil ve çoğul (en, de; 1209-B16.2)', { tag: '@BKT-37' }, () => {
+  expect(translate('en', 'btf.back.products', { count: 1 })).toBe('1 product');
+  expect(translate('en', 'btf.back.products', { count: 2 })).toBe('2 products');
+  expect(translate('de', 'btf.back.products', { count: 1 })).toBe('1 Produkt');
+  expect(translate('de', 'btf.back.products', { count: 2 })).toBe('2 Produkte');
+  expect(translate('en', 'btf.back.trades', { count: 1, n: '1' })).toBe('1 trade');
+  expect(translate('tr', 'btf.back.products', { count: 2 })).toBe('2 ürün');
+});
+

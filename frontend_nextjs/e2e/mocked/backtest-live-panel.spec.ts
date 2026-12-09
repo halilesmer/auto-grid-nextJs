@@ -5,7 +5,7 @@
 import { fmt, msg } from '../fixtures/i18n';
 import { DEMO_ID, ZONE_ID, expect, makeZone, test } from '../fixtures/test';
 
-const URL = `/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7`;
+const URL = `/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7&tab=grid`;
 
 test('Live-Vergleich steht nach dem Öffnen und sechs Setups genau einmal da, ohne doppelten Schlüssel', { tag: '@BKT-14' }, async ({ page, worker }) => {
   worker.setZones(DEMO_ID, [makeZone({ magic: 200001 })]);

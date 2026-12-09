@@ -12,7 +12,7 @@ import type { CsvImportRow } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, LIVE_ID, ZONE_ID, expect, makeZone, openSetup, test } from '../fixtures/test';
 
-const URL = `/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7`;
+const URL = `/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7&tab=grid`;
 
 test.beforeEach(({}, testInfo) => {
   testInfo.setTimeout(90_000);
@@ -44,7 +44,7 @@ test.describe('BKT Backtest-Seite', () => {
   test('Test-Knopf der Zone öffnet die Seite, ein Lauf zeigt Ergebnis, Hinweise und Protokoll', { tag: '@BKT-06' }, async ({ page, worker, dashboard }) => {
     await dashboard.open(DEMO_ID);
     await dashboard.zone().getByRole('link', { name: msg('zone.header.test') }).click();
-    await expect(page).toHaveURL(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}`);
+    await expect(page).toHaveURL(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&tab=grid`);
     await expect(page.getByTestId('bt-source')).toHaveAttribute('data-unsaved', 'false');
     await chooseRange(page, 'last7'); // kurzer Zeitraum, damit der Lauf kurz bleibt
 
@@ -120,6 +120,7 @@ test.describe('BKT Backtest-Seite', () => {
     await dashboard.zoneField(msg('zone.field.gridStep')).fill('0.05');
     await expect(dashboard.zone().getByTestId('zone-save')).toBeEnabled();
     await page.getByRole('navigation').getByRole('link', { name: msg('nav.backtest') }).click();
+    await page.getByRole('tab', { name: msg('backtest.tab.grid') }).click();
     await expect(page.getByTestId('bt-source')).toHaveAttribute('data-unsaved', 'false');
     await chooseRange(page, 'last7');
 
@@ -131,7 +132,7 @@ test.describe('BKT Backtest-Seite', () => {
   });
 
   test('Zeitraum „Alles“: Start gesperrt, weil der Zeitraum keinen Anfang hat', { tag: '@BKT-06' }, async ({ page, worker }) => {
-    await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=all`);
+    await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=all&tab=grid`);
 
     await expect(page.getByTestId('bt-range-all')).toContainText(msg('backtest.range.all.title'));
     await expect(page.getByTestId('bt-run')).toBeDisabled();
@@ -258,7 +259,7 @@ test.describe('BKT Backtest-Seite', () => {
 
   test('Abbrechen beendet den Lauf ohne Ergebnis', { tag: '@BKT-06' }, async ({ page, worker }) => {
     void worker;
-    await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last90`);
+    await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last90&tab=grid`);
     await page.getByTestId('bt-run').click();
     await expect(page.getByTestId('bt-progress')).toBeVisible();
 
@@ -322,7 +323,7 @@ test.describe('BKT Backtest-Seite', () => {
 
   test('Backtest-Seite ohne Konto: Hinweis, kein Absturz', { tag: '@BKT-06' }, async ({ page, worker }) => {
     void worker;
-    await page.goto('/backtest');
+    await page.goto('/backtest?tab=grid');
     await expect(page.getByRole('heading', { name: msg('backtest.title') })).toBeVisible();
   });
 });

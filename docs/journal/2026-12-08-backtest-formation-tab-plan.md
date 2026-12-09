@@ -4,7 +4,7 @@ author: Claude
 type: plan
 status: open
 pr: [790, 791]
-features: [BKT-32, BKT-33, BKT-35, BKT-36]
+features: [BKT-32, BKT-33, BKT-34, BKT-35, BKT-36, BKT-37]
 areas: [frontend, backtest, formation-history]
 ---
 
@@ -84,7 +84,9 @@ Step 3, 2026-12-09: see the verification table for the commands and results. Not
 
 Step 5, 2026-12-09: `backtest-formation-views-lib.spec.ts` (7 tests) and `backtest-formation-views.spec.ts` (13 tests: each view opens, empty selection, few samples, a losing set, one sort change); see the PR for `precheck.sh`.
 
-Steps 4 and 6: not verified. The design was checked on 2026-12-08: 73 states of the final design page were run in Node (each view, filter combinations, empty selections, clicks). 7 defects in the design code were found and fixed.
+Step 6, 2026-12-09: `npx playwright test backtest-formation backtest-backward backtest-tabs --project=mocked`: 88 passed, 2 failed (wrong expectations in the new window tests); after the correction `backtest-formation-views.spec.ts` window tests: passed. See the PR for `precheck.sh`.
+
+Design check: The design was checked on 2026-12-08: 73 states of the final design page were run in Node (each view, filter combinations, empty selections, clicks). 7 defects in the design code were found and fixed.
 
 Step 2, 2026-12-08: `scripts/features/run.sh e2e BKT-32`: 19 tests passed. 7 deliberate defects in `backtestStats.ts` (sort order, rounding, two label limits, pie order, weakest group) each made at least one test fail.
 
@@ -106,10 +108,15 @@ Step 2, 2026-12-08: `scripts/features/run.sh e2e BKT-32`: 19 tests passed. 7 del
   - Click on a row or point opens no chart window yet (step 6). The design has this click in Ranking, Podium, Heat map, Cube, Scatter, Drill-down (third column) and Compare; nothing replaces it.
   - Curves use SVG, not `createChart` (lint rule unchanged).
   - Fix after review (Halil, 2026-12-09): Scatter labels use `placeLabels` (four places, hidden if all are taken). Cube bars use a relative scale (`cubeBarHeight`) with the legend "longest bar = X R".
-- [ ] Step 6: chart window, default tab Formation.
+- [x] Step 6: chart window, default tab Formation.
   - The window component is complete (BKT-34, `components/backtest/TradeChartWindow.tsx`). No page uses it.
   - Lint exception (Halil, 2026-12-09): `TradeChartWindow.tsx` alone may call `createChart`. It is a read-only trade chart with no toolbar and no drawing tools. Colors come from `chartTheme`, digits from the rates response, as in `ChartCore`.
-  - To do: connect the window to the tab, make Formation the default tab, move the e2e tests to `?tab=grid`, add a render test.
+  - Connected (2026-12-09): one window state for the tab (`formation/useTradeWindow.ts`). A click opens the trade of the group that closed last. Buttons: top list of Findings, heat map cell, ranking row, podium card, cube cell, scatter point and the "five most robust", third column of Drill-down, the two buttons of Compare. Curves, Consistency and Pie have no click, as in the design.
+  - Cube: the design text says "cell". The button is the cell (formation × timeframe), not the bar.
+  - The views hold slim rows. The full record comes from the set that the tab already reads; if it is not read yet, the click reads it from the worker.
+  - Default tab: Formation. The test link of a zone has `tab=grid`. The e2e specs of the Grid page use `tab=grid`. One test that goes to the page from the menu now selects the tab Grid.
+  - Decision 1209-B16.1 (Halil, 2026-12-09, "Evet, düğmeyle"): with the date range "Tümü", the strip offers a backward scan to the 12-month limit. It starts only with the button, also for one product. A dated range keeps decision 1209-B9.1 = A.
+  - 1209-B16.2: the strip text has singular and plural ("1 product", "1 Produkt").
 - [ ] SVG text with values did not show in the design tool. This is a defect of the design tool only; the product uses HTML or lightweight-charts labels.
 
 ## Lessons

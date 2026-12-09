@@ -8,6 +8,7 @@ import { DateRangePicker, rangeLabel, resolveRange } from '@/components/analysis
 import { Alert } from '@/components/ui/alert';
 import AnimatedTabs from '@/components/ui/animated-tabs';
 import { InputField } from '@/components/ui/InputField';
+import { TradeChartWindow } from '@/components/backtest/TradeChartWindow';
 import { useAnalysisParams } from '@/hooks/useAnalysisParams';
 import { useBrokerClock } from '@/hooks/useBrokerClock';
 import { useFavorites } from '@/hooks/useFavorites';
@@ -15,7 +16,7 @@ import { useFormationHistorySync } from '@/hooks/useFormationHistorySync';
 import type { MessageKey } from '@/i18n';
 import { filterBacktestRows, optionCount, savedSymbols, tradedCount, type BtFilter, type SymbolSel } from '@/lib/formation/backtestFilter';
 import { entryRuleOn } from '@/lib/formation/entryRuleSwitch';
-import { HISTORY_FORMS, type HistoryForm } from '@/lib/formation/history';
+import { HISTORY_FORMS, type HistoryForm, type HistoryRecord } from '@/lib/formation/history';
 import { endedRows, setKeyOf, slimRow, type HistoryRow, type HistorySettings } from '@/lib/formation/historyView';
 import { TREND_RULES, type ContextTimeframe, type TrendRule } from '@/lib/formation/params';
 import { brokerNow, brokerToday, DAY_SEC, dayStart, rangeBounds } from '@/lib/serverTime';
@@ -38,6 +39,7 @@ import { RankView } from './RankView';
 import { ScatterView } from './ScatterView';
 import { SymbolFilter } from './SymbolFilter';
 import { TF_ORDER, useBtText } from './btText';
+import { useTradeWindow } from './useTradeWindow';
 
 const VIEWS = ['pie', 'findings', 'heat', 'rank', 'podium', 'cube', 'scatter', 'drill', 'curves', 'cons', 'cmp'] as const;
 type View = (typeof VIEWS)[number];
@@ -104,7 +106,7 @@ export function FormationBacktest() {
   const failed = useFormationHistoryStore((s) => s.failed);
 
   // Die Kopie im Browser ist auf 1500 Zeilen gekürzt; für den Backtest wird die ganze Menge vom Worker gelesen, sobald eine Suche endet
-  const [full, setFull] = useState<{ key: string; rows: HistoryRow[] } | null>(null);
+  const [full, setFull] = useState<{ key: string; rows: HistoryRow[]; records: Map<string, HistoryRecord> } | null>(null);
   const fullKey = `${accountId}|${setKey}`;
   const fullAbort = useRef<AbortController | null>(null);
   const loadFull = useCallback(() => {
@@ -114,7 +116,7 @@ export function FormationBacktest() {
     fullAbort.current = controller;
     formationHistoryApi
       .trades(accountId, setKey, controller.signal)
-      .then((got) => setFull({ key: `${accountId}|${setKey}`, rows: got.trades.map(slimRow) }))
+      .then((got) => setFull({ key: `${accountId}|${setKey}`, rows: got.trades.map(slimRow), records: new Map(got.trades.map((x) => [x.key, x])) }))
       .catch(() => undefined);
   }, [accountKnown, accountId, setKey]);
   useEffect(() => {
@@ -142,6 +144,8 @@ export function FormationBacktest() {
 
   const allRows = useMemo(() => endedRows(full?.key === fullKey ? full.rows : (copy?.rows ?? NO_ROWS)), [full, fullKey, copy]);
   const saved = useMemo(() => savedSymbols(allRows, copy?.cursors ?? []), [allRows, copy]);
+
+  const trade = useTradeWindow({ accountId: accountKnown ? accountId : null, setKey, records: full?.key === fullKey ? full.records : null });
 
   const symbolsToScan = useMemo(() => {
     if (symbolSel.kind === 'fav') return favorites.symbols;
@@ -225,6 +229,7 @@ export function FormationBacktest() {
       {status === 'scanning' && progress && (
         <p className="text-xs text-muted-foreground" role="status" data-testid="bt-scan-progress">{t('btf.scan.running', { done: progress.done, total: progress.total })}</p>
       )}
+      {trade.failed && status !== 'unreachable' && <Alert tone="warning" title={t('btf.scan.unreachable')} />}
       {status === 'unreachable' && <Alert tone="warning" title={t('btf.scan.unreachable')} />}
       {failed.length > 0 && <Alert tone="warning" title={t('btf.scan.failed', { symbols: failed.join(', ') })} />}
       <BackwardStrip
@@ -249,16 +254,17 @@ export function FormationBacktest() {
         variant="segment"
       />
       {view === 'pie' && <PieView rows={rows} badges={badges} />}
-      {view === 'findings' && <FindingsView rows={rows} />}
-      {view === 'heat' && <HeatView rows={rows} />}
-      {view === 'rank' && <RankView rows={rows} />}
-      {view === 'podium' && <PodiumView rows={rows} />}
-      {view === 'cube' && <CubeView rows={rows} />}
-      {view === 'scatter' && <ScatterView rows={rows} />}
-      {view === 'drill' && <DrillView rows={rows} />}
+      {view === 'findings' && <FindingsView rows={rows} onOpen={trade.open} />}
+      {view === 'heat' && <HeatView rows={rows} onOpen={trade.open} />}
+      {view === 'rank' && <RankView rows={rows} onOpen={trade.open} />}
+      {view === 'podium' && <PodiumView rows={rows} onOpen={trade.open} />}
+      {view === 'cube' && <CubeView rows={rows} onOpen={trade.open} />}
+      {view === 'scatter' && <ScatterView rows={rows} onOpen={trade.open} />}
+      {view === 'drill' && <DrillView rows={rows} onOpen={trade.open} />}
       {view === 'curves' && <CurvesView rows={rows} />}
       {view === 'cons' && <ConsistencyView rows={rows} />}
-      {view === 'cmp' && <CompareView rows={rows} />}
+      {view === 'cmp' && <CompareView rows={rows} onOpen={trade.open} />}
+      <TradeChartWindow record={trade.record} accountId={accountId} onClose={trade.close} />
     </div>
   );
 }

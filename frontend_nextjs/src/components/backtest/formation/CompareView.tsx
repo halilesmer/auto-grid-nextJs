@@ -1,11 +1,13 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { InputField } from '@/components/ui/InputField';
 import { groupStats } from '@/lib/formation/backtestStats';
 import type { HistoryRow } from '@/lib/formation/historyView';
 import { useBtText } from './btText';
 import { CARD, ConfBadge, EmptyCard, MetricLabel } from './shared';
+import type { OpenTrade } from './useTradeWindow';
 
 /** Listede en çok bu kadar kombinasyon (puana göre ilk 12) */
 export const COMPARE_MAX = 12;
@@ -13,7 +15,7 @@ const select = 'w-full min-w-0 rounded-md border border-border bg-background px-
 const GRID = 'grid grid-cols-[11rem_repeat(2,minmax(0,1fr))] items-center gap-2.5';
 
 /** Görünüm „Karşılaştır“ (BKT-36): iki kombinasyon yan yana. Seçim yalnız bu görünümün durumudur. */
-export function CompareView({ rows }: { rows: readonly HistoryRow[] }) {
+export function CompareView({ rows, onOpen }: { rows: readonly HistoryRow[]; onOpen: OpenTrade }) {
   const x = useBtText();
   const { t } = x;
   const options = useMemo(() => groupStats(rows, ['form', 'tf']).slice(0, COMPARE_MAX), [rows]);
@@ -61,6 +63,16 @@ export function CompareView({ rows }: { rows: readonly HistoryRow[] }) {
         <MetricLabel id="conf" className="text-muted-foreground" />
         <span><ConfBadge confidence={a.stats.confidence} /></span>
         <span><ConfBadge confidence={b.stats.confidence} /></span>
+      </div>
+      <div className={`${GRID} mt-2.5`}>
+        <span />
+        {([['a', a], ['b', b]] as const).map(([side, g]) => (
+          <span key={side}>
+            <Button size="sm" variant="secondary" hint={x.opens(t('btf.cmp.open.hint', { name: `${x.form(g.form)} · ${g.tf}` }))} data-testid={`bt-cmp-open-${side}`} onClick={() => onOpen(g.rows)}>
+              {t('btf.cmp.open')}
+            </Button>
+          </span>
+        ))}
       </div>
     </div>
   );

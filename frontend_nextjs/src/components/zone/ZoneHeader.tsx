@@ -62,7 +62,7 @@ export function ZoneHeader({
   const t = useT();
   // Backtest-Seite mit Konto und Zone; der Klick übergibt eine Kopie der Zone mit ungespeicherten Änderungen (BKT-06)
   const selectedAccount = useAccountStore((s) => s.selectedAccount);
-  const backtestHref = `/backtest?${new URLSearchParams({ ...(selectedAccount ? { account: selectedAccount } : {}), zone: zone.id })}`;
+  const backtestHref = `/backtest?${new URLSearchParams({ ...(selectedAccount ? { account: selectedAccount } : {}), zone: zone.id, tab: 'grid' })}`;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const symbolLogs = useSymbolLogs();

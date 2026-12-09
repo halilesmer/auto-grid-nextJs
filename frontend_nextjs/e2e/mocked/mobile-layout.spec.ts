@@ -291,7 +291,7 @@ test.describe('Weitere Seiten (de)', () => {
   // Einstellungen, Ergebnis mit zwei Spalten („Beide“), Hinweise und Protokoll (BKT-06)
   test('Backtest-Seite mit Ergebnis läuft nicht über', { tag: '@UI-08' }, async ({ page, worker }) => {
     void worker;
-    await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7`);
+    await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7&tab=grid`);
     await expect(page.getByTestId('backtest-settings')).toBeVisible();
     await expectNoPageOverflow(page);
     await expectInViewport(page, page.getByTestId('bt-run'), 'Test starten');

@@ -313,3 +313,97 @@ test.describe('BKT Formation-Reiter: weitere Ansichten', () => {
     for (const c of chips) expect(shown, c).toContain(c);
   });
 });
+
+/** Pencere testi: aynı kayıt, her işlemin X A B C D noktaları ve onları kapsayan H4 mumları var */
+const H4 = 14400;
+const POINTS = { X: { time: NOW - 14 * DAY, price: 1.05 }, A: { time: NOW - 13 * DAY, price: 1.13 }, B: { time: NOW - 12 * DAY, price: 1.08 }, C: { time: NOW - 11 * DAY, price: 1.115 }, D: { time: NOW - 10 * DAY, price: 1.095 } };
+
+function seedChart(worker: MockWorker) {
+  seed(worker);
+  // Yükselen düz seri: pivot yok, formasyon araması yeni kayıt üretmez
+  const h4 = Array.from({ length: 240 }, (_, i) => {
+    const open = 1.04 + i * 0.0004;
+    return [NOW - (240 - i) * H4, open, open + 0.0005, open - 0.0001, open + 0.0004];
+  });
+  worker.state.ratesSeries = { D1: [], H4: h4 as never, H1: [], M15: [[NOW - 900, 1, 1, 1, 1]] };
+  const set = worker.state.formationHistory[DEMO_ID][SET];
+  for (const t of Object.values(set.trades) as unknown as { points: unknown }[]) t.points = POINTS;
+}
+
+const tradeWindow = (page: Page) => page.getByTestId('backtest-trade-window');
+
+/** Pencere başlığı zaman dilimini uygulamanın etiketiyle yazar (mevcut bileşen, BKT-34) */
+const TF_LABEL: Record<string, string> = { H1: '1h', H4: '4h', D1: 'D' };
+
+async function expectWindow(page: Page, symbol: string, form: string, tf: string) {
+  await expect(tradeWindow(page).locator('h3')).toHaveText(`${symbol} · ${formName(form)} · ${TF_LABEL[tf]}`);
+  await page.getByTestId('backtest-trade-close').click();
+  await expect(tradeWindow(page)).toHaveCount(0);
+}
+
+test.describe('BKT Formation-Reiter: Chartfenster', () => {
+  test('Ranking-Zeile öffnet das Fenster mit Kerzen, X A B C D, Stop/Einstieg/TP und dem Link zur Chartseite', { tag: ['@BKT-34', '@BKT-36'] }, async ({ page, worker }) => {
+    seedChart(worker);
+    await page.goto(URL);
+    await open(page, 'rank');
+    // H4'te mum gösterilsin diye ilk sıradaki BUT·H4 satırı
+    await page.getByTestId('bt-rank-row').first().click();
+    const candles = tradeWindow(page).getByTestId('backtest-trade-candles');
+    await expect(candles).toHaveAttribute('data-points', 'X A B C D');
+    await expect(candles).toHaveAttribute('data-levels', 'stop entry tp1 tp2');
+    expect(Number(await candles.getAttribute('data-bars'))).toBeGreaterThan(20);
+    await expect(candles.locator('canvas').first()).toBeVisible();
+    const link = tradeWindow(page).getByTestId('backtest-trade-link');
+    await expect(link).toHaveText(msg('backtest.trade.openChart'));
+    const href = (await link.getAttribute('href'))!;
+    expect(href).toContain('/chart?');
+    expect(href).toContain(`account=${DEMO_ID}`);
+    expect(href).toContain('symbol=EURUSD');
+    // H4 grafik sayfasının varsayılanı olduğu için adrese yazılmaz
+    expect(href).toContain('form=BUT');
+    await page.keyboard.press('Escape');
+    await expect(tradeWindow(page)).toHaveCount(0);
+  });
+
+  test('Jedes klickbare Element der Ansichten öffnet den zuletzt beendeten Handel seiner Gruppe', { tag: ['@BKT-34', '@BKT-36'] }, async ({ page, worker }) => {
+    seedChart(worker);
+    await page.goto(URL);
+
+    await open(page, 'findings');
+    await page.getByTestId('bt-top-row').first().click();
+    await expectWindow(page, 'EURUSD', 'BUT', 'H4');
+
+    await open(page, 'heat');
+    await page.locator('button[data-testid="bt-heat-cell"][data-form="BAT"][data-tf="H1"]').click();
+    await expectWindow(page, 'XAUUSD', 'BAT', 'H1');
+    await expect(page.locator('button[data-testid="bt-heat-cell"][data-form="BUT"][data-tf="D1"]')).toHaveCount(0);
+
+    await open(page, 'rank');
+    await page.locator('[data-testid="bt-rank-row"][data-key="BAT|H1|XAUUSD"]').click();
+    await expectWindow(page, 'XAUUSD', 'BAT', 'H1');
+
+    await open(page, 'podium');
+    await page.getByTestId('bt-podium-place').first().click();
+    await expectWindow(page, 'EURUSD', 'BUT', 'H4');
+
+    await open(page, 'cube');
+    await page.locator('[data-testid="bt-cube-row"][data-form="GAR"] button').click();
+    await expectWindow(page, 'EURUSD', 'GAR', 'D1');
+
+    await open(page, 'scatter');
+    await page.locator('[data-testid="bt-scatter-point"][data-key="BAT|H1"]').click();
+    await expectWindow(page, 'XAUUSD', 'BAT', 'H1');
+    await page.getByTestId('bt-scatter-chip').first().click();
+    await expectWindow(page, 'EURUSD', 'BUT', 'H4');
+
+    await open(page, 'drill');
+    await expect(page.getByTestId('bt-drill-note')).toHaveText(msg('btf.drill.open.note'));
+    await page.getByTestId('symbol').getByTestId('bt-drill-row').first().click();
+    await expectWindow(page, 'EURUSD', 'BUT', 'H4');
+
+    await open(page, 'cmp');
+    await page.getByTestId('bt-cmp-open-a').click();
+    await expectWindow(page, 'EURUSD', 'BUT', 'H4');
+    await expect(page.getByTestId('bt-cmp-open-b')).toHaveText(msg('btf.cmp.open'));
+  });
+});

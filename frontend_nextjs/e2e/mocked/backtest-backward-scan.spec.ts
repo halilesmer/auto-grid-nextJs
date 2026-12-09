@@ -146,14 +146,31 @@ test.describe('BKT Geriye tarama şeridi', () => {
     expect(worker.formationHistorySyncs).toHaveLength(0);
   });
 
-  test('Eksik aralık yoksa şerit görünmez; "Hepsi" zaman aralığında geriye tarama yoktur', TAG, async ({ page, worker }) => {
+  test('Tarih süzgeci "Tümü": 12 aya kadar önerilir; tek ürün dahil yalnız "Geriye tara" ile başlar (1209-B16.1)', TAG, async ({ page, worker }) => {
+    seed(worker);
+    worker.formationHistorySyncDelayMs = 150;
+    await page.addInitScript((acc) => localStorage.setItem('grid-robot-bt-formation', JSON.stringify({ state: { recent: { [acc]: ['GBPUSD'] } }, version: 1 })), DEMO_ID);
+    await page.goto(`/backtest?account=${DEMO_ID}&tab=formation&range=all`);
+    // Favoriler: iki ürün, sınır uyarısı yok (aralık sınırdan eski seçilmedi)
+    await expect(strip(page, 'missing')).toContainText(msg('btf.back.products', { count: 2 }));
+    await expect(strip(page, 'missing')).toContainText(day(365).slice(8, 10) + '.' + day(365).slice(5, 7));
+    await expect(strip(page, 'limit')).toHaveCount(0);
+    await page.getByTestId('bt-symbol-trigger').click();
+    await page.locator('[data-testid="bt-symbol-item"][data-symbol="GBPUSD"]').getByRole('button').first().click();
+    await expect(strip(page, 'missing')).toContainText(msg('btf.back.products', { count: 1 }));
+    await page.waitForTimeout(1200);
+    expect(worker.formationHistorySyncs).toHaveLength(0);
+    await page.getByTestId('bt-back-start').click();
+    await expect(strip(page, 'running')).toBeVisible();
+    await expect.poll(() => worker.formationHistorySyncs.length, { timeout: 10_000 }).toBeGreaterThan(0);
+    expect(new Set(worker.formationHistorySyncs.map((s) => s.symbol))).toEqual(new Set(['GBPUSD']));
+    await page.getByTestId('bt-back-stop').click();
+    await expect(strip(page, 'stopped')).toContainText(msg('btf.back.products', { count: 1 }));
+  });
+
+  test('Eksik aralık yoksa şerit görünmez', TAG, async ({ page, worker }) => {
     seed(worker, ['EURUSD', 'XAUUSD', 'GBPUSD'], 120);
     await page.goto(url(100));
-    await expect(page.getByTestId('bt-pie')).toBeVisible();
-    await page.waitForTimeout(800);
-    await expect(page.getByTestId('bt-back').locator('[data-testid^="bt-back-"]')).toHaveCount(0);
-    seed(worker);
-    await page.goto(`/backtest?account=${DEMO_ID}&tab=formation&range=all`);
     await expect(page.getByTestId('bt-pie')).toBeVisible();
     await page.waitForTimeout(800);
     await expect(page.getByTestId('bt-back').locator('[data-testid^="bt-back-"]')).toHaveCount(0);

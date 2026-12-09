@@ -1,12 +1,14 @@
 /**
  * BKT-33: die Seite /backtest hat die Reiter „Formation | Grid“ (Plan 1208-B1, Schritt 1).
- * Der Reiter steht in der Adresse (`tab=`); ohne oder mit unbekanntem Wert gilt Grid.
+ * Der Reiter steht in der Adresse (`tab=`); ohne oder mit unbekanntem Wert gilt Formation (seit Schritt 6).
  */
 import type { Page } from '@playwright/test';
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, ZONE_ID, expect, test } from '../fixtures/test';
 
 const URL = `/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7`;
+
+const GRID = `${URL}&tab=grid`;
 
 const gridTab = (page: Page) => page.getByRole('tab', { name: msg('backtest.tab.grid'), exact: true });
 const formationTab = (page: Page) => page.getByRole('tab', { name: msg('backtest.tab.formation'), exact: true });
@@ -27,20 +29,23 @@ async function expectFormation(page: Page) {
 }
 
 test.describe('BKT Backtest-Reiter', () => {
-  test('ohne und mit unbekanntem tab= zeigt die Seite Grid', { tag: '@BKT-33' }, async ({ page, worker }) => {
+  test('ohne und mit unbekanntem tab= zeigt die Seite Formation', { tag: '@BKT-33' }, async ({ page, worker }) => {
     void worker;
     await page.goto(URL);
     await expect(page.getByRole('heading', { name: msg('backtest.title'), exact: true })).toHaveCount(1);
-    await expectGrid(page);
+    await expectFormation(page);
     expect(param(page, 'tab')).toBeNull();
 
     await page.goto(`${URL}&tab=xyz`);
+    await expectFormation(page);
+
+    await page.goto(GRID);
     await expectGrid(page);
   });
 
   test('Reiterwechsel schreibt tab=, behält die übrigen Parameter und übersteht das Neuladen', { tag: '@BKT-33' }, async ({ page, worker }) => {
     void worker;
-    await page.goto(URL);
+    await page.goto(GRID);
     await expectGrid(page);
 
     await formationTab(page).click();
@@ -69,7 +74,7 @@ test.describe('BKT Backtest-Reiter', () => {
 
   test('Grid behält seinen Zustand, wenn man kurz auf Formation wechselt; Pfeiltasten wählen den Reiter', { tag: '@BKT-33' }, async ({ page, worker }) => {
     void worker;
-    await page.goto(URL);
+    await page.goto(GRID);
     const live = page.getByTestId('bt-live-toggle');
     await live.click();
     await expect(live).toHaveAttribute('aria-pressed', 'true');

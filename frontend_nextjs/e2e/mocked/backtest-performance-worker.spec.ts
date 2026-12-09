@@ -112,7 +112,7 @@ for (const cancel of [false, true]) {
         override terminate() { measurement.terminated = true; super.terminate(); }
       };
     }, { first: FIRST, candles: CANDLES });
-    await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&from=2024-01-01&to=2024-01-07`);
+    await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&from=2024-01-01&to=2024-01-07&tab=grid`);
     const created = page.waitForEvent('worker');
     await page.getByTestId('bt-run').click();
     const nativeWorker = await created;

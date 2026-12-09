@@ -8,9 +8,10 @@ import { HISTORY_FORMS } from '@/lib/formation/history';
 import type { HistoryRow } from '@/lib/formation/historyView';
 import { CARD, EmptyCard } from './shared';
 import { scoreColor, TF_ORDER, useBtText } from './btText';
+import type { OpenTrade } from './useTradeWindow';
 
 /** Görünüm „Isı haritası“ (BKT-36): formasyon × zaman dilimi, hücrede puan; ürün seçimi yalnız bu görünümün durumudur */
-export function HeatView({ rows }: { rows: readonly HistoryRow[] }) {
+export function HeatView({ rows, onOpen }: { rows: readonly HistoryRow[]; onOpen: OpenTrade }) {
   const x = useBtText();
   const { t } = x;
   const [picked, setPicked] = useState<string | null>(null);
@@ -44,19 +45,21 @@ export function HeatView({ rows }: { rows: readonly HistoryRow[] }) {
             {TF_ORDER.map((tf) => {
               const g = cells.find((c) => c.form === f && c.tf === tf);
               const name = `${x.form(f)} · ${tf}`;
+              const cell = { 'data-testid': 'bt-heat-cell', 'data-n': g?.stats.n ?? 0, 'data-form': f, 'data-tf': tf };
+              const background = scoreColor(g?.stats.score ?? 0, g?.stats.n ?? 0);
               return (
-                <Tooltip key={tf} content={g ? t('btf.heat.cell.hint', { name, score: x.score(g.stats.score), total: x.total(g.stats.totalR), count: g.stats.n }) : t('btf.heat.cell.none', { name })} className="block">
-                  <div className="rounded-lg px-2 py-3 text-center" style={{ background: scoreColor(g?.stats.score ?? 0, g?.stats.n ?? 0) }} data-testid="bt-heat-cell" data-n={g?.stats.n ?? 0} data-form={f} data-tf={tf}>
-                    {g ? (
-                      <>
-                        <div className="font-mono text-lg font-bold" data-testid="bt-heat-score">{x.score(g.stats.score)}</div>
-                        <div className="font-mono text-[11px]">{t('btf.heat.cell', { total: x.total(g.stats.totalR), count: g.stats.n })}</div>
-                        <div className="text-[10px] opacity-85">{t('btf.heat.hit', { hit: x.pct(g.stats.hitRate) })}</div>
-                      </>
-                    ) : (
+                <Tooltip key={tf} content={g ? x.opens(t('btf.heat.cell.hint', { name, score: x.score(g.stats.score), total: x.total(g.stats.totalR), count: g.stats.n })) : t('btf.heat.cell.none', { name })} className="block">
+                  {g ? (
+                    <button type="button" onClick={() => onOpen(g.rows)} className="block w-full cursor-pointer rounded-lg px-2 py-3 text-center hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" style={{ background }} {...cell}>
+                      <span className="block font-mono text-lg font-bold" data-testid="bt-heat-score">{x.score(g.stats.score)}</span>
+                      <span className="block font-mono text-[11px]">{t('btf.heat.cell', { total: x.total(g.stats.totalR), count: g.stats.n })}</span>
+                      <span className="block text-[10px] opacity-85">{t('btf.heat.hit', { hit: x.pct(g.stats.hitRate) })}</span>
+                    </button>
+                  ) : (
+                    <div className="rounded-lg px-2 py-3 text-center" style={{ background }} {...cell}>
                       <div className="font-mono text-lg text-muted-foreground">—</div>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </Tooltip>
               );
             })}
