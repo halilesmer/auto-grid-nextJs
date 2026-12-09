@@ -48,5 +48,5 @@ async def history_sync(account_id: str, body: HistorySyncModel):
     except db.SetLimitError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     except db.CursorGapError as exc:
-        raise HTTPException(status_code=409, detail={"code": "gap", "symbol": exc.symbol, "form": exc.form, "scanned_to": exc.scanned_to})
+        raise HTTPException(status_code=409, detail={"code": "gap", "symbol": exc.symbol, "form": exc.form, "scanned_to": exc.scanned_to, "scanned_from": exc.scanned_from})
     return {"status": "success", "account_id": account_id, "set_key": body.set_key, **result}
