@@ -2,8 +2,8 @@
 date: 2026-12-08
 author: Claude
 type: plan
-status: open
-pr: [790, 791]
+status: closed
+pr: [790, 791, 794, 796, 797, 798, 799, 800, 801, 803]
 features: [BKT-32, BKT-33, BKT-34, BKT-35, BKT-36, BKT-37]
 areas: [frontend, backtest, formation-history]
 ---
@@ -98,7 +98,7 @@ Step 2, 2026-12-08: `scripts/features/run.sh e2e BKT-32`: 19 tests passed. 7 del
 - [x] Step 3: Formation tab, filters, Pie and Findings (BKT-35).
 - [x] Step 4: backward scan (BKT-37). Measurement (`2026-12-09-backtest-backward-scan-measurement.md`), engine and worker gap check (2a, PR 798), strip in the Formation tab (2b).
   - Decision 1209-B9.1 = A (Halil, 2026-12-09, "önerini gerçekleştir"): one selected product scans backward by itself after the forward scan; Favorites and All show a strip with the estimate and the button "Geriye tara". The scan starts only with the button there.
-  - Strip (below the filter card, above the view bar): missing range, scanning (product i/N, month j/M, bar, remaining time, "Durdur"), stopped ("Devam et"), done (hides after 4 s). A warning line shows when the range starts more than 12 months back. No range start ("Hepsi" date range) means no backward scan and no strip.
+  - Strip (below the filter card, above the view bar): missing range, scanning (product i/N, month j/M, bar, remaining time, "Durdur"), stopped ("Devam et"), done (hides after 4 s). A warning line shows when the range starts more than 12 months back. With no range start (date range "Tümü"), the strip offers a scan to the 12-month limit that starts only with the button (decision 1209-B16.1, see Step 6 below).
   - "Durdur" ends the scan after the running chunk; that chunk is still written. The write request is never aborted.
   - The estimate starts from the measurement (6.5 s per 30-day chunk, 3 s candle load per product) and uses the real chunk times after the start.
   - Views read the new rows after each written chunk, at most every 3 s; the last state is always read.
@@ -107,11 +107,11 @@ Step 2, 2026-12-08: `scripts/features/run.sh e2e BKT-32`: 19 tests passed. 7 del
   - Views, in the order of the design: Pie, Findings, Heat map, Ranking, Podium, Cube, Scatter, Drill-down, Curves, Consistency, Compare. Each view is one file in `components/backtest/formation/` and gets the same filtered rows.
   - New pure functions in `backtestStats.ts`: `equityCurve`, `scatterOf`, `robustCombos`, `monthGrid`. Unit tests: `backtest-formation-views-lib.spec.ts`.
   - Rule: Podium and the "five most robust" line list only combinations with a total R above zero (`robustCombos`). If none wins, Podium shows a note.
-  - Click on a row or point opens no chart window yet (step 6). The design has this click in Ranking, Podium, Heat map, Cube, Scatter, Drill-down (third column) and Compare; nothing replaces it.
+  - In this step a click on a row or point opened no chart window. Step 6 added the click (see below).
   - Curves use SVG, not `createChart` (lint rule unchanged).
   - Fix after review (Halil, 2026-12-09): Scatter labels use `placeLabels` (four places, hidden if all are taken). Cube bars use a relative scale (`cubeBarHeight`) with the legend "longest bar = X R".
 - [x] Step 6: chart window, default tab Formation.
-  - The window component is complete (BKT-34, `components/backtest/TradeChartWindow.tsx`). No page uses it.
+  - The window component (BKT-34, `components/backtest/TradeChartWindow.tsx`) is connected to the Formation tab.
   - Lint exception (Halil, 2026-12-09): `TradeChartWindow.tsx` alone may call `createChart`. It is a read-only trade chart with no toolbar and no drawing tools. Colors come from `chartTheme`, digits from the rates response, as in `ChartCore`.
   - Connected (2026-12-09): one window state for the tab (`formation/useTradeWindow.ts`). A click opens the trade of the group that closed last. Buttons: top list of Findings, heat map cell, ranking row, podium card, cube cell, scatter point and the "five most robust", third column of Drill-down, the two buttons of Compare. Curves, Consistency and Pie have no click, as in the design.
   - Cube: the design text says "cell". The button is the cell (formation × timeframe), not the bar.
@@ -121,5 +121,19 @@ Step 2, 2026-12-08: `scripts/features/run.sh e2e BKT-32`: 19 tests passed. 7 del
   - 1209-B16.2: the strip text has singular and plural ("1 product", "1 Produkt").
 - [ ] SVG text with values did not show in the design tool. This is a defect of the design tool only; the product uses HTML or lightweight-charts labels.
 
+## Open after the plan
+- FRM-55: in the first CI run of a PR it stayed at "loading" for 7 s in both attempts and passed on a rerun (PR 794 and PR 797; 3.9–5.5 s on main). The cause is not known.
+- FRM-52: it is near its 30 s limit (22.9–29.0 s on main).
+- ANA-27: it fails locally at 60 s when the Mac is under load; main CI needs 7.6–16.6 s.
+- The forward scan does not update an M15 record that stays open longer than 20 days (finding 3 in `2026-12-09-backtest-backward-scan-measurement.md`, a risk). No such record was seen in the live data.
+- A click on a row before the record is read shows no reaction until the request ends (review of PR 803, `formation/useTradeWindow.ts`).
+- No visual check was made with the live worker; the screenshots of PR 803 use the mock worker.
+- The month names on the chart time axis follow the browser language (also in `ChartCore`; this behaviour existed before the plan).
+- The comparison of chunks against one pass cannot be made for 182 days, because one pass does not fit in the memory (check B11.1 compared 60 days).
+
 ## Lessons
 Run the design code with test states before the owner approves a design. Empty selections and a single combination gave wrong or conflicting text.
+
+Write a clock-dependent e2e expectation with a fixed clock (`fakeNow`). The BKT-37 spec used `Date.now()`; main CI failed at 21:02 UTC (run 48404609867). The correction is in PR 803.
+
+When the Mac is under load, the local precheck can fail in tests that the change does not affect. Run those tests alone and on a clean main, and write the result lines into the PR (`hooks/RULES.md` §1, 1116-A30.1).

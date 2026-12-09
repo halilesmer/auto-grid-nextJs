@@ -2,9 +2,9 @@
 date: 2026-12-09
 author: Claude
 type: diagnosis
-status: open
-pr: []
-features: []
+status: closed
+pr: [798, 800, 801]
+features: [BKT-37]
 areas: [frontend, backtest, formation-history, worker]
 ---
 
@@ -108,7 +108,7 @@ Confidence: medium. Only 2 products were measured. Products with more formations
 ## Findings for the design
 1. **One pass over months is not possible in the browser.** 182 days exceed the Chrome heap limit. A backward scan must use chunks, each with a new `FormationContext`.
 2. **A record that is open at the end of a backward chunk is never updated by the forward scan.** `rerun` needs the entry candle (`tradeStatus.ts:120`). The forward scan loads only `from − LOAD_DAYS[tf]` (M15: 20 days). Thus `recheck` returns `null`, and the record stays "open" with an old `checked_to`. The backward scan must bring such a record up to now itself (`recheck` with the candles of its timeframe up to now). 15 of 120 records needed this in the measurement.
-3. **The same gap exists in the forward scan today, as a risk.** An M15 record that stays open longer than 20 days (H1: 80 days) is not updated any more. In the live history (2 sets, 24 records) no such record was found: the 3 open records were 2 to 7 days old, with a check lag of at most 2.7 days. Not changed in this step.
+3. **The same gap exists in the forward scan today, as a risk.** An M15 record that stays open longer than 20 days (H1: 80 days) is not updated any more. In the live history (2 sets, 24 records) no such record was found: the 3 open records were 2 to 7 days old, with a check lag of at most 2.7 days. Not changed in this step; see the plan, "Open after the plan".
 4. **The leading sync packages of the hook would cause a gap error in a backward scan.** The hook sends the packages before the last one with `scanned_from = scanned_to = complete_to = from`. In a backward chunk, `from` is before the recorded range. With a backward gap check this is a gap. These packages must use the point where the chunk touches the recorded range (backward: the chunk end).
 5. **`loadAll` stops at 100,000 bars (`MAX_CHART_BARS`).** M5 has about 6,200 bars per month (41,500 bars in 202 days). One load from the start of the range up to now is complete only for about 15 months, lead included.
 
@@ -138,6 +138,8 @@ The coordinator accepted the recommendation without change. Phase 2a (engine and
 - Finding 3 (forward scan, M15 record open longer than 20 days) stays a risk; separate work.
 - The chunked result was not compared with one pass over the same range on real candles (the one pass does not fit in the browser heap). Only a range up to about 60 days can be compared.
 - Compute time in the real browser (Web Worker) is not measured yet.
+
+Later state: 2b is done (PR 800) and check B11.2 measured the compute time in the browser. For finding 3, see the plan, "Open after the plan".
 
 ## Check B11.1 (2026-12-09, read only, heavy-run lock): chunks against one pass on live candles
 Method: `chunked backward scan equals one pass` in `e2e/live/formation-history-scan-cost.spec.ts` (`SCAN_COST_COMPARE=60`). The same candles feed `runHistoryScan` once over the range (one pass) and `runBackwardScan` (chunks, fake sync that keeps the better record per key). Both end at the same `to`. Nothing was written to the worker.
