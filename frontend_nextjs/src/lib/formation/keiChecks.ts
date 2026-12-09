@@ -92,8 +92,8 @@ function evaluate(env: Env, tf: ContextTimeframe, base: ChannelBase): Candidate 
   if (c.act !== null) points.X = anchorAt(bars, c.act, bars[c.act].close);
   const candidate: Candidate = { code: 'KEI', side: reversalSide(base.es), tf, points, checks: withDrawings, drawings, verdict };
   // Einstieg = Schluss jenseits der Keillinie (KEI-06), Stop = jenseits der Fraktalzone von H2 (Z-KEI-03), TP1 = nahe Kante der Zone am Keilbeginn (Z-KEI-03b)
-  const stopZone = zoneGeometry(bars, base.h2.idx, base.es, tf);
-  const startZone = zoneGeometry(bars, base.la.idx, base.la.side, tf);
+  const stopZone = zoneGeometry(bars, base.h2.idx, base.es);
+  const startZone = zoneGeometry(bars, base.la.idx, base.la.side);
   const top = base.es === 'resistance';
   const trade: TradeInput = {
     entry: c.act !== null ? bars[c.act].close : null,
@@ -131,8 +131,8 @@ function drawingsOf(env: Env, tf: ContextTimeframe, c: Channel): Drawing[] {
       side,
     });
   }
-  const stopZone = zoneGeometry(bars, h2.idx, es, tf);
-  const startZone = zoneGeometry(bars, la.idx, la.side, tf);
+  const stopZone = zoneGeometry(bars, h2.idx, es);
+  const startZone = zoneGeometry(bars, la.idx, la.side);
   out.push(
     { id: 'Z-KEI-03', tool: 'zone', anchors: [anchorAt(bars, h2.idx, stopZone.bottom), { time: lastTime, price: stopZone.top }], rules: TRADE_RULES, side },
     { id: 'Z-KEI-03b', tool: 'zone', anchors: [anchorAt(bars, la.idx, startZone.bottom), { time: lastTime, price: startZone.top }], rules: TRADE_RULES, side },

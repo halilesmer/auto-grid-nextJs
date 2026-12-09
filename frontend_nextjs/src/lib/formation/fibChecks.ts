@@ -230,7 +230,7 @@ function evaluate(env: Env, fib: FibModel, input: FibLegInput | null, options: F
     add('FIB-22', U);
   } else {
     const es = extremeSide(fixedLeg.dir);
-    const zone = zoneGeometry(bars, fixedLeg.end.idx, es, tf);
+    const zone = zoneGeometry(bars, fixedLeg.end.idx, es);
     let hit = false;
     for (let k = fixedLeg.end.idx + 1; k <= last; k++) {
       const out = es === 'resistance' ? bars[k].close < zone.bottom : bars[k].close > zone.top;
@@ -296,7 +296,7 @@ function evaluate(env: Env, fib: FibModel, input: FibLegInput | null, options: F
     add('FIB-29', flag(healthy && (hb?.reach ?? 0) >= FIB_PARAMS.extensions[0]), hb?.reach ?? 0);
     const hLeg = higherFib.state.leg;
     const hes = extremeSide(hLeg.dir);
-    const zone = zoneGeometry(hBars, hLeg.end.idx, hes, higherTf);
+    const zone = zoneGeometry(hBars, hLeg.end.idx, hes);
     const trend = env.trends.get(tf)!;
     const found = trend.cands.some(
       (p) => p.side === hes && bars[p.idx].time >= hBars[hLeg.end.idx].time && p.price >= zone.bottom && p.price <= zone.top,

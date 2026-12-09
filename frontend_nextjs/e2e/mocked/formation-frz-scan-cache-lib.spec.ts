@@ -51,7 +51,7 @@ for (const side of ['resistance', 'support'] as const) {
       const view = bars.slice(0, n);
       expect(fractalIndices(view, side), `fractals n=${n}`).toEqual(plainFractals(view, side));
       for (const i of plainFractals(view, side)) {
-        const g = zoneGeometry(view, i, side, 'H1');
+        const g = zoneGeometry(view, i, side);
         expect(scanZone(view, side, g, i + N + 1), `scan n=${n} i=${i}`).toEqual(plainScan(view, side, g, i + N + 1));
       }
     }

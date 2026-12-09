@@ -179,7 +179,7 @@ function evaluate(env: Env, tf: ContextTimeframe, s: CdtFirstShape, withTradeBlo
   // Einstieg = Berührung der Zone von H1 durch H2 (nahe Kante), nur mit RSI-Extrem an H1 (CDT-12); ohne Berührung kein Einstieg (1203-P1 Schritt 5). Die Bestätigungskerze von
   // CDT-13 hat keinen Index, dann bleibt der Einstieg offen (1203-P1.8 a). Stop = Außenkante der Zone von H1, ein festes Ziel = nahe Kante der Fraktalzone an N (wie Z-CDT-05);
   // nach der Berührung liegen H2 und N fest (`tradeGeometry`), vorher gilt das heutige N
-  const nZone = zoneGeometry(bars, n.idx, cs, tf);
+  const nZone = zoneGeometry(bars, n.idx, cs);
   const rsiEntry = stateOf('CDT-12') === 'met';
   let at: Geometry | null = geo;
   if (!rsiEntry) at = confirm?.usable ? confirm.geo : null;
@@ -241,7 +241,7 @@ function confirmGeometry(env: Env, tf: ContextTimeframe, first: CdtPoint, h1: Cd
   const lowerTf = lowerTfOf(env, tf);
   const scans = lowerTf ? [tf, lowerTf] : [tf];
   const sec = TIMEFRAME_SEC[tf];
-  const zone = zoneGeometry(bars, h1.idx, es, tf);
+  const zone = zoneGeometry(bars, h1.idx, es);
   const stop = es === 'resistance' ? zone.top : zone.bottom;
   // H2 ist der äußerste Docht bis zur Kerze; jede Strecke mit gleichem H2 wird einmal geprüft
   let h2: CdtPoint | null = null;
@@ -264,7 +264,7 @@ function confirmGeometry(env: Env, tf: ContextTimeframe, first: CdtPoint, h1: Cd
     }
     if (best) {
       const n = correctionLow(bars, first, h2!, cs);
-      const nZone = zoneGeometry(bars, n.idx, cs, tf);
+      const nZone = zoneGeometry(bars, n.idx, cs);
       const tp1 = es === 'resistance' ? nZone.top : nZone.bottom;
       const sell = es === 'resistance';
       const usable = (sell ? best.close > tp1 && best.close < stop : best.close < tp1 && best.close > stop);
@@ -281,7 +281,7 @@ function confirmGeometry(env: Env, tf: ContextTimeframe, first: CdtPoint, h1: Cd
  * Einstieg, Stop und Ziel der Handels über alle späteren Schlüsse gleich (Identität H1, 1203-P1.5 b).
  */
 function tradeGeometry(bars: readonly FormationBar[], tf: ContextTimeframe, first: CdtPoint, h1: CdtPoint, es: ZoneSide): Geometry | null {
-  const zone = zoneGeometry(bars, h1.idx, es, tf);
+  const zone = zoneGeometry(bars, h1.idx, es);
   const entry = nearEdge(es, zone);
   const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
   let h2: CdtPoint | null = null;
@@ -290,7 +290,7 @@ function tradeGeometry(bars: readonly FormationBar[], tf: ContextTimeframe, firs
     if (h2 === null || outward(es, price) > outward(es, h2.price)) h2 = { idx: k, price };
     if (outward(es, price) < outward(es, entry)) continue;
     const n = correctionLow(bars, first, h2, cs);
-    const nZone = zoneGeometry(bars, n.idx, cs, tf);
+    const nZone = zoneGeometry(bars, n.idx, cs);
     return { touchIdx: k, h2, n, entry, tp1: es === 'resistance' ? nZone.top : nZone.bottom };
   }
   return null;
@@ -306,7 +306,7 @@ function drawingsOf(env: Env, tf: ContextTimeframe, s: CdtShape, rsiH1: number |
   const lastTime = bars[bars.length - 1].time;
   const { es, cs, side, h1, n, h2, zone } = s;
   const ids = (list: number[]) => list.map((x) => `CDT-${String(x).padStart(2, '0')}`);
-  const nZone = zoneGeometry(bars, n.idx, cs, tf);
+  const nZone = zoneGeometry(bars, n.idx, cs);
   const stopEdge = es === 'resistance' ? zone.top : zone.bottom;
   const targetEdge = nearEdge(es, nZone) === nZone.bottom ? nZone.top : nZone.bottom;
   const top = es === 'resistance';
@@ -420,7 +420,7 @@ function lightOf(env: Env, tf: ContextTimeframe, base: Sided, windowStart: numbe
   let geo = touch;
   if (rsi !== true) geo = confirm?.usable ? confirm.geo : null;
   if (!geo || geo.touchIdx >= bars.length - 1 || bars[geo.touchIdx].time < windowStart) return null;
-  const zone = zoneGeometry(bars, h1.idx, es, tf);
+  const zone = zoneGeometry(bars, h1.idx, es);
   const stop = es === 'resistance' ? zone.top : zone.bottom;
   const emergencyStop = emergencyStopOf(stop, side, view.atr[geo.touchIdx - (geo.by === 'close' ? 0 : 1)] ?? null);
   const stopException = stopExceptionOf(bars, h1, impulseStart(env, tf, es, h1));

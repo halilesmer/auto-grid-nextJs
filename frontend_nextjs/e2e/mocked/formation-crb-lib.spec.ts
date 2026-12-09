@@ -25,7 +25,7 @@ import { named, trendOf } from '../fixtures/formation-trend';
 
 const frm = (name: string, fn: () => void) => test(name, { tag: '@FRM-14' }, fn);
 
-/** Kerzen je Zug X → A, A → B, B → C, C → D: der lange Zug A → B und der kurze Zug C → D lassen die Wave am D schwächer sein als am B (Divergenz) */
+/** Kerzen je Zug X → A, A → B, B → C, C → D. Die Wave aus dem Schluss (1208-A6.2.3.1) ist in dieser Reihe am D stärker als am B: keine Divergenz (die zeigt DEEP mit dem steileren Zug A → B) */
 const CRAB_LEGS = [10, 40, 6, 3];
 const AT = atOf(CRAB_LEGS);
 const harmonic = (points: number[], legs: number[] = CRAB_LEGS) => harmonicWith(points, legs);
@@ -100,10 +100,10 @@ interface Case {
 
 const BASE_EXPECT: Record<string, CheckState> = {
   'CRB-01': M, 'CRB-02': M, 'CRB-03': N, 'CRB-04': M, 'CRB-05': M, 'CRB-06': M, 'CRB-07': N, 'CRB-08': N, 'CRB-09': N,
-  'CRB-10': M, 'CRB-11': N, 'CRB-13': M, 'CRB-14': M, 'CRB-15': M, 'CRB-16': U,
+  'CRB-10': M, 'CRB-11': N, 'CRB-13': M, 'CRB-14': N, 'CRB-15': M, 'CRB-16': U,
 };
 const DEEP_EXPECT: Record<string, CheckState> = {
-  ...BASE_EXPECT, 'CRB-06': M, 'CRB-07': M, 'CRB-08': M, 'CRB-09': N, 'CRB-10': N, 'CRB-11': M,
+  ...BASE_EXPECT, 'CRB-06': M, 'CRB-07': M, 'CRB-08': M, 'CRB-09': N, 'CRB-10': N, 'CRB-11': M, 'CRB-14': M,
 };
 
 const CASES: Case[] = [
@@ -424,8 +424,8 @@ test.describe('CRB: Bedingungen der anderen Variante gelten nicht', () => {
     expect(deep.scores).toEqual(['formation.score.required 5/5', 'formation.score.bonus 4/6']);
     expect(deep.groups.flatMap((g) => g.rows).filter((r) => r.state === 'inactive')).toHaveLength(3);
     expect(deep.legend.map((item) => item.state)).toEqual(['met', 'unmet', 'unmeasurable', 'excluded', 'inactive']);
-    // Pflicht ohne CRB-08: 01, 02, 04, 05, 06. Verstärkung ohne CRB-11: 10, 13, 14, 15 von 10, 12 bis 16
-    expect(shotOf(run({ H4: BASE })).scores).toEqual(['formation.score.required 5/5', 'formation.score.bonus 4/6']);
+    // Pflicht ohne CRB-08: 01, 02, 04, 05, 06. Verstärkung ohne CRB-11: 10, 13, 15 von 10, 12 bis 16 (CRB-14 ☐: Wave aus dem Schluss, 1208-A6.2.3.1)
+    expect(shotOf(run({ H4: BASE })).scores).toEqual(['formation.score.required 5/5', 'formation.score.bonus 3/6']);
     expect(shotOf(run({ H4: B_BUT })).legend.map((item) => item.state)).toEqual(['met', 'unmet', 'unmeasurable', 'excluded']);
   });
 });

@@ -869,7 +869,7 @@ test.describe('ABCD: Abnahmefälle der Testliste, offene Fälle (echte Kerzen)',
     const b = extreme(fx.bars, '2025-06-14T00:00', '2025-06-18T00:00', 'low');
     const c = extreme(fx.bars, '2025-06-18T00:00', '2025-06-21T00:00', 'high');
     expect([a.high, b.low, c.high]).toEqual([0.82979, 0.81471, 0.82754]);
-    expect(zoneGeometry(fx.bars, fx.bars.indexOf(b), 'support', 'H4').manipulation).toBe(false);
+    expect(zoneGeometry(fx.bars, fx.bars.indexOf(b), 'support').manipulation).toBe(false);
     expect(Math.min(b.open, b.close) - b.low).toBeLessThan(0.5 * Math.abs(b.close - b.open));
     const ctx = new FormationContext(fx.symbol, { H4: fx.bars } as ContextInput, { trend: trendOf(fx.bars) });
     const cand = checkAbcdCandidate(ctx, at('2025-06-24T00:00'), points(a, a.high, b, b.low, c, c.high));

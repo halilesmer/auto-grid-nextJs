@@ -214,12 +214,12 @@ function buildTf(tf: ContextTimeframe, view: TimeframeView, options: FrzOptions)
   if (bars.length === 0) return m;
   for (const side of ['resistance', 'support'] as const) {
     m.live[side] = frIdx[side].filter((i) => {
-      const g = zoneGeometry(bars, i, side, tf);
+      const g = zoneGeometry(bars, i, side);
       return scanZone(bars, side, g, i + N + 1).firstBreak === null;
     });
     const { line, found } = searchZones(bars, side, m.live[side]);
     m.lines[side] = line;
-    const members: Member[] = found.map((idx) => ({ idx, geom: zoneGeometry(bars, idx, side, tf) }));
+    const members: Member[] = found.map((idx) => ({ idx, geom: zoneGeometry(bars, idx, side) }));
     const groups = mergeGroups(members.map((x) => x.geom)).map((pos) => pos.map((p) => members[p]));
     const built = groups.map((g) => makeGroup(m, side, g, true, null));
     built.sort((a, b) => outward(side, a.outer.geom.extreme) - outward(side, b.outer.geom.extreme));
@@ -469,7 +469,7 @@ export function analyzeFrz(ctx: FormationContext, t: number, options: FrzOptions
       // Auswahl nur über den Scan (Bruch ohne Rückbruch); Tests und Rücktests (makeGroup) rechnen nur die gewählten Zonen (1130-A1.3)
       const broken = m.frIdx[side]
         .map((idx) => {
-          const geom = zoneGeometry(m.view.bars, idx, side, tf);
+          const geom = zoneGeometry(m.view.bars, idx, side);
           return { idx, geom, scan: scanZone(m.view.bars, side, geom, idx + N + 1) };
         })
         .filter((c) => c.scan.firstBreak !== null && c.scan.backBreak === null)
@@ -498,6 +498,6 @@ export function checkFrzCandidate(
   }
   const found = m.groups[input.side].find((g) => g.members.some((x) => x.idx === idx));
   const group =
-    found ?? makeGroup(m, input.side, [{ idx, geom: zoneGeometry(m.view.bars, idx, input.side, input.tf) }], false, null);
+    found ?? makeGroup(m, input.side, [{ idx, geom: zoneGeometry(m.view.bars, idx, input.side) }], false, null);
   return evaluate(model, m, group, 'original', input.level);
 }

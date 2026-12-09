@@ -29,7 +29,7 @@ function sma(values: readonly number[], period: number): Series {
   return out;
 }
 
-/** Wave (SIG-10): SMA(fast) − SMA(slow) des Medianpreises (`source` = 'close': des Schlusses); Histogramm im Unterfenster */
+/** Wave (SIG-10): SMA(fast) − SMA(slow) des Medianpreises (`source` = 'close': des Schlusses, so rechnet die Formationserkennung, `WAVE_PARAMS.source`); Histogramm im Unterfenster */
 export function wave(
   bars: readonly FormationBar[],
   fast: number = WAVE_PARAMS.fast,

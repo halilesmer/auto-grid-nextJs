@@ -292,11 +292,15 @@ test.describe('FRZ: Zone zeichnen (FRZ 11 bis FRZ 16)', () => {
     expect(state(c, 'FRZ-16')).toBe('met');
     expect(rectOf(c)).toEqual({ top: 105, bottom: 102 });
   });
-  frm('FRZ 16 ☐: dieselbe Kerzenform in H1 ist kein Manipulationsdocht (nur H4)', () => {
-    const ctx = new FormationContext('TEST', { H1: barsOf(manipulation, 3600) }, { trend: FIXTURE_TREND });
-    const c = checkFrzCandidate(ctx, END, { tf: 'H1', side: 'resistance', time: 5 * 3600 });
-    expect(state(c, 'FRZ-16')).toBe('unmet');
-  });
+  // 1208-A6.3.4.2 (Halil): der Manipulationsdocht gilt in jeder Zeiteinheit, gemessen an der Kerze der Zeiteinheit der Zone
+  for (const [tf, step] of [['D1', 86400], ['H1', 3600], ['M15', 900]] as const) {
+    frm(`FRZ 16 ☑ auch in ${tf}: dieselbe Kerzenform gibt dieselbe Zone [102; 105]`, () => {
+      const ctx = new FormationContext('TEST', { [tf]: barsOf(manipulation, step) }, { trend: FIXTURE_TREND });
+      const c = checkFrzCandidate(ctx, END, { tf, side: 'resistance', time: 5 * step });
+      expect(state(c, 'FRZ-16')).toBe('met');
+      expect(rectOf(c)).toEqual({ top: 105, bottom: 102 });
+    });
+  }
   frm('FRZ 16 ☐: normaler Docht in H4', () => {
     expect(state(run(BASE), 'FRZ-16')).toBe('unmet');
   });

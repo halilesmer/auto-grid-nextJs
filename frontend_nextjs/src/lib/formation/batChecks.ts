@@ -123,7 +123,7 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
 
   // Ausschluss
   add('BAT-14', rB === null ? U : flag(rB >= B.bExclude), rB ?? undefined);
-  const zoneA = zoneGeometry(bars, a.idx, cs, tf);
+  const zoneA = zoneGeometry(bars, a.idx, cs);
   add('BAT-15', flag(outward(cs, c.price) >= outward(cs, nearEdge(cs, zoneA))));
   add('BAT-16', flag(HARMONIC_PARAMS.excludedTimeframes.includes(tf)));
   add('BAT-17', flag(closedBeyondX(env, tf, s)));

@@ -224,7 +224,7 @@ function measureBase(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase
   const cs = otherSide(es);
   const { h1 } = base;
   const imp = impulse ?? impulseOf(es, h1, env.trends.get(tf)!.pivots);
-  const zoneH = zoneAt(bars, h1.idx, es, tf);
+  const zoneH = zoneAt(bars, h1.idx, es);
   const flatEdge = farEdge(es, zoneH);
   const sign = signOf(es);
   const res = new Map<string, Res>();
@@ -253,7 +253,7 @@ function measureBase(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase
   const hasS = imp.s !== null && imp.mast > 0;
 
   // Berührungen für die Box und die abwechselnde Zählung (TDF-24, TDF-28, TDF-29)
-  const floor = base.form === 'box' ? zoneAt(bars, base.bottoms[0].idx, cs, tf) : null;
+  const floor = base.form === 'box' ? zoneAt(bars, base.bottoms[0].idx, cs) : null;
   const tops = base.form === 'box' ? [h1, ...base.tops.filter((p) => p.idx <= pe && reaches(es, p.price, zoneH))] : [];
   const bottoms = base.form === 'box' && floor ? base.bottoms.filter((p) => p.idx <= pe && reaches(cs, p.price, floor)) : [];
   const touch = (list: readonly ObPoint[], top: boolean): Touch[] => list.map((p) => ({ idx: p.idx, top }));
@@ -271,7 +271,7 @@ function measureBase(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase
   put('TDF-04', activation);
   if (brk !== null) put('TDF-05', tri(view.wide[brk]));
   else put('TDF-05', shapeDone ? 'unmet' : U);
-  const zoneS = imp.s ? zoneAt(bars, imp.s.idx, cs, tf) : null;
+  const zoneS = imp.s ? zoneAt(bars, imp.s.idx, cs) : null;
   put('TDF-06', zoneS ? flag(closesInRowBeyond(bars, cs, farEdge(cs, zoneS), { from: h1.idx + 1, to: pe, closes: formationCloses(view.trend) })) : U);
   put('TDF-07', depth === null ? U : flag(depth > TDF_PARAMS.maxDepth), depth ?? undefined);
   put('TDF-08', flag(TDF_PARAMS.belowH1.includes(tf)));
@@ -408,7 +408,7 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase, m
   // B ist der Zielpunkt des Alarms: erst setzen, wenn das Urteil nicht mehr „im Aufbau“ ist
   if (brk !== null && verdict !== 'forming') points.B = anchorAt(bars, brk, bars[brk].close);
   const candidate: Candidate = { code: 'TDF', side: sideOf(es), tf, points, checks: withDrawings, drawings, verdict, invalidBy, ...(pointHeld && brk !== null ? { pointHeld, heldPoint: anchorAt(bars, brk, bars[brk].close) } : {}) };
-  const parts = tradePartsOf(m, es, base, tf);
+  const parts = tradePartsOf(m, es, base);
   // Flagge: zwei Ziele (TP1 = Zone von H1, TP2 = Masthöhe, 1203-P1.11); die übrigen Formen ein Ziel (1203-P1.11.1 a, P1.11.2, P1.11.3)
   let targets: Pick<TradeInput, 'tp2' | 'single'> = { single: true };
   if (base.form === 'flag') targets = parts.tp2 === null ? {} : { tp2: parts.tp2 };
@@ -460,7 +460,7 @@ interface Parts {
   brk: number | null;
 }
 
-function tradePartsOf(m: Measured, es: ZoneSide, base: TdfBase, tf: ContextTimeframe): Parts {
+function tradePartsOf(m: Measured, es: ZoneSide, base: TdfBase): Parts {
   const { bars, cs, floor, enter, target, zoneH } = m;
   // Einstieg = Schluss der Ausbruchskerze (TDF-04), Stop = jenseits der letzten Fraktalzone der Gegenseite je Form, TP1 = Ziel der Form (Z-TDF-09)
   let lastLow: ObPoint | null = null;
@@ -468,7 +468,7 @@ function tradePartsOf(m: Measured, es: ZoneSide, base: TdfBase, tf: ContextTimef
   else if (base.form === 'triangle') lastLow = base.l2 ?? base.l1;
   // Schale: Stop an der Zone des Schalentiefs (HDL-41, Regelbuch nennt nur diese Vorgabe)
   else if (base.form === 'bowl') lastLow = base.low;
-  const stopZone = lastLow ? zoneAt(bars, lastLow.idx, cs, tf) : floor;
+  const stopZone = lastLow ? zoneAt(bars, lastLow.idx, cs) : floor;
   const entry = enter !== null ? bars[enter].close : null;
   const stop = stopZone ? farEdge(cs, stopZone) : null;
   // Flagge: TP1 ist die Widerstandszone der Flagge (nahe Kante der Zone von H1), die Masthöhe ist TP2 (E-5)
@@ -792,7 +792,7 @@ function statusOf(memo: TradeMemo, input: FixedRun, bars: readonly FormationBar[
 function edgeOf(bars: readonly FormationBar[], es: ZoneSide, tf: ContextTimeframe, base: TdfBase): (time: number) => number {
   const { h1 } = base;
   if (base.form === 'flag') return (time: number) => lineAt(bars, h1, base.f1, time);
-  const edge = farEdge(es, zoneAt(bars, h1.idx, es, tf));
+  const edge = farEdge(es, zoneAt(bars, h1.idx, es));
   return () => edge;
 }
 
@@ -840,7 +840,7 @@ function lightOf(
     if (memo.parts === undefined) {
       // Geometrie und Einstiegskerze (gleich wie bei der heutigen Basis, `measureBase`) stehen mit dem Bruch fest: einmal rechnen
       const m = measuredOf(lazyOf());
-      memo.parts = tradePartsOf(m, es, base, tf);
+      memo.parts = tradePartsOf(m, es, base);
       memo.imp = m.imp;
       memo.enter = m.enter;
       if (memo.parts.entryIdx === null) memo.never = true;
@@ -868,7 +868,7 @@ function lightOf(
   if (!parts || !imp) {
     const m = measuredOf(lazyOf());
     imp = m.imp;
-    parts = tradePartsOf(m, es, base, tf);
+    parts = tradePartsOf(m, es, base);
   }
   const points = pointsOf(bars, base, imp);
   const side = sideOf(es);

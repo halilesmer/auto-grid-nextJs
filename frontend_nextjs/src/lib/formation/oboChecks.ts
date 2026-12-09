@@ -107,7 +107,7 @@ function formStates(view: TimeframeView, tf: ContextTimeframe, es: ZoneSide, bas
   const shapeOk = n1 !== null && n2 !== null && rs !== null && [ls, k, rs].every((p) => fractalDone(bars, p, es)) && [n1, n2].every((p) => fractalDone(bars, p, cs));
   let o05: CheckState = U;
   if (n1 && n2) {
-    const zone = zoneGeometry(bars, n1.idx, cs, tf);
+    const zone = zoneGeometry(bars, n1.idx, cs);
     const edge = cs === 'support' ? zone.bottom : zone.top;
     o05 = flag(!closesInRowBeyond(bars, cs, edge, { from: n1.idx + 1, to: n2.idx, closes: formationCloses(view.trend) }));
   }

@@ -25,7 +25,7 @@ const closes = (c: number[]): FormationBar[] => c.map((v, i) => bar(i * 3600, v 
 test.describe('Formation: Parameter', () => {
   test('Zahlen aus der Parameterdatei: RSI 7 mit 80/20, Wave 5/35, volumenstark 1,5 über 20, ZE D1/H4/H1/M15', { tag: '@FRM-01' }, () => {
     expect(RSI_PARAMS).toEqual({ period: 7, overbought: 80, oversold: 20 });
-    expect(WAVE_PARAMS).toEqual({ fast: 5, slow: 35 });
+    expect(WAVE_PARAMS).toEqual({ fast: 5, slow: 35, source: 'close' });
     expect(WIDE_RANGE_PARAMS).toEqual({ factor: 1.5, lookback: 20 });
     expect([...CONTEXT_TIMEFRAMES]).toEqual(['D1', 'H4', 'H1', 'M15']);
   });
@@ -63,6 +63,13 @@ test.describe('Formation: Indikatoren', () => {
     expect(w[33]).toBeNull();
     expect(w[34]).toBe(15);
     expect(w[35]).toBe(15);
+  });
+
+  test('Wave des Kontexts rechnet aus dem Schluss, nicht aus (Hoch + Tief) / 2 (SIG-10, 1208-A6.2.3.1)', { tag: '@FRM-01' }, () => {
+    // Schluss immer 100 → Wave aus dem Schluss 0. Die Hochs steigen um 1 je Kerze: aus (Hoch + Tief) / 2 wäre die Wave 7,5.
+    const bars = Array.from({ length: 36 }, (_, i) => bar(i * 3600, 101 + i, 99, 100));
+    expect(wave(bars, 5, 35, 'hl2')[35]).toBe(7.5);
+    expect(new FormationContext('TEST', { H1: bars }).series('H1')!.wave[35]).toBe(0);
   });
 
   test('ATR 2 mit Kurslücke: True Range 2 und 5 → (2 + 5) / 2 = 3,5; davor null', { tag: '@FRM-01' }, () => {
@@ -142,7 +149,7 @@ test.describe('Formation: Kontext mehrerer Zeiteinheiten', () => {
     const v = ctx.view('H1', t)!;
     expect(v.bars).toHaveLength(40);
     expect(v.rsi).toEqual(rsi(many.slice(0, 40)));
-    expect(v.wave).toEqual(wave(many.slice(0, 40)));
+    expect(v.wave).toEqual(wave(many.slice(0, 40), WAVE_PARAMS.fast, WAVE_PARAMS.slow, WAVE_PARAMS.source));
     expect(v.atr).toEqual(atrSeries(many.slice(0, 40)));
     expect(v.wide).toEqual(wideRange(many.slice(0, 40)));
   });

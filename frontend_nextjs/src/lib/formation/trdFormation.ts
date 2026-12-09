@@ -7,8 +7,8 @@ import type { ContextTimeframe, TrendOptions, TrendTimeframe } from './params';
 import { buildTrend, TrendTape, type TrendDir, type TrendModel } from './trd';
 
 /**
- * Etikett des Trendmodells: W1 rechnet als D1, M5 als M15. `tf` wirkt im Trendmodell nur in der Zonengeometrie (Manipulation nur H4); W1 und M5 haben keine
- * Zonen und werden nur auf Richtung, Wendepunkte und Divergenz gelesen
+ * Etikett des Trendmodells: W1 rechnet als D1, M5 als M15. `tf` ist nur ein Etikett: die Zonengeometrie am Anker (Manipulationsdocht, FRZ-16) ist in jeder
+ * Zeiteinheit gleich; W1 und M5 haben keine Zonen und werden nur auf Richtung, Wendepunkte und Divergenz gelesen
  */
 const MODEL_TF: Partial<Record<TrendTimeframe, ContextTimeframe>> = { W1: 'D1', M5: 'M15' };
 const modelTf = (tf: TrendTimeframe): ContextTimeframe => MODEL_TF[tf] ?? (tf as ContextTimeframe);

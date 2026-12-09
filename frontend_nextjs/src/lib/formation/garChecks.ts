@@ -130,7 +130,7 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   // Ausschluss
   add('GAR-15', rB === null ? U : flag(rB >= G.bExclude), rB ?? undefined);
   add('GAR-16', rC === null ? U : flag(rC >= G.cExclude), rC ?? undefined);
-  const zoneA = zoneGeometry(bars, a.idx, cs, tf);
+  const zoneA = zoneGeometry(bars, a.idx, cs);
   add('GAR-17', flag(outward(cs, c.price) >= outward(cs, nearEdge(cs, zoneA))));
   add('GAR-18', flag(closedBeyondX(env, tf, s)));
   add('GAR-19', higherAgainst(env, side));

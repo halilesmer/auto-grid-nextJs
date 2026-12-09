@@ -46,8 +46,8 @@ export interface F2618Shape {
  * Extrem zählt nicht als H2; ein Schluss jenseits der Zone danach ist der Ausschluss 2618-09. Ohne solches Fraktal: undefined,
  * dann gilt der äußerste Docht seit N wie beim Doppeltop.
  */
-export function secondTop(bars: Bars, base: CdtBase, es: ZoneSide, tf: Env['tf']): CdtPoint | undefined {
-  const edge = nearEdge(es, zoneGeometry(bars, base.h1.idx, es, tf));
+export function secondTop(bars: Bars, base: CdtBase, es: ZoneSide): CdtPoint | undefined {
+  const edge = nearEdge(es, zoneGeometry(bars, base.h1.idx, es));
   for (let k = base.n.idx + 1; k < bars.length; k++) {
     const point = { idx: k, price: wickEnd(bars[k], es) };
     if (outward(es, point.price) >= outward(es, edge) && fractalDone(bars, point, es)) return point;

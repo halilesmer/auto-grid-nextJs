@@ -121,7 +121,7 @@ function evaluate(env: Env, tf: ContextTimeframe, c: CdtShape, cdtStates: CheckS
   add('2618-07', s ? tri(atLargerLevel(env, tf, s, atr)) : U);
   add('2618-08', flag(F2618_PARAMS.timeframes.includes(tf)));
 
-  const edge = c.h2 ? stopEdge(c, zoneGeometry(bars, c.h2.idx, c.es, tf)) : null;
+  const edge = c.h2 ? stopEdge(c, zoneGeometry(bars, c.h2.idx, c.es)) : null;
   add('2618-09', s && edge !== null ? flag(closedBeyondStop(bars, s, edge)) : U);
   add('2618-10', s && s.touch ? tri(wideAgainst(env, tf, c, s.touch.idx)) : U);
 
@@ -159,7 +159,7 @@ function evaluate(env: Env, tf: ContextTimeframe, c: CdtShape, cdtStates: CheckS
   }
   const candidate: Candidate = { code: '2618', side: c.side, tf, points, checks: withDrawings, drawings, verdict, invalidBy };
   // Einstieg am Level 0.618 der Fib, Stop an der Kante (2618-09), das eine Ziel an der nahen Kante der Zone von I (Z-2618-04); TP2 (−0.272) bleibt eine Zeichnung (1203-P1.9 a)
-  const iZone = s ? zoneGeometry(bars, s.i.idx, c.cs, tf) : null;
+  const iZone = s ? zoneGeometry(bars, s.i.idx, c.cs) : null;
   const trade: TradeInput = {
     entry: s ? levelPrice(s.leg, F2618_PARAMS.entryLevel) : null,
     stop: edge,
@@ -178,7 +178,7 @@ function drawingsOf(env: Env, tf: ContextTimeframe, s: F2618Shape, edge: number)
   const entry = levelPrice(leg, F2618_PARAMS.entryLevel);
   const half = levelPrice(leg, F2618_PARAMS.zoneLevel);
   const target2 = levelPrice(leg, -F2618_PARAMS.targetExtension);
-  const iZone = zoneGeometry(bars, i.idx, cdt.cs, tf);
+  const iZone = zoneGeometry(bars, i.idx, cdt.cs);
   const tp1Edge = cdt.es === 'resistance' ? iZone.top : iZone.bottom;
   const from = s.touch ? bars[s.touch.idx].time : lastTime;
   return [
@@ -339,15 +339,15 @@ function missesOf(c: Candidate): number {
 /** Form eines Paares wie bisher (`selectBases` mit `secondTop`: N ist das Korrekturtief bis H2, H2 das erste fertige Fraktal in der Zone von H1) und das feste H2 (`secondTop` ab dem ersten Wendepunkt; undefined, solange es fehlt) */
 function shapeAndLock(bars: readonly FormationBar[], tf: ContextTimeframe, p: CdtPair): { shape: CdtShape; locked: CdtPoint | undefined } {
   const cs = otherSide(p.es);
-  const locked = secondTop(bars, { h1: p.h1, n: p.first }, p.es, tf);
+  const locked = secondTop(bars, { h1: p.h1, n: p.first }, p.es);
   const n = correctionLow(bars, p.first, locked ?? null, cs);
   const picked: CdtBase = { h1: p.h1, n };
-  return { shape: shapeOn(bars, tf, picked, p.es, secondTop(bars, picked, p.es, tf)), locked };
+  return { shape: shapeOn(bars, tf, picked, p.es, secondTop(bars, picked, p.es)), locked };
 }
 
 /** `secondTop` (f2618.ts), aber ab Kerze `from`: davor weiß der Aufrufer, dass keine Kerze trifft */
 function secondTopFrom(bars: readonly FormationBar[], base: CdtBase, es: ZoneSide, tf: ContextTimeframe, from: number): CdtPoint | undefined {
-  const edge = nearEdge(es, zoneGeometry(bars, base.h1.idx, es, tf));
+  const edge = nearEdge(es, zoneGeometry(bars, base.h1.idx, es));
   for (let k = from; k < bars.length; k++) {
     const point = { idx: k, price: wickEnd(bars[k], es) };
     if (outward(es, point.price) >= outward(es, edge) && fractalDone(bars, point, es)) return point;
@@ -413,8 +413,8 @@ function lightOf(ctx: FormationContext, env: Env, tf: ContextTimeframe, pair: Cd
   const h2 = shape.h2!;
   const s = shapeWithStart(bars, shape, i, hit.start);
   if (!s.touch) return null;
-  const edge = stopEdge(shape, zoneGeometry(bars, h2.idx, shape.es, tf));
-  const iZone = zoneGeometry(bars, i.idx, shape.cs, tf);
+  const edge = stopEdge(shape, zoneGeometry(bars, h2.idx, shape.es));
+  const iZone = zoneGeometry(bars, i.idx, shape.cs);
   const entry = levelPrice(s.leg, F2618_PARAMS.entryLevel);
   const tp1 = nearTarget(shape.es === 'resistance', iZone);
   const side = tradeSideOf(shape.es);
@@ -621,7 +621,7 @@ export function check2618Candidate(ctx: FormationContext, t: number, input: F261
   if (!ordered) return empty(input.tf);
   const es: ZoneSide = input.h1.price > input.n.price ? 'resistance' : 'support';
   const base: CdtBase = { h1: { idx: i1, price: input.h1.price }, n: { idx: i2, price: input.n.price } };
-  const h2: CdtPoint | undefined = input.h2 && idxH2 !== undefined ? { idx: idxH2, price: input.h2.price } : secondTop(bars, base, es, input.tf);
+  const h2: CdtPoint | undefined = input.h2 && idxH2 !== undefined ? { idx: idxH2, price: input.h2.price } : secondTop(bars, base, es);
   const shape = shapeOn(bars, input.tf, base, es, h2);
   if (shape.h2 && idxI !== undefined && idxI <= shape.h2.idx) return empty(input.tf);
   const cdt = cdtFormStates(env, input.tf, shape).states;

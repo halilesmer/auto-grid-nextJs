@@ -58,7 +58,7 @@ export function shapeOn(bars: Bars, tf: Env['tf'], base: CdtBase, es: ZoneSide, 
     es,
     cs: otherSide(es),
     side: tradeSideOf(es),
-    zone: zoneGeometry(bars, base.h1.idx, es, tf),
+    zone: zoneGeometry(bars, base.h1.idx, es),
     h2: h2 ?? extremeAfter(bars, base.n.idx, es),
   };
 }
@@ -164,7 +164,7 @@ export function cdtCore(env: Env, tf: Env['tf'], es: ZoneSide, h1: CdtPoint, h2:
  */
 export function abcdIsCdt(env: Env, tf: Env['tf'], es: ZoneSide, b: CdtPoint, d: CdtPoint | null, dirAt?: (idx: number) => 'up' | 'down' | null): CheckState {
   const view = env.views.get(tf)!;
-  const zone = zoneGeometry(view.bars, b.idx, es, tf);
+  const zone = zoneGeometry(view.bars, b.idx, es);
   const core = cdtCore(env, tf, es, b, d, zone, dirAt);
   const noClose = NEGATED[core.c15];
   const parts: CheckState[] = [core.c05, core.c06, core.c12, noClose];
