@@ -17,8 +17,8 @@ import { formationHistoryApi, type ApiCursor, type ApiTrade } from '@/services/f
 import { useFormationHistoryStore } from '@/store/useFormationHistoryStore';
 import { loadAll } from '@/hooks/useMarketRates';
 
-const LOCK_NAME = 'grid-formation-history';
-const CHANNEL_NAME = 'grid-formation-history';
+export const LOCK_NAME = 'grid-formation-history';
+export const CHANNEL_NAME = 'grid-formation-history';
 /** Worker'ın bir istekte kabul ettiği en çok kayıt */
 const CHUNK = 500;
 
@@ -26,14 +26,14 @@ const CHUNK = 500;
 const versions = (forms: readonly HistoryForm[]) => Object.fromEntries(forms.map((f) => [f, RULE_VERSION[f]]));
 
 /** Kayıtlı satırdan tarama girdisi: worker'a özgü alanlar atılır */
-const asRecord = (t: ApiTrade): HistoryRecord => {
+export const asRecord = (t: ApiTrade): HistoryRecord => {
   const rec: Partial<ApiTrade> = { ...t };
   delete rec.ended;
   delete rec.updated_at;
   return rec as HistoryRecord;
 };
 
-function scanInWorker(worker: Worker | null, request: HistoryScanRequest): Promise<HistoryScanResponse> {
+export function scanInWorker(worker: Worker | null, request: HistoryScanRequest): Promise<HistoryScanResponse> {
   if (!worker) return new Promise((resolve) => setTimeout(() => resolve(runHistoryScan(request)), 0));
   return new Promise((resolve) => {
     const done = (res: HistoryScanResponse) => {
@@ -52,7 +52,7 @@ function scanInWorker(worker: Worker | null, request: HistoryScanRequest): Promi
 }
 
 /** Ein Produkt: fünf Zeiteinheiten laden (Kontext plus M5, ab `from` mit Vorlauf), suchen, schreiben. Gibt die neuen Kursoren zurück. */
-async function scanSymbol(p: {
+export async function scanSymbol(p: {
   accountId: string; symbol: string; settings: HistorySettings; setKey: string; cursors: ApiCursor[]; open: HistoryRecord[];
   offsetSec: number | null; signal: AbortSignal; worker: Worker | null; id: number;
 }): Promise<ApiCursor[]> {
@@ -101,6 +101,15 @@ async function scanSymbol(p: {
   return formationHistoryApi.sync(accountId, { ...body, scanned_from: from, scanned_to: to, complete_to: completeTo, trades: final }, signal);
 }
 
+/** Liest die Aufzeichnung einer Einstellungs-Menge vom Worker und schreibt die Kopie in den Speicher (Sätze, Zeilen, Kursoren) */
+export async function readHistorySet(accountId: string, setKey: string, signal: AbortSignal): Promise<{ trades: ApiTrade[]; cursors: ApiCursor[] }> {
+  const [sets, got] = await Promise.all([formationHistoryApi.sets(accountId, signal), formationHistoryApi.trades(accountId, setKey, signal)]);
+  if (signal.aborted) throw new DOMException('aborted', 'AbortError');
+  useFormationHistoryStore.getState().setSets(accountId, sets);
+  useFormationHistoryStore.getState().setCopy(accountId, setKey, { rows: [...openRows(got.trades), ...endedRows(got.trades)], cursors: got.cursors, fetchedAt: Date.now() });
+  return got;
+}
+
 /**
  * Formations-Verlauf (1202-A3, PR 4): liest die Aufzeichnung der gewählten Einstellungs-Menge vom Worker und rechnet nur den noch nicht gesuchten Bereich nach
  * (je Produkt ab dem Kursor, ohne Kursor 10 Tage). Läuft nur, solange das Fenster „Geçmiş“ offen ist (1202-A3.20); die Favoritensuche schreibt nichts.
@@ -140,13 +149,7 @@ export function useFormationHistorySync({ active, accountId, symbols, settings, 
     let worker: Worker | null = null;
     let reqId = 0;
 
-    const read = async (): Promise<{ trades: ApiTrade[]; cursors: ApiCursor[] }> => {
-      const [sets, got] = await Promise.all([formationHistoryApi.sets(accountId, signal), formationHistoryApi.trades(accountId, setKey, signal)]);
-      if (signal.aborted) throw new DOMException('aborted', 'AbortError');
-      useFormationHistoryStore.getState().setSets(accountId, sets);
-      useFormationHistoryStore.getState().setCopy(accountId, setKey, { rows: [...openRows(got.trades), ...endedRows(got.trades)], cursors: got.cursors, fetchedAt: Date.now() });
-      return got;
-    };
+    const read = () => readHistorySet(accountId, setKey, signal);
 
     const run = async () => {
       holding = true;

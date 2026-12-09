@@ -92,7 +92,7 @@ Step 2, 2026-12-08: `scripts/features/run.sh e2e BKT-32`: 19 tests passed. 7 del
 - [x] Step 1: tabs (BKT-33).
 - [x] Step 2: pure functions.
 - [x] Step 3: Formation tab, filters, Pie and Findings (BKT-35).
-- [ ] Step 4: backward scan (measurement first).
+- [ ] Step 4: backward scan. Measurement done (`2026-12-09-backtest-backward-scan-measurement.md`). **2a done** (engine `lib/formation/backwardScan.ts`, hook `useFormationBackwardScan`, worker gap check, BKT-37). **2b open** (start control, estimate, progress, cancel; needs Halil's design approval).
 - [x] Step 5: the other 9 views (BKT-36).
   - Views, in the order of the design: Pie, Findings, Heat map, Ranking, Podium, Cube, Scatter, Drill-down, Curves, Consistency, Compare. Each view is one file in `components/backtest/formation/` and gets the same filtered rows.
   - New pure functions in `backtestStats.ts`: `equityCurve`, `scatterOf`, `robustCombos`, `monthGrid`. Unit tests: `backtest-formation-views-lib.spec.ts`.

@@ -689,6 +689,23 @@
       "tests": 3
     }
   },
+  "BKT-37": {
+    "api": {
+      "datum": "2026-12-09",
+      "status": "passed",
+      "tests": 1
+    },
+    "e2e": {
+      "datum": "2026-12-09",
+      "status": "passed",
+      "tests": 9
+    },
+    "unit": {
+      "datum": "2026-12-09",
+      "status": "passed",
+      "tests": 4
+    }
+  },
   "BOT-01": {
     "live": {
       "datum": "2026-11-09",
@@ -1392,6 +1409,18 @@
       "datum": "2026-12-08",
       "status": "passed",
       "tests": 25
+    }
+  },
+  "FRM-54": {
+    "api": {
+      "datum": "2026-12-09",
+      "status": "passed",
+      "tests": 1
+    },
+    "unit": {
+      "datum": "2026-12-09",
+      "status": "passed",
+      "tests": 4
     }
   },
   "FRM-55": {

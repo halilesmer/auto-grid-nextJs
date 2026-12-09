@@ -1,0 +1,113 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { isAbortError } from '@/lib/apiError';
+import { ratesWindow, TIMEFRAME_SEC } from '@/lib/analysis/candles';
+import { runBackwardScan, type BackwardDeps, type BackwardProgress, type BackwardResult } from '@/lib/formation/backwardScan';
+import { HISTORY_FORMS } from '@/lib/formation/history';
+import { setKeyOf, type HistorySettings } from '@/lib/formation/historyView';
+import { brokerNow, brokerToday, DAY_SEC, dayStart } from '@/lib/serverTime';
+import { formationHistoryApi } from '@/services/formationHistoryApi';
+import { loadAll } from '@/hooks/useMarketRates';
+import { asRecord, CHANNEL_NAME, LOCK_NAME, readHistorySet, scanInWorker, scanSymbol } from '@/hooks/useFormationHistorySync';
+
+export interface BackwardScanStart {
+  accountId: string;
+  symbols: readonly string[];
+  settings: HistorySettings;
+  /** Aralık başı (MT5 saniyesi) */
+  rangeStart: number;
+  offsetSec: number | null;
+}
+
+export interface BackwardScanState {
+  running: boolean;
+  progress: BackwardProgress | null;
+  result: BackwardResult | null;
+  /** Çalışmayı bitiremeyen hata (worker'a ulaşılamadı vb.) */
+  error: boolean;
+}
+
+const IDLE: BackwardScanState = { running: false, progress: null, result: null, error: false };
+
+/**
+ * Geriye tarama (1208-B1 adım 4, BKT-37): seçilen ürünlerin formasyon geçmişini `rangeStart`'a kadar uzatır (`runBackwardScan`: ürün başına bugünkü ileri tarama,
+ * sonra 30 günlük parçalar, parça başına bir yazım). Yalnız `start` ile çalışır; Geçmiş penceresi bu kancayı kullanmaz ve davranışı değişmez.
+ * Hesap başına aynı Web Lock'u (`grid-formation-history`) alır: ileri tarama ve geriye tarama aynı anda koşmaz. İlerleme yalnız bu kancanın durumundadır
+ * (`useFormationHistoryStore.progress` Geçmiş penceresine aittir ve değişmez). `cancel` parça sınırında durdurur; yazılan parçalar kalır, sonraki başlatma
+ * kayıtlı `scanned_from`'dan sürer.
+ */
+export function useFormationBackwardScan(): BackwardScanState & { start: (p: BackwardScanStart) => void; cancel: () => void } {
+  const [state, setState] = useState<BackwardScanState>(IDLE);
+  const controller = useRef<AbortController | null>(null);
+
+  const cancel = useCallback(() => controller.current?.abort(), []);
+  // Sayfadan çıkınca durdur: parça sınırında biter
+  useEffect(() => () => controller.current?.abort(), []);
+
+  const start = useCallback((p: BackwardScanStart) => {
+    if (controller.current && !controller.current.signal.aborted && state.running) return;
+    const ctl = new AbortController();
+    controller.current = ctl;
+    const { signal } = ctl;
+    setState({ running: true, progress: null, result: null, error: false });
+    const setKey = setKeyOf(p.settings);
+    const { accountId } = p;
+
+    const run = async () => {
+      let worker: Worker | null = null;
+      try {
+        try {
+          worker = new Worker(new URL('../lib/formation/historyScan.worker.ts', import.meta.url));
+        } catch {
+          worker = null;
+        }
+        let id = 0;
+        const got = await readHistorySet(accountId, setKey, signal);
+        const now = p.offsetSec !== null ? brokerNow(p.offsetSec) : Date.now() / 1000;
+        const end = dayStart(brokerToday(p.offsetSec ?? 0)) + DAY_SEC;
+        const deps: BackwardDeps = {
+          loadCandles: async (symbol, tf, from, to, sig) => {
+            const win = ratesWindow(from, to, TIMEFRAME_SEC[tf]);
+            return loadAll(accountId, { symbol, timeframe: tf, from: win.from, to: win.to }, sig);
+          },
+          scan: (request) => scanInWorker(worker, request),
+          sync: (body, sig) => formationHistoryApi.sync(accountId, body, sig),
+          forward: (symbol, cursors, sig) =>
+            scanSymbol({
+              accountId, symbol, settings: p.settings, setKey, cursors, open: got.trades.filter((t) => t.symbol === symbol && !t.ended).map(asRecord),
+              offsetSec: p.offsetSec, signal: sig, worker, id: -(++id),
+            }),
+        };
+        const result = await runBackwardScan({
+          symbols: p.symbols, settings: p.settings, setKey, cursors: got.cursors, rangeStart: p.rangeStart, now, end, forms: HISTORY_FORMS, signal, deps,
+          onProgress: (progress) => setState((s) => ({ ...s, progress })),
+        });
+        // Tarayıcı kopyasını ve öteki sekmeleri yenile (iptalde de: yazılan parçalar görünsün)
+        await readHistorySet(accountId, setKey, new AbortController().signal).catch(() => undefined);
+        if (typeof BroadcastChannel !== 'undefined') {
+          const channel = new BroadcastChannel(CHANNEL_NAME);
+          channel.postMessage({ type: 'synced', accountId, setKey });
+          channel.close();
+        }
+        setState({ running: false, progress: null, result, error: false });
+      } catch (err) {
+        if (!isAbortError(err) && !signal.aborted) console.error('Formation backward scan unreachable', err);
+        setState({ running: false, progress: null, result: null, error: !isAbortError(err) && !signal.aborted });
+      } finally {
+        worker?.terminate();
+      }
+    };
+
+    if (typeof navigator !== 'undefined' && navigator.locks) {
+      navigator.locks.request(`${LOCK_NAME}:${accountId}`, { signal }, run).catch((err) => {
+        if (!isAbortError(err)) console.error('Formation history lock failed', err);
+        setState((s) => (s.running ? { ...IDLE } : s));
+      });
+    } else {
+      void run();
+    }
+  }, [state.running]);
+
+  return { ...state, start, cancel };
+}

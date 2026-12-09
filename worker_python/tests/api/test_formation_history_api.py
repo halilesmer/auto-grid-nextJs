@@ -129,6 +129,24 @@ def test_gap_is_409_and_set_limit_is_409(client, multi, monkeypatch):
     assert sync(client, multi["anna"], set_key="other").status_code == 409
 
 
+@pytest.mark.feature("BKT-37")
+def test_backward_gap_is_409_with_recorded_start_and_old_forward_packets_pass(client, multi):  # 1208-B1 adım 4
+    h = multi["anna"]
+    assert sync(client, h, scanned_from=T0 + 5000, scanned_to=T0 + 6000, complete_to=T0 + 6000).status_code == 200
+    res = sync(client, h, scanned_from=T0, scanned_to=T0 + 3000, complete_to=T0 + 3000)
+    assert res.status_code == 409
+    detail = res.json()["detail"]
+    assert detail["code"] == "gap" and detail["scanned_from"] == T0 + 5000 and detail["scanned_to"] == T0 + 6000
+    # bitişik geriye parça: öndeki boş paket parça sonunda, son paket aralığı taşır
+    assert sync(client, h, scanned_from=T0 + 5000, scanned_to=T0 + 5000, complete_to=T0 + 5000).status_code == 200
+    assert sync(client, h, scanned_from=T0 + 4000, scanned_to=T0 + 5000, complete_to=T0 + 5000).status_code == 200
+    # eski ön yüzün ileri taraması: öndeki boş paketler kayıtlı sonda, ardından uzatan paket
+    for a, b in ((T0 + 6000, T0 + 6000), (T0 + 6000, T0 + 7000)):
+        assert sync(client, h, scanned_from=a, scanned_to=b, complete_to=b).status_code == 200
+    cur = client.get(f"/api/formation-history/1001?set={SET}", headers=h).json()["cursors"][0]
+    assert (cur["scanned_from"], cur["scanned_to"]) == (T0 + 4000, T0 + 7000)
+
+
 def test_pagination(client, multi):
     trades = []
     for i in range(3):
