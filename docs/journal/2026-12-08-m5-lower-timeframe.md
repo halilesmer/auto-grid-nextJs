@@ -58,6 +58,8 @@ Rules that now read M5 under M15:
 - Red on the code before the change (commit 53f53495, same tests in a separate worktree): all 11 rule tests failed. Examples: ABCD-20 "unmet" instead of "met", BUT-16 "unmeasurable" instead of "met", G8 `null` instead of `true`, ENC-01 trend `undefined` instead of "up", Erken dönüş without trade.
 - Green after the change: 13 passed.
 - `tsc --noEmit` and `eslint` clean.
+- Changed expectations (follow from decision B, no check was relaxed): `formation-ask.spec.ts` (FRM-48) expects the scan timeframes D1, H4, H1, M15 and M5. `formation-page.spec.ts` (FRM-30) expects 5 rate requests per favorite scan instead of 4.
+- First precheck: 9 failures. Seven were the expectations above. Two (`chart-one-chart.spec.ts`, UI-22, M5 chart) had an empty M5 chart: the mock first gave no M5 candles to every M5 request of a test with fixed candles. Now only the M5 request of the formation search (period `LOAD_DAYS.M5`) gets no candles.
 
 ### Golden difference
 - Full output before and after (`GOLDEN_FULL_DIR`), 826 files: all fixture keys are equal. The fixtures load one timeframe only.
