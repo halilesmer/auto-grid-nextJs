@@ -99,6 +99,7 @@ Step 2, 2026-12-08: `scripts/features/run.sh e2e BKT-32`: 19 tests passed. 7 del
   - Rule: Podium and the "five most robust" line list only combinations with a total R above zero (`robustCombos`). If none wins, Podium shows a note.
   - Click on a row or point opens no chart window yet (step 6). The design has this click in Ranking, Podium, Heat map, Cube, Scatter, Drill-down (third column) and Compare; nothing replaces it.
   - Curves use SVG, not `createChart` (lint rule unchanged).
+  - Fix after review (Halil, 2026-12-09): Scatter labels use `placeLabels` (four places, hidden if all are taken). Cube bars use a relative scale (`cubeBarHeight`) with the legend "longest bar = X R".
 - [ ] Step 6: chart window, default tab Formation.
   - The window component is complete (BKT-34, `components/backtest/TradeChartWindow.tsx`). No page uses it.
   - Lint exception (Halil, 2026-12-09): `TradeChartWindow.tsx` alone may call `createChart`. It is a read-only trade chart with no toolbar and no drawing tools. Colors come from `chartTheme`, digits from the rates response, as in `ChartCore`.
