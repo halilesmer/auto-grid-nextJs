@@ -24,19 +24,28 @@ import { selectAccount, useAccountStore } from '@/store';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { useBacktestFormationStore } from '@/store/useBacktestFormationStore';
 import { useFormationHistoryStore } from '@/store/useFormationHistoryStore';
+import { CompareView } from './CompareView';
+import { ConsistencyView } from './ConsistencyView';
+import { CubeView } from './CubeView';
+import { CurvesView } from './CurvesView';
+import { DrillView } from './DrillView';
 import { FindingsView } from './FindingsView';
+import { HeatView } from './HeatView';
 import { PieView } from './PieView';
+import { PodiumView } from './PodiumView';
+import { RankView } from './RankView';
+import { ScatterView } from './ScatterView';
 import { SymbolFilter } from './SymbolFilter';
 import { TF_ORDER, useBtText } from './btText';
 
-const VIEWS = ['pie', 'findings'] as const;
+const VIEWS = ['pie', 'findings', 'heat', 'rank', 'podium', 'cube', 'scatter', 'drill', 'curves', 'cons', 'cmp'] as const;
 type View = (typeof VIEWS)[number];
 const NO_ROWS: HistoryRow[] = [];
 const NO_RECENT: string[] = [];
 const select = 'w-full min-w-0 rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground';
 
 /**
- * Reiter „Formation“ der Seite /backtest (1208-B1 Schritt 3, BKT-35): Filterkarte, Ansichten „Pie“ und „Findings“. Die Suche läuft im Browser
+ * Reiter „Formation“ der Seite /backtest (1208-B1 Schritt 3 und 5, BKT-35/36): Filterkarte und 11 Ansichten (Pie, Findings und die 9 weiteren). Die Suche läuft im Browser
  * (`useFormationHistorySync`, der Worker speichert nur); die Auswahl der Menge ist eigener Zustand, `useFormationHistoryStore.selectedKey` bleibt unberührt.
  */
 export function FormationBacktest() {
@@ -197,7 +206,17 @@ export function FormationBacktest() {
         layoutId="bt-formation-views"
         variant="segment"
       />
-      {view === 'pie' ? <PieView rows={rows} badges={badges} /> : <FindingsView rows={rows} />}
+      {view === 'pie' && <PieView rows={rows} badges={badges} />}
+      {view === 'findings' && <FindingsView rows={rows} />}
+      {view === 'heat' && <HeatView rows={rows} />}
+      {view === 'rank' && <RankView rows={rows} />}
+      {view === 'podium' && <PodiumView rows={rows} />}
+      {view === 'cube' && <CubeView rows={rows} />}
+      {view === 'scatter' && <ScatterView rows={rows} />}
+      {view === 'drill' && <DrillView rows={rows} />}
+      {view === 'curves' && <CurvesView rows={rows} />}
+      {view === 'cons' && <ConsistencyView rows={rows} />}
+      {view === 'cmp' && <CompareView rows={rows} />}
     </div>
   );
 }

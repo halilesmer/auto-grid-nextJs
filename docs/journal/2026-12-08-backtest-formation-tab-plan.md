@@ -4,7 +4,7 @@ author: Claude
 type: plan
 status: open
 pr: [790, 791]
-features: [BKT-32, BKT-33, BKT-35]
+features: [BKT-32, BKT-33, BKT-35, BKT-36]
 areas: [frontend, backtest, formation-history]
 ---
 
@@ -82,7 +82,9 @@ Step 3, 2026-12-09: see the verification table for the commands and results. Not
 | `npx playwright test e2e/mocked/backtest-formation.spec.ts e2e/mocked/backtest-tabs.spec.ts --project=mocked` (step 3) | 8 passed |
 | `backtest-formation-filter-lib.spec.ts` and `backtest-formation-stats-lib.spec.ts` | 25 passed |
 
-Steps 4 to 6: not verified. The design was checked on 2026-12-08: 73 states of the final design page were run in Node (each view, filter combinations, empty selections, clicks). 7 defects in the design code were found and fixed.
+Step 5, 2026-12-09: `backtest-formation-views-lib.spec.ts` (7 tests) and `backtest-formation-views.spec.ts` (13 tests: each view opens, empty selection, few samples, a losing set, one sort change); see the PR for `precheck.sh`.
+
+Steps 4 and 6: not verified. The design was checked on 2026-12-08: 73 states of the final design page were run in Node (each view, filter combinations, empty selections, clicks). 7 defects in the design code were found and fixed.
 
 Step 2, 2026-12-08: `scripts/features/run.sh e2e BKT-32`: 19 tests passed. 7 deliberate defects in `backtestStats.ts` (sort order, rounding, two label limits, pie order, weakest group) each made at least one test fail.
 
@@ -91,7 +93,12 @@ Step 2, 2026-12-08: `scripts/features/run.sh e2e BKT-32`: 19 tests passed. 7 del
 - [x] Step 2: pure functions.
 - [x] Step 3: Formation tab, filters, Pie and Findings (BKT-35).
 - [ ] Step 4: backward scan (measurement first).
-- [ ] Step 5: the other 9 views.
+- [x] Step 5: the other 9 views (BKT-36).
+  - Views, in the order of the design: Pie, Findings, Heat map, Ranking, Podium, Cube, Scatter, Drill-down, Curves, Consistency, Compare. Each view is one file in `components/backtest/formation/` and gets the same filtered rows.
+  - New pure functions in `backtestStats.ts`: `equityCurve`, `scatterOf`, `robustCombos`, `monthGrid`. Unit tests: `backtest-formation-views-lib.spec.ts`.
+  - Rule: Podium and the "five most robust" line list only combinations with a total R above zero (`robustCombos`). If none wins, Podium shows a note.
+  - Click on a row or point opens no chart window yet (step 6). The design has this click in Ranking, Podium, Heat map, Cube, Scatter, Drill-down (third column) and Compare; nothing replaces it.
+  - Curves use SVG, not `createChart` (lint rule unchanged).
 - [ ] Step 6: chart window, default tab Formation.
   - The window component is complete (BKT-34, `components/backtest/TradeChartWindow.tsx`). No page uses it.
   - Lint exception (Halil, 2026-12-09): `TradeChartWindow.tsx` alone may call `createChart`. It is a read-only trade chart with no toolbar and no drawing tools. Colors come from `chartTheme`, digits from the rates response, as in `ChartCore`.

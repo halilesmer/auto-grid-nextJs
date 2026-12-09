@@ -222,3 +222,113 @@ export function pieSlices(rows: readonly HistoryRow[]): PieSlice[] {
     .map((f) => ({ form: f.form, wins: f.wins, share: allWins === 0 ? 0 : f.wins / allWins, n: f.n, hitRate: f.hitRate }))
     .sort((a, b) => b.wins - a.wins || a.form.localeCompare(b.form));
 }
+
+/**
+ * Birikimli R eğrisi (1208-B1 adım 5, BKT-36): 0'dan başlar, kapanış sırasıyla; aynı anda kapananlar tek adımdır (düşüş hesabıyla aynı kural).
+ * R değeri olmayan satır girmez. Hiç işlem yoksa `[0]`.
+ */
+export function equityCurve(rows: readonly HistoryRow[]): number[] {
+  const byClose = new Map<number, number>();
+  for (const r of traded(rows)) byClose.set(closeOf(r), (byClose.get(closeOf(r)) ?? 0) + r.result_r);
+  let equity = 0;
+  const points = [0];
+  for (const [, r] of [...byClose].sort((a, b) => a[0] - b[0])) {
+    equity = clean(equity + r);
+    points.push(equity);
+  }
+  return points;
+}
+
+/** Eksen sınırı, en uç noktanın bu kat üstündedir (uç noktanın yazısı çerçeveden taşmasın) */
+const AXIS_PAD = 1.1;
+
+/** Saçılım grafiğinde en az bu kadar işlemi olan kombinasyon çizilir */
+export const SCATTER_MIN_N = 3;
+
+export interface ScatterPoint {
+  key: string;
+  form: HistoryForm;
+  tf: HistoryRow['tf'];
+  n: number;
+  avgR: number;
+  totalR: number;
+  /** Yatay yer: n / xMax (0–1) */
+  fx: number;
+  /** Dikey yer: avgR / yMax (−1…1) */
+  fy: number;
+  /** Nokta yarıçapı (px): toplam R büyüdükçe büyür, en çok 19 */
+  radius: number;
+}
+
+export interface Scatter {
+  points: ScatterPoint[];
+  /** Yatay eksenin üst sınırı (işlem sayısı): en büyük n'nin %10 üstü, en az 10; en sağdaki nokta ve yazısı kesilmez */
+  xMax: number;
+  /** Dikey eksenin sınırı (±ort. R): en büyük |ort. R|'nin %10 üstü, en az 0,5 */
+  yMax: number;
+  /** „Sağlam bölge“ yatayda bu yerden başlar (`MIN_SAMPLE / xMax`); dikeyde ort. R > 0 */
+  zoneFrom: number;
+}
+
+/** Formasyon × zaman dilimi noktaları; eksenler veriye göre ölçeklenir, eksen sınırı noktayı kırpmaz */
+export function scatterOf(rows: readonly HistoryRow[]): Scatter {
+  const combos = groupStats(rows, ['form', 'tf']).filter((g) => g.stats.n >= SCATTER_MIN_N);
+  const xMax = Math.max(10, Math.ceil(Math.max(0, ...combos.map((g) => g.stats.n)) * AXIS_PAD));
+  const yMax = Math.max(0.5, ...combos.map((g) => Math.abs(g.stats.avgR) * AXIS_PAD));
+  return {
+    points: combos.map((g) => ({
+      key: g.key,
+      form: g.form,
+      tf: g.tf,
+      n: g.stats.n,
+      avgR: g.stats.avgR,
+      totalR: g.stats.totalR,
+      fx: g.stats.n / xMax,
+      fy: g.stats.avgR / yMax,
+      radius: 5 + Math.min(14, Math.abs(g.stats.totalR) / 2),
+    })),
+    xMax,
+    yMax,
+    zoneFrom: MIN_SAMPLE / xMax,
+  };
+}
+
+/**
+ * Övülebilecek kombinasyonlar (formasyon × zaman dilimi), puana göre: yeterli örnekli olanlar (en az 3 tane varsa yalnız onlar, yoksa hepsi);
+ * toplamı artıda olmayan hiç girmez. Podyum ilk 3'ü, saçılımın „en sağlam beş“ satırı ilk 5'i alır.
+ */
+export function robustCombos(rows: readonly HistoryRow[]): ComboGroup[] {
+  const all = groupStats(rows, ['form', 'tf']);
+  const sampled = all.filter((g) => g.stats.n >= MIN_SAMPLE);
+  return (sampled.length >= 3 ? sampled : all).filter((g) => g.stats.totalR > 0);
+}
+
+export interface MonthGridRow {
+  form: HistoryForm;
+  /** `months` ile aynı sırada; o ayda işlem yoksa null */
+  cells: (MonthStat | null)[];
+  positiveMonths: number;
+  activeMonths: number;
+}
+
+export interface MonthGrid {
+  /** İşlem olan bütün aylar (`YYYY-MM`), eskiden yeniye */
+  months: string[];
+  /** Formasyon başına bir satır, puana göre */
+  rows: MonthGridRow[];
+}
+
+/** Formasyon × ay tablosu (tutarlılık görünümü) */
+export function monthGrid(rows: readonly HistoryRow[]): MonthGrid {
+  const groups = groupStats(rows, ['form']);
+  const months = [...new Set(groups.flatMap((g) => g.stats.months.map((m) => m.month)))].sort();
+  return {
+    months,
+    rows: groups.map((g) => ({
+      form: g.form,
+      cells: months.map((m) => g.stats.months.find((x) => x.month === m) ?? null),
+      positiveMonths: g.stats.positiveMonths,
+      activeMonths: g.stats.months.length,
+    })),
+  };
+}
