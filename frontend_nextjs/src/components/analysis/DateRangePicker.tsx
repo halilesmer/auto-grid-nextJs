@@ -55,6 +55,11 @@ function rangeText(range: DayRange, allLabel: string) {
   return `${start} – ${end}`;
 }
 
+/** Gewählter Zeitraum als Text (Vorauswahl-Name oder Tage), z. B. für Abzeichen neben anderen Filtern */
+export function rangeLabel(value: RangeSelection, today: DayString, t: (key: MessageKey) => string): string {
+  return 'preset' in value ? t(PRESET_KEYS[value.preset]) : rangeText(resolveRange(value, today), t('analysis.range.all'));
+}
+
 interface DateRangePickerProps {
   value: RangeSelection;
   /** Heutiger Brokertag (Brokeruhr des Kontos) */
@@ -62,13 +67,15 @@ interface DateRangePickerProps {
   onChange: (value: RangeSelection) => void;
   /** Die Kontoliste lädt (1119-A19.1): auf dem Desktop der Kopfleiste blass und gesperrt, gleiche Maße */
   loading?: boolean;
+  /** Beim Öffnen springt der Cursor in das Feld „Von“ (Formations-Backtest, BKT-35) */
+  focusFrom?: boolean;
 }
 
 /**
  * Zeitraum in Brokertagen (MT5-Zeit): Vorauswahlen, Kalender und Eingabe als TT.MM.JJ.
  * Gerechnet wird in src/lib/serverTime.ts; der Kalender zeigt nur Tage an.
  */
-export function DateRangePicker({ value, today, onChange, loading = false }: DateRangePickerProps) {
+export function DateRangePicker({ value, today, onChange, loading = false, focusFrom = false }: DateRangePickerProps) {
   const t = useT();
   const barLoading = useBarLoading(loading);
   const range = resolveRange(value, today);
@@ -93,7 +100,7 @@ export function DateRangePicker({ value, today, onChange, loading = false }: Dat
       panelClassName="w-[min(calc(100vw-2rem),36rem)]"
       fitHeight
     >
-      <RangePanel value={value} range={range} today={today} onChange={onChange} />
+      <RangePanel value={value} range={range} today={today} onChange={onChange} focusFrom={focusFrom} />
     </DropdownMenu>
   );
 }
@@ -103,11 +110,13 @@ function RangePanel({
   range,
   today,
   onChange,
+  focusFrom,
 }: {
   value: RangeSelection;
   range: DayRange;
   today: DayString;
   onChange: (value: RangeSelection) => void;
+  focusFrom: boolean;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -206,6 +215,8 @@ function RangePanel({
               placeholder={t('analysis.range.format')}
               inputMode="numeric"
               data-testid="range-from"
+              autoFocus={focusFrom}
+              onFocus={focusFrom ? (e) => e.target.select() : undefined}
             />
           </InputField>
           <InputField

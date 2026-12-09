@@ -4,7 +4,7 @@ author: Claude
 type: plan
 status: open
 pr: [790, 791]
-features: [BKT-32, BKT-33]
+features: [BKT-32, BKT-33, BKT-35]
 areas: [frontend, backtest, formation-history]
 ---
 
@@ -58,6 +58,20 @@ Product filter: "Favorites" (the formation favorites of the chart page), "All" (
 
 The most robust combination can have a negative total R, when all combinations with enough trades lose. Step 3 must read `best.stats.totalR` before the text praises the combination.
 
+## Step 3: decisions
+| Point | Decision |
+|---|---|
+| Sets | The trend rule selects the chart trend settings with that rule. `setKeyOf` gives the set key. A set that does not exist is created by the scan (`useFormationHistorySync`). The tab keeps its own selection; `useFormationHistoryStore.selectedKey` stays untouched. |
+| Rows | The browser copy holds at most 1500 rows. The tab reads the full set from the worker when a scan ends and uses the copy before and when the worker is not reachable. |
+| Symbols to scan | Favorites: the favorites list. One product: that product. All: the products that the set already holds (rows and cursors). |
+| Count at an option | Trades with R under the other filters, including the date range. The own dimension is skipped (`optionCount`). |
+| Findings text | The best combination is praised only when its total R is above zero. Else the text says "lost the least". A formation with total R of zero or less gets its own sentence. No "answer" line. |
+| Pie | A selected slice is a state of the view. It does not change a filter. When the filters remove the selected formation, the view goes back to the general card. |
+| Date range | The tab uses the URL range of `useAnalysisParams`, like the Grid tab. `DateRangePicker` got `focusFrom` and `rangeLabel`. |
+| Texts | New area file `i18n/messages/btFormation.ts` (messages and hints). The old key `backtest.tab.formation.empty` is gone. |
+
+Step 3, 2026-12-09: see the verification table for the commands and results. Not done: the other 9 views, the chart window (steps 5, 6), clickable rows in Findings (no chart window yet).
+
 ## Verification
 | Command | Result |
 |---|---|
@@ -65,14 +79,17 @@ The most robust combination can have a negative total R, when all combinations w
 | `scripts/features/precheck.sh` (step 1, before the rebase on PR 790) | see the PR description |
 | `scripts/features/run.sh BKT-33` (after the rebase) | 3 passed; catalog check, `tsc` ok; lint 0 errors |
 
-Steps 3 to 6: not verified. The design was checked on 2026-12-08: 73 states of the final design page were run in Node (each view, filter combinations, empty selections, clicks). 7 defects in the design code were found and fixed.
+| `npx playwright test e2e/mocked/backtest-formation.spec.ts e2e/mocked/backtest-tabs.spec.ts --project=mocked` (step 3) | 8 passed |
+| `backtest-formation-filter-lib.spec.ts` and `backtest-formation-stats-lib.spec.ts` | 25 passed |
+
+Steps 4 to 6: not verified. The design was checked on 2026-12-08: 73 states of the final design page were run in Node (each view, filter combinations, empty selections, clicks). 7 defects in the design code were found and fixed.
 
 Step 2, 2026-12-08: `scripts/features/run.sh e2e BKT-32`: 19 tests passed. 7 deliberate defects in `backtestStats.ts` (sort order, rounding, two label limits, pie order, weakest group) each made at least one test fail.
 
 ## Open points
 - [x] Step 1: tabs (BKT-33).
 - [x] Step 2: pure functions.
-- [ ] Step 3: Formation tab, filters, Pie and Findings.
+- [x] Step 3: Formation tab, filters, Pie and Findings (BKT-35).
 - [ ] Step 4: backward scan (measurement first).
 - [ ] Step 5: the other 9 views.
 - [ ] Step 6: chart window, default tab Formation.
