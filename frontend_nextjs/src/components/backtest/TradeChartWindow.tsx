@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Loader2, X } from 'lucide-react';
 import { CandlestickSeries, ColorType, createChart, type IChartApi, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts';
-import { TF_LABEL } from '@/components/formation/FormationFavoritesBar';
 import { Modal } from '@/components/ui/modal';
 import { Tooltip } from '@/components/ui/tooltip';
 import { WindowGrip } from '@/components/ui/window-move';
@@ -125,7 +124,7 @@ function TradeWindowBody({ record, accountId, onClose }: { record: HistoryRecord
       <div data-window-header className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <WindowGrip className="-mx-2" />
         <h3 className="text-[17px] font-bold">
-          {record.symbol} · {t(`formation.form.${record.form}` as MessageKey)} · {TF_LABEL[record.tf]}
+          {record.symbol} · {t(`formation.form.${record.form}` as MessageKey)} · {record.tf}
         </h3>
         <span className="text-[13px] text-muted-foreground">{t('backtest.trade.sideEntry', { side: t(`formation.side.${record.side}` as MessageKey), date })}</span>
         <span className={cn('ml-auto flex items-baseline gap-1.5 text-[13px] font-bold', TONE_CLASS[tone])} data-testid="backtest-trade-result" data-tone={tone}>

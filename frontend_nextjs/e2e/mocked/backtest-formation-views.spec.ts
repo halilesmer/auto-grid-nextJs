@@ -343,11 +343,8 @@ function seedChart(worker: MockWorker) {
 
 const tradeWindow = (page: Page) => page.getByTestId('backtest-trade-window');
 
-/** Pencere başlığı zaman dilimini uygulamanın etiketiyle yazar (mevcut bileşen, BKT-34) */
-const TF_LABEL: Record<string, string> = { H1: '1h', H4: '4h', D1: 'D' };
-
 async function expectWindow(page: Page, symbol: string, form: string, tf: string) {
-  await expect(tradeWindow(page).locator('h3')).toHaveText(`${symbol} · ${formName(form)} · ${TF_LABEL[tf]}`);
+  await expect(tradeWindow(page).locator('h3')).toHaveText(`${symbol} · ${formName(form)} · ${tf}`);
   await page.getByTestId('backtest-trade-close').click();
   await expect(tradeWindow(page)).toHaveCount(0);
 }
