@@ -684,9 +684,30 @@
   },
   "BKT-33": {
     "e2e": {
-      "datum": "2026-12-08",
+      "datum": "2026-12-09",
       "status": "passed",
       "tests": 3
+    }
+  },
+  "BKT-34": {
+    "e2e": {
+      "datum": "2026-12-09",
+      "status": "passed",
+      "tests": 2
+    }
+  },
+  "BKT-35": {
+    "e2e": {
+      "datum": "2026-12-09",
+      "status": "passed",
+      "tests": 11
+    }
+  },
+  "BKT-36": {
+    "e2e": {
+      "datum": "2026-12-09",
+      "status": "passed",
+      "tests": 31
     }
   },
   "BKT-37": {
