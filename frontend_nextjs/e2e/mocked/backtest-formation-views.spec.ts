@@ -314,6 +314,17 @@ test.describe('BKT Formation-Reiter: weitere Ansichten', () => {
   });
 });
 
+test.describe('BKT Formation-Reiter: Scatter vor den Daten', () => {
+  test('Saçılım kayıt gelmeden açılırsa etiketler veri gelince yine çizilir', { tag: '@BKT-36' }, async ({ page, worker }) => {
+    seed(worker);
+    worker.formationHistoryGetDelayMs = 1500;
+    await page.goto(URL);
+    await open(page, 'scatter');
+    await expect(page.getByTestId('bt-scatter-empty')).toBeVisible();
+    await expect(page.getByTestId('bt-scatter-label').first()).toBeVisible();
+  });
+});
+
 /** Pencere testi: aynı kayıt, her işlemin X A B C D noktaları ve onları kapsayan H4 mumları var */
 const H4 = 14400;
 const POINTS = { X: { time: NOW - 14 * DAY, price: 1.05 }, A: { time: NOW - 13 * DAY, price: 1.13 }, B: { time: NOW - 12 * DAY, price: 1.08 }, C: { time: NOW - 11 * DAY, price: 1.115 }, D: { time: NOW - 10 * DAY, price: 1.095 } };

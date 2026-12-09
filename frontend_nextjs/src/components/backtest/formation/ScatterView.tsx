@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Tooltip } from '@/components/ui/tooltip';
 import { groupStats, robustCombos, scatterOf } from '@/lib/formation/backtestStats';
 import type { HistoryRow } from '@/lib/formation/historyView';
@@ -14,20 +14,19 @@ import type { OpenTrade } from './useTradeWindow';
 const LABEL_CHAR_PX = 6;
 const LABEL_H = 12;
 
-/** Çizim alanının ölçüsü (px); ölçülene kadar 0 (etiket çizilmez) */
+/** Çizim alanının ölçüsü (px); ölçülene kadar 0 (etiket çizilmez). Ref işlevdir: veri sonradan gelince beliren alan da ölçülür. */
 function useSize() {
-  const ref = useRef<HTMLDivElement>(null);
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
-    const el = ref.current;
     if (!el) return;
     const measure = () => setSize({ width: el.clientWidth, height: el.clientHeight });
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
-  return { ref, size };
+  }, [el]);
+  return { ref: setEl, size };
 }
 
 /** Görünüm „Saçılım“ (BKT-36): yatay işlem sayısı, dikey ortalama R; nokta büyüklüğü |toplam R|. Çizim HTML'dir (SVG metni yok). */
