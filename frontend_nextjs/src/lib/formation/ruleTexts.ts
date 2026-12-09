@@ -77,7 +77,7 @@ export const RULE_TEXTS: Record<string, Text> = {
   'BAT-05': ['B, XA’nın Fib 0,5’ine ulaşır', 'B reaches Fib 0.5 of XA', 'B erreicht Fib 0,5 von XA'],
   'BAT-06': ['C, AB’nin en az düzeltmesine ulaşır', 'C reaches the minimum correction of AB', 'C erreicht die Mindestkorrektur von AB'],
   'BAT-07': ['D, XA’nın Fib 0,886’sında ve B’nin ötesinde', 'D sits at Fib 0.886 of XA, beyond B', 'D liegt bei Fib 0,886 von XA, jenseits von B'],
-  'BAT-08': ['C düzeltme derinliği en az Fib 0,382 (üst sınırı GAR-16 belirler)', 'The correction depth of C is at least Fib 0.382 (GAR-16 sets the upper limit)', 'Korrekturtiefe von C mindestens Fib 0,382 (die Obergrenze setzt GAR-16)'],
+  'BAT-08': ['C düzeltme derinliği Fib 0,382 – 0,728', 'The correction depth of C is Fib 0.382 to 0.728', 'Korrekturtiefe von C zwischen Fib 0,382 und 0,728'],
   'BAT-09': ['AB=CD D’si ile Bat D’si yakın (ATR)', 'The AB=CD D and the Bat D are close (ATR)', 'AB=CD-D und Bat-D liegen nah (ATR)'],
   'BAT-10': SPACE,
   'BAT-11': ZONE_D_IN,
