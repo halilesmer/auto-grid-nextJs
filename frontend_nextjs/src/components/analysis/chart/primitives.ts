@@ -20,10 +20,10 @@ import type {
   UTCTimestamp,
 } from 'lightweight-charts';
 import { TREND_HIT_PX, nearestDistance, toScreenSegments, type ScreenSegment } from '@/lib/chart/trendHit';
-type Draw = (target: Parameters<IPrimitivePaneRenderer['draw']>[0]) => void;
+export type Draw = (target: Parameters<IPrimitivePaneRenderer['draw']>[0]) => void;
 
 /** Gemeinsame Hülle: hält Chart/Serie, zeichnet über eine Funktion, fordert Neuzeichnen an. */
-abstract class BasePrimitive implements ISeriesPrimitive<Time> {
+export abstract class BasePrimitive implements ISeriesPrimitive<Time> {
   protected chart: IChartApiBase<Time> | null = null;
   protected series: ISeriesApi<SeriesType, Time> | null = null;
   private requestUpdate: (() => void) | null = null;
