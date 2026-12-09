@@ -150,3 +150,17 @@ Method: `chunked backward scan equals one pass` in `e2e/live/formation-history-s
 
 "Same" compares status, end time, result R and the two open flags. No difference was found for 60 days. Limit: 60 days is the longest range that fits in one pass; 182 days could not be compared.
 
+## Check B11.2 (2026-12-09, real browser): time per chunk in the Web Worker
+Method: the app on `localhost:3000` (Chromium of the app browser pane, DEMO account of the test account note), product EURUSD selected alone, date range from 2026-06-12. The scan started by itself after the forward scan (decision 1209-B9.1 = A). An XHR logger in the page recorded the end of each `sync` request; the time between two ends is the chunk time (scan in the Web Worker plus one write of about 0.1 s). The scan wrote formation history records of the DEMO account (normal use of the page, no order). Load average of the Mac during the run: 3.8 (1 minute) to 8.7 (5 minutes).
+
+| Step | Time |
+|---|---|
+| Forward step (5 candle requests, nothing to scan) | 0.6 s |
+| Candle load for the whole range (5 timeframes, 6 requests) | 3.3 s |
+| Chunk 1 to 5 (30 days each) | 5.2 / 6.9 / 7.8 / 4.8 / 5.3 s (mean 6.0 s) |
+| Chunk 6 (20.9 days) | 4.2 s |
+| Whole backward scan of one product, 170 days | 38.2 s |
+| Records written | 11 + 14 + 19 + 25 + 17 + 10 = 96 |
+
+The strip estimated "about 40 seconds" at the start; the scan took 38 s. The mean chunk time in the browser (6.0 s) matches the Node measurement (6.3 s per chunk: 42–46 s over 7 chunks). The estimate constants stay (6.5 s per chunk, 3 s candle load per product). One product, one run: the spread between chunks (4.2 to 7.8 s) is large; with 20 products the total can differ more.
+
