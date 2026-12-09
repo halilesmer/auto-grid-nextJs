@@ -127,7 +127,7 @@ const D1_DOWN = mirror(D1_UP);
 
 // ---- Reihen: Signale am D --------------------------------------------------------------------------------------
 
-/** Hochs 130@14, 135@38, 138@62: Wave-Spitze am Hoch 138 (7,18) unter der am Hoch 135 (9,84), RSI am Hoch 138 = 88,5 */
+/** Hochs 130@14, 135@38, 138@62: Wave-Spitze am Hoch 138 (7,56) unter der am Hoch 135 (10,30), RSI am Hoch 138 = 88,5 */
 const DIV_BEAR = zig([100, 130, 112, 135, 120, 138], 12);
 /** Das dritte Hoch 150: Wave-Spitze stärker, keine Divergenz */
 const DIV_NONE = zig([100, 130, 112, 135, 120, 150], 12);

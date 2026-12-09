@@ -5,7 +5,7 @@ Formasyon kontrolü (1208-A4) sırasında toplanan notlar (1208-A7). İleride bi
 ## 1. Kural türleri ve sonuç
 
 - **Zorunlu** kuralların hepsi tutarsa formasyon **geçerli**.
-- Biri tutmazsa **geçersiz**.
+- Biri tutmazsa **geçersiz**. İstisna (AB=CD): D henüz beklenirken yalnız yapıyı kuran zorunlular (ABCD-01, 02, 04, 05, 06) ve dışlayan olaylar geçersiz yapar; öteki zorunlular D'yi bekler.
 - Biri gri (ölçülemiyor) ise **oluşuyor**.
 - **Takviye** kuralları yalnız sayaçtır, sonucu değiştirmez.
 - **Dışlayan** olay olursa formasyon geçersiz.

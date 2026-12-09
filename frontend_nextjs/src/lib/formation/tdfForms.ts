@@ -47,7 +47,7 @@ interface BoxBase {
 export type TdfBase = FlagBase | TriangleBase | BowlBase | BoxBase;
 
 /**
- * `zoneGeometry` mit Gedächtnis: die Zone hängt nur von der Fraktalkerze, ihren direkten Nachbarn, der Seite ab (frz.ts). Die Basen und ihre Messung fragen dieselben
+ * `zoneGeometry` mit Gedächtnis: die Zone hängt nur von der Fraktalkerze, ihren direkten Nachbarn und der Seite ab (frz.ts). Die Basen und ihre Messung fragen dieselben
  * Zonen sehr oft (jede Änderungskerze, jede Suche der Regel B). Gemerkt je Kerze-Objekt, geprüft an denselben Nachbar-Objekten (fehlt der rechte Nachbar, ist es ein anderer Eintrag).
  * Die Zone wird nur gelesen.
  */

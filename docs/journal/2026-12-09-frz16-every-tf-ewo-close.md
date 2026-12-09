@@ -73,7 +73,9 @@ In the scan results (same candidate before and after): 33 check states changed (
 
 ## Verification
 - The new tests were red before the change (4 failed) and are green after it.
-- `scripts/features/precheck.sh`: see the pull request.
+- `scripts/features/precheck.sh`: PRECHECK OK, e2e 5810 passed, 0 failed, 0 flaky; worker, lint and tsc ok.
+- Read-only review (`reviewer`): no critical finding. FEATURES.md, two test comments and one sentence of the explainer were corrected after it.
+- `scripts/features/rule-version-check.mjs`: exit 0.
 
 ## Why
 - The timeframe parameter of `zoneGeometry` was removed and not kept unused: a parameter without an effect suggests a difference between timeframes.
