@@ -231,6 +231,11 @@ export const ABCD_PARAMS = {
   maxCdAb: 1.618,
   /** ABCD-11 (Annahme): „nahe“ = Abstand höchstens dieses Vielfache der ATR(14) der Formations-Zeiteinheit */
   nearAtr: 0.5,
+  /**
+   * ABCD-28 (Annahme, Halil 1208-A6.2.6): Faktoren der BC-Inversion, D = C + k × |C − B| in Richtung B (CD/BC = k). Bei reinem AB=CD liegt D bei BC-Inversion 1/r.
+   * „Nahe“ wie ABCD-11 (`nearAtr`).
+   */
+  bcInversion: [1.618, 2, 2.618],
   /** ABCD-18 (Annahme): RSI(7) kurz vor dem Extrem */
   rsiNear: { sell: 75, buy: 25 },
   /** ABCD-23 (Annahme): Untergrenze, so viele volumenstarke Kerzen in Richtung C → D schließen aus; zusätzlich müssen sie die schmalen Kerzen im D-Bein übertreffen (Impuls-Vergleich wie SIG-37, 1126-A20.2.1.1) */

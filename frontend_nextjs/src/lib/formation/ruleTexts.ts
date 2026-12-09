@@ -45,6 +45,7 @@ export const RULE_TEXTS: Record<string, Text> = {
   'ABCD-25': ['Zaman dilimi M1 veya M5', 'Timeframe is M1 or M5', 'Zeiteinheit M1 oder M5'],
   'ABCD-26': ['Trend D’den önce döndü, C kırıldı', 'The trend turned before D and broke C', 'Trend dreht vor D und bricht C'],
   'ABCD-27': ['Girişte hacimli ters mum (ilk test hariç)', 'A candle with volume against the trade at the entry (except the first test)', 'Beim Einstieg eine volumenstarke Kerze gegen den Trade (außer beim ersten Test)'],
+  'ABCD-28': ['D, BC inversion 1,618 / 2,0 / 2,618 seviyesine yakın', 'D is near a BC inversion of 1.618, 2.0 or 2.618', 'D liegt nahe einer BC-Inversion von 1,618, 2,0 oder 2,618'],
 
   'GAR-01': FRACTAL_AB,
   'GAR-02': ALT,

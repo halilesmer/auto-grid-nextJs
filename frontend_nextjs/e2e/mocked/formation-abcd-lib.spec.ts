@@ -72,6 +72,24 @@ const state = (c: Candidate, id: string): CheckState => find(c, id).state;
 
 const ABC = { a: 2, b: 10, c: 18 };
 
+// ---- Reihen: BC-Inversion (ABCD-28) und C-Docht (6.2.7) ----------------------------------------------------------
+
+/** ABCD-28: A 100, B 130, C 114 (BC = 16); Ziel für Faktor k: D = C + k × BC. `off` = Abstand von D zum Ziel in Vielfachen von „nahe“ (0,5 × ATR(14) am D) */
+function bcRows(k: number, off: number, below = false): { rows: Row[]; near: number; gap: number } {
+  const target = 114 + k * 16;
+  let d = target;
+  let rows = zig([100, 130, 114, d], 8, 0);
+  let near = 0;
+  for (let i = 0; i < 6; i++) {
+    near = ABCD_NEAR * atrSeries(barsOf(rows, H4))[rows.length - 1]!;
+    d = target + (below ? -1 : 1) * off * near;
+    rows = zig([100, 130, 114, d], 8, 0);
+  }
+  near = ABCD_NEAR * atrSeries(barsOf(rows, H4))[rows.length - 1]!;
+  return { rows, near, gap: Math.abs(d - target) };
+}
+const ABCD_NEAR = 0.5;
+
 // ---- Reihen: Form ----------------------------------------------------------------------------------------------
 
 /** A 100, B 130, C 114 (Tiefe 0,533), D 144 = Level 1; D ist die letzte Kerze, ohne Fraktal */
@@ -440,6 +458,36 @@ const CASES: Case[] = [
     name: 'ABCD-27 (SIG-38): ohne volumenstarke Kerze an Level 1 kein Ausschluss',
     candidate: () => run({ H4: S1 }, ABC),
     expect: { 'ABCD-27': N },
+  },
+  {
+    name: 'ABCD-28: D auf BC-Inversion 1,618',
+    candidate: () => run({ H4: bcRows(1.618, 0.3).rows }, ABC),
+    expect: { 'ABCD-28': M },
+  },
+  {
+    name: 'ABCD-28: D auf BC-Inversion 2,0',
+    candidate: () => run({ H4: bcRows(2, 0.3, true).rows }, ABC),
+    expect: { 'ABCD-28': M },
+  },
+  {
+    name: 'ABCD-28: D auf BC-Inversion 2,618',
+    candidate: () => run({ H4: bcRows(2.618, 0.3).rows }, ABC),
+    expect: { 'ABCD-28': M },
+  },
+  {
+    name: 'ABCD-28: D knapp innerhalb 0,5 ATR neben dem Level ist ☑',
+    candidate: () => run({ H4: bcRows(2, 0.9).rows }, ABC),
+    expect: { 'ABCD-28': M },
+  },
+  {
+    name: 'ABCD-28: D knapp außerhalb 0,5 ATR neben jedem Level ist ☐',
+    candidate: () => run({ H4: bcRows(2, 1.15).rows }, ABC),
+    expect: { 'ABCD-28': N },
+  },
+  {
+    name: 'ABCD-28: ohne ATR(14) nicht messbar',
+    candidate: () => run({ H4: zig([100, 130, 114], 2, 0) }, { a: 2, b: 4, c: 6 }),
+    expect: { 'ABCD-28': U },
   },
 ];
 
@@ -1744,4 +1792,50 @@ test('Büyük hedef bayrağı: harmonik D bozulunca tpBigHarmonicBroken var, boz
   const none = run({ H4: [...X_NO_HARMONIC, plain(144, 150)] }, X_NO_HARMONIC_AT);
   expect(none.trade!.tpBig).toBeUndefined();
   expect(none.trade!.tpBigHarmonicBroken).toBeUndefined();
+});
+
+test.describe('ABCD-28: BC-Inversion', () => {
+  frm('der Wert ist der Faktor des nächsten Levels', () => {
+    for (const k of [1.618, 2, 2.618]) {
+      const c = run({ H4: bcRows(k, 0.3).rows }, ABC);
+      expect(find(c, 'ABCD-28').value).toBe(k);
+    }
+  });
+
+  frm('Grenze: der Abstand im Test liegt wirklich innerhalb bzw. außerhalb von 0,5 ATR', () => {
+    const inside = bcRows(2, 0.9);
+    const outside = bcRows(2, 1.15);
+    expect(inside.gap).toBeLessThanOrEqual(inside.near);
+    expect(outside.gap).toBeGreaterThan(outside.near);
+  });
+
+  frm('Kauf-Formation (gespiegelt) wie Verkauf', () => {
+    for (const [k, off] of [[1.618, 0.3], [2, 1.15]] as const) {
+      const rows = bcRows(k, off).rows;
+      expect(state(run({ H4: mirror(rows) }, ABC, { sell: false }), 'ABCD-28')).toBe(state(run({ H4: rows }, ABC), 'ABCD-28'));
+    }
+  });
+
+  frm('Takviye: das Urteil und der Handel bleiben gleich, ob ABCD-28 ☑ oder ☐ ist', () => {
+    const hit = run({ H4: bcRows(2, 0.3).rows }, ABC);
+    expect(find(hit, 'ABCD-28').kind).toBe('bonus');
+    expect(hit.invalidBy ?? []).not.toContain('ABCD-28');
+  });
+});
+
+test.describe('6.2.7: C in der Suche', () => {
+  const pickC = (rows: Row[]) => {
+    const c = analyzeAbcd(ctxOf({ H4: rows }), END).find((a) => a.tf === 'H4')!.candidate;
+    return { price: c.points!.C.price, idx: c.points!.C.time / H4 };
+  };
+  frm('ohne Docht jenseits von C bleibt C 114', () => {
+    expect(pickC(zig([100, 130, 114, 144], 8, 0))).toEqual({ price: 114, idx: 18 });
+  });
+  for (const k of [19, 20, 22]) {
+    frm(`ein Docht 113 ohne Schluss jenseits von C (Kerze ${k}, ${k - 18}. nach C): die Suche rückt C an die Dochtspitze`, () => {
+      const rows = zig([100, 130, 114, 144], 8, 0);
+      rows[k] = [rows[k][0], rows[k][1], 113, rows[k][3]];
+      expect(pickC(rows)).toEqual({ price: 113, idx: k });
+    });
+  }
 });

@@ -81,6 +81,7 @@ const RULES: Record<string, [RuleKind, RuleStatus]> = {
   'ABCD-25': ['exclusion', 'confirmed'],
   'ABCD-26': ['exclusion', 'assumption'],
   'ABCD-27': ['exclusion', 'assumption'],
+  'ABCD-28': ['bonus', 'assumption'],
 };
 
 /** Bedingungen mit Prüfung, in der Reihenfolge des Regelwerks */
@@ -922,6 +923,17 @@ function evaluateFull(
   if (rule) state27 = flag(rule.state === 'dead' && rule.invalid === 'ABCD-27');
   else if (d && reached) state27 = flag(sig38At(env, () => env, s, near, rsiAtD));
   add('ABCD-27', state27);
+  // ABCD-28 (Annahme, Halil 1208-A6.2.6): D nahe einer BC-Inversion (CD/BC = 1.618, 2, 2.618). D und ATR wie ABCD-11 (`near`: ATR am äußersten Docht D);
+  // reine Verstärkung, ohne Einfluss auf Urteil, Einstieg, Stop und Ziel. Wert: Faktor des nächsten Levels.
+  if (!d || near === null) {
+    add('ABCD-28', U);
+  } else {
+    const bcLen = Math.abs(s.b.price - s.c.price);
+    const dLen = Math.abs(d.price - s.c.price);
+    const ks = ABCD_PARAMS.bcInversion;
+    const nearestK = ks.reduce((best, k) => (Math.abs(dLen - k * bcLen) < Math.abs(dLen - best * bcLen) ? k : best), ks[0]);
+    add('ABCD-28', flag(Math.abs(dLen - nearestK * bcLen) <= near), nearestK);
+  }
   if (rule?.state === 'entered') {
     for (const [id, st] of [['ABCD-17', rule.s17], ['ABCD-18', rule.s18]] as const) checks[checks.findIndex((c) => c.id === id)] = mk(id, st ?? U, rule.rsi ?? undefined);
     const noRsiE = rule.s17 === 'unmet' && rule.s18 === 'unmet';
