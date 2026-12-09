@@ -15,9 +15,10 @@ const eslintConfig = defineConfig([
     },
   },
   // Tek mum grafiği vardır; CurveChart ve EquityOverlay yalnız çizgi gösterir. Kural: docs/journal/2026-11-01-unified-chart-page.md
+  // TradeChartWindow: salt okunur işlem grafiği, araç çubuğu ve çizim araçları yok (1209-A1.1)
   {
     files: ["src/**"],
-    ignores: ["src/components/analysis/chart/ChartCore.tsx", "src/components/analysis/stats/CurveChart.tsx", "src/components/backtest/EquityOverlay.tsx"],
+    ignores: ["src/components/analysis/chart/ChartCore.tsx", "src/components/analysis/stats/CurveChart.tsx", "src/components/backtest/EquityOverlay.tsx", "src/components/backtest/TradeChartWindow.tsx"],
     rules: {
       "no-restricted-imports": ["error", { paths: [{
         name: "lightweight-charts",

@@ -76,6 +76,9 @@ Step 2, 2026-12-08: `scripts/features/run.sh e2e BKT-32`: 19 tests passed. 7 del
 - [ ] Step 4: backward scan (measurement first).
 - [ ] Step 5: the other 9 views.
 - [ ] Step 6: chart window, default tab Formation.
+  - The window component is complete (BKT-34, `components/backtest/TradeChartWindow.tsx`). No page uses it.
+  - Lint exception (Halil, 2026-12-09): `TradeChartWindow.tsx` alone may call `createChart`. It is a read-only trade chart with no toolbar and no drawing tools. Colors come from `chartTheme`, digits from the rates response, as in `ChartCore`.
+  - To do: connect the window to the tab, make Formation the default tab, move the e2e tests to `?tab=grid`, add a render test.
 - [ ] SVG text with values did not show in the design tool. This is a defect of the design tool only; the product uses HTML or lightweight-charts labels.
 
 ## Lessons
