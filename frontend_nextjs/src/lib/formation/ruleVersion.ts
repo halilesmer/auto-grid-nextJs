@@ -13,7 +13,7 @@ export const RULE_VERSION: Record<ScanFormation, number> = {
   ABCD: 7,
   GAR: 5,
   BAT: 5,
-  BUT: 3,
+  BUT: 4,
   CRB: 5,
   CYP: 7,
   CDT: 5,
