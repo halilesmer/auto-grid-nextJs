@@ -2555,6 +2555,15 @@ kategorien:
           - "Unter „Findings“ eine leere Auswahl, eine mit unter 8 Handeln und eine Trendregel, deren beste Kombination verliert, wählen: die Texte stimmen."
         erwartet: "Alle Filter wirken auf beide Ansichten; die Zahlen folgen den übrigen Filtern; Scheibenwahl und Rückkehr ändern keinen Filter; Findings lobt nie eine Kombination mit negativer Summe und hat keine Zeile „Antwort“."
 
+      - id: BKT-34
+        titel: "Backtest Formasyon: Chartfenster für einen Handel (Plan 1208-B1, Schritt 6, Baustein)"
+        beschreibung: "Baustein, noch auf keiner Seite eingebaut. TradeChartWindow (record: HistoryRecord | null, accountId, onClose) zeigt einen Handel der Formationsaufzeichnung im Fenster: Kopf mit Produkt, Formation, Zeiteinheit, Seite, Einstiegsdatum, Ergebnis und R (farbig); Kerzen aus /market/{id}/rates (useMarketRates) mit gelbem Band über Formation und Handel, blassen Kontextkerzen (12 je Seite), Punkten mit Namen und Schenkellinie, gestrichelten Linien Stop, Einstieg, TP1, TP2 und großem Ziel sowie einem Ring am Ende; ein laufender Handel reicht bis zur letzten Kerze und heißt „offen“. Der Link öffnet die Chartseite in einem neuen Tab (Produkt, Formation, Zeiteinheit, bei beendetem Handel `at` = Schluss der Endkerze). Escape, Klick auf den Hintergrund und × schließen. Die reinen Daten (Bereich, Punkte, Linien, Band, Marke, Adresse) stehen in src/lib/formation/tradeChart.ts."
+        code: [frontend_nextjs/src/lib/formation/tradeChart.ts, frontend_nextjs/src/components/backtest/TradeChartWindow.tsx, frontend_nextjs/src/components/backtest/tradeChartPrimitive.ts, frontend_nextjs/e2e/mocked/backtest-formation-trade-chart-lib.spec.ts]
+        tiers: [e2e]
+        pruefung:
+          - "Playwright-Logiktest e2e/mocked/backtest-formation-trade-chart-lib.spec.ts ausführen (@BKT-34: beendeter Handel, AB=CD ohne X, laufender Handel, Verkauf mit einem Ziel, Stop und Einstieg als Ende, fehlende Kerzen, Abfragefenster, Adresse der Chartseite)."
+        erwartet: "Die Tests bestehen. Das Fenster selbst wird mit dem Einbau in den Reiter Formasyon per Oberflächentest geprüft."
+
   # ---------------------------------------------------------------------------
   - id: FRM
     titel: Formationserkennung

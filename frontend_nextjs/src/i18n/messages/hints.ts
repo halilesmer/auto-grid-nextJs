@@ -743,6 +743,7 @@ const existingHints = defineArea(
     "formation.ask.show.hint": "Formasyon kartını açar.",
     "chart.formation.found.hint": "Son formasyon taramasının sonucu: tüm zaman dilimlerinde bulunan aday sayısı ve bu zaman dilimindeki aday sayısı. 8 saniye sonra kaybolur. Telefonda sonuç bildirim olarak gelir.",
     "formation.ask.retry.hint": "Taramayı yeniden başlatır.",
+    'backtest.trade.openChart.hint': 'Grafik sayfasını yeni sekmede açar: aynı ürün, formasyon ve zaman dilimi; biten işlemde bitiş mumunun kapanışında, süren işlemde canlı.',
   },
   {
     "backtest.tab.formation.hint": "Shows the backtest based on the formation history: filters, pie and findings.",
@@ -1478,6 +1479,7 @@ const existingHints = defineArea(
     "formation.ask.show.hint": "Opens the formation card.",
     "chart.formation.found.hint": "Result of the last formation search: candidates found on all timeframes and on this timeframe. Disappears after 8 seconds. On the phone the result comes as a notification.",
     "formation.ask.retry.hint": "Starts the search again.",
+    'backtest.trade.openChart.hint': 'Opens the chart page in a new tab: same product, pattern and period; for an ended trade at the close of its ending candle, for a running trade live.',
   },
   {
     "backtest.tab.formation.hint": "Zeigt den Backtest aus der Formations-Historie: Filter, Torte und Befunde.",
@@ -2213,6 +2215,7 @@ const existingHints = defineArea(
     "formation.ask.show.hint": "Öffnet die Formationskarte.",
     "chart.formation.found.hint": "Ergebnis der letzten Formationssuche: gefundene Kandidaten auf allen Zeiteinheiten und auf dieser Zeiteinheit. Verschwindet nach 8 Sekunden. Auf dem Telefon kommt das Ergebnis als Meldung.",
     "formation.ask.retry.hint": "Startet die Suche erneut.",
+    'backtest.trade.openChart.hint': 'Öffnet die Chartseite in einem neuen Tab: gleiches Produkt, Formation und Zeiteinheit; bei beendetem Handel zum Schluss der Endkerze, bei laufendem live.',
   },
 );
 
