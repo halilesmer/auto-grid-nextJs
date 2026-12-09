@@ -121,6 +121,9 @@ test.describe('FRM-52 Alarm-Matrix', () => {
   });
 
   test('+ fügt ein Produkt hinzu: oben mit Auswahl des Bereichs, am Bereich direkt; Favoriler schreibt die Favoritenliste', { tag: '@FRM-52' }, async ({ page, worker }) => {
+    // Die Klicks warten auf die Favoriten-Suche der Seite (Hauptthread). Auf dem CI-Runner dauert der Test 23–29 s (main) von 30 s und lief einmal über (32 s, PR 793);
+    // die Suche selbst ist nicht langsamer geworden (Journal 2026-12-09-frz16-every-tf-ewo-close). Nur die Zeit, keine Prüfung ändert sich.
+    test.slow();
     await open(page, worker);
     await page.getByTestId('alarm-add').click();
     await expect(page.getByTestId('alarm-add-menu')).toBeVisible();

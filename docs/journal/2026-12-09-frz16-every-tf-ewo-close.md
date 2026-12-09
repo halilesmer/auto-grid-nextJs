@@ -77,6 +77,21 @@ In the scan results (same candidate before and after): 33 check states changed (
 - Read-only review (`reviewer`): no critical finding. FEATURES.md, two test comments and one sentence of the explainer were corrected after it.
 - `scripts/features/rule-version-check.mjs`: exit 0.
 
+## CI failure of the pull request
+- Symptom: `formation-alarm-matrix.spec.ts` "+ fügt ein Produkt hinzu" exceeded the 30 s test timeout in CI (32 s, also in the retry). In the five `main` runs before it, the same test took 23 s to 29 s.
+- Question: does the new code make the formation search slower? Measured with the build before and after the change, in alternating order:
+
+| Measurement | Before | After |
+|---|---|---|
+| In-browser scan time (`data-scan-ms`, CPU throttled 4×, 2 × 10 runs, median) | 1058 / 1068 ms | 1065 / 1060 ms |
+| Sum of long tasks of the page (same runs, median) | 8254 / 8384 ms | 8329 / 8312 ms |
+| The failed test alone, 1 worker | 5.9 s | 5.9 s |
+| The failed test, `--repeat-each=30 --workers=6`, failed runs (two rounds) | 14 and 11 | 22 and 8 |
+
+- Cause: time, not the product. The favorites scan of the page blocks the main thread, and the clicks wait for it. The failures under load follow the load of the machine, not the build.
+- Fix: this one test has `test.slow()`, as in PR 784. The assertions did not change.
+- Evidence after the fix: the same test, `--repeat-each=30 --workers=6 --retries=0`: 30 of 30 passed (longest 50 s).
+
 ## Why
 - The timeframe parameter of `zoneGeometry` was removed and not kept unused: a parameter without an effect suggests a difference between timeframes.
 - The wave source is a constant in `WAVE_PARAMS`. It is not bound to the trend settings of the user, because these settings act only on the line.
