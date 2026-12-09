@@ -131,3 +131,11 @@ Confidence: medium. Only 2 products were measured. Products with more formations
 - The load of the Mac was not under control (6 to 41 under the lock).
 - Finding 3 (forward scan, M15 record open longer than 20 days) is a risk only; no defect was seen in the live data.
 - The cause of the memory growth in one pass (which memo) was not examined. A smaller memo would allow longer chunks; the gain from 30 to 45 days is small (CPU time the same).
+
+## Decision and state (2026-12-09, phase 2a)
+The coordinator accepted the recommendation without change. Phase 2a (engine and worker, no interface) is in the PR with catalog ID BKT-37: 30-day chunks from new to old, one candle load per product, `recheck` of open records up to now before each write, leading packets at the chunk end, worker gap check with `scanned_to` (409, `code: "gap"`, `scanned_from` in the detail). Still open:
+- 2b: start control, estimate, progress display and cancel button (Halil approves the design first).
+- Finding 3 (forward scan, M15 record open longer than 20 days) stays a risk; separate work.
+- The chunked result was not compared with one pass over the same range on real candles (the one pass does not fit in the browser heap). Only a range up to about 60 days can be compared.
+- Compute time in the real browser (Web Worker) is not measured yet.
+

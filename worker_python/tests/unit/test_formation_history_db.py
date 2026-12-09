@@ -142,6 +142,53 @@ def test_cursor_gap_is_rejected_and_nothing_is_written():
     assert db.list_trades(ACC, SET)["cursors"][0]["scanned_to"] == T0 + 1000
 
 
+@pytest.mark.feature("BKT-37")
+def test_backward_chunk_adjacent_overlapping_and_gap():  # 1208-B1 adım 4: geriye tarama
+    push(a=T0 + 5000, b=T0 + 6000)
+    push([trade("adjacent", entry_time=T0 + 4500, valid_at=T0 + 4600, checked_to=T0 + 6000)], a=T0 + 4000, b=T0 + 5000)  # bitişik
+    cur = db.list_trades(ACC, SET)["cursors"][0]
+    assert (cur["scanned_from"], cur["scanned_to"]) == (T0 + 4000, T0 + 6000)
+    push(a=T0 + 3500, b=T0 + 4200)  # üst üste biner
+    assert db.list_trades(ACC, SET)["cursors"][0]["scanned_from"] == T0 + 3500
+    with pytest.raises(db.CursorGapError) as err:
+        push([trade("hole")], a=T0, b=T0 + 3000)  # 3000 < 3500: arada boşluk kalırdı
+    assert (err.value.scanned_from, err.value.scanned_to) == (T0 + 3500, T0 + 6000)
+    assert db.list_trades(ACC, SET)["total"] == 1  # hiçbir şey yazılmadı
+    assert db.list_trades(ACC, SET)["cursors"][0]["scanned_from"] == T0 + 3500
+
+
+@pytest.mark.feature("BKT-37")
+def test_backward_gap_is_checked_with_scanned_to_not_complete_to():
+    push(a=T0 + 5000, b=T0 + 6000)
+    # parça kayıtlı başlangıca değiyor (scanned_to = 5000) ama mumları eksik (complete_to = 4200): bitişiktir, `partial_from` işaretler
+    push(a=T0 + 4000, b=T0 + 5000, complete=T0 + 4200)
+    cur = db.list_trades(ACC, SET)["cursors"][0]
+    assert (cur["scanned_from"], cur["scanned_to"], cur["partial_from"]) == (T0 + 4000, T0 + 6000, T0 + 4200)
+
+
+@pytest.mark.feature("BKT-37")
+def test_backward_leading_empty_packet_at_chunk_end_is_adjacent():
+    push(a=T0 + 5000, b=T0 + 6000)
+    # öndeki paket: aralık boş, parça sonunda (= kayıtlı başlangıç); son paket aralığı taşır
+    push([trade("lead")], a=T0 + 5000, b=T0 + 5000)
+    push([trade("last", entry_time=T0 + 4500, valid_at=T0 + 4600)], a=T0 + 4000, b=T0 + 5000)
+    cur = db.list_trades(ACC, SET)["cursors"][0]
+    assert (cur["scanned_from"], cur["scanned_to"]) == (T0 + 4000, T0 + 6000)
+    assert db.list_trades(ACC, SET)["total"] == 2
+
+
+@pytest.mark.feature("BKT-37")
+def test_forward_leading_empty_packets_of_an_old_client_still_pass():
+    # eski ön yüz (ileri tarama): öndeki paketler scanned_from = scanned_to = kayıtlı son; son paket ileriye uzatır
+    push(a=T0, b=T0 + 1000)
+    push([trade("lead")], a=T0 + 1000, b=T0 + 1000)
+    push([trade("last2", entry_time=T0 + 1100, valid_at=T0 + 1200)], a=T0 + 1000, b=T0 + 2000)
+    # ilk taramada `now − 10 gün`: kayıtlı başlangıçtan önce olamaz; eşitse öndeki paket de geçer
+    push(a=T0, b=T0)
+    cur = db.list_trades(ACC, SET)["cursors"][0]
+    assert (cur["scanned_from"], cur["scanned_to"]) == (T0, T0 + 2000)
+
+
 def test_rule_version_increase_restarts_that_form_only():
     push(versions={"BUT": 1, "GAR": 1}, a=T0, b=T0 + 1000)
     push(versions={"BUT": 2, "GAR": 1}, a=T0 + 900, b=T0 + 2000)

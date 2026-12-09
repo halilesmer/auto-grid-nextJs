@@ -41,9 +41,10 @@ class SetLimitError(Exception):
 class CursorGapError(Exception):
     """Tarama aralığı kayıtlı aralığa bitişik değil (arada taranmamış boşluk kalırdı)."""
 
-    def __init__(self, symbol: str, form: str, scanned_to: int):
-        super().__init__(f"gap before {symbol}/{form}: recorded up to {scanned_to}")
-        self.symbol, self.form, self.scanned_to = symbol, form, scanned_to
+    def __init__(self, symbol: str, form: str, scanned_to: int, scanned_from: int | None = None):
+        # `scanned_to`: kayıtlı aralığın sonu (ileri boşluk); `scanned_from`: kayıtlı aralığın başı (geriye boşluk, 1208-B1 adım 4)
+        super().__init__(f"gap before {symbol}/{form}: recorded {scanned_from} to {scanned_to}")
+        self.symbol, self.form, self.scanned_to, self.scanned_from = symbol, form, scanned_to, scanned_from
 
 
 def is_ended(status: str, big_open: bool, reentry_open: bool = False) -> bool:
@@ -168,7 +169,12 @@ def _upsert_cursor(conn: sqlite3.Connection, acc: str, set_key: str, symbol: str
     if version < row["rule_version"]:
         return  # eski kuralla çalışan bir istemci: imleç yerinde kalır
     if scanned_from > row["scanned_to"]:
-        raise CursorGapError(symbol, form, row["scanned_to"])
+        raise CursorGapError(symbol, form, row["scanned_to"], row["scanned_from"])
+    # Geriye tarama (1208-B1 adım 4): kayıtlı başlangıcın öncesine yazılan parça, `scanned_to` ile kayıtlı başlangıca değmeli ya da onu aşmalı.
+    # `complete_to` değil `scanned_to`: eksik mumlu parça da bitişiktir (`partial_from` işaretler). İleri taramanın öndeki boş paketleri
+    # (scanned_from = scanned_to = kayıtlı sonu ya da en geç şimdi − 10 gün) bu denetime girmez: scanned_from kayıtlı başlangıçtan küçük değildir.
+    if scanned_from < row["scanned_from"] and scanned_to < row["scanned_from"]:
+        raise CursorGapError(symbol, form, row["scanned_to"], row["scanned_from"])
     old_partial = row["partial_from"]
     if partial_from is None:
         merged_partial = old_partial if old_partial is not None and old_partial >= complete_to else None
