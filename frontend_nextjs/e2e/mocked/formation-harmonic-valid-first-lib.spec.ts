@@ -2,7 +2,9 @@
  * Gültig geht vor auch bei den Harmoniken (1205-A1.3 = C, Entscheidung 1207-A8): ist der beste Kandidat der letzten Kerze gültig, hat ein ungültiger laufender
  * Handel keinen Vorrang (1121-A1.3); ein gültiger laufender Handel behält ihn. AB=CD bleibt ohne C: seine Einstiegsregel (1126-A20.2.1.2) lässt nur einen
  * Handel zu, dessen Urteil zum Schluss der Einstiegskerze gültig ist, und das Urteil friert dort ein (1130-A1.1).
- * Die Fälle: bat-sell-h4-02 (Bat Verkauf, ungültig seit Kerze 100, gültig ab Kerze 105) und f2618-sell-h4-02 (Crab Verkauf, ungültig seit Kerze 55, gültig ab Kerze 68).
+ * Die Fälle: bat-sell-h4-02 (Bat Verkauf, ungültig seit Kerze 100, gültig ab Kerze 105) und f2618-sell-h4-02 (Crab Verkauf).
+ * 1209-A16.1 giriş kuralı: die Crab steigt ohne RSI-Extrem am D erst mit einer Umkehrkerze ein; auf diesen reinen H4-Reihen gibt es keine, also hat die
+ * Crab hier keinen Handel und keinen Vorrang zu verteilen. Die Vorrangregel prüft der Bat-Fall.
  * Der Vergleich Kerze für Kerze (Schalter `harmonicValidFirst`) hält fest: C ändert die Anzeige nur von einem ungültigen zu einem gültigen Handel, nie weg von einem gültigen.
  */
 import { readdirSync, readFileSync } from 'node:fs';
@@ -66,17 +68,11 @@ test('Bat: der gültige Kandidat der letzten Kerze steht vor dem ungültigen lau
   expect(at?.trade?.entryIdx).toBe(105);
 });
 
-test('Crab: ein später eingegangener gültiger laufender Handel behält den Vorrang, der ungültige davor wird übersprungen (1205-A1.3, 1207-A8)', { tag: ['@FRM-14', '@FRM-54'] }, () => {
+test('Crab: ohne Umkehrkerze kein Einstieg, also kein laufender Handel mit Vorrang (1209-A16.1 giriş kuralı)', { tag: ['@FRM-14', '@FRM-54'] }, () => {
   const s = fixture('f2618-sell-h4-02');
-  const before = shownAt(s, 'CRB', 67);
-  expect(before?.verdict).toBe('invalid');
-  expect(before?.trade?.entryIdx).toBe(55);
-  // Einstieg in Kerze 68: gezeigt; eine Kerze später läuft er (nach dem ungültigen mit Einstieg 55) und bleibt gezeigt
-  for (const i of [68, 69]) {
-    const c = shownAt(s, 'CRB', i);
-    expect(c?.verdict, `Kerze ${i}`).toBe('valid');
-    expect(c?.trade?.entryIdx, `Kerze ${i}`).toBe(68);
-  }
+  const shown = [67, 68, 69].map((i) => shownAt(s, 'CRB', i));
+  expect(shown.map((c) => c?.verdict)).toEqual(['invalid', 'forming', 'forming']);
+  expect(shown.map((c) => c?.trade?.entryIdx)).toEqual([undefined, undefined, undefined]);
 });
 
 /**
@@ -149,6 +145,9 @@ test('Die Reihen mit Abweichungen haben welche (Kerze für Kerze, nicht leer)', 
     ['bat-sell-h4-02', 'BAT', 105],
     ['but-buy-h4-02', 'BAT', 135],
     ['obo-buy-h4-02', 'BAT', 139],
+  ];
+  // 1209-A16.1 giriş kuralı: diese Crabs warten auf die Umkehrkerze (ohne Handel), mit und ohne C derselbe Kandidat im Aufbau
+  const waiting: [string, ScanFormation, number][] = [
     ['f2618-sell-h4-02', 'CRB', 68],
     ['gar-buy-h4-01', 'CRB', 93],
     ['gar-sell-h4-01', 'CRB', 355],
@@ -161,6 +160,14 @@ test('Die Reihen mit Abweichungen haben welche (Kerze für Kerze, nicht leer)', 
       expect(shownAt(s, form, i)?.verdict, `${name} ${form} ${i} ohne C`).toBe('invalid');
       harmonicValidFirst.on = true;
       expect(shownAt(s, form, i)?.verdict, `${name} ${form} ${i} mit C`).toBe('valid');
+    }
+    for (const [name, form, i] of waiting) {
+      const s = fixture(name);
+      for (const on of [false, true]) {
+        harmonicValidFirst.on = on;
+        const c = shownAt(s, form, i);
+        expect([c?.verdict, c?.trade?.entryIdx], `${name} ${form} ${i}, C ${on}`).toEqual(['forming', undefined]);
+      }
     }
   } finally {
     harmonicValidFirst.on = true;

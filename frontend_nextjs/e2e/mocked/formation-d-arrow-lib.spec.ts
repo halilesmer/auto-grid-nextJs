@@ -36,10 +36,10 @@ interface ManualBut {
 
 // Eigene Punkte der ungültigen Butterflys (Aufzeichnung der früheren Suche): die Suche zeigt ungültige Butterflys nicht mehr (1202-A1.1)
 const LANG_MANUAL: ManualBut = { X: ['2025-10-10T12:00', 1.32612], A: ['2025-10-10T16:00', 1.33703], B: ['2025-10-13T00:00', 1.33223], C: ['2025-10-13T04:00', 1.33627], D: ['2025-10-13T08:00', 1.33144] };
-const KURZ_MANUAL: ManualBut = { X: ['2025-10-02T08:00', 0.66239], A: ['2025-10-02T16:00', 0.65764], B: ['2025-10-03T16:00', 0.66135], C: ['2025-10-03T20:00', 0.65944], D: ['2025-10-06T04:00', 0.66129] };
+const KURZ_MANUAL: ManualBut = { X: ['2025-10-02T08:00', 0.66239], A: ['2025-10-02T16:00', 0.65764], B: ['2025-10-03T16:00', 0.66117], C: ['2025-10-03T20:00', 0.65944], D: ['2025-10-06T04:00', 0.66129] };
 const OTHER_MANUAL: ManualBut = { X: ['2025-10-13T00:00', 1.33223], A: ['2025-10-13T04:00', 1.33627], B: ['2025-10-13T08:00', 1.33144], C: ['2025-10-13T16:00', 1.33382], D: ['2025-10-14T00:00', 1.3325] };
 
-function modelAt(name: string, iso: string, opts: { lang?: Lang; close?: (price: number | null) => number; width?: number; form?: Form; manual?: ManualBut } = {}) {
+function modelAt(name: string, iso: string, opts: { lang?: Lang; close?: (price: number | null) => number; width?: number; form?: Form; manual?: ManualBut; pxPerPip?: number } = {}) {
   const form = opts.form ?? 'BUT';
   const path = `e2e/fixtures/formation/${name}.json`;
   const fixture = named(path, parseFixture(JSON.parse(readFileSync(path, 'utf-8'))));
@@ -55,7 +55,7 @@ function modelAt(name: string, iso: string, opts: { lang?: Lang; close?: (price:
   const t0 = fixture.bars[0].time;
   const pip = pipOf(fixture.symbol);
   const x = (time: number) => ((time - t0) / H4) * 8;
-  const y = (price: number) => 600 - (price - last.close) * (50 / pip) - 300;
+  const y = (price: number) => 600 - (price - last.close) * ((opts.pxPerPip ?? 50) / pip) - 300;
   const build = (close: number) =>
     layoutDArrow({
       candidate,
@@ -187,11 +187,12 @@ test.describe('FRM-49 D-Pfeil', () => {
     expect(m.tip.title).toBe('Önce B kırılmalı');
   });
 
-  // Lang: B liegt weit vom Niveau (37,8 Pips, Pfeil mit Schrift). Kurz: nur 0,2 Pips (Koordinator 1124-F2): kein Pfeil, die Pips stehen in der Zeile der Linie
+  // Lang: B liegt weit vom Niveau (37,8 Pips, Pfeil mit Schrift). Kurz: nur 2 Pips bei kleinem Maßstab (Koordinator 1124-F2): kein Pfeil, die Pips stehen in der Zeile der Linie
   // Seit 1201-A2.1 zeigt die Suche keine Butterfly mit B unter 0.786 mehr; der Grund am B gilt für eigene Punkte (checkButCandidate), dieselben Punkte wie früher in der Suche
   for (const [kind, fixture, iso, manual] of [['lang', 'but-buy-h4-02', '2025-10-13T20:00', LANG_MANUAL], ['kurz', 'but-form-h4-01', '2025-10-06T08:00', KURZ_MANUAL]] as const) {
     frm(`ungültig, B zu flach (BUT-02), ${kind}: kein D-Pfeil, kein Ring; Grund am B mit roter Linie und Pips`, () => {
-      const r = modelAt(fixture, iso, { manual });
+      // kurz: kleinerer Preis-Maßstab, damit auch 2 Pips (mehr als die Toleranz, 1208-A16.3) kürzer als ein Pfeil bleiben
+      const r = modelAt(fixture, iso, { manual, pxPerPip: kind === 'kurz' ? 10 : 50 });
       expect(r.candidate.verdict).toBe('invalid');
       expect(r.candidate.invalidBy).toEqual(['BUT-02']);
       const m = needModel(r.model);
@@ -244,7 +245,8 @@ test.describe('FRM-49 D-Pfeil', () => {
   });
 
   frm('D gebildet (gültig): kein Pfeil', () => {
-    const r = modelAt('but-buy-h4-02', '2025-11-19T12:00');
+    // Butterfly mit RSI am D im Extrem: mit Einstieg gültig (1209-A16.1 giriş kuralı)
+    const r = modelAt('but-sell-h4-01', '2026-02-19T08:00');
     expect(r.candidate.verdict).toBe('valid');
     expect(r.model).toBeNull();
   });

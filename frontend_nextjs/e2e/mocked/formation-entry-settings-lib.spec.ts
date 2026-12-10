@@ -19,7 +19,9 @@ import { DEFAULT_FORMATION_STYLE, FORMATION_LINE_ROLES, sanitizeFormationStyle }
 import { ruleText } from '../../src/lib/formation/ruleTexts';
 import { pipOf } from '../../src/lib/formation/xabcd';
 import { translate } from '../../src/i18n/translate';
-import { named, trendOf } from '../fixtures/formation-trend';
+import { FIXTURE_TREND, named, trendOf } from '../fixtures/formation-trend';
+import { harmonic } from '../fixtures/formation-harmonic';
+import { barsOf } from '../fixtures/formation-rows';
 
 const frm = (name: string, fn: () => void) => test(name, { tag: '@FRM-49' }, fn);
 const H4 = 14400;
@@ -30,10 +32,19 @@ type Form = keyof typeof ANALYZE;
 /** Eigene Punkte (Zeit, Preis) statt der Suche: die Suche zeigt eine Butterfly mit verfehltem B nicht mehr (1201-A2.1) */
 type ManualPoints = Record<'X' | 'A' | 'B' | 'C' | 'D', readonly [string, number]>;
 
+/** Handgebaute Butterfly und Crab mit langem Zug C → D: RSI am D im Extrem, Einstieg am Docht der Berührungskerze (1208-A16.1) */
+const touchSeries = (points: number[]) => ({ symbol: 'TEST', bars: barsOf(harmonic(points, [10, 30, 6, 40]), H4) });
+const TOUCH: Record<string, { symbol: string; bars: ReturnType<typeof barsOf> }> = {
+  'but-touch': touchSeries([100, 130, 106, 120.16, 91.8]),
+  'crb-touch': touchSeries([100, 130, 112, 123.68, 81.4]),
+};
+/** nach der letzten Kerze der handgebauten Reihen */
+const AFTER_TOUCH = '1970-03-01T00:00';
+
 function setup(form: Form, name: string, iso: string, manual?: ManualPoints) {
   const path = `e2e/fixtures/formation/${name}.json`;
-  const fixture = named(path, parseFixture(JSON.parse(readFileSync(path, 'utf-8'))));
-  const ctx = new FormationContext(fixture.symbol, { H4: fixture.bars }, { trend: trendOf(fixture.bars) });
+  const fixture = name in TOUCH ? TOUCH[name] : named(path, parseFixture(JSON.parse(readFileSync(path, 'utf-8'))));
+  const ctx = new FormationContext(fixture.symbol, { H4: fixture.bars }, { trend: name in TOUCH ? FIXTURE_TREND : trendOf(fixture.bars) });
   const t = at(iso);
   const pt = (k: keyof ManualPoints) => ({ time: at(manual![k][0]), price: manual![k][1] });
   const candidate = manual
@@ -58,7 +69,7 @@ function setup(form: Form, name: string, iso: string, manual?: ManualPoints) {
 const WAIT = ['BUT', 'but-buy-h4-02', '2025-11-19T04:00'] as const;
 const BBREAK = ['BUT', 'but-buy-h4-02', '2025-10-23T16:00'] as const;
 // B zu flach (BUT-02): die Suche zeigt das nicht mehr (1201-A2.1), die Punkte gelten als eigene Punkte
-const INVALID_POINTS: ManualPoints = { X: ['2025-10-02T08:00', 0.66239], A: ['2025-10-02T16:00', 0.65764], B: ['2025-10-03T16:00', 0.66135], C: ['2025-10-03T20:00', 0.65944], D: ['2025-10-06T04:00', 0.66129] };
+const INVALID_POINTS: ManualPoints = { X: ['2025-10-02T08:00', 0.66239], A: ['2025-10-02T16:00', 0.65764], B: ['2025-10-03T16:00', 0.66117], C: ['2025-10-03T20:00', 0.65944], D: ['2025-10-06T04:00', 0.66129] };
 const INVALID = ['BUT', 'but-form-h4-01', '2025-10-06T08:00', INVALID_POINTS] as const;
 
 test.describe('FRM-49 Giriş çizgisi ve D oku: varsayılanlar', () => {
@@ -194,7 +205,7 @@ test.describe('FRM-49 Giriş çizgisi ve D oku: işlem açıkken çizimler', () 
     const ids = r.drawings({}).map((g) => g.id);
     expect(ids).toContain('D-ENTRY');
   });
-  for (const [form, fixture, iso] of [['CRB', 'crb-buy-h4-01', '2025-11-20T04:00'], ['BUT', 'but-buy-h4-02', '2025-11-19T12:00']] as const) {
+  for (const [form, fixture, iso] of [['CRB', 'crb-touch', AFTER_TOUCH], ['BUT', 'but-touch', AFTER_TOUCH]] as const) {
     frm(`${form}: giriş fitil ucunda, D seviyesi ince gri çizgi; seçenekle kapanır`, () => {
       const r = setup(form, fixture, iso);
       expect(r.candidate.verdict).toBe('valid');

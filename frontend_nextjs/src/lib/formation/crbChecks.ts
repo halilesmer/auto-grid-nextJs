@@ -5,17 +5,18 @@
  *
  * Lesart der Zustände: bei Ereignis-Bedingungen (CRB-03, CRB-05, CRB-07, CRB-09) heißt ☑ „liegt vor“, bei Ausschlüssen
  * also „ausgeschlossen“. Ohne die nötigen Daten ist der Zustand „nicht messbar“ (CRB-16 ohne tiefere Zeiteinheit im Kontext).
- * Pflicht-Level und Ausschluss-Level werden ohne Pip-Toleranz geprüft.
+ * Pflicht-Level (CRB-02, CRB-04, CRB-06, CRB-08) gelten bis 1 Pip davor als berührt
+ * (1208-A20.3), Ausschluss-Level werden ohne Toleranz geprüft.
  * Die Bedingungen beider Varianten (CRB-06 bis CRB-09, CRB-10, CRB-11) werden immer gemessen; die Crab gilt bei CRB-06 ☑ und
  * CRB-07 ☐, die Deep Crab bei CRB-08 ☑ und CRB-09 ☐, und für eine gültige Formation genügt eine der beiden Varianten.
  * Steht die Variante fest, tragen die Bedingungen der anderen `inactive`: sie gelten nicht und zählen in der Anzeige nicht mit.
  */
 import type { FormationContext } from './context';
-import { outward } from './frz';
 import { levelBC } from './cyp';
 import { dTargetOfCrab, zonesNearOutsideX } from './crb';
-import { CRB_PARAMS, FIB_PARAMS, type ContextTimeframe } from './params';
-import { frozenEntryDrawings, frozenStopDrawings, harmonicFreeze, harmonicStop, harmonicTargetEnd, harmonicTrade, withTrade, type HarmonicFreeze } from './tradeApply';
+import { CRB_PARAMS, FIB_PARAMS, HARMONIC_PARAMS, type ContextTimeframe } from './params';
+import { frozenEntryDrawings, frozenStopDrawings } from './tradeApply';
+import { harmonicEntry, withHarmonicTrade, type HarmonicEntry } from './harmonicEntry';
 import type { Env } from './reasons';
 import { divergenceOf, rsiExtreme } from './sig';
 import { exemptFor, settle } from './settle';
@@ -28,10 +29,10 @@ import {
   closedBeyondB,
   fractalDone,
   ids,
-  levelAB,
   lowerReversal,
   retraceXA,
-  levelXA,
+  reaches,
+  lenAB,
   unmeasurable,
   zigOf,
   type XabcdAnalysis,
@@ -99,7 +100,7 @@ const nearestInversion = (s: XabcdShape, ratios: readonly number[], dTarget: num
   return dists.includes(null) ? null : Math.min(...(dists as number[]));
 };
 
-function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape): Candidate {
+function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: number): Candidate {
   const view = env.views.get(tf)!;
   const trend = env.trends.get(tf)!;
   const { bars } = view;
@@ -112,18 +113,19 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape): Candidate {
   const impulse = trend.pivots.some((p) => p.idx === pivotIdxOf(a) && p.side === cs && p.kind === 'impulse');
   add('CRB-01', flag(fractalDone(bars, x, es) && fractalDone(bars, a, cs) && impulse && alternates(s)));
   const rC = abcd.depth;
-  add('CRB-02', flag(rC !== null && outward(cs, c.price) >= outward(cs, levelAB(s, P.cMin))), rC ?? undefined);
+  add('CRB-02', flag(reaches(rC, P.cMin, lenAB(s), pip)), rC ?? undefined);
   add('CRB-03', rC === null ? U : flag(rC >= P.cExclude), rC ?? undefined);
   const rD = d ? retraceXA(s, d.price) : null;
-  add('CRB-04', flag(d !== null && outward(es, d.price) >= outward(es, levelXA(s, 1 + P.dExtension))), rD ?? undefined);
+  const xaLen = Math.abs(a.price - x.price);
+  add('CRB-04', flag(d !== null && reaches(rD, 1 + P.dExtension, xaLen, pip)), rD ?? undefined);
   const reached = checks.find((k) => k.id === 'CRB-04')!.state === 'met';
   add('CRB-05', flag(closedBeyondB(bars, s)));
 
   // Varianten: B der Crab 0.382 bis unter 0.786, B der Deep Crab 0.886 bis unter 1.0
   const rB = retraceXA(s, b.price);
-  add('CRB-06', flag(outward(es, b.price) >= outward(es, levelXA(s, P.crabBMin))), rB ?? undefined);
+  add('CRB-06', flag(reaches(rB, P.crabBMin, xaLen, pip)), rB ?? undefined);
   add('CRB-07', rB === null ? U : flag(rB >= P.crabBExclude), rB ?? undefined);
-  add('CRB-08', flag(outward(es, b.price) >= outward(es, levelXA(s, P.deepBMin))), rB ?? undefined);
+  add('CRB-08', flag(reaches(rB, P.deepBMin, xaLen, pip)), rB ?? undefined);
   add('CRB-09', rB === null ? U : flag(rB >= P.deepBExclude), rB ?? undefined);
 
   // Filter: PRZ-Level am D, Zone, Signal am D, Zeiteinheit
@@ -138,13 +140,15 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape): Candidate {
   add('CRB-13', rsiD === null ? U : tri(rsiExtreme(rsiD, side)), rsiD ?? undefined);
   const div = d ? divergenceOf(trend, es, b.idx, d.idx) : null;
   add('CRB-14', !div || div.a.wave === null || div.b.wave === null ? U : flag(div.tie));
-  add('CRB-15', flag(tf === P.preferredTimeframe));
+  add('CRB-15', flag(HARMONIC_PARAMS.highTimeframes.includes(tf)));
   add('CRB-16', lowerReversal(env, tf, s));
 
   const stateOf = (id: string) => checks.find((k) => k.id === id)!.state;
-  // Einstieg und Stop ab der ersten Berührung des D-Levels eingefroren (Docht der Berührungskerze)
-  const freeze = reached ? harmonicFreeze(bars, s, dTarget, 0, false) : null;
-  const drawings = drawingsOf(env, tf, s, reached, freeze);
+  // Einstieg (1208-A20.2): RSI am D im Extrem an der Berührung, sonst Umkehrkerze (harmonicEntry); Stop dann eingefroren
+  const entry = harmonicEntry(env, tf, s, { dTarget, tol: HARMONIC_PARAMS.touchPips * pip, reached, targets: P.targets, reachedRule: 'CRB-04', reversalRule: 'CRB-16' });
+  // die RSI-Zeile zeigt den Wert an der Berührung
+  if (entry.rsi) checks[checks.findIndex((k) => k.id === 'CRB-13')] = mk('CRB-13', entry.rsi.state, entry.rsi.value);
+  const drawings = drawingsOf(env, tf, s, reached, entry);
   const inactiveIds = otherVariantIds(stateOf);
   const withDrawings: Check[] = checks.map((k) => ({
     ...k,
@@ -164,7 +168,7 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape): Candidate {
   const invalidBy = checks.filter(causesInvalid).map((k) => k.id);
   let verdict: Verdict = 'valid';
   if (!variantOk(stateOf) || invalidBy.length > 0) verdict = 'invalid';
-  else if (checks.some((k) => pending(k.id) && k.state === 'unmet')) verdict = 'forming';
+  else if (entry.waiting || checks.some((k) => pending(k.id) && k.state === 'unmet')) verdict = 'forming';
   verdict = settle(verdict, withDrawings, exemptFor('CRB', withDrawings));
 
   const points: Candidate['points'] = {
@@ -175,10 +179,10 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape): Candidate {
   };
   if (d) points.D = anchorAt(bars, d.idx, d.price);
   const candidate: Candidate = { code: 'CRB', side, tf, points, checks: withDrawings, drawings, verdict, invalidBy };
-  return withTrade(candidate, env, tf, harmonicTrade(a, d ?? null, reached, CRB_PARAMS.targets, 'CRB-04', freeze), false, freeze ? { entryIdx: freeze.idx, from: a.price, targets: CRB_PARAMS.targets } : undefined);
+  return withHarmonicTrade(candidate, env, tf, entry);
 }
 
-function drawingsOf(env: Env, tf: ContextTimeframe, s: XabcdShape, reached: boolean, freeze: HarmonicFreeze | null): Drawing[] {
+function drawingsOf(env: Env, tf: ContextTimeframe, s: XabcdShape, reached: boolean, entry: HarmonicEntry): Drawing[] {
   const bars = env.views.get(tf)!.bars;
   const { x, a, b, c, d, side } = s;
   const [low, strong, far, deep] = [FIB_PARAMS.retrace[0], FIB_PARAMS.retrace[2], FIB_PARAMS.levels[4], FIB_PARAMS.lastLevel];
@@ -204,9 +208,9 @@ function drawingsOf(env: Env, tf: ContextTimeframe, s: XabcdShape, reached: bool
   ];
   if (d && reached) {
     const t = P.targets;
-    out.push({ id: 'Z-CRB-04', tool: 'fib', anchors: [anchorAt(bars, a.idx, a.price), anchorAt(bars, d.idx, harmonicTargetEnd(a, d, freeze, t.stop))], levels: [t.tp1, t.tp2], rules: TRADE_RULES, side });
-    if (freeze) out.push(...frozenStopDrawings(['Z-CRB-06', 'Z-CRB-07'], bars, freeze, harmonicStop(a, freeze, t.stop), side));
-    if (freeze) out.push(...frozenEntryDrawings(['Z-CRB-08', 'Z-CRB-09'], bars, freeze, side));
+    out.push({ id: 'Z-CRB-04', tool: 'fib', anchors: [anchorAt(bars, a.idx, a.price), anchorAt(bars, d.idx, entry.fibEnd!)], levels: [t.tp1, t.tp2], rules: TRADE_RULES, side });
+    if (entry.lines) out.push(...frozenStopDrawings(['Z-CRB-06', 'Z-CRB-07'], bars, entry.lines.freeze, entry.lines.stop, side));
+    if (entry.lines) out.push(...frozenEntryDrawings(['Z-CRB-08', 'Z-CRB-09'], bars, entry.lines.freeze, side));
   }
   return out;
 }
@@ -221,7 +225,7 @@ const misses = (cand: Candidate): number => {
 };
 
 /** Sucht je geladener Zeiteinheit (hoch → tief) die letzten Punkte X, A, B, C und misst D */
-export const analyzeCrb = (ctx: FormationContext, t: number): CrbAnalysis[] => analyzeXabcd(ctx, t, evaluate, misses, empty);
+export const analyzeCrb = (ctx: FormationContext, t: number): CrbAnalysis[] => analyzeXabcd(ctx, t, evaluate, misses, empty, undefined, true);
 
 /** Prüft eigene Punkte; ist eine Kerze nicht geschlossen oder nicht geladen, sind die Prüfungen nicht messbar */
 export const checkCrbCandidate = (ctx: FormationContext, t: number, input: CrbPointsInput): Candidate => checkXabcd(ctx, t, input, evaluate, empty);

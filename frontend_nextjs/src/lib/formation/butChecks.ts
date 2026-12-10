@@ -5,7 +5,8 @@
  *
  * Lesart der Zustände: bei Ereignis-Bedingungen (BUT-03, BUT-05, BUT-06, BUT-07) heißt ☑ „liegt vor“, bei Ausschlüssen
  * also „ausgeschlossen“. Ohne die nötigen Daten ist der Zustand „nicht messbar“ (BUT-15 und BUT-16 ohne höhere bzw. tiefere
- * Zeiteinheit im Kontext). Pflicht-Level und Ausschluss-Level werden ohne Pip-Toleranz geprüft.
+ * Zeiteinheit im Kontext). Pflicht-Level (BUT-02, BUT-04, BUT-07) gelten bis 1 Pip davor als berührt
+ * (1208-A16.3), Ausschluss-Level werden ohne Toleranz geprüft.
  * Der Formkern ist Pflicht/Ausschluss, die Filter (BUT-08 bis BUT-16) sind Verstärkung.
  */
 import type { FormationContext } from './context';
@@ -13,8 +14,9 @@ import { outward } from './frz';
 import { abExtensionPrice, dTargetOfButterfly } from './but';
 import { levelBC } from './cyp';
 import { BUT_PARAMS, FIB_PARAMS, HARMONIC_PARAMS, type ContextTimeframe } from './params';
-import { frozenEntryDrawings, frozenStopDrawings, harmonicFreeze, harmonicStop, harmonicTargetEnd, harmonicTrade, withTrade, type HarmonicFreeze } from './tradeApply';
-import type { Env } from './reasons';
+import { frozenEntryDrawings, frozenStopDrawings } from './tradeApply';
+import { harmonicEntry, withHarmonicTrade, type HarmonicEntry } from './harmonicEntry';
+import { higherTrendTf, dirSide, type Env } from './reasons';
 import { divergenceOf, rsiExtreme } from './sig';
 import { exemptFor, settle } from './settle';
 import {
@@ -25,12 +27,11 @@ import {
   checkXabcd,
   closedBeyondB,
   fractalDone,
-  higherWith,
   ids,
   levelAB,
   lowerReversal,
   retraceXA,
-  levelXA,
+  reaches,
   unmeasurable,
   zigOf,
   zonesNear,
@@ -38,8 +39,9 @@ import {
   type XabcdInput,
   type XabcdShape,
   pivotIdxOf,
+  lenAB,
 } from './xabcd';
-import { TRADE_RULES, type Candidate, type Check, type CheckState, type Drawing, type RuleKind, type RuleStatus, type Verdict } from './types';
+import { TRADE_RULES, type Candidate, type Check, type CheckState, type Drawing, type RuleKind, type RuleStatus, type Side, type Verdict } from './types';
 
 const RULES: Record<string, [RuleKind, RuleStatus]> = {
   'BUT-01': ['required', 'secondary'],
@@ -80,7 +82,14 @@ const mk = (id: string, state: CheckState, value?: number): Check => {
   return { id, kind, status, state, ...(value === undefined ? {} : { value }), drawings: [] };
 };
 
-function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape): Candidate {
+/** BUT-15: Trend der nächsthöheren Zeiteinheit (über D1 ist das W1) in Trade-Richtung */
+function higherState(env: Env, tf: ContextTimeframe, side: Side): CheckState {
+  const higher = higherTrendTf(env, tf);
+  const dir = higher ? env.trends.get(higher)?.dir : null;
+  return dir ? flag(dirSide(dir) === side) : U;
+}
+
+function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: number): Candidate {
   const view = env.views.get(tf)!;
   const trend = env.trends.get(tf)!;
   const { bars } = view;
@@ -93,14 +102,15 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape): Candidate {
   const impulse = trend.pivots.some((p) => p.idx === pivotIdxOf(a) && p.side === cs && p.kind === 'impulse');
   add('BUT-01', flag(fractalDone(bars, x, es) && fractalDone(bars, a, cs) && impulse && alternates(s)));
   const rB = retraceXA(s, b.price);
-  add('BUT-02', flag(outward(es, b.price) >= outward(es, levelXA(s, P.bLevel))), rB ?? undefined);
+  const xaLen = Math.abs(a.price - x.price);
+  add('BUT-02', flag(reaches(rB, P.bLevel, xaLen, pip)), rB ?? undefined);
   add('BUT-03', rB === null ? U : flag(rB >= P.bExclude), rB ?? undefined);
   const rC = abcd.depth;
-  add('BUT-04', flag(rC !== null && outward(cs, c.price) >= outward(cs, levelAB(s, P.cMin))), rC ?? undefined);
+  add('BUT-04', flag(reaches(rC, P.cMin, lenAB(s), pip)), rC ?? undefined);
   add('BUT-05', rC === null ? U : flag(rC >= P.cExclude), rC ?? undefined);
   add('BUT-06', flag(closedBeyondB(bars, s)));
   const rD = d ? retraceXA(s, d.price) : null;
-  add('BUT-07', flag(d !== null && outward(es, d.price) >= outward(es, levelXA(s, 1 + P.dExtension))), rD ?? undefined);
+  add('BUT-07', flag(d !== null && reaches(rD, 1 + P.dExtension, xaLen, pip)), rD ?? undefined);
   const reached = checks.find((k) => k.id === 'BUT-07')!.state === 'met';
 
   // Filter: C tief, PRZ-Level am D, Zone, Signal am D, höhere und tiefere Zeiteinheit
@@ -118,12 +128,14 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape): Candidate {
   add('BUT-13', rsiD === null ? U : tri(rsiExtreme(rsiD, side)), rsiD ?? undefined);
   const div = d ? divergenceOf(trend, es, b.idx, d.idx) : null;
   add('BUT-14', !div || div.a.wave === null || div.b.wave === null ? U : flag(div.tie));
-  add('BUT-15', higherWith(env, tf, side));
+  add('BUT-15', higherState(env, tf, side));
   add('BUT-16', lowerReversal(env, tf, s));
 
-  // Einstieg und Stop ab der ersten Berührung des D-Levels eingefroren (Docht der Berührungskerze)
-  const freeze = reached ? harmonicFreeze(bars, s, dTarget, 0, false) : null;
-  const drawings = drawingsOf(env, tf, s, reached, freeze);
+  // Einstieg (1208-A16.1): RSI am D im Extrem an der Berührung, sonst Umkehrkerze (harmonicEntry); Stop dann eingefroren
+  const entry = harmonicEntry(env, tf, s, { dTarget, tol: HARMONIC_PARAMS.touchPips * pip, reached, targets: P.targets, reachedRule: 'BUT-07', reversalRule: 'BUT-16' });
+  // die RSI-Zeile zeigt den Wert an der Berührung
+  if (entry.rsi) checks[checks.findIndex((k) => k.id === 'BUT-13')] = mk('BUT-13', entry.rsi.state, entry.rsi.value);
+  const drawings = drawingsOf(env, tf, s, reached, entry);
   const withDrawings = checks.map((k) => ({
     ...k,
     drawings: [...new Set(drawings.filter((z) => z.rules.includes(k.id)).map((z) => z.id))],
@@ -135,7 +147,7 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape): Candidate {
   const invalidBy = checks.filter(causesInvalid).map((k) => k.id);
   let verdict: Verdict = 'valid';
   if (invalidBy.length > 0) verdict = 'invalid';
-  else if (checks.some((k) => pending(k) && k.state === 'unmet')) verdict = 'forming';
+  else if (entry.waiting || checks.some((k) => pending(k) && k.state === 'unmet')) verdict = 'forming';
   verdict = settle(verdict, withDrawings, exemptFor('BUT', withDrawings));
 
   const points: Candidate['points'] = {
@@ -146,10 +158,10 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape): Candidate {
   };
   if (d) points.D = anchorAt(bars, d.idx, d.price);
   const candidate: Candidate = { code: 'BUT', side, tf, points, checks: withDrawings, drawings, verdict, invalidBy };
-  return withTrade(candidate, env, tf, harmonicTrade(a, d ?? null, reached, BUT_PARAMS.targets, 'BUT-07', freeze), false, freeze ? { entryIdx: freeze.idx, from: a.price, targets: BUT_PARAMS.targets } : undefined);
+  return withHarmonicTrade(candidate, env, tf, entry);
 }
 
-function drawingsOf(env: Env, tf: ContextTimeframe, s: XabcdShape, reached: boolean, freeze: HarmonicFreeze | null): Drawing[] {
+function drawingsOf(env: Env, tf: ContextTimeframe, s: XabcdShape, reached: boolean, entry: HarmonicEntry): Drawing[] {
   const bars = env.views.get(tf)!.bars;
   const { x, a, b, c, d, side } = s;
   const [low, strong, far, last] = [FIB_PARAMS.retrace[0], FIB_PARAMS.retrace[2], FIB_PARAMS.levels[4], FIB_PARAMS.lastLevel];
@@ -162,9 +174,9 @@ function drawingsOf(env: Env, tf: ContextTimeframe, s: XabcdShape, reached: bool
   ];
   if (d && reached) {
     const t = P.targets;
-    out.push({ id: 'Z-BUT-05', tool: 'fib', anchors: [anchorAt(bars, a.idx, a.price), anchorAt(bars, d.idx, harmonicTargetEnd(a, d, freeze, t.stop))], levels: [t.tp1, t.tp2], rules: TRADE_RULES, side });
-    if (freeze) out.push(...frozenStopDrawings(['Z-BUT-07', 'Z-BUT-08'], bars, freeze, harmonicStop(a, freeze, t.stop), side));
-    if (freeze) out.push(...frozenEntryDrawings(['Z-BUT-09', 'Z-BUT-10'], bars, freeze, side));
+    out.push({ id: 'Z-BUT-05', tool: 'fib', anchors: [anchorAt(bars, a.idx, a.price), anchorAt(bars, d.idx, entry.fibEnd!)], levels: [t.tp1, t.tp2], rules: TRADE_RULES, side });
+    if (entry.lines) out.push(...frozenStopDrawings(['Z-BUT-07', 'Z-BUT-08'], bars, entry.lines.freeze, entry.lines.stop, side));
+    if (entry.lines) out.push(...frozenEntryDrawings(['Z-BUT-09', 'Z-BUT-10'], bars, entry.lines.freeze, side));
   }
   return out;
 }
@@ -184,7 +196,7 @@ const misses = (cand: Candidate): number =>
  * auch als Basis eines laufenden Handels. So verdrängt eine ungültige Basis mit Handel keine gültige Basis; gibt es keine, ist das Ergebnis leer (ohne Punkte).
  * Wartende Bedingungen (BUT-06, BUT-07) ergeben „im Aufbau“ und bleiben sichtbar. `checkButCandidate` bleibt unberührt.
  */
-export const analyzeBut = (ctx: FormationContext, t: number): ButAnalysis[] => analyzeXabcd(ctx, t, evaluate, misses, empty, isInvalid);
+export const analyzeBut = (ctx: FormationContext, t: number): ButAnalysis[] => analyzeXabcd(ctx, t, evaluate, misses, empty, isInvalid, true);
 
 /** Prüft eigene Punkte; ist eine Kerze nicht geschlossen oder nicht geladen, sind die Prüfungen nicht messbar */
 export const checkButCandidate = (ctx: FormationContext, t: number, input: ButPointsInput): Candidate => checkXabcd(ctx, t, input, evaluate, empty);

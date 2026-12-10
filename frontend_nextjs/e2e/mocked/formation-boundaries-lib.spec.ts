@@ -201,19 +201,24 @@ for (const buy of [true, false]) {
 }
 
 for (const spec of [
-  { id: 'BUT-02', tag: '@FRM-13', check: checkButCandidate, key: 'b', level: 214, short: 214.001 },
-  { id: 'BUT-04', tag: '@FRM-13', check: checkButCandidate, key: 'c', level: 505.6, short: 505.599 },
-  { id: 'BUT-07', tag: '@FRM-13', check: checkButCandidate, key: 'd', level: -272, short: -271.999 },
+  { id: 'BUT-02', tag: '@FRM-13', check: checkButCandidate, key: 'b', level: 214, short: 214.001, far: 214.02 },
+  { id: 'BUT-04', tag: '@FRM-13', check: checkButCandidate, key: 'c', level: 505.6, short: 505.599, far: 505.58 },
+  { id: 'BUT-07', tag: '@FRM-13', check: checkButCandidate, key: 'd', level: -272, short: -271.999, far: -271.98 },
   { id: 'BUT-08', tag: '@FRM-13', check: checkButCandidate, key: 'c', level: 694.4, short: 694.399 },
-  { id: 'CRB-02', tag: '@FRM-14', check: checkCrbCandidate, key: 'c', level: 505.6, short: 505.599 },
-  { id: 'CRB-04', tag: '@FRM-14', check: checkCrbCandidate, key: 'd', level: -618, short: -617.999 },
-  { id: 'CRB-06', tag: '@FRM-14', check: checkCrbCandidate, key: 'b', level: 618, short: 618.001 },
-  { id: 'CRB-08', tag: '@FRM-14', check: checkCrbCandidate, key: 'b', level: 114, short: 114.001 },
+  { id: 'CRB-02', tag: '@FRM-14', check: checkCrbCandidate, key: 'c', level: 505.6, short: 505.599, far: 505.58 },
+  { id: 'CRB-04', tag: '@FRM-14', check: checkCrbCandidate, key: 'd', level: -618, short: -617.999, far: -617.98 },
+  { id: 'CRB-06', tag: '@FRM-14', check: checkCrbCandidate, key: 'b', level: 618, short: 618.001, far: 618.02 },
+  { id: 'CRB-08', tag: '@FRM-14', check: checkCrbCandidate, key: 'b', level: 114, short: 114.001, far: 114.02 },
   { id: 'CYP-03', tag: '@FRM-12', check: checkCypCandidate, key: 'b', level: 618, short: 618.001 },
   { id: 'CYP-04', tag: '@FRM-12', check: checkCypCandidate, key: 'c', level: 1272, short: 1271.999 },
 ] as const) {
   for (const buy of [true, false]) {
-    for (const edge of [{ price: spec.level, want: 'met' }, { price: spec.short, want: 'unmet' }] as const) {
+    // Butterfly und Crab berühren bis 1 Pip davor (1208-A16.3, A20.3; Symbol TEST: 0.01): `short` liegt innerhalb, `far` (2 Pip) außerhalb
+    for (const edge of [
+      { price: spec.level, want: 'met' },
+      { price: spec.short, want: 'far' in spec ? 'met' : 'unmet' },
+      ...('far' in spec ? [{ price: spec.far, want: 'unmet' }] : []),
+    ]) {
       test(`${spec.id}: ${buy ? 'Kauf' : 'Verkauf'}, Pflichtlevel ${edge.price}`, { tag: spec.tag }, () => {
         const bars = Array.from({ length: 12 }, (_, i) => bar(i * H4, -1000, 2000, 500));
         const prices = { x: 0, a: 1000, b: 200, c: 800, d: -700, [spec.key]: edge.price };

@@ -87,6 +87,30 @@ function engulfsOf(view: TimeframeView, side: Side): { list: Engulf[]; bars: Tim
   return { list: m.list, bars: full.bars };
 }
 
+/**
+ * Volumenstarke Engulf-Kerzen (SIG-23 bis SIG-25) der Zeiteinheit `x`, deren letzte Kerze ab `from` öffnet: ihre Öffnungszeit und die Kerzen
+ * (für den Ort, den der Aufrufer prüft). Kausal: jede hängt nur an Kerzen bis zu ihr.
+ */
+export function strongEngulfs(env: Env, x: CandleTimeframe, side: Side, from: number): { time: number; bars: TimeframeView['bars'] }[] {
+  const view = env.views.get(x);
+  if (!view) return [];
+  const strong = (e: Engulf) => e.prevWide === true && (e.count === 1 || e.engulfWide === true);
+  const out: { time: number; bars: TimeframeView['bars'] }[] = [];
+  const add = (e: Engulf) => {
+    if (strong(e)) out.push({ time: view.bars[e.idx].time, bars: view.bars.slice(e.prevIdx, e.idx + 1) });
+  };
+  const memo = reversalMemo.on ? engulfsOf(view, side) : null;
+  if (memo) {
+    for (let j = firstEngulfFrom(memo.list, memo.bars, from); j < memo.list.length && memo.list[j].idx < view.bars.length; j++) add(memo.list[j]);
+    return out;
+  }
+  for (let k = firstAtOrAfter(view.bars, from); k < view.bars.length; k++) {
+    const e = engulfAt(view.bars, view.wide, k, side);
+    if (e) add(e);
+  }
+  return out;
+}
+
 /** Erster Engulf, dessen letzte Kerze ab `time` öffnet (Liste aufsteigend), sonst die Länge */
 function firstEngulfFrom(list: readonly Engulf[], bars: readonly { time: number }[], time: number): number {
   let lo = 0;

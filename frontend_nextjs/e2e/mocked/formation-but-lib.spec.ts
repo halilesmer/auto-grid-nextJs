@@ -28,6 +28,9 @@ const run = makeRun(checkButCandidate);
 const runCrab = makeRun(checkCrbCandidate);
 
 const BASE = harmonic([100, 130, 106, 120.16, 91.8]);
+/** Wie BASE mit langem, gleichmäßigem Zug C → D: RSI am D im Extrem und keine volumenstarke Kerze davor, der Einstieg liegt an der Berührung (1208-A16.1) */
+const TOUCH_LEGS = [10, 30, 6, 40];
+const TOUCH = harmonic([100, 130, 106, 120.16, 91.8], TOUCH_LEGS);
 
 // ---- Reihen ----------------------------------------------------------------------------------------------------
 
@@ -105,12 +108,12 @@ const CASES: Case[] = [
   { name: 'Spiegel: Verkauf-Butterfly hat dieselben Zustände', candidate: () => run({ H4: mirror(BASE) }, AT, { buy: false }), expect: BASE_EXPECT },
   { name: 'BUT 01: A nicht an der Dochtspitze', candidate: () => run({ H4: BASE }, AT, { price: { a: 129.5 } }), expect: { 'BUT-01': N } },
   { name: 'BUT 01: B oberhalb von A, die Punkte wechseln nicht die Seite', candidate: () => run({ H4: BASE }, AT, { price: { b: 135 } }), expect: { 'BUT-01': N } },
-  { name: 'BUT 02: B 0.005 über dem Level 0.786 berührt nicht', candidate: () => run({ H4: B_TOL }), expect: { 'BUT-02': N } },
+  { name: 'BUT 02: B 0.005 über dem Level 0.786 berührt (1 Pip, 1208-A16.3)', candidate: () => run({ H4: B_TOL }), expect: { 'BUT-02': M } },
   { name: 'BUT 02: B 0.02 über dem Level 0.786 berührt nicht', candidate: () => run({ H4: B_FAR }), expect: { 'BUT-02': N } },
   { name: 'BUT 02: B nur an 0.7', candidate: () => run({ H4: B_SHALLOW }), expect: { 'BUT-02': N } },
   { name: 'BUT 03: B an 0.9 berührt 0.886', candidate: () => run({ H4: B_DEEP }), expect: { 'BUT-02': M, 'BUT-03': M } },
   { name: 'BUT 03: B an 0.88 berührt 0.886 nicht', candidate: () => run({ H4: B_EDGE }), expect: { 'BUT-03': N } },
-  { name: 'BUT 04: C 0.005 unter dem Level 0.382 berührt nicht', candidate: () => run({ H4: C_TOL }), expect: { 'BUT-04': N } },
+  { name: 'BUT 04: C 0.005 unter dem Level 0.382 berührt (1 Pip, 1208-A16.3)', candidate: () => run({ H4: C_TOL }), expect: { 'BUT-04': M } },
   { name: 'BUT 04: C 0.018 unter dem Level 0.382 berührt nicht', candidate: () => run({ H4: C_FAR }), expect: { 'BUT-04': N } },
   { name: 'BUT 04: C nur an 0.3', candidate: () => run({ H4: C_SHALLOW }), expect: { 'BUT-04': N } },
   { name: 'BUT 05: C an 0.9 berührt 0.886', candidate: () => run({ H4: C_DEEP }), expect: { 'BUT-05': M } },
@@ -118,7 +121,7 @@ const CASES: Case[] = [
   { name: 'BUT 06: ein Schluss zwischen C und D unter B (Basis)', candidate: () => run({ H4: BASE }), expect: { 'BUT-06': M } },
   { name: 'BUT 06: nur der Docht von D reicht unter B, kein Schluss darunter', candidate: () => run({ H4: NO_CLOSE }), expect: { 'BUT-06': N, 'BUT-07': M } },
   { name: 'BUT 07: D an 1.2533 statt 1.272', candidate: () => run({ H4: D_SHORT }), expect: { 'BUT-07': N } },
-  { name: 'BUT 07: D 0.005 über dem Level 1.272 berührt nicht', candidate: () => run({ H4: D_TOL }), expect: { 'BUT-07': N } },
+  { name: 'BUT 07: D 0.005 über dem Level 1.272 berührt (1 Pip, 1208-A16.3)', candidate: () => run({ H4: D_TOL }), expect: { 'BUT-07': M } },
   { name: 'BUT 07: D 0.02 über dem Level 1.272 berührt nicht', candidate: () => run({ H4: D_FAR }), expect: { 'BUT-07': N } },
   { name: 'BUT 07: ohne Kerze nach C ist D nicht erreicht', candidate: () => run({ H4: BASE.slice(0, AT.c + 1) }, { x: AT.x, a: AT.a, b: AT.b, c: AT.c }), expect: { 'BUT-06': N, 'BUT-07': N, 'BUT-13': U } },
   { name: 'BUT 08: C 0.007 unter dem Level 0.618 berührt nicht', candidate: () => run({ H4: C_STRONG_TOL }), expect: { 'BUT-08': N } },
@@ -184,7 +187,7 @@ test.describe('BUT: Abgrenzung, Urteil und Zeichnungen', () => {
   });
 
   frm('Zeichnungen: Z-BUT 01, 02, 03, 04, 06 immer, Z-BUT 05 nur mit erreichtem D', () => {
-    const ok = run({ H4: BASE });
+    const ok = run({ H4: TOUCH }, atOf(TOUCH_LEGS));
     expect(ok.drawings.map((d) => d.id)).toEqual(['Z-BUT-01', 'Z-BUT-02', 'Z-BUT-03', 'Z-BUT-04', 'Z-BUT-06', 'Z-BUT-05', 'Z-BUT-07', 'Z-BUT-08', 'Z-BUT-09', 'Z-BUT-10']);
     const short = run({ H4: D_SHORT });
     expect(short.drawings.map((d) => d.id)).toEqual(['Z-BUT-01', 'Z-BUT-02', 'Z-BUT-03', 'Z-BUT-04', 'Z-BUT-06']);
@@ -252,7 +255,7 @@ test.describe('BUT: Abgrenzung, Urteil und Zeichnungen', () => {
   const HIDDEN: [string, Row[], string[]][] = [
     ['C 0.9 (BUT-05 ☑, berührt 0.886)', C_DEEP, ['BUT-05']],
     ['C nur 0.3 (BUT-04 ☐, berührt 0.382 nicht)', C_SHALLOW, ['BUT-04']],
-    ['C 0.005 unter dem Level 0.382 (BUT-04 ☐)', C_TOL, ['BUT-04']],
+    ['C 0.018 unter dem Level 0.382 (BUT-04 ☐)', C_FAR, ['BUT-04']],
     ['B 0.9 (BUT-03 ☑)', B_DEEP, ['BUT-03']],
     ['B nur 0.7 (BUT-02 ☐)', B_SHALLOW, ['BUT-02']],
   ];
@@ -266,6 +269,11 @@ test.describe('BUT: Abgrenzung, Urteil und Zeichnungen', () => {
       expect(Object.keys(manual.points).length).toBe(5);
     });
   }
+
+  frm('Suche: C 0.005 unter dem Level 0.382 berührt (1 Pip, 1208-A16.3) → die Butterfly wird gezeigt', () => {
+    const cand = analyzeBut(ctxOf({ H4: C_TOL }), END).find((a) => a.tf === 'H4')!.candidate;
+    expect([state(cand, 'BUT-04'), cand.verdict, cand.points.X?.price]).toEqual([M, 'valid', 100]);
+  });
 
   frm('Suche: ungültig durch BUT-01 und BUT-05 zugleich → keine Butterfly; eigene Punkte nennen beide', () => {
     const manual = run({ H4: C_DEEP }, AT, { price: { a: 129.5 } });
@@ -353,7 +361,7 @@ test.describe('BUT: echte Kerzen', () => {
   // BUT 02: B an 0.843 von X → A (≥ 0.786 ☑, Abstand 0.057); BUT 03: 0.843 < 0.886, Ausschluss ☐ (Abstand 0.043).
   // BUT 04: C an 0.662 von A → B (≥ 0.382 ☑); BUT 05: 0.662 < 0.886, Ausschluss ☐; BUT 06: Schluss unter B ☑; BUT 07: D an 1.318 von X → A (≥ 1.272 ☑).
   // Filter: BUT 08 ☑ (C ≥ 0.618), BUT 09 ☑ (0.286 ATR), BUT 10 ☑ (0.204 ATR), BUT 11 ☑ (0.322 ATR), BUT 12 ☑, BUT 13 ☐ (RSI 35.4), BUT 14 ☐.
-  frm('but-buy-h4-02: Kauf-Butterfly, B 0.843 (BUT 02 ☑, BUT 03 ☐), C 0.662 (BUT 04 ☑, BUT 05 ☐), D 1.318 (BUT 07 ☑), ist gültig', () => {
+  frm('but-buy-h4-02: Kauf-Butterfly, B 0.843 (BUT 02 ☑, BUT 03 ☐), C 0.662 (BUT 04 ☑, BUT 05 ☐), D 1.318 (BUT 07 ☑), wartet auf die Umkehrkerze', () => {
     // Einstieg 11-19 08:00. Bis zur Hayalet-Korrektur (2026-11-24) zeigte die Suche hier einen laufenden Verkauf (Einstieg 11-13 16:00, X 11-03 16:00):
     // die beim Einstieg gezeigte Basis (X 11-11 16:00) war 11-14 08:00 beendet, die andere Basis kam mit anderem Stop wieder. Jetzt zeigt die Suche den Kauf.
     const fixture = loadFixture('but-buy-h4-02');
@@ -372,7 +380,8 @@ test.describe('BUT: echte Kerzen', () => {
       d: pt('2025-11-19T08:00', 'low'),
     });
     const shown = analyzeAt('but-buy-h4-02', '2025-11-19T12:00');
-    expect([shown.side, times(shown), shown.trade?.entry], 'die Suche zeigt den Kauf').toEqual(['buy', times(c), 1.31172]);
+    // 1209-A16.1 giriş kuralı: RSI am D nicht im Extrem, ohne tiefere Zeiteinheit keine Umkehrkerze, also kein Einstieg
+    expect([shown.side, times(shown), shown.trade?.entry], 'die Suche zeigt den Kauf').toEqual(['buy', times(c), null]);
     expect(c.side).toBe('buy');
     expect(times(c)).toEqual(['2025-11-17T08:00', '2025-11-17T12:00', '2025-11-18T04:00', '2025-11-18T08:00', '2025-11-19T08:00']);
     expect(states(c, CORE)).toEqual([M, M, N, M, N, M, M]);
@@ -380,7 +389,8 @@ test.describe('BUT: echte Kerzen', () => {
     expect(find(c, 'BUT-02').value!).toBeCloseTo(0.843, 2);
     expect(find(c, 'BUT-04').value!).toBeCloseTo(0.662, 2);
     expect(find(c, 'BUT-07').value!).toBeCloseTo(1.318, 2);
-    expect(c.verdict).toBe('valid');
+    // 1209-A16.1 giriş kuralı: D ist berührt, der Einstieg wartet auf die Umkehrkerze
+    expect(c.verdict).toBe('forming');
   });
 
   frm('but-sell-h4-01: Verkauf-Butterfly mit RSI(7) 85 am D, das echte D liegt in einer Zone, ist gültig', () => {
@@ -525,5 +535,5 @@ function describe_reversal() {
 }
 
 test('Handelsblock: Einstieg am D, Ziel und Stop aus der Fib A → D; keine Veto-Zeile', { tag: ['@FRM-39', '@FRM-40'] }, () => {
-  expectTradeShape(run({ H4: BASE }), { veto: false });
+  expectTradeShape(run({ H4: TOUCH }, atOf(TOUCH_LEGS)), { veto: false });
 });

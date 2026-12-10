@@ -7,12 +7,14 @@ import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { parseFixture } from '../../src/lib/formation/fixture';
 import { HISTORY_FORMS } from '../../src/lib/formation/history';
+import { harmonic } from '../fixtures/formation-harmonic';
+import { barsOf, type Row } from '../fixtures/formation-rows';
 import { setKeyOf } from '../../src/lib/formation/historyView';
 import { RULE_VERSION } from '../../src/lib/formation/ruleVersion';
 import { groupZones, makeZone } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
-import { named, seedFixtureTrend, trendOf } from '../fixtures/formation-trend';
+import { named, seedFixtureTrend, trendOf, FIXTURE_TREND } from '../fixtures/formation-trend';
 import { noPriceClock } from '../fixtures/no-price-clock';
 import { openCardTab } from '../fixtures/card';
 
@@ -23,6 +25,19 @@ const rows = bars.filter((b) => b.time + 14400 <= NOW).map((b) => [b.time, b.ope
 const TREND = trendOf(bars);
 const SET = setKeyOf({ trend: TREND, entryRule: true });
 const DAY = 86400;
+/**
+ * Handgebaute Butterfly (Kauf) mit RSI am D im Extrem (Einstieg an der Berührung, 1208-A16.1), deren Handel zum Schluss um 2025-11-19 20:00 am Stop endet;
+ * D 91.8, TP1 = D + 0.382 × (A − D), Stop 1:1 darunter
+ */
+const STOPPED_BUT = (() => {
+  const rows = harmonic([100, 130, 106, 120.16, 91.8], [10, 30, 6, 40], 0);
+  const stop = 91.8 - 0.382 * (130 - 91.8);
+  rows.push([92, 92.5, stop - 1, stop - 0.5]);
+  // die Stop-Kerze ist die letzte vor 20:00 (sie schließt um 20:00)
+  const first = 1763582400 - rows.length * 14400;
+  const quiet = Array.from({ length: 12 }, (): Row => [stop - 0.5, stop - 0.4, stop - 0.6, stop - 0.5]);
+  return barsOf([...rows, ...quiet], 14400, first);
+})();
 
 const trade = (key: string, over: Record<string, unknown>) => ({
   key, symbol: 'EURUSD', form: 'BUT', tf: 'H4', side: 'buy', rule_version: 1, points: {}, entry: 1.1, stop: 1.09, tp1: 1.11, tp2: 1.12, tp_big: null, run: null,
@@ -250,12 +265,12 @@ test.describe('FRM-55 Geçmiş', () => {
   });
 
   test('Karte: beendete gültige Formation zeigt „bitti · stop“ statt „geçerli“, mit Zeichen und Wort', { tag: '@FRM-55' }, async ({ page, worker }) => {
-    const butBars = named('e2e/fixtures/formation/but-buy-h4-02.json', parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/but-buy-h4-02.json', 'utf-8')))).bars;
-    const at = 1763582400; // 2025-11-19 20:00: Butterfly gültig, Stop am Schluss dieser Kerze
+    const butBars = STOPPED_BUT;
+    const at = 1763582400; // 2025-11-19 20:00: Butterfly gültig, Stop an diesem Schluss
     const until = at + 14400 * 12;
     worker.state.settings[DEMO_ID] = { LOOP_INTERVAL_SECONDS: 2, SYMBOLS: groupZones([makeZone({ symbol: 'EURUSD' })]) };
     worker.state.ratesSeries = { D1: [], H4: butBars.filter((b) => b.time + 14400 <= until).map((b) => [b.time, b.open, b.high, b.low, b.close]), H1: [], M15: [[until - 900, 1, 1, 1, 1]] };
-    await seedFixtureTrend(page, trendOf(butBars), true);
+    await seedFixtureTrend(page, FIXTURE_TREND, true);
     await page.goto(`${URL}&form=BUT&at=2025-11-19T20:00`);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
     await openCardTab(page, 'conditions');
@@ -266,12 +281,12 @@ test.describe('FRM-55 Geçmiş', () => {
   });
 
   test('Kart üst etiketi: bitmiş işlemin R sonucu işaretli, hem dar hem geniş düzende (1206-A17)', { tag: '@FRM-55' }, async ({ page, worker }) => {
-    const butBars = named('e2e/fixtures/formation/but-buy-h4-02.json', parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/but-buy-h4-02.json', 'utf-8')))).bars;
+    const butBars = STOPPED_BUT;
     const at = 1763582400;
     const until = at + 14400 * 12;
     worker.state.settings[DEMO_ID] = { LOOP_INTERVAL_SECONDS: 2, SYMBOLS: groupZones([makeZone({ symbol: 'EURUSD' })]) };
     worker.state.ratesSeries = { D1: [], H4: butBars.filter((b) => b.time + 14400 <= until).map((b) => [b.time, b.open, b.high, b.low, b.close]), H1: [], M15: [[until - 900, 1, 1, 1, 1]] };
-    await seedFixtureTrend(page, trendOf(butBars), true);
+    await seedFixtureTrend(page, FIXTURE_TREND, true);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${URL}&form=BUT&at=2025-11-19T20:00`);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);

@@ -7,6 +7,8 @@
  * (Kerze 11-05 03:00), CRB 4135.07 (Kerze 11-05 04:00), beide Stand TP1. Das M15-Fenster (10 Tage) beginnt um 11-09 00:00 nach X. Vorher verschwanden
  * beide Handel um 11-09 00:00, mit allen Kerzen geladen ebenso: `historicBases` nahm nur Basen mit X im Fenster.
  * Danach: BUT endet zum Schluss 11-09 02:45 (Breakeven), CRB zum Schluss 11-09 22:00 (Breakeven).
+ * 1209-A16.1 giriş kuralı: die Crab steigt ohne RSI-Extrem am D erst mit einer Umkehrkerze ein; nur mit M15 geladen (ohne M5) gibt es hier keine,
+ * also keinen Handel. Die Fortdauer eines laufenden XABCD-Handels über das Fenster hinaus prüft dieser Fall damit nicht mehr.
  */
 import { expect, test } from '@playwright/test';
 import { ratesWindow, TIMEFRAME_SEC } from '../../src/lib/analysis/candles';
@@ -45,16 +47,16 @@ const tradeOf = (c: Candidate) =>
 
 const CASES = [
   // Butterfly: B verfehlt 0.786 auf dieser Basis, die Suche zeigt sie seit 1201-A2.1 nie; der Fall der gleichen Basis läuft mit der Crab weiter
-  { form: 'BUT', analyze: analyzeBut, entry: 4080.33, end: at('2026-11-09T02:45'), hidden: true },
-  { form: 'CRB', analyze: analyzeCrb, entry: 4135.07, end: at('2026-11-09T22:00'), hidden: false },
+  { form: 'BUT', analyze: analyzeBut, entry: 4080.33, why: 'wird nie gezeigt (B verfehlt 0.786, 1201-A2.1)' },
+  { form: 'CRB', analyze: analyzeCrb, entry: 4135.07, why: 'ohne Umkehrkerze kein Einstieg (1209-A16.1 giriş kuralı)' },
 ] as const;
 
 const FROM = at('2026-11-06T20:00');
 const TO = at('2026-11-09T23:00');
 
 test.describe('Laufender Harmonischer: X verlässt das Verlaufsfenster, der Einstieg nicht (1114-A4, 1122-A1.4 a)', () => {
-  for (const { form, analyze, entry, end, hidden } of CASES) {
-    frm(`${form} Verkauf XAUUSD M15 (Einstieg ${entry}): ${hidden ? 'wird nie gezeigt (B verfehlt 0.786, 1201-A2.1)' : 'läuft weiter, nachdem X das Fenster verließ, und zeigt sein Ende einmal'}`, () => {
+  for (const { form, analyze, entry, why } of CASES) {
+    frm(`${form} Verkauf XAUUSD M15 (früher Einstieg ${entry}): ${why}`, () => {
       test.setTimeout(300_000);
       const wrong: string[] = [];
       let outsideX = 0;
@@ -62,19 +64,11 @@ test.describe('Laufender Harmonischer: X verlässt das Verlaufsfenster, der Eins
         // Wochenende: keine neue Kerze, gleiche Lage
         if (!bars.some((b) => b.time + M15 === t)) continue;
         if (X < t - HISTORY_DAYS.M15 * DAY) outsideX++;
-        const own = tradeOf(analyze(chartCtx(t), t).find((a) => a.tf === 'M15')!.candidate);
-        if (hidden) {
-          if (own) wrong.push(`${iso(t)} gezeigt`);
-        } else if (t < end) {
-          if (!own || own.ended) wrong.push(`${iso(t)} fehlt`);
-          else expect(own.entry).toBeCloseTo(entry, 6);
-        } else if (t === end) {
-          if (!own || !own.ended || own.status !== 'breakeven') wrong.push(`${iso(t)} Ende nicht gezeigt (${own?.status ?? 'fehlt'})`);
-        } else if (own) wrong.push(`${iso(t)} nach dem Ende noch da`);
+        if (tradeOf(analyze(chartCtx(t), t).find((a) => a.tf === 'M15')!.candidate)) wrong.push(`${iso(t)} gezeigt`);
       }
       // Abdeckung: der Lauf prüft Zeitpunkte mit X vor dem Fenster
       expect(outsideX, 'Zeitpunkte mit X vor dem Verlaufsfenster').toBeGreaterThan(0);
-      expect(wrong, 'Zeitpunkte mit falschem Stand').toEqual([]);
+      expect(wrong, 'Zeitpunkte mit Handel').toEqual([]);
     });
   }
 });
