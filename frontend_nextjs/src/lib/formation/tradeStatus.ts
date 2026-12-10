@@ -3,6 +3,8 @@
  * Gilt nur zur Anzeige, es gibt keine Order.
  *
  * Regeln:
+ * - Nachgezogener Stop (1209-A13.3, nur Bat): eine Regel (`tighten`, Daten) nennt je Kerze einen näheren Stop; er gilt ab der Folgekerze, nur vor TP1
+ *   und nur, wenn er näher am Einstieg liegt (HDL-14). Ziele, CRV und Not-SL bleiben.
  * - Der Stop gilt mit dem Schluss der Kerze, der Not-SL schon bei Docht-Berührung (wie im Handelsblock: „Stop (Schluss)“ und „Not-SL“).
  * - TP1 und TP2 laufen mit dem äußersten Docht; jede Kerze nutzt das Extrem bis zur VORIGEN Kerze (Fib `from → Extrem`).
  * - Stop und Ziel in einer Kerze zählen als Stop. Macht die Kerze ein neues Extrem, zählt keine Zielberührung dieser Kerze.
@@ -30,8 +32,12 @@ export interface TradeStatus {
   kind: TradeStatusKind;
   /** Der Stop, der jetzt gilt: Schluss-Stop, nach TP1 der Einstieg */
   stopNow: number;
-  /** Index der Kerze, ab der der Stop auf dem Einstieg steht (TP1 erreicht) */
+  /** Index der Kerze, ab der der Stop nachgezogen ist (TP1 erreicht: Einstieg; `stopMovedBy`: Preis der Regel) */
   stopMovedIdx?: number;
+  /** `stopNow` stammt von der Regel `tighten` (1209-A13.3), nicht von TP1 */
+  stopMovedBy?: 'engulf';
+  /** Die Regel hat den Stop einmal nachgezogen (bleibt nach TP1 stehen; die Stop-Linie läuft dann mit `stopNow`) */
+  tightened?: true;
   /** Womit der Stop auslöste (nur `stopped`) */
   stopBy?: 'close' | 'wick';
   /** Index der Kerze, in der der Handel endete (Stop, Rest am Einstieg, TP2, mit großem Ziel dieses, oder das eine Ziel) */
@@ -59,6 +65,21 @@ export type StopExceptionRule = (bars: readonly FormationBar[], k: number, param
 
 const stopExceptions = new Map<string, StopExceptionRule>();
 
+/** Näherer Stop als Daten (1209-A13.3), gebunden mit `defineStopTightening`; so rechnet `recheck` ihn auf neuen Kerzen nach */
+export interface StopTighten {
+  kind: string;
+  params: Record<string, number>;
+}
+
+/** Regel eines nachgezogenen Stops: je Kerzenreihe eine Funktion, die für Kerze `k` den Preis des neuen Stops nennt (oder null); sie liest keine spätere Kerze */
+export type StopTightenRule = (bars: readonly FormationBar[], params: Record<string, number>, side: Side) => (k: number) => number | null;
+
+const stopTightenings = new Map<string, StopTightenRule>();
+
+export function defineStopTightening(kind: string, rule: StopTightenRule): void {
+  stopTightenings.set(kind, rule);
+}
+
 /** Kennt dieser Client die Stop-Ausnahme? (ein Eintrag des Workers kann von einem neueren Client stammen) */
 export const hasStopException = (kind: string): boolean => stopExceptions.has(kind);
 
@@ -82,6 +103,7 @@ export type TradeRun = {
   big?: { offset: number; activation: number };
   extreme?: number;
   stopException?: StopException;
+  tighten?: StopTighten;
 } & TargetInput;
 
 /** Ein Ziel (1203-P1.1): festes TP1 ohne TP2 */
@@ -107,6 +129,7 @@ export function tradeStatusOf(o: StatusInput): TradeStatus {
     ...(o.big ? { big: o.big } : {}),
     ...(o.extreme === undefined ? {} : { extreme: o.extreme }),
     ...(o.stopException ? { stopException: o.stopException } : {}),
+    ...(o.tighten ? { tighten: o.tighten } : {}),
   } as TradeRun);
   return status;
 }
@@ -117,6 +140,7 @@ export function tradeStatusOf(o: StatusInput): TradeStatus {
  */
 export function rerun(run: TradeRun, bars: readonly FormationBar[]): TradeStatus | null {
   if (run.stopException && !hasStopException(run.stopException.kind)) return null;
+  if (run.tighten && !stopTightenings.has(run.tighten.kind)) return null;
   const entryIdx = bars.findIndex((b) => b.time === run.entryTime);
   if (entryIdx < 0) return null;
   const { entryTime, ...rest } = run;
@@ -138,6 +162,8 @@ function statusOf(
     extreme?: number;
     /** Stop-Ausnahme (1203-P1.7): freigestellte Schlüsse jenseits des Stops sind kein Stop */
     stopException?: StopException;
+    /** Nachgezogener Stop (1209-A13.3) */
+    tighten?: StopTighten;
   } & TargetInput,
 ): TradeStatus {
   const { bars, side, entry, stop, emergencyStop, from, fixed } = o;
@@ -170,10 +196,30 @@ function statusOf(
   let tp2Idx: number | undefined;
   let bigFill: number | undefined;
   let bigActive = false;
+  let stopMovedBy: 'engulf' | undefined;
+  let tightened = false;
+  const closer = (() => {
+    if (!o.tighten) return null;
+    const rule = stopTightenings.get(o.tighten.kind);
+    if (!rule) throw new Error(`Stop-Regel ${o.tighten.kind} ist nicht gebunden (defineStopTightening)`);
+    return rule(bars, o.tighten.params, side);
+  })();
+  // die erste passende Kerze zieht den Stop nach; er gilt ab der Folgekerze
+  const tightenAt = (k: number) => {
+    if (!closer || tightened || kind !== 'open') return;
+    const price = closer(k);
+    if (price === null || !(sell ? price < stopNow : price > stopNow)) return;
+    stopNow = price;
+    stopMovedIdx = k;
+    stopMovedBy = 'engulf';
+    tightened = true;
+  };
   const status = (extra: Partial<TradeStatus> = {}): TradeStatus => ({
     kind,
     stopNow,
     ...(stopMovedIdx === undefined ? {} : { stopMovedIdx }),
+    ...(stopMovedBy === undefined ? {} : { stopMovedBy }),
+    ...(tightened ? { tightened: true as const } : {}),
     ...(tp1Fill === undefined ? {} : { tp1Fill }),
     ...(tp2Fill === undefined ? {} : { tp2Fill }),
     ...(tp2Idx === undefined ? {} : { tp2Idx }),
@@ -182,6 +228,7 @@ function statusOf(
     ...extra,
   });
 
+  tightenAt(o.entryIdx);
   for (let k = o.entryIdx + 1; k < bars.length; k++) {
     const b = bars[k];
     // Feste Ziele (1203-P1.2): kein mitlaufendes Ziel, also auch keine Sperre durch ein neues Extrem
@@ -194,7 +241,11 @@ function statusOf(
     if (o.big && (sell ? b.close < o.big.activation : b.close > o.big.activation)) bigActive = true;
     let justTp1 = false;
     if (kind === 'open') {
-      if (beyond(b.close, stop) && !exempt(k)) return status({ kind: 'stopped', stopBy: 'close', endIdx: k });
+      // Nach dem Nachziehen liegt der Not-SL weit hinter dem Schluss-Stop: er greift im Kerzenverlauf, also vor dem Schluss
+      if (stopMovedBy && emergencyStop !== null && touchesEmergency(against(b), emergencyStop)) {
+        return status({ kind: 'stopped', stopBy: 'wick', endIdx: k });
+      }
+      if (beyond(b.close, stopNow) && !exempt(k)) return status({ kind: 'stopped', stopBy: 'close', endIdx: k });
       if (emergencyStop !== null && touchesEmergency(against(b), emergencyStop)) {
         return status({ kind: 'stopped', stopBy: 'wick', endIdx: k });
       }
@@ -208,6 +259,7 @@ function statusOf(
         tp1Fill = tp1;
         stopNow = entry;
         stopMovedIdx = k;
+        stopMovedBy = undefined;
         justTp1 = true;
         // Dieselbe Kerze: schließt sie jenseits des Einstiegs, ist der Rest am Einstieg ausgestoppt; sonst zählt TP2, falls berührt
         if (beyond(b.close, entry)) return status({ kind: 'breakeven', endIdx: k });
@@ -228,6 +280,7 @@ function statusOf(
       }
     }
     if (newExtreme) ext = against(b);
+    tightenAt(k);
   }
   return status();
 }

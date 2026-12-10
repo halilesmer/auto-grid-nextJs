@@ -5,7 +5,7 @@
 import { outward, wickEnd, type ZoneSide } from './frz';
 import { tradeSigChecks } from './sigChecks';
 import { emergencyStopOf, fibPrice, targetEnd } from './trade';
-import { tradeStatusOf, type StopException } from './tradeStatus';
+import { tradeStatusOf, type StopException, type StopTighten } from './tradeStatus';
 import type { Env } from './reasons';
 import type { ContextTimeframe } from './params';
 import { TRADE_RULES, type Candidate, type Drawing, type FormationBar, type Side, type Trade } from './types';
@@ -21,6 +21,8 @@ export interface FibRun {
   entryIdx: number;
   from: number;
   targets: { tp1: number; tp2: number };
+  /** Nachgezogener Stop (1209-A13.3, nur Bat) */
+  tighten?: StopTighten;
 }
 
 /**
@@ -69,7 +71,7 @@ export function withTrade(candidate: Candidate, env: Env, tf: ContextTimeframe, 
             fixed: { tp1: input.tp1!, ...(input.tp2 === undefined ? {} : { tp2: input.tp2 }) },
             ...(fixed.stopException ? { stopException: fixed.stopException } : {}),
           })
-        : tradeStatusOf({ ...common, from: (run as FibRun).from, targets: (run as FibRun).targets }),
+        : tradeStatusOf({ ...common, from: (run as FibRun).from, targets: (run as FibRun).targets, ...((run as FibRun).tighten ? { tighten: (run as FibRun).tighten } : {}) }),
     };
   }
   const trade: Trade = {

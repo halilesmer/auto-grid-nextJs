@@ -52,7 +52,8 @@ export const toneOf = (rec: Pick<TradeInput, 'status' | 'big_open' | 'reentry_op
 function exitPrice(rec: TradeInput): number {
   switch (rec.status) {
     case 'stopped':
-      return rec.stop;
+      // nachgezogener Stop (Bat, 1209-A13.3): der Verlust ist kleiner als 1 R
+      return rec.result_r !== null && rec.result_r > -1 ? rec.entry + rec.result_r * (rec.entry - rec.stop) : rec.stop;
     case 'breakeven':
       return rec.entry;
     case 'tp123':

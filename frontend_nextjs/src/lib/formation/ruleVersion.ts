@@ -10,14 +10,14 @@ import type { ScanFormation } from './scan';
 
 export const RULE_VERSION: Record<ScanFormation, number> = {
   '2618': 9,
-  ABCD: 9,
+  ABCD: 10,
   GAR: 7,
-  BAT: 7,
+  BAT: 8,
   BUT: 5,
   CRB: 6,
-  CYP: 8,
+  CYP: 9,
   CDT: 6,
-  LIB: 9,
+  LIB: 10,
   OBO: 8,
   TDF: 7,
 };

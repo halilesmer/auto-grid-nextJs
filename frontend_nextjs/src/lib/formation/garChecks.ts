@@ -8,7 +8,7 @@
  * gelten bis 1 Pip davor als berührt, die Verbots-Level (GAR-15, GAR-16) ohne Toleranz.
  */
 import type { FormationContext } from './context';
-import { zoneGeometry, outward, type ZoneSide } from './frz';
+import { zoneGeometry, outward } from './frz';
 import { nearEdge } from './cdt';
 import { divergenceOf, rsiExtreme } from './sig';
 import { exemptFor, settle } from './settle';
@@ -27,6 +27,8 @@ import {
   lowerReversal,
   ids,
   lenAB,
+  sig38BlocksAtTouch,
+  SIG38_NO_TRADE,
   levelAB,
   alternates,
   reaches,
@@ -39,6 +41,8 @@ import {
   type XabcdShape,
   pivotIdxOf,
 } from './xabcd';
+
+export { sig38Blocks } from './xabcd';
 import { TRADE_RULES, type Candidate, type Check, type CheckState, type Drawing, type RuleKind, type RuleStatus, type Verdict } from './types';
 
 const RULES: Record<string, [RuleKind, RuleStatus]> = {
@@ -87,25 +91,6 @@ const mk = (id: string, state: CheckState, value?: number): Check => {
 };
 
 const stateOfId = (list: readonly Check[], id: string): CheckState => list.find((k) => k.id === id)!.state;
-
-/**
- * E-6 (SIG-38) am Gartley-D: die letzte geschlossene Kerze vor der Berührung (`touchIdx − 1`) ist volumenstark und läuft gegen den Trade (gegen einen Verkauf
- * steigt sie, gegen einen Kauf fällt sie) und die Ausnahme (GAR-08 ☑ und GAR-10 ☑, Cross-Zone) gilt nicht. Nicht messbar (`wide` null) blockiert nicht.
- */
-export function sig38Blocks(
-  view: { bars: readonly { open: number; close: number }[]; wide: readonly (boolean | null)[] },
-  es: ZoneSide,
-  touchIdx: number,
-  gar08: CheckState,
-  gar10: CheckState | (() => CheckState),
-): boolean {
-  const k = touchIdx - 1;
-  if (k < 0 || view.wide[k] !== true) return false;
-  const b = view.bars[k];
-  if (!(es === 'resistance' ? b.close > b.open : b.close < b.open)) return false;
-  // die Ausnahme (Cross-Zone) wird erst gemessen, wenn die Kerze auffällt: GAR-10 liest Zonen
-  return !(gar08 === 'met' && (typeof gar10 === 'function' ? gar10() : gar10) === 'met');
-}
 
 export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: number): Candidate {
   const view = env.views.get(tf)!;
@@ -172,12 +157,7 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   // 1209-E-6 (SIG-38): eine volumenstarke Kerze gegen den Trade vor der Berührung verbietet den Einstieg, außer GAR-08 und GAR-10 gelten beide (Cross-Zone).
   // Kein Einstieg: kein Handel und keine Einfrierung, der Handelsblock nennt SIG-38 als Grund. Das Urteil der Formation bleibt.
   // Entscheidung nur zum Schluss der Berührungskerze (wie ABCD-27): ein eingegangener Handel verschwindet später nicht; ein am Einstieg verhinderter bleibt nach Regel B (1122-A3.2) verborgen.
-  const blocked = touch !== null && touch.idx === last && sig38Blocks(view, es, touch.idx, stateOfId(checks, 'GAR-08'), () => {
-      // eine Umgebung ohne Zonen (frühere Schlüsse, Handelsbuch) misst GAR-10 in der vollen Umgebung desselben Schlusses, wie die Suche
-      const full = env.withZones ? env.withZones() : env;
-      if (!full) return stateOfId(checks, 'GAR-10');
-      return flag(zonesNear(full, tf, s, d && reached ? d.price : dTarget, 0, reached).length > 0);
-    });
+  const blocked = sig38BlocksAtTouch(env, tf, s, touch, d && reached ? d.price : dTarget, reached, stateOfId(checks, 'GAR-08'), stateOfId(checks, 'GAR-10'));
   const freeze = blocked ? null : touch;
   const drawings = drawingsOf(env, tf, s, dTarget, reached, freeze);
   const withDrawings = checks.map((k) => ({
@@ -204,7 +184,7 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   };
   if (d) points.D = anchorAt(bars, d.idx, d.price);
   const candidate: Candidate = { code: 'GAR', side, tf, points, checks: withDrawings, drawings, verdict, invalidBy };
-  const input = blocked ? { entry: null, stop: null, tp1: null, reason: { entry: 'SIG-38', stop: 'SIG-38', tp1: 'SIG-38' } } : harmonicTrade(a, d ?? null, reached, HARMONIC_PARAMS.targets, 'GAR-05', freeze);
+  const input = blocked ? SIG38_NO_TRADE : harmonicTrade(a, d ?? null, reached, HARMONIC_PARAMS.targets, 'GAR-05', freeze);
   return withTrade(candidate, env, tf, input, false, freeze ? { entryIdx: freeze.idx, from: a.price, targets: HARMONIC_PARAMS.targets } : undefined);
 }
 

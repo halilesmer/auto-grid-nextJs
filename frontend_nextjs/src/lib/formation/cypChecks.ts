@@ -3,7 +3,7 @@
  * `analyzeCyp` sucht je geladener Zeiteinheit die letzten Punkte X, A, B, C aus den Wendepunkten und misst D;
  * `checkCypCandidate` prüft eigene Punkte, auch wenn sie keine Formation ergeben (Zeichnung und ☐ gibt es trotzdem).
  *
- * Lesart der Zustände: bei Ereignis-Bedingungen (CYP-07, CYP-11, CYP-14, CYP-15) heißt ☑ „liegt vor“, bei Ausschlüssen also
+ * Lesart der Zustände: bei Ereignis-Bedingungen (CYP-07, CYP-11, CYP-15) heißt ☑ „liegt vor“, bei Ausschlüssen also
  * „ausgeschlossen“. Ohne die nötigen Daten ist der Zustand „nicht messbar“ (CYP-02 ohne höhere Zeiteinheit im Kontext).
  * Nur CYP-07 nutzt 1 Pip Toleranz; CYP-03, CYP-04 und die Ausschluss-Level werden ohne Pip-Toleranz geprüft.
  * Die Divergenz (CYP-05) und der RSI (CYP-06) am C sind Pflicht, der RSI am D (CYP-08) nur Verstärkung.
@@ -29,6 +29,7 @@ import {
   reaches,
   retraceXA,
   levelXA,
+  lowerReversal,
   unmeasurable,
   zigOf,
   zonesNear,
@@ -53,8 +54,8 @@ const RULES: Record<string, [RuleKind, RuleStatus]> = {
   'CYP-11': ['exclusion', 'assumption'],
   'CYP-12': ['bonus', 'secondary'],
   'CYP-13': ['bonus', 'confirmed'],
-  'CYP-14': ['exclusion', 'confirmed'],
   'CYP-15': ['exclusion', 'assumption'],
+  'CYP-16': ['bonus', 'secondary'],
 };
 
 /** Bedingungen mit Prüfung, in der Reihenfolge des Regelwerks */
@@ -138,8 +139,9 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: number, li
   const prz = atrDistance(levelBC(s, P.bcInversion), entry, atr);
   add('CYP-12', prz === null ? U : flag(prz <= P.nearAtr), prz ?? undefined);
   add('CYP-13', flag(HARMONIC_PARAMS.highTimeframes.includes(tf)));
-  add('CYP-14', flag(HARMONIC_PARAMS.excludedTimeframes.includes(tf)));
   add('CYP-15', flag(closedBeyondBLimit(bars, s)));
+  // 1209-A21.2: Umkehrkerze nach D in der nächsttieferen Zeiteinheit (in M15: M5)
+  add('CYP-16', lowerReversal(env, tf, s));
 
   const drawings = drawingsOf(env, tf, s, reached);
   const withDrawings = checks.map((k) => ({
@@ -149,7 +151,7 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: number, li
 
   // CYP-07 (Endpunkt) wartet nur: im Aufbau
   const causesInvalid = (k: Check) =>
-    (['CYP-11', 'CYP-14', 'CYP-15'].includes(k.id) && k.state === 'met') || (k.kind === 'required' && k.state === 'unmet' && k.id !== 'CYP-07');
+    (['CYP-11', 'CYP-15'].includes(k.id) && k.state === 'met') || (k.kind === 'required' && k.state === 'unmet' && k.id !== 'CYP-07');
   const invalidBy = checks.filter(causesInvalid).map((k) => k.id);
   let verdict: Verdict = 'valid';
   if (invalidBy.length > 0) verdict = 'invalid';

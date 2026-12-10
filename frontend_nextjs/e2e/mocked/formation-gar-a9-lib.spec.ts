@@ -34,14 +34,15 @@ test.describe('A9.1: M15 ohne Ausschluss', () => {
     expect(GAR_CHECK_IDS).not.toContain('GAR-20');
     expect(GAR_CHECK_IDS.slice(-3)).toEqual(['GAR-21', 'GAR-22', 'GAR-23']);
   });
-  frm('Gartley in M15 ist gültig wie in H4; Bat in M15 bleibt ausgeschlossen (BAT-16)', () => {
+  frm('Gartley in M15 ist gültig wie in H4; Bat in M15 ist nicht mehr ausgeschlossen', () => {
     const gar = runGar({ M15: BASE }, AT, { tf: 'M15' });
     expect(gar.checks.some((c) => c.id === 'GAR-20')).toBe(false);
     expect(gar.verdict).toBe('valid');
     expect(gar.invalidBy).toEqual([]);
     const bat = runBat({ M15: harmonic([100, 130, 115, 120.8, 103.42]) }, AT, { tf: 'M15' });
-    expect(state(bat, 'BAT-16')).toBe(M);
-    expect(bat.verdict).toBe('invalid');
+    expect(bat.checks.some((c) => c.id === 'BAT-16')).toBe(false);
+    // ungültig nur wegen AB=CD weit weg, nicht mehr wegen der Zeiteinheit
+    expect(bat.invalidBy).toEqual(['BAT-09']);
   });
 });
 
