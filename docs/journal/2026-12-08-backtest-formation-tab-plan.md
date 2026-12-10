@@ -130,10 +130,13 @@ Step 2, 2026-12-08: `scripts/features/run.sh e2e BKT-32`: 19 tests passed. 7 del
 - No visual check was made with the live worker; the screenshots of PR 803 use the mock worker.
 - The month names on the chart time axis follow the browser language (also in `ChartCore`; this behaviour existed before the plan).
 - The comparison of chunks against one pass cannot be made for 182 days, because one pass does not fit in the memory (check B11.1 compared 60 days).
+- The backward scan writes into the same history set that the "Geçmiş" window on the chart page reads. After a backward scan, that window also shows the older records; it filters only by timeframe and formation (`FormationHistoryWindow.tsx`). The code of the window did not change. Nobody examined the window with 12 months of records (list length, speed).
 
 ## Lessons
 Run the design code with test states before the owner approves a design. Empty selections and a single combination gave wrong or conflicting text.
 
-Write a clock-dependent e2e expectation with a fixed clock (`fakeNow`). The BKT-37 spec used `Date.now()`; main CI failed at 21:02 UTC (run 48404609867). The correction is in PR 803.
+Write a clock-dependent e2e expectation with a fixed clock (`fakeNow`). The BKT-37 spec used `Date.now()`; main CI failed at 21:02 UTC (run 48404609867). The correction is in PR 803. The cause was also in the coordinator: the brief for step 4 did not require a fixed clock. A brief for a step with clock-dependent tests must require `fakeNow`.
+
+Do not accept a precheck result from a session without the log. A session reported "precheck passed", but the log ended with `EXIT 1` (tsc failed on a deleted temporary file). Read the result line and the exit code of the log.
 
 When the Mac is under load, the local precheck can fail in tests that the change does not affect. Run those tests alone and on a clean main, and write the result lines into the PR (`hooks/RULES.md` §1, 1116-A30.1).
