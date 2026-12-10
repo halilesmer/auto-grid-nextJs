@@ -218,10 +218,23 @@ const librasOf = (ctx: FormationContext, t: number, harmonics?: readonly Candida
   return () => (cache ??= analyzeLib(ctx, t, { withCypher: false, harmonics }).map((a) => a.candidate));
 };
 
+/** Libra zum Schluss einer Einstiegskerze, je Kontext und Zeitpunkt einmal gerechnet (1209-A36) */
+const entryLibras = new WeakMap<FormationContext, Map<number, Libras>>();
+// CYP-10 liest Urteil, E und K der Libra; die hängen nicht an Gartley und Bat (LIB-10 ist nur Verstärkung): ohne deren Suche (`harmonics: []`)
+const entryLibrasOf = (ctx: FormationContext, t: number): Libras => {
+  let byTime = entryLibras.get(ctx);
+  if (!byTime) entryLibras.set(ctx, (byTime = new Map()));
+  let libras = byTime.get(t);
+  if (!libras) byTime.set(t, (libras = librasOf(ctx, t, [])));
+  return libras;
+};
+
 /** Sucht je geladener Zeiteinheit (hoch → tief) die letzten Punkte X, A, B, C und misst D; `harmonics` sind schon gerechnete Ergebnisse von Gartley und Bat für LIB-10 der Libra */
 export function analyzeCyp(ctx: FormationContext, t: number, harmonics?: readonly Candidate[]): CypAnalysis[] {
   const libras = librasOf(ctx, t, harmonics);
-  return analyzeXabcd(ctx, t, (env, tf, s, pip) => evaluate(env, tf, s, pip, libras), misses, empty);
+  // 1209-A36: die Messung am Einstieg (Umgebung mit Zonen zu einem früheren Schluss) liest die Libra dieses Schlusses (CYP-10)
+  const librasAt = (env: Env): Libras => (env.t === t || env.withZones ? libras : entryLibrasOf(ctx, env.t));
+  return analyzeXabcd(ctx, t, (env, tf, s, pip) => evaluate(env, tf, s, pip, librasAt(env)), misses, empty);
 }
 
 /** Prüft eigene Punkte; `libras` ersetzt die gemessenen Ergebnisse der Libra (CYP-10) */

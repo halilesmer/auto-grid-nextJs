@@ -620,14 +620,20 @@ test.describe('GAR und BAT: echte Kerzen', () => {
     expect(bat.verdict).toBe('forming');
   });
 
-  frm('gar-sell-h4-01: Verkauf-Gartley gültig, eine Kerze später schließt H4 über X und macht sie ungültig', () => {
+  // 1209-A36: vorher machte der H4-Schluss über X den eingegangenen Handel ungültig (GAR-18 ☑); jetzt steht das Urteil wie am Einstieg
+  frm('gar-sell-h4-01: Verkauf-Gartley gültig; ein H4-Schluss über X nach dem Einstieg ändert Urteil und GAR-18 nicht', () => {
     const early = analyzeAt('GAR', 'gar-sell-h4-01', '2026-01-09T08:00');
     expect(early.side).toBe('sell');
     expect(states(early, ['GAR-03', 'GAR-04', 'GAR-05', 'GAR-18'])).toEqual([M, M, M, N]);
     expect(early.verdict).toBe('valid');
     const late = analyzeAt('GAR', 'gar-sell-h4-01', '2026-01-09T12:00');
-    expect(state(late, 'GAR-18')).toBe(M);
-    expect(late.verdict).toBe('invalid');
+    // der Handel ist derselbe und eingegangen, die neue Kerze schließt jenseits von X
+    expect(late.trade!.entryIdx).toBe(early.trade!.entryIdx);
+    expect(late.points.X).toEqual(early.points.X);
+    const bar = loadFixture('gar-sell-h4-01').bars.find((b) => b.time === at('2026-01-09T08:00'))!;
+    expect(bar.close).toBeGreaterThan(late.points.X!.price);
+    expect(state(late, 'GAR-18')).toBe(N);
+    expect(late.verdict).toBe('valid');
     const bat = analyzeAt('BAT', 'gar-sell-h4-01', '2026-01-09T08:00');
     expect(state(bat, 'BAT-14')).toBe(M);
     expect(bat.verdict).toBe('invalid');
