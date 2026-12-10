@@ -120,7 +120,7 @@ export const RULE_TEXTS: Record<string, Text> = {
   'CRB-12': ZONE_D_IN,
   'CRB-13': RSI_D,
   'CRB-14': DIV_D,
-  'CRB-15': ['Tercih edilen zaman dilimi', 'Preferred timeframe', 'Bevorzugte Zeiteinheit'],
+  'CRB-15': ['Zaman dilimi H4 ya da üstü', 'Timeframe is H4 or higher', 'Zeiteinheit H4 oder höher'],
   'CRB-16': ['Alt zaman diliminde dönüş', 'Reversal on the lower timeframe', 'Umkehr auf der tieferen Zeiteinheit'],
 
   'CYP-01': ['X→A itkisi, C A’nın ötesinde, dört tamamlanmış fraktal', 'Impulse X→A, C beyond A, four finished fractals', 'Impuls X→A, C jenseits von A, vier fertige Fraktale'],

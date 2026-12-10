@@ -21,6 +21,8 @@ export interface Env {
   frz: FrzAnalysis;
   /** Nur in einer Umgebung ohne Zonen (`buildEnvWithoutZones`): rechnet dieselbe Umgebung mit Zonen, für die Regel, die eine Zone liest (SIG-38-Ausnahme GAR-10, 1209-E-6) */
   withZones?: () => Env | null;
+  /** Kontext der Umgebung: für Rechnungen, die frühere Schlüsse brauchen (Einstieg über die Umkehrkerze) */
+  ctx?: FormationContext;
 }
 
 /** Fibonacci-Ziele für FRZ-24: Ränder der Korrekturzone (0.382 und 0.618, FIB-10) und Ausdehnungen (FIB-18) aller Impulse des laufenden Trends jeder geladenen Zeiteinheit (wie CDT-10) */
@@ -188,7 +190,7 @@ function computeEnv(ctx: FormationContext, t: number, tf: ContextTimeframe, frzO
   for (const x of ctx.timeframes()) if (views.has(x)) makeFib.set(x, () => buildFib(trends.get(x)!));
   const fibs: Map<ContextTimeframe, FibModel> = zones ? new Map([...makeFib].map(([x, make]) => [x, make()])) : new LazyMap(makeFib);
   const frz = zones ? analyzeFrz(ctx, t, { entryTf: tf, fibTargets: fibTargetsOf(fibs), ...frzOptions }) : { zones: [], reversed: [] };
-  return { t, tf, views, trends, fibs, frz };
+  return { t, tf, views, trends, fibs, frz, ctx };
 }
 
 /** Umgebung für eine andere Einstiegs-Zeiteinheit: nur M15-Zonen hängen davon ab (FRZ-27), sonst wird die Rechnung geteilt */

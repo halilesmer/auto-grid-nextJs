@@ -364,9 +364,10 @@ test.describe('FRM-19 Kandidaten-Liste und Checkliste', () => {
     await expect(row.getByRole('img')).toHaveAttribute('aria-label', msg('formation.state.unmeasurable'));
   });
 
-  test('Gültige Deep Crab: Crab-Bedingungen sind grau mit „gilt nicht“, kein rotes Kreuz, Pflicht zählt ohne sie', { tag: '@FRM-19' }, async ({ page, worker }) => {
+  test('Deep Crab: Crab-Bedingungen sind grau mit „gilt nicht“, kein rotes Kreuz, Pflicht zählt ohne sie', { tag: '@FRM-19' }, async ({ page, worker }) => {
     await openPage(page, worker, `${URL}&form=CRB`, DEEP_CRAB_NOW, deepCrabBars);
-    await expect(page.getByTestId('candidate-item').first().getByTestId('verdict-pill')).toHaveAttribute('data-verdict', 'valid');
+    // 1209-A16.1 giriş kuralı: D ist berührt, ohne tiefere Zeiteinheit wartet der Einstieg auf die Umkehrkerze (im Aufbau); Variante und Pflicht gelten wie bisher
+      await expect(page.getByTestId('candidate-item').first().getByTestId('verdict-pill')).toHaveAttribute('data-verdict', 'forming');
     const list = page.getByTestId('formation-checklist');
     for (const id of ['CRB-06', 'CRB-07', 'CRB-10']) {
       const row = list.locator(`[data-testid="check-row"][data-rule-id="${id}"]`);

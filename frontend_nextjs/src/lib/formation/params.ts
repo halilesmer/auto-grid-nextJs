@@ -336,6 +336,14 @@ export const CYP_PARAMS = {
   targets: ABCD_PARAMS.targets,
 } as const;
 
+/**
+ * Einstiegsweg je Formation (1208-A16.1, A20.2). `rsiOrReversal`: RSI am D im Extrem → Einstieg an der Berührung, sonst am Schluss der Umkehrkerze
+ * der tieferen Zeiteinheit (SIG-05). Weitere Wege (nur RSI, nur Umkehrkerze, bedingungslos) kommen mit den Formationseinstellungen (1208-A8).
+ */
+export const ENTRY_PARAMS: { butterflyCrab: 'rsiOrReversal' } = {
+  butterflyCrab: 'rsiOrReversal',
+};
+
 /** Butterfly (BUT). Level als Anteil der Strecke, Notation Start = 1, Ende = 0; Ausdehnungen als Anteil von X → A jenseits von X. */
 export const BUT_PARAMS = {
   /** BUT-02: B berührt mindestens dieses Level der Fib X → A (Zahl aus FIB_PARAMS) */
@@ -382,8 +390,6 @@ export const CRB_PARAMS = {
   deepInversions: [2, 2.618] as readonly number[],
   /** CRB-10, CRB-11: „nahe“ = Abstand höchstens dieses Vielfache der ATR(14) (ABCD-11) */
   nearAtr: ABCD_PARAMS.nearAtr,
-  /** CRB-15: Zeiteinheit, in der die Crab bevorzugt wird */
-  preferredTimeframe: 'H4',
   /** Z-CRB-04: Ziele und 1:1-Stop der Ziel-Fib A → D (Zahlen aus ABCD_PARAMS) */
   targets: ABCD_PARAMS.targets,
 } as const;

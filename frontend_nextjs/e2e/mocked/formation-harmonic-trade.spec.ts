@@ -19,11 +19,14 @@ const H_LEGS = [18, 4, 4, 4];
 const H_AT = { x: 2, a: 20, b: 24, c: 28 };
 const NO_D = { x: AT.x, a: AT.a, b: AT.b, c: AT.c };
 
+/** Butterfly und Crab: langer, gleichmäßiger Zug C → D, Einstieg an der Berührung (RSI am D im Extrem, 1208-A16.1) */
+const TOUCH_LEGS = [10, 30, 6, 40];
+
 const cases = [
   { code: 'GAR', check: checkGarCandidate, rows: zig([100, 130, 111.46, 122.92, 106.41], H_LEGS, 3), at: H_AT, entry: 111.46 - 0.272 * (130 - 111.46), dEnd: 106.41, atLevel: true },
   { code: 'BAT', check: checkBatCandidate, rows: zig([100, 130, 115, 120.8, 103.42], H_LEGS, 3), at: H_AT, entry: 130 + 0.886 * (100 - 130), dEnd: 103.42, atLevel: true },
-  { code: 'BUT', check: checkButCandidate, rows: harmonic([100, 130, 106, 120.16, 91.8]), at: NO_D, entry: 91.8, dEnd: 91.8, atLevel: false },
-  { code: 'CRB', check: checkCrbCandidate, rows: harmonic([100, 130, 112, 123.68, 81.4]), at: NO_D, entry: 81.4, dEnd: 81.4, atLevel: false },
+  { code: 'BUT', check: checkButCandidate, rows: harmonic([100, 130, 106, 120.16, 91.8], TOUCH_LEGS), at: NO_D, entry: 91.8, dEnd: 91.8, atLevel: false },
+  { code: 'CRB', check: checkCrbCandidate, rows: harmonic([100, 130, 112, 123.68, 81.4], TOUCH_LEGS), at: NO_D, entry: 81.4, dEnd: 81.4, atLevel: false },
 ] as const;
 
 /** Kerze [Open, High, Low, Close] aus Eckwerten; Kauf-Preise, werden für Verkauf gespiegelt */

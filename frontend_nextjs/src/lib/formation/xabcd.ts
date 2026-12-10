@@ -10,7 +10,7 @@ import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import type { FormationContext } from './context';
 import { closesBeyond, outward, probeFractal, wickEnd, type Rect, type ZoneSide } from './frz';
 import { CONTEXT_TIMEFRAMES, HARMONIC_PARAMS, FRZ_PARAMS, type ContextTimeframe, type TrendTimeframe } from './params';
-import { buildEnv, dirSide, envFor, lowerTfOf, neighborTf, type Env } from './reasons';
+import { buildEnv, envFor, lowerTfOf, type Env } from './reasons';
 import { enteredTrade, entryInHistory, finishedBefore, frozenOf, hiddenOf, historyStart, noteTrade, pointsKey, recordShown, shownKeysOf, tradeAtOf, tradeKey, tradeLedgerOf } from './shownTrade';
 import { reversalAt } from './reversal';
 import { engulfZones, rsiExtreme, trailingRun, divergenceOf, zoneSideOf } from './sig';
@@ -379,7 +379,7 @@ const endedStore = new WeakMap<FormationContext, WeakMap<object, Map<string, End
 
 /**
  * Basen ohne Einstieg je Kontext und Prüfer: Basis → bis zu welcher letzten Kerze sie ohne Einstieg gemessen wurde. Ohne Einstieg zu einer Kerze heißt
- * ohne Einstieg zu jeder früheren (D erreicht das Level nur später; der Einstieg hängt nur an der Form), solange C gleich verschoben ist:
+ * ohne Einstieg zu jeder früheren (D erreicht das Level nur später; der Einstieg hängt nur an der Form und an Kerzen bis zum Einstieg), solange C gleich verschoben ist:
  * `noCutMax` gilt ohne Schluss jenseits von B (C am Pivot), `cut` und `cutMax` mit diesem Schluss (C verschoben).
  */
 const notEnteredStore = new WeakMap<FormationContext, WeakMap<object, Map<string, { noCutMax: number; cut?: number; cutMax?: number }>>>();
@@ -454,6 +454,8 @@ export function analyzeXabcd(
   missesOf: (c: Candidate) => number,
   empty: (tf: ContextTimeframe) => Candidate,
   drop?: (c: Candidate) => boolean,
+  /** Der Einstieg kann nach der Kerze von D liegen (Butterfly, Crab: Umkehrkerze) */
+  entryAfterD = false,
 ): XabcdAnalysis[] {
   const misses = (c: Candidate) => missesOf(rankSource.get(c) ?? c);
   const tfs = ctx.timeframes();
@@ -515,9 +517,9 @@ export function analyzeXabcd(
     // mit einem laufenden Handel, der im Fenster einging. Der Vorlauf (`TREND_LEAD_DAYS`) lädt die Kerzen vor dem Fenster
     for (const h of historicBases(env.trends.get(tf)!, bars, windowStart, recent, HARMONIC_PARAMS.lookbackPivots)) {
       // X vor dem Fenster: der Einstieg (erste Berührung des D-Levels, `harmonicFreeze`) liegt spätestens in der Kerze von D, dem äußersten Docht
-      // seit C; liegt D vor dem Fenster, liegt auch der Einstieg davor. Ohne Messung übersprungen
+      // seit C; liegt D vor dem Fenster, liegt auch der Einstieg davor. Ohne Messung übersprungen (außer bei Einstieg nach D, `entryAfterD`)
       const beforeWindow = !h.current && !recent.has(h.base.c.idx) && bars[h.base.x.idx].time < windowStart;
-      if (beforeWindow) {
+      if (beforeWindow && !entryAfterD) {
         const d = shapeOfX(bars, shiftBase(bars, h.base, h.xSide, h.aSide, h.prev)).d;
         if (!d || bars[d.idx].time < windowStart) continue;
       }
@@ -860,14 +862,6 @@ export function closedBeyondB(bars: Bars, s: XabcdShape): boolean {
   return false;
 }
 
-/** Trend der nächsthöheren geladenen Zeiteinheit in Trade-Richtung; ohne höhere Zeiteinheit nicht messbar */
-export function higherWith(env: Env, tf: ContextTimeframe, side: Side): CheckState {
-  const higher = neighborTf(env, tf, -1);
-  const dir = higher ? env.trends.get(higher)?.dir : null;
-  if (!dir) return 'unmeasurable';
-  return dirSide(dir) === side ? 'met' : 'unmet';
-}
-
 /** Umkehrkerze in Trade-Richtung (Engulf, SIG-23 bis SIG-26, `reversalAt`) in der nächsttieferen geladenen Zeiteinheit ab der Kerze von D; ohne D oder tiefere Zeiteinheit nicht messbar */
 export function lowerReversal(env: Env, tf: ContextTimeframe, s: XabcdShape): CheckState {
   const lower = lowerTfOf(env, tf);
@@ -882,14 +876,15 @@ export function lowerReversal(env: Env, tf: ContextTimeframe, s: XabcdShape): Ch
 /**
  * E-6 (SIG-38) am Harmonik-D: die letzte geschlossene Kerze vor der Berührung (`touchIdx − 1`) ist volumenstark und läuft gegen den Trade (gegen einen Verkauf
  * steigt sie, gegen einen Kauf fällt sie) und die Ausnahme (AB=CD-Bedingung und Zone am D, beide ☑; GAR-08 und GAR-10, BAT-08 und BAT-11) gilt nicht.
+ * Ohne `abcdState` gibt es keine Ausnahme (Butterfly, Crab).
  * Nicht messbar (`wide` null) blockiert nicht.
  */
 export function sig38Blocks(
   view: { bars: readonly { open: number; close: number }[]; wide: readonly (boolean | null)[] },
   es: ZoneSide,
   touchIdx: number,
-  abcdState: CheckState,
-  zoneState: CheckState | (() => CheckState),
+  abcdState?: CheckState,
+  zoneState?: CheckState | (() => CheckState),
 ): boolean {
   const k = touchIdx - 1;
   if (k < 0 || view.wide[k] !== true) return false;

@@ -162,7 +162,7 @@ export function frozenStopDrawings(ids: [string, string], bars: readonly Formati
 /**
  * Handel einer Harmonik: Ziel aus der Ziel-Fib `from → D` (Level in Notation Start = 1, Ende = 0); TP1 läuft mit dem äußersten Docht.
  * Der Stop ist eingefroren (`harmonicStop`). Gartley und Bat steigen am Preis des D-Levels ein, nicht am äußersten Docht;
- * `tp1AtEntry` (Fib `from → Level`) ist dann die Grundlage des CRV (1:1). Butterfly und Crab steigen am Docht der Berührungskerze ein (`touchEnd`, wie der Stop eingefroren) und laufen nicht mit dem äußersten Docht.
+ * `tp1AtEntry` (Fib `from → Level`) ist dann die Grundlage des CRV (1:1). Butterfly und Crab steigen am Docht der Berührungskerze ein (`touchEnd`, wie der Stop eingefroren) und laufen nicht mit dem äußersten Docht; ohne RSI-Extrem steigen sie am Schluss der Umkehrkerze ein (harmonicEntry.ts).
  * Solange D nicht erreicht ist, fehlen alle drei Werte; `reachedRule` ist die Bedingung, auf die sie warten.
  */
 export function harmonicTrade(

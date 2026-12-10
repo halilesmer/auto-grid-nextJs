@@ -24,11 +24,14 @@ const H_LEGS = [18, 4, 4, 4];
 const H_AT = { x: 2, a: 20, b: 24, c: 28 };
 const NO_D = { x: AT.x, a: AT.a, b: AT.b, c: AT.c };
 
+/** Butterfly und Crab: langer, gleichmäßiger Zug C → D, Einstieg an der Berührung (RSI am D im Extrem, 1208-A16.1) */
+const TOUCH_LEGS = [10, 30, 6, 40];
+
 const cases = [
   { code: 'GAR', check: checkGarCandidate, rows: zig([100, 130, 111.46, 122.92, 106.41], H_LEGS, 3), at: H_AT, dEnd: 106.41, ids: ['Z-GAR-07', 'Z-GAR-09', 'Z-GAR-10'] },
   { code: 'BAT', check: checkBatCandidate, rows: zig([100, 130, 115, 120.8, 103.42], H_LEGS, 3), at: H_AT, dEnd: 103.42, ids: ['Z-BAT-07', 'Z-BAT-09', 'Z-BAT-10'] },
-  { code: 'BUT', check: checkButCandidate, rows: harmonic([100, 130, 106, 120.16, 91.8]), at: NO_D, dEnd: 91.8, ids: ['Z-BUT-07', 'Z-BUT-09', 'Z-BUT-10'] },
-  { code: 'CRB', check: checkCrbCandidate, rows: harmonic([100, 130, 112, 123.68, 81.4]), at: NO_D, dEnd: 81.4, ids: ['Z-CRB-06', 'Z-CRB-08', 'Z-CRB-09'] },
+  { code: 'BUT', check: checkButCandidate, rows: harmonic([100, 130, 106, 120.16, 91.8], TOUCH_LEGS), at: NO_D, dEnd: 91.8, ids: ['Z-BUT-07', 'Z-BUT-09', 'Z-BUT-10'] },
+  { code: 'CRB', check: checkCrbCandidate, rows: harmonic([100, 130, 112, 123.68, 81.4], TOUCH_LEGS), at: NO_D, dEnd: 81.4, ids: ['Z-CRB-06', 'Z-CRB-08', 'Z-CRB-09'] },
 ] as const;
 
 const tradeOf = (c: Candidate) => {

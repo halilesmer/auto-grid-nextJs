@@ -41,13 +41,15 @@ const CASES: Case[] = [
   // nicht ungültige Basis (B-Bruch fehlt) statt der ungültigen. `invalid`: die Seite zeigt eine nicht ungültige Basis mit laufendem Handel (Statusschild „açık“, kein Pfeil).
   // Der Grund am B und das Abzeichen „Geçersiz“ der Butterfly gelten für eigene Punkte (formation-d-arrow-lib.spec.ts, `checkButCandidate`).
   { state: 'invalidShort', fixture: 'but-form-h4-01', iso: '2025-10-06T08:00', expect: { state: 'bBreak', level: 'faint', arrow: true, ring: false, pill: /^B / } },
-  { state: 'invalid', fixture: 'but-sell-h4-01', iso: '2026-01-27T20:00', expect: { state: 'open' } },
+  // 1209-A16.1 giriş kuralı: die Basis mit Handel von früher hat ohne Umkehrkerze keinen Einstieg; die Seite zeigt keine Butterfly und keinen Pfeil
+  { state: 'invalid', fixture: 'but-sell-h4-01', iso: '2026-01-27T20:00', expect: { state: 'none' } },
   { state: 'invalidGar', form: 'GAR', fixture: 'gar-buy-h4-01', iso: '2025-11-21T04:00', expect: { state: 'invalid', level: 'faint', arrow: false, reason: true, reasonArrow: false, word: 'eksik', pill: /^Geçersiz/ } },
   { state: 'invalidGarDeep', form: 'GAR', fixture: 'gar-buy-h4-02', iso: '2025-10-16T04:00', expect: { state: 'invalid', level: 'faint', arrow: false, reason: true, reasonArrow: false, word: 'fazla', pill: /^Geçersiz/ } },
   { state: 'invalidBat', form: 'BAT', fixture: 'bat-bad-h4-01', iso: '2025-10-20T20:00', expect: { state: 'invalid', level: 'faint', arrow: false, reason: true, reasonArrow: false, word: 'eksik', pill: /^Geçersiz/ } },
   { state: 'invalidBatDeep', form: 'BAT', fixture: 'bat-buy-h4-01', iso: '2025-10-15T04:00', expect: { state: 'invalid', level: 'faint', arrow: false, reason: true, reasonArrow: false, word: 'fazla', pill: /^Geçersiz/ } },
   // D gebildet: kein Pfeil; mit offenem Handel zeigt das Statusschild „açık · pip“ (D oku 1201-A1.2)
-  { state: 'done', fixture: 'but-buy-h4-02', iso: '2025-11-19T12:00', expect: { state: 'open' } },
+  // Butterfly mit RSI am D im Extrem: Einstieg an der Berührung (1208-A16.1)
+  { state: 'done', fixture: 'but-sell-h4-01', iso: '2026-02-19T08:00', expect: { state: 'open' } },
 ];
 
 async function serve(worker: MockWorker, c: Case) {
@@ -99,7 +101,10 @@ test.describe('FRM-49 D-Pfeil auf der Seite', () => {
       await open(page, worker, c);
       const root = page.getByTestId('formation-d-arrow');
       const e = c.expect;
-      if (e.state === 'open') {
+      if (e.state === 'none') {
+        await expect(root).toHaveCount(0);
+        await expect(page.getByTestId('formation-d-level')).toHaveCount(0);
+      } else if (e.state === 'open') {
         await expect(root).toHaveAttribute('data-state', 'open');
         await expect(page.getByTestId('formation-d-arrow-line')).toHaveCount(0);
         await expect(page.getByTestId('formation-d-level')).toHaveCount(0);
@@ -161,7 +166,7 @@ test.describe('FRM-49 D-Pfeil auf der Seite', () => {
     expect(name).toBe('none');
   });
   // 1124-F11.1: die Etiketten am D (Abzeichen, „D?“, Niveau-Schrift, Grund, Ring) dürfen sich nicht überdecken
-  for (const c of CASES.filter((k) => k.expect.state !== 'open')) {
+  for (const c of CASES.filter((k) => k.expect.state !== 'open' && k.expect.state !== 'none')) {
     test(`Etiketten überdecken sich nicht: ${c.state}`, { tag: '@FRM-49' }, async ({ page, worker }) => {
       await open(page, worker, c);
       await expect(page.getByTestId('formation-d-pill')).toBeVisible();
