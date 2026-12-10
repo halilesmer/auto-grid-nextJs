@@ -878,3 +878,50 @@ export function lowerReversal(env: Env, tf: ContextTimeframe, s: XabcdShape): Ch
   if (view.bars.length === 0 || view.bars[0].time > from) return 'unmeasurable';
   return reversalAt(env, tf, s.side, s.d, [lower!]);
 }
+
+/**
+ * E-6 (SIG-38) am Harmonik-D: die letzte geschlossene Kerze vor der Berührung (`touchIdx − 1`) ist volumenstark und läuft gegen den Trade (gegen einen Verkauf
+ * steigt sie, gegen einen Kauf fällt sie) und die Ausnahme (AB=CD-Bedingung und Zone am D, beide ☑; GAR-08 und GAR-10, BAT-08 und BAT-11) gilt nicht.
+ * Nicht messbar (`wide` null) blockiert nicht.
+ */
+export function sig38Blocks(
+  view: { bars: readonly { open: number; close: number }[]; wide: readonly (boolean | null)[] },
+  es: ZoneSide,
+  touchIdx: number,
+  abcdState: CheckState,
+  zoneState: CheckState | (() => CheckState),
+): boolean {
+  const k = touchIdx - 1;
+  if (k < 0 || view.wide[k] !== true) return false;
+  const b = view.bars[k];
+  if (!(es === 'resistance' ? b.close > b.open : b.close < b.open)) return false;
+  // die Ausnahme wird erst gemessen, wenn die Kerze auffällt: die Zonen-Bedingung liest Zonen
+  return !(abcdState === 'met' && (typeof zoneState === 'function' ? zoneState() : zoneState) === 'met');
+}
+
+/**
+ * SIG-38 für Gartley und Bat: entschieden wird nur zum Schluss der Berührungskerze (wie ABCD-27): ein eingegangener Handel verschwindet später nicht;
+ * ein am Einstieg verhinderter bleibt nach Regel B (1122-A3.2) verborgen. Eine Umgebung ohne Zonen (frühere Schlüsse, Handelsbuch) misst die Zone
+ * (`price`) in der vollen Umgebung desselben Schlusses, wie die Suche.
+ */
+export function sig38BlocksAtTouch(
+  env: Env,
+  tf: ContextTimeframe,
+  s: XabcdShape,
+  touch: { idx: number } | null,
+  price: number,
+  reached: boolean,
+  abcdState: CheckState,
+  zoneState: CheckState,
+): boolean {
+  const view = env.views.get(tf)!;
+  if (touch === null || touch.idx !== view.bars.length - 1) return false;
+  return sig38Blocks(view, s.es, touch.idx, abcdState, () => {
+    const full = env.withZones ? env.withZones() : env;
+    if (!full) return zoneState;
+    return zonesNear(full, tf, s, price, 0, reached).length > 0 ? 'met' : 'unmet';
+  });
+}
+
+/** Handelsblock bei verbotenem Einstieg (SIG-38): kein Einstieg, kein Stop, kein TP1; das Urteil der Formation bleibt */
+export const SIG38_NO_TRADE = { entry: null, stop: null, tp1: null, reason: { entry: 'SIG-38', stop: 'SIG-38', tp1: 'SIG-38' } };

@@ -22,7 +22,8 @@ import { analyzeAbcd } from '../../src/lib/formation/abcdChecks';
 import { analyzeLib, checkLibCandidate, LIB_CHECK_IDS } from '../../src/lib/formation/libChecks';
 import { TREND_LIMITS, type ContextTimeframe } from '../../src/lib/formation/params';
 import type { Anchor, Candidate, CheckState } from '../../src/lib/formation/types';
-import { D1, END, H4, M15, barsOf, mirror, patched, plain, zig, type Row } from '../fixtures/formation-rows';
+import { lowerRows } from '../fixtures/formation-harmonic';
+import { D1, END, H1, H4, M15, barsOf, mirror, patched, plain, zig, type Row } from '../fixtures/formation-rows';
 import { expectTradeShape } from '../fixtures/formation-trade';
 import { FIXTURE_TREND, named, trendOf } from '../fixtures/formation-trend';
 
@@ -31,7 +32,7 @@ const M: CheckState = 'met';
 const N: CheckState = 'unmet';
 const frm = (name: string, fn: () => void) => test(name, { tag: '@FRM-12' }, fn);
 
-const STEP = { W1: 7 * D1, D1, H4, M15 } as const;
+const STEP = { W1: 7 * D1, D1, H4, H1, M15 } as const;
 type Tf = keyof typeof STEP;
 
 const ctxOf = (input: Partial<Record<Tf, Row[]>>, symbol = 'TEST') => {
@@ -180,7 +181,7 @@ interface Case {
 
 const BASE_EXPECT: Record<string, CheckState> = {
   'CYP-01': M, 'CYP-02': U, 'CYP-03': M, 'CYP-04': M, 'CYP-05': M, 'CYP-06': M, 'CYP-07': M, 'CYP-08': M,
-  'CYP-11': N, 'CYP-12': M, 'CYP-13': M, 'CYP-14': N, 'CYP-15': N,
+  'CYP-11': N, 'CYP-12': M, 'CYP-13': M, 'CYP-15': N,
 };
 
 const CASES: Case[] = [
@@ -213,8 +214,10 @@ const CASES: Case[] = [
   { name: 'CYP 15: Schlüsse der Korrektur unter 0.618 der Fib X → A', candidate: () => run({ H4: B_CLOSE }), expect: { 'CYP-15': M } },
   { name: 'CYP 15: Spiegel, Schlüsse der Korrektur über 0.618 beim Verkauf', candidate: () => run({ H4: mirror(B_CLOSE) }, AT, { buy: false }), expect: { 'CYP-15': M } },
   { name: 'CYP 12: B an 125, die Rückprojektion liegt weit vom D', candidate: () => run({ H4: B_HIGH }), expect: { 'CYP-12': N } },
-  { name: 'CYP 13/CYP 14: Formation in M15', candidate: () => run({ M15: BASE }, AT, { tf: 'M15' }), expect: { 'CYP-13': N, 'CYP-14': M } },
-  { name: 'CYP 13: Formation in D1', candidate: () => run({ D1: BASE }, AT, { tf: 'D1' }), expect: { 'CYP-13': M, 'CYP-14': N } },
+  { name: 'CYP 13: Formation in M15', candidate: () => run({ M15: BASE }, AT, { tf: 'M15' }), expect: { 'CYP-13': N } },
+  { name: 'CYP 13: Formation in D1', candidate: () => run({ D1: BASE }, AT, { tf: 'D1' }), expect: { 'CYP-13': M } },
+  { name: 'CYP 16: Engulf in H1 ab D', candidate: () => run({ H4: BASE, H1: lowerRows(AT, 108.35, true) }), expect: { 'CYP-16': M } },
+  { name: 'CYP 16: ohne Engulf in H1', candidate: () => run({ H4: BASE, H1: lowerRows(AT, 108.35, false) }), expect: { 'CYP-16': N } },
 ];
 
 test.describe('CYP: Bedingungen auf von Hand gerechneten Reihen', () => {
@@ -262,7 +265,8 @@ test.describe('CYP: Abgrenzung, Urteil und Zeichnungen', () => {
     expect(run({ H4: CHOP_C }).verdict).toBe('invalid');
     expect(run({ H4: NO_DIVERGENCE }, atOf(NO_DIVERGENCE_LEGS)).verdict).toBe('invalid');
     expect(run({ H4: B_SHALLOW }).verdict).toBe('invalid');
-    expect(run({ M15: BASE }, AT, { tf: 'M15' }).verdict).toBe('invalid');
+    // M15 ist nicht mehr ausgeschlossen (1209-A9.1): ohne H1 ist CYP-02 nicht messbar
+    expect(run({ M15: BASE }, AT, { tf: 'M15' }).verdict).toBe('forming');
     expect(run({ H4: BASE, D1: D1_DOWN }).verdict).toBe('invalid');
   });
 
@@ -469,7 +473,7 @@ test.describe('CYP: echte Kerzen', () => {
     expect(times(c)).toEqual(['2025-12-15T08:00', '2025-12-15T16:00', '2025-12-15T20:00', '2025-12-16T12:00', '2025-12-16T20:00']);
     expect(states(c, CORE)).toEqual([M, M, M, M, M, M]);
     // CYP-09 misst am echten D: Tief 1.17346 liegt 0.00006 über der Oberkante 1.1734 der nächsten Unterstützungszone
-    expect(states(c, ['CYP-08', 'CYP-09', 'CYP-10', 'CYP-11', 'CYP-14'])).toEqual([N, N, N, N, N]);
+    expect(states(c, ['CYP-08', 'CYP-09', 'CYP-10', 'CYP-11'])).toEqual([N, N, N, N]);
     expect(state(c, 'CYP-02')).toBe(U);
     expect(c.verdict).toBe('forming');
   });

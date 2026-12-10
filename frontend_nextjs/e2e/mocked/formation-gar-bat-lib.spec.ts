@@ -112,6 +112,8 @@ function chop(rows: Row[], first: number, last: number): Row[] {
 
 const GAR_BASE = zig([100, 130, 111.46, 122.92, 106.41], LEGS, 3);
 const BAT_BASE = zig([100, 130, 115, 120.8, 103.42], LEGS, 3);
+/** wie BAT_BASE, aber C → D in 5 Kerzen: keine volumenstarke Kerze vor der Berührung (SIG-38 am Bat-D, 1209-A15.2) */
+const BAT_SLOW_D = zig([100, 130, 115, 120.8, 103.42], [18, 4, 4, 5], 3);
 /** B an 111.465: 0.005 vor 0.618 (Toleranz 0.01 bei TEST) */
 const GAR_B_TOL = zig([100, 130, 111.465, 122.92, 106.41], LEGS, 3);
 /** B an 111.49: 0.03 vor 0.618, außerhalb der Toleranz */
@@ -352,7 +354,7 @@ const CASES: Case[] = [
     candidate: () => run('BAT', { H4: BAT_BASE }),
     expect: {
       'BAT-01': M, 'BAT-03': M, 'BAT-04': M, 'BAT-05': M, 'BAT-06': M, 'BAT-07': M, 'BAT-08': M, 'BAT-09': M,
-      'BAT-10': M, 'BAT-12': M, 'BAT-13': M, 'BAT-14': N, 'BAT-15': N, 'BAT-16': N, 'BAT-17': N,
+      'BAT-10': M, 'BAT-12': M, 'BAT-13': M, 'BAT-14': N, 'BAT-15': N, 'BAT-17': N,
     },
   },
   {
@@ -401,7 +403,7 @@ const CASES: Case[] = [
     name: 'BAT 08/BAT 09: C an 0.8 von A → B, AB=CD-D weit weg',
     code: 'BAT',
     candidate: () => run('BAT', { H4: BAT_C_DEEP }),
-    expect: { 'BAT-08': N, 'BAT-09': N, 'BAT-06': M },
+    expect: { 'BAT-08': M, 'BAT-09': N, 'BAT-06': M },
   },
   {
     name: 'BAT 10: X → D nur 16 Kerzen',
@@ -410,10 +412,10 @@ const CASES: Case[] = [
     expect: { 'BAT-10': N },
   },
   {
-    name: 'BAT 12/BAT 16: Formation in M15',
+    name: 'BAT 12: Formation in M15',
     code: 'BAT',
     candidate: () => run('BAT', { M15: BAT_BASE }, AT, { tf: 'M15' }),
-    expect: { 'BAT-12': N, 'BAT-16': M },
+    expect: { 'BAT-12': N },
   },
   {
     name: 'BAT 13: lauter Anlauf zu D',
@@ -445,9 +447,13 @@ const CASES: Case[] = [
     candidate: () => run('BAT', { H4: mirror(BAT_BASE) }, AT, { buy: false }),
     expect: {
       'BAT-01': M, 'BAT-03': M, 'BAT-04': M, 'BAT-05': M, 'BAT-06': M, 'BAT-07': M, 'BAT-08': M, 'BAT-09': M,
-      'BAT-10': M, 'BAT-12': M, 'BAT-13': M, 'BAT-14': N, 'BAT-15': N, 'BAT-16': N, 'BAT-17': N,
+      'BAT-10': M, 'BAT-12': M, 'BAT-13': M, 'BAT-14': N, 'BAT-15': N, 'BAT-17': N,
     },
   },
+  { name: 'BAT 18: D1 steigt', code: 'BAT', candidate: () => run('BAT', { H4: BAT_BASE, D1: D1_UP }), expect: { 'BAT-18': M } },
+  { name: 'BAT 18: D1 fällt', code: 'BAT', candidate: () => run('BAT', { H4: BAT_BASE, D1: mirror(D1_UP) }), expect: { 'BAT-18': N } },
+  { name: 'BAT 19: Engulf in H1 ab D', code: 'BAT', candidate: () => run('BAT', { H4: BAT_BASE, H1: lowerRows(AT, 103.42, true) }), expect: { 'BAT-19': M } },
+  { name: 'BAT 19: ohne Engulf in H1', code: 'BAT', candidate: () => run('BAT', { H4: BAT_BASE, H1: lowerRows(AT, 103.42, false) }), expect: { 'BAT-19': N } },
 ];
 
 test.describe('GAR und BAT: Bedingungen auf von Hand gerechneten Reihen', () => {
@@ -496,7 +502,7 @@ test.describe('GAR und BAT: Abgrenzung, Urteil und Zeichnungen', () => {
     const gar = run('GAR', { H4: zig([100, 130, 111.46, 117.02, 107.75], LEGS, 3) });
     expect([gar.verdict, state(gar, 'GAR-05'), gar.invalidBy]).toEqual(['invalid', N, ['GAR-04', 'GAR-08', 'GAR-09']]);
     const bat = run('BAT', { H4: zig([100, 130, 115, 127, 104.5], LEGS, 3) });
-    expect([bat.verdict, state(bat, 'BAT-07'), bat.invalidBy]).toEqual(['invalid', N, ['BAT-08', 'BAT-09']]);
+    expect([bat.verdict, state(bat, 'BAT-07'), bat.invalidBy]).toEqual(['invalid', N, ['BAT-09']]);
     expect(run('GAR', { H4: GAR_BASE }).invalidBy).toEqual([]);
   });
 
@@ -547,10 +553,15 @@ test.describe('GAR und BAT: Abgrenzung, Urteil und Zeichnungen', () => {
   });
 
   frm('Automatische Auswahl: Bat liefert dieselben Punkte wie die Eingabe', () => {
-    const c = analyzeBat(ctxOf({ H4: BAT_BASE }), END).find((a) => a.tf === 'H4')!.candidate;
+    const c = analyzeBat(ctxOf({ H4: BAT_SLOW_D }), END).find((a) => a.tf === 'H4')!.candidate;
     expect(c.side).toBe('buy');
     expect(c.verdict).toBe('valid');
-    expect(c.points.D).toEqual({ time: 32 * H4, price: 103.42 });
+    expect(c.points.D).toEqual({ time: 33 * H4, price: 103.42 });
+  });
+
+  frm('SIG-38: der steile D-Zug von BAT_BASE bringt keinen Einstieg (volumenstarke Kerze gegen den Kauf, BAT-11 ☐ hebt nicht auf)', () => {
+    const c = run('BAT', { H4: BAT_BASE.slice(0, AT.d! + 1) });
+    expect([state(c, 'BAT-08'), state(c, 'BAT-11'), c.trade!.entry, c.trade!.reason.entry]).toEqual([M, N, null, 'SIG-38']);
   });
 
   frm('Ohne vier Wendepunkte gibt es keine Formation: alles nicht messbar, im Aufbau', () => {
@@ -675,7 +686,7 @@ test.describe('GAR und BAT: echte Kerzen', () => {
     expect(c.verdict).toBe('valid');
   });
 
-  frm('bat-sell-h4-02: der gültige Verkauf-Bat geht vor, der laufende ungültige Kauf-Bat bleibt in der Suche und zeigt sein Ende einmal', () => {
+  frm('bat-sell-h4-02: der gültige Verkauf-Bat geht vor, der ältere Kauf-Bat endet am Engulf-Stop', () => {
     // Bis 1207-A8 zeigte die Suche hier den früher eingegangenen, noch laufenden Kauf-Bat (1121-A1.3). Er ist ungültig; der Verkauf-Bat geht in dieser Kerze ein
     // und ist gültig: gültig geht vor (1205-A1.3 = C, 1207-A8)
     const sell = analyzeAt('BAT', 'bat-sell-h4-02', '2025-10-24T16:00');
@@ -688,23 +699,46 @@ test.describe('GAR und BAT: echte Kerzen', () => {
     expect(sellEnd.side).toBe('sell');
     expect(sellEnd.trade!.status).toMatchObject({ kind: 'tp12' });
     expect(sellEnd.trade!.status!.endIdx).toBeDefined();
-    // danach zeigt die Suche wieder den laufenden Kauf-Bat: er blieb in der Suche
+    // der alte Kauf-Bat (X 10-22 12:00, Einstieg 10-23 16:00): der Engulf der Kerze 10-24 12:00 zieht den Stop nach (1208-A13.3),
+    // die Kerze 10-24 16:00 schließt dahinter. TP1 (früher erst in der Kerze 10-27 00:00) wird nicht mehr erreicht
+    const fixture = loadFixture('bat-sell-h4-02');
+    const ctx = new FormationContext(fixture.symbol, { H4: fixture.bars }, { trend: trendOf(fixture.bars) });
+    const point = (iso: string, price: number): Anchor => ({ time: at(iso), price });
+    const old = checkBatCandidate(ctx, at('2025-10-27T04:00'), {
+      tf: 'H4',
+      x: point('2025-10-22T12:00', 1.33051),
+      a: point('2025-10-22T16:00', 1.33757),
+      b: point('2025-10-23T04:00', 1.33289),
+      c: point('2025-10-23T08:00', 1.33566),
+      d: point('2025-10-24T16:00', 1.3287),
+    });
+    const status = old.trade!.status!;
+    const iso = (i: number) => new Date(fixture.bars[i].time * 1000).toISOString().slice(0, 16);
+    expect(status).toMatchObject({ kind: 'stopped', stopMovedBy: 'engulf', stopBy: 'close' });
+    expect(iso(status.stopMovedIdx!)).toBe('2025-10-24T12:00');
+    expect(iso(status.endIdx!)).toBe('2025-10-24T16:00');
+    expect(status.tp1Fill).toBeUndefined();
+    // die Suche zeigt danach den Kauf-Bat mit der jüngeren Basis: ungültig, ohne Einstieg
     const shown = analyzeAt('BAT', 'bat-sell-h4-02', '2025-10-27T04:00');
     expect(shown.side).toBe('buy');
     expect(shown.verdict).toBe('invalid');
-    expect(time(shown, 'X')).toBe('2025-10-22T12:00');
-    expect(shown.trade!.status!.endIdx).toBeUndefined();
-    // der Kauf-Handel endet mit der Kerze 10-27 12:00 (Schluss 16:00): die Suche zeigt dieses Ende einmal.
-    // Der Verkauf-Bat wird danach nicht der Kandidat: sein eigener Handel endete schon vorher (Kerze 10-24 16:00, TP2).
-    const end = analyzeAt('BAT', 'bat-sell-h4-02', '2025-10-27T16:00');
-    expect(end.side).toBe('buy');
-    expect(time(end, 'X')).toBe('2025-10-22T12:00');
-    expect(end.trade!.status).toMatchObject({ kind: 'tp12' });
-    expect(end.trade!.status!.endIdx).toBeDefined();
+    expect(time(shown, 'X')).toBe('2025-10-23T04:00');
+    expect(shown.trade?.entryIdx).toBeUndefined();
   });
 
   frm('bat-bad-h4-01: Negativ – B unter X und H4-Schluss unter X schließen den Bat aus', () => {
-    const c = analyzeAt('BAT', 'bat-bad-h4-01', '2025-10-30T00:00');
+    // die Punkte von Hand: seit BAT-08 bis BAT-15 reicht (1209-A13.1) wählt die Suche hier eine andere Basis
+    const fixture = loadFixture('bat-bad-h4-01');
+    const ctx = new FormationContext(fixture.symbol, { H4: fixture.bars }, { trend: trendOf(fixture.bars) });
+    const point = (iso: string, price: number): Anchor => ({ time: at(iso), price });
+    const c = checkBatCandidate(ctx, at('2025-10-30T00:00'), {
+      tf: 'H4',
+      x: point('2025-10-24T12:00', 4044.75),
+      a: point('2025-10-24T16:00', 4138.72),
+      b: point('2025-10-28T12:00', 3886.39),
+      c: point('2025-10-29T12:00', 4030.08),
+      d: point('2025-10-29T20:00', 3928.07),
+    });
     expect(states(c, ['BAT-14', 'BAT-17'])).toEqual([M, M]);
     expect(c.verdict).toBe('invalid');
   });

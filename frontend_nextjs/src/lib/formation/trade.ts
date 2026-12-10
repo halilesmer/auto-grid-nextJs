@@ -76,16 +76,20 @@ export function outcomesOf(trade: OutcomeTrade, side: Side): TradeOutcomes | nul
 
 /**
  * Tatsächliches Ergebnis in R (1115-A21.1): TP1, TP2 und das große Ziel zählen zu den Preisen, die `tradeStatusOf` beim Erreichen festhielt, nicht zu den Werten am Einstieg.
- * Risiko bleibt der Abstand Einstieg → ursprünglicher Stop. Stop −1 (auch bei Schluss-Stop). Ohne Status, offen oder ohne Zählpreis gilt `outcomesOf`;
+ * Risiko bleibt der Abstand Einstieg → ursprünglicher Stop. Stop −1 (auch bei Schluss-Stop; Engulf-Stop der Bat: Abstand bis zum nachgezogenen Stop). Ohne Status, offen oder ohne Zählpreis gilt `outcomesOf`;
  * bei TP1 erreicht zeigt der Weg „TP1 und TP2“ den Zählpreis von TP1 und das aktuelle TP2 (`trade.tp2`), der Weg „alle drei“ dazu das aktuelle große Ziel.
  */
 export function realizedOutcomesOf(
   trade: OutcomeTrade,
   side: Side,
-  status: { tp1Fill?: number; tp2Fill?: number; bigFill?: number } | undefined,
+  status: { tp1Fill?: number; tp2Fill?: number; bigFill?: number; stopMovedBy?: 'engulf'; stopNow?: number; stopBy?: 'close' | 'wick' } | undefined,
 ): TradeOutcomes | null {
   const base = outcomesOf(trade, side);
   const m = tradeMetrics(trade, side);
+  // Engulf-Schluss-Stop (1209-A13.3): der Verlust reicht nur bis zum nachgezogenen Stop
+  if (base && m && trade.entry !== null && status?.stopMovedBy === 'engulf' && status.stopBy === 'close' && status.stopNow !== undefined) {
+    return { ...base, stop: (side === 'buy' ? status.stopNow - trade.entry : trade.entry - status.stopNow) / m.risk };
+  }
   if (base === null || m === null || trade.entry === null || status?.tp1Fill === undefined) return base;
   const away = (price: number) => (side === 'buy' ? price - trade.entry! : trade.entry! - price);
   const d1 = away(status.tp1Fill);

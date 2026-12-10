@@ -72,6 +72,10 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
   const tp2Taken = status?.kind === 'tp12' || status?.kind === 'tp123' || (status?.kind === 'breakeven' && status.tp2Fill !== undefined);
   const bigTaken = status?.kind === 'tp123';
   const moved = status?.stopMovedIdx !== undefined;
+  // Bat: der Engulf hat den Stop nachgezogen (1209-A13.3), nicht TP1
+  const movedKey = status?.stopMovedBy === 'engulf' ? 'formation.trade.stop.engulf' : 'formation.trade.stop.breakeven';
+  const emergency =
+    trade.emergencyStop === null ? null : <span data-testid="trade-stop-emergency">{t('formation.trade.emergency', { price: fmt(trade.emergencyStop) })}</span>;
   // Zustand eines Ziels nach dem Einstieg; ohne Status (Einstieg fehlt) keiner
   const stateOf = (f: 'tp1' | 'tp2' | 'tpBig'): 'taken' | 'waiting' | 'missed' | undefined => {
     if (!status) return undefined;
@@ -306,8 +310,8 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
           {entryCell(entrySub)}
           <div className="flex min-w-0 flex-col gap-px">
             <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-              {t(moved ? 'formation.trade.stop.breakeven' : 'formation.trade.stop')}
-              <InfoHint hint={t(moved ? 'formation.trade.stop.breakeven.hint' : 'formation.trade.stop.hint')} />
+              {t(moved ? movedKey : 'formation.trade.stop')}
+              <InfoHint hint={t(moved ? `${movedKey}.hint` : 'formation.trade.stop.hint')} />
             </span>
             <span
               data-testid="trade-stop"
@@ -323,21 +327,23 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
             {trade.stop !== null && moved && (
               <span data-testid="trade-stop-moved" className="text-[10.5px] tabular-nums text-muted-foreground">
                 <s>{fmt(trade.stop)}</s>
-                {` · ${t('formation.trade.stop.moved')}`}
+                {` · ${t(status?.stopMovedBy === 'engulf' ? 'formation.trade.stop.engulf.moved' : 'formation.trade.stop.moved')}`}
+                {status?.stopMovedBy === 'engulf' && emergency !== null && (
+                  <>
+                    {' · '}
+                    {emergency}
+                  </>
+                )}
               </span>
             )}
             {trade.stop !== null && !moved && (
               <span className="text-[10.5px] tabular-nums text-muted-foreground">
                 <span data-testid="trade-stop-distance">{away(trade.stop, '−')}</span>
                 {early && <span data-testid="trade-stop-zone">{` · ${t(buy ? 'formation.trade.early.stop.below' : 'formation.trade.early.stop.above')}`}</span>}
-                {trade.emergencyStop !== null && (
+                {emergency !== null && (
                   <>
                     {' · '}
-                    <span data-testid="trade-stop-emergency">
-                      {t('formation.trade.emergency', {
-                        price: fmt(trade.emergencyStop),
-                      })}
-                    </span>
+                    {emergency}
                   </>
                 )}
               </span>

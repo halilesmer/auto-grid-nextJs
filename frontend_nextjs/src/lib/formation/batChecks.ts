@@ -3,7 +3,7 @@
  * `analyzeBat` sucht je geladener Zeiteinheit die letzten Punkte X, A, B, C aus den Wendepunkten und misst D;
  * `checkBatCandidate` prüft eigene Punkte, auch wenn sie keine Formation ergeben (Zeichnung und ☐ gibt es trotzdem).
  *
- * Lesart der Zustände: bei Ereignis-Bedingungen (BAT-07, BAT-14 bis BAT-17) heißt ☑ „liegt vor“, bei Ausschlüssen
+ * Lesart der Zustände: bei Ereignis-Bedingungen (BAT-07, BAT-14, BAT-15, BAT-17) heißt ☑ „liegt vor“, bei Ausschlüssen
  * also „ausgeschlossen“. Ohne die nötigen Daten ist der Zustand „nicht messbar“. Pflicht-Level (BAT-05 bis BAT-07)
  * gelten bis 1 Pip davor als berührt, das Verbots-Level (BAT-14) ohne Toleranz. Die Art von BAT-02 hängt von BAT-01 ab:
  * Ersatz (Pflicht), wenn X → A noch kein Impuls nach dem Trend ist, sonst Verstärkung.
@@ -11,11 +11,13 @@
 import type { FormationContext } from './context';
 import { zoneGeometry, outward } from './frz';
 import { nearEdge } from './cdt';
-import { rsiExtreme } from './sig';
+import { engulfAt, rsiExtreme } from './sig';
+import { wideRange } from './indicators';
+import { defineStopTightening } from './tradeStatus';
 import { exemptFor, settle } from './settle';
 import { ABCD_PARAMS, BAT_PARAMS, HARMONIC_PARAMS, type ContextTimeframe } from './params';
 import { frozenEntryDrawings, frozenStopDrawings, harmonicFreeze, harmonicStop, harmonicTargetEnd, harmonicTrade, withTrade, type HarmonicFreeze } from './tradeApply';
-import type { Env } from './reasons';
+import { dirSide, higherTrendTf, type Env } from './reasons';
 import {
   analyzeXabcd,
   anchorAt,
@@ -27,6 +29,9 @@ import {
   ids,
   lenAB,
   levelXA,
+  lowerReversal,
+  sig38BlocksAtTouch,
+  SIG38_NO_TRADE,
   oneMove,
   alternates,
   reaches,
@@ -40,7 +45,7 @@ import {
   type XabcdShape,
   pivotIdxOf,
 } from './xabcd';
-import { TRADE_RULES, type Candidate, type Check, type CheckState, type Drawing, type RuleKind, type RuleStatus, type Verdict } from './types';
+import { TRADE_RULES, type Candidate, type Check, type CheckState, type Drawing, type FormationBar, type RuleKind, type RuleStatus, type Verdict } from './types';
 
 const RULES: Record<string, [RuleKind, RuleStatus]> = {
   'BAT-01': ['required', 'confirmed'],
@@ -58,8 +63,9 @@ const RULES: Record<string, [RuleKind, RuleStatus]> = {
   'BAT-13': ['bonus', 'secondary'],
   'BAT-14': ['exclusion', 'confirmed'],
   'BAT-15': ['exclusion', 'confirmed'],
-  'BAT-16': ['exclusion', 'confirmed'],
   'BAT-17': ['exclusion', 'confirmed'],
+  'BAT-18': ['bonus', 'secondary'],
+  'BAT-19': ['bonus', 'secondary'],
 };
 
 /** Bedingungen mit Prüfung, in der Reihenfolge des Regelwerks */
@@ -68,6 +74,22 @@ export const BAT_CHECK_IDS: readonly string[] = Object.keys(RULES);
 /** Bedingungen, an denen die Auswahl der Punkte misst: Form, AB=CD im Inneren und die Ausschlüsse der Punkte */
 const FORM_IDS = ['BAT-01', 'BAT-03', 'BAT-04', 'BAT-05', 'BAT-06', 'BAT-08'];
 const POINT_EXCLUSIONS = ['BAT-14', 'BAT-15'];
+
+const wideMemo = new WeakMap<readonly FormationBar[], ReturnType<typeof wideRange>>();
+
+/**
+ * Engulf-Schluss-Stop (BAT `## Handel` Stop E-2 (a), 1209-A13.3): ein volumenstarker Engulf in Trade-Richtung (`engulfAt`, 1 oder 2 Kerzen, SIG-34),
+ * dessen Zone das D-Level berührt (`level`, ± `tol`), ab der Berührungskerze; Stop = ferne Kante der Zone (Docht der umschließenden Kerzen).
+ */
+defineStopTightening('engulf', (bars, { level, tol }, side) => {
+  let wide = wideMemo.get(bars);
+  if (!wide) wideMemo.set(bars, (wide = wideRange(bars)));
+  return (k) => {
+    const e = engulfAt(bars, wide, k, side);
+    if (!e || e.engulfWide !== true || e.zone.bottom > level + tol || e.zone.top < level - tol) return null;
+    return side === 'buy' ? e.zone.bottom : e.zone.top;
+  };
+});
 
 export type BatPointsInput = XabcdInput;
 export type BatAnalysis = XabcdAnalysis;
@@ -109,7 +131,10 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   const reached = checks.find((k) => k.id === 'BAT-07')!.state === 'met';
 
   // Ort und Kontext
-  add('BAT-08', flag(reaches(rC, ABCD_PARAMS.minCorrection, abLen, pip) && rC !== null && rC <= ABCD_PARAMS.maxCorrection), rC ?? undefined);
+  // 1209-A13.1: die Obergrenze von C gibt BAT-15 (Fraktalzone von A); die AB=CD-Grenze (0.728) gilt hier nicht
+  const zoneA = zoneGeometry(bars, a.idx, cs);
+  const cInZoneA = outward(cs, c.price) >= outward(cs, nearEdge(cs, zoneA));
+  add('BAT-08', flag(reaches(rC, ABCD_PARAMS.minCorrection, abLen, pip) && !cInZoneA), rC ?? undefined);
   const atr = view.atr[d ? d.idx : last] ?? null;
   const dist = atrDistance(abcd.level1, dLevel, atr);
   add('BAT-09', dist === null ? U : flag(dist <= HARMONIC_PARAMS.nearAtr), dist ?? undefined);
@@ -123,13 +148,20 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
 
   // Ausschluss
   add('BAT-14', rB === null ? U : flag(rB >= B.bExclude), rB ?? undefined);
-  const zoneA = zoneGeometry(bars, a.idx, cs);
-  add('BAT-15', flag(outward(cs, c.price) >= outward(cs, nearEdge(cs, zoneA))));
-  add('BAT-16', flag(HARMONIC_PARAMS.excludedTimeframes.includes(tf)));
+  add('BAT-15', flag(cInZoneA));
   add('BAT-17', flag(closedBeyondX(env, tf, s)));
+  // 1209-A13.2: Trend der nächsthöheren Zeiteinheit (in D1: W1) in Trade-Richtung; Umkehrkerze nach D in der nächsttieferen (in M15: M5)
+  const higherTf = higherTrendTf(env, tf);
+  const higherDir = higherTf ? env.trends.get(higherTf)?.dir : null;
+  add('BAT-18', higherDir ? flag(dirSide(higherDir) === side) : U);
+  add('BAT-19', lowerReversal(env, tf, s));
 
   // Einstieg am D-Level, Stop ab der ersten Berührung eingefroren
-  const freeze = reached ? harmonicFreeze(bars, s, dLevel, HARMONIC_PARAMS.touchPips * pip, true) : null;
+  const touch = reached ? harmonicFreeze(bars, s, dLevel, HARMONIC_PARAMS.touchPips * pip, true) : null;
+  // 1209-A15.2 (SIG-38, E-4): eine volumenstarke Kerze gegen den Trade vor der Berührung verbietet den Einstieg, außer BAT-08 und BAT-11 gelten beide
+  const stateAt = (id: string) => checks.find((k) => k.id === id)!.state;
+  const blocked = sig38BlocksAtTouch(env, tf, s, touch, d && reached ? d.price : dLevel, reached, stateAt('BAT-08'), stateAt('BAT-11'));
+  const freeze = blocked ? null : touch;
   const drawings = drawingsOf(env, tf, s, dLevel, reached, freeze);
   const withDrawings = checks.map((k) => ({
     ...k,
@@ -140,7 +172,7 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   // BAT-01 ist durch BAT-02 ersetzbar; D (BAT-07) fehlt nur noch
   const excused = (k: Check) => k.id === 'BAT-07' || (k.id === 'BAT-01' && stateOf('BAT-02') === 'met');
   const causesInvalid = (k: Check) =>
-    (['BAT-14', 'BAT-15', 'BAT-16', 'BAT-17'].includes(k.id) && k.state === 'met') || (k.kind === 'required' && k.state === 'unmet' && !excused(k));
+    (['BAT-14', 'BAT-15', 'BAT-17'].includes(k.id) && k.state === 'met') || (k.kind === 'required' && k.state === 'unmet' && !excused(k));
   const invalidBy = checks.filter(causesInvalid).map((k) => k.id);
   let verdict: Verdict = 'valid';
   if (invalidBy.length > 0) verdict = 'invalid';
@@ -155,7 +187,23 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   };
   if (d) points.D = anchorAt(bars, d.idx, d.price);
   const candidate: Candidate = { code: 'BAT', side, tf, points, checks: withDrawings, drawings, verdict, invalidBy };
-  return withTrade(candidate, env, tf, harmonicTrade(a, d ?? null, reached, HARMONIC_PARAMS.targets, 'BAT-07', freeze), false, freeze ? { entryIdx: freeze.idx, from: a.price, targets: HARMONIC_PARAMS.targets } : undefined);
+  const input = blocked ? SIG38_NO_TRADE : harmonicTrade(a, d ?? null, reached, HARMONIC_PARAMS.targets, 'BAT-07', freeze);
+  const tighten = { kind: 'engulf', params: { level: dLevel, tol: HARMONIC_PARAMS.touchPips * pip } };
+  const traded = withTrade(candidate, env, tf, input, false, freeze ? { entryIdx: freeze.idx, from: a.price, targets: HARMONIC_PARAMS.targets, tighten } : undefined);
+  return movedStopDrawings(traded, bars);
+}
+
+/** Nach dem Engulf läuft die Stop-Linie Z-BAT-07/08 ab der Kerze, die den Stop nachzog, auf dem geltenden Stop (wie Z-ABCD-07) */
+function movedStopDrawings(c: Candidate, bars: readonly FormationBar[]): Candidate {
+  const status = c.trade?.status;
+  if (!status?.tightened || status.stopMovedIdx === undefined) return c;
+  const from = bars[status.stopMovedIdx].time;
+  const drawings = c.drawings.map((d): Drawing => {
+    if (d.id === 'Z-BAT-07') return { ...d, anchors: [{ time: from, price: status.stopNow }] };
+    if (d.id === 'Z-BAT-08') return { ...d, anchors: [{ ...d.anchors[0], price: status.stopNow }] };
+    return d;
+  });
+  return { ...c, drawings };
 }
 
 function drawingsOf(env: Env, tf: ContextTimeframe, s: XabcdShape, dLevel: number, reached: boolean, freeze: HarmonicFreeze | null): Drawing[] {
