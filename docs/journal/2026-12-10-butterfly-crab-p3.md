@@ -3,7 +3,7 @@ date: 2026-12-10
 author: Claude
 type: feature
 status: open
-pr: []
+pr: [807]
 features: [FRM-13, FRM-14]
 areas: [frontend, tests, docs]
 ---
