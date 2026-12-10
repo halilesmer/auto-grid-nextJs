@@ -226,7 +226,7 @@ const CASES: Case[] = [
     expect: { 'GAR-05': N, 'GAR-07': U, 'GAR-13': U, 'GAR-14': U },
   },
   {
-    name: 'GAR 06/GAR 08: C an 0.8 von A → B (jenseits von 0.786: GAR-06 ☐; GAR-08 gilt bis 0.886, nicht nur bis 0.728, 1208-A9.2)',
+    name: 'GAR 06/GAR 08: C an 0.8 von A → B (jenseits von 0.786: GAR-06 ☐; GAR-08 gilt bis 0.886, nicht nur bis 0.728, 1209-A9.2)',
     code: 'GAR',
     candidate: () => run('GAR', { H4: GAR_C_DEEP }),
     expect: { 'GAR-06': N, 'GAR-08': M, 'GAR-16': N },
@@ -250,7 +250,7 @@ const CASES: Case[] = [
     expect: { 'GAR-11': N },
   },
   {
-    name: 'GAR 12: Formation in M15 (kein Ausschluss mehr, 1208-A9.1)',
+    name: 'GAR 12: Formation in M15 (kein Ausschluss mehr, 1209-A9.1)',
     code: 'GAR',
     candidate: () => run('GAR', { M15: GAR_BASE }, AT, { tf: 'M15' }),
     expect: { 'GAR-12': N, 'GAR-16': N },
@@ -292,19 +292,19 @@ const CASES: Case[] = [
     expect: { 'GAR-18': M },
   },
   {
-    name: 'GAR 19: D1 hat keine zweithöhere Zeiteinheit, nicht messbar (1208-A9.4)',
+    name: 'GAR 19: D1 hat keine zweithöhere Zeiteinheit, nicht messbar (1209-A9.4)',
     code: 'GAR',
     candidate: () => run('GAR', { D1: D1_FLAT }, AT, { tf: 'D1' }),
     expect: { 'GAR-19': U },
   },
   {
-    name: 'GAR 19: RSI(7) in D1 nicht im Extrem → ☐ (1208-A9.4)',
+    name: 'GAR 19: RSI(7) in D1 nicht im Extrem → ☐ (1209-A9.4)',
     code: 'GAR',
     candidate: () => run('GAR', { H4: GAR_BASE, D1: D1_FLAT }),
     expect: { 'GAR-19': N },
   },
   {
-    name: 'GAR 22: D1 steigt, Kauf in Trend-Richtung (1208-A9.5)',
+    name: 'GAR 22: D1 steigt, Kauf in Trend-Richtung (1209-A9.5)',
     code: 'GAR',
     candidate: () => run('GAR', { H4: GAR_BASE, D1: D1_UP }),
     expect: { 'GAR-22': M },
@@ -322,7 +322,7 @@ const CASES: Case[] = [
     expect: { 'GAR-22': U },
   },
   {
-    name: 'GAR 23: Engulf in H1 ab der Kerze von D (1208-A9.5)',
+    name: 'GAR 23: Engulf in H1 ab der Kerze von D (1209-A9.5)',
     code: 'GAR',
     candidate: () => run('GAR', { H4: GAR_BASE, H1: lowerRows(AT, 106.41, true) }),
     expect: { 'GAR-23': M },
@@ -485,7 +485,7 @@ test.describe('GAR und BAT: Abgrenzung, Urteil und Zeichnungen', () => {
     expect(run('GAR', { H4: GAR_BASE }).verdict).toBe('valid');
     expect(run('GAR', { H4: GAR_D_SHORT }).verdict).toBe('forming');
     expect(run('GAR', { H4: GAR_CLOSE_X }).verdict).toBe('invalid');
-    // C an 0.8 ist erlaubt (1208-A9.2); erst C an 0.9 (GAR-16) schließt aus
+    // C an 0.8 ist erlaubt (1209-A9.2); erst C an 0.9 (GAR-16) schließt aus
     expect(run('GAR', { H4: GAR_C_DEEP }).verdict).toBe('valid');
     expect(run('GAR', { H4: GAR_C_886 }).verdict).toBe('invalid');
     expect(run('GAR', { H4: GAR_C_SHALLOW }).verdict).toBe('invalid');
@@ -699,7 +699,7 @@ test.describe('GAR und BAT: echte Kerzen', () => {
     expect(sellEnd.side).toBe('sell');
     expect(sellEnd.trade!.status).toMatchObject({ kind: 'tp12' });
     expect(sellEnd.trade!.status!.endIdx).toBeDefined();
-    // der alte Kauf-Bat (X 10-22 12:00, Einstieg 10-23 16:00): der Engulf der Kerze 10-24 12:00 zieht den Stop nach (1208-A13.3),
+    // der alte Kauf-Bat (X 10-22 12:00, Einstieg 10-23 16:00): der Engulf der Kerze 10-24 12:00 zieht den Stop nach (1209-A13.3),
     // die Kerze 10-24 16:00 schließt dahinter. TP1 (früher erst in der Kerze 10-27 00:00) wird nicht mehr erreicht
     const fixture = loadFixture('bat-sell-h4-02');
     const ctx = new FormationContext(fixture.symbol, { H4: fixture.bars }, { trend: trendOf(fixture.bars) });
@@ -783,7 +783,7 @@ test.describe('GAR und BAT: Abdeckung', () => {
   });
 });
 
-// GAR-19 (RSI-Lauf und Divergenz in den höheren Zeiteinheiten, 1208-A9.4): e2e/mocked/formation-gar-a9-lib.spec.ts
+// GAR-19 (RSI-Lauf und Divergenz in den höheren Zeiteinheiten, 1209-A9.4): e2e/mocked/formation-gar-a9-lib.spec.ts
 
 for (const [code, base] of [['GAR', GAR_BASE], ['BAT', BAT_BASE]] as const) {
   test(`Handelsblock ${code}: Einstieg am D, Ziel und Stop aus der Fib A → D; keine Veto-Zeile`, { tag: ['@FRM-39', '@FRM-40'] }, () => {

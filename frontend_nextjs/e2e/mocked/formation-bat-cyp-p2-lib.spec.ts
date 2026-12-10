@@ -1,5 +1,5 @@
 /**
- * Bat und Cypher, Entscheidungen 1208-A9/A13/A15/A21 (Halil, 2026-12-09): BAT-16 und CYP-14 entfallen, BAT-08 ohne AB=CD-Grenze (Obergrenze BAT-15),
+ * Bat und Cypher, Entscheidungen 1209-A9/A13/A15/A21 (Halil, 2026-12-09): BAT-16 und CYP-14 entfallen, BAT-08 ohne AB=CD-Grenze (Obergrenze BAT-15),
  * BAT-18 und BAT-19 sowie CYP-16 als Verstärkungen, SIG-38 am Bat-D.
  * Kauf-Bat X 100, A 130, B 115, C 120.8, D 103.42; Kauf-Cypher X 100, A 130, B 115, C 139, D 108.35; 1 Pip = 0.01 (Symbol TEST).
  * FRM-07 Formationserkennung: Gartley und Bat; FRM-12 Cypher

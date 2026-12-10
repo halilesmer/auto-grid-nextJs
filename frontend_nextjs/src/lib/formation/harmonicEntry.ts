@@ -1,5 +1,5 @@
 /**
- * Einstieg von Butterfly und Crab (1208-A16.1, A20.2; SIG-05): RSI(7) am D im Extrem → Einstieg an der Berührung des D-Levels (`harmonicFreeze`);
+ * Einstieg von Butterfly und Crab (1209-A16.1, A20.2; SIG-05): RSI(7) am D im Extrem → Einstieg an der Berührung des D-Levels (`harmonicFreeze`);
  * sonst Einstieg am Schluss der ersten Kerze, zu deren Schluss eine Umkehrkerze am D steht, gesucht wie beim Umkehrweg von AB=CD (Formations-Zeiteinheit
  * und nächsttiefere, unter M15 ist das M5), Stop 1:1; ohne beides kein Einstieg (die Formation wartet). BUT-16 und CRB-16 bleiben eigene Zeilen
  * (nur die tiefere Zeiteinheit).

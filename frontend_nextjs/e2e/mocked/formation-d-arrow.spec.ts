@@ -48,7 +48,7 @@ const CASES: Case[] = [
   { state: 'invalidBat', form: 'BAT', fixture: 'bat-bad-h4-01', iso: '2025-10-20T20:00', expect: { state: 'invalid', level: 'faint', arrow: false, reason: true, reasonArrow: false, word: 'eksik', pill: /^Geçersiz/ } },
   { state: 'invalidBatDeep', form: 'BAT', fixture: 'bat-buy-h4-01', iso: '2025-10-15T04:00', expect: { state: 'invalid', level: 'faint', arrow: false, reason: true, reasonArrow: false, word: 'fazla', pill: /^Geçersiz/ } },
   // D gebildet: kein Pfeil; mit offenem Handel zeigt das Statusschild „açık · pip“ (D oku 1201-A1.2)
-  // Butterfly mit RSI am D im Extrem: Einstieg an der Berührung (1208-A16.1)
+  // Butterfly mit RSI am D im Extrem: Einstieg an der Berührung (1209-A16.1)
   { state: 'done', fixture: 'but-sell-h4-01', iso: '2026-02-19T08:00', expect: { state: 'open' } },
 ];
 

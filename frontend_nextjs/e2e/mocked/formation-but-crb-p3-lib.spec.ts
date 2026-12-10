@@ -1,5 +1,5 @@
 /**
- * Butterfly und Crab, Entscheidungen 1208-A16/A20 (Halil, 2026-12-09): Einstieg an der Berührung nur bei RSI-Extrem am D, sonst am Schluss der
+ * Butterfly und Crab, Entscheidungen 1209-A16/A20 (Halil, 2026-12-09): Einstieg an der Berührung nur bei RSI-Extrem am D, sonst am Schluss der
  * Umkehrkerze der tieferen Zeiteinheit (SIG-05); BUT-15 liest in D1 die W1; CRB-15 gilt ab H4; Pflicht-Berührungen mit 1 Pip Toleranz; SIG-38.
  * Kauf-Butterfly X 100, A 130, B 106, C 120.16, D 91.8; Kauf-Crab X 100, A 130, B 112, C 123.68, D 81.4; 1 Pip = 0.01 (Symbol TEST).
  * FRM-13 Formationserkennung: Butterfly; FRM-14 Crab

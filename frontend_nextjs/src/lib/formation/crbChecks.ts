@@ -6,7 +6,7 @@
  * Lesart der Zustände: bei Ereignis-Bedingungen (CRB-03, CRB-05, CRB-07, CRB-09) heißt ☑ „liegt vor“, bei Ausschlüssen
  * also „ausgeschlossen“. Ohne die nötigen Daten ist der Zustand „nicht messbar“ (CRB-16 ohne tiefere Zeiteinheit im Kontext).
  * Pflicht-Level (CRB-02, CRB-04, CRB-06, CRB-08) gelten bis 1 Pip davor als berührt
- * (1208-A20.3), Ausschluss-Level werden ohne Toleranz geprüft.
+ * (1209-A20.3), Ausschluss-Level werden ohne Toleranz geprüft.
  * Die Bedingungen beider Varianten (CRB-06 bis CRB-09, CRB-10, CRB-11) werden immer gemessen; die Crab gilt bei CRB-06 ☑ und
  * CRB-07 ☐, die Deep Crab bei CRB-08 ☑ und CRB-09 ☐, und für eine gültige Formation genügt eine der beiden Varianten.
  * Steht die Variante fest, tragen die Bedingungen der anderen `inactive`: sie gelten nicht und zählen in der Anzeige nicht mit.
@@ -144,7 +144,7 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: number): C
   add('CRB-16', lowerReversal(env, tf, s));
 
   const stateOf = (id: string) => checks.find((k) => k.id === id)!.state;
-  // Einstieg (1208-A20.2): RSI am D im Extrem an der Berührung, sonst Umkehrkerze (harmonicEntry); Stop dann eingefroren
+  // Einstieg (1209-A20.2): RSI am D im Extrem an der Berührung, sonst Umkehrkerze (harmonicEntry); Stop dann eingefroren
   const entry = harmonicEntry(env, tf, s, { dTarget, tol: HARMONIC_PARAMS.touchPips * pip, reached, targets: P.targets, reachedRule: 'CRB-04', reversalRule: 'CRB-16' });
   // die RSI-Zeile zeigt den Wert an der Berührung
   if (entry.rsi) checks[checks.findIndex((k) => k.id === 'CRB-13')] = mk('CRB-13', entry.rsi.state, entry.rsi.value);
