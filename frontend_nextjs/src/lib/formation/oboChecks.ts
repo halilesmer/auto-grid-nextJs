@@ -305,6 +305,17 @@ const fullOf = (c: Candidate): Candidate | undefined => {
   return l.full;
 };
 
+/** 1210-A16.1: dieselbe Basis (LS, N1, K, N2, RS) in der Umgebung `env` der Einstiegskerze */
+function atEntryOf(c: Candidate, env: Env): Candidate | null {
+  const l = lazy.get(c);
+  if (!l) return null;
+  const bars = env.views.get(l.tf)?.bars;
+  const { k, n2, rs } = l.base;
+  if (!bars || [k, n2, rs].some((p) => p && p.idx >= bars.length)) return null;
+  oboWork.evaluated++;
+  return evaluate(env, l.tf, l.es, l.base);
+}
+
 /** Wie `misses`, auch für einen leichten Kandidaten (aus `formStates`, ohne ihn voll zu rechnen) */
 function missesOf(c: Candidate): number {
   const l = lazy.get(c);
@@ -423,7 +434,7 @@ export function analyzeObo(ctx: FormationContext, t: number): OboAnalysis[] {
   const tfs = ctx.timeframes();
   const base = tfs.length > 0 ? buildEnv(ctx, t, tfs[0]) : null;
   if (!base) return [];
-  const search = tradeSearchOf(ctx, { form: 'OBO', points: OBO_IDENTITY, compare, misses: missesOf, measure: (env, tf, at) => measure(ctx, env, tf, at), finalize: (c) => fullOf(c) ?? c });
+  const search = tradeSearchOf(ctx, { form: 'OBO', points: OBO_IDENTITY, compare, misses: missesOf, measure: (env, tf, at) => measure(ctx, env, tf, at), finalize: (c) => fullOf(c) ?? c, atEntry: atEntryOf });
   return tfs.map((tf) => ({ tf, candidate: search.shownAt(envFor(base, ctx, t, tf), tf, t) ?? empty(tf) }));
 }
 

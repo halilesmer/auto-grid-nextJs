@@ -31,7 +31,7 @@ import { tradeStatusOf } from './tradeStatus';
 import type { TrendModel } from './trd';
 import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
 import { TIMEFRAME_SEC } from '../analysis/candles';
-import { buildEnv, dirSide, envFor, lowerTfOf, neighborTf, type Env } from './reasons';
+import { buildEnv, dirSide, envFor, higherTrendTf, lowerTfOf, neighborTf, type Env } from './reasons';
 import { reversalAt, reversalCandlesAt } from './reversal';
 import { divergenceOf, rsiExtreme, tradeSideOf } from './sig';
 import { exemptFor, settle } from './settle';
@@ -104,8 +104,10 @@ function evaluate(env: Env, tf: ContextTimeframe, s: CdtFirstShape, withTradeBlo
   ['CDT-01', 'CDT-02', 'CDT-03', 'CDT-04', 'CDT-05', 'CDT-06'].forEach((id, j) => add(id, form.states[j], id === 'CDT-04' ? (form.depth ?? undefined) : undefined));
 
   // Ort und Kontext
+  // CDT-07 liest über D1 das W1 (1209-A22.2, wie BUT-15 und 1208-A6.3.1); die Fib-Level für CDT-10 gibt es nur für die Kontext-Zeiteinheiten
+  const trendTf = higherTrendTf(env, tf);
+  const higherDir = trendTf ? (env.trends.get(trendTf)?.dir ?? null) : null;
   const higherTf = neighborTf(env, tf, -1);
-  const higherDir = higherTf ? (env.trends.get(higherTf)?.dir ?? null) : null;
   add('CDT-07', higherDir ? flag(dirSide(higherDir) === side) : U);
   const a = h2 ? meanRangeBefore(bars, h2.idx) : null;
   const b = meanRangeBefore(bars, h1.idx);
@@ -376,6 +378,9 @@ const indexOf = new WeakMap<FormationContext, Map<ContextTimeframe, { index: Ret
 /** Zu einem leichten Kandidaten: Umgebung, Basis und der volle Kandidat (erst bei Bedarf gerechnet) */
 const lazy = new WeakMap<Candidate, { env: Env; tf: ContextTimeframe; base: Sided; full?: Candidate; misses?: number }>();
 
+/** Basis eines voll gemessenen Kandidaten der letzten Kerze (1210-A16.1); die leichten tragen sie in `lazy` */
+const basisOf = new WeakMap<Candidate, Sided>();
+
 const misses = (cand: Candidate): number =>
   cand.checks.filter((c) => (FORM_IDS.includes(c.id) && c.state === 'unmet') || (c.id === 'CDT-15' && c.state === 'met')).length;
 
@@ -446,7 +451,11 @@ function lightOf(env: Env, tf: ContextTimeframe, base: Sided, windowStart: numbe
 function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, now: number): { recent: Candidate[]; earlier: Candidate[] } {
   const bars = env.views.get(tf)!.bars;
   const pairs: Sided[] = pivotPairs(env, tf);
-  const recent = pairs.map((b) => evaluate(env, tf, shapeOfBase(bars, tf, b)));
+  const recent = pairs.map((b) => {
+    const c = evaluate(env, tf, shapeOfBase(bars, tf, b));
+    basisOf.set(c, b);
+    return c;
+  });
   if (bars.length === 0) return { recent, earlier: [] };
   const windowStart = historyStart(tf, now);
   let byTf = indexOf.get(ctx);
@@ -491,6 +500,12 @@ export function analyzeCdt(ctx: FormationContext, t: number): CdtAnalysis[] {
     misses: missesOf,
     measure: (env, tf, now) => measure(ctx, env, tf, now),
     finalize: fullOf,
+    // N und H2 der Basis wie zum Einstiegsschluss (die Kerzen bis dahin)
+    atEntry: (c, env) => {
+      const base = lazy.get(c)?.base ?? basisOf.get(c);
+      const bars = env.views.get(c.tf as ContextTimeframe)?.bars;
+      return base && bars && base.first.idx < bars.length ? evaluate(env, c.tf as ContextTimeframe, shapeOfBase(bars, c.tf as ContextTimeframe, base)) : null;
+    },
   });
   return tfs.map((tf) => ({ tf, candidate: search.shownAt(envFor(base, ctx, t, tf), tf, t) ?? unmeasurable(tf) }));
 }

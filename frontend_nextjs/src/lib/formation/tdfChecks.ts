@@ -682,6 +682,16 @@ function fullOf(c: Candidate): Candidate {
   return l.full;
 }
 
+/** 1210-A16.1: dieselbe Basis in der Umgebung `env` der Einstiegskerze (ohne Gemerktes: Bruch, Impuls und Zustände wie zu diesem Schluss) */
+function atEntryOf(c: Candidate, env: Env): Candidate | null {
+  const l = lazy.get(c);
+  if (!l) return null;
+  const bars = env.views.get(l.tf)?.bars;
+  if (!bars || matureAt(l.base) - FRZ_PARAMS.neighbors >= bars.length) return null;
+  tdfWork.evaluated++;
+  return evaluate(env, l.tf, l.es, l.base);
+}
+
 /** Verletzte Form-Bedingungen und Ausschlüsse einer Unterform aus den Zuständen (dieselben, die `evaluate` in `invalidBy` zählt) */
 const missesIn = (res: ReadonlyMap<string, Res>, form: TdfForm): number =>
   FORM_IDS[form].filter((id) => res.get(id)?.state === 'unmet').length + EXCLUSION_IDS[form].filter((id) => res.get(id)?.state === 'met').length;
@@ -990,6 +1000,14 @@ function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, at: numb
   return { recent, earlier: m.active, all: m.all, ended: m.ended };
 }
 
+/** Unterform eines Kandidaten nach den Punkten, die nur sie setzt (`pointsOf`) */
+const formByPoints = (c: Candidate): TdfForm | undefined => {
+  if (c.points.C1) return 'flag';
+  if (c.points.L1) return 'triangle';
+  if (c.points.LOW) return 'bowl';
+  return c.points.FLOOR ? 'box' : undefined;
+};
+
 /**
  * Sucht je geladener Zeiteinheit (hoch → tief) und je Unterform (Flagge, Dreieck, Schale, Konsolidierung) die Punkte und misst die Aktivierung; es gilt die gemeinsame Auswahl
  * (`tradeSearchOf`): ein laufender Handel vor den Basen der letzten Kerze, sonst der beste Kandidat aller Unterformen (`compare`). Ein beendeter Handel ist keine Basis mehr, auch nicht
@@ -1012,6 +1030,7 @@ export function analyzeTdf(ctx: FormationContext, t: number): TdfAnalysis[] {
       return m;
     },
     finalize: shownOf,
+    atEntry: atEntryOf,
   });
   return tfs.map((tf) => {
     const env = envFor(root, ctx, t, tf);
@@ -1027,7 +1046,9 @@ export function analyzeTdf(ctx: FormationContext, t: number): TdfAnalysis[] {
       if (bestOf.has(form) || (last >= 0 && (finishedBefore(c, last) || (enteredTrade(c) && c.trade!.entryIdx! < last && hidden(c))))) continue;
       bestOf.set(form, c);
     }
-    const shownForm = shown ? formOf.get(shown)?.form : undefined;
+    // der eingefrorene Kandidat (1210-A16.1) ist ein neues Objekt ohne Eintrag in `formOf`: dann sagen seine Punkte die Unterform
+    const shownForm = shown ? (formOf.get(shown)?.form ?? formByPoints(shown)) : undefined;
+    // `forms` zeigt je Unterform die laufende Messung ihrer heutigen Basis; eingefroren ist nur der gezeigte Kandidat
     const forms = FORMS.filter((f) => bestOf.has(f)).map((f) => ({ form: f, candidate: fullOf(bestOf.get(f)!) }));
     return { tf, form: shownForm ?? null, candidate: shown ?? empty(tf), forms };
   });

@@ -20,17 +20,23 @@
  *   (das Gemerkte der Formation, `memo.done`). Er zählt nur für Hayalet und Handelsbuch, nie für den Vorrang. Die Messung liefert darum nur die Kandidaten, deren Handel
  *   laufen kann (`Measured.earlier`), und die volle Liste erst bei Bedarf (`Measured.all`); der Index merkt sich das Ende (`EarlierSpec.frozenEnd`).
  *
+ * - Girişte donma (1210-A16.1 = A, Halil 2026-12-11; wie AB=CD 1130-A1.1 und die Harmoniken 1209-A36): mit Einstieg stehen `checks`, `verdict` und `invalidBy`
+ *   (bei OBO und TDF auch `B`, `pointHeld`, `heldPoint`) wie zum Schluss der Einstiegskerze (`atEntry`: die damals gezeigte Basis, `pickedAt`, in der Umgebung dieser Kerze); Handel und
+ *   Zeichnungen bleiben die heutigen. Die Wahl der Basis (`compare`, `misses`) liest den laufenden Kandidaten, „gültig geht vor“ das eingefrorene Urteil.
+ *   Eigene Punkte (`check…Candidate`) frieren nicht ein.
+ *
  * Der Einstieg einer früheren Basis friert die Formation selbst ein: ihr `measure` misst die Basis so, dass Einstieg und Punkte die zur Einstiegskerze bleiben
  * (wie `evaluateFrozenD` bei den Harmoniken). `earlierBases` liefert die Basen; die Formation wählt die Zeiten, zu denen sich ihre Basen ändern.
  */
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import type { FormationContext } from './context';
 import type { ContextTimeframe } from './params';
-import { buildEnvWithoutZones, type Env } from './reasons';
+import { buildEnv, buildEnvWithoutZones, type Env } from './reasons';
 import {
   deferMeasured,
   enteredTrade,
   entryInHistory,
+  entryMemoOf,
   finishedBefore,
   frozenOf,
   hiddenOf,
@@ -43,7 +49,7 @@ import {
   type DeferredNote,
   type Shown,
 } from './shownTrade';
-import type { Candidate, FormationBar } from './types';
+import type { Anchor, Candidate, FormationBar } from './types';
 
 type Bars = readonly FormationBar[];
 
@@ -97,7 +103,19 @@ export interface TradeSearch {
    * gezeigt werden. Die Auswahl rechnet mit den leichten, der gezeigte (und `recordShown`) ist der volle. Ohne Angabe bleibt der Kandidat.
    */
   finalize?: (c: Candidate) => Candidate;
+  /**
+   * 1210-A16.1: der volle Kandidat der Basis von `c` (so wie `measure` ihn lieferte), gemessen in `env` mit Kerzen bis zum Einstiegsschluss; `null`, wenn die Basis
+   * dort nicht messbar ist. Ohne Zonen (`env.withZones` gesetzt) zählt nur das Urteil: Verstärkungen aus anderen Suchen dürfen dann fehlen.
+   */
+  atEntry?: (c: Candidate, env: Env) => Candidate | null;
+  /** Unterscheidet Suchen derselben Formation, deren Ablesung am Einstieg andere Zeilen trägt (LIB ohne Cypher für CYP-10) */
+  variant?: string;
 }
+
+/** Was am Einstieg friert: Prüfliste, Urteil, Gründe, der Zielpunkt `B` und der gehaltene Bruch */
+type EntryReading = Pick<Candidate, 'checks' | 'verdict' | 'invalidBy' | 'pointHeld' | 'heldPoint'> & { B?: Anchor };
+/** Gemerkte Ablesung: der Handel der Basis, die die Suche zu jenem Schluss wählte, und ihre Messung; `null` ohne messbare Basis */
+type Remembered = { side: Candidate['side']; entry: number; reading: EntryReading } | null;
 
 export interface TradeSearchRun {
   /** Gezeigter Kandidat der Zeiteinheit zum Zeitpunkt `at` (die Suche selbst); merkt sich den Handel als Schlüssel */
@@ -114,10 +132,71 @@ const scopeOf = (form: string): object => {
   return scope;
 };
 
+/** Prüfliste, Urteil und `invalidBy` (mit `B` und dem gehaltenen Bruch) aus der Messung am Einstieg; Handel, übrige Punkte und Zeichnungen bleiben die von `full` */
+function withEntryReading(full: Candidate, entry: EntryReading): Candidate {
+  const checks = entry.checks.map((k) => ({ ...k, drawings: [...new Set(full.drawings.filter((d) => d.rules.includes(k.id)).map((d) => d.id))] }));
+  const rest = { ...full };
+  delete rest.pointHeld;
+  delete rest.heldPoint;
+  const points = { ...full.points };
+  delete points.B;
+  if (entry.B) points.B = entry.B;
+  return { ...rest, points, checks, verdict: entry.verdict, invalidBy: entry.invalidBy, ...(entry.pointHeld ? { pointHeld: true, heldPoint: entry.heldPoint } : {}) };
+}
+
+/**
+ * Je Kontext: Formation, Zeiteinheit und Schluss → der Kandidat, den die Suche dort wählte (vor `finalize`). Für die Girişte-Donma: die Basis, die zum
+ * Einstiegsschluss gezeigt war, nicht die heutige (derselbe Handel kann auf eine Basis wandern, die erst später entsteht, z. B. mit dem zweiten Tief der Flagge).
+ */
+const pickedStore = new WeakMap<FormationContext, Map<string, Candidate | null>>();
+
 /** Suche einer Formation in einem Kontext mit der gemeinsamen Auswahl */
 export function tradeSearchOf(ctx: FormationContext, s: TradeSearch): TradeSearchRun {
   const keys = shownKeysOf(ctx, scopeOf(s.form));
   const ledger = tradeLedgerOf(ctx, s.form);
+  let picks = pickedStore.get(ctx);
+  if (!picks) pickedStore.set(ctx, (picks = new Map()));
+  const pickId = (tf: ContextTimeframe, at: number) => `${s.form}|${tf}|${at}`;
+  /** Die Wahl der Suche zum Schluss `at`; ohne gemerkte (Schlüssel aus dem Merkzettel der Reihe) wird sie einmal nachgerechnet */
+  const pickedAt = (tf: ContextTimeframe, at: number): Candidate | null => {
+    const id = pickId(tf, at);
+    if (!picks.has(id)) {
+      const e = buildEnvWithoutZones(ctx, at, tf);
+      if (e) search(e, tf, at, true);
+      if (!picks.has(id)) picks.set(id, null);
+    }
+    return picks.get(id)!;
+  };
+  const memo = entryMemoOf(ctx);
+  /** Die Ablesung der Basis, die die Suche zum Schluss `at` wählte; einmal je Reihe und Schluss gerechnet (E: sonst suchte jede neue Kerze LIB-09 und LIB-10 neu) */
+  const readingAt = (raw: Candidate, entryIdx: number, tf: ContextTimeframe, at: number, zones: boolean): Remembered => {
+    const id = `${s.form}|${s.variant ?? ''}|${tf}|${zones ? 'z' : ''}|${at}`;
+    if (memo.has(id)) return memo.get(id) as Remembered;
+    const base = pickedAt(tf, at) ?? raw;
+    const entryEnv = zones ? buildEnv(ctx, at, tf) : buildEnvWithoutZones(ctx, at, tf);
+    let out: Remembered = null;
+    if (base.trade?.entryIdx === entryIdx && base.trade.entry != null && entryEnv && entryEnv.views.get(tf)?.bars.length === entryIdx + 1) {
+      const e = s.atEntry!(base, entryEnv);
+      if (e) {
+        const reading: EntryReading = { checks: e.checks, verdict: e.verdict, invalidBy: e.invalidBy, pointHeld: e.pointHeld, heldPoint: e.heldPoint, B: e.points.B };
+        out = { side: base.side, entry: base.trade.entry, reading };
+      }
+    }
+    memo.set(id, out);
+    return out;
+  };
+  /** `zones` falsch: nur für das Urteil (liest in OBO, LIB, CDT, 2618 und TDF keine Zone), ohne die Zonen der Einstiegskerze */
+  const frozenAtEntry = (raw: Candidate, full: Candidate, env: Env, tf: ContextTimeframe, zones = true): Candidate => {
+    const bars = env.views.get(tf)?.bars ?? [];
+    const last = bars.length - 1;
+    const entryIdx = full.trade?.entryIdx;
+    // vor der letzten Kerze beendete Handel scheiden aus der Suche aus (1202-A3.1): nicht noch einmal messen
+    if (!s.atEntry || entryIdx === undefined || entryIdx >= last || finishedBefore(full, last)) return full;
+    const at = bars[entryIdx].time + TIMEFRAME_SEC[tf];
+    const found = readingAt(raw, entryIdx, tf, at, zones);
+    // nur derselbe Handel (die Suche zeigt keinen eingegangenen Handel, den sie zum Einstiegsschluss nicht zeigte, Regel B)
+    return found && found.side === full.side && found.entry === full.trade!.entry ? withEntryReading(full, found.reading) : full;
+  };
   /** `early`: Suche eines früheren Schlusses (`tradeAt`, Umgebung ohne Zonen aus `buildEnvWithoutZones`), sonst die Suche selbst */
   const search = (env: Env, tf: ContextTimeframe, at: number, early: boolean): Candidate | null => {
     tradeSelectWork.searches++;
@@ -189,7 +268,7 @@ export function tradeSearchOf(ctx: FormationContext, s: TradeSearch): TradeSearc
     open.sort((x, y) => x.trade!.entryIdx! - y.trade!.entryIdx!);
     let kept: { candidate: Candidate; unmet: number; entryIdx: number; frozen: boolean } | null = null;
     // Gültig geht vor (1205-A1.3): das Urteil des besten Kandidaten erst, wenn ein laufender Handel geprüft wird, und einmal
-    const verdictOf = (c: Candidate) => (s.finalize ? s.finalize(c) : c).verdict;
+    const verdictOf = (c: Candidate) => frozenAtEntry(c, s.finalize ? s.finalize(c) : c, env, tf, false).verdict;
     let bestValid: boolean | undefined;
     const outranked = (c: Candidate) => c !== best && (bestValid ??= best !== null && verdictOf(best) === 'valid') && verdictOf(c) === 'invalid';
     for (const c of open) {
@@ -204,9 +283,11 @@ export function tradeSearchOf(ctx: FormationContext, s: TradeSearch): TradeSearc
     }
     const sameCandle = kept !== null && kept.candidate.trade!.status!.endIdx === last && best !== null && enteredTrade(best) && best.trade!.entryIdx === last;
     const picked = (sameCandle ? best : kept?.candidate) ?? best;
-    const shown = picked && s.finalize ? s.finalize(picked) : picked;
-    recordShown(keys, tf, bars, shown, undefined, s.points);
-    return shown;
+    picks.set(pickId(tf, bars[last].time + dur), picked);
+    const chosen = picked && s.finalize ? s.finalize(picked) : picked;
+    recordShown(keys, tf, bars, chosen, undefined, s.points);
+    // frühere Schlüsse (`early`) brauchen nur Handel und Punkte; ihr Urteil zählt zum Einstiegsschluss selbst (dort friert nichts ein)
+    return picked && chosen && !early ? frozenAtEntry(picked, chosen, env, tf) : chosen;
   };
   const shownAt = (env: Env, tf: ContextTimeframe, at: number): Candidate | null => search(env, tf, at, false);
   /**

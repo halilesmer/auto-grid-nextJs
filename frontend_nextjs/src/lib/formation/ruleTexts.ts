@@ -153,7 +153,7 @@ export const RULE_TEXTS: Record<string, Text> = {
   'LIB-13': ['P2’nin ötesinde kapanış', 'A close beyond P2', 'Schluss jenseits von P2'],
   'LIB-14': ['Dokunuş P3’ten 30 mumdan sonra', 'The touch comes more than 30 candles after P3', 'Berührung später als 30 Kerzen nach P3'],
   'LIB-15': ['Dokunuştan önce 2’den fazla fraktal', 'More than 2 fractals before the touch', 'Mehr als 2 Fraktale vor der Berührung'],
-  'LIB-16': ['Zaman dilimi H1’in altında', 'Timeframe below H1', 'Zeiteinheit unter H1'],
+  'LIB-16': ['Zaman dilimi formasyona kapalı', 'The timeframe is closed for this formation', 'Zeiteinheit für die Formation gesperrt'],
 
   'OBO-01': ['Baştan önceki trend formasyona doğru', 'The trend before the head runs toward the pattern', 'Trend vor dem Kopf läuft auf die Formation zu'],
   'OBO-02': ['Omuzlar, baş ve boyun noktaları tamamlanmış fraktal', 'Shoulders, head and neck points are finished fractals', 'Schultern, Kopf und Nackenpunkte sind fertige Fraktale'],
@@ -208,7 +208,7 @@ export const RULE_TEXTS: Record<string, Text> = {
   '2618-05': ['Düzeltme Fib 0,618 seviyesine dokunur', 'The correction touches the Fib 0.618 level', 'Die Korrektur berührt das Fib-0,618-Level'],
   '2618-06': ['Dokunuşta trend işlem yönünde', 'At the touch the trend runs with the trade', 'An der Berührung läuft der Trend in Trade-Richtung'],
   '2618-07': ['Giriş, daha büyük bir hareketin Fib 0,382/0,5/0,618 seviyesinde', 'The entry lies at a Fib 0.382/0.5/0.618 level of a larger move', 'Der Einstieg liegt an einem Fib 0,382/0,5/0,618-Level einer größeren Bewegung'],
-  '2618-08': ['Zaman dilimi H1, H4 veya D1', 'Timeframe is H1, H4 or D1', 'Zeiteinheit H1, H4 oder D1'],
+  '2618-08': HIGH_TF,
   '2618-09': ['Dokunuştan önce durdurma bölgesinin ötesinde kapanış', 'Before the touch a close beyond the stop zone', 'Vor der Berührung ein Schluss jenseits der Stop-Zone'],
   '2618-10': ['Dokunuşta hacimli ters mum', 'A candle with volume against the trade at the touch', 'An der Berührung eine volumenstarke Kerze gegen den Trade'],
 

@@ -238,7 +238,7 @@ function formStates(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase,
     'LIB-14': s ? flag((s.touch ? s.touch.idx : last) - s.p3.idx > LIB_PARAMS.maxBarsToTouch) : U,
     // bis zur Kerze P3 + Nachbarn kann nach P3 kein Fraktal fertig sein (es braucht die Nachbarn rechts): keine Schwungpunkte, ohne die Liste zu bauen
     'LIB-15': s ? flag(swingsTo - s.p3.idx > FRZ_PARAMS.neighbors && swingsAfter(bars, s.p3, cs, swingsTo).length > LIB_PARAMS.maxFractals) : U,
-    'LIB-16': flag(LIB_PARAMS.belowH1.includes(tf)),
+    'LIB-16': flag(!LIB_PARAMS.allowM15 && tf === 'M15'),
   };
 }
 
@@ -371,9 +371,9 @@ const harmonicsOf = (ctx: FormationContext, t: number): Harmonics => {
 };
 
 /** Cypher aller geladenen Zeiteinheiten; eine Rechnung je Aufruf von `analyzeLib` */
-const cyphersOf = (ctx: FormationContext, t: number): (() => readonly Candidate[]) => {
+const cyphersOf = (ctx: FormationContext, t: number, harmonics?: Harmonics): (() => readonly Candidate[]) => {
   let cache: readonly Candidate[] | null = null;
-  return () => (cache ??= analyzeCyp(ctx, t).map((a) => a.candidate));
+  return () => (cache ??= analyzeCyp(ctx, t, harmonics?.()).map((a) => a.candidate));
 };
 
 export interface LibOptions {
@@ -516,6 +516,22 @@ function lightOf(env: Env, tf: ContextTimeframe, base: Sided, main: boolean, win
   return c;
 }
 
+/**
+ * 1210-A16.1: dieselbe Basis (P1, P2, P3) in der Umgebung `env` der Einstiegskerze. LIB-09 und LIB-10 lesen die Suchen von Cypher, Gartley und Bat zu diesem Schluss,
+ * wie die Suche damals; ohne Zonen (nur Urteil) und ohne diese Reihen (`options` der Aufrufer) bleiben sie weg: beide sind Verstärkungen
+ */
+function atEntryOf(c: Candidate, env: Env, ctx: FormationContext, rows: { harmonics: boolean; cyphers: boolean }): Candidate | null {
+  const l = lazy.get(c);
+  if (!l) return null;
+  const { es, pair, p3 } = l.base;
+  const bars = env.views.get(l.tf)?.bars;
+  if (!bars || pair.p2.idx >= bars.length || (p3 && p3.idx >= bars.length)) return null;
+  const full = !env.withZones;
+  libWork.evaluated++;
+  const harmonics: Harmonics = full && rows.harmonics ? harmonicsOf(ctx, env.t) : () => [];
+  return evaluate(env, l.tf, es, pair, p3, harmonics, full && rows.cyphers ? cyphersOf(ctx, env.t, harmonics) : null, trendAtOf(env, l.tf));
+}
+
 /** Der volle Kandidat zu einem leichten; nur die Messung der aktuellen Kerze rechnet LIB-09 und LIB-10 (Cypher, Gartley, Bat), ein früherer Schluss braucht sie nicht */
 function fullOf(c: Candidate, harmonics: Harmonics, cyphers: Cyphers): Candidate {
   const l = lazy.get(c);
@@ -588,6 +604,9 @@ export function analyzeLib(ctx: FormationContext, t: number, options: LibOptions
     misses: missesOf,
     measure: (env, tf, at) => measure(ctx, env, tf, at, at === t),
     finalize: (c) => fullOf(c, harmonics, cyphers),
+    // für die Cypher (CYP-10, `withCypher: false`) zählen LIB-09 und LIB-10 nicht
+    variant: options.withCypher === false ? 'ohne Cypher' : '',
+    atEntry: (c, env) => atEntryOf(c, env, ctx, { harmonics: options.withCypher !== false, cyphers: options.withCypher !== false }),
   });
   return tfs.map((tf) => ({ tf, candidate: search.shownAt(envFor(base, ctx, t, tf), tf, t) ?? empty(tf) }));
 }

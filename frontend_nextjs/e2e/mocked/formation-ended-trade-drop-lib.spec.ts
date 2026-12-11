@@ -341,7 +341,8 @@ test.describe('Suche: ein beendeter Handel hält den Platz der aktuellen Formati
       528: { pair: [509, 518, 528], invalidBy: ['CDT-02', 'CDT-15'], entryIdx: null, status: null },
       529: { pair: [472, 518, 529], invalidBy: ['CDT-06'], entryIdx: 529, status: 'open' },
       576: { pair: [472, 518, 531], invalidBy: ['CDT-06'], entryIdx: 529, status: 'open' },
-      577: { pair: [472, 518, 577], invalidBy: ['CDT-06', 'CDT-15'], entryIdx: 529, status: 'stopped' },
+      // 1210-A16.1: der Schluss über H1 (CDT-15) kommt nach dem Einstieg; die Liste steht wie in Kerze 529, der Stop zeigt sich im Handel
+      577: { pair: [472, 518, 577], invalidBy: ['CDT-06'], entryIdx: 529, status: 'stopped' },
     };
     for (const [key, want] of Object.entries(expected)) {
       const c = shown(Number(key));
