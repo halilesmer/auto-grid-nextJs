@@ -197,7 +197,7 @@ export function oneMove(bars: Bars, s: XabcdShape): boolean {
 /** Abstand zweier Preise in Vielfachen der ATR; null ohne ATR */
 export const atrDistance = (a: number, b: number, atr: number | null): number | null => (atr === null || atr <= 0 ? null : Math.abs(a - b) / atr);
 
-/** Schluss jenseits von X in der Reihe der Formations-Zeiteinheit nach der Kerze von X (GAR-18, BAT-17; 1209-A9.3: nicht mehr fest H4) */
+/** Schluss jenseits von X in der Reihe der Formations-Zeiteinheit nach der Kerze von X (GAR-18, BAT-17; 1208-A9.3: nicht mehr fest H4) */
 export function closedBeyondX(env: Env, tf: ContextTimeframe, s: XabcdShape): boolean {
   const view = env.views.get(tf)!;
   const xTime = view.bars[s.x.idx].time;
@@ -287,13 +287,13 @@ export function wideShareOfMove(wide: readonly (boolean | null)[], s: XabcdShape
 }
 
 /**
- * Höhere Zeiteinheiten über `tf`, nächste zuerst, bis W1 (1209-A9.4): M15 → H1, H4, D1, W1; H1 → H4, D1, W1; H4 → D1, W1; D1 → W1.
+ * Höhere Zeiteinheiten über `tf`, nächste zuerst, bis W1 (1208-A9.4): M15 → H1, H4, D1, W1; H1 → H4, D1, W1; H4 → D1, W1; D1 → W1.
  * Der RSI-Lauf misst in der ersten, die Divergenz in der zweiten und dritten.
  */
 export const higherTfs = (tf: ContextTimeframe): TrendTimeframe[] => [...CONTEXT_TIMEFRAMES.slice(0, CONTEXT_TIMEFRAMES.indexOf(tf)).reverse(), 'W1'];
 
 /**
- * Höhere Zeiteinheit gegen den Trade (GAR-19, 1209-A9.4): RSI(7) lange im Extrem in der nächsthöheren Zeiteinheit und Divergenz an den Extremen in der
+ * Höhere Zeiteinheit gegen den Trade (GAR-19, 1208-A9.4): RSI(7) lange im Extrem in der nächsthöheren Zeiteinheit und Divergenz an den Extremen in der
  * zweit- und dritthöheren (bis W1). W1 wird aus D1 gebildet (weekly.ts). Fehlt für einen Teil die Zeiteinheit (über W1 hinaus) oder die Daten, ist der Teil
  * nicht messbar; in D1 gibt es keine zweithöhere Zeiteinheit, dort ist die Bedingung nicht messbar. Ein ☐ eines Teils macht die Bedingung ☐.
  */

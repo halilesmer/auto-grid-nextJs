@@ -1,5 +1,5 @@
 /**
- * Gartley, Entscheidungen 1209-A9 (Halil, 2026-12-08/09): A9.1 GAR-20 entfällt, A9.2 GAR-08 ohne AB=CD-Grenze, A9.3 GAR-18/BAT-17 in der eigenen
+ * Gartley, Entscheidungen 1208-A9 (Halil, 2026-12-08/09): A9.1 GAR-20 entfällt, A9.2 GAR-08 ohne AB=CD-Grenze, A9.3 GAR-18/BAT-17 in der eigenen
  * Zeiteinheit, A9.4 GAR-19 aus den höheren Zeiteinheiten, A9.5 GAR-22 und GAR-23, E-6 (SIG-38) am Gartley-D.
  * Reihen wie in formation-gar-bat-lib.spec.ts: Kauf-Gartley X 100, A 130, B 111.46, C 122.92, D 106.41; 1 Pip = 0.01 (Symbol TEST).
  * FRM-07 Formationserkennung: Gartley und Bat

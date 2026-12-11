@@ -265,7 +265,7 @@ test.describe('CYP: Abgrenzung, Urteil und Zeichnungen', () => {
     expect(run({ H4: CHOP_C }).verdict).toBe('invalid');
     expect(run({ H4: NO_DIVERGENCE }, atOf(NO_DIVERGENCE_LEGS)).verdict).toBe('invalid');
     expect(run({ H4: B_SHALLOW }).verdict).toBe('invalid');
-    // M15 ist nicht mehr ausgeschlossen (1209-A9.1): ohne H1 ist CYP-02 nicht messbar
+    // M15 ist nicht mehr ausgeschlossen (1208-A9.1): ohne H1 ist CYP-02 nicht messbar
     expect(run({ M15: BASE }, AT, { tf: 'M15' }).verdict).toBe('forming');
     expect(run({ H4: BASE, D1: D1_DOWN }).verdict).toBe('invalid');
   });

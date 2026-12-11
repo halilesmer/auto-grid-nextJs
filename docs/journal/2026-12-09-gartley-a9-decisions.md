@@ -8,7 +8,7 @@ features: [FRM-07]
 areas: [frontend, tests, docs]
 ---
 
-# Gartley decisions 1209-A9
+# Gartley decisions 1208-A9
 
 ## Request
 - Part of the formation review 1208-A4. Requirement: each formation works the same on all timeframes.
