@@ -63,7 +63,7 @@ const store = new WeakMap<FormationContext, WeakMap<object, ShownKeys>>();
 /**
  * Gezeigte Handel früherer Schlüsse über Kontexte hinweg (1204-A3.2): die Seite baut zu jeder neuen Kerze einen neuen Kontext, und die Regel B rechnete dann alle
  * früheren Schlüsse neu. Ein früherer Schluss `e` hängt nur von den Kerzen bis `e` (alle Zeiteinheiten, ohne Zonen) und den Einstellungen des Kontexts ab (`settingsKey`: Symbol,
- * Trend, Einstiegsregel; die Suche liest keine anderen Einstellungen) (`tradeAtOf`; Indikatoren kausal ab der ersten Kerze, Trend als Präfix, `prefixTrend`). Je Reihe merkt sich darum `SeriesMemo` die Schlüsse,
+ * Trend, Einstiegsregel und abweichende Formationsregeln; die Suche liest keine anderen Einstellungen) (`tradeAtOf`; Indikatoren kausal ab der ersten Kerze, Trend als Präfix, `prefixTrend`). Je Reihe merkt sich darum `SeriesMemo` die Schlüsse,
  * die `tradeAtOf` ohne Zonen rechnete; ein neuer Kontext mit derselben Reihe bis vor eine Kerze übernimmt die Schlüsse davor, eine neue Kerze rechnet nur den Rest.
  * Nicht gemerkt: der Schluss der Suche selbst (mit Zonen, `recordShown` nach `shownAt`): ein neuer Kontext rechnet ihn ohne Zonen, wie ohne Merkzettel.
  */

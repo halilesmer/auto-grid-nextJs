@@ -132,7 +132,7 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: number): C
   add('BUT-16', lowerReversal(env, tf, s));
 
   // Einstieg (1209-A16.1): RSI am D im Extrem an der Berührung, sonst Umkehrkerze (harmonicEntry); Stop dann eingefroren
-  const entry = harmonicEntry(env, tf, s, { dTarget, tol: HARMONIC_PARAMS.touchPips * pip, reached, targets: P.targets, reachedRule: 'BUT-07', reversalRule: 'BUT-16' });
+  const entry = harmonicEntry(env, tf, s, { dTarget, tol: HARMONIC_PARAMS.touchPips * pip, reached, targets: P.targets, reachedRule: 'BUT-07', reversalRule: 'BUT-16', rsiRule: 'BUT-13' });
   // die RSI-Zeile zeigt den Wert an der Berührung
   if (entry.rsi) checks[checks.findIndex((k) => k.id === 'BUT-13')] = mk('BUT-13', entry.rsi.state, entry.rsi.value);
   const drawings = drawingsOf(env, tf, s, reached, entry);

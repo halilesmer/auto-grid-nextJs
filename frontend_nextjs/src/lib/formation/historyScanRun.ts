@@ -1,6 +1,7 @@
 import { FormationContext, type ContextInput } from './context';
 import { historyTrades, recheck, type HistoryForm, type HistoryRecord } from './history';
 import type { TrendSettings } from './params';
+import type { FormationRules } from './rules';
 
 /** Auftrag des Verlaufs-Scans (1202-A3, PR 4): ein Produkt, Fenster (from, to], offene Aufzeichnungen zum Nachrechnen */
 export interface HistoryScanRequest {
@@ -11,6 +12,8 @@ export interface HistoryScanRequest {
   to: number;
   trend: TrendSettings;
   entryRule: boolean;
+  /** Einstellbare Formationsregeln (1208-A8); ohne Angabe die des Regelbuchs */
+  rules?: FormationRules;
   /** Noch nicht beendete Aufzeichnungen dieses Produkts: `recheck` bis `to` */
   open: HistoryRecord[];
   /** Nur diese Formationen suchen (1206-A2.1, `scanForms`); ohne: alle Formationen des Verlaufs */
@@ -22,7 +25,7 @@ export type HistoryScanResponse = { id: number; ok: true; trades: HistoryRecord[
 export function runHistoryScan(request: HistoryScanRequest): HistoryScanResponse {
   const started = performance.now();
   try {
-    const ctx = new FormationContext(request.symbol, request.input, { trend: request.trend, entryRule: request.entryRule });
+    const ctx = new FormationContext(request.symbol, request.input, { trend: request.trend, entryRule: request.entryRule, rules: request.rules });
     const byKey = new Map<string, HistoryRecord>();
     for (const rec of request.open) {
       const bars = ctx.view(rec.tf, request.to)?.bars;

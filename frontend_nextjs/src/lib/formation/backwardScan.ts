@@ -16,6 +16,7 @@ import type { HistoryScanRequest, HistoryScanResponse } from './historyScanRun';
 import type { HistorySettings } from './historyView';
 import { CANDLE_TIMEFRAMES, type CandleTimeframe, type ContextTimeframe } from './params';
 import { LOAD_DAYS } from './requests';
+import type { FormationRules } from './rules';
 import { RULE_VERSION } from './ruleVersion';
 import { scanTime } from './scan';
 import type { FormationBar } from './types';
@@ -156,6 +157,8 @@ export interface BackwardResult {
 export interface BackwardParams {
   symbols: readonly string[];
   settings: HistorySettings;
+  /** Einstellbare Formationsregeln (1208-A8); ohne Angabe die des Regelbuchs */
+  rules?: FormationRules;
   setKey: string;
   /** İlk imleçler (`GET`'ten) */
   cursors: ApiCursor[];
@@ -248,7 +251,7 @@ export async function runBackwardScan(p: BackwardParams): Promise<BackwardResult
         const started = performance.now();
         const { input, holes } = inputOf(loaded, chunk);
         const res = await deps.scan({
-          id: ++reqId, symbol, input, from: chunk.from, to: chunk.to, trend: p.settings.trend, entryRule: p.settings.entryRule, open: [], forms: [...forms],
+          id: ++reqId, symbol, input, from: chunk.from, to: chunk.to, trend: p.settings.trend, entryRule: p.settings.entryRule, rules: p.rules, open: [], forms: [...forms],
         });
         if (!res.ok) throw new Error('scan failed');
         const trades = recheckOpen(res.trades, barsByTf, nowTo);

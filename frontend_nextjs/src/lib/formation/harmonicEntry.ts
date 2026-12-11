@@ -9,7 +9,7 @@
 import { TIMEFRAME_SEC } from '../analysis/candles';
 import type { FormationContext } from './context';
 import { outward, wickEnd } from './frz';
-import { ABCD_PARAMS, ENTRY_PARAMS, type CandleTimeframe, type ContextTimeframe, type HARMONIC_PARAMS } from './params';
+import { ABCD_PARAMS, type CandleTimeframe, type ContextTimeframe, type HARMONIC_PARAMS } from './params';
 import { buildEnv, lowerTfOf, touches, type Env } from './reasons';
 import { reversalAt, strongEngulfs } from './reversal';
 import { rsiExtreme } from './sig';
@@ -123,7 +123,7 @@ export function harmonicEntry(
   env: Env,
   tf: ContextTimeframe,
   s: XabcdShape,
-  o: { dTarget: number; tol: number; reached: boolean; targets: typeof HARMONIC_PARAMS.targets; reachedRule: string; reversalRule: string },
+  o: { dTarget: number; tol: number; reached: boolean; targets: typeof HARMONIC_PARAMS.targets; reachedRule: string; reversalRule: string; rsiRule: string },
 ): HarmonicEntry {
   const { a, d, es, side } = s;
   const view = env.views.get(tf)!;
@@ -136,7 +136,9 @@ export function harmonicEntry(
   const extreme = rsiExtreme(rsiValue, side);
   const rsi = rsiValue === null ? { state: 'unmeasurable' as const } : { state: extreme ? ('met' as const) : ('unmet' as const), value: rsiValue };
 
-  if (ENTRY_PARAMS.butterflyCrab === 'rsiOrReversal' && extreme) {
+  // Einstiegsweg nach Einstellung (1208-A8): an der Berührung bei RSI im Extrem (Regelbuch und „nur RSI“) oder ohne Bedingung; „nur RSI“ kennt keine Umkehrkerze
+  const mode = env.rules.harmonicEntry;
+  if (mode === 'touch' || (mode !== 'reversal' && extreme)) {
     if (sig38Blocks(view, es, freeze.idx)) return { ...none, input: SIG38_NO_TRADE, rsi };
     const stop = harmonicStop(a, freeze, o.targets.stop);
     return {
@@ -147,6 +149,12 @@ export function harmonicEntry(
       fibEnd: targetEnd(a.price, d.price, stop),
       rsi,
     };
+  }
+
+  if (mode === 'rsi') {
+    // kein Einstieg mehr an dieser Berührung (wie die SIG-38-Sperre): kein Handel, das Urteil geben die Bedingungen
+    const why = o.rsiRule;
+    return { ...none, input: { entry: null, stop: null, tp1: null, reason: { entry: why, stop: why, tp1: why } }, rsi };
   }
 
   const turn = firstTurn(env, tf, s, freeze.idx);

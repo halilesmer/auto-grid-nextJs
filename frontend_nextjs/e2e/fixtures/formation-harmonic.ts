@@ -6,6 +6,7 @@
  */
 import { FormationContext, type ContextInput } from '../../src/lib/formation/context';
 import type { ContextTimeframe } from '../../src/lib/formation/params';
+import { DEFAULT_FORMATION_RULES, type FormationRules } from '../../src/lib/formation/rules';
 import type { Anchor, Candidate, CheckState } from '../../src/lib/formation/types';
 import { D1, END, H1, H4, M15, M5, barsOf, plain, zig, type Row } from './formation-rows';
 import { FIXTURE_TREND } from './formation-trend';
@@ -17,10 +18,10 @@ export const N: CheckState = 'unmet';
 export const STEP = { D1, H4, H1, M15, M5 } as const;
 export type Tf = keyof typeof STEP;
 
-export const ctxOf = (input: Partial<Record<Tf, Row[]>>, symbol = 'TEST') => {
+export const ctxOf = (input: Partial<Record<Tf, Row[]>>, symbol = 'TEST', rules?: Partial<FormationRules>) => {
   const bars: ContextInput = {};
   for (const tf of Object.keys(input) as Tf[]) bars[tf] = barsOf(input[tf]!, STEP[tf]);
-  return new FormationContext(symbol, bars, { trend: FIXTURE_TREND });
+  return new FormationContext(symbol, bars, { trend: FIXTURE_TREND, ...(rules ? { rules: { ...DEFAULT_FORMATION_RULES, ...rules } } : {}) });
 };
 
 export const wick = (rows: Row[], idx: number, high: boolean, step: number = H4): Anchor => ({ time: idx * step, price: high ? rows[idx][1] : rows[idx][2] });
@@ -56,6 +57,8 @@ export interface Options {
   tf?: Tf;
   t?: number;
   symbol?: string;
+  /** abweichende Formationsregeln (FRM-64) */
+  rules?: Partial<FormationRules>;
   /** ersetzt den Preis eines Punkts (Eingabe ohne Dochtspitze) */
   price?: Partial<Record<'x' | 'a' | 'b' | 'c' | 'd', number>>;
 }
@@ -81,7 +84,7 @@ export const makeRun = (check: Check, defaultAt: At = AT) =>
       c: point('c', buy),
       ...(at.d === undefined ? {} : { d: point('d', !buy) }),
     };
-    return check(ctxOf(input, options.symbol), options.t ?? END, pts);
+    return check(ctxOf(input, options.symbol, options.rules), options.t ?? END, pts);
   };
 
 export const find = (c: Candidate, id: string) => {

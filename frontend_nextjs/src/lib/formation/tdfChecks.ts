@@ -274,7 +274,7 @@ function measureBase(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase
   const zoneS = imp.s ? zoneAt(bars, imp.s.idx, cs) : null;
   put('TDF-06', zoneS ? flag(closesInRowBeyond(bars, cs, farEdge(cs, zoneS), { from: h1.idx + 1, to: pe, closes: formationCloses(view.trend) })) : U);
   put('TDF-07', depth === null ? U : flag(depth > TDF_PARAMS.maxDepth), depth ?? undefined);
-  put('TDF-08', flag(TDF_PARAMS.belowH1.includes(tf)));
+  put('TDF-08', flag(TDF_PARAMS.belowH1.includes(tf) && !(tf === 'M15' && env.rules.tdfM15)));
 
   // Ziel (Anzeige, E-5, E-6, E-7, E-12): Mastprojektion D ab dem Ende der Pause, bei Dreieck und Box die Höhe H ab der Oberkante
   let target: number | null = null;

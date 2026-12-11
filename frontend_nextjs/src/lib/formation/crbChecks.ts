@@ -145,7 +145,7 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: number): C
 
   const stateOf = (id: string) => checks.find((k) => k.id === id)!.state;
   // Einstieg (1209-A20.2): RSI am D im Extrem an der Berührung, sonst Umkehrkerze (harmonicEntry); Stop dann eingefroren
-  const entry = harmonicEntry(env, tf, s, { dTarget, tol: HARMONIC_PARAMS.touchPips * pip, reached, targets: P.targets, reachedRule: 'CRB-04', reversalRule: 'CRB-16' });
+  const entry = harmonicEntry(env, tf, s, { dTarget, tol: HARMONIC_PARAMS.touchPips * pip, reached, targets: P.targets, reachedRule: 'CRB-04', reversalRule: 'CRB-16', rsiRule: 'CRB-13' });
   // die RSI-Zeile zeigt den Wert an der Berührung
   if (entry.rsi) checks[checks.findIndex((k) => k.id === 'CRB-13')] = mk('CRB-13', entry.rsi.state, entry.rsi.value);
   const drawings = drawingsOf(env, tf, s, reached, entry);

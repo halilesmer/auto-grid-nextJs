@@ -121,8 +121,9 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   add('GAR-07', rD === null ? U : flag(Math.abs(rD - G.dAtX.level) <= G.dAtX.tolerance), rD ?? undefined);
 
   // Ort und Kontext
-  // 1208-A9.2: die Obergrenze von C gibt GAR-16 (0.886); die AB=CD-Grenze (0.728) gilt hier nicht mehr
-  add('GAR-08', flag(rC !== null && rC >= ABCD_PARAMS.minCorrection && rC < G.cExclude), rC ?? undefined);
+  // 1208-A9.2: die Obergrenze von C gibt GAR-16 (0.886); die AB=CD-Grenze (0.728) gilt nur noch, wenn der Nutzer „folgt AB=CD“ wählt (1208-A8; nie über 0.886)
+  const cMax = env.rules.gartleyC === 'abcd' ? env.rules.abcdDeepestC : Infinity;
+  add('GAR-08', flag(rC !== null && rC >= ABCD_PARAMS.minCorrection && rC < G.cExclude && rC <= cMax), rC ?? undefined);
   const atr = view.atr[d ? d.idx : last] ?? null;
   const dist = atrDistance(abcd.level1, dTarget, atr);
   add('GAR-09', dist === null ? U : flag(dist <= HARMONIC_PARAMS.nearAtr), dist ?? undefined);

@@ -196,11 +196,17 @@ function enterOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, m:
   const ripe = s.p3.idx + FRZ_PARAMS.neighbors;
   if (touch.idx > ripe) return touch;
   const fs = formStates(env, tf, es, base, m, trendAt, ripe);
-  const validAtRipe = FORM_IDS.every((id) => fs[id as StateId] === 'met') && EXCLUSION_IDS.every((id) => fs[id as StateId] === 'unmet');
+  const validAtRipe = formIds(env, tf).every((id) => fs[id as StateId] === 'met') && EXCLUSION_IDS.every((id) => fs[id as StateId] === 'unmet');
   if (!validAtRipe) return touch;
   const bar = env.views.get(tf)!.bars[ripe];
   return closesBeyond(bar, entry.price, es) ? { idx: ripe, price: bar.close, by: 'close' } : null;
 }
+
+/** LIB-07 ist Pflicht: Zeiteinheit aus `needsHigherTrend` (M15), und der Nutzer verlangt den H4-Trend dort (1208-A8) */
+const needsH4 = (env: Env, tf: ContextTimeframe): boolean => LIB_PARAMS.needsHigherTrend.includes(tf) && (tf !== 'M15' || env.rules.libM15NeedsH4);
+
+/** Form-Bedingungen der Auswahl: ein LIB-07, das nur Verstärkung ist, zählt nicht mit */
+const formIds = (env: Env, tf: ContextTimeframe): string[] => (needsH4(env, tf) ? FORM_IDS : FORM_IDS.filter((id) => id !== 'LIB-07'));
 
 type StateId = 'LIB-01' | 'LIB-02' | 'LIB-03' | 'LIB-04' | 'LIB-07' | 'LIB-12' | 'LIB-13' | 'LIB-14' | 'LIB-15' | 'LIB-16';
 
@@ -222,7 +228,6 @@ function formStates(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase,
   const broke = s && c ? breakOf(bars, c, p2, cs, s.p3.idx) : null;
   // Der Trend dreht nach zwei Schlüssen (TRD-17): gemessen mit den Kerzen bis zur Bestätigung von P3 (zwei Nachbarkerzen rechts)
   const confirmed = s ? Math.min(s.p3.idx + FRZ_PARAMS.neighbors, last) : 0;
-  const higher = LIB_PARAMS.needsHigherTrend.includes(tf);
   const swingsTo = s?.touch ? s.touch.idx : last;
   const h4 = env.trends.get('H4')?.dir ?? null;
   const higherState: CheckState = h4 === null ? U : flag(h4 === wanted);
@@ -231,14 +236,15 @@ function formStates(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase,
     'LIB-02': s ? flag(broke !== null && trendAt(confirmed) === wanted) : U,
     'LIB-03': s ? tri(wideMove(view.wide, p2, s.p3)) : U,
     'LIB-04': s ? flag(fractalDone(bars, s.p3, cs)) : U,
-    // Nur M15 braucht die H4-Richtung; sonst ist die Bedingung nicht anwendbar und steht als ☑ (Verstärkung)
-    'LIB-07': higher ? higherState : 'met',
+    // Nur M15 braucht die H4-Richtung; sonst ist die Bedingung nicht anwendbar und steht als ☑ (Verstärkung).
+    // Verlangt der Nutzer sie auf M15 nicht (1208-A8), steht die gemessene Richtung als Verstärkung da
+    'LIB-07': LIB_PARAMS.needsHigherTrend.includes(tf) ? higherState : 'met',
     'LIB-12': s ? flag(s.touch !== null) : U,
     'LIB-13': flag(closedBeyondP2(bars, p2, es, upTo)),
     'LIB-14': s ? flag((s.touch ? s.touch.idx : last) - s.p3.idx > LIB_PARAMS.maxBarsToTouch) : U,
     // bis zur Kerze P3 + Nachbarn kann nach P3 kein Fraktal fertig sein (es braucht die Nachbarn rechts): keine Schwungpunkte, ohne die Liste zu bauen
     'LIB-15': s ? flag(swingsTo - s.p3.idx > FRZ_PARAMS.neighbors && swingsAfter(bars, s.p3, cs, swingsTo).length > LIB_PARAMS.maxFractals) : U,
-    'LIB-16': flag(!LIB_PARAMS.allowM15 && tf === 'M15'),
+    'LIB-16': flag(!env.rules.libM15 && tf === 'M15'),
   };
 }
 
@@ -259,7 +265,7 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, p
   add('LIB-03', fs['LIB-03']);
   add('LIB-04', fs['LIB-04']);
   add('LIB-06', flag(LIB_PARAMS.timeframes.includes(tf)));
-  add('LIB-07', fs['LIB-07'], undefined, LIB_PARAMS.needsHigherTrend.includes(tf) ? 'required' : 'bonus');
+  add('LIB-07', fs['LIB-07'], undefined, needsH4(env, tf) ? 'required' : 'bonus');
 
   const upTo = s ? (s.touch?.idx ?? s.windowEnd) : null;
   const atr = upTo === null ? null : (view.atr[upTo] ?? null);
@@ -291,7 +297,7 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, p
   const causesInvalid = (k: Check) =>
     (EXCLUSION_IDS.includes(k.id) && k.state === 'met') ||
     (k.id === 'LIB-01' && k.state === 'unmet') ||
-    (p3Done && ['LIB-02', 'LIB-03', 'LIB-07'].includes(k.id) && k.state === 'unmet');
+    (p3Done && ['LIB-02', 'LIB-03', 'LIB-07'].includes(k.id) && k.kind !== 'bonus' && k.state === 'unmet');
   const invalidBy = checks.filter(causesInvalid).map((k) => k.id);
   let verdict: Verdict = 'valid';
   if (invalidBy.length > 0) verdict = 'invalid';
@@ -362,7 +368,7 @@ function drawingsOf(bars: readonly FormationBar[], s: LibShape, target: number, 
 const empty = (tf: ContextTimeframe): Candidate => unmeasurable('LIB', tf, LIB_CHECK_IDS, RULES);
 
 const misses = (cand: Candidate): number =>
-  cand.checks.filter((k) => (FORM_IDS.includes(k.id) && k.state === 'unmet') || (EXCLUSION_IDS.includes(k.id) && k.state === 'met')).length;
+  cand.checks.filter((k) => (FORM_IDS.includes(k.id) && !(k.id === 'LIB-07' && k.kind === 'bonus') && k.state === 'unmet') || (EXCLUSION_IDS.includes(k.id) && k.state === 'met')).length;
 
 /** Gartley und Bat aller geladenen Zeiteinheiten; eine Rechnung je Aufruf von `analyzeLib` */
 const harmonicsOf = (ctx: FormationContext, t: number): Harmonics => {
@@ -483,7 +489,7 @@ function missesOf(c: Candidate): number {
     const { es, pair, p3 } = l.base;
     const trendAt = trendAtOf(l.env, l.tf);
     const fs = formStates(l.env, l.tf, es, pair, measureOf(l.env, l.tf, es, pair, p3, trendAt), trendAt);
-    l.misses = FORM_IDS.filter((id) => fs[id as StateId] === 'unmet').length + EXCLUSION_IDS.filter((id) => fs[id as StateId] === 'met').length;
+    l.misses = formIds(l.env, l.tf).filter((id) => fs[id as StateId] === 'unmet').length + EXCLUSION_IDS.filter((id) => fs[id as StateId] === 'met').length;
   }
   return l.misses;
 }

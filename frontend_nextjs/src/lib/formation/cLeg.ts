@@ -4,7 +4,7 @@
  * nicht in `candidate.checks`: Urteil, Punkte, `invalidBy`, Alarm und Favoriten ändern sich nicht. Nur der Handelsblock zeigt es.
  *
  * Sichtbar: kein D-Level erreicht, kein Erken dönüş, und seit C hat keine Kerze jenseits des Stops geschlossen (sonst verbraucht, wie beim Wiedereinstieg).
- * Pflicht: Korrektur von 0,382 bis 0,728 (`ABCD_PARAMS.minCorrection` bis `maxCorrection`, wie ABCD-04/06; tiefer ist der Kandidat ungültig); Handel in Richtung des höheren Trends (A → B); keine Wave-Divergenz an den B-Hochs (Verkauf-AB=CD; Kauf gespiegelt).
+ * Pflicht: Korrektur von 0,382 bis 0,728 (`ABCD_PARAMS.minCorrection` bis `FormationRules.abcdDeepestC`, wie ABCD-04/06; tiefer ist der Kandidat ungültig); Handel in Richtung des höheren Trends (A → B); keine Wave-Divergenz an den B-Hochs (Verkauf-AB=CD; Kauf gespiegelt).
  * Verstärkung: Zone am C (Engulf-Zone oder sehr starke Fraktalzone der C-Bein-Seite, vor der C-Kerze entstanden, vom C berührt); Umkehrkerze in der tieferen
  * Zeiteinheit ist Pflicht, wenn es keine Zone gibt, sonst Verstärkung; „AB=CD in der tieferen Zeiteinheit“ ist Verstärkung (`lowerAbcdAt`, nur Form).
  * Werte nur, wenn alle Pflichtzeilen erfüllt sind: mit Zone Einstieg = nahe Kante, Stop = ferne Kante; sonst mit Umkehrkerze Einstieg = Schluss,
@@ -76,7 +76,7 @@ export interface LowerAbcd {
  * innerhalb der großen C-Kerze (Verkauf-AB=CD: tiefstes Tief; Kauf: höchstes Hoch), nicht ein Wendepunkt der tieferen Trendlinie. a, b, c sind die
  * letzten drei Trend-Wendepunkte der tieferen Zeiteinheit vor d (Annahme: nur Wendepunkte vor dem Ende der C-Kerze; Zwischenpunkte innerhalb der großen
  * C-Kerze, etwa Reaktion und ein weniger äußerer Tiefpunkt, sind Rauschen und zählen nicht; Punkte auf der Seite von d am Ende sind vom äußersten Docht überholt). Alle vier Bedingungen müssen gelten:
- * 1. a öffnet am B oder danach; 2. Korrekturtiefe von c wie ABCD-04/06 (`ABCD_PARAMS.minCorrection` bis `maxCorrection`, gleiche `shapeOf`-Rechnung);
+ * 1. a öffnet am B oder danach; 2. Korrekturtiefe von c wie ABCD-04/06 (`ABCD_PARAMS.minCorrection` bis `FormationRules.abcdDeepestC`, gleiche `shapeOf`-Rechnung);
  * 3. d erreicht Level 1 des kleinen AB=CD mit der Toleranz von ABCD-08 (`dReached`); 4. d liegt in der C-Kerze (per Bau).
  * Nicht messbar: keine tiefere Zeiteinheit, keine Wendepunkte dort oder Daten beginnen nach der B-Kerze. Keine Zone, kein RSI, keine Divergenz.
  */
@@ -117,7 +117,7 @@ export function lowerAbcdAt(env: Env, tf: ContextTimeframe, s: AbcdShape): Lower
   if (trend.bars[a.idx].time < bTime) return { state: 'unmet' };
   if (a.side !== s.es || b.side !== s.cs || c.side !== s.es) return { state: 'unmet' };
   const small = shapeOf(trend.bars, { a: { idx: a.idx, price: a.price }, b: { idx: b.idx, price: b.price }, c: { idx: c.idx, price: c.price } }, dPt);
-  if (small.depth === null || small.depth < ABCD_PARAMS.minCorrection || small.depth > ABCD_PARAMS.maxCorrection) return { state: 'unmet' };
+  if (small.depth === null || small.depth < ABCD_PARAMS.minCorrection || small.depth > env.rules.abcdDeepestC) return { state: 'unmet' };
   return dReached(small) ? { state: 'met', tf: lower } : { state: 'unmet' };
 }
 
@@ -138,8 +138,10 @@ export function cLegOf(o: {
   /** AB=CD in der tieferen Zeiteinheit (`lowerAbcdAt`); ohne Angabe nicht messbar */
   lowerAbcd?: LowerAbcd;
   atr: number | null;
+  /** Tiefste Korrektur C (`FormationRules.abcdDeepestC`); ohne Angabe die des Regelbuchs */
+  deepestC?: number;
 }): CLeg | null {
-  const { bars, s } = o;
+  const { bars, s, deepestC = ABCD_PARAMS.maxCorrection } = o;
   const cBar = bars[s.c.idx];
   if (o.reached || o.early || !cBar || s.depth === null || s.len === 0) return null;
   const side: Side = s.side === 'sell' ? 'buy' : 'sell';
@@ -172,7 +174,7 @@ export function cLegOf(o: {
   let trendState: CheckState = 'unmeasurable';
   if (o.withTrend !== null) trendState = o.withTrend ? 'unmet' : 'met';
   const rows: CLegRow[] = [
-    { key: 'depth', kind: 'required', state: s.depth >= ABCD_PARAMS.minCorrection && s.depth <= ABCD_PARAMS.maxCorrection ? 'met' : 'unmet', value: s.depth },
+    { key: 'depth', kind: 'required', state: s.depth >= ABCD_PARAMS.minCorrection && s.depth <= deepestC ? 'met' : 'unmet', value: s.depth },
     { key: 'trend', kind: 'required', state: trendState },
     { key: 'noDivergence', kind: 'required', state: o.noDivergence },
     { key: 'zone', kind: 'bonus', state: zone ? 'met' : 'unmet', ...(zone ? { value: zone.kind } : {}) },

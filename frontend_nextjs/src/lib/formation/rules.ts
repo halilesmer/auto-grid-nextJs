@@ -1,0 +1,81 @@
+/**
+ * Einstellbare Formationsregeln (1208-A8): Zahlen und Schalter, die jeder Nutzer selbst wählen kann. Die Voreinstellung sind die Werte des Regelbuchs,
+ * also genau die Konstanten aus params.ts: mit ihr ändert sich keine Ausgabe der Suche (die Regelversion bleibt).
+ * Die Kontrollen lesen `env.rules` (reasons.ts), nicht die Konstanten. Speicherung und Oberfläche kommen mit den folgenden PRs.
+ */
+import { ABCD_PARAMS, ENTRY_PARAMS, FIB_PARAMS, LIB_PARAMS, OBO_PARAMS, TDF_PARAMS } from './params';
+
+/** AB=CD: wählbare tiefste Korrektur C (72,8 % Regelbuch, 78,6 %, 88,6 %, 100 %); 100 % nimmt die Regel ABCD-06 weg, ABCD-05 bleibt */
+export const ABCD_DEEPEST_C: readonly number[] = [ABCD_PARAMS.maxCorrection, FIB_PARAMS.farLevel, FIB_PARAMS.lastLevel, 1];
+
+/** Gartley: Obergrenze von C (GAR-08). `x886` = unter 0,886 (Regelbuch); `abcd` = folgt der AB=CD-Einstellung, nie über 0,886. GAR-16 bleibt in beiden */
+export const GARTLEY_C = ['x886', 'abcd'] as const;
+export type GartleyC = (typeof GARTLEY_C)[number];
+
+/** Einstieg von Butterfly und Crab: RSI im Extrem an der Berührung, sonst Umkehrkerze (Regelbuch) | nur RSI | nur Umkehrkerze | ohne Bedingung an der Berührung */
+export const HARMONIC_ENTRY_MODES = ['rsiOrReversal', 'rsi', 'reversal', 'touch'] as const;
+export type HarmonicEntryMode = (typeof HARMONIC_ENTRY_MODES)[number];
+
+export interface FormationRules {
+  /** AB=CD: tiefste Korrektur C als Anteil von AB (`ABCD_DEEPEST_C`); auch für das C-Bein und die AB=CD in der tieferen Zeiteinheit */
+  abcdDeepestC: number;
+  gartleyC: GartleyC;
+  harmonicEntry: HarmonicEntryMode;
+  /** LIB-16: Libra auf M15 suchen */
+  libM15: boolean;
+  /** LIB-07: auf M15 muss der H4-Trend in Trade-Richtung laufen */
+  libM15NeedsH4: boolean;
+  /** OBO-14: Kopf-Schulter auch auf M15 */
+  oboM15: boolean;
+  /** TDF-08: Trendfortsetzung auch auf M15 */
+  tdfM15: boolean;
+}
+
+export const DEFAULT_FORMATION_RULES: Readonly<FormationRules> = Object.freeze({
+  abcdDeepestC: ABCD_PARAMS.maxCorrection,
+  gartleyC: 'x886',
+  harmonicEntry: ENTRY_PARAMS.butterflyCrab,
+  libM15: LIB_PARAMS.allowM15,
+  libM15NeedsH4: LIB_PARAMS.needsHigherTrend.includes('M15'),
+  oboM15: !OBO_PARAMS.belowH1.includes('M15'),
+  tdfM15: !TDF_PARAMS.belowH1.includes('M15'),
+});
+
+const bool = (value: unknown, fallback: boolean): boolean => (typeof value === 'boolean' ? value : fallback);
+
+/** Gespeicherte Einstellungen: unbekannte Schlüssel fallen weg, kaputte Werte fallen auf die Voreinstellung */
+export function sanitizeFormationRules(raw: unknown): FormationRules {
+  const d = DEFAULT_FORMATION_RULES;
+  const p = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  return {
+    abcdDeepestC: ABCD_DEEPEST_C.find((x) => x === p.abcdDeepestC) ?? d.abcdDeepestC,
+    gartleyC: GARTLEY_C.find((x) => x === p.gartleyC) ?? d.gartleyC,
+    harmonicEntry: HARMONIC_ENTRY_MODES.find((x) => x === p.harmonicEntry) ?? d.harmonicEntry,
+    libM15: bool(p.libM15, d.libM15),
+    libM15NeedsH4: bool(p.libM15NeedsH4, d.libM15NeedsH4),
+    oboM15: bool(p.oboM15, d.oboM15),
+    tdfM15: bool(p.tdfM15, d.tdfM15),
+  };
+}
+
+/** Kürzel je Einstellung im Fingerabdruck (Reihenfolge fest) */
+const KEYS: Record<keyof FormationRules, string> = {
+  abcdDeepestC: 'ac',
+  gartleyC: 'gc',
+  harmonicEntry: 'he',
+  libM15: 'lm',
+  libM15NeedsH4: 'lh',
+  oboM15: 'om',
+  tdfM15: 'tm',
+};
+
+/**
+ * Für den Schlüssel von Suche, Verlaufssatz und Alarm (Anschluss mit dem Speichern, P2): nur die Einstellungen, die von der Voreinstellung abweichen; leer für die Voreinstellung.
+ * Nur Zeichen, die der Worker im Satzschlüssel annimmt, und nie `|` (Trenner des Satzschlüssels).
+ */
+export function rulesFingerprint(rules: FormationRules): string {
+  return (Object.keys(KEYS) as (keyof FormationRules)[])
+    .filter((k) => rules[k] !== DEFAULT_FORMATION_RULES[k])
+    .map((k) => `${KEYS[k]}:${typeof rules[k] === 'boolean' ? Number(rules[k]) : rules[k]}`)
+    .join('/');
+}

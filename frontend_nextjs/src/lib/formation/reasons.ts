@@ -6,6 +6,7 @@ import type { FormationContext, TimeframeView } from './context';
 import { buildFib, breakoutOf, bandOf, levelPrice, type FibModel } from './fib';
 import { analyzeFrz, type FrzAnalysis, type FrzOptions } from './frzChecks';
 import type { Rect } from './frz';
+import type { FormationRules } from './rules';
 import { CONTEXT_TIMEFRAMES, FIB_PARAMS, LOWER_ONLY_TF, type CandleTimeframe, type ContextTimeframe, type TrendTimeframe } from './params';
 import { divergenceOf, engulfAt, engulfZones, rsiExtreme, zoneSideOf } from './sig';
 import type { TrendDir, TrendModel } from './trd';
@@ -19,6 +20,8 @@ export interface Env {
   trends: Map<TrendTimeframe, TrendModel>;
   fibs: Map<ContextTimeframe, FibModel>;
   frz: FrzAnalysis;
+  /** Einstellbare Formationsregeln (1208-A8) des Kontexts */
+  rules: Readonly<FormationRules>;
   /** Nur in einer Umgebung ohne Zonen (`buildEnvWithoutZones`): rechnet dieselbe Umgebung mit Zonen, für die Regel, die eine Zone liest (SIG-38-Ausnahme GAR-10, 1209-E-6) */
   withZones?: () => Env | null;
   /** Kontext der Umgebung: für Rechnungen, die frühere Schlüsse brauchen (Einstieg über die Umkehrkerze) */
@@ -190,7 +193,7 @@ function computeEnv(ctx: FormationContext, t: number, tf: ContextTimeframe, frzO
   for (const x of ctx.timeframes()) if (views.has(x)) makeFib.set(x, () => buildFib(trends.get(x)!));
   const fibs: Map<ContextTimeframe, FibModel> = zones ? new Map([...makeFib].map(([x, make]) => [x, make()])) : new LazyMap(makeFib);
   const frz = zones ? analyzeFrz(ctx, t, { entryTf: tf, fibTargets: fibTargetsOf(fibs), ...frzOptions }) : { zones: [], reversed: [] };
-  return { t, tf, views, trends, fibs, frz, ctx };
+  return { t, tf, views, trends, fibs, frz, rules: ctx.rules, ctx };
 }
 
 /** Umgebung für eine andere Einstiegs-Zeiteinheit: nur M15-Zonen hängen davon ab (FRZ-27), sonst wird die Rechnung geteilt */

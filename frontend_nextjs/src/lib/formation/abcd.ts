@@ -51,27 +51,27 @@ export function selectPoints(pivots: readonly Pivot[]): AbcdPoints | null {
   return selectOrder(pivots)[0] ?? null;
 }
 
-/** Korrekturtiefe von C in AB im erlaubten Bereich (ABCD_PARAMS.minCorrection bis maxCorrection) */
-export function depthOk(p: AbcdPoints): boolean {
+/** Korrekturtiefe von C in AB im erlaubten Bereich (ABCD_PARAMS.minCorrection bis `deepestC`, Regelbuch maxCorrection) */
+export function depthOk(p: AbcdPoints, deepestC: number = ABCD_PARAMS.maxCorrection): boolean {
   const len = Math.abs(p.b.price - p.a.price);
   if (len === 0) return false;
   const side: ZoneSide = p.b.price > p.a.price ? 'resistance' : 'support';
   const depth = (outward(side, p.b.price) - outward(side, p.c.price)) / len;
-  return depth >= ABCD_PARAMS.minCorrection && depth <= ABCD_PARAMS.maxCorrection;
+  return depth >= ABCD_PARAMS.minCorrection && depth <= deepestC;
 }
 
 /**
  * Reihenfolge der Wahl: unter den letzten `lookbackPivots` Wendepunkten jedes C mit Impuls-AB und gültiger Korrekturtiefe, jüngstes zuerst; danach die
  * letzten drei Wendepunkte, wenn sie kein gültiges Tripel sind (ohne gültiges Tripel sind sie die Wahl). `selectPoints` ist das erste; die folgenden gelten, wenn das erste einen beim Einstieg nicht gezeigten Handel trägt (1122-A1.4 b).
  */
-export function selectOrder(pivots: readonly Pivot[]): AbcdPoints[] {
+export function selectOrder(pivots: readonly Pivot[], deepestC: number = ABCD_PARAMS.maxCorrection): AbcdPoints[] {
   const n = pivots.length;
   if (n < 3) return [];
   const pt = (p: Pivot): AbcdPoint => ({ idx: p.idx, price: p.price });
   const at = (j: number): AbcdPoints => ({ a: pt(pivots[j - 2]), b: pt(pivots[j - 1]), c: pt(pivots[j]) });
   const out: AbcdPoints[] = [];
   // AB ist ein Impuls des Trendzugs (ABCD-01, 1126-A13.2); die Art von C ändert sich später durch Ereignisse im D-Bein, die ABCD-05 und ABCD-26 messen, nicht die Wahl
-  const valid = (j: number) => pivots[j - 1].kind === 'impulse' && depthOk(at(j));
+  const valid = (j: number) => pivots[j - 1].kind === 'impulse' && depthOk(at(j), deepestC);
   for (let j = n - 1; j >= Math.max(2, n - ABCD_PARAMS.lookbackPivots); j--) if (valid(j)) out.push(at(j));
   // kein gültiges Tripel an n − 1 (Tiefe oder AB kein Impuls): die letzten drei Wendepunkte zuletzt (ohne gültiges Tripel die Wahl selbst, ABCD-01 hält dann nicht)
   if (!valid(n - 1)) out.push(at(n - 1));
