@@ -38,7 +38,7 @@ export function usePrefsLock(prefKey?: PrefKey): { lock: PrefsLock | null; local
 }
 
 /** Satırda etiketin yanındaki yükleme durumu: Yükleniyor… / Yüklenemedi + „Tekrar dene“ / Bağlanınca açılır / Salt okunur. */
-function PrefLoadBadge({ prefKey, lock }: { prefKey: PrefKey; lock: PrefsLock }) {
+export function PrefLoadBadge({ prefKey, lock }: { prefKey: PrefKey; lock: PrefsLock }) {
   const t = useT();
   const load = useUserPrefsStore((s) => s.load);
   const keys = { offline: 'sdlg.locked.connect', readonly: 'sdlg.ro', loading: 'sdlg.load.loading', failed: 'sdlg.load.failed' } as const;

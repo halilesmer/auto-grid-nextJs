@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type SettingsSection = 'appearance' | 'notifications' | 'chart' | 'connection' | 'robot' | 'users' | 'system';
+export type SettingsSection = 'appearance' | 'notifications' | 'chart' | 'formationRules' | 'connection' | 'robot' | 'users' | 'system';
 
 /** „Grafikte aç“ isteği bu süreden eskiyse yok sayılır: gezinme olmazsa bayrak kalır ve grafik sonradan açılınca pencere kendiliğinden açılırdı (F13). */
 export const OPEN_REQUEST_MAX_AGE_MS = 15_000;
