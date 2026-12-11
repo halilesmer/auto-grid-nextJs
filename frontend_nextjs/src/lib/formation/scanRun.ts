@@ -1,5 +1,6 @@
 import { FormationContext, type ContextInput } from './context';
 import type { ContextTimeframe, TrendSettings } from './params';
+import type { FormationRules } from './rules';
 import { scanFormations, type ScanHit } from './scan';
 
 /** Auftrag der Suche (1114-A1.5): alles, was `FormationContext` und `scanFormations` brauchen, als reine Daten (Web Worker oder direkt) */
@@ -11,6 +12,8 @@ export interface ScanRequest {
   trend: TrendSettings;
   /** Einstiegsregel der AB=CD-Suche; ohne Angabe an */
   entryRule?: boolean;
+  /** Einstellbare Formationsregeln (1208-A8); ohne Angabe die des Regelbuchs */
+  rules?: FormationRules;
 }
 
 /** Letzte ATR (> 0) je Zeiteinheit zum Suchzeitpunkt: die Seite braucht vom Kontext nur sie (Band bei 1,5 ATR) */
@@ -23,7 +26,7 @@ export type ScanResponse =
 export function runScan(request: ScanRequest): ScanResponse {
   const started = performance.now();
   try {
-    const context = new FormationContext(request.symbol, request.input, { trend: request.trend, entryRule: request.entryRule });
+    const context = new FormationContext(request.symbol, request.input, { trend: request.trend, entryRule: request.entryRule, rules: request.rules });
     const hits = scanFormations(context, request.at);
     const atr: ScanAtr = {};
     for (const tf of context.timeframes()) {

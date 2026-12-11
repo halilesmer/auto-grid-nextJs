@@ -20,6 +20,7 @@ import { analyzeSig, type SigOptions } from '../../src/lib/formation/sigChecks';
 import type { Anchor, Candidate, CheckState, FormationBar } from '../../src/lib/formation/types';
 import { AT, atOf, harmonic, lowerRows, makeRun } from '../fixtures/formation-harmonic';
 import { END, M15, M5, barsOf, plain, zig, type Row } from '../fixtures/formation-rows';
+import { DEFAULT_FORMATION_RULES } from '../../src/lib/formation/rules';
 import { FIXTURE_TREND } from '../fixtures/formation-trend';
 
 const M: CheckState = 'met';
@@ -214,6 +215,7 @@ test.describe('M5: Trend der tieferen Zeiteinheit von M15', () => {
       ({
         views: new Map<string, unknown>([['M15', { bars: big }], ...(withM5 ? [['M5', { bars: low }] as [string, unknown]] : [])]),
         trends: new Map<string, unknown>(withM5 ? [['M5', { bars: low, pivots }]] : []),
+        rules: DEFAULT_FORMATION_RULES,
       }) as unknown as Env;
     expect(lowerAbcdAt(env(true), 'M15', s)).toEqual({ state: M, tf: 'M5' });
     expect(lowerAbcdAt(env(false), 'M15', s).state).toBe(U);

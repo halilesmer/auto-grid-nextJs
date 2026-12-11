@@ -7,6 +7,7 @@
 import { expect, test } from '@playwright/test';
 import { shapeOf } from '../../src/lib/formation/abcd';
 import { cLegOf, lowerAbcdAt, type CLegFractalZone, type LowerAbcd, type LowerCandle } from '../../src/lib/formation/cLeg';
+import { DEFAULT_FORMATION_RULES } from '../../src/lib/formation/rules';
 import type { Env } from '../../src/lib/formation/reasons';
 import type { Pivot } from '../../src/lib/formation/trd';
 import type { EngulfZone } from '../../src/lib/formation/sig';
@@ -265,7 +266,7 @@ function lowerEnv(abSide: Side, pv: Pv[], o: { loaded?: boolean; start?: number;
   if (o.loaded !== false) views.set('H1', { bars: low });
   const trends = new Map<string, unknown>();
   if (o.loaded !== false) trends.set('H1', { bars: low, pivots: o.noPivots ? [] : pivots });
-  return { env: { views, trends } as unknown as Env, s };
+  return { env: { views, trends, rules: DEFAULT_FORMATION_RULES } as unknown as Env, s };
 }
 
 for (const abSide of ['sell', 'buy'] as const) {

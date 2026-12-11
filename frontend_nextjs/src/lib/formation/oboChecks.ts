@@ -96,7 +96,7 @@ function targetOf(es: ZoneSide, h: number, neckAtBreak: number): number {
  * Zustände der Bedingungen, an denen die Auswahl misst (`FORM_IDS`, `EXCLUSION_IDS`): Form, Verhältnisse, Vortrend und die Ausschlüsse. `evaluate` und die
  * leichte Messung (`lightOf`) lesen dieselben Werte, also zählt `misses` in beiden gleich.
  */
-function formStates(view: TimeframeView, tf: ContextTimeframe, es: ZoneSide, base: OboBase): Record<'OBO-01' | 'OBO-02' | 'OBO-03' | 'OBO-04' | 'OBO-05' | 'OBO-13' | 'OBO-14', CheckState> {
+function formStates(view: TimeframeView, tf: ContextTimeframe, es: ZoneSide, base: OboBase, rules: Env['rules']): Record<'OBO-01' | 'OBO-02' | 'OBO-03' | 'OBO-04' | 'OBO-05' | 'OBO-13' | 'OBO-14', CheckState> {
   const { bars } = view;
   const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
   const { ls, k, n1, n2, rs } = base;
@@ -118,7 +118,7 @@ function formStates(view: TimeframeView, tf: ContextTimeframe, es: ZoneSide, bas
     'OBO-04': rs ? flag(outward(es, rs.price) < outward(es, k.price)) : U,
     'OBO-05': o05,
     'OBO-13': rs ? flag(closedBeyondRs(bars, rs, es)) : U,
-    'OBO-14': flag(OBO_PARAMS.belowH1.includes(tf)),
+    'OBO-14': flag(OBO_PARAMS.belowH1.includes(tf) && !(tf === 'M15' && rules.oboM15)),
   };
 }
 
@@ -135,7 +135,7 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase): 
   const neck = (time: number) => necklineAt(times!, n1!, n2!, time);
   const rsPending = rs === null || rs.idx + FRZ_PARAMS.neighbors > last;
   const brk = rs && n1 && n2 ? neckBreak(bars, cs, n1, n2, rs.idx) : null;
-  const fs = formStates(view, tf, es, base);
+  const fs = formStates(view, tf, es, base, env.rules);
 
   // Form
   for (const id of ['OBO-01', 'OBO-02', 'OBO-03', 'OBO-04', 'OBO-05'] as const) add(id, fs[id]);
@@ -321,7 +321,7 @@ function missesOf(c: Candidate): number {
   const l = lazy.get(c);
   if (!l) return misses(c);
   if (l.misses === undefined) {
-    const fs = formStates(l.env.views.get(l.tf)!, l.tf, l.es, l.base);
+    const fs = formStates(l.env.views.get(l.tf)!, l.tf, l.es, l.base, l.env.rules);
     l.misses = FORM_IDS.filter((id) => fs[id as keyof typeof fs] === 'unmet').length + EXCLUSION_IDS.filter((id) => fs[id as keyof typeof fs] === 'met').length;
   }
   return l.misses;

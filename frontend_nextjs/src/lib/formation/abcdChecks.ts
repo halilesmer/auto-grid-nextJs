@@ -336,7 +336,7 @@ export function abIsImpulse(trend: TrendModel, s: AbcdShape): boolean {
 }
 
 /** ABCD-01, -02, -04, -05, -06 des Tripels `s` (dieselbe Messung wie in `evaluateFull`): wahr, wenn alle halten */
-function formHolds(bars: readonly FormationBar[], s: AbcdShape, trend: TrendModel): boolean {
+function formHolds(bars: readonly FormationBar[], s: AbcdShape, trend: TrendModel, deepestC: number): boolean {
   const { es, cs } = s;
   const fractalDone = (idx: number, sideOf: typeof es) => {
     const probe = probeFractal(bars, idx, sideOf);
@@ -355,7 +355,7 @@ function formHolds(bars: readonly FormationBar[], s: AbcdShape, trend: TrendMode
     depth !== undefined &&
     depth >= ABCD_PARAMS.minCorrection &&
     depth <= 1 &&
-    depth <= ABCD_PARAMS.maxCorrection
+    depth <= deepestC
   );
 }
 
@@ -383,7 +383,7 @@ export function tradeOnlyOf(env: Env, p: AbcdPoints, pip: number, atEntry: AtEnt
   };
   if (d) points.D = { time: bars[d.idx].time, price: d.price };
   const bare: Candidate = { code: 'ABCD', side: s.side, tf, points, checks: [], drawings: [], verdict: 'forming' };
-  if (!dReached(s) || !d || !formHolds(bars, s, env.trends.get(tf)!)) return bare;
+  if (!dReached(s) || !d || !formHolds(bars, s, env.trends.get(tf)!, env.rules.abcdDeepestC)) return bare;
   // 1126-A20.2.1.2: nur ein Handel, dessen Kandidat zum Schluss der Einstiegskerze gültig ist; der Umkehrweg steigt am Schluss der Umkehrkerze ein
   const rule = atEntry.ctx ? entryRuleOf(env, p, atEntry) : null;
   if (atEntry.ctx && (!rule || rule.state !== 'entered')) return bare;
@@ -468,7 +468,7 @@ export function entryChecksAt(E: Env, zonesOf: () => Env | null, p: AbcdPoints, 
   const { es, side, d } = s;
   let out: EntryChecks = { invalid: null, s17: U, s18: U, rsi: null, s20: null, waiting: false };
   const fail = (id: string) => ({ ...out, invalid: id });
-  if (!d || !formHolds(bars, s, trend)) return fail('form');
+  if (!d || !formHolds(bars, s, trend, E.rules.abcdDeepestC)) return fail('form');
   if (timeframeExcluded(tf)) return fail('ABCD-25');
   const reached = dReached(s);
   if (trendBreaksC(trend, s, reached ? entryIdxOf(bars, s) : null)) return fail('ABCD-26');
@@ -811,7 +811,9 @@ function evaluateFull(
   const depth = s.depth ?? undefined;
   add('ABCD-04', flag(depth !== undefined && depth >= ABCD_PARAMS.minCorrection), depth);
   add('ABCD-05', flag(depth !== undefined && depth <= 1), depth);
-  add('ABCD-06', flag(depth !== undefined && depth <= ABCD_PARAMS.maxCorrection), depth);
+  // 100 % (1208-A8): die Regel gibt es dann nicht, es bleibt ABCD-05
+  const { abcdDeepestC } = env.rules;
+  if (abcdDeepestC < 1) add('ABCD-06', flag(depth !== undefined && depth <= abcdDeepestC), depth);
   add('ABCD-07', flag(!!d && outward(es, d.price) >= outward(es, s.level1)), shortfall(s) ?? undefined);
   const reached = dReached(s);
   add('ABCD-08', flag(reached), shortfall(s) ?? undefined);
@@ -1055,6 +1057,7 @@ function evaluateFull(
       candle: lowerCandleAt(env, tf, s),
       lowerAbcd: lowerAbcdAt(env, tf, s),
       atr: atrNow,
+      deepestC: env.rules.abcdDeepestC,
     });
     if (cLeg) input.cLeg = cLeg;
   }
@@ -1160,8 +1163,9 @@ function drawingsOf(env: Env, s: AbcdShape, reached: boolean, divergence: boolea
   return out;
 }
 
-function unmeasurable(tf: ContextTimeframe): Candidate {
-  const checks = ABCD_CHECK_IDS.map((id) => mk(id, U));
+function unmeasurable(tf: ContextTimeframe, deepestC: number): Candidate {
+  // 100 % (1208-A8): ABCD-06 gibt es dann nicht
+  const checks = ABCD_CHECK_IDS.filter((id) => id !== 'ABCD-06' || deepestC < 1).map((id) => mk(id, U));
   return { code: 'ABCD', side: 'buy', tf, points: {}, checks, drawings: [], verdict: 'forming' };
 }
 
@@ -1212,7 +1216,7 @@ const ABCD_SCOPE = {};
  * Frühere C eines Tripels: Dochtspitzen auf der Seite von C zwischen B und dem jetzigen C mit gültiger Korrekturtiefe (1122-A1.4 c).
  * War eine davon beim Einstieg das C der Wahl, hat der Trend den Wendepunkt danach auf das jetzige C gerückt.
  */
-function earlierCs(bars: readonly FormationBar[], p: AbcdPoints): AbcdPoints[] {
+function earlierCs(bars: readonly FormationBar[], p: AbcdPoints, deepestC: number): AbcdPoints[] {
   const cSide: ZoneSide = p.b.price > p.a.price ? 'support' : 'resistance';
   const out: AbcdPoints[] = [];
   for (let k = p.b.idx + 1; k < p.c.idx; k++) {
@@ -1220,7 +1224,7 @@ function earlierCs(bars: readonly FormationBar[], p: AbcdPoints): AbcdPoints[] {
     const tip = (j: number) => j > p.b.idx && j < p.c.idx && outward(cSide, wickEnd(bars[j], cSide)) >= outward(cSide, price);
     if (tip(k - 1) || tip(k + 1)) continue;
     const q = { a: p.a, b: p.b, c: { idx: k, price } };
-    if (depthOk(q)) out.push(q);
+    if (depthOk(q, deepestC)) out.push(q);
   }
   return out;
 }
@@ -1292,7 +1296,7 @@ export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRu
   const search = (env: Env, tf: ContextTimeframe, at: number, full: boolean): { shown: Candidate | null; picked: Candidate | null } => {
     const pivots = env.trends.get(tf)!.pivots;
     const bars = env.views.get(tf)!.bars;
-    const order = selectOrder(pivots);
+    const order = selectOrder(pivots, ctx.rules.abcdDeepestC);
     if (order.length === 0) {
       recordShown(keys, tf, bars, null);
       return { shown: null, picked: null };
@@ -1367,7 +1371,7 @@ export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRu
       const p: AbcdPoints = { a: pt(pivots[j - 2]), b: pt(pivots[j - 1]), c: pt(pivots[j]) };
       if (bars[p.c.idx].time < searchFrom) break;
       enqueue(p);
-      for (const q of earlierCs(bars, p)) enqueue(q);
+      for (const q of earlierCs(bars, p, ctx.rules.abcdDeepestC)) enqueue(q);
     }
     // gleiche Einstiegskerze: das jüngere Tripel zuerst (Reihenfolge der Suche)
     queue.sort((x, y) => x.entryIdx - y.entryIdx || x.order - y.order);
@@ -1427,7 +1431,7 @@ export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRu
 
   return tfs.map((tf) => {
     const { shown, picked } = search(envFor(base, ctx, t, tf), tf, t, true);
-    if (!shown) return { tf, candidate: unmeasurable(tf) };
+    if (!shown) return { tf, candidate: unmeasurable(tf, ctx.rules.abcdDeepestC) };
     if (shown === picked || !picked) return { tf, candidate: shown };
     return { tf, candidate: shown, displaced: picked };
   });
@@ -1437,11 +1441,11 @@ export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRu
 export function checkAbcdCandidate(ctx: FormationContext, t: number, input: AbcdPointsInput): Candidate {
   const env = buildEnv(ctx, t, input.tf);
   const bars = env?.views.get(input.tf)?.bars;
-  if (!env || !bars) return unmeasurable(input.tf);
+  if (!env || !bars) return unmeasurable(input.tf, ctx.rules.abcdDeepestC);
   const idxOf = (a: Anchor) => bars.findIndex((b) => b.time === a.time);
   const [ia, ib, ic] = [idxOf(input.a), idxOf(input.b), idxOf(input.c)];
   const idxD = input.d ? idxOf(input.d) : undefined;
-  if (ia < 0 || ib < 0 || ic < 0 || idxD === -1) return unmeasurable(input.tf);
+  if (ia < 0 || ib < 0 || ic < 0 || idxD === -1) return unmeasurable(input.tf, ctx.rules.abcdDeepestC);
   const points: AbcdPoints = {
     a: { idx: ia, price: input.a.price },
     b: { idx: ib, price: input.b.price },

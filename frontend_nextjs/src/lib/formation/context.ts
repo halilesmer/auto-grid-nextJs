@@ -8,6 +8,7 @@ import { TIMEFRAME_SEC, type MissingRange } from '@/lib/analysis/candles';
 import { gapBetween } from '@/lib/analysis/fractals';
 import { atrSeries, narrowRange, rsi, wave, wideRange, type Series } from './indicators';
 import { CONTEXT_TIMEFRAMES, DEFAULT_TREND_SETTINGS, LOWER_ONLY_TF, WAVE_PARAMS, type ContextTimeframe, type TrendSettings, type TrendTimeframe } from './params';
+import { DEFAULT_FORMATION_RULES, rulesFingerprint, sanitizeFormationRules, type FormationRules } from './rules';
 import { notePrefix } from './trdFormation';
 import { usableTrendSettings } from './trdPath';
 import { W1_SEC } from './weekly';
@@ -50,19 +51,24 @@ export class FormationContext {
   readonly symbol: string;
   /** Einstiegsregel der AB=CD-Suche (1126-A20.2.1.2); nur der mocked e2e build schaltet sie für Tests der Handelsblock-Darstellung aus (`entryRuleOn`) */
   readonly entryRule: boolean;
+  /** Einstellbare Formationsregeln des Nutzers (1208-A8); ohne Angabe die des Regelbuchs */
+  readonly rules: Readonly<FormationRules>;
   /**
    * Alle Einstellungen der Suche außer den Kerzen (Symbol und jede Option des Konstruktors, mit den tatsächlich benutzten Werten), als Zeichenkette: zwei Kontexte mit
    * gleichem Schlüssel und gleichen Kerzen bis zu einem Schluss zeigen dort denselben Handel (Merkzettel der früheren Schlüsse, shownTrade.ts, 1204-A3.2). Eine neue Option
-   * des Konstruktors kommt von selbst dazu.
+   * des Konstruktors kommt von selbst dazu. `rules` steht nur darin, wenn sie von der Voreinstellung abweichen (sonst bliebe der Schlüssel nicht der bisherige).
    */
   readonly settingsKey: string;
   private readonly full = new Map<TrendTimeframe, TimeframeView>();
 
-  constructor(symbol: string, input: ContextInput, options: { trend?: TrendSettings; entryRule?: boolean } = {}) {
+  constructor(symbol: string, input: ContextInput, options: { trend?: TrendSettings; entryRule?: boolean; rules?: FormationRules } = {}) {
     this.symbol = symbol;
     this.entryRule = options.entryRule ?? true;
     const trend = usableTrendSettings(options.trend ?? DEFAULT_TREND_SETTINGS);
-    this.settingsKey = JSON.stringify({ symbol, ...options, trend, entryRule: this.entryRule });
+    this.rules = options.rules ? sanitizeFormationRules(options.rules) : DEFAULT_FORMATION_RULES;
+    const { rules: _rules, ...rest } = options;
+    void _rules;
+    this.settingsKey = JSON.stringify({ symbol, ...rest, trend, entryRule: this.entryRule, ...(rulesFingerprint(this.rules) ? { rules: this.rules } : {}) });
     for (const tf of [...CONTEXT_TIMEFRAMES, 'W1', LOWER_ONLY_TF] as const) {
       const given = input[tf];
       if (!given) continue;
