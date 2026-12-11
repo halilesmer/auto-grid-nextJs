@@ -11,6 +11,8 @@ import { groupZones, makeZone } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
 import { noPriceClock } from '../fixtures/no-price-clock';
 import { DEMO_ID, expect, test, type MockWorker } from '../fixtures/test';
+import { DEFAULT_FORMATION_RULES, type FormationRules } from '../../src/lib/formation/rules';
+import { recordScanRequests, seenRequests } from '../fixtures/scan-requests';
 import type { Page } from '@playwright/test';
 
 const TAG = { tag: '@BKT-37' };
@@ -51,6 +53,40 @@ const cursorStart = (worker: MockWorker, symbol: string) => Math.min(...worker.s
 test.beforeEach(({ page }) => noPriceClock(page));
 
 test.describe('BKT Geriye tarama şeridi', () => {
+  // 1208-A8 P2: die Aufträge der Rückwärtssuche tragen die Regeln des Satzes; vor dem Lesen der Einstellungen ist der Knopf zu und der Selbststart wartet
+  const RULES: FormationRules = { ...DEFAULT_FORMATION_RULES, abcdDeepestC: 1, oboM15: !DEFAULT_FORMATION_RULES.oboM15 };
+  const SET_R = setKeyOf({ trend: DEFAULT_TREND_SETTINGS, entryRule: true, rules: RULES });
+
+  test('Rückwärtssuche mit abweichenden Regeln: der Auftrag an den Such-Worker trägt sie, der Satz ist der eigene', { tag: '@FRM-65' }, async ({ page, worker }) => {
+    seed(worker);
+    // Der Satz der Voreinstellung bleibt; der mit den Regeln ist der aktuelle und hat dieselben Kursoren
+    const base = worker.state.formationHistory[DEMO_ID][SET];
+    worker.state.formationHistory[DEMO_ID] = { [SET]: base, [SET_R]: { ...base, settings: { trend: DEFAULT_TREND_SETTINGS, entryRule: true, rules: RULES }, trades: {} as never } };
+    worker.userPrefs.admin = { formation_rules: { rules: RULES } };
+    await recordScanRequests(page);
+    await page.goto(url(100));
+    await expect(strip(page, 'missing')).toBeVisible();
+    await page.getByTestId('bt-back-start').click();
+    await expect(strip(page, 'done')).toBeVisible({ timeout: 20_000 });
+    const requests = await seenRequests(page);
+    expect(requests.length).toBeGreaterThan(0);
+    for (const r of requests) expect(r.rules, `Auftrag ${r.id} ${r.symbol}`).toEqual(RULES);
+    expect(worker.callsTo('POST', /formation-history\/.*\/sync$/).every((c) => (c.body as { set_key: string }).set_key === SET_R)).toBe(true);
+  });
+
+  test('Vor dem Lesen der Einstellungen gibt es keine Suche und keinen offenen Knopf „Geriye tara“; danach geht er auf', { tag: '@FRM-65' }, async ({ page, worker }) => {
+    seed(worker);
+    worker.userPrefsGetDelayMs = 3000;
+    await page.goto(url(100));
+    // Der Satz wird erst nach dem Lesen der Einstellungen gelesen und gesucht: bis dahin zeigt der Streifen keinen Knopf, es geht nichts an den Worker
+    await page.waitForTimeout(1500);
+    await expect(page.getByTestId('bt-back-start')).toHaveCount(0);
+    expect(worker.formationHistorySyncs).toHaveLength(0);
+    await expect(strip(page, 'missing')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('bt-back-start')).toBeEnabled();
+    expect(worker.formationHistorySyncs).toHaveLength(0);
+  });
+
   test('Favoriler: eksik aralık, ürün sayısı ve düğme; tarama yalnız düğmeyle başlar; parçalar en yeniden en eskiye yazılır; sonunda "bitti" kaybolur', TAG, async ({ page, worker }) => {
     seed(worker);
     await page.goto(url(100));

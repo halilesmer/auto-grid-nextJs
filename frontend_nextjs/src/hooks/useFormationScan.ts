@@ -12,6 +12,8 @@ import { entryRuleOn } from '@/lib/formation/entryRuleSwitch';
 import { runScan, type ScanAtr, type ScanRequest, type ScanResponse } from '@/lib/formation/scanRun';
 import { scanSignature } from '@/lib/formation/scanKey';
 import { trendFingerprint } from '@/lib/formation/trdPath';
+import { rulesKeySuffix } from '@/lib/formation/rules';
+import { useUserPrefsStore } from '@/store/useUserPrefsStore';
 import { pastDayEnd, pastRequestEnd } from '@/lib/formation/asOf';
 import { brokerNow, brokerToday, DAY_SEC, dayStart } from '@/lib/serverTime';
 import { useMarketRates } from '@/hooks/useMarketRates';
@@ -70,13 +72,15 @@ export function useFormationScan(
   /** 1114-A1.4: ohne Freigabe (Antwort „Evet“ oder Favorit) und ohne die eigenen Kerzen des Charts gehen keine Suchanfragen los */
   enabled = true,
 ): FormationScan {
+  const prefsSettled = useUserPrefsStore((st) => st.settled);
   const nowSec = useCallback(() => (offsetSec !== null ? brokerNow(offsetSec) : Date.now() / 1000), [offsetSec]);
   const dayEnd = pastAt !== null ? pastDayEnd(pastAt) : dayStart(brokerToday(offsetSec ?? 0)) + DAY_SEC;
   const to = pastAt !== null ? pastRequestEnd(pastAt) : dayEnd;
   const requests = useMemo(() => {
-    if (!enabled || !accountId || !symbol || !clockReady) return null;
+    // Vor dem ersten Lesen der persönlichen Einstellungen (formation_rules) keine Suche: sonst liefe sie mit der Voreinstellung und gäbe einen Treffer, der gleich verfällt (1208-A8 P2)
+    if (!enabled || !accountId || !symbol || !clockReady || !prefsSettled) return null;
     return formationRequests(accountId, symbol, to);
-  }, [enabled, accountId, symbol, clockReady, to]);
+  }, [enabled, accountId, symbol, clockReady, to, prefsSettled]);
   const d1 = useMarketRates(requests?.D1 ?? null, nowSec);
   const h4 = useMarketRates(requests?.H4 ?? null, nowSec);
   const h1 = useMarketRates(requests?.H1 ?? null, nowSec);
@@ -86,7 +90,8 @@ export function useFormationScan(
   const ready = requests !== null;
   // Grundlage der Formationen (Trend-Einstellungen im Chart); ein Wechsel löst eine neue Suche aus
   const trend = useAnalysisPrefsStore((st) => st.trend);
-  const trendKey = trendFingerprint(trend);
+  const rules = useAnalysisPrefsStore((st) => st.formationRules);
+  const trendKey = `${trendFingerprint(trend)}${rulesKeySuffix(rules)}`;
   useEffect(() => { useAnalysisPrefsStore.persist.rehydrate(); }, []);
 
   const loadError = d1.error ?? h4.error ?? h1.error ?? m15.error ?? m5.error;
@@ -120,7 +125,7 @@ export function useFormationScan(
   }, []);
   useEffect(() => {
     if (!key || at === null) return;
-    const request: ScanRequest = { id: ++requestId.current, symbol: symbol as string, input: latest.current, at, trend, entryRule: entryRuleOn() };
+    const request: ScanRequest = { id: ++requestId.current, symbol: symbol as string, input: latest.current, at, trend, entryRule: entryRuleOn(), rules };
     let cancelled = false;
     const settle = (res: ScanResponse) => {
       if (cancelled) return;
@@ -149,7 +154,7 @@ export function useFormationScan(
       instance.removeEventListener('message', onMessage);
       instance.removeEventListener('error', onError);
     };
-  }, [key, at, symbol, trend]);
+  }, [key, at, symbol, trend, rules]);
 
   // Gemeinsamer Preis: Schluss der laufenden M15-Kerze, so zeigen alle Zeiteinheiten denselben aktuellen Preis
   const price = pastAt === null && lastM15 && lastM15.time === m15.data?.liveFrom ? lastM15.close : null;

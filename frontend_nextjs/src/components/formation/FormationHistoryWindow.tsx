@@ -11,7 +11,8 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { useFormationHistorySync } from '@/hooks/useFormationHistorySync';
 import { useFormat, useT, type MessageKey } from '@/i18n';
 import type { HistoryForm } from '@/lib/formation/history';
-import { closeOf, endedRows, filterRows, formCounts, isOldRule, parseSettings, partialSymbols, resultKindOf, setKeyOf, tfCounts, type HistoryFilter, type HistoryRow, type HistorySettings, type ResultKind } from '@/lib/formation/historyView';
+import { rulesDiffCount } from '@/lib/formation/rules';
+import { closeOf, endedRows, rulesOf, filterRows, formCounts, isOldRule, parseSettings, partialSymbols, resultKindOf, setKeyOf, tfCounts, type HistoryFilter, type HistoryRow, type HistorySettings, type ResultKind } from '@/lib/formation/historyView';
 import { entryRuleOn } from '@/lib/formation/entryRuleSwitch';
 import { templateEqualTo } from '@/lib/formation/trendTemplates';
 import { cn } from '@/lib/utils';
@@ -47,20 +48,24 @@ function HistorySetPicker({ sets, currentKey, selectedKey, scanning, onSelect }:
   const format = useFormat();
   const templates = useAnalysisPrefsStore((s) => s.trendTemplates);
   const current = useAnalysisPrefsStore((s) => s.trend);
+  const currentRules = useAnalysisPrefsStore((s) => s.formationRules);
   const day = (sec: number) => new Date(sec * 1000).toLocaleDateString(format.locale, { timeZone: 'UTC', day: 'numeric', month: 'short' });
   const options = useMemo(() => {
     const list = sets.map((s) => ({ key: s.set_key, set: s as ApiSet | null, settings: parseSettings(s.settings) }));
-    if (!list.some((o) => o.key === currentKey)) list.unshift({ key: currentKey, set: null, settings: { trend: current, entryRule: entryRuleOn() } });
+    if (!list.some((o) => o.key === currentKey)) list.unshift({ key: currentKey, set: null, settings: { trend: current, entryRule: entryRuleOn(), rules: currentRules } });
     return list;
-  }, [sets, currentKey, current]);
+  }, [sets, currentKey, current, currentRules]);
   const describe = (o: (typeof options)[number]) => {
     const settings = o.settings;
     const name = settings ? templateEqualTo(templates, settings.trend) : '';
     const label = name || t('formation.hist.set.custom');
-    const summary = settings ? trendSummaryText(settings.trend, t, format) : '';
+    const diff = settings ? rulesDiffCount(rulesOf(settings)) : 0;
+    // 1208-A8 P2: zwei Mengen mit gleichem Trend und verschiedenen Regeln tragen sonst dieselbe Beschriftung; der Hinweis der Zeile enthält diesen Text
+    const rulesNote = diff > 0 ? t('formation.hist.set.rules', { count: diff }) : '';
+    const summary = settings ? [trendSummaryText(settings.trend, t, format), rulesNote].filter(Boolean).join(' · ') : '';
     const range = o.set?.first_entry != null ? t('formation.hist.set.range', { from: day(o.set.first_entry), to: day(o.set.last_end ?? o.set.newest_scanned_to ?? o.set.first_entry) }) : '';
     const sub = o.set ? [t('formation.hist.set.records', { count: o.set.ended_count }), range].filter(Boolean).join(' · ') : t('formation.hist.set.none');
-    return { label, name, summary, sub, isCurrent: o.key === currentKey };
+    return { label, name, summary, sub, rulesNote, isCurrent: o.key === currentKey };
   };
   const chosen = options.find((o) => o.key === selectedKey) ?? options[0];
   const d = describe(chosen);
@@ -81,6 +86,7 @@ function HistorySetPicker({ sets, currentKey, selectedKey, scanning, onSelect }:
               <span className="text-muted-foreground">{t('formation.hist.set.label')}</span> · <b className="font-semibold">{d.label}</b>
               {d.name && <span className="text-muted-foreground"> ({t('formation.hist.set.template')})</span>}
               {d.isCurrent && <span className="text-muted-foreground"> ({t('formation.hist.set.current')})</span>}
+              {d.rulesNote && <span className="text-muted-foreground" data-testid="history-set-rules"> · {d.rulesNote}</span>}
               <span className="text-muted-foreground"> · {scanning ? t('formation.hist.set.scanning') : d.sub}</span>
             </span>
             <ChevronDown size={12} aria-hidden="true" className="shrink-0 text-muted-foreground" />
@@ -122,7 +128,9 @@ export function FormationHistoryWindow({ open, onClose, accountId, symbols, offs
   const t = useT();
   const format = useFormat();
   const trend = useAnalysisPrefsStore((s) => s.trend);
-  const current = useMemo<HistorySettings>(() => ({ trend, entryRule: entryRuleOn() }), [trend]);
+  const rules = useAnalysisPrefsStore((s) => s.formationRules);
+  // 1211-A27.1: die heutige Menge trägt die heutigen Regeln; eine ältere Menge scannt mit ihren gespeicherten (`settings` unten)
+  const current = useMemo<HistorySettings>(() => ({ trend, entryRule: entryRuleOn(), rules }), [trend, rules]);
   const currentKey = setKeyOf(current);
   const chosenKey = useFormationHistoryStore((s) => s.selectedKey) ?? currentKey;
   const select = useFormationHistoryStore((s) => s.select);

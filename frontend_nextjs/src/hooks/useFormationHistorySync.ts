@@ -6,7 +6,7 @@ import { ratesWindow, TIMEFRAME_SEC, type Bar } from '@/lib/analysis/candles';
 import type { ContextInput } from '@/lib/formation/context';
 import { HISTORY_FORMS, type HistoryForm, type HistoryRecord } from '@/lib/formation/history';
 import { runHistoryScan, type HistoryScanRequest, type HistoryScanResponse } from '@/lib/formation/historyScanRun';
-import { endedRows, openRows, scanForms, scanPlan, setKeyOf, type HistorySettings } from '@/lib/formation/historyView';
+import { endedRows, openRows, scanForms, scanPlan, setKeyOf, storedSettings, type HistorySettings } from '@/lib/formation/historyView';
 import { CANDLE_TIMEFRAMES } from '@/lib/formation/params';
 import { LOAD_DAYS } from '@/lib/formation/requests';
 import { RULE_VERSION } from '@/lib/formation/ruleVersion';
@@ -15,6 +15,7 @@ import { splitDaily } from '@/lib/formation/weekly';
 import { brokerNow, brokerToday, DAY_SEC, dayStart } from '@/lib/serverTime';
 import { formationHistoryApi, type ApiCursor, type ApiTrade } from '@/services/formationHistoryApi';
 import { useFormationHistoryStore } from '@/store/useFormationHistoryStore';
+import { useUserPrefsStore } from '@/store/useUserPrefsStore';
 import { loadAll } from '@/hooks/useMarketRates';
 
 export const LOCK_NAME = 'grid-formation-history';
@@ -89,10 +90,10 @@ export async function scanSymbol(p: {
   // Der Kursor rückt nur bis zum Beginn der ersten Lücke (3.7)
   const completeTo = Math.min(to, ...holes);
   const open = p.open.filter((r) => forms.includes(r.form));
-  const res = await scanInWorker(p.worker, { id: p.id, symbol, input, from, to, trend: settings.trend, entryRule: settings.entryRule, open, forms });
+  const res = await scanInWorker(p.worker, { id: p.id, symbol, input, from, to, trend: settings.trend, entryRule: settings.entryRule, rules: settings.rules, open, forms });
   if (!res.ok) throw new Error('scan failed');
   if (signal.aborted) throw new DOMException('aborted', 'AbortError');
-  const body = { set_key: setKey, settings, symbol, versions: versions(forms) };
+  const body = { set_key: setKey, settings: storedSettings(settings), symbol, versions: versions(forms) };
   // Weitere Pakete zuerst mit leerem Bereich (Kursor bewegt sich nicht), das letzte trägt den Bereich
   const chunks: HistoryRecord[][] = [];
   for (let i = 0; i < res.trades.length; i += CHUNK) chunks.push(res.trades.slice(i, i + CHUNK));
@@ -115,7 +116,7 @@ export async function readHistorySet(accountId: string, setKey: string, signal: 
  * (je Produkt ab dem Kursor, ohne Kursor 10 Tage). Läuft nur, solange das Fenster „Geçmiş“ offen ist (1202-A3.20); die Favoritensuche schreibt nichts.
  * Ein Tab sucht (Web Lock `grid-formation-history`), die anderen lesen das Ergebnis nach dem Hinweis im BroadcastChannel.
  */
-export function useFormationHistorySync({ active, accountId, symbols, settings, offsetSec, tick = 0 }: {
+export function useFormationHistorySync({ active: wanted, accountId, symbols, settings, offsetSec, tick = 0 }: {
   active: boolean;
   /** 1207-A2.1: değişince yeniden taranır (Favoriler: her yeni M15 taraması, açık işlemlerin durumu güncel kalsın) */
   tick?: number;
@@ -125,6 +126,9 @@ export function useFormationHistorySync({ active, accountId, symbols, settings, 
   offsetSec: number | null;
 }) {
   const setKey = setKeyOf(settings);
+  // 1208-A8 P2: vor dem ersten Lesen der Einstellungen (formation_rules) kein Satz: sonst schriebe die Suche Treffer in den Satz der Voreinstellung
+  const prefsSettled = useUserPrefsStore((st) => st.settled);
+  const active = wanted && prefsSettled;
   const symbolsKey = symbols.join('|');
   // Fingerabdruck statt Objekt: eine neue Instanz mit gleichem Inhalt startet nichts neu
   const settingsJson = JSON.stringify(settings);

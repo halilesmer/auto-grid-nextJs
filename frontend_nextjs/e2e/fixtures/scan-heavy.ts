@@ -46,6 +46,7 @@ export const SCAN_LIGHT_SPECS: readonly string[] = [
   'formation-page.spec.ts',
   'formation-past.spec.ts',
   'formation-point-arrow.spec.ts',
+  'formation-rules-storage.spec.ts',
   'formation-trade.spec.ts',
 ];
 

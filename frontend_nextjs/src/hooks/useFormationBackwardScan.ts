@@ -10,6 +10,7 @@ import { brokerNow, brokerToday, DAY_SEC, dayStart } from '@/lib/serverTime';
 import { formationHistoryApi } from '@/services/formationHistoryApi';
 import { loadAll } from '@/hooks/useMarketRates';
 import { asRecord, CHANNEL_NAME, LOCK_NAME, readHistorySet, scanInWorker, scanSymbol } from '@/hooks/useFormationHistorySync';
+import { useUserPrefsStore } from '@/store/useUserPrefsStore';
 
 export interface BackwardScanStart {
   accountId: string;
@@ -52,6 +53,8 @@ export function useFormationBackwardScan(): BackwardScanState & { start: (p: Bac
 
   const start = useCallback((p: BackwardScanStart) => {
     if (controller.current && !controller.current.signal.aborted && state.running) return;
+    // 1208-A8 P2: ohne gelesene Einstellungen (formation_rules) kein Lauf: die Regeln im Auftrag wären nur die Voreinstellung
+    if (!useUserPrefsStore.getState().settled) return;
     const ctl = new AbortController();
     controller.current = ctl;
     const { signal } = ctl;

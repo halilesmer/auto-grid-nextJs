@@ -20,6 +20,7 @@ export const CHART_PREF_KEYS = [
   'analysis_trend',
   'analysis_trend_templates',
   'formation_style',
+  'formation_rules',
   'chart_osc_scope',
   'chart_osc_standard',
 ] as const;

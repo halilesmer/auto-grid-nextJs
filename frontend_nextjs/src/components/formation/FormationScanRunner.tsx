@@ -20,6 +20,7 @@ import { CANDLE_TIMEFRAMES, LOWER_ONLY_TF } from '@/lib/formation/params';
 import { formationRequests, gapInHistory } from '@/lib/formation/requests';
 import { pruneTfCache, readTf, type TfCache } from '@/lib/formation/scanCadence';
 import { trendFingerprint } from '@/lib/formation/trdPath';
+import { rulesKeySuffix } from '@/lib/formation/rules';
 import { splitDaily } from '@/lib/formation/weekly';
 import { formedHits, scanFormations, scanTime, type FormedHit, type ScanHit } from '@/lib/formation/scan';
 import { brokerNow, brokerToday, DAY_SEC, dayStart } from '@/lib/serverTime';
@@ -111,7 +112,7 @@ async function scanSymbol(accountId: string, symbol: string, to: number, nowSec:
   const last: Bar | undefined = m15?.bars[m15.bars.length - 1];
   if (!m15 || !last) return { formed: [], hits: [], gap: 'missing' };
   const at = scanTime(last.time, m15.liveFrom === last.time);
-  const hits = scanFormations(new FormationContext(symbol, input, { trend: useAnalysisPrefsStore.getState().trend, entryRule: entryRuleOn() }), at);
+  const hits = scanFormations(new FormationContext(symbol, input, { trend: useAnalysisPrefsStore.getState().trend, entryRule: entryRuleOn(), rules: useAnalysisPrefsStore.getState().formationRules }), at);
   spent.ms += performance.now() - started;
   return { formed: formedHits(hits), hits, gap };
 }
@@ -301,7 +302,7 @@ export default function FormationScanRunner() {
     favoriteSymbolsRef.current = new Set(favorites.symbols);
   }, [favorites.symbols]);
   // Die Trend-Einstellungen ändern Linie und Treffer: ein Wechsel startet die Suche neu (Dependency des Laufs unten)
-  const trendKey = useAnalysisPrefsStore((s) => trendFingerprint(s.trend));
+  const trendKey = useAnalysisPrefsStore((s) => `${trendFingerprint(s.trend)}${rulesKeySuffix(s.formationRules)}`);
   const searchedTrend = useRef<string | null>(null);
   // Vor dem ersten Lesen der persönlichen Einstellungen (/me/prefs) ist der Alarm-Schlüssel leer: eine früher gestartete Suche bricht ab,
   // sobald sie kommen, und lädt die vier Zeiteinheiten neu (1116-A35, FRM-30). Darum wartet die Suche, bis das Lesen einmal fertig ist
@@ -384,7 +385,7 @@ export default function FormationScanRunner() {
       },
       navigate: (url) => router.push(url),
       trendKey,
-      currentTrendKey: () => trendFingerprint(useAnalysisPrefsStore.getState().trend),
+      currentTrendKey: () => { const s = useAnalysisPrefsStore.getState(); return `${trendFingerprint(s.trend)}${rulesKeySuffix(s.formationRules)}`; },
     };
     // Der Kanal bleibt offen, bis auch ein abgebrochener Durchlauf seine Meldungen verschickt hat (flushAlarm)
     let finished: Promise<void> = Promise.resolve();

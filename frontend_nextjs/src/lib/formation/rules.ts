@@ -58,6 +58,16 @@ export function sanitizeFormationRules(raw: unknown): FormationRules {
   };
 }
 
+/** Anhang für Schlüssel (Suche, Satz, Alarm): leer für die Voreinstellung, sonst `|r` + Fingerabdruck. Alle Schlüssel mit Voreinstellung bleiben so wie vor 1208-A8 */
+export const rulesKeySuffix = (rules: FormationRules): string => {
+  const fp = rulesFingerprint(rules);
+  return fp ? `|r${fp}` : '';
+};
+
+/** Anzahl der Einstellungen, die von der Regelbuch-Voreinstellung abweichen (Anzeige „Kural kitabından N fark“ in Verlaufssatz, Einstellungen und Backtest) */
+export const rulesDiffCount = (rules: FormationRules): number =>
+  (Object.keys(DEFAULT_FORMATION_RULES) as (keyof FormationRules)[]).filter((k) => rules[k] !== DEFAULT_FORMATION_RULES[k]).length;
+
 /** Kürzel je Einstellung im Fingerabdruck (Reihenfolge fest) */
 const KEYS: Record<keyof FormationRules, string> = {
   abcdDeepestC: 'ac',
