@@ -201,16 +201,18 @@ const resultsOf =
     (given[form] ?? []).map((candidate) => ({ tf: 'H4' as const, candidate }));
 
 const stateOf = (c: Candidate, id: string) => c.checks.find((k) => k.id === id)?.state;
+/** Schluss der Einstiegskerze (84) der Libra: später stehen LIB-09 und LIB-10 wie am Einstieg (1210-A16.1) und lesen die Suchen jenes Schlusses, nicht die übergebenen */
+const AT_ENTRY = 85 * H4_SEC;
 
 frm('die Suche gibt Gartley und Bat an LIB-10 weiter', () => {
-  const lib = (given: Partial<Record<ScanFormation, Candidate[]>>) => ANALYZERS.LIB(libraCtx(), SERIES_END, resultsOf(given))[0].candidate;
+  const lib = (given: Partial<Record<ScanFormation, Candidate[]>>) => ANALYZERS.LIB(libraCtx(), AT_ENTRY, resultsOf(given))[0].candidate;
   expect(stateOf(lib({}), 'LIB-10')).toBe('unmet');
   expect(stateOf(lib({ GAR: [harmonicAtP3] }), 'LIB-10')).toBe('met');
   expect(stateOf(lib({ BAT: [{ ...harmonicAtP3, code: 'BAT' }] }), 'LIB-10')).toBe('met');
 });
 
 frm('die Suche gibt die Cypher an LIB-09 weiter', () => {
-  const lib = (given: Partial<Record<ScanFormation, Candidate[]>>) => ANALYZERS.LIB(libraCtx(), SERIES_END, resultsOf(given))[0].candidate;
+  const lib = (given: Partial<Record<ScanFormation, Candidate[]>>) => ANALYZERS.LIB(libraCtx(), AT_ENTRY, resultsOf(given))[0].candidate;
   expect(stateOf(lib({}), 'LIB-09')).toBe('unmeasurable');
   expect(stateOf(lib({ CYP: [cypherAtEntry] }), 'LIB-09')).toBe('met');
 });

@@ -166,7 +166,7 @@ const CASES: Case[] = [
   { name: 'Regel 04 ☐: an P3 ist noch kein Fraktal fertig', candidate: () => run({ H4: OPEN_P3 }, { p1: 10, p2: 26 }), expect: { '04': N, '12': N } },
   { name: 'Regel 06 ☐: Zeiteinheit H1', candidate: () => run({ H1: BASE }, AT, { tf: 'H1' }), expect: { '06': N } },
   { name: 'Regel 06 ☑: Zeiteinheit D1', candidate: () => run({ D1: BASE }, AT, { tf: 'D1' }), expect: { '06': M } },
-  { name: 'Regel 07 ☑: M15-Verkauf mit H4-Abwärtstrend', candidate: () => run({ H4: H4_DOWN, M15: BASE }, AT, { tf: 'M15' }), expect: { '07': M, '16': M } },
+  { name: 'Regel 07 ☑: M15-Verkauf mit H4-Abwärtstrend', candidate: () => run({ H4: H4_DOWN, M15: BASE }, AT, { tf: 'M15' }), expect: { '07': M, '16': N } },
   { name: 'Regel 07 ☐: M15-Verkauf gegen den H4-Aufwärtstrend', candidate: () => run({ H4: H4_UP, M15: BASE }, AT, { tf: 'M15' }), expect: { '07': N } },
   { name: 'Regel 07 nicht messbar: M15 ohne geladene H4-Kerzen', candidate: () => run({ M15: BASE }, AT, { tf: 'M15' }), expect: { '07': U } },
   { name: 'Regel 08 ☑: Level 0.786 liegt am D eines inneren AB=CD', candidate: () => run({ H4: INNER }), expect: { '08': M, '15': N } },
@@ -187,7 +187,7 @@ const CASES: Case[] = [
   { name: 'Regel 13 ☑: Schluss jenseits der Docht-Spitze von P2', candidate: () => run({ H4: VIOLATED }), expect: { '13': M, '12': M } },
   { name: 'Regel 14 ☑: Berührung 40 Kerzen nach P3', candidate: () => run({ H4: LATE }, { p1: 10, p2: 26, p3: 30 }), expect: { '14': M, '12': M, '15': N } },
   { name: 'Regel 15 ☑: vier Fraktale zwischen P3 und Berührung', candidate: () => run({ H4: ZIGZAG }), expect: { '15': M, '14': N, '12': M } },
-  { name: 'Regel 16 ☑: Zeiteinheit M15', candidate: () => run({ H4: H4_DOWN, M15: BASE }, AT, { tf: 'M15' }), expect: { '16': M, '06': N } },
+  { name: 'Regel 16 ☐: M15 ist für die Libra offen (1209-A22.1 = B)', candidate: () => run({ H4: H4_DOWN, M15: BASE }, AT, { tf: 'M15' }), expect: { '16': N, '06': N } },
 ];
 
 for (const c of CASES) {
@@ -326,7 +326,8 @@ frm('Abdeckung: jede messbare Bedingung hat einen ☑- und einen ☐-Fall, Regel
   for (const cand of all) for (const k of cand.checks) (seen[k.id] ??= new Set()).add(k.state);
   for (const id of LIB_CHECK_IDS) {
     if (id === 'LIB-09') continue;
-    expect(seen[id]?.has(M), `${id} ☑`).toBe(true);
+    // LIB-16 kann nicht mehr ☑ sein: M15 ist offen (1209-A22.1 = B, `LIB_PARAMS.allowM15`)
+    if (id !== 'LIB-16') expect(seen[id]?.has(M), `${id} ☑`).toBe(true);
     expect(seen[id]?.has(N), `${id} ☐`).toBe(true);
   }
   expect(seen["LIB-09"].has(M)).toBe(false);
@@ -491,7 +492,8 @@ const REAL: Real[] = [
   { file: 'lib-buy-h4-01', t: 1760976000, side: 'buy', verdict: 'invalid', p2: 1760443200, p3: 1760515200, expect: { '01': M, '02': N, '03': M, '04': M, '12': M }, trend: { minSize: 1.25 } },
   // Level 0.786 liegt am D eines inneren AB=CD; zwei Kerzen später schließt eine Kerze über P2: dieselbe Libra ist verletzt
   { file: 'lib-swing-h4-01', t: 1765195200, side: 'sell', verdict: 'valid', p2: 1764763200, p3: 1764921600, expect: { ...GOOD, '08': M }, trend: { minSize: 1.25 } },
-  { file: 'lib-swing-h4-01', t: 1765252800, side: 'sell', verdict: 'invalid', p2: 1764763200, p3: 1764921600, expect: { ...GOOD, '08': M, '13': M }, trend: { minSize: 1.25 } },
+  // 1210-A16.1: der Schluss jenseits von P2 kommt nach dem Einstieg; Liste und Urteil bleiben wie am Einstieg, der Stop steht im Handelsblock
+  { file: 'lib-swing-h4-01', t: 1765252800, side: 'sell', verdict: 'valid', p2: 1764763200, p3: 1764921600, expect: { ...GOOD, '08': M }, trend: { minSize: 1.25 } },
   // Negativfall: mehr als 2 Schwungpunkte zwischen P3 und Berührung (zweite Libra derselben Reihe: zusätzlich Level 0.786 am inneren AB=CD)
   { file: 'lib-zigzag-h4-01', t: 1760616000, side: 'sell', verdict: 'invalid', p2: 1760414400, p3: 1760428800, expect: { '01': M, '02': M, '03': M, '04': M, '12': M, '13': N, '14': N, '15': M } },
   // 1203-A2.2: das frühere P2 (1761825600) ist in keinem Trendzug eine Ecke; mit 2 ATR ist P2 die Ecke 1761580800 (Fraktal, P3 gleich), ohne Berührung und ohne Level 0.786 am inneren AB=CD
@@ -500,7 +502,8 @@ const REAL: Real[] = [
   { file: 'lib-docht-h4-01', t: 1760976000, side: 'buy', verdict: 'invalid', p2: 1760688000, p3: 1760932800, expect: { '01': M, '02': N, '04': M, '12': N }, trend: { minSize: 1 } },
   // gültig, dann verletzt
   { file: 'lib-gone-h4-01', t: 1763064000, side: 'buy', verdict: 'valid', p2: 1762992000, p3: 1763020800, expect: { ...GOOD }, trend: { minSize: 1.75 } },
-  { file: 'lib-gone-h4-01', t: 1763107200, side: 'buy', verdict: 'invalid', p2: 1762992000, p3: 1763020800, expect: { ...GOOD, '13': M }, trend: { minSize: 1.75 } },
+  // 1210-A16.1: wie oben, der Schluss jenseits von P2 liegt nach dem Einstieg
+  { file: 'lib-gone-h4-01', t: 1763107200, side: 'buy', verdict: 'valid', p2: 1762992000, p3: 1763020800, expect: { ...GOOD }, trend: { minSize: 1.75 } },
 ];
 
 frm('Seite: Ziel-Label Z-LIB-04 heißt „Ziel“, Label Z-LIB-05 an P2 heißt „Stop“ (nicht „Level 1“)', () => {

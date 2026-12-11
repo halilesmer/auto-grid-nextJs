@@ -320,6 +320,20 @@ const indexOf = new WeakMap<FormationContext, Map<ContextTimeframe, { index: Ret
 /** Zu einem leichten Kandidaten: Umgebung, Form, Beginn und der volle Kandidat (erst bei Bedarf gerechnet) */
 const lazy = new WeakMap<Candidate, { env: Env; tf: ContextTimeframe; shape: CdtShape; i: CdtPoint; start: CdtPoint; full?: Candidate; misses?: number }>();
 
+/** Basis eines voll gemessenen Kandidaten der letzten Kerze (1210-A16.1); die leichten tragen sie in `lazy` */
+const basisOf = new WeakMap<Candidate, { shape: CdtShape; i: CdtPoint | null; start?: CdtPoint }>();
+
+/** 1210-A16.1: dieselbe Form (H1, N, H2, I, Beginn) in der Umgebung `env` der Einstiegskerze */
+function atEntryOf(c: Candidate, env: Env): Candidate | null {
+  const base = lazy.get(c) ?? basisOf.get(c);
+  const tf = c.tf as ContextTimeframe;
+  const bars = env.views.get(tf)?.bars;
+  if (!base || !bars) return null;
+  const { shape, i, start } = base;
+  if ((shape.h2 && shape.h2.idx >= bars.length) || (i && i.idx >= bars.length)) return null;
+  return evaluate(env, tf, shape, cdtFormStates(env, tf, shape).states, i, start);
+}
+
 /** Der volle Kandidat zu einem leichten (nur der gewählte braucht ihn); der Beginn bleibt der vom Einstieg */
 function fullOf(c: Candidate): Candidate {
   const l = lazy.get(c);
@@ -466,7 +480,9 @@ function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, now: num
     let coveredOfPair = covered.get(pairKey(p));
     if (!coveredOfPair) covered.set(pairKey(p), (coveredOfPair = new Set()));
     for (const i of ends.length > 0 ? ends : [null]) {
-      recent.push(evaluate(env, tf, shape, cdt, i));
+      const c = evaluate(env, tf, shape, cdt, i);
+      basisOf.set(c, { shape, i });
+      recent.push(c);
       if (i) coveredOfPair.add(i.idx);
     }
   }
@@ -604,6 +620,7 @@ export function analyze2618(ctx: FormationContext, t: number): F2618Analysis[] {
     misses: missesOf,
     measure: (env, tf, now) => measure(ctx, env, tf, now),
     finalize: fullOf,
+    atEntry: atEntryOf,
   });
   return tfs.map((tf) => ({ tf, candidate: search.shownAt(envFor(base, ctx, t, tf), tf, t) ?? empty(tf) }));
 }

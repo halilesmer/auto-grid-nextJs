@@ -12,7 +12,7 @@
  *   Punkte (`frozenOf`; Basis und Einstieg frieren am Einstieg ein, 1121-A2.1, 1122-A28.1).
  */
 import type { FormationContext } from './context';
-import { CONTEXT_TIMEFRAMES, HISTORY_DAYS, type ContextTimeframe } from './params';
+import { CONTEXT_TIMEFRAMES, HISTORY_DAYS, LOWER_ONLY_TF, type ContextTimeframe } from './params';
 import { DAY_SEC } from '@/lib/serverTime';
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import { buildEnvWithoutZones, type Env } from './reasons';
@@ -74,6 +74,8 @@ interface SeriesMemo {
   series: Map<string, readonly FormationBar[]>;
   /** Schlüssel je Suche (`scope`), nur die ohne Zonen gerechneten */
   keys: WeakMap<object, ShownKeys>;
+  /** Ablesungen am Einstieg (1210-A16.1, `entryMemoOf`): `…|${Schluss}` → Wert */
+  entries: Map<string, unknown>;
 }
 /** Kontext ↔ Merkzettel: `own` schreibt der Kontext, aus `seed` übernimmt er die Schlüsse mit Schluss vor `limit`; `null`: abgeschirmt (`isolateShown`) */
 interface MemoLink {
@@ -119,7 +121,8 @@ function commonLimit(a: Map<string, readonly FormationBar[]>, b: Map<string, rea
 function linkOf(ctx: FormationContext): MemoLink | null {
   if (links.has(ctx)) return links.get(ctx)!;
   const series = new Map<string, readonly FormationBar[]>();
-  for (const tf of [...CONTEXT_TIMEFRAMES, 'W1'] as const) {
+  // M5 gehört dazu: CDT-13 einer M15-Formation liest es, also auch die gemerkte Ablesung am Einstieg
+  for (const tf of [...CONTEXT_TIMEFRAMES, 'W1', LOWER_ONLY_TF] as const) {
     const view = ctx.series(tf);
     if (view) series.set(tf, view.bars);
   }
@@ -131,7 +134,8 @@ function linkOf(ctx: FormationContext): MemoLink | null {
     const l = commonLimit(m.series, series);
     if (l > limit) [seed, limit] = [m, l];
   }
-  const link: MemoLink = { own: { sig, series, keys: new WeakMap() }, seed, limit };
+  const entries = new Map<string, unknown>(seed ? [...seed.entries].filter(([id]) => lastCloseOf(id) < limit) : []);
+  const link: MemoLink = { own: { sig, series, keys: new WeakMap(), entries }, seed, limit };
   memos.unshift(link.own);
   if (memos.length > MAX_SERIES) memos.length = MAX_SERIES;
   links.set(ctx, link);
@@ -140,6 +144,30 @@ function linkOf(ctx: FormationContext): MemoLink | null {
 
 /** Schlusszeit eines Schlüssels `${tf}|${Schluss}` */
 const closeOf = (id: string): number => Number(id.slice(id.indexOf('|') + 1));
+/** Schlusszeit einer Ablesung am Einstieg: das letzte Feld ihres Schlüssels */
+const lastCloseOf = (id: string): number => Number(id.slice(id.lastIndexOf('|') + 1));
+/** Höchstens so viele Ablesungen je Reihe; die älteste fällt zuerst */
+export const MAX_ENTRIES = 400;
+
+/**
+ * Merkzettel für Ablesungen am Einstieg (1210-A16.1): was die Suche zum Schluss `at` ergab, hängt wie die gezeigten Schlüssel nur an den Kerzen bis `at` und den
+ * Einstellungen. Ein neuer Kontext derselben Reihe übernimmt die Einträge mit Schluss vor der ersten abweichenden Kerze (`commonLimit`), ein anderes Symbol, andere
+ * Einstellungen oder andere Kerzen (auch ein verschobener Anfang des Fensters) rechnen neu. `id` endet auf `|${at}`. Ein abgeschirmter Kontext (`isolateShown`,
+ * der Formationsverlauf) merkt nichts.
+ */
+export function entryMemoOf(ctx: FormationContext): Pick<Map<string, unknown>, 'get' | 'set' | 'has'> {
+  const own = linkOf(ctx)?.own.entries;
+  if (!own) return new Map<string, unknown>();
+  return {
+    get: (id) => own.get(id),
+    has: (id) => own.has(id),
+    set(id, value) {
+      own.set(id, value);
+      if (own.size > MAX_ENTRIES) own.delete(own.keys().next().value!);
+      return own;
+    },
+  };
+}
 
 /**
  * Schirmt einen Kontext vom Merkzettel ab (vor seiner ersten Suche): er übernimmt und schreibt keine Schlüssel. Für den Formationsverlauf (`history.ts`): sein

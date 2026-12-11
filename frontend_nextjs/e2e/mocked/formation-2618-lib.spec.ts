@@ -14,7 +14,7 @@ import { parseFixture } from '../../src/lib/formation/fixture';
 import { analyze2618, check2618Candidate, F2618_CHECK_IDS } from '../../src/lib/formation/f2618Checks';
 import type { ContextTimeframe } from '../../src/lib/formation/params';
 import type { Anchor, Candidate, CheckState } from '../../src/lib/formation/types';
-import { D1, END, H4, barsOf, mirror, zig, type Row } from '../fixtures/formation-rows';
+import { D1, END, H4, M15, barsOf, mirror, zig, type Row } from '../fixtures/formation-rows';
 import { expectTradeShape } from '../fixtures/formation-trade';
 import { FIXTURE_TREND, named, trendOf } from '../fixtures/formation-trend';
 
@@ -23,7 +23,7 @@ const M: CheckState = 'met';
 const N: CheckState = 'unmet';
 const frm = (name: string, fn: () => void) => test(name, { tag: '@FRM-08' }, fn);
 
-const STEP = { D1, H4 } as const;
+const STEP = { D1, H4, M15 } as const;
 type Tf = keyof typeof STEP;
 
 const ctxOf = (input: Partial<Record<Tf, Row[]>>) => {
@@ -114,7 +114,8 @@ const CASES: Case[] = [
   { name: '2618-03 ☐: an I ist noch kein Fraktal fertig', candidate: () => run({ H4: OPEN_I }), expect: { '03': N } },
   { name: '2618-05 ☐: Korrektur bleibt unter 0.618', candidate: () => run({ H4: NO_TOUCH }), expect: { '05': N, '10': U } },
   { name: '2618-06 ☐: nur ein Schluss unter N, der Trend bleibt aufwärts', candidate: () => run({ H4: ONE_CLOSE }, { ...AT, i: 36 }), expect: { '02': M, '06': N } },
-  { name: '2618-08 ☐: Zeiteinheit D1', candidate: () => run({ D1: BASE }, AT, { tf: 'D1' }), expect: { '08': N } },
+  { name: '2618-08 ☑: Zeiteinheit D1 (1209-A22.2: H4 oder höher)', candidate: () => run({ D1: BASE }, AT, { tf: 'D1' }), expect: { '08': M } },
+  { name: '2618-08 ☐: Zeiteinheit M15', candidate: () => run({ M15: BASE }, AT, { tf: 'M15' }), expect: { '08': N } },
   { name: '2618-09 ☑: Schluss über der Stop-Zone vor der Berührung', candidate: () => run({ H4: STOP_BROKEN }, STOP_AT), expect: { '09': M, '05': M } },
   { name: '2618-10 ☑: volumenstarke steigende Kerze an der Berührung', candidate: () => run({ H4: WIDE_K }), expect: { '10': M, '05': M } },
   { name: '2618-10 ☐: dieselbe Kerze fällt (mit dem Verkauf)', candidate: () => run({ H4: WIDE_DOWN }), expect: { '10': N, '05': M } },
@@ -179,6 +180,7 @@ frm('Abdeckung: jede Bedingung hat einen ☑- und einen ☐-Fall (messbar) und e
     run({ H4: NO_TOUCH }),
     run({ H4: ONE_CLOSE }, { ...AT, i: 36 }),
     run({ D1: BASE }, AT, { tf: 'D1' }),
+    run({ M15: BASE }, AT, { tf: 'M15' }),
     run({ H4: STOP_BROKEN }, STOP_AT),
     run({ H4: WIDE_K }),
     run({ D1: D1_BIG, H4: BASE }),

@@ -406,8 +406,8 @@ export const F2618_PARAMS = {
   confluenceLevels: FIB_PARAMS.retrace,
   /** 2618-07 (Annahme): „liegt an“ = Abstand höchstens dieses Vielfache der ATR(14) (wie CDT-10) */
   nearAtr: CDT_PARAMS.nearAtr,
-  /** 2618-08: Zeiteinheiten mit Verstärkung */
-  timeframes: ['H4'] as readonly string[],
+  /** 2618-08: Zeiteinheiten mit Verstärkung (1209-A22.2: „H4 oder höher“) */
+  timeframes: ['H4', 'D1'] as readonly string[],
   /** Auswahl der Punkte: höchstens so viele Impulsenden I je Paar (das Paar H1/N wählt `CDT_PARAMS.lookbackPivots`) */
   maxEnds: 6,
 } as const;
@@ -429,8 +429,8 @@ export const LIB_PARAMS = {
   timeframes: ['H4', 'D1'] as readonly string[],
   /** LIB-07 (nur Nebenquelle): Zeiteinheiten, die die H4-Trendrichtung brauchen */
   needsHigherTrend: ['M15'] as readonly string[],
-  /** LIB-16: Zeiteinheiten unter H1 */
-  belowH1: ['M15'] as readonly string[],
+  /** LIB-16 (1209-A22.1 = B): `true` lässt die Libra auf M15 zu (dort gilt LIB-07 als Pflicht); `false` schließt M15 wieder aus. Die Einstellung kommt mit 1208-A8. */
+  allowM15: true as boolean,
   /** LIB-14 (Annahme): Berührung später als so viele Kerzen nach P3 schließt aus */
   maxBarsToTouch: 30,
   /** LIB-15 (Annahme): mehr als so viele Fraktale zwischen P3 und Berührung schließen aus */
@@ -480,8 +480,8 @@ export const TDF_PARAMS = {
   handleLevel: FIB_PARAMS.retrace[1],
   /** TDF-24, TDF-28, TDF-29: Mindestzahl Berührungen oben und unten */
   touches: { top: 2, bottom: 2 },
-  /** TDF-08: Zeiteinheiten unter H1 (wie LIB-16) */
-  belowH1: LIB_PARAMS.belowH1,
+  /** TDF-08: Zeiteinheiten unter H1 (1209-A23.1: M15 bleibt ausgeschlossen, anders als bei der Libra) */
+  belowH1: ['M15'] as readonly string[],
   /** Z-TDF-07: Level der umgekehrten Fib (Zwischenziel, Strukturziel) */
   inversion: [1.618, 2],
   /** Auswahl der Punkte (Annahme): H1 unter den letzten so vielen Fraktalen, so viele Wellen (Tiefs, Hochs) nach H1 */
