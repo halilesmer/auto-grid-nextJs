@@ -184,6 +184,8 @@ export default function SettingsDialog() {
   const sectionTabs = SECTION_TABS[active.id] ?? [];
   const tab: SectionTab = tabState.section === active.id ? tabState.tab : (sectionTabs[0] ?? 'general');
   const foot = footState(Object.values(prefStatus));
+  // Formasyon kuralları değişikliği anında değil „Uygula“ ile kaydeder: „anında kaydedilir“ satırı orada yanlış olurdu
+  const footKey = foot === 'ok' && active.id === 'formationRules' ? 'sdlg.foot.ok.formationRules' : (`sdlg.foot.${foot}` as const);
 
   // Sekmeler (WAI-ARIA): ← → döner, Home/End uçlara gider; odak ve seçim birlikte taşınır
   const tabId = (id: SectionTab) => `settings-tab-${id}`;
@@ -374,7 +376,7 @@ export default function SettingsDialog() {
               data-state={foot}
             >
               <StatusDot tone={FOOT_TONE[foot]} pulse={foot === 'saving'} />
-              <span>{t(`sdlg.foot.${foot}`)}</span>
+              <span data-testid="settings-foot-text">{t(footKey)}</span>
             </div>
           </div>
         </div>

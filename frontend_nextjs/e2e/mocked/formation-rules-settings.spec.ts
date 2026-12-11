@@ -144,6 +144,16 @@ test.describe('FRM-66 Formationsregeln: Einstellungsbereich', () => {
     await expect(diff(page)).toContainText(msg('sdlg.frules.diff_other', { count: 2 }));
   });
 
+  test('Die Fußzeile sagt im Bereich „Uygula“ statt „anında kaydedilir“; in einem anderen persönlichen Bereich bleibt der alte Text', { tag: '@FRM-66' }, async ({ page, dashboard }) => {
+    await dashboard.open(DEMO_ID);
+    await openRules(page, 'abcd');
+    await expect(page.getByTestId('settings-foot')).toHaveAttribute('data-state', 'ok');
+    await expect(page.getByTestId('settings-foot-text')).toHaveText(msg('sdlg.foot.ok.formationRules'));
+    expect(msg('sdlg.foot.ok.formationRules')).toContain(msg('sdlg.frules.apply'));
+    await page.getByTestId('settings-nav-appearance').click();
+    await expect(page.getByTestId('settings-foot-text')).toHaveText(msg('sdlg.foot.ok'));
+  });
+
   test('Die Zusammenfassung im Menü nennt den Unterschied zum Regelbuch', { tag: '@FRM-66' }, async ({ page, worker, dashboard }) => {
     worker.userPrefs.admin = { [PREF]: { rules: { ...D, libM15: false } } };
     await dashboard.open(DEMO_ID);

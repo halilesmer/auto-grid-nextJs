@@ -33,9 +33,11 @@ areas: [frontend, tests, docs]
 - Mutations (local, not committed, source restored): (1) the Libra switch writes `libM15NeedsH4` instead of `libM15`: 2 tests red (Libra off; H4 lock). (2) "Vazgeç" does nothing: 1 test red (cancel goes to applied state). Together 3 failed, 18 passed.
 - The tests were written with the code, not before it. The red proof is the mutation run.
 - Both golden files were not touched. `scripts/features/precheck.sh`: first run 2 red (menu count 7 → 8 in `settings-dialog.spec.ts`; the new spec was not in `scan-heavy.ts`) and 1 lint error (nested ternary); after the fix: catalog, worker, lint, tsc ok, e2e 6152 passed, 0 failed, 0 flaky.
+- Footer (1212-A1.1): in this section the footer says "changes are saved with Apply and rescan" instead of "all changes are saved at once" (state `ok` only; `saving` and `failed` are unchanged). Test: footer text in this section and in Appearance. Mutation: always the old key → the test is red.
 - Screenshots (mock worker, no account data): `docs/journal/images/2026-12-11-formation-rules-p3-<tab>-<light|dark>.png`.
 
 ## Open points
 - [ ] Eye check on the real app (13 to 26 inch).
+- [ ] 1212-A1.2: if the user presses Apply, closes the window before the answer and the write fails, the draft returns to the old value and the choice is lost. The code that puts the draft back lives in the section component, which is unmounted then. Rare; no fix wanted.
 - [ ] P4 (card shortcut), P5, P6.
 - [ ] The texts of ABCD-06 and GAR-08 on the card still name fixed values (journal P1).
