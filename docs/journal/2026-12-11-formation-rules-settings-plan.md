@@ -3,7 +3,7 @@ date: 2026-12-11
 author: Claude
 type: plan
 status: open
-pr: []
+pr: [810]
 features: []
 areas: [frontend, tests, docs]
 ---
