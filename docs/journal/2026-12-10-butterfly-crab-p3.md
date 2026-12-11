@@ -8,7 +8,7 @@ features: [FRM-13, FRM-14]
 areas: [frontend, tests, docs]
 ---
 
-# Butterfly and Crab decisions 1208-A16/A20
+# Butterfly and Crab decisions 1209-A16/A20
 
 ## Request
 - Third step of the formation review 1208-A4, after Gartley (PR 802) and Bat/Cypher (PR 806).

@@ -33,7 +33,7 @@ const run = makeRun(checkCrbCandidate, AT);
 const runBut = makeRun(checkButCandidate, AT);
 
 const BASE = harmonic([100, 130, 112, 123.68, 81.4]);
-/** Wie BASE mit langem, gleichmäßigem Zug C → D: RSI am D im Extrem und keine volumenstarke Kerze davor, der Einstieg liegt an der Berührung (1208-A20.2) */
+/** Wie BASE mit langem, gleichmäßigem Zug C → D: RSI am D im Extrem und keine volumenstarke Kerze davor, der Einstieg liegt an der Berührung (1209-A20.2) */
 const TOUCH_LEGS = [10, 30, 6, 40];
 const TOUCH = harmonic([100, 130, 112, 123.68, 81.4], TOUCH_LEGS);
 const DEEP = harmonic([100, 130, 103, 124.54, 81.4]);
@@ -116,23 +116,23 @@ const CASES: Case[] = [
   { name: 'Spiegel: Verkauf-Deep-Crab hat dieselben Zustände', candidate: () => run({ H4: mirror(DEEP) }, AT, { buy: false }), expect: DEEP_EXPECT },
   { name: 'CRB 01: A nicht an der Dochtspitze', candidate: () => run({ H4: BASE }, AT, { price: { a: 129.5 } }), expect: { 'CRB-01': N } },
   { name: 'CRB 01: B oberhalb von A, die Punkte wechseln nicht die Seite', candidate: () => run({ H4: BASE }, AT, { price: { b: 135 } }), expect: { 'CRB-01': N } },
-  { name: 'CRB 02: C 0.005 unter dem Level 0.382 berührt (1 Pip, 1208-A20.3)', candidate: () => run({ H4: C_TOL }), expect: { 'CRB-02': M } },
+  { name: 'CRB 02: C 0.005 unter dem Level 0.382 berührt (1 Pip, 1209-A20.3)', candidate: () => run({ H4: C_TOL }), expect: { 'CRB-02': M } },
   { name: 'CRB 02: C 0.016 unter dem Level 0.382 berührt nicht', candidate: () => run({ H4: C_FAR }), expect: { 'CRB-02': N } },
   { name: 'CRB 02: C nur an 0.167', candidate: () => run({ H4: C_SHALLOW }), expect: { 'CRB-02': N } },
   { name: 'CRB 03: C an 0.9 berührt 0.886', candidate: () => run({ H4: C_DEEP }), expect: { 'CRB-03': M } },
   { name: 'CRB 03: C an 0.88 berührt 0.886 nicht', candidate: () => run({ H4: C_EDGE }), expect: { 'CRB-03': N } },
   { name: 'CRB 04: D an 1.5 statt 1.618', candidate: () => run({ H4: D_SHORT }), expect: { 'CRB-04': N } },
-  { name: 'CRB 04: D 0.005 über dem Level 1.618 berührt (1 Pip, 1208-A20.3)', candidate: () => run({ H4: D_TOL }), expect: { 'CRB-04': M } },
+  { name: 'CRB 04: D 0.005 über dem Level 1.618 berührt (1 Pip, 1209-A20.3)', candidate: () => run({ H4: D_TOL }), expect: { 'CRB-04': M } },
   { name: 'CRB 04: D 0.02 über dem Level 1.618 berührt nicht', candidate: () => run({ H4: D_FAR }), expect: { 'CRB-04': N } },
   { name: 'CRB 04: ohne Kerze nach C ist D nicht erreicht', candidate: () => run({ H4: BASE.slice(0, AT.c + 1) }, { x: AT.x, a: AT.a, b: AT.b, c: AT.c }), expect: { 'CRB-04': N, 'CRB-05': N, 'CRB-13': U } },
   { name: 'CRB 05: ein Schluss zwischen C und D unter B (Basis)', candidate: () => run({ H4: BASE }), expect: { 'CRB-05': M } },
   { name: 'CRB 05: nur der Docht von D reicht unter B, kein Schluss darunter', candidate: () => run({ H4: NO_CLOSE }), expect: { 'CRB-05': N, 'CRB-04': M } },
-  { name: 'CRB 06: B 0.005 unter dem Level 0.382 berührt (1 Pip, 1208-A20.3)', candidate: () => run({ H4: B_TOL }), expect: { 'CRB-06': M } },
+  { name: 'CRB 06: B 0.005 unter dem Level 0.382 berührt (1 Pip, 1209-A20.3)', candidate: () => run({ H4: B_TOL }), expect: { 'CRB-06': M } },
   { name: 'CRB 06: B 0.02 unter dem Level 0.382 berührt nicht', candidate: () => run({ H4: B_FAR }), expect: { 'CRB-06': N } },
   { name: 'CRB 06: B nur an 0.3', candidate: () => run({ H4: B_SHALLOW }), expect: { 'CRB-06': N } },
   { name: 'CRB 07: B an 0.8 berührt 0.786, stattdessen Butterfly', candidate: () => run({ H4: B_BUT }), expect: { 'CRB-06': M, 'CRB-07': M, 'CRB-08': N } },
   { name: 'CRB 07: B an 0.78 berührt 0.786 nicht', candidate: () => run({ H4: B_EDGE }), expect: { 'CRB-07': N } },
-  { name: 'CRB 08: B 0.005 über dem Level 0.886 berührt (1 Pip, 1208-A20.3)', candidate: () => run({ H4: DEEP_TOL }), expect: { 'CRB-08': M } },
+  { name: 'CRB 08: B 0.005 über dem Level 0.886 berührt (1 Pip, 1209-A20.3)', candidate: () => run({ H4: DEEP_TOL }), expect: { 'CRB-08': M } },
   { name: 'CRB 08: B 0.02 über dem Level 0.886 berührt nicht', candidate: () => run({ H4: DEEP_FAR }), expect: { 'CRB-08': N } },
   { name: 'CRB 09: B unter X (1.033) berührt X', candidate: () => run({ H4: B_BEYOND_X }), expect: { 'CRB-08': M, 'CRB-09': M } },
   { name: 'CRB 09: B an 0.983 berührt X nicht', candidate: () => run({ H4: B_AT_X }), expect: { 'CRB-09': N } },
@@ -140,7 +140,7 @@ const CASES: Case[] = [
   { name: 'CRB 13: lauter Anlauf zu D, RSI(7) am Tief über 20', candidate: () => run({ H4: CHOP_D }, AT_LONG), expect: { 'CRB-13': N } },
   { name: 'CRB 14: gleich lange Züge A → B und C → D, keine Divergenz', candidate: () => run({ H4: NO_DIVERGENCE }, atOf(FLAT_LEGS)), expect: { 'CRB-14': N } },
   { name: 'CRB 15: Formation in H4', candidate: () => run({ H4: BASE }), expect: { 'CRB-15': M } },
-  { name: 'CRB 15: Formation in D1 (ab H4, 1208-A20.1)', candidate: () => run({ D1: BASE }, AT, { tf: 'D1' }), expect: { 'CRB-15': M } },
+  { name: 'CRB 15: Formation in D1 (ab H4, 1209-A20.1)', candidate: () => run({ D1: BASE }, AT, { tf: 'D1' }), expect: { 'CRB-15': M } },
   { name: 'CRB 15: Formation in H1', candidate: () => run({ H1: BASE }, AT, { tf: 'H1' }), expect: { 'CRB-15': N } },
   { name: 'CRB 16: Engulf in H1 ab der Kerze von D', candidate: () => run({ H4: BASE, H1: lowerRows(AT, 81.4, true) }), expect: { 'CRB-16': M } },
   { name: 'CRB 16: H1 ohne Umkehrkerze', candidate: () => run({ H4: BASE, H1: lowerRows(AT, 81.4, false) }), expect: { 'CRB-16': N } },
@@ -311,7 +311,7 @@ test.describe('CRB: echte Kerzen', () => {
     const c = analyzeAt('crb-deep-h4-01', '2026-03-25T20:00');
     expect(c.side).toBe('buy');
     expect(times(c)).toEqual(['2026-03-20T12:00', '2026-03-20T16:00', '2026-03-23T04:00', '2026-03-23T08:00', '2026-03-23T16:00']);
-    // CRB-04: D verfehlt 1.618 um weniger als 1 Pip, berührt (1208-A20.3)
+    // CRB-04: D verfehlt 1.618 um weniger als 1 Pip, berührt (1209-A20.3)
     expect(states(c, CORE)).toEqual([M, M, N, M, M]);
     expect(states(c, VARIANT)).toEqual([M, M, M, N]);
     expect(states(c, ['CRB-10', 'CRB-11', 'CRB-12'])).toEqual([N, M, M]);

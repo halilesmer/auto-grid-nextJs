@@ -121,7 +121,7 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   add('GAR-07', rD === null ? U : flag(Math.abs(rD - G.dAtX.level) <= G.dAtX.tolerance), rD ?? undefined);
 
   // Ort und Kontext
-  // 1209-A9.2: die Obergrenze von C gibt GAR-16 (0.886); die AB=CD-Grenze (0.728) gilt hier nicht mehr
+  // 1208-A9.2: die Obergrenze von C gibt GAR-16 (0.886); die AB=CD-Grenze (0.728) gilt hier nicht mehr
   add('GAR-08', flag(rC !== null && rC >= ABCD_PARAMS.minCorrection && rC < G.cExclude), rC ?? undefined);
   const atr = view.atr[d ? d.idx : last] ?? null;
   const dist = atrDistance(abcd.level1, dTarget, atr);
@@ -146,7 +146,7 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   const xPos = trend.pivots.findIndex((p) => p.idx === pivotIdxOf(x) && p.side === es);
   const oneStep = xPos >= 0 && trend.pivots[xPos + 1]?.idx === pivotIdxOf(a);
   add('GAR-21', flag(fractals && impulse && oneStep));
-  // 1209-A9.5: Trend der nächsthöheren Zeiteinheit (in D1: W1) in Trade-Richtung; Umkehrkerze nach D in der nächsttieferen (in M15: M5)
+  // 1208-A9.5: Trend der nächsthöheren Zeiteinheit (in D1: W1) in Trade-Richtung; Umkehrkerze nach D in der nächsttieferen (in M15: M5)
   const higherTf = higherTrendTf(env, tf);
   const higherDir = higherTf ? env.trends.get(higherTf)?.dir : null;
   add('GAR-22', higherDir ? flag(dirSide(higherDir) === side) : U);

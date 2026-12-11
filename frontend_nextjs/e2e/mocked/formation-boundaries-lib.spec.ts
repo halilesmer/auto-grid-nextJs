@@ -213,7 +213,7 @@ for (const spec of [
   { id: 'CYP-04', tag: '@FRM-12', check: checkCypCandidate, key: 'c', level: 1272, short: 1271.999 },
 ] as const) {
   for (const buy of [true, false]) {
-    // Butterfly und Crab berühren bis 1 Pip davor (1208-A16.3, A20.3; Symbol TEST: 0.01): `short` liegt innerhalb, `far` (2 Pip) außerhalb
+    // Butterfly und Crab berühren bis 1 Pip davor (1209-A16.3, A20.3; Symbol TEST: 0.01): `short` liegt innerhalb, `far` (2 Pip) außerhalb
     for (const edge of [
       { price: spec.level, want: 'met' },
       { price: spec.short, want: 'far' in spec ? 'met' : 'unmet' },

@@ -32,7 +32,7 @@ type Form = keyof typeof ANALYZE;
 /** Eigene Punkte (Zeit, Preis) statt der Suche: die Suche zeigt eine Butterfly mit verfehltem B nicht mehr (1201-A2.1) */
 type ManualPoints = Record<'X' | 'A' | 'B' | 'C' | 'D', readonly [string, number]>;
 
-/** Handgebaute Butterfly und Crab mit langem Zug C → D: RSI am D im Extrem, Einstieg am Docht der Berührungskerze (1208-A16.1) */
+/** Handgebaute Butterfly und Crab mit langem Zug C → D: RSI am D im Extrem, Einstieg am Docht der Berührungskerze (1209-A16.1) */
 const touchSeries = (points: number[]) => ({ symbol: 'TEST', bars: barsOf(harmonic(points, [10, 30, 6, 40]), H4) });
 const TOUCH: Record<string, { symbol: string; bars: ReturnType<typeof barsOf> }> = {
   'but-touch': touchSeries([100, 130, 106, 120.16, 91.8]),

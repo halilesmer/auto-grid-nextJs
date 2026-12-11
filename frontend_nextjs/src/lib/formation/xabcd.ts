@@ -10,7 +10,7 @@ import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import type { FormationContext } from './context';
 import { closesBeyond, outward, probeFractal, wickEnd, type Rect, type ZoneSide } from './frz';
 import { CONTEXT_TIMEFRAMES, HARMONIC_PARAMS, FRZ_PARAMS, type ContextTimeframe, type TrendTimeframe } from './params';
-import { buildEnv, envFor, lowerTfOf, type Env } from './reasons';
+import { buildEnv, buildEnvWithoutZones, envFor, lowerTfOf, type Env } from './reasons';
 import { enteredTrade, entryInHistory, finishedBefore, frozenOf, hiddenOf, historyStart, noteTrade, pointsKey, recordShown, shownKeysOf, tradeAtOf, tradeKey, tradeLedgerOf } from './shownTrade';
 import { reversalAt } from './reversal';
 import { engulfZones, rsiExtreme, trailingRun, divergenceOf, zoneSideOf } from './sig';
@@ -197,7 +197,7 @@ export function oneMove(bars: Bars, s: XabcdShape): boolean {
 /** Abstand zweier Preise in Vielfachen der ATR; null ohne ATR */
 export const atrDistance = (a: number, b: number, atr: number | null): number | null => (atr === null || atr <= 0 ? null : Math.abs(a - b) / atr);
 
-/** Schluss jenseits von X in der Reihe der Formations-Zeiteinheit nach der Kerze von X (GAR-18, BAT-17; 1209-A9.3: nicht mehr fest H4) */
+/** Schluss jenseits von X in der Reihe der Formations-Zeiteinheit nach der Kerze von X (GAR-18, BAT-17; 1208-A9.3: nicht mehr fest H4) */
 export function closedBeyondX(env: Env, tf: ContextTimeframe, s: XabcdShape): boolean {
   const view = env.views.get(tf)!;
   const xTime = view.bars[s.x.idx].time;
@@ -287,13 +287,13 @@ export function wideShareOfMove(wide: readonly (boolean | null)[], s: XabcdShape
 }
 
 /**
- * Höhere Zeiteinheiten über `tf`, nächste zuerst, bis W1 (1209-A9.4): M15 → H1, H4, D1, W1; H1 → H4, D1, W1; H4 → D1, W1; D1 → W1.
+ * Höhere Zeiteinheiten über `tf`, nächste zuerst, bis W1 (1208-A9.4): M15 → H1, H4, D1, W1; H1 → H4, D1, W1; H4 → D1, W1; D1 → W1.
  * Der RSI-Lauf misst in der ersten, die Divergenz in der zweiten und dritten.
  */
 export const higherTfs = (tf: ContextTimeframe): TrendTimeframe[] => [...CONTEXT_TIMEFRAMES.slice(0, CONTEXT_TIMEFRAMES.indexOf(tf)).reverse(), 'W1'];
 
 /**
- * Höhere Zeiteinheit gegen den Trade (GAR-19, 1209-A9.4): RSI(7) lange im Extrem in der nächsthöheren Zeiteinheit und Divergenz an den Extremen in der
+ * Höhere Zeiteinheit gegen den Trade (GAR-19, 1208-A9.4): RSI(7) lange im Extrem in der nächsthöheren Zeiteinheit und Divergenz an den Extremen in der
  * zweit- und dritthöheren (bis W1). W1 wird aus D1 gebildet (weekly.ts). Fehlt für einen Teil die Zeiteinheit (über W1 hinaus) oder die Daten, ist der Teil
  * nicht messbar; in D1 gibt es keine zweithöhere Zeiteinheit, dort ist die Bedingung nicht messbar. Ein ☐ eines Teils macht die Bedingung ☐.
  */
@@ -366,6 +366,53 @@ export function evaluateFrozenD(env: Env, tf: ContextTimeframe, bars: Bars, s: X
   return frozen;
 }
 
+/** Umgebungen der Einstiegskerze mit Zonen je Kontext: `Zeiteinheit|Zeitpunkt`. Ohne Zonen merkt sie `shareEnv` selbst */
+const entryEnvs = new WeakMap<FormationContext, Map<string, Env | null>>();
+
+/** Umgebung zum Schluss der Einstiegskerze mit Zonen */
+function entryEnvOf(ctx: FormationContext, tf: ContextTimeframe, at: number): Env | null {
+  let byKey = entryEnvs.get(ctx);
+  if (!byKey) entryEnvs.set(ctx, (byKey = new Map()));
+  const key = `${tf}|${at}`;
+  let entryEnv = byKey.get(key);
+  if (entryEnv === undefined) byKey.set(key, (entryEnv = buildEnv(ctx, at, tf)));
+  return entryEnv;
+}
+
+/** Eingefrorener Kandidat → seine Prüfliste mit den Zonen der Einstiegskerze; nur für den gezeigten Kandidaten gerechnet */
+const entryZones = new WeakMap<Candidate, () => Candidate>();
+
+/**
+ * 1209-A36 (Halil, 2026-12-10, „girişte donsun“): mit Einstieg stehen Prüfliste, Urteil und `invalidBy` wie zum Schluss der Einstiegskerze, wie bei AB=CD
+ * (1130-A1.1); was danach passiert, zeigt nur der Handelsblock. Gemessen wird dasselbe X, A, B, C in der Umgebung der Einstiegskerze (D: der Docht bis dahin).
+ * Handelsblock und Zeichnungen bleiben die heutigen. Ohne diese Umgebung, oder wenn die Einstiegskerze nicht ihre letzte ist, bleibt der Kandidat wie gemessen.
+ * Gemessen wird zuerst ohne Zonen: Urteil und `invalidBy` lesen in den Harmoniken keine Zone (nur Verstärkungen); die Zonen kommen erst für den gezeigten
+ * Kandidaten dazu (`entryZones`), sonst kostete jede gemessene Basis eine volle Umgebung.
+ * `misses` (Wahl der Basis) misst weiter am laufenden Kandidaten (`rankSource`). Eigene Punkte (`checkXabcd`) frieren nicht ein, wie bei AB=CD.
+ */
+function frozenVerdict(env: Env, tf: ContextTimeframe, bars: Bars, s: XabcdShape, pip: number, candidate: Candidate, evaluate: Evaluate): Candidate {
+  const entryIdx = candidate.trade?.entryIdx;
+  const last = bars.length - 1;
+  const ctx = env.ctx;
+  // vor der letzten Kerze beendete Handel scheiden aus der Suche aus (1202-A3.1): nicht noch einmal messen
+  if (!ctx || entryIdx === undefined || entryIdx >= last || finishedBefore(candidate, last)) return candidate;
+  const at = bars[entryIdx].time + TIMEFRAME_SEC[tf];
+  const measure = (entryEnv: Env | null, onto: Candidate): Candidate | null => {
+    const entryBars = entryEnv?.views.get(tf)?.bars;
+    if (!entryEnv || !entryBars || entryBars.length !== entryIdx + 1) return null;
+    xabcdWork.evaluated++;
+    const entry = evaluate(entryEnv, tf, shapeOfX(entryBars, { x: s.x, a: s.a, b: s.b, c: s.c }), pip);
+    const checks = entry.checks.map((k) => ({ ...k, drawings: [...new Set(candidate.drawings.filter((d) => d.rules.includes(k.id)).map((d) => d.id))] }));
+    return { ...onto, checks, verdict: entry.verdict, invalidBy: entry.invalidBy };
+  };
+  const frozen = measure(buildEnvWithoutZones(ctx, at, tf), candidate);
+  if (!frozen) return candidate;
+  const source = rankSource.get(candidate) ?? candidate;
+  rankSource.set(frozen, source);
+  entryZones.set(frozen, () => measure(entryEnvOf(ctx, tf, at), frozen) ?? frozen);
+  return frozen;
+}
+
 /** Eingefrorener Kandidat → derselbe Kandidat mit laufendem D; nur für die Wahl der Basis (`misses`) */
 const rankSource = new WeakMap<Candidate, Candidate>();
 
@@ -406,15 +453,18 @@ function candidateOf(env: Env, tf: ContextTimeframe, bars: Bars, pivots: readonl
 /** Wie `candidateOf`, aber mit den Wendepunkten einer gegebenen (auch früheren) Zeit: `prev` begrenzt die Suche nach X (`deepestWickX`) */
 function candidateOfBase(env: Env, tf: ContextTimeframe, bars: Bars, h: Omit<HistoricBase, 'current'>, evaluate: Evaluate, pip: number): Candidate {
   const { base, prev, xSide, aSide } = h;
-  const picked = shiftBase(bars, base, xSide, aSide, prev);
+  let picked = shiftBase(bars, base, xSide, aSide, prev);
+  let s = shapeOfX(bars, picked);
   xabcdWork.evaluated++;
-  const candidate = evaluateFrozenD(env, tf, bars, shapeOfX(bars, picked), pip, evaluate);
-  if (picked.c === base.c) return candidate;
+  let candidate = evaluateFrozenD(env, tf, bars, s, pip, evaluate);
   const entryIdx = candidate.trade?.entryIdx;
-  const cut = closeBeyondBIdx(bars, base.c, picked.b, xSide);
-  if (entryIdx === undefined || cut <= entryIdx) return candidate;
-  xabcdWork.evaluated++;
-  return evaluateFrozenD(env, tf, bars, shapeOfX(bars, shiftBase(bars, base, xSide, aSide, prev, entryIdx)), pip, evaluate);
+  if (picked.c !== base.c && entryIdx !== undefined && closeBeyondBIdx(bars, base.c, picked.b, xSide) > entryIdx) {
+    picked = shiftBase(bars, base, xSide, aSide, prev, entryIdx);
+    s = shapeOfX(bars, picked);
+    xabcdWork.evaluated++;
+    candidate = evaluateFrozenD(env, tf, bars, s, pip, evaluate);
+  }
+  return frozenVerdict(env, tf, bars, s, pip, candidate, evaluate);
 }
 
 /**
@@ -600,7 +650,8 @@ export function analyzeXabcd(
     const sameCandle = kept !== null && kept.candidate.trade!.status!.endIdx === last && best !== null && enteredTrade(best.candidate) && best.candidate.trade!.entryIdx === last;
     const shown = (sameCandle ? best.candidate : kept?.candidate) ?? best?.candidate ?? null;
     recordShown(keys, tf, bars, shown);
-    return shown;
+    // 1209-A36: die Suche zeigt den eingefrorenen Kandidaten mit den Zonen seiner Einstiegskerze; frühere Schlüsse (ohne Zonen) brauchen sie nicht
+    return (shown && !env.withZones ? entryZones.get(shown)?.() : undefined) ?? shown;
   };
   // Handel, den die Suche zu einem früheren Schluss zeigte: ohne Zonen gerechnet, einmal je Kontext. Zonen lesen in den Harmoniken nur Bonus-Zeilen
   // (Zone am D, Umkehr der tieferen Zeiteinheit) und SIG-29; der gezeigte Handel hängt an Form-Bedingungen, Punkt-Ausschlüssen, Variante, Einstieg, Stand

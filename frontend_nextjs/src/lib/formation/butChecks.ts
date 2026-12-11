@@ -6,7 +6,7 @@
  * Lesart der Zustände: bei Ereignis-Bedingungen (BUT-03, BUT-05, BUT-06, BUT-07) heißt ☑ „liegt vor“, bei Ausschlüssen
  * also „ausgeschlossen“. Ohne die nötigen Daten ist der Zustand „nicht messbar“ (BUT-15 und BUT-16 ohne höhere bzw. tiefere
  * Zeiteinheit im Kontext). Pflicht-Level (BUT-02, BUT-04, BUT-07) gelten bis 1 Pip davor als berührt
- * (1208-A16.3), Ausschluss-Level werden ohne Toleranz geprüft.
+ * (1209-A16.3), Ausschluss-Level werden ohne Toleranz geprüft.
  * Der Formkern ist Pflicht/Ausschluss, die Filter (BUT-08 bis BUT-16) sind Verstärkung.
  */
 import type { FormationContext } from './context';
@@ -131,7 +131,7 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: number): C
   add('BUT-15', higherState(env, tf, side));
   add('BUT-16', lowerReversal(env, tf, s));
 
-  // Einstieg (1208-A16.1): RSI am D im Extrem an der Berührung, sonst Umkehrkerze (harmonicEntry); Stop dann eingefroren
+  // Einstieg (1209-A16.1): RSI am D im Extrem an der Berührung, sonst Umkehrkerze (harmonicEntry); Stop dann eingefroren
   const entry = harmonicEntry(env, tf, s, { dTarget, tol: HARMONIC_PARAMS.touchPips * pip, reached, targets: P.targets, reachedRule: 'BUT-07', reversalRule: 'BUT-16' });
   // die RSI-Zeile zeigt den Wert an der Berührung
   if (entry.rsi) checks[checks.findIndex((k) => k.id === 'BUT-13')] = mk('BUT-13', entry.rsi.state, entry.rsi.value);

@@ -337,7 +337,7 @@ export const CYP_PARAMS = {
 } as const;
 
 /**
- * Einstiegsweg je Formation (1208-A16.1, A20.2). `rsiOrReversal`: RSI am D im Extrem → Einstieg an der Berührung, sonst am Schluss der Umkehrkerze
+ * Einstiegsweg je Formation (1209-A16.1, A20.2). `rsiOrReversal`: RSI am D im Extrem → Einstieg an der Berührung, sonst am Schluss der Umkehrkerze
  * der tieferen Zeiteinheit (SIG-05). Weitere Wege (nur RSI, nur Umkehrkerze, bedingungslos) kommen mit den Formationseinstellungen (1208-A8).
  */
 export const ENTRY_PARAMS: { butterflyCrab: 'rsiOrReversal' } = {

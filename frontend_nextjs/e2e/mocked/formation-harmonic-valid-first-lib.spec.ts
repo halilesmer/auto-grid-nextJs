@@ -118,12 +118,11 @@ for (const load of SERIES) {
             const b = withC.find((h) => h.form === form)?.candidate;
             if (JSON.stringify(a) === JSON.stringify(b)) continue;
             changed.push(`${form}@${i}`);
-            // Bekannter Fehler (1209-A9, offen): in dieser Reihe zeigt C ab Kerze 709 einen Kauf, der beim Einstieg (705) gültig war und in 709 durch den ersten H4-Schluss
-            // unter X (GAR-18) rückwirkend ungültig wird; ohne C bleibt der ungültige Verkauf. Beide ungültig; die Harmonik friert ihr Urteil beim Einstieg nicht ein.
-            // Der Fall steht hier fest (Seite, Urteil, Gründe, Einstiegskerze, X); ändert sich die Ausgabe, auch durch eine Behebung, bricht der Test.
+            // 1209-A36: in dieser Reihe zeigt C ab Kerze 709 den Kauf, der beim Einstieg (705) gültig war; der H4-Schluss unter X in 709 ändert sein Urteil nicht mehr
+            // (vorher GAR-18 und „ungültig“). Ohne C steht der ungültige Verkauf davor.
             if (s.name === 'abcd-breakc-h4-01' && form === 'GAR' && i >= 709 && i <= 718) {
               expect(pin(a), `GAR Kerze ${i}: ohne C`).toBe('["sell","invalid",["GAR-01","GAR-15","GAR-18"],null,1792656000]');
-              expect(pin(b), `GAR Kerze ${i}: mit C`).toBe('["buy","invalid",["GAR-18"],705,1793174400]');
+              expect(pin(b), `GAR Kerze ${i}: mit C`).toBe('["buy","valid",[],705,1793174400]');
               continue;
             }
             expect(a?.verdict, `${form} Kerze ${i}: ohne C gezeigt`).toBe('invalid');

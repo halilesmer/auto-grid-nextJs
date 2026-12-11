@@ -26,7 +26,7 @@ const TREND = trendOf(bars);
 const SET = setKeyOf({ trend: TREND, entryRule: true });
 const DAY = 86400;
 /**
- * Handgebaute Butterfly (Kauf) mit RSI am D im Extrem (Einstieg an der Berührung, 1208-A16.1), deren Handel zum Schluss um 2025-11-19 20:00 am Stop endet;
+ * Handgebaute Butterfly (Kauf) mit RSI am D im Extrem (Einstieg an der Berührung, 1209-A16.1), deren Handel zum Schluss um 2025-11-19 20:00 am Stop endet;
  * D 91.8, TP1 = D + 0.382 × (A − D), Stop 1:1 darunter
  */
 const STOPPED_BUT = (() => {

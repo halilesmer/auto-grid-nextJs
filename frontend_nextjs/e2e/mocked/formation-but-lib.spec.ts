@@ -28,7 +28,7 @@ const run = makeRun(checkButCandidate);
 const runCrab = makeRun(checkCrbCandidate);
 
 const BASE = harmonic([100, 130, 106, 120.16, 91.8]);
-/** Wie BASE mit langem, gleichmäßigem Zug C → D: RSI am D im Extrem und keine volumenstarke Kerze davor, der Einstieg liegt an der Berührung (1208-A16.1) */
+/** Wie BASE mit langem, gleichmäßigem Zug C → D: RSI am D im Extrem und keine volumenstarke Kerze davor, der Einstieg liegt an der Berührung (1209-A16.1) */
 const TOUCH_LEGS = [10, 30, 6, 40];
 const TOUCH = harmonic([100, 130, 106, 120.16, 91.8], TOUCH_LEGS);
 
@@ -108,12 +108,12 @@ const CASES: Case[] = [
   { name: 'Spiegel: Verkauf-Butterfly hat dieselben Zustände', candidate: () => run({ H4: mirror(BASE) }, AT, { buy: false }), expect: BASE_EXPECT },
   { name: 'BUT 01: A nicht an der Dochtspitze', candidate: () => run({ H4: BASE }, AT, { price: { a: 129.5 } }), expect: { 'BUT-01': N } },
   { name: 'BUT 01: B oberhalb von A, die Punkte wechseln nicht die Seite', candidate: () => run({ H4: BASE }, AT, { price: { b: 135 } }), expect: { 'BUT-01': N } },
-  { name: 'BUT 02: B 0.005 über dem Level 0.786 berührt (1 Pip, 1208-A16.3)', candidate: () => run({ H4: B_TOL }), expect: { 'BUT-02': M } },
+  { name: 'BUT 02: B 0.005 über dem Level 0.786 berührt (1 Pip, 1209-A16.3)', candidate: () => run({ H4: B_TOL }), expect: { 'BUT-02': M } },
   { name: 'BUT 02: B 0.02 über dem Level 0.786 berührt nicht', candidate: () => run({ H4: B_FAR }), expect: { 'BUT-02': N } },
   { name: 'BUT 02: B nur an 0.7', candidate: () => run({ H4: B_SHALLOW }), expect: { 'BUT-02': N } },
   { name: 'BUT 03: B an 0.9 berührt 0.886', candidate: () => run({ H4: B_DEEP }), expect: { 'BUT-02': M, 'BUT-03': M } },
   { name: 'BUT 03: B an 0.88 berührt 0.886 nicht', candidate: () => run({ H4: B_EDGE }), expect: { 'BUT-03': N } },
-  { name: 'BUT 04: C 0.005 unter dem Level 0.382 berührt (1 Pip, 1208-A16.3)', candidate: () => run({ H4: C_TOL }), expect: { 'BUT-04': M } },
+  { name: 'BUT 04: C 0.005 unter dem Level 0.382 berührt (1 Pip, 1209-A16.3)', candidate: () => run({ H4: C_TOL }), expect: { 'BUT-04': M } },
   { name: 'BUT 04: C 0.018 unter dem Level 0.382 berührt nicht', candidate: () => run({ H4: C_FAR }), expect: { 'BUT-04': N } },
   { name: 'BUT 04: C nur an 0.3', candidate: () => run({ H4: C_SHALLOW }), expect: { 'BUT-04': N } },
   { name: 'BUT 05: C an 0.9 berührt 0.886', candidate: () => run({ H4: C_DEEP }), expect: { 'BUT-05': M } },
@@ -121,7 +121,7 @@ const CASES: Case[] = [
   { name: 'BUT 06: ein Schluss zwischen C und D unter B (Basis)', candidate: () => run({ H4: BASE }), expect: { 'BUT-06': M } },
   { name: 'BUT 06: nur der Docht von D reicht unter B, kein Schluss darunter', candidate: () => run({ H4: NO_CLOSE }), expect: { 'BUT-06': N, 'BUT-07': M } },
   { name: 'BUT 07: D an 1.2533 statt 1.272', candidate: () => run({ H4: D_SHORT }), expect: { 'BUT-07': N } },
-  { name: 'BUT 07: D 0.005 über dem Level 1.272 berührt (1 Pip, 1208-A16.3)', candidate: () => run({ H4: D_TOL }), expect: { 'BUT-07': M } },
+  { name: 'BUT 07: D 0.005 über dem Level 1.272 berührt (1 Pip, 1209-A16.3)', candidate: () => run({ H4: D_TOL }), expect: { 'BUT-07': M } },
   { name: 'BUT 07: D 0.02 über dem Level 1.272 berührt nicht', candidate: () => run({ H4: D_FAR }), expect: { 'BUT-07': N } },
   { name: 'BUT 07: ohne Kerze nach C ist D nicht erreicht', candidate: () => run({ H4: BASE.slice(0, AT.c + 1) }, { x: AT.x, a: AT.a, b: AT.b, c: AT.c }), expect: { 'BUT-06': N, 'BUT-07': N, 'BUT-13': U } },
   { name: 'BUT 08: C 0.007 unter dem Level 0.618 berührt nicht', candidate: () => run({ H4: C_STRONG_TOL }), expect: { 'BUT-08': N } },
@@ -270,7 +270,7 @@ test.describe('BUT: Abgrenzung, Urteil und Zeichnungen', () => {
     });
   }
 
-  frm('Suche: C 0.005 unter dem Level 0.382 berührt (1 Pip, 1208-A16.3) → die Butterfly wird gezeigt', () => {
+  frm('Suche: C 0.005 unter dem Level 0.382 berührt (1 Pip, 1209-A16.3) → die Butterfly wird gezeigt', () => {
     const cand = analyzeBut(ctxOf({ H4: C_TOL }), END).find((a) => a.tf === 'H4')!.candidate;
     expect([state(cand, 'BUT-04'), cand.verdict, cand.points.X?.price]).toEqual([M, 'valid', 100]);
   });

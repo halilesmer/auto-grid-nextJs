@@ -191,7 +191,7 @@ test.describe('FRM-49 D-Pfeil', () => {
   // Seit 1201-A2.1 zeigt die Suche keine Butterfly mit B unter 0.786 mehr; der Grund am B gilt für eigene Punkte (checkButCandidate), dieselben Punkte wie früher in der Suche
   for (const [kind, fixture, iso, manual] of [['lang', 'but-buy-h4-02', '2025-10-13T20:00', LANG_MANUAL], ['kurz', 'but-form-h4-01', '2025-10-06T08:00', KURZ_MANUAL]] as const) {
     frm(`ungültig, B zu flach (BUT-02), ${kind}: kein D-Pfeil, kein Ring; Grund am B mit roter Linie und Pips`, () => {
-      // kurz: kleinerer Preis-Maßstab, damit auch 2 Pips (mehr als die Toleranz, 1208-A16.3) kürzer als ein Pfeil bleiben
+      // kurz: kleinerer Preis-Maßstab, damit auch 2 Pips (mehr als die Toleranz, 1209-A16.3) kürzer als ein Pfeil bleiben
       const r = modelAt(fixture, iso, { manual, pxPerPip: kind === 'kurz' ? 10 : 50 });
       expect(r.candidate.verdict).toBe('invalid');
       expect(r.candidate.invalidBy).toEqual(['BUT-02']);

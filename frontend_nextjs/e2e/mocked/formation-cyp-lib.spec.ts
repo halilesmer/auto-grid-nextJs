@@ -265,7 +265,7 @@ test.describe('CYP: Abgrenzung, Urteil und Zeichnungen', () => {
     expect(run({ H4: CHOP_C }).verdict).toBe('invalid');
     expect(run({ H4: NO_DIVERGENCE }, atOf(NO_DIVERGENCE_LEGS)).verdict).toBe('invalid');
     expect(run({ H4: B_SHALLOW }).verdict).toBe('invalid');
-    // M15 ist nicht mehr ausgeschlossen (1209-A9.1): ohne H1 ist CYP-02 nicht messbar
+    // M15 ist nicht mehr ausgeschlossen (1208-A9.1): ohne H1 ist CYP-02 nicht messbar
     expect(run({ M15: BASE }, AT, { tf: 'M15' }).verdict).toBe('forming');
     expect(run({ H4: BASE, D1: D1_DOWN }).verdict).toBe('invalid');
   });
@@ -491,7 +491,8 @@ test.describe('CYP: echte Kerzen', () => {
   frm('cyp-bad-h4-01: Negativ – ohne Divergenz zwischen A und C (CYP 05 ☐) ist die Cypher ungültig', () => {
     const c = analyzeAt('cyp-bad-h4-01', '2025-12-11T16:00');
     // CYP-09 misst am echten D: Tief 0.93251 liegt in der Unterstützungszone 0.92965 bis 0.93286
-    expect(states(c, ['CYP-05', 'CYP-06', 'CYP-07', 'CYP-08', 'CYP-09', 'CYP-12'])).toEqual([N, M, M, M, M, M]);
+    // 1209-A36: der Handel ist eingegangen, die Liste steht wie zum Schluss der Einstiegskerze; CYP-08 (RSI am D) war dort ☐, ein späterer Docht machte es ☑
+    expect(states(c, ['CYP-05', 'CYP-06', 'CYP-07', 'CYP-08', 'CYP-09', 'CYP-12'])).toEqual([N, M, M, N, M, M]);
     expect(c.verdict).toBe('invalid');
   });
 

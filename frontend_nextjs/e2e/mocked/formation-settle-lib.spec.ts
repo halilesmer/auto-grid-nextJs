@@ -100,7 +100,8 @@ const pick = (input: { H4?: typeof BASE; D1?: typeof BASE; W1?: typeof BASE }, t
   const bars: ContextInput = {};
   if (input.H4) bars.H4 = barsOf(input.H4, H4);
   if (input.D1) bars.D1 = barsOf(input.D1, D1);
-  if (input.W1) bars.W1 = barsOf(input.W1, 7 * D1);
+  // 1209-A36: Urteil und Liste stehen wie am Einstieg; die W1-Reihe endet darum vor der Reihe der Formation, nicht erst nach ihr
+  if (input.W1) bars.W1 = barsOf(input.W1, 7 * D1, -input.W1.length * 7 * D1);
   return analyzeCyp(new FormationContext('TEST', bars, { trend: FIXTURE_TREND }), END).find((a) => a.tf === tf)!.candidate;
 };
 

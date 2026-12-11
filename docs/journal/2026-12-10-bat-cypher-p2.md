@@ -8,7 +8,7 @@ features: [FRM-07, FRM-12]
 areas: [frontend, tests, docs]
 ---
 
-# Bat and Cypher decisions 1208-A9/A13/A15/A21
+# Bat and Cypher decisions 1208-A9, 1209-A13/A15/A21
 
 ## Request
 - Part of the formation review 1208-A4, second step after Gartley (`2026-12-09-gartley-a9-decisions.md`).

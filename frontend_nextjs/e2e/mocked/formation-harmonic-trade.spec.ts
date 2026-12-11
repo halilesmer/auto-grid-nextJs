@@ -19,7 +19,7 @@ const H_LEGS = [18, 4, 4, 4];
 const H_AT = { x: 2, a: 20, b: 24, c: 28 };
 const NO_D = { x: AT.x, a: AT.a, b: AT.b, c: AT.c };
 
-/** Butterfly und Crab: langer, gleichmäßiger Zug C → D, Einstieg an der Berührung (RSI am D im Extrem, 1208-A16.1) */
+/** Butterfly und Crab: langer, gleichmäßiger Zug C → D, Einstieg an der Berührung (RSI am D im Extrem, 1209-A16.1) */
 const TOUCH_LEGS = [10, 30, 6, 40];
 
 const cases = [

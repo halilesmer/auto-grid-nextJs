@@ -193,7 +193,7 @@ const H_LEGS = [18, 4, 4, 4];
 const H_AT = { x: 2, a: 20, b: 24, c: 28 };
 const GAR_ROWS = zig([100, 130, 111.46, 122.92, 106.41], H_LEGS, 3);
 const BAT_ROWS = zig([100, 130, 115, 120.8, 103.42], H_LEGS, 3);
-// Butterfly und Crab: langer, gleichmäßiger Zug C → D, Einstieg an der Berührung (RSI am D im Extrem, 1208-A16.1)
+// Butterfly und Crab: langer, gleichmäßiger Zug C → D, Einstieg an der Berührung (RSI am D im Extrem, 1209-A16.1)
 const TOUCH_LEGS = [10, 30, 6, 40];
 const BUT_ROWS = harmonic([100, 130, 106, 120.16, 91.8], TOUCH_LEGS);
 const CRB_ROWS = harmonic([100, 130, 112, 123.68, 81.4], TOUCH_LEGS);
