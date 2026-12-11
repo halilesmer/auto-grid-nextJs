@@ -1,0 +1,129 @@
+'use client';
+
+import { useFormat, useT } from '@/i18n';
+import type { FormationRules, HarmonicEntryMode } from '@/lib/formation/rules';
+
+/**
+ * Çizimler (1208-A8 P3): her ayarın seçeneklerini gösterir. Yalnız tema belirteçleri kullanılır (sabit renk yok);
+ * seçili olmayan parça `muted-foreground` ile soluk çizilir. Çizim bilgi içindir, kontrol değildir.
+ */
+const FRAME = 'h-auto w-full rounded-lg border border-border bg-background';
+const GRID = 'stroke-muted-foreground/40';
+const LEVEL = 'stroke-secondary';
+const LABEL = 'fill-muted-foreground';
+const PT = 'fill-foreground text-[11px]';
+
+/** `pct` yüzdeyi yerel biçimde yazar (bileşenin dışında yapılır); C derinliği `depth` AB'nin oranıdır (0,728 = %72,8) */
+export function AbcdDepthDrawing({ depth, pct }: { depth: number; pct: (n: number) => string }) {
+  const t = useT();
+  const cY = 60 + depth * 90;
+  const dY = cY - 90;
+  return (
+    <svg viewBox="0 0 300 170" role="img" aria-label={t('sdlg.frules.abcd.aria')} className={FRAME} data-testid="frules-draw-abcd">
+      <line x1="20" y1="60" x2="295" y2="60" className={GRID} strokeDasharray="3 3" />
+      <line x1="20" y1="94.4" x2="295" y2="94.4" className={GRID} strokeDasharray="2 4" />
+      <line x1="20" y1="125.5" x2="295" y2="125.5" className={LEVEL} strokeDasharray="4 3" />
+      <line x1="20" y1="150" x2="295" y2="150" className={GRID} strokeDasharray="3 3" />
+      <line x1="180" y1="35.5" x2="295" y2="35.5" className={LEVEL} strokeDasharray="4 3" />
+      <text x="262" y="91" className={LABEL} fontSize="9">{pct(38.2)}</text>
+      <text x="262" y="122" className="fill-secondary" fontSize="9">{pct(72.8)}</text>
+      <text x="262" y="147" className={LABEL} fontSize="9">{pct(100)}</text>
+      <text x="182" y="31" className="fill-secondary" fontSize="9">{t('sdlg.frules.abcd.draw.minExt')}</text>
+      <rect x="20" y="60" width="250" height={depth * 90} className="fill-primary/10" />
+      <polyline points={`20,150 100,60 150,${cY} 240,${dY}`} fill="none" className="stroke-foreground" strokeWidth="2" />
+      <circle cx="150" cy={cY} r="4" className="fill-primary" />
+      <circle cx="240" cy={dY} r="4" className="fill-success" />
+      <text x="12" y="163" className={PT}>A</text>
+      <text x="96" y="53" className={PT}>B</text>
+      <text x="156" y={cY + 14} className="fill-primary" fontSize="11">C</text>
+      <text x="246" y={dY + 4} className="fill-success" fontSize="11">D</text>
+    </svg>
+  );
+}
+
+export function GartleyDrawing({ follow, abcdDepth, pct }: { follow: boolean; abcdDepth: number; pct: (n: number) => string }) {
+  const t = useT();
+  const limitDepth = Math.min(abcdDepth, 0.886);
+  const abcdY = Math.round((114 - limitDepth * 74) * 10) / 10;
+  const sameAs886 = limitDepth >= 0.886; // AB=CD çizgisi %88,6 çizgisinin üstüne düşer: ikinci çizgi ve etiket çizilmez
+  const limY = follow ? abcdY : 48.4;
+  return (
+    <svg viewBox="0 0 300 170" role="img" aria-label={t('sdlg.frules.gar.aria')} className={FRAME} data-testid="frules-draw-gar">
+      <rect x="105" y={limY} width="165" height={68.3 - limY} className="fill-success/15" />
+      <line x1="105" y1="68.3" x2="295" y2="68.3" className={LEVEL} strokeDasharray="4 3" />
+      {!sameAs886 && <line x1="105" y1={abcdY} x2="295" y2={abcdY} className={follow ? 'stroke-primary' : GRID} strokeDasharray="4 3" />}
+      <line x1="105" y1="48.4" x2="295" y2="48.4" className={follow ? GRID : LEVEL} strokeDasharray="4 3" />
+      <text x="256" y="72" className="fill-secondary" fontSize="9">{pct(61.8)}</text>
+      {!sameAs886 && <text x="190" y={abcdY - 2} className={follow ? 'fill-primary' : LABEL} fontSize="9">{t('sdlg.frules.gar.draw.abcd', { pct: pct(Math.round(limitDepth * 1000) / 10) })}</text>}
+      <text x="256" y="46" className={follow ? LABEL : 'fill-secondary'} fontSize="9">{pct(88.6)}</text>
+      <polyline points="20,160 80,40 130,114 180,64 270,134" fill="none" className="stroke-foreground" strokeWidth="2" />
+      <circle cx="180" cy="64" r="4" className="fill-primary" />
+      <text x="12" y="166" className={PT}>X</text>
+      <text x="76" y="33" className={PT}>A</text>
+      <text x="126" y="128" className={PT}>B</text>
+      <text x="186" y="60" className="fill-primary" fontSize="11">C</text>
+      <text x="276" y="140" className="fill-success" fontSize="11">D</text>
+    </svg>
+  );
+}
+
+export function EntryDrawing({ mode }: { mode: HarmonicEntryMode }) {
+  const t = useT();
+  const touch = mode !== 'reversal';
+  const candle = mode === 'rsiOrReversal' || mode === 'reversal';
+  const rsi = mode === 'rsiOrReversal' || mode === 'rsi';
+  return (
+    <svg viewBox="0 0 300 200" role="img" aria-label={t('sdlg.frules.entry.aria')} className={FRAME} data-testid="frules-draw-entry">
+      <polyline points="20,20 70,70 100,50 150,110" fill="none" className="stroke-foreground" strokeWidth="2" />
+      <circle cx="150" cy="110" r="4" className="fill-success" />
+      <text x="138" y="128" className="fill-success" fontSize="11">D</text>
+      <line x1="150" y1="110" x2="290" y2="110" className={touch ? 'stroke-success' : GRID} strokeWidth="1.5" />
+      <text x="200" y="104" className={touch ? 'fill-success' : LABEL} fontSize="9">{t('sdlg.frules.entry.draw.touch')}</text>
+      <rect x="190" y="118" width="6" height="18" className="fill-danger" />
+      <rect x="200" y="122" width="6" height="16" className="fill-danger" />
+      <rect x="210" y="112" width="8" height="26" className={candle ? 'fill-success' : 'fill-muted-foreground/40'} />
+      <text x="150" y="150" className={candle ? 'fill-success' : LABEL} fontSize="9">{t('sdlg.frules.entry.draw.candle')}</text>
+      <line x1="20" y1="158" x2="290" y2="158" className={GRID} />
+      <line x1="20" y1="190" x2="290" y2="190" className="stroke-danger/60" strokeDasharray="3 3" />
+      <polyline points="20,166 70,182 100,174 150,196 190,184 230,172" fill="none" className={rsi ? 'stroke-info' : GRID} strokeWidth="1.5" />
+      <text x="24" y="156" className={LABEL} fontSize="9">RSI(7)</text>
+      <text x="270" y="186" className="fill-danger" fontSize="9">20</text>
+    </svg>
+  );
+}
+
+export function LibraDrawing({ m15, h4 }: { m15: boolean; h4: boolean }) {
+  const t = useT();
+  const f = useFormat();
+  const need = m15 && h4;
+  return (
+    <svg viewBox="0 0 300 150" role="img" aria-label={t('sdlg.frules.lib.aria')} className={FRAME} data-testid="frules-draw-lib">
+      <rect x="10" y="10" width="90" height="130" rx="6" fill="none" className="stroke-border" />
+      <text x="18" y="26" className={need ? 'fill-success' : LABEL} fontSize="10">{t('sdlg.frules.lib.draw.h4')}</text>
+      <polyline points="20,120 45,95 60,105 90,45" fill="none" className={need ? 'stroke-success' : GRID} strokeWidth="2" />
+      <text x="16" y="136" className={need ? 'fill-success' : LABEL} fontSize="9">{t(need ? 'sdlg.frules.lib.draw.h4on' : 'sdlg.frules.lib.draw.h4off')}</text>
+      <rect x="110" y="10" width="180" height="130" rx="6" fill="none" className="stroke-border" />
+      <text x="118" y="26" className={m15 ? 'fill-foreground' : LABEL} fontSize="10">M15</text>
+      <polyline points="125,110 160,50 195,95 230,40 265,82" fill="none" className={m15 ? 'stroke-foreground' : GRID} strokeWidth="2" />
+      <line x1="195" y1="72" x2="285" y2="72" className={LEVEL} strokeDasharray="4 3" />
+      <text x="250" y="68" className="fill-secondary" fontSize="9">{f.number(78.6)}</text>
+      <text x="154" y="44" className={LABEL} fontSize="9">P1</text>
+      <text x="224" y="34" className={LABEL} fontSize="9">P2</text>
+      <text x="188" y="108" className={LABEL} fontSize="9">P3</text>
+    </svg>
+  );
+}
+
+export function OboDrawing({ rules }: { rules: Pick<FormationRules, 'oboM15' | 'tdfM15'> }) {
+  const t = useT();
+  return (
+    <svg viewBox="0 0 300 150" role="img" aria-label={t('sdlg.frules.obo.aria')} className={FRAME} data-testid="frules-draw-obo">
+      <text x="14" y="22" className={rules.oboM15 ? 'fill-foreground' : LABEL} fontSize="10">{t('sdlg.frules.obo.draw.obo')}</text>
+      <polyline points="14,120 40,80 60,100 85,40 110,100 130,82 150,125" fill="none" className={rules.oboM15 ? 'stroke-foreground' : GRID} strokeWidth="2" />
+      <line x1="40" y1="100" x2="140" y2="100" className={LEVEL} strokeDasharray="4 3" />
+      <text x="164" y="22" className={rules.tdfM15 ? 'fill-foreground' : LABEL} fontSize="10">{t('sdlg.frules.obo.draw.tdf')}</text>
+      <polyline points="164,130 200,40 215,60 225,50 240,70 252,62" fill="none" className={rules.tdfM15 ? 'stroke-foreground' : GRID} strokeWidth="2" />
+      <polyline points="252,62 290,20" fill="none" className={rules.tdfM15 ? 'stroke-foreground' : GRID} strokeWidth="2" strokeDasharray="4 3" />
+    </svg>
+  );
+}

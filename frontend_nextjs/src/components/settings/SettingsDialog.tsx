@@ -2,7 +2,7 @@
 
 import { WindowGrip } from '@/components/ui/window-move';
 import { useState, type KeyboardEvent } from 'react';
-import { Bell, ChartCandlestick, ChevronLeft, ChevronRight, ExternalLink, Lock, Palette, Bot, Link2, Server, Users, X, type LucideIcon } from 'lucide-react';
+import { Bell, ChartCandlestick, Ruler, ChevronLeft, ChevronRight, ExternalLink, Lock, Palette, Bot, Link2, Server, Users, X, type LucideIcon } from 'lucide-react';
 import { VERSION } from '@/app/version';
 import SystemModals from '@/components/layout/SystemModals';
 import { Modal } from '@/components/ui/modal';
@@ -13,6 +13,8 @@ import { LOCALE_NAMES, useLocale, useT, type MessageKey } from '@/i18n';
 import { activeMinutes } from '@/lib/newsAlerts';
 import { effectiveDelayMs } from '@/lib/userPrefs';
 import { cn } from '@/lib/utils';
+import { rulesDiffCount } from '@/lib/formation/rules';
+import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { useAuthStore, useIsAdmin } from '@/store/useAuthStore';
 import { useChartPrefsStore } from '@/store/useChartPrefsStore';
 import { useConnectionStore, type ConnectionStatus } from '@/store/useConnectionStore';
@@ -31,13 +33,18 @@ import ConnectionSection from './ConnectionSection';
 import NotificationsSection, { NOTIFICATION_TABS, type NotificationsTab } from './NotificationsSection';
 import LinkSection from './LinkSection';
 import SystemSection, { SYSTEM_TABS, type SystemTab } from './SystemSection';
+import FormationRulesSection, { FORMATION_RULES_TABS, type FormationRulesTab } from './FormationRulesSection';
 
-type SectionTab = NotificationsTab | SystemTab;
+type SectionTab = NotificationsTab | SystemTab | FormationRulesTab;
 /** Sekmeli bölümler ve sekme sırası; sekme etiketi `sdlg.tab.<kimlik>`, ipucu `.hint`. */
 const SECTION_TABS: Partial<Record<SettingsSection, readonly SectionTab[]>> = {
   notifications: NOTIFICATION_TABS,
   system: SYSTEM_TABS,
+  formationRules: FORMATION_RULES_TABS,
 };
+
+/** Sekme çubuğunun erişilebilir adı; listede olmayan bölüm (Bildirimler) varsayılanı kullanır */
+const TABS_ARIA: Partial<Record<SettingsSection, MessageKey>> = { system: 'sdlg.sys.tabs.aria', formationRules: 'sdlg.frules.tabs.aria' };
 
 interface SectionDef {
   id: SettingsSection;
@@ -60,6 +67,7 @@ const GROUPS: GroupDef[] = [
       { id: 'appearance', icon: Palette, badge: 'user' },
       { id: 'notifications', icon: Bell, badge: 'user' },
       { id: 'chart', icon: ChartCandlestick, badge: 'user' },
+      { id: 'formationRules', icon: Ruler, badge: 'user' },
     ],
   },
   { id: 'device', sections: [{ id: 'connection', icon: Link2, badge: 'device' }] },
@@ -101,6 +109,7 @@ function useSummary(): Record<SettingsSection, string | null> {
   const chartTf = useChartPrefsStore((s) => s.tf);
   const colorCount = useCustomColorsStore((s) => s.colors.length);
   const delayMs = effectiveDelayMs(delay);
+  const ruleDiff = useAnalysisPrefsStore((s) => rulesDiffCount(s.formationRules));
   return {
     appearance: t('sdlg.sum.appearance', {
       lang: LOCALE_NAMES[locale],
@@ -109,6 +118,7 @@ function useSummary(): Record<SettingsSection, string | null> {
     }),
     notifications: t('sdlg.sum.notifications', { n: activeMinutes(alerts).length, list: currencies.join(', ') || '–' }),
     chart: t('sdlg.sum.chart', { tf: chartTf, n: colorCount }),
+    formationRules: ruleDiff > 0 ? t('sdlg.frules.diff', { count: ruleDiff }) : t('sdlg.sum.formationRules.same'),
     connection: t(`connection.status.${status}`),
     robot: t('sdlg.robot.summary'),
     users: null,
@@ -306,7 +316,7 @@ export default function SettingsDialog() {
                 </span>
               </div>
               {sectionTabs.length > 0 && (
-                <div role="tablist" aria-label={t(active.id === 'system' ? 'sdlg.sys.tabs.aria' : 'sdlg.tabs.aria')} className="-mb-4 mt-4 flex gap-6 overflow-x-auto md:-mb-5" data-testid="settings-tabs">
+                <div role="tablist" aria-label={t(TABS_ARIA[active.id] ?? 'sdlg.tabs.aria')} className="-mb-4 mt-4 flex gap-6 overflow-x-auto md:-mb-5" data-testid="settings-tabs">
                   {sectionTabs.map((id, index) => (
                     <Tooltip key={id} content={t(`sdlg.tab.${id}.hint` as MessageKey)}>
                       <button
@@ -342,6 +352,11 @@ export default function SettingsDialog() {
                   </div>
                 ))}
               {active.id === 'chart' && <ChartSection />}
+              {active.id === 'formationRules' && (
+                <div role="tabpanel" id={panelId(tab)} aria-labelledby={tabId(tab)}>
+                  <FormationRulesSection tab={tab as FormationRulesTab} />
+                </div>
+              )}
               {active.id === 'connection' && <ConnectionSection />}
               {active.id === 'robot' && <LinkSection href="/" textKey="sdlg.robot.text" openKey="sdlg.robot.open" testId="settings-robot" />}
               {active.id === 'users' && isAdmin && <LinkSection href="/users" textKey="sdlg.users.text" openKey="sdlg.users.open" testId="settings-users" />}
