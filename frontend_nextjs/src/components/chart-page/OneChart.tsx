@@ -363,7 +363,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   // 1207-A2.1: open trades of the record (Geçmiş) stay in "Zorunlu şartlar" until they end. While the favorites list is open, the record is scanned
   // again after each favorites scan; with the list closed nothing extra loads (the alarm search does not need the record)
   const historyTrend = useAnalysisPrefsStore((s) => s.trend);
-  const historySettings = useMemo<HistorySettings>(() => ({ trend: historyTrend, entryRule: entryRuleOn() }), [historyTrend]);
+  const historyRules = useAnalysisPrefsStore((s) => s.formationRules);
+  const historySettings = useMemo<HistorySettings>(() => ({ trend: historyTrend, entryRule: entryRuleOn(), rules: historyRules }), [historyTrend, historyRules]);
   const scanSlot = useFavoritesScanStore((s) => Object.values(s.doneAt).reduce((a, b) => Math.max(a, b), 0));
   useFormationHistorySync({ active: favorites.ready && favorites.symbols.length > 0 && sidebar.favoritesOpen, accountId, symbols: favorites.symbols, settings: historySettings, offsetSec, tick: scanSlot });
   const historyCopy = useFormationHistoryStore((s) => (accountId ? s.caches[accountId]?.byKey[setKeyOf(historySettings)] : undefined));

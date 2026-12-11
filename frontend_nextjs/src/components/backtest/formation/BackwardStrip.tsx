@@ -13,6 +13,7 @@ import type { HistorySettings } from '@/lib/formation/historyView';
 import { DAY_SEC, dayOf, formatDayInput } from '@/lib/serverTime';
 import type { ApiCursor } from '@/services/formationHistoryApi';
 import { useBtText } from './btText';
+import { useUserPrefsStore } from '@/store/useUserPrefsStore';
 
 /** Bitti şeridinin görünme süresi (ms) */
 const DONE_MS = 4000;
@@ -47,6 +48,8 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
   const { t } = useBtText();
   const fmt = useFormat();
   const scan = useFormationBackwardScan();
+  // 1208-A8 P2: ohne gelesene persönliche Einstellungen (formation_rules) laufen die Aufträge mit der Voreinstellung; der Knopf wartet, die Selbststart auch
+  const prefsSettled = useUserPrefsStore((s) => s.settled);
   // "Tümü": sınır zamanla ilerler, bu yüzden çalışmanın kimliği (`key`) bundan değil `rangeFrom`'dan kurulur
   const start = rangeFrom ?? now - BACKWARD_MAX_DAYS * DAY_SEC;
   const plan = useMemo(() => backwardPlan(cursors, symbols, HISTORY_FORMS, start, now), [cursors, symbols, start, now]);
@@ -69,7 +72,7 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
 
   // Tek ürün: ileri tarama bitince, bu seçim için bir kez kendiliğinden başlar (durdurulan ya da hata veren seçim yeniden başlamaz)
   useEffect(() => {
-    if (!auto || rangeFrom === null || !ready || scan.running || plan.missing === null || autoKey.current === key) return;
+    if (!prefsSettled || !auto || rangeFrom === null || !ready || scan.running || plan.missing === null || autoKey.current === key) return;
     autoKey.current = key;
     begin();
   });
@@ -109,7 +112,7 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
         <div className={`${box} flex-row items-center gap-3 border-border bg-card`} data-testid="bt-back-missing" role="status">
           <Info className="size-4 shrink-0 text-info" aria-hidden />
           <span className="min-w-0 flex-1">{t('btf.back.missing', { from: days.from, to: days.to, products: products(plan.needed.length), time: time(estimateMs(plan)) })}</span>
-          <Button variant="primary" hint={t('btf.back.start.hint')} onClick={begin} data-testid="bt-back-start">{t('btf.back.start')}</Button>
+          <Button variant="primary" hint={prefsSettled ? t('btf.back.start.hint') : t('btf.back.start.wait.hint')} disabled={!prefsSettled} onClick={begin} data-testid="bt-back-start">{t('btf.back.start')}</Button>
         </div>
       )}
       {state === 'running' && (

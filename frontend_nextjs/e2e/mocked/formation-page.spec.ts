@@ -2085,6 +2085,46 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await expect(page.getByText(gartley('EURUSD'))).toHaveCount(0);
   });
 
+  // 1208-A8 P2: dieselbe Regel wie beim Trend, nur mit den Formationsregeln: der Wert kommt wie von einem zweiten Tab über den BroadcastChannel der Einstellungen
+  test('Eine Regel-Änderung mitten im Durchlauf: der Durchlauf mit den alten Regeln meldet nichts und schreibt keinen Stand zurück (1208-A8 P2)', { tag: '@FRM-65' }, async ({ page, worker }) => {
+    worker.state.favorites[DEMO_ID] = ['EURUSD', 'GBPUSD'];
+    serveFixture(worker, NOW);
+    await seed(page, { favoritesEnabled: [DEMO_ID] });
+    await page.addInitScript((key) => {
+      const writes: string[][] = [];
+      (window as unknown as { __alarmWrites: string[][] }).__alarmWrites = writes;
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k: string, v: string) {
+        if (k === key) {
+          try { writes.push(Object.keys(JSON.parse(v).memory ?? {})); } catch { /* kein JSON */ }
+        }
+        return original.call(this, k, v);
+      };
+    }, KEY);
+    let held = 0;
+    await page.route(/\/market\/.*\/rates/, async (route) => {
+      if (new globalThis.URL(route.request().url()).searchParams.get('symbol') === 'GBPUSD') {
+        held += 1;
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+      }
+      await route.fallback().catch(() => undefined);
+    });
+    await page.goto(`/chart?account=${DEMO_ID}`);
+    await expect.poll(() => held, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+    await expect.poll(() => ratesCalls(worker), { timeout: 15_000 }).toBeGreaterThanOrEqual(4);
+    const writes = () => page.evaluate(() => (window as unknown as { __alarmWrites: string[][] }).__alarmWrites.length);
+    const before = await writes();
+    await page.evaluate(() => {
+      const channel = new BroadcastChannel('grid-user-prefs');
+      channel.postMessage({ key: 'formation_rules', value: { rules: { libM15: false, oboM15: true } } });
+      channel.close();
+    });
+    await page.waitForTimeout(2000);
+    const after = await page.evaluate((from) => (window as unknown as { __alarmWrites: string[][] }).__alarmWrites.slice(from), before);
+    expect(after.flat().filter((scope) => scope.startsWith(`${DEMO_ID}|`))).toEqual([]);
+    await expect(page.getByText(gartley('EURUSD'))).toHaveCount(0);
+  });
+
   test('Alarm aus: kein Alarm-Produkt wird gesucht, auch keins ohne Favorit (R1-06)', { tag: '@FRM-43' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, NOW);

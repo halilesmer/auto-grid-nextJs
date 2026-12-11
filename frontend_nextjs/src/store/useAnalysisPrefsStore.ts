@@ -4,6 +4,7 @@ import { DEFAULT_TREND_SETTINGS, type TrendSettings } from '@/lib/formation/para
 import { sanitizeTrendSettings } from '@/lib/formation/trdPath';
 import { encodeTrendTemplates, parseTrendTemplates, type TrendTemplates } from '@/lib/formation/trendTemplates';
 import { writeChartPref } from '@/lib/chart-workspace/chartPrefs';
+import { DEFAULT_FORMATION_RULES, rulesFingerprint, sanitizeFormationRules, type FormationRules } from '@/lib/formation/rules';
 import { DEFAULT_ENTRY_SETTINGS, sanitizeEntrySettings, type EntrySettings } from '@/lib/formation/entrySettings';
 import { DEFAULT_FORMATION_STYLE, sanitizeFormationStyle, type FormationLineRole, type FormationStyle, type LineStyleSpec } from '@/lib/formation/lineStyle';
 
@@ -56,6 +57,14 @@ interface AnalysisPrefsState extends AnalysisPrefs {
   applyTrend: () => void;
   /** Entwurf auf die angewendeten Einstellungen zurücksetzen */
   revertTrend: () => void;
+  /** Einstellbare Formationsregeln (1208-A8, P2): angewendeter Stand; Suche, Verlauf, Alarm und Backtest rechnen damit. Worker-Tercih `formation_rules`; wie `trend` */
+  formationRules: FormationRules;
+  /** Entwurf der Regeln (nicht gespeichert); die Oberfläche kommt mit P3 */
+  formationRulesDraft: FormationRules;
+  setFormationRules: (patch: Partial<FormationRules>) => void;
+  applyFormationRules: () => void;
+  revertFormationRules: () => void;
+  resetFormationRules: () => void;
   /** Stil der Formationslinien je Rolle (A7.1), einer je Browser (A7.2); die Rollen trendUp/trendDown tragen den Trendzug (`trendStyle`) */
   formationStyle: FormationStyle;
   setFormationStyle: (role: FormationLineRole, patch: Partial<LineStyleSpec>) => void;
@@ -67,7 +76,7 @@ interface AnalysisPrefsState extends AnalysisPrefs {
   /** Seçeneklerin hepsini ve dört yeni çizgi rolünü varsayılana döndürür; `keys` verilirse yalnız o seçenekleri */
   resetEntrySettings: (keys?: (keyof EntrySettings)[], roles?: FormationLineRole[]) => void;
   /** S7: kullanıcı tercihlerinden (worker) gelen değeri uygular; kullanıcı eylemleri `writeChartPref` yolunu kullanır. */
-  applyPrefs: (patch: { layers?: Partial<AnalysisPrefs> & { showTrend?: boolean }; trend?: unknown; trendTemplates?: unknown; formationStyle?: unknown; entrySettings?: unknown }) => void;
+  applyPrefs: (patch: { layers?: Partial<AnalysisPrefs> & { showTrend?: boolean }; trend?: unknown; formationRules?: unknown; trendTemplates?: unknown; formationStyle?: unknown; entrySettings?: unknown }) => void;
   previewBackup: AnalysisPrefs | null;
   /** Stil der Formationslinien beim Öffnen der Chart-Einstellungen: Abbrechen stellt ihn wieder her */
   styleBackup: FormationStyle | null;
@@ -79,6 +88,8 @@ interface AnalysisPrefsState extends AnalysisPrefs {
 
 /** Alle Felder gleich (nicht nur die, die die Linie rechnet): so bleibt ein Objekt oder ein Entwurf nur stehen, wenn nichts abweicht */
 const sameSettings = (a: TrendSettings, b: TrendSettings) => (Object.keys(DEFAULT_TREND_SETTINGS) as (keyof TrendSettings)[]).every((key) => a[key] === b[key]);
+
+const sameRules = (a: FormationRules, b: FormationRules) => rulesFingerprint(a) === rulesFingerprint(b);
 
 /** Katman anahtarları (kullanıcı tercihi `analysis_layers`): dokuz katman + trend çizgisi */
 export const layersOf = (s: AnalysisPrefs & { showTrend: boolean }): Record<string, boolean> => {
@@ -123,6 +134,12 @@ export const useAnalysisPrefsStore = create<AnalysisPrefsState>()(
         // Yazma reddedildiyse (tercihler yüklenmedi) çizgi de entwurfu de değişmez
         if (sameSettings(get().trend, trend)) set({ trend: get().trend, trendDraft: sameSettings(draft, get().trend) ? get().trend : draft });
       },
+      formationRules: DEFAULT_FORMATION_RULES,
+      formationRulesDraft: DEFAULT_FORMATION_RULES,
+      setFormationRules: patch => set({ formationRulesDraft: sanitizeFormationRules({ ...get().formationRulesDraft, ...patch }) }),
+      applyFormationRules: () => { const rules = get().formationRulesDraft; writeChartPref('formation_rules', { rules }, () => set({ formationRules: rules })); },
+      revertFormationRules: () => set({ formationRulesDraft: get().formationRules }),
+      resetFormationRules: () => set({ formationRulesDraft: DEFAULT_FORMATION_RULES }),
       trendTemplates: {},
       saveTrendTemplate: (name, settings) => {
         const n = name.trim();
@@ -195,6 +212,11 @@ export const useAnalysisPrefsStore = create<AnalysisPrefsState>()(
           next.trend = sameSettings(stored, cur.trend) ? cur.trend : stored;
           next.trendDraft = sameSettings(cur.trendDraft, cur.trend) ? next.trend : cur.trendDraft;
         }
+        if (patch.formationRules !== undefined) {
+          const stored = sanitizeFormationRules(patch.formationRules);
+          next.formationRules = sameRules(stored, cur.formationRules) ? cur.formationRules : stored;
+          next.formationRulesDraft = sameRules(cur.formationRulesDraft, cur.formationRules) ? next.formationRules : cur.formationRulesDraft;
+        }
         if (patch.trendTemplates !== undefined) next.trendTemplates = parseTrendTemplates(patch.trendTemplates);
         if (patch.formationStyle !== undefined) next.formationStyle = sanitizeFormationStyle(patch.formationStyle);
         if (patch.entrySettings !== undefined) next.entrySettings = sanitizeEntrySettings(patch.entrySettings);
@@ -215,13 +237,13 @@ export const useAnalysisPrefsStore = create<AnalysisPrefsState>()(
       partialize: (s) => {
         const out = { ...DEFAULTS };
         for (const key of Object.keys(DEFAULTS) as (keyof AnalysisPrefs)[]) out[key] = (s.previewBackup ?? s)[key];
-        return { ...out, showTrend: s.showTrend, trend: s.trend, trendTemplates: s.trendTemplates, formationStyle: s.styleBackup ?? s.formationStyle, entrySettings: s.entryBackup ?? s.entrySettings };
+        return { ...out, showTrend: s.showTrend, trend: s.trend, formationRules: s.formationRules, trendTemplates: s.trendTemplates, formationStyle: s.styleBackup ?? s.formationStyle, entrySettings: s.entryBackup ?? s.entrySettings };
       },
       // Wie ThemeSync: erst nach der Hydration lesen (rehydrate() in OneChart und FormationScanRunner), sonst SSR-Abweichung
       skipHydration: true,
       // Nur bekannte boolesche Felder übernehmen (alter/kaputter Speicherstand)
       merge: (persisted, current) => {
-        const p = (persisted ?? {}) as Partial<Record<keyof AnalysisPrefs | 'showTrend' | 'trend' | 'trendTemplates' | 'formationStyle' | 'entrySettings', unknown>>;
+        const p = (persisted ?? {}) as Partial<Record<keyof AnalysisPrefs | 'showTrend' | 'trend' | 'formationRules' | 'trendTemplates' | 'formationStyle' | 'entrySettings', unknown>>;
         const next = { ...current };
         if (typeof p.showTrend === 'boolean') next.showTrend = p.showTrend;
         // Gleiche Werte: das Objekt bleibt, sonst startet jede Auswahlprüfung der Seite die Suche neu (R1-05)
@@ -230,6 +252,9 @@ export const useAnalysisPrefsStore = create<AnalysisPrefsState>()(
         // Ein ungespeicherter Entwurf überlebt das erneute Lesen (anderer Tab schreibt, Ansicht öffnet): sonst verschwindet die Bestätigungsleiste ohne Zutun des Nutzers (R1-04)
         const dirty = !sameSettings(current.trendDraft, current.trend);
         next.trendDraft = dirty ? current.trendDraft : next.trend;
+        const storedRules = sanitizeFormationRules(p.formationRules);
+        next.formationRules = sameRules(storedRules, current.formationRules) ? current.formationRules : storedRules;
+        next.formationRulesDraft = sameRules(current.formationRulesDraft, current.formationRules) ? next.formationRules : current.formationRulesDraft;
         next.trendTemplates = parseTrendTemplates({ templates: p.trendTemplates });
         next.formationStyle = sanitizeFormationStyle(p.formationStyle);
         next.entrySettings = sanitizeEntrySettings(p.entrySettings);

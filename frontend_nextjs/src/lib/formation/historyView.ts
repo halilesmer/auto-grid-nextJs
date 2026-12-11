@@ -7,6 +7,7 @@ import { DAY_SEC } from '@/lib/serverTime';
 import { isEnded, type HistoryForm, type HistoryRecord } from './history';
 import type { ContextTimeframe, TrendSettings } from './params';
 import { RULE_VERSION } from './ruleVersion';
+import { DEFAULT_FORMATION_RULES, rulesFingerprint, rulesKeySuffix, sanitizeFormationRules, type FormationRules } from './rules';
 import { realizedOutcomesOf, singleOutcomesOf } from './trade';
 import { sanitizeTrendSettings, trendFingerprint } from './trdPath';
 import type { TradeStatus } from './tradeStatus';
@@ -20,16 +21,31 @@ export const HISTORY_FIRST_SEC = HISTORY_FIRST_DAYS * DAY_SEC;
 export interface HistorySettings {
   trend: TrendSettings;
   entryRule: boolean;
+  /** Einstellbare Formationsregeln (1208-A8); fehlt das Feld oder gleicht es der Voreinstellung, bleibt der Satzschlüssel wie vor 1208-A8 */
+  rules?: FormationRules;
 }
 
+/** Regeln einer Menge; ältere Aufrufer ohne Feld = Voreinstellung */
+export const rulesOf = (s: Pick<HistorySettings, 'rules'>): FormationRules => s.rules ?? DEFAULT_FORMATION_RULES;
+
 /** Ayar kümesi anahtarı: `trendFingerprint` + giriş kuralı (1202-A3.6.4.1) */
-export const setKeyOf = (s: HistorySettings): string => `${trendFingerprint(s.trend)}|e${s.entryRule ? 1 : 0}`;
+export const setKeyOf = (s: HistorySettings): string => {
+  // Voreinstellung: Schlüssel bleibt wie vor 1208-A8. Der Fingerabdruck hat nie `|` und nur Zeichen des Worker-Musters (siehe rules.ts).
+  return `${trendFingerprint(s.trend)}|e${s.entryRule ? 1 : 0}${rulesKeySuffix(rulesOf(s))}`;
+};
+
+/** Zum Worker geht `rules` nur bei Abweichung (kleiner, und ältere Sätze ohne Feld bleiben gleich lesbar) */
+export const storedSettings = (s: HistorySettings): Omit<HistorySettings, 'rules'> & { rules?: FormationRules } => {
+  const { rules, ...rest } = s;
+  return rules && rulesFingerprint(rules) ? { ...rest, rules } : rest;
+};
 
 /** Worker'dan gelen saklı ayar; bozuksa null */
 export function parseSettings(raw: unknown): HistorySettings | null {
-  const r = raw as { trend?: unknown; entryRule?: unknown } | null;
+  const r = raw as { trend?: unknown; entryRule?: unknown; rules?: unknown } | null;
   if (!r || typeof r !== 'object' || typeof r.trend !== 'object' || r.trend === null) return null;
-  return { trend: sanitizeTrendSettings(r.trend), entryRule: r.entryRule !== false };
+  // Alter Satz ohne `rules`: Voreinstellung (Regelbuch)
+  return { trend: sanitizeTrendSettings(r.trend), entryRule: r.entryRule !== false, rules: sanitizeFormationRules(r.rules) };
 }
 
 /** Satır özeti: tablo ve tarayıcıda saklanan kopya için gereken alanlar */

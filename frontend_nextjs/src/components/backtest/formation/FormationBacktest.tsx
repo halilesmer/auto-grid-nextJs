@@ -87,7 +87,8 @@ export function FormationBacktest() {
   const chartTrend = useAnalysisPrefsStore((s) => s.trend);
   const [rule, setRule] = useState<TrendRule | null>(null);
   const activeRule = rule ?? chartTrend.rule;
-  const settings = useMemo<HistorySettings>(() => ({ trend: { ...chartTrend, rule: activeRule }, entryRule: entryRuleOn() }), [chartTrend, activeRule]);
+  const formationRules = useAnalysisPrefsStore((s) => s.formationRules);
+  const settings = useMemo<HistorySettings>(() => ({ trend: { ...chartTrend, rule: activeRule }, entryRule: entryRuleOn(), rules: formationRules }), [chartTrend, activeRule, formationRules]);
   const setKey = setKeyOf(settings);
 
   const [symbolSel, setSymbolSel] = useState<SymbolSel>({ kind: 'fav' });

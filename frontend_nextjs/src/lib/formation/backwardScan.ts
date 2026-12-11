@@ -13,7 +13,7 @@ import type { ApiCursor, SyncBody } from '@/services/formationHistoryApi';
 import type { ContextInput } from './context';
 import { HISTORY_FORMS, isEnded, recheck, type HistoryForm, type HistoryRecord } from './history';
 import type { HistoryScanRequest, HistoryScanResponse } from './historyScanRun';
-import type { HistorySettings } from './historyView';
+import { storedSettings, type HistorySettings } from './historyView';
 import { CANDLE_TIMEFRAMES, type CandleTimeframe, type ContextTimeframe } from './params';
 import { LOAD_DAYS } from './requests';
 import type { FormationRules } from './rules';
@@ -251,11 +251,11 @@ export async function runBackwardScan(p: BackwardParams): Promise<BackwardResult
         const started = performance.now();
         const { input, holes } = inputOf(loaded, chunk);
         const res = await deps.scan({
-          id: ++reqId, symbol, input, from: chunk.from, to: chunk.to, trend: p.settings.trend, entryRule: p.settings.entryRule, rules: p.rules, open: [], forms: [...forms],
+          id: ++reqId, symbol, input, from: chunk.from, to: chunk.to, trend: p.settings.trend, entryRule: p.settings.entryRule, rules: p.rules ?? p.settings.rules, open: [], forms: [...forms],
         });
         if (!res.ok) throw new Error('scan failed');
         const trades = recheckOpen(res.trades, barsByTf, nowTo);
-        const body = { set_key: p.setKey, settings: p.settings, symbol, versions: versionsOf(forms) };
+        const body = { set_key: p.setKey, settings: storedSettings(p.settings), symbol, versions: versionsOf(forms) };
         // Durdurma parça sınırında etkili olur: hesaplanmış parça yazılır (altı saniyelik iş boşa gitmez), yazım isteği iptal edilmez
         for (const packet of syncPackets(trades, chunk, Math.min(chunk.to, ...holes))) cursors = await deps.sync({ ...body, ...packet }, WRITE_SIGNAL);
         chunksDone += 1;
