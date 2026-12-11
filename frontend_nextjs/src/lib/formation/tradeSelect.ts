@@ -135,7 +135,9 @@ const scopeOf = (form: string): object => {
 /** Prüfliste, Urteil und `invalidBy` (mit `B` und dem gehaltenen Bruch) aus der Messung am Einstieg; Handel, übrige Punkte und Zeichnungen bleiben die von `full` */
 function withEntryReading(full: Candidate, entry: EntryReading): Candidate {
   const checks = entry.checks.map((k) => ({ ...k, drawings: [...new Set(full.drawings.filter((d) => d.rules.includes(k.id)).map((d) => d.id))] }));
-  const { pointHeld: _held, heldPoint: _point, ...rest } = full;
+  const rest = { ...full };
+  delete rest.pointHeld;
+  delete rest.heldPoint;
   const points = { ...full.points };
   delete points.B;
   if (entry.B) points.B = entry.B;
