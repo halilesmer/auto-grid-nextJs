@@ -13,3 +13,16 @@ export const textOverlaps = (svg: Locator): Promise<string[]> =>
         .map((b) => `${a.text} × ${b.text}`),
     );
   });
+
+/** Texte einer Zeichnung, deren Kasten ein Rechteck mit `data-zone` schneidet (Schrift auf einer Zone) */
+export const textOnZones = (svg: Locator): Promise<string[]> =>
+  svg.evaluate((el) => {
+    const zones = [...el.querySelectorAll('rect[data-zone]')].map((z) => z.getBoundingClientRect());
+    return [...el.querySelectorAll('text')]
+      .filter((t) => !t.classList.contains('fill-transparent'))
+      .filter((t) => {
+        const r = t.getBoundingClientRect();
+        return zones.some((z) => r.left < z.right && z.left < r.right && r.top < z.bottom && z.top < r.bottom);
+      })
+      .map((t) => t.textContent ?? '');
+  });

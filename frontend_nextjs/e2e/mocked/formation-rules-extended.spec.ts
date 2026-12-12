@@ -11,7 +11,7 @@ import { barsOf, type Row } from '../fixtures/formation-rows';
 import { FIXTURE_TREND, seedFixtureTrend } from '../fixtures/formation-trend';
 import { msg } from '../fixtures/i18n';
 import { noPriceClock } from '../fixtures/no-price-clock';
-import { textOverlaps } from '../fixtures/svg-text-overlap';
+import { textOnZones, textOverlaps } from '../fixtures/svg-text-overlap';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
 
 const PREF = 'formation_rules';
@@ -34,6 +34,8 @@ const row = (page: Page, id: string) => page.locator(`[data-testid="check-row"][
 const badge = (page: Page) => page.getByTestId('extended-badge');
 const overlay = (page: Page) => page.getByTestId('formation-overlay');
 const toggle = (page: Page) => page.getByRole('switch', { name: msg('sdlg.frules.extended.switch') });
+const extends_ = (page: Page) => page.getByTestId('frules-abcdExtendEliminated-true');
+const stays = (page: Page) => page.getByTestId('frules-abcdExtendEliminated-false');
 const stored = (worker: MockWorker) => (worker.userPrefs.admin?.[PREF] as { rules?: FormationRules } | undefined)?.rules;
 const openRules = async (page: Page) => {
   await page.getByTestId('settings-open').click();
@@ -74,6 +76,57 @@ test.describe('FRM-69 Uzayan AB=CD: Einstellung', { tag: '@FRM-69' }, () => {
     await openRules(page);
     // der Hinweis eines Schalters mit Beschriftung sitzt am (i) daneben
     await tooltipOf(page, page.locator('[data-setting="abcdExtended"]').getByTestId('field-hint'), msg('sdlg.frules.extended.switch.hint'));
+  });
+});
+
+test.describe('FRM-69 Uzayan AB=CD: ausgeschiedene Kandidaten (1212-A22.2)', { tag: '@FRM-69' }, () => {
+  test('Ohne Uzayan AB=CD gesperrt und erklärt; A ist Voreinstellung; B ändert Zeichnung und Zähler und wird mit Uygula gespeichert', async ({ page, worker, dashboard }) => {
+    await dashboard.open(DEMO_ID);
+    await openRules(page);
+    const drawing = page.getByTestId('frules-draw-extended');
+    await expect(extends_(page)).toBeDisabled();
+    await expect(stays(page)).toBeDisabled();
+    await expect(extends_(page)).toHaveAttribute('aria-checked', 'true');
+    await expect(extends_(page)).toContainText(msg('sdlg.frules.extended.elim.default'));
+    // gesperrt: der Zeiger fällt auf den Hinweis-Rahmen um den Knopf
+    await tooltipOf(page, stays(page).locator('xpath=..'), msg('sdlg.frules.extended.elim.disabled.hint'));
+
+    await toggle(page).click();
+    await expect(extends_(page)).toBeEnabled();
+    await expect(drawing).toHaveAttribute('data-eliminated', 'extends');
+    await expect(drawing).toContainText(msg('sdlg.frules.extended.draw.ended'));
+    await expect(drawing).toContainText(msg('sdlg.frules.extended.draw.again'));
+    await expect(drawing).not.toContainText(msg('sdlg.frules.extended.draw.stays'));
+    expect(await textOverlaps(drawing), 'A: Schrift auf Schrift').toEqual([]);
+    expect(await textOnZones(drawing), 'A: Schrift auf Zone').toEqual([]);
+    await tooltipOf(page, extends_(page), msg('sdlg.frules.extended.elim.extends.hint'));
+
+    await stays(page).click();
+    await expect(stays(page)).toHaveAttribute('aria-checked', 'true');
+    await expect(drawing).toHaveAttribute('data-eliminated', 'stays');
+    await expect(drawing).toContainText(msg('sdlg.frules.extended.draw.stays'));
+    await expect(drawing).toContainText(msg('sdlg.frules.extended.draw.clean'));
+    await expect(drawing).not.toContainText(msg('sdlg.frules.extended.draw.again'));
+    expect(await textOverlaps(drawing), 'B: Schrift auf Schrift').toEqual([]);
+    expect(await textOnZones(drawing), 'B: Schrift auf Zone').toEqual([]);
+    await tooltipOf(page, stays(page), msg('sdlg.frules.extended.elim.stays.hint'));
+    await expect(page.getByTestId('frules-diff')).toHaveText(msg('sdlg.frules.diff', { count: 2 }));
+
+    expect(stored(worker)).toBeUndefined();
+    await page.getByTestId('frules-apply').click();
+    await expect.poll(() => stored(worker)).toEqual({ ...D, abcdExtended: true, abcdExtendEliminated: false });
+
+    // Ausschalten: die Wahl bleibt sichtbar, hat aber keine Wirkung und zählt nicht
+    await toggle(page).click();
+    await expect(stays(page)).toBeDisabled();
+    await expect(page.getByTestId('frules-diff')).toHaveText(msg('sdlg.frules.nodiff'));
+    // gespeichert und neu geladen: die Wahl B bleibt, auch wenn Uzayan AB=CD aus ist
+    await page.getByTestId('frules-apply').click();
+    await expect.poll(() => stored(worker)).toEqual({ ...D, abcdExtendEliminated: false });
+    await page.reload();
+    await openRules(page);
+    await expect(toggle(page)).toHaveAttribute('aria-checked', 'false');
+    await expect(stays(page)).toHaveAttribute('aria-checked', 'true');
   });
 });
 

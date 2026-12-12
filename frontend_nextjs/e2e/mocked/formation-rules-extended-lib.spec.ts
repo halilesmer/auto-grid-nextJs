@@ -10,7 +10,7 @@ import { FormationContext } from '../../src/lib/formation/context';
 import { runHistoryScan } from '../../src/lib/formation/historyScanRun';
 import { setKeyOf } from '../../src/lib/formation/historyView';
 import { DEFAULT_TREND_SETTINGS } from '../../src/lib/formation/params';
-import { DEFAULT_FORMATION_RULES, ruleChanged, ruleSettingOf, rulesDiffCountFor, rulesFingerprint, rulesKeySuffix, sanitizeFormationRules, type FormationRules } from '../../src/lib/formation/rules';
+import { DEFAULT_FORMATION_RULES, ruleChanged, ruleSettingOf, rulesDiffCount, rulesDiffCountFor, rulesFingerprint, rulesKeySuffix, sanitizeFormationRules, type FormationRules } from '../../src/lib/formation/rules';
 import { ruleText } from '../../src/lib/formation/ruleTexts';
 import { hitState, reasonOf, type ScanHit } from '../../src/lib/formation/scan';
 import { checkScore } from '../../src/lib/formation/score';
@@ -268,4 +268,124 @@ frm('1212-A22.2 (A): am Level 1 durch eine andere Regel ausgeschieden und Schlus
   expect(c.verdict).toBe('valid');
   expect(state(c, 'ABCD-27')).toBe('unmet');
   expect(c.trade!.entry).toBeCloseTo(150.46, 6);
+});
+
+// ---- 1212-A22.2 als Einstellung (A8-P7): A = auch ausgeschiedene Kandidaten verlängern (Voreinstellung), B = sie bleiben ausgeschieden ----
+
+const B: FormationRules = { ...ON, abcdExtendEliminated: false };
+/** Index 67: breite Gegenkerze, an Level 1 ABCD-27 und ABCD-22 auf derselben Kerze */
+const SAME_CANDLE = [112.5, 116, 119.5, 123, 126.5, 130, 133, 136, 141, 143.5, 147, 149.5];
+/** ABCD-23 (impulsives D-Bein) ab Index 63, der Schluss jenseits der Zone erst bei Index 66: verschiedene Kerzen */
+const OTHER_CANDLE = [112.5, 121, 124.5, 133, 136, 138.6, 138, 140.5, 143.5, 147, 149.5];
+/** Sauber auf 1,382 (Index 67), ABCD-23 dort ab Index 71, Schluss jenseits der Zone bei 150,46 erst bei Index 72 */
+const OUT_AT_1382 = [...X.JUMP, 131, 139.5, 141, 149.5, 152.5, 154.5, 156.8];
+/** Wie `TOUCH_1618`, aber jenseits 1,382 mit kleinen Kerzen (keine volumenstarke Gegenkerze): nur ABCD-22 */
+const CLEAN_1618 = [...X.JUMP, 143.5, 146, 148.5, 151, 154.5, 156.8];
+
+frm('Unteroption: Voreinstellung A; kaputte Werte fallen auf A; ohne Uzayan AB=CD ohne Wirkung (kein eigener Abdruck, zählt nicht)', () => {
+  expect(D.abcdExtendEliminated).toBe(true);
+  expect(sanitizeFormationRules({ abcdExtendEliminated: false }).abcdExtendEliminated).toBe(false);
+  expect(sanitizeFormationRules({ abcdExtendEliminated: 'no' }).abcdExtendEliminated).toBe(true);
+  expect(rulesFingerprint(B)).toBe('ex:1/ee:0');
+  expect(rulesDiffCount(B)).toBe(2);
+  expect(rulesDiffCountFor('ABCD', B)).toBe(2);
+  // Aus-Schalten führt zum Regelbuch-Satz zurück, auch wenn B gewählt blieb
+  const off: FormationRules = { ...B, abcdExtended: false };
+  expect(rulesFingerprint(off)).toBe('');
+  expect(rulesDiffCount(off)).toBe(0);
+  expect(rulesDiffCountFor('ABCD', off)).toBe(0);
+  expect(ruleChanged('ABCD', 'ABCD-30', B)).toBe(true);
+});
+
+frm('B, Ausschluss und Schluss auf derselben Kerze: der Kandidat bleibt ausgeschieden, wie ohne Uzayan AB=CD', () => {
+  const rows = X.after(SAME_CANDLE);
+  for (const idx of [67, 70]) expect(closeOf(rows, idx, B)).toEqual(closeOf(rows, idx, D));
+  expect(closeOf(rows, 70, B).verdict).toBe('invalid');
+  const scan = (r: FormationRules) => {
+    const res = runHistoryScan({ id: 1, symbol: 'TEST', input: { H4: barsOf(X.after([...SAME_CANDLE, 147.5, 145]), H4) }, trend: FIXTURE_TREND, entryRule: true, from: 0, to: END, open: [], forms: ['ABCD'], rules: r });
+    if (!res.ok) throw new Error('scan failed');
+    return res.trades.filter((t) => Math.abs(t.entry - 150.46) < 1e-6);
+  };
+  expect(scan(ON)).toHaveLength(1);
+  expect(scan(B)).toEqual([]);
+});
+
+frm('B, Ausschluss auf einer früheren Kerze als der Schluss: A verlängert, B bleibt bei Level 1', () => {
+  const rows = X.after(OTHER_CANDLE);
+  expect(closeOf(rows, 65, B).invalidBy).toContain('ABCD-23');
+  expect(row(closeOf(rows, 66, ON))?.value).toBe(1.382);
+  for (const idx of [66, 69]) {
+    const c = closeOf(rows, idx, B);
+    expect(row(c)).toBeUndefined();
+    expect(c).toEqual(closeOf(rows, idx, D));
+    expect(c.invalidBy).toEqual(expect.arrayContaining(['ABCD-22', 'ABCD-23']));
+  }
+});
+
+frm('B gilt auf jeder Stufe: bei 1,382 ausgeschieden geht es nicht auf 1,618', () => {
+  const rows = X.after(OUT_AT_1382);
+  expect(row(closeOf(rows, 71, B))?.value).toBe(1.382);
+  expect(row(closeOf(rows, 72, ON))?.value).toBe(1.618);
+  for (const idx of [72, 74]) {
+    const c = closeOf(rows, idx, B);
+    expect(row(c)?.value).toBe(1.382);
+    expect(c.verdict).toBe('invalid');
+    expect(c.invalidBy).toEqual(expect.arrayContaining(['ABCD-22', 'ABCD-23']));
+  }
+});
+
+frm('B, saubere Kandidaten verlängern wie bei A', () => {
+  for (const closes of [X.JUMP, X.TOUCH_1382, CLEAN_1618]) {
+    const rows = X.after(closes);
+    expect(at(rows, B)).toEqual(at(rows, ON));
+  }
+  expect(row(at(X.after(CLEAN_1618), B))?.value).toBe(1.618);
+});
+
+frm('B, breite Gegenkerze als Schlusskerze jenseits 1,382 (ABCD-27 und ABCD-22 auf ihr): A geht auf 1,618, B bleibt', () => {
+  const rows = X.after(X.BEYOND_1382);
+  expect(row(at(rows, ON))?.value).toBe(1.618);
+  const c = at(rows, B);
+  expect(row(c)?.value).toBe(1.382);
+  expect(c.invalidBy).toEqual(expect.arrayContaining(['ABCD-22', 'ABCD-27']));
+});
+
+frm('B bei eigenen Punkten (ohne Einstiegsregel): der an Level 1 ausgeschiedene verlängert nicht', () => {
+  const rows = X.after(SAME_CANDLE);
+  const wick = (idx: number, high: boolean) => ({ time: timeAt(idx), price: high ? rows[idx][1] : rows[idx][2] });
+  const points = { tf: 'H4' as const, a: wick(X.A_IDX, false), b: wick(X.B_IDX, true), c: wick(X.C_IDX, false) };
+  const own = (r: FormationRules) => checkAbcdCandidate(ctxOf(rows, r), END, points);
+  expect(row(own(ON))?.value).toBe(1.382);
+  expect(row(own(B))).toBeUndefined();
+  expect(own(B)).toEqual(own(D));
+});
+
+frm('B schaut nicht voraus: ein Kontext, der zuerst einen späteren Zeitpunkt rechnet, liefert früher dieselbe Stufe und denselben Handel wie ein neuer', () => {
+  // Nur Stufe und Handel: die Zeile ABCD-22 selbst kann aus einem später gerechneten Schnitt stammen (älteres Verhalten von `closedBeyondEarlier`, auch ohne Uzayan AB=CD)
+  const seen = (c: Candidate) => ({ stage: row(c)?.value, entry: c.trade?.entry ?? null, d: c.points.D });
+  for (const closes of [OTHER_CANDLE, OUT_AT_1382, SAME_CANDLE]) {
+    const rows = X.after(closes);
+    const shared = ctxOf(rows, B);
+    analyzeAbcd(shared, END);
+    for (const idx of [65, 66, 67, 71, 72].filter((i) => i < rows.length)) expect(seen(analyzeAbcd(shared, timeAt(idx) + H4)[0].candidate)).toEqual(seen(closeOf(rows, idx, B)));
+  }
+});
+
+frm('1212-A43.1: B, die Zone bricht erst mit dem Schluss: ihr Ausfall (ABCD-10) auf der Schlusskerze eliminiert nicht', () => {
+  // Index 71 (148,5 → 151) bricht die Zone bei 150,5: bei 1,382 gibt es keine zweite Stütze, ABCD-10 fällt mit ihr
+  const rows = X.after(CLEAN_1618);
+  expect(row(closeOf(rows, 70, B))?.value).toBe(1.382);
+  expect(row(closeOf(rows, 71, B))?.value).toBe(1.618);
+});
+
+frm('1212-A43.1: B, ABCD-10 auf einer früheren Kerze eliminiert: die später entstandene Zone verlängert nur bei A', () => {
+  // ohne Zone bei 150,46: Index 54 berührt das Level (ABCD-10 fällt), danach entsteht dort eine Zone, Index 59 schließt jenseits von ihr
+  const rows = X.after([...X.JUMP, 143.5, 147, 149.5, 147, 144.5, 146, 149, 152, 154], X.VORLAUF_NO_1382);
+  expect(closeOf(rows, 54, B).invalidBy).toEqual(['ABCD-10']);
+  expect(row(closeOf(rows, 59, ON))?.value).toBe(1.618);
+  for (const idx of [59, 60]) {
+    const c = closeOf(rows, idx, B);
+    expect(row(c)?.value).toBe(1.382);
+    expect(c.invalidBy).toEqual(expect.arrayContaining(['ABCD-10', 'ABCD-22']));
+  }
 });

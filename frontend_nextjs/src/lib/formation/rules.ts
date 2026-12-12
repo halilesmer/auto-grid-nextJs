@@ -30,6 +30,8 @@ export interface FormationRules {
   abcdPerfect: AbcdPerfect;
   /** AB=CD: nach einem Schluss jenseits der Zone am D-Ziel rückt D auf 1,382, dann 1,618 (ABCD-30); Voreinstellung aus */
   abcdExtended: boolean;
+  /** Nur mit `abcdExtended`: verlängert auch ein AB=CD, das am Level durch eine andere Regel als ABCD-22 ausgeschieden ist (1212-A22.2; A = ja, Voreinstellung) */
+  abcdExtendEliminated: boolean;
   gartleyC: GartleyC;
   harmonicEntry: HarmonicEntryMode;
   /** LIB-16: Libra auf M15 suchen */
@@ -46,6 +48,7 @@ export const DEFAULT_FORMATION_RULES: Readonly<FormationRules> = Object.freeze({
   abcdDeepestC: ABCD_PARAMS.maxCorrection,
   abcdPerfect: 'off',
   abcdExtended: false,
+  abcdExtendEliminated: true,
   gartleyC: 'x886',
   harmonicEntry: ENTRY_PARAMS.butterflyCrab,
   libM15: LIB_PARAMS.allowM15,
@@ -64,6 +67,7 @@ export function sanitizeFormationRules(raw: unknown): FormationRules {
     abcdDeepestC: ABCD_DEEPEST_C.find((x) => x === p.abcdDeepestC) ?? d.abcdDeepestC,
     abcdPerfect: ABCD_PERFECT.find((x) => x === p.abcdPerfect) ?? d.abcdPerfect,
     abcdExtended: bool(p.abcdExtended, d.abcdExtended),
+    abcdExtendEliminated: bool(p.abcdExtendEliminated, d.abcdExtendEliminated),
     gartleyC: GARTLEY_C.find((x) => x === p.gartleyC) ?? d.gartleyC,
     harmonicEntry: HARMONIC_ENTRY_MODES.find((x) => x === p.harmonicEntry) ?? d.harmonicEntry,
     libM15: bool(p.libM15, d.libM15),
@@ -73,6 +77,13 @@ export function sanitizeFormationRules(raw: unknown): FormationRules {
   };
 }
 
+/**
+ * Weicht die Einstellung wirksam ab? „Ausgeschiedene verlängern“ hat ohne Uzayan AB=CD keine Wirkung: gezählt, führte das Ausschalten nicht zum
+ * Regelbuch-Satz (eigener Verlauf und Alarmschlüssel bei gleichen Ergebnissen)
+ */
+const deviates = (rules: FormationRules, k: keyof FormationRules): boolean =>
+  rules[k] !== DEFAULT_FORMATION_RULES[k] && (k !== 'abcdExtendEliminated' || rules.abcdExtended);
+
 /** Anhang für Schlüssel (Suche, Satz, Alarm): leer für die Voreinstellung, sonst `|r` + Fingerabdruck. Alle Schlüssel mit Voreinstellung bleiben so wie vor 1208-A8 */
 export const rulesKeySuffix = (rules: FormationRules): string => {
   const fp = rulesFingerprint(rules);
@@ -81,7 +92,7 @@ export const rulesKeySuffix = (rules: FormationRules): string => {
 
 /** Anzahl der Einstellungen, die von der Regelbuch-Voreinstellung abweichen (Anzeige „Kural kitabından N fark“ in Verlaufssatz, Einstellungen und Backtest) */
 export const rulesDiffCount = (rules: FormationRules): number =>
-  (Object.keys(DEFAULT_FORMATION_RULES) as (keyof FormationRules)[]).filter((k) => rules[k] !== DEFAULT_FORMATION_RULES[k]).length;
+  (Object.keys(DEFAULT_FORMATION_RULES) as (keyof FormationRules)[]).filter((k) => deviates(rules, k)).length;
 
 /** Registerkarten des Bereichs „Formasyon kuralları“ */
 export type FormationRulesTab = 'abcd' | 'gar' | 'but' | 'lib' | 'obo';
@@ -114,7 +125,7 @@ export const ruleSettingOf = (id: string): RuleSetting | null => ROW_SETTINGS[id
 
 /** Einstellungen, die eine Formation selbst liest (ohne Wirkungen über fremde Bedingungen wie ABCD-16, LIB-10, CYP-10) */
 const FORM_SETTINGS: Partial<Record<ScanFormation, (rules: FormationRules) => (keyof FormationRules)[]>> = {
-  ABCD: () => ['abcdDeepestC', 'abcdPerfect', 'abcdExtended'],
+  ABCD: () => ['abcdDeepestC', 'abcdPerfect', 'abcdExtended', 'abcdExtendEliminated'],
   // Die AB=CD-Tiefe wirkt auf den Gartley nur, wenn er ihr folgt
   GAR: (r) => (r.gartleyC === 'abcd' ? ['gartleyC', 'abcdDeepestC'] : ['gartleyC']),
   BUT: () => ['harmonicEntry'],
@@ -127,7 +138,7 @@ const FORM_SETTINGS: Partial<Record<ScanFormation, (rules: FormationRules) => (k
 
 /** Vom Regelbuch abweichende Einstellungen, die die Formation liest */
 const changedSettings = (form: ScanFormation, rules: FormationRules): (keyof FormationRules)[] =>
-  (FORM_SETTINGS[form]?.(rules) ?? []).filter((k) => rules[k] !== DEFAULT_FORMATION_RULES[k]);
+  (FORM_SETTINGS[form]?.(rules) ?? []).filter((k) => deviates(rules, k));
 
 /** Wie `rulesDiffCount`, aber nur über die Einstellungen der Formation (Marke in der Formationskarte) */
 export const rulesDiffCountFor = (form: ScanFormation, rules: FormationRules): number => changedSettings(form, rules).length;
@@ -143,6 +154,7 @@ const KEYS: Record<keyof FormationRules, string> = {
   abcdDeepestC: 'ac',
   abcdPerfect: 'ap',
   abcdExtended: 'ex',
+  abcdExtendEliminated: 'ee',
   gartleyC: 'gc',
   harmonicEntry: 'he',
   libM15: 'lm',
@@ -157,7 +169,7 @@ const KEYS: Record<keyof FormationRules, string> = {
  */
 export function rulesFingerprint(rules: FormationRules): string {
   return (Object.keys(KEYS) as (keyof FormationRules)[])
-    .filter((k) => rules[k] !== DEFAULT_FORMATION_RULES[k])
+    .filter((k) => deviates(rules, k))
     .map((k) => `${KEYS[k]}:${typeof rules[k] === 'boolean' ? Number(rules[k]) : rules[k]}`)
     .join('/');
 }

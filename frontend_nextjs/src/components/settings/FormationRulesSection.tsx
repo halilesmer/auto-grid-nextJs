@@ -44,7 +44,7 @@ function flash(el: HTMLElement) {
 }
 
 /** Bir seçenek (role=radio, aria-checked); kural kitabı değerinde „Kural kitabı“ etiketi taşır, seçili olsun olmasın */
-function Choice({ testId, on, label, hint, book, onClick, desc }: { testId: string; on: boolean; label: ReactNode; hint: string; book: boolean; onClick: () => void; desc?: string }) {
+function Choice({ testId, on, label, hint, book, onClick, desc, disabled }: { testId: string; on: boolean; label: ReactNode; hint: string; book: boolean; onClick: () => void; desc?: string; disabled?: boolean }) {
   const t = useT();
   const mark = book && (
     <span data-testid="frules-book" className="ml-2 rounded-full border border-secondary/60 px-1.5 text-[10px] font-normal text-secondary">
@@ -59,8 +59,10 @@ function Choice({ testId, on, label, hint, book, onClick, desc }: { testId: stri
         aria-checked={on}
         data-testid={testId}
         onClick={onClick}
+        disabled={disabled}
         className={cn(
-          'cursor-pointer text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          // gesperrt: Zeiger fällt durch auf den Hinweis, der sagt, warum
+          'cursor-pointer text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none',
           desc
             ? 'flex w-full items-start gap-3 rounded-lg border px-3 py-2.5'
             : 'inline-flex min-h-9 items-center rounded-lg border px-3.5 text-sm',
@@ -183,10 +185,39 @@ export default function FormationRulesSection({ tab }: { tab: FormationRulesTab 
         )}
 
         {tab === 'abcd' && (
-          <Card title={t('sdlg.frules.extended.title')} drawing={<ExtendedDrawing on={draft.abcdExtended} />}>
+          <Card title={t('sdlg.frules.extended.title')} drawing={<ExtendedDrawing on={draft.abcdExtended} extendEliminated={draft.abcdExtendEliminated} />}>
             <p className="text-[13px] leading-relaxed text-muted-foreground">{t('sdlg.frules.extended.desc')}</p>
             <div data-setting="abcdExtended" tabIndex={-1} className={FLASH}>
               <Switch id="frules-abcdExtended" checked={draft.abcdExtended} onChange={(v) => setRules({ abcdExtended: v })} label={t('sdlg.frules.extended.switch')} hint={t('sdlg.frules.extended.switch.hint')} />
+            </div>
+            {/* 1212-A22.2: ohne Uzayan AB=CD ohne Wirkung, darum sichtbar, aber gesperrt (wie libM15NeedsH4). Kein „Kural kitabı“: das Buch verlängert nicht */}
+            <div className={cn('flex flex-col gap-2 border-l-2 border-border pl-3', !draft.abcdExtended && 'opacity-50')}>
+              <div className="text-[13px] font-semibold">{t('sdlg.frules.extended.elim.title')}</div>
+              <div role="radiogroup" aria-label={t('sdlg.frules.extended.elim.title')} data-setting="abcdExtendEliminated" tabIndex={-1} className={cn(FLASH, 'flex flex-col gap-2')}>
+                {([true, false] as const).map((v) => {
+                  const key = v ? 'extends' : 'stays';
+                  return (
+                    <Choice
+                      key={key}
+                      testId={`frules-abcdExtendEliminated-${v}`}
+                      on={draft.abcdExtendEliminated === v}
+                      disabled={!draft.abcdExtended}
+                      label={
+                        <>
+                          {t(`sdlg.frules.extended.elim.${key}`)}
+                          {v === D.abcdExtendEliminated && (
+                            <span className="ml-2 rounded-full border border-border px-1.5 text-[10px] font-normal text-muted-foreground">{t('sdlg.frules.extended.elim.default')}</span>
+                          )}
+                        </>
+                      }
+                      desc={t(`sdlg.frules.extended.elim.${key}.desc`)}
+                      hint={t(draft.abcdExtended ? `sdlg.frules.extended.elim.${key}.hint` : 'sdlg.frules.extended.elim.disabled.hint')}
+                      book={false}
+                      onClick={put('abcdExtendEliminated', v)}
+                    />
+                  );
+                })}
+              </div>
             </div>
             <p className="text-xs text-secondary">{t('sdlg.frules.extended.book')}</p>
           </Card>

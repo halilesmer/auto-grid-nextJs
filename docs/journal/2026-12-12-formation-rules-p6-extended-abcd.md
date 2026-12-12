@@ -65,7 +65,7 @@ areas: [frontend, tests, docs]
 | ![card light](images/2026-12-12-formation-rules-p6-card-light.png) | ![card dark](images/2026-12-12-formation-rules-p6-card-dark.png) |
 
 ## Open points
-- [ ] Known limit of the 1212-A22.2 test: the case where the other exclusion and the close beyond the zone are on different candles has no test. It could not be built in a hand-made series. The test covers both events on the same candle.
+- [x] Known limit of the 1212-A22.2 test (other exclusion and close beyond the zone on different candles): covered by P7 (`2026-12-12-formation-rules-p7-extend-ended.md`).
 - [ ] A wick beyond 1.618 × AB removes a candidate without a trade (`maxCdAb`, plan 1211-B6.1 "as today"). At stage 1.618 a trade with a later entry (reversal candle) is then strict. The coordinator asks Halil; no change here.
 - [ ] Speed with the setting on (numbers above). About half is the zone work, half the entry rule of the extended candidates.
 - [ ] `closedBeyondEarlier`: store the candle of the hit and compare it with the asked time (older behaviour, see above).
