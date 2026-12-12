@@ -44,7 +44,7 @@ export interface Drawing {
   /** Trendrichtung der Zeichnung (TRD-14): buy = Aufwärtstrend (grün), sell = Abwärtstrend (rot) */
   side?: Side;
   /** Beschriftung eines Labels mit einem Anker; fehlt das Feld, heißt es „Level 1“ (mit zwei Ankern: Stop und Ziel) */
-  label?: 'stop' | 'target' | 'bigTarget' | 'entry';
+  label?: 'stop' | 'target' | 'bigTarget' | 'entry' | 'ext1382' | 'ext1618' | 'passedLevelOne' | 'passed1382';
 }
 
 /**
@@ -65,6 +65,8 @@ export interface Check {
   inactive?: true;
   /** Veto-Zeile (A40.2): ein Ausschluss, der das Urteil nicht ändert; Handelsblock, Checkliste und Kandidatenliste zeigen ihn. Die Zeile kommt erst nach `settle` in die Liste, Urteil und `invalidBy` sehen sie nie */
   veto?: true;
+  /** nur Auskunft: steht in der Liste, zählt aber nicht in die Punkte (ABCD-30) */
+  info?: true;
 }
 
 /**

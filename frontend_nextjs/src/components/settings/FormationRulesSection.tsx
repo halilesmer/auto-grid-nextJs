@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { useSettingsDialogStore } from '@/store/useSettingsDialogStore';
 import { useUserPrefsStore } from '@/store/useUserPrefsStore';
-import { AbcdDepthDrawing, EntryDrawing, GartleyDrawing, LibraDrawing, OboDrawing, PerfectDrawing } from './FormationRuleDrawings';
+import { AbcdDepthDrawing, EntryDrawing, ExtendedDrawing, GartleyDrawing, LibraDrawing, OboDrawing, PerfectDrawing } from './FormationRuleDrawings';
 import { PrefLoadBadge, PrefStatusBadge, usePrefsLock } from './parts';
 
 export type { FormationRulesTab };
@@ -179,6 +179,16 @@ export default function FormationRulesSection({ tab }: { tab: FormationRulesTab 
             <div className="text-xs text-muted-foreground" data-testid="frules-abcd-reach">
               {reach > 0 ? t('sdlg.frules.abcd.reach', { pct: f.number(reach / 100, { maximumFractionDigits: 3 }) }) : t('sdlg.frules.abcd.reach.none')}
             </div>
+          </Card>
+        )}
+
+        {tab === 'abcd' && (
+          <Card title={t('sdlg.frules.extended.title')} drawing={<ExtendedDrawing on={draft.abcdExtended} />}>
+            <p className="text-[13px] leading-relaxed text-muted-foreground">{t('sdlg.frules.extended.desc')}</p>
+            <div data-setting="abcdExtended" tabIndex={-1} className={FLASH}>
+              <Switch id="frules-abcdExtended" checked={draft.abcdExtended} onChange={(v) => setRules({ abcdExtended: v })} label={t('sdlg.frules.extended.switch')} hint={t('sdlg.frules.extended.switch.hint')} />
+            </div>
+            <p className="text-xs text-secondary">{t('sdlg.frules.extended.book')}</p>
           </Card>
         )}
 

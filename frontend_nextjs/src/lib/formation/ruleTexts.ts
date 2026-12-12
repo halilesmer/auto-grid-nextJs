@@ -48,6 +48,7 @@ export const RULE_TEXTS: Record<string, Text> = {
   'ABCD-26': ['Trend D’den önce döndü, C kırıldı', 'The trend turned before D and broke C', 'Trend dreht vor D und bricht C'],
   'ABCD-27': ['Girişte hacimli ters mum (ilk test hariç)', 'A candle with volume against the trade at the entry (except the first test)', 'Beim Einstieg eine volumenstarke Kerze gegen den Trade (außer beim ersten Test)'],
   'ABCD-28': ['D, BC inversion 1,618 / 2,0 / 2,618 seviyesine yakın', 'D is near a BC inversion of 1.618, 2.0 or 2.618', 'D liegt nahe einer BC-Inversion von 1,618, 2,0 oder 2,618'],
+  'ABCD-30': ['Uzayan AB=CD: fiyat D bölgesini dönmeden geçti; D, AB’nin yandaki katında aranır', 'Extended AB=CD: the price passed the D area without turning; D is sought at this multiple of AB', 'Verlängertes AB=CD: der Kurs ist ohne Umkehr über den D-Bereich hinaus; D wird bei diesem Vielfachen von AB gesucht'],
   'ABCD-29': ['Perfect AB=CD: C, AB’nin %61,8’inde; BC × 1,618 Seviye 1’e denk gelir', 'Perfect AB=CD: C is at 61.8% of AB; BC × 1.618 meets level 1', 'Perfect AB=CD: C bei 61,8 % von AB; BC × 1,618 trifft Level 1'],
 
   'GAR-01': FRACTAL_AB,
@@ -272,7 +273,17 @@ function ownText(id: string, rules: FormationRules): Text | null {
   return null;
 }
 
-/** Kurztext der Bedingung in der Sprache mit den angewendeten Regeln; null, wenn keiner geschrieben ist */
-export function ruleText(locale: Locale, id: string, rules: FormationRules = DEFAULT_FORMATION_RULES): string | null {
-  return (ownText(id, rules) ?? RULE_TEXTS[id])?.[INDEX[locale]] ?? null;
+/** ABCD-30 mit der Stufe: die Zeilen, die „Level 1“ sagen, messen beim verlängerten AB=CD dort (1212-A29.1) */
+function extendedText(level: number): Text {
+  return [
+    `Uzayan AB=CD: Seviye 1 dönmeden geçildi; bu adayda „Seviye 1“ satırları ${dec('tr', level)} seviyesini ölçer`,
+    `Extended AB=CD: level 1 was passed without a turn; on this candidate the “level 1” rows measure level ${dec('en', level)}`,
+    `Verlängertes AB=CD: Level 1 wurde ohne Umkehr überschritten; bei diesem Kandidaten messen die „Level 1“-Zeilen das Level ${dec('de', level)}`,
+  ];
+}
+
+/** Kurztext der Bedingung in der Sprache mit den angewendeten Regeln; null, wenn keiner geschrieben ist. `value`: gemessener Wert der Zeile */
+export function ruleText(locale: Locale, id: string, rules: FormationRules = DEFAULT_FORMATION_RULES, value?: number): string | null {
+  const own = id === 'ABCD-30' && value !== undefined ? extendedText(value) : ownText(id, rules);
+  return (own ?? RULE_TEXTS[id])?.[INDEX[locale]] ?? null;
 }

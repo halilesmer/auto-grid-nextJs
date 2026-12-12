@@ -4,7 +4,7 @@
 > Aktualisieren: `scripts/features/run.sh` (oder in Claude Code `/feature-test`).
 > Manuelles Ergebnis eintragen: `scripts/features/run.sh sign ENG-13 bestanden`.
 
-**Stand:** 2026-12-12 · **268/321** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
+**Stand:** 2026-12-12 · **268/322** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
 
 Legende: 🧪 unit · 🔌 api · 🖥️ e2e (gemockt) · 🌐 live (DEMO-Konto) · 👤 manuell — ✅ bestanden · ❌ fehlgeschlagen · 🐞 bekannter Fehler (xfail) · ⏭️ übersprungen · ⏳ noch kein Ergebnis
 
@@ -29,7 +29,7 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
 | 13 | **UI** – Oberfläche | 32/32 |
 | 14 | **ANA** – Analyse (Chart, Statistik, Backtest) | 26/30 |
 | 15 | **BKT** – Backtest (Musterlösungen, Nachbau, Rechner) | 26/37 |
-| 16 | **FRM** – Formationserkennung | 50/65 |
+| 16 | **FRM** – Formationserkennung | 50/66 |
 | 17 | **NWS** – Nachrichten (Wirtschaftskalender) | 1/3 |
 | 18 | **TLS** – Werkzeuge (Rechner) | 1/1 |
 
@@ -1429,6 +1429,10 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - 1208-A8, Phase 1, P5. Neue Einstellung `abcdPerfect` im Tab AB=CD: „Kapalı“ (Regelbuch, Voreinstellung), „İşaretle“, „Yalnız Perfect“, mit Zeichnung. Perfect heißt: |Level 1 − (C ± 1,618 × BC)| höchstens 0,5 × ATR(14) am D (1212-A16.1); gemessen wird das D-Ziel, nicht das erreichte D. „İşaretle“ setzt am Perfect AB=CD die Marke „Perfect“ am Kandidaten und die Verstärkungszeile ABCD-29, alle anderen AB=CD bleiben unverändert. „Yalnız Perfect“: andere AB=CD werden nicht gewählt, nicht gemeldet und nicht aufgezeichnet; die Einstellung hat einen eigenen Verlaufssatz. Eigene Punkte werden nie gefiltert; AB=CD innerhalb anderer Formationen ist nicht betroffen. Bedingungszeilen mit Zahnrad, deren Einstellung für die Formation zählt und vom Regelbuch abweicht, tragen die Marke „senin ayarın“ zwischen Text und Zahnrad (angewendeter Stand, nicht der Entwurf; 1212-A12.1).
   - **Prüfung:** Playwright-Tests formation-rules-perfect.spec.ts und formation-rules-perfect-lib.spec.ts (@FRM-68) ausführen: Grenzfälle von Hand gerechnet, Zeile und Marke, „Yalnız Perfect“ in Suche und Verlauf, Marke „senin ayarın“, Hinweise (UI-07); dazu die beiden Golden-Dateien unverändert. → Einstellungen → Formasyon kuralları → AB=CD und eine AB=CD-Karte in Hell und Dunkel ansehen (13 bis 26 Zoll).
   - **Erwartet:** Mit „Kapalı“ bleiben Ausgabe und Karte wie vorher; „Yalnız Perfect“ zeigt nur Perfect AB=CD.
+- [ ] **FRM-69** Formationsregeln: verlängertes AB=CD (1,382 und 1,618) — 🖥️ e2e ⏳ · 👤 manuell ⏳
+  - 1208-A8, Phase 1, P6. Neue Einstellung `abcdExtended` im Tab AB=CD (Schalter „Uzayan AB=CD“, Voreinstellung aus = Regelbuch), mit Zeichnung. An: schließt eine Kerze jenseits der Zone am D (das Ereignis von ABCD-22, 1212-A20.1), rückt das D-Ziel von Level 1 auf AB × 1,382, dann auf AB × 1,618; Einstieg, Stop und Ziel gelten mit den AB=CD-Regeln am neuen Level, alle Bedingungen werden dort gemessen. Ohne Zone kein Ereignis, also kein Schritt (1212-A22.1). War am Level schon ein Handel offen, rückt es nicht (1212-A20.2). Beim verlängerten AB=CD weder Erken dönüş noch C-Bein-Handel (1212-A22.3); jenseits von 1,618 × AB fällt es wie bisher weg. Zählende Kerzen am neuen Level sind erst die nach der auslösenden Kerze. Sichtbar: Marke „Uzayan AB=CD · Stufe“ am Kandidaten, Auskunftszeile ABCD-30 mit Marke „bilgi“ (1212-A26.1: zählt weder in die Punkte noch ins Urteil) und Zahnrad, die überschrittenen Level als Linien im Chart. Eigener Verlaufssatz und Alarmschlüssel über den Regelabdruck.
+  - **Prüfung:** Playwright-Tests formation-rules-extended.spec.ts und formation-rules-extended-lib.spec.ts (@FRM-69) ausführen: Stufen 1,382 und 1,618 von Hand gerechnet, kein Schritt ohne Zone oder nach einem Handel, Einstieg erst nach der auslösenden Kerze, Verlauf, Hinweise (UI-07); dazu die beiden Golden-Dateien unverändert. → Einstellungen → Formasyon kuralları → AB=CD und eine verlängerte AB=CD-Karte in Hell und Dunkel ansehen (13 bis 26 Zoll).
+  - **Erwartet:** Mit „aus“ bleiben Ausgabe und Karte wie vorher; „an“ zeigt das AB=CD an der neuen Stufe mit Marke, Zeile und den überschrittenen Leveln.
 
 ## 17. NWS – Nachrichten (Wirtschaftskalender)
 

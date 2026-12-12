@@ -42,6 +42,43 @@ export function AbcdDepthDrawing({ depth, pct }: { depth: number; pct: (n: numbe
 }
 
 /**
+ * Uzayan AB=CD: fiyat Seviye 1 bölgesinin ötesinde kapanır (mum), D bölgesi 1,382’ye, sonra 1,618’e taşınır; 1,618 ötesinde aday düşer. Kapalıyken
+ * aday kapanışta düşer: uzama soluk ve kesik çizilir.
+ */
+export function ExtendedDrawing({ on }: { on: boolean }) {
+  const t = useT();
+  const f = useFormat();
+  const k = (n: number) => f.number(n, { maximumFractionDigits: 3 });
+  const zone = on ? 'fill-success/15' : 'fill-muted-foreground/10';
+  return (
+    <svg viewBox="0 0 300 170" role="img" aria-label={t('sdlg.frules.extended.aria')} className={FRAME} data-testid="frules-draw-extended" data-on={on}>
+      <rect x="120" y="70" width="140" height="7" className="fill-success/15" />
+      <rect x="120" y="47" width="140" height="7" className={zone} />
+      <rect x="120" y="33" width="140" height="7" className={zone} />
+      <line x1="20" y1="70" x2="260" y2="70" className={LEVEL} strokeDasharray="4 3" />
+      <line x1="20" y1="47" x2="260" y2="47" className={on ? LEVEL : GRID} strokeDasharray="4 3" />
+      <line x1="20" y1="33" x2="260" y2="33" className={on ? LEVEL : GRID} strokeDasharray="4 3" />
+      <text x="266" y="74" className="fill-secondary" fontSize="9">{k(1)}</text>
+      <text x="266" y="51" className={on ? 'fill-secondary' : LABEL} fontSize="9">{k(1.382)}</text>
+      <text x="266" y="37" className={on ? 'fill-secondary' : LABEL} fontSize="9">{k(1.618)}</text>
+      <polyline points="20,155 80,100 120,130 170,75" fill="none" className="stroke-foreground" strokeWidth="2" />
+      {/* Kapanış Seviye 1 bölgesinin ötesinde */}
+      <line x1="178" y1="55" x2="178" y2="80" className="stroke-foreground" />
+      <rect x="174" y="60" width="8" height="16" className="fill-foreground" />
+      <polyline points="182,60 206,47 222,54 244,33" fill="none" className={on ? 'stroke-primary' : 'stroke-muted-foreground'} strokeWidth="2" strokeDasharray={on ? undefined : '4 3'} />
+      <circle cx="206" cy="47" r="3.5" className={on ? 'fill-success' : 'fill-muted-foreground'} />
+      <circle cx="244" cy="33" r="3.5" className={on ? 'fill-success' : 'fill-muted-foreground'} />
+      <text x="12" y="165" className={PT}>A</text>
+      <text x="74" y="93" className={PT}>B</text>
+      <text x="122" y="143" className={PT}>C</text>
+      <text x="188" y="96" className={LABEL} fontSize="9">{t('sdlg.frules.extended.draw.close')}</text>
+      {!on && <text x="188" y="110" className="fill-warning" fontSize="9">{t('sdlg.frules.extended.draw.drop')}</text>}
+      <text x="180" y="20" className={LABEL} fontSize="9">{`${k(1.618)} ${t('sdlg.frules.extended.draw.limit')}`}</text>
+    </svg>
+  );
+}
+
+/**
  * Perfect AB=CD: oben C bei 0,618 (BC × 1,618 = Level 1, Perfect), unten ein anderes AB=CD mit flacherem C. Die Wahl ändert, was mit beiden
  * geschieht: Kapalı = beide gleich; İşaretle = Marke am Perfect; Yalnız Perfect = das andere wird nicht gezeigt.
  */

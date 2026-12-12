@@ -54,13 +54,13 @@ export function buildShotData(input: {
 }): ShotData {
   const { hit, symbol, stamp, locale, rules, t, number } = input;
   const { candidate } = hit;
-  const counted = candidate.checks.filter((c) => !c.inactive);
+  const counted = candidate.checks.filter((c) => !c.inactive && !c.info);
   const required = counted.filter((c) => c.kind === 'required');
   const bonus = counted.filter((c) => c.kind === 'bonus');
   const unmeasurable = required.filter((c) => c.state === 'unmeasurable').length;
   const form = t(`formation.form.${hit.form}` as MessageKey);
   const requiredScore = `${t('formation.score.required')} ${required.filter((c) => c.state === 'met').length}/${required.length}`;
-  const hasInactive = counted.length < candidate.checks.length;
+  const hasInactive = candidate.checks.some((c) => c.inactive);
   const legendStates: ShotState[] = ['met', 'unmet', 'unmeasurable', 'excluded', ...(hasInactive ? ['inactive' as const] : [])];
   return {
     title: `${form} ${t(`formation.side.${candidate.side}` as MessageKey)} · ${symbol} · ${hit.tf}`,
@@ -79,7 +79,8 @@ export function buildShotData(input: {
           const state = rowState(c);
           return {
             state,
-            text: ruleText(locale, c.id, rules) ?? c.id,
+            // Auskunftszeile (1212-A26.1): die Marke steht im Text, sonst sähe sie wie eine gezählte Verstärkung aus
+            text: `${ruleText(locale, c.id, rules, c.value) ?? c.id}${c.info ? ` (${t('formation.mark.info')})` : ''}`,
             stateLabel: t(`formation.state.${state}` as MessageKey),
             value: c.value === undefined ? '' : number(c.value, { maximumFractionDigits: 3 }),
           };

@@ -223,6 +223,8 @@ export const ABCD_PARAMS = {
   lookbackPivots: 6,
   /** ABCD-08 (Annahme): D gilt als erreicht, wenn der Kurs höchstens diesen Anteil von AB vor Level 1 endet */
   tolerance: 0.05,
+  /** Verlängertes AB=CD (1208-A8, ABCD-30, nur mit der Einstellung): Stufen des D-Ziels nach Level 1, als Vielfache von AB ab C */
+  extendTo: [1.382, 1.618],
   /**
    * 1123-A (Annahme, Halil kann die Zahl ändern): Proportion des D-Beins. Ist der Handel beendet und liegt D weiter als dieses Vielfache von AB
    * jenseits von C (CD/AB), ist die Proportion verloren: das AB=CD wird nicht mehr gewählt, die Suche geht mit dem nächsten Tripel weiter.

@@ -28,6 +28,8 @@ export interface FormationRules {
   /** AB=CD: tiefste Korrektur C als Anteil von AB (`ABCD_DEEPEST_C`); auch für das C-Bein und die AB=CD in der tieferen Zeiteinheit */
   abcdDeepestC: number;
   abcdPerfect: AbcdPerfect;
+  /** AB=CD: nach einem Schluss jenseits der Zone am D-Ziel rückt D auf 1,382, dann 1,618 (ABCD-30); Voreinstellung aus */
+  abcdExtended: boolean;
   gartleyC: GartleyC;
   harmonicEntry: HarmonicEntryMode;
   /** LIB-16: Libra auf M15 suchen */
@@ -43,6 +45,7 @@ export interface FormationRules {
 export const DEFAULT_FORMATION_RULES: Readonly<FormationRules> = Object.freeze({
   abcdDeepestC: ABCD_PARAMS.maxCorrection,
   abcdPerfect: 'off',
+  abcdExtended: false,
   gartleyC: 'x886',
   harmonicEntry: ENTRY_PARAMS.butterflyCrab,
   libM15: LIB_PARAMS.allowM15,
@@ -60,6 +63,7 @@ export function sanitizeFormationRules(raw: unknown): FormationRules {
   return {
     abcdDeepestC: ABCD_DEEPEST_C.find((x) => x === p.abcdDeepestC) ?? d.abcdDeepestC,
     abcdPerfect: ABCD_PERFECT.find((x) => x === p.abcdPerfect) ?? d.abcdPerfect,
+    abcdExtended: bool(p.abcdExtended, d.abcdExtended),
     gartleyC: GARTLEY_C.find((x) => x === p.gartleyC) ?? d.gartleyC,
     harmonicEntry: HARMONIC_ENTRY_MODES.find((x) => x === p.harmonicEntry) ?? d.harmonicEntry,
     libM15: bool(p.libM15, d.libM15),
@@ -95,6 +99,7 @@ export interface RuleSetting {
 const ROW_SETTINGS: Record<string, RuleSetting> = {
   'ABCD-06': { tab: 'abcd', setting: 'abcdDeepestC' },
   'ABCD-29': { tab: 'abcd', setting: 'abcdPerfect' },
+  'ABCD-30': { tab: 'abcd', setting: 'abcdExtended' },
   'GAR-08': { tab: 'gar', setting: 'gartleyC' },
   'BUT-13': { tab: 'but', setting: 'harmonicEntry' },
   'BUT-16': { tab: 'but', setting: 'harmonicEntry' },
@@ -109,7 +114,7 @@ export const ruleSettingOf = (id: string): RuleSetting | null => ROW_SETTINGS[id
 
 /** Einstellungen, die eine Formation selbst liest (ohne Wirkungen über fremde Bedingungen wie ABCD-16, LIB-10, CYP-10) */
 const FORM_SETTINGS: Partial<Record<ScanFormation, (rules: FormationRules) => (keyof FormationRules)[]>> = {
-  ABCD: () => ['abcdDeepestC', 'abcdPerfect'],
+  ABCD: () => ['abcdDeepestC', 'abcdPerfect', 'abcdExtended'],
   // Die AB=CD-Tiefe wirkt auf den Gartley nur, wenn er ihr folgt
   GAR: (r) => (r.gartleyC === 'abcd' ? ['gartleyC', 'abcdDeepestC'] : ['gartleyC']),
   BUT: () => ['harmonicEntry'],
@@ -137,6 +142,7 @@ export function ruleChanged(form: ScanFormation, id: string, rules: FormationRul
 const KEYS: Record<keyof FormationRules, string> = {
   abcdDeepestC: 'ac',
   abcdPerfect: 'ap',
+  abcdExtended: 'ex',
   gartleyC: 'gc',
   harmonicEntry: 'he',
   libM15: 'lm',
