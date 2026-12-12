@@ -38,6 +38,7 @@ export const SCAN_LIGHT_SPECS: readonly string[] = [
   'chart-one-chart.spec.ts',
   'chart-running-candle-gap.spec.ts', // 0.7–0.9 s on the Mac, one worker (2026-12-07, 1207-C1)
   'formation-d-arrow.spec.ts',
+  'formation-rules-shortcut.spec.ts', // 1208-A8 P4: one small fixture per formation
   'formation-rules-settings.spec.ts', // one test waits for the page search of one H4 fixture (1208-A8 P3)
   'formation-entry-ui.spec.ts',
   'formation-harmonic-trade-ui.spec.ts',

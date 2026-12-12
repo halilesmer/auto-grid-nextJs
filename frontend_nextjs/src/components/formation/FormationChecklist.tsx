@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { Check as CheckIcon, ChevronDown, ChevronRight, Minus, Slash, X } from 'lucide-react';
+import { RuleGear } from '@/components/formation/FormationRulesShortcut';
 import { InfoHint, Tooltip } from '@/components/ui/tooltip';
 import { useFormat, useLocale, useT, type MessageKey } from '@/i18n';
 import { ruleText } from '@/lib/formation/ruleTexts';
@@ -10,6 +11,7 @@ import { checkScore } from '@/lib/formation/score';
 import { blockingUnknowns, exemptFor } from '@/lib/formation/settle';
 import type { Check, RuleKind } from '@/lib/formation/types';
 import { cn } from '@/lib/utils';
+import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 
 const GROUPS: RuleKind[] = ['required', 'bonus', 'exclusion'];
 
@@ -65,6 +67,7 @@ export function FormationChecklist({
   const t = useT();
   const locale = useLocale();
   const { number } = useFormat();
+  const rules = useAnalysisPrefsStore((s) => s.formationRules);
   const [collapsed, setCollapsed] = useState<ReadonlySet<RuleKind>>(new Set());
   const { candidate } = hit;
   const { hasInactive, requiredTotal, requiredMet, requiredUnmeasurable, bonusTotal, bonusMet } = checkScore(candidate);
@@ -166,7 +169,7 @@ export function FormationChecklist({
                   >
                     <StateIcon state={state} />
                     <span className={cn('min-w-0 text-xs', (state === 'unmeasurable' || state === 'inactive') && 'text-muted-foreground')}>
-                      {ruleText(locale, c.id) ?? c.id}
+                      {ruleText(locale, c.id, rules) ?? c.id}
                       {c.veto && (
                         <Tooltip content={t('formation.mark.veto.hint')} role="presentation">
                           <span className="ml-1 cursor-help rounded-[5px] border border-danger/40 px-1 text-[10px] text-danger">{t('formation.mark.veto')}</span>
@@ -183,8 +186,10 @@ export function FormationChecklist({
                         </Tooltip>
                       )}
                     </span>
-                    <span className="flex flex-col items-end text-[11px] tabular-nums text-muted-foreground">
+                    <span className="flex items-start gap-1.5 text-[11px] tabular-nums text-muted-foreground">
                       {c.value !== undefined && <span className="text-xs text-foreground/80">{number(c.value, { maximumFractionDigits: 3 })}</span>}
+                      {/* Sichtbar vor dem Wert (order-first): die Werte bleiben bündig am rechten Rand (FRM-19) */}
+                      <RuleGear id={c.id} />
                     </span>
                   </div>
                 </Tooltip>

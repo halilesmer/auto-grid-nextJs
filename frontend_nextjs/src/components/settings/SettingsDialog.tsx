@@ -167,6 +167,13 @@ export default function SettingsDialog() {
   const system = useSystemActions();
   const prefStatus = useUserPrefsStore((s) => s.status);
   const [tabState, setTab] = useState<{ section: string; tab: SectionTab }>({ section: '', tab: 'general' });
+  // Kurzweg aus der Formationskarte: sein Tab gilt einmal (Zustand beim Zeichnen angleichen statt in einem Effekt)
+  const ruleTarget = useSettingsDialogStore((s) => s.ruleTarget);
+  const [seenTarget, setSeenTarget] = useState(ruleTarget);
+  if (ruleTarget !== seenTarget) {
+    setSeenTarget(ruleTarget);
+    if (ruleTarget) setTab({ section: 'formationRules', tab: ruleTarget.tab });
+  }
 
   // Kimlik bilinmiyorsa (worker kapalı ya da bağlı değil) yalnız „VPS ve sistem“ açılabilir: ölü worker'ı SSH ile
   // ayağa kaldırmak için eski /vps sayfası gibi. Gerçek yetkiyi worker (403) ve yerel SSH rotası denetler.

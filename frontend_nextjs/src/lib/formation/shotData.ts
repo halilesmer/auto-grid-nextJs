@@ -1,3 +1,4 @@
+import type { FormationRules } from './rules';
 import type { Locale, MessageKey } from '@/i18n';
 import { ruleText } from './ruleTexts';
 import type { ScanHit } from './scan';
@@ -46,10 +47,12 @@ export function buildShotData(input: {
   symbol: string;
   stamp: string;
   locale: Locale;
+  /** Angewendete Formationsregeln (Texte von ABCD-06 und GAR-08); ohne Angabe die Voreinstellung */
+  rules?: FormationRules;
   t: Translate;
   number: (value: number, opts?: Intl.NumberFormatOptions) => string;
 }): ShotData {
-  const { hit, symbol, stamp, locale, t, number } = input;
+  const { hit, symbol, stamp, locale, rules, t, number } = input;
   const { candidate } = hit;
   const counted = candidate.checks.filter((c) => !c.inactive);
   const required = counted.filter((c) => c.kind === 'required');
@@ -76,7 +79,7 @@ export function buildShotData(input: {
           const state = rowState(c);
           return {
             state,
-            text: ruleText(locale, c.id) ?? c.id,
+            text: ruleText(locale, c.id, rules) ?? c.id,
             stateLabel: t(`formation.state.${state}` as MessageKey),
             value: c.value === undefined ? '' : number(c.value, { maximumFractionDigits: 3 }),
           };

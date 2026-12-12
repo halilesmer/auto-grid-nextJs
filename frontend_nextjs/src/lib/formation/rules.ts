@@ -4,6 +4,7 @@
  * Die Kontrollen lesen `env.rules` (reasons.ts), nicht die Konstanten. Speicherung und Oberfläche kommen mit den folgenden PRs.
  */
 import { ABCD_PARAMS, ENTRY_PARAMS, FIB_PARAMS, LIB_PARAMS, OBO_PARAMS, TDF_PARAMS } from './params';
+import type { ScanFormation } from './scan';
 
 /** AB=CD: wählbare tiefste Korrektur C (72,8 % Regelbuch, 78,6 %, 88,6 %, 100 %); 100 % nimmt die Regel ABCD-06 weg, ABCD-05 bleibt */
 export const ABCD_DEEPEST_C: readonly number[] = [ABCD_PARAMS.maxCorrection, FIB_PARAMS.farLevel, FIB_PARAMS.lastLevel, 1];
@@ -67,6 +68,50 @@ export const rulesKeySuffix = (rules: FormationRules): string => {
 /** Anzahl der Einstellungen, die von der Regelbuch-Voreinstellung abweichen (Anzeige „Kural kitabından N fark“ in Verlaufssatz, Einstellungen und Backtest) */
 export const rulesDiffCount = (rules: FormationRules): number =>
   (Object.keys(DEFAULT_FORMATION_RULES) as (keyof FormationRules)[]).filter((k) => rules[k] !== DEFAULT_FORMATION_RULES[k]).length;
+
+/** Registerkarten des Bereichs „Formasyon kuralları“ */
+export type FormationRulesTab = 'abcd' | 'gar' | 'but' | 'lib' | 'obo';
+
+/** Kurzweg der Karte (P4): Registerkarte je Formation; fehlt die Formation, hat sie keine Einstellung */
+const FORM_TAB: Partial<Record<ScanFormation, FormationRulesTab>> = { ABCD: 'abcd', GAR: 'gar', BUT: 'but', CRB: 'but', LIB: 'lib', OBO: 'obo', TDF: 'obo' };
+export const formRulesTab = (form: ScanFormation): FormationRulesTab | null => FORM_TAB[form] ?? null;
+
+export interface RuleSetting {
+  tab: FormationRulesTab;
+  setting: keyof FormationRules;
+}
+
+/** Bedingungen, deren Ergebnis an genau einer Einstellung hängt (Zahnrad an der Zeile) */
+const ROW_SETTINGS: Record<string, RuleSetting> = {
+  'ABCD-06': { tab: 'abcd', setting: 'abcdDeepestC' },
+  'GAR-08': { tab: 'gar', setting: 'gartleyC' },
+  'BUT-13': { tab: 'but', setting: 'harmonicEntry' },
+  'BUT-16': { tab: 'but', setting: 'harmonicEntry' },
+  'CRB-13': { tab: 'but', setting: 'harmonicEntry' },
+  'CRB-16': { tab: 'but', setting: 'harmonicEntry' },
+  'LIB-16': { tab: 'lib', setting: 'libM15' },
+  'LIB-07': { tab: 'lib', setting: 'libM15NeedsH4' },
+  'OBO-14': { tab: 'obo', setting: 'oboM15' },
+  'TDF-08': { tab: 'obo', setting: 'tdfM15' },
+};
+export const ruleSettingOf = (id: string): RuleSetting | null => ROW_SETTINGS[id] ?? null;
+
+/** Einstellungen, die eine Formation selbst liest (ohne Wirkungen über fremde Bedingungen wie ABCD-16, LIB-10, CYP-10) */
+const FORM_SETTINGS: Partial<Record<ScanFormation, (rules: FormationRules) => (keyof FormationRules)[]>> = {
+  ABCD: () => ['abcdDeepestC'],
+  // Die AB=CD-Tiefe wirkt auf den Gartley nur, wenn er ihr folgt
+  GAR: (r) => (r.gartleyC === 'abcd' ? ['gartleyC', 'abcdDeepestC'] : ['gartleyC']),
+  BUT: () => ['harmonicEntry'],
+  CRB: () => ['harmonicEntry'],
+  // Ohne Libra auf M15 hat der H4-Schalter keine Wirkung
+  LIB: (r) => (r.libM15 ? ['libM15', 'libM15NeedsH4'] : ['libM15']),
+  OBO: () => ['oboM15'],
+  TDF: () => ['tdfM15'],
+};
+
+/** Wie `rulesDiffCount`, aber nur über die Einstellungen der Formation (Marke in der Formationskarte) */
+export const rulesDiffCountFor = (form: ScanFormation, rules: FormationRules): number =>
+  (FORM_SETTINGS[form]?.(rules) ?? []).filter((k) => rules[k] !== DEFAULT_FORMATION_RULES[k]).length;
 
 /** Kürzel je Einstellung im Fingerabdruck (Reihenfolge fest) */
 const KEYS: Record<keyof FormationRules, string> = {
