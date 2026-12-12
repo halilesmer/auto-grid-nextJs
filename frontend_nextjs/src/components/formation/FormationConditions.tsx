@@ -2,6 +2,7 @@
 
 import { CandidateList } from '@/components/formation/CandidateList';
 import { FormationChecklist } from '@/components/formation/FormationChecklist';
+import { FormationRulesShortcut } from '@/components/formation/FormationRulesShortcut';
 import { FormationTrade } from '@/components/formation/FormationTrade';
 import { useT } from '@/i18n';
 import type { ScanHit } from '@/lib/formation/scan';
@@ -30,6 +31,7 @@ export function FormationConditions({ list, hit, loading, tf, digits, active, on
       )}
       {hit ? (
         <>
+          <FormationRulesShortcut form={hit.form} />
           <FormationTrade hit={hit} digits={digits} />
           <FormationChecklist hit={hit} active={active} onActive={onActive} />
         </>

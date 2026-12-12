@@ -305,6 +305,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
   const appearance = useChartWorkspaceStore(s => s.preview ?? s.appearance);
   const formationStyle = useAnalysisPrefsStore(s => s.formationStyle);
   const entry = useAnalysisPrefsStore(s => s.entrySettings);
+  const rules = useAnalysisPrefsStore(s => s.formationRules);
   // Canlı fiyat (A1.3): geçmiş görünümde yok; redraw kapanışı değil bunu okur, `running` değişince yeniden çizilir
   const liveRef = useRef<number | null>(null);
   useEffect(() => { liveRef.current = asOf ? null : (running?.close ?? null); }, [asOf, running]);
@@ -421,7 +422,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
         fmt: fmtN,
         ratio: (n) => number(n, { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
         pips: (n) => number(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
-        ruleName: (id) => ruleText(locale, id) ?? id,
+        ruleName: (id) => ruleText(locale, id, rules) ?? id,
         opts: entry,
         live: liveRef.current,
       });
@@ -482,7 +483,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
     // ChartCore baut den Chart beim Unmount vor diesem Effekt ab
     const unregister = binding.onDispose(dispose);
     return () => { unregister(); dispose(); };
-  }, [binding, rsi, bars, points, hit, others, atr, symbol, locale, t, number, onPriceBottom, entry]);
+  }, [binding, rsi, bars, points, hit, others, atr, symbol, locale, t, number, onPriceBottom, entry, rules]);
 
   // Die Preisachse kann sich mit der laufenden Kerze oder den Einstellungen ändern: Zeichnungen folgen im nächsten Frame
   useEffect(() => {
