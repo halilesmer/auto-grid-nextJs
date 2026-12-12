@@ -251,3 +251,21 @@ frm('Docht der auslösenden Kerze über dem späteren Einstieg: Stand zählt die
   expect(later.trade!.tp1).toBeCloseTo(134.5852, 4);
   expect(later.trade!.status!.kind).toBe('tp1');
 });
+
+frm('1212-A22.2 (A): am Level 1 durch eine andere Regel ausgeschieden und Schluss jenseits der Zone → Uzayan; am neuen Level wird neu gemessen', () => {
+  // Index 67: breite Gegenkerze (136 → 141): an Level 1 volumenstark gegen den Trade (ABCD-27) und Schluss jenseits der Zone (ABCD-22)
+  const rows = X.after([112.5, 116, 119.5, 123, 126.5, 130, 133, 136, 141, 143.5, 147, 149.5]);
+  const off = closeOf(rows, 67, D);
+  expect(off.verdict).toBe('invalid');
+  expect(off.invalidBy).toEqual(expect.arrayContaining(['ABCD-22', 'ABCD-27']));
+
+  const stepped = closeOf(rows, 67, ON);
+  expect(row(stepped)?.value).toBe(1.382);
+  expect(stepped.verdict).toBe('forming');
+  expect(stepped.invalidBy).toEqual([]);
+
+  const c = closeOf(rows, 70, ON);
+  expect(c.verdict).toBe('valid');
+  expect(state(c, 'ABCD-27')).toBe('unmet');
+  expect(c.trade!.entry).toBeCloseTo(150.46, 6);
+});
