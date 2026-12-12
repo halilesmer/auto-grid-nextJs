@@ -64,7 +64,7 @@ areas: [frontend, tests, docs]
 | ![card light](images/2026-12-12-formation-rules-p6-card-light.png) | ![card dark](images/2026-12-12-formation-rules-p6-card-dark.png) |
 
 ## Open points
-- [ ] 1212-A22.2 (Halil): a candidate that another exclusion ended at level 1.
+- [ ] 1212-A22.2 is with Halil: a candidate that another exclusion ended at level 1. The code has the recommended behaviour A: only the ABCD-22 event (and an opened trade) decides the step, and all exclusions are measured again at the new level. Behaviour B would be: a candidate that another rule ended at level 1 does not extend. No test fixes this case yet. The PR is not merged before the answer (1212-A31).
 - [ ] A wick beyond 1.618 × AB removes a candidate without a trade (`maxCdAb`, plan 1211-B6.1 "as today"). At stage 1.618 a trade with a later entry (reversal candle) is then strict. The coordinator asks Halil; no change here.
 - [ ] Speed with the setting on (numbers above). About half is the zone work, half the entry rule of the extended candidates.
 - [ ] `closedBeyondEarlier`: store the candle of the hit and compare it with the asked time (older behaviour, see above).
