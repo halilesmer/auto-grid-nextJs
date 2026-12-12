@@ -12,19 +12,35 @@ import {
   rulesDiffCount,
   rulesFingerprint,
   type FormationRules,
+  type FormationRulesTab,
   type GartleyC,
   type HarmonicEntryMode,
 } from '@/lib/formation/rules';
 import { cn } from '@/lib/utils';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
+import { useSettingsDialogStore } from '@/store/useSettingsDialogStore';
 import { useUserPrefsStore } from '@/store/useUserPrefsStore';
 import { AbcdDepthDrawing, EntryDrawing, GartleyDrawing, LibraDrawing, OboDrawing } from './FormationRuleDrawings';
 import { PrefLoadBadge, PrefStatusBadge, usePrefsLock } from './parts';
 
-export type FormationRulesTab = 'abcd' | 'gar' | 'but' | 'lib' | 'obo';
+export type { FormationRulesTab };
 export const FORMATION_RULES_TABS: readonly FormationRulesTab[] = ['abcd', 'gar', 'but', 'lib', 'obo'];
 
 const D = DEFAULT_FORMATION_RULES;
+
+/** Wie lange der Rahmen um die Einstellung steht, die ein Zahnrad der Karte meint */
+const FLASH_MS = 3000;
+const FLASH = 'rounded-lg outline-none data-[flash]:ring-2 data-[flash]:ring-primary data-[flash]:ring-offset-4 data-[flash]:ring-offset-card';
+
+/** Einstellung ins Blickfeld holen, fokussieren und kurz umrahmen; ein gesperrtes Bedienelement gibt den Fokus an den Rahmen */
+function flash(el: HTMLElement) {
+  // Mitte statt Rand: die haftende Fußleiste unten würde sonst den unteren Teil verdecken
+  el.scrollIntoView({ block: 'center' });
+  const control = el.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled), [role="switch"]:not(:disabled)');
+  (control ?? el).focus({ preventScroll: true });
+  el.dataset.flash = 'true';
+  window.setTimeout(() => delete el.dataset.flash, FLASH_MS);
+}
 
 /** Bir seçenek (role=radio, aria-checked); kural kitabı değerinde „Kural kitabı“ etiketi taşır, seçili olsun olmasın */
 function Choice({ testId, on, label, hint, book, onClick, desc }: { testId: string; on: boolean; label: ReactNode; hint: string; book: boolean; onClick: () => void; desc?: string }) {
@@ -92,6 +108,15 @@ export default function FormationRulesSection({ tab }: { tab: FormationRulesTab 
   const status = useUserPrefsStore((s) => s.status.formation_rules);
   const { lock } = usePrefsLock('formation_rules');
 
+  const root = useRef<HTMLFieldSetElement>(null);
+  const target = useSettingsDialogStore((s) => s.ruleTarget);
+  useEffect(() => {
+    if (!target || target.tab !== tab) return;
+    const el = target.setting && root.current?.querySelector<HTMLElement>(`[data-setting="${target.setting}"]`);
+    if (el) flash(el);
+    useSettingsDialogStore.getState().clearRuleTarget();
+  }, [target, tab]);
+
   const diff = rulesDiffCount(draft);
   const pending = rulesFingerprint(draft) !== rulesFingerprint(applied);
   const pct = (n: number) => t('sdlg.frules.pct', { n: f.number(n, { maximumFractionDigits: 1 }) });
@@ -120,7 +145,7 @@ export default function FormationRulesSection({ tab }: { tab: FormationRulesTab 
   const reach = Math.round((1 - draft.abcdDeepestC) * 1000) / 10;
 
   return (
-    <fieldset disabled={lock !== null} className={cn('m-0 min-w-0 border-0 p-0', lock && 'opacity-50')} data-testid="frules" data-tab={tab}>
+    <fieldset ref={root} disabled={lock !== null} className={cn('m-0 min-w-0 border-0 p-0', lock && 'opacity-50')} data-testid="frules" data-tab={tab}>
       <div className="flex flex-wrap items-center justify-between gap-3 py-4">
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           <span data-testid="frules-diff" className={cn(diff > 0 && 'font-semibold text-primary')}>
@@ -137,7 +162,7 @@ export default function FormationRulesSection({ tab }: { tab: FormationRulesTab 
         {tab === 'abcd' && (
           <Card title={t('sdlg.frules.abcd.title')} drawing={<AbcdDepthDrawing depth={draft.abcdDeepestC} pct={pct} />}>
             <p className="text-[13px] leading-relaxed text-muted-foreground">{t('sdlg.frules.abcd.desc')}</p>
-            <div role="radiogroup" aria-label={t('sdlg.frules.abcd.title')} className="flex flex-wrap gap-2">
+            <div role="radiogroup" aria-label={t('sdlg.frules.abcd.title')} data-setting="abcdDeepestC" tabIndex={-1} className={cn(FLASH, 'flex flex-wrap gap-2')}>
               {ABCD_DEEPEST_C.map((v) => (
                 <Choice
                   key={v}
@@ -159,7 +184,7 @@ export default function FormationRulesSection({ tab }: { tab: FormationRulesTab 
         {tab === 'gar' && (
           <Card title={t('sdlg.frules.gar.title')} drawing={<GartleyDrawing follow={draft.gartleyC === 'abcd'} abcdDepth={draft.abcdDeepestC} pct={pct} />}>
             <p className="text-[13px] leading-relaxed text-muted-foreground">{t('sdlg.frules.gar.desc')}</p>
-            <div role="radiogroup" aria-label={t('sdlg.frules.gar.title')} className="flex flex-wrap gap-2">
+            <div role="radiogroup" aria-label={t('sdlg.frules.gar.title')} data-setting="gartleyC" tabIndex={-1} className={cn(FLASH, 'flex flex-wrap gap-2')}>
               {gartleyOptions.map((o) => (
                 <Choice key={o.value} testId={`frules-gartleyC-${o.value}`} on={draft.gartleyC === o.value} label={o.label} hint={o.hint} book={o.value === D.gartleyC} onClick={put('gartleyC', o.value)} />
               ))}
@@ -170,7 +195,7 @@ export default function FormationRulesSection({ tab }: { tab: FormationRulesTab 
         {tab === 'but' && (
           <Card title={t('sdlg.frules.entry.title')} drawing={<EntryDrawing mode={draft.harmonicEntry} />}>
             <p className="text-[13px] leading-relaxed text-muted-foreground">{t('sdlg.frules.entry.desc')}</p>
-            <div role="radiogroup" aria-label={t('sdlg.frules.entry.title')} className="flex flex-col gap-2">
+            <div role="radiogroup" aria-label={t('sdlg.frules.entry.title')} data-setting="harmonicEntry" tabIndex={-1} className={cn(FLASH, 'flex flex-col gap-2')}>
               {HARMONIC_ENTRY_MODES.map((m) => (
                 <Choice
                   key={m}
@@ -192,16 +217,20 @@ export default function FormationRulesSection({ tab }: { tab: FormationRulesTab 
 
         {tab === 'lib' && (
           <Card title={t('sdlg.tab.lib')} drawing={<LibraDrawing m15={draft.libM15} h4={draft.libM15NeedsH4} />}>
-            <Switch id="frules-libM15" checked={draft.libM15} onChange={(v) => setRules({ libM15: v })} label={t('sdlg.frules.lib.m15')} hint={t('sdlg.frules.lib.m15.hint')} />
+            <div data-setting="libM15" tabIndex={-1} className={FLASH}>
+              <Switch id="frules-libM15" checked={draft.libM15} onChange={(v) => setRules({ libM15: v })} label={t('sdlg.frules.lib.m15')} hint={t('sdlg.frules.lib.m15.hint')} />
+            </div>
             <div className="pl-4">
-              <Switch
-                id="frules-libM15NeedsH4"
-                checked={draft.libM15NeedsH4}
-                disabled={!draft.libM15}
-                onChange={(v) => setRules({ libM15NeedsH4: v })}
-                label={t('sdlg.frules.lib.h4')}
-                hint={t(draft.libM15 ? 'sdlg.frules.lib.h4.hint' : 'sdlg.frules.lib.h4.disabled.hint')}
-              />
+              <div data-setting="libM15NeedsH4" tabIndex={-1} className={FLASH}>
+                <Switch
+                  id="frules-libM15NeedsH4"
+                  checked={draft.libM15NeedsH4}
+                  disabled={!draft.libM15}
+                  onChange={(v) => setRules({ libM15NeedsH4: v })}
+                  label={t('sdlg.frules.lib.h4')}
+                  hint={t(draft.libM15 ? 'sdlg.frules.lib.h4.hint' : 'sdlg.frules.lib.h4.disabled.hint')}
+                />
+              </div>
             </div>
             <p className="text-[13px] leading-relaxed text-muted-foreground">{t('sdlg.frules.lib.desc')}</p>
             <p className="text-xs text-secondary">{t('sdlg.frules.lib.book')}</p>
@@ -210,8 +239,12 @@ export default function FormationRulesSection({ tab }: { tab: FormationRulesTab 
 
         {tab === 'obo' && (
           <Card title={t('sdlg.tab.obo')} drawing={<OboDrawing rules={draft} />}>
-            <Switch id="frules-oboM15" checked={draft.oboM15} onChange={(v) => setRules({ oboM15: v })} label={t('sdlg.frules.obo.obo')} hint={t('sdlg.frules.obo.obo.hint')} />
-            <Switch id="frules-tdfM15" checked={draft.tdfM15} onChange={(v) => setRules({ tdfM15: v })} label={t('sdlg.frules.obo.tdf')} hint={t('sdlg.frules.obo.tdf.hint')} />
+            <div data-setting="oboM15" tabIndex={-1} className={FLASH}>
+              <Switch id="frules-oboM15" checked={draft.oboM15} onChange={(v) => setRules({ oboM15: v })} label={t('sdlg.frules.obo.obo')} hint={t('sdlg.frules.obo.obo.hint')} />
+            </div>
+            <div data-setting="tdfM15" tabIndex={-1} className={FLASH}>
+              <Switch id="frules-tdfM15" checked={draft.tdfM15} onChange={(v) => setRules({ tdfM15: v })} label={t('sdlg.frules.obo.tdf')} hint={t('sdlg.frules.obo.tdf.hint')} />
+            </div>
             <p className="text-[13px] leading-relaxed text-muted-foreground">{t('sdlg.frules.obo.desc')}</p>
             <p className="text-xs text-secondary">{t('sdlg.frules.obo.book')}</p>
           </Card>

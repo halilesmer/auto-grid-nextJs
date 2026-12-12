@@ -1,4 +1,11 @@
 import { create } from 'zustand';
+import type { FormationRulesTab, RuleSetting } from '@/lib/formation/rules';
+
+/** Ziel des Kurzwegs aus der Formationskarte (1208-A8): Registerkarte und, vom Zahnrad, die zu markierende Einstellung */
+export interface RuleTarget {
+  tab: FormationRulesTab;
+  setting?: RuleSetting['setting'];
+}
 
 export type SettingsSection = 'appearance' | 'notifications' | 'chart' | 'formationRules' | 'connection' | 'robot' | 'users' | 'system';
 
@@ -15,6 +22,10 @@ interface SettingsDialogState {
   /** Son açık bölüm: üst menüdeki „Ayarlar“ pencereyi burada açar. */
   lastSection: SettingsSection | null;
   show: (section?: SettingsSection | null) => void;
+  /** Offenes Ziel des Kurzwegs; `show`, `hide` und ein Wechsel des Bereichs verwerfen es, der Bereich räumt es nach dem Markieren ab */
+  ruleTarget: RuleTarget | null;
+  showRules: (target: RuleTarget) => void;
+  clearRuleTarget: () => void;
   hide: () => void;
   setSection: (section: SettingsSection | null) => void;
   /** Ayarlardaki „Grafikte aç“ bağlantısı: grafik sayfası Göstergeler penceresini açınca false olur (USR-12). */
@@ -36,9 +47,12 @@ export const useSettingsDialogStore = create<SettingsDialogState>()((set) => ({
   section: null,
   lastSection: null,
   // Pencere yeniden açılırken bekleyen „Grafikte aç“ istekleri düşer (F13)
-  show: (section = null) => set((s) => ({ open: true, section, lastSection: section ?? s.lastSection, indicatorsRequested: false, appearanceRequested: false })),
-  hide: () => set({ open: false }),
-  setSection: (section) => set((s) => ({ section, lastSection: section ?? s.lastSection })),
+  show: (section = null) => set((s) => ({ open: true, section, lastSection: section ?? s.lastSection, indicatorsRequested: false, appearanceRequested: false, ruleTarget: null })),
+  ruleTarget: null,
+  showRules: (ruleTarget) => set({ open: true, section: 'formationRules', lastSection: 'formationRules', indicatorsRequested: false, appearanceRequested: false, ruleTarget }),
+  clearRuleTarget: () => set({ ruleTarget: null }),
+  hide: () => set({ open: false, ruleTarget: null }),
+  setSection: (section) => set((s) => ({ section, lastSection: section ?? s.lastSection, ruleTarget: null })),
   indicatorsRequested: false,
   indicatorsRequestedAt: 0,
   requestIndicators: () => set({ indicatorsRequested: true, indicatorsRequestedAt: Date.now(), open: false }),

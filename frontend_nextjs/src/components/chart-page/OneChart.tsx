@@ -482,7 +482,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const makeShotImage = async () => {
     const capture = captureRef.current;
     if (!shot || !capture) throw new Error('chart is not ready');
-    const shotData = buildShotData({ hit: shot.hit, symbol: shot.symbol, stamp: pastAt !== null ? t('formation.asof.stamp', { time: format.mt5DateTime(shot.scanAt) }) : format.mt5DateTime(shot.scanAt), locale, t, number: format.number });
+    const shotData = buildShotData({ hit: shot.hit, symbol: shot.symbol, stamp: pastAt !== null ? t('formation.asof.stamp', { time: format.mt5DateTime(shot.scanAt) }) : format.mt5DateTime(shot.scanAt), locale, rules: historyRules, t, number: format.number });
     return shotBlob(composeShot({ picture: await capture(), data: shotData }));
   };
 

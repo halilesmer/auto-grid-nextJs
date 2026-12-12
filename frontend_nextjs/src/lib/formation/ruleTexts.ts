@@ -4,6 +4,8 @@
  * Bei Ereignis-Bedingungen (Ausschlüsse) heißt „erfüllt“: das Ereignis liegt vor.
  */
 import type { Locale } from '@/i18n';
+import { FIB_PARAMS } from './params';
+import { DEFAULT_FORMATION_RULES, type FormationRules } from './rules';
 
 type Text = readonly [tr: string, en: string, de: string];
 
@@ -235,7 +237,41 @@ export const RULE_TEXTS: Record<string, Text> = {
 
 const INDEX: Record<Locale, 0 | 1 | 2> = { tr: 0, en: 1, de: 2 };
 
-/** Kurztext der Bedingung in der Sprache; null, wenn keiner geschrieben ist */
-export function ruleText(locale: Locale, id: string): string | null {
-  return RULE_TEXTS[id]?.[INDEX[locale]] ?? null;
+/** Zahl wie in den übrigen Texten: Komma in tr und de */
+const dec = (locale: Locale, n: number): string => (locale === 'en' ? String(n) : String(n).replace('.', ','));
+const round3 = (n: number): number => Math.round(n * 1000) / 1000;
+
+/**
+ * Texte von ABCD-06 und GAR-08, deren Zahlen an einer Einstellung hängen (1208-A8, P4). `null` = der feste Text gilt
+ * (Voreinstellung, oder die Einstellung berührt die Zeile nicht).
+ */
+function ownText(id: string, rules: FormationRules): Text | null {
+  const c = rules.abcdDeepestC;
+  if (id === 'ABCD-06') {
+    // Bei 100 % gibt es die Zeile nicht
+    if (c === DEFAULT_FORMATION_RULES.abcdDeepestC || c >= 1) return null;
+    const ext = round3(1 - c);
+    const pct = round3(c * 100);
+    return [
+      `Seviye 1, AB’nin Fib −${dec('tr', ext)} uzantısına ulaşır (C en fazla %${dec('tr', pct)})`,
+      `Level 1 reaches the Fib −${dec('en', ext)} extension of AB (C at most ${dec('en', pct)}%)`,
+      `Level 1 erreicht die Verlängerung Fib −${dec('de', ext)} von AB (C höchstens ${dec('de', pct)} %)`,
+    ];
+  }
+  if (id === 'GAR-08' && rules.gartleyC === 'abcd') {
+    // Ab 0,886 schließt GAR-16 aus: dort ist die Grenze selbst nicht mehr erlaubt
+    const max = Math.min(c, FIB_PARAMS.lastLevel);
+    const below = max >= FIB_PARAMS.lastLevel;
+    return [
+      `C düzeltme derinliği en az Fib 0,382, ${below ? `Fib ${dec('tr', max)}’nın altında` : `en fazla Fib ${dec('tr', max)}`}`,
+      `The correction depth of C is at least Fib 0.382 and ${below ? 'below' : 'at most'} Fib ${dec('en', max)}`,
+      `Korrekturtiefe von C mindestens Fib 0,382 und ${below ? 'unter' : 'höchstens'} Fib ${dec('de', max)}`,
+    ];
+  }
+  return null;
+}
+
+/** Kurztext der Bedingung in der Sprache mit den angewendeten Regeln; null, wenn keiner geschrieben ist */
+export function ruleText(locale: Locale, id: string, rules: FormationRules = DEFAULT_FORMATION_RULES): string | null {
+  return (ownText(id, rules) ?? RULE_TEXTS[id])?.[INDEX[locale]] ?? null;
 }
