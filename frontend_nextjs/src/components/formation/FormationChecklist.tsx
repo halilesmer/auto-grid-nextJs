@@ -169,7 +169,7 @@ export function FormationChecklist({
                   >
                     <StateIcon state={state} />
                     <span className={cn('min-w-0 text-xs', (state === 'unmeasurable' || state === 'inactive') && 'text-muted-foreground')}>
-                      {ruleText(locale, c.id, rules) ?? c.id}
+                      {ruleText(locale, c.id, rules, c.value) ?? c.id}
                       {c.veto && (
                         <Tooltip content={t('formation.mark.veto.hint')} role="presentation">
                           <span className="ml-1 cursor-help rounded-[5px] border border-danger/40 px-1 text-[10px] text-danger">{t('formation.mark.veto')}</span>

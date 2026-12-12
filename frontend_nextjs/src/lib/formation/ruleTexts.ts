@@ -273,7 +273,17 @@ function ownText(id: string, rules: FormationRules): Text | null {
   return null;
 }
 
-/** Kurztext der Bedingung in der Sprache mit den angewendeten Regeln; null, wenn keiner geschrieben ist */
-export function ruleText(locale: Locale, id: string, rules: FormationRules = DEFAULT_FORMATION_RULES): string | null {
-  return (ownText(id, rules) ?? RULE_TEXTS[id])?.[INDEX[locale]] ?? null;
+/** ABCD-30 mit der Stufe: die Zeilen, die „Level 1“ sagen, messen beim verlängerten AB=CD dort (1212-A29.1) */
+function extendedText(level: number): Text {
+  return [
+    `Uzayan AB=CD: Seviye 1 dönmeden geçildi; bu adayda „Seviye 1“ satırları ${dec('tr', level)} seviyesini ölçer`,
+    `Extended AB=CD: level 1 was passed without a turn; on this candidate the “level 1” rows measure level ${dec('en', level)}`,
+    `Verlängertes AB=CD: Level 1 wurde ohne Umkehr überschritten; bei diesem Kandidaten messen die „Level 1“-Zeilen das Level ${dec('de', level)}`,
+  ];
+}
+
+/** Kurztext der Bedingung in der Sprache mit den angewendeten Regeln; null, wenn keiner geschrieben ist. `value`: gemessener Wert der Zeile */
+export function ruleText(locale: Locale, id: string, rules: FormationRules = DEFAULT_FORMATION_RULES, value?: number): string | null {
+  const own = id === 'ABCD-30' && value !== undefined ? extendedText(value) : ownText(id, rules);
+  return (own ?? RULE_TEXTS[id])?.[INDEX[locale]] ?? null;
 }

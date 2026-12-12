@@ -19,6 +19,7 @@ areas: [frontend, tests, docs]
 - 1212-A22.1 (coordinator, a result of A20.1): without a zone there is no event. Without a zone at level 1 the candidate does not extend. Without a zone at 1.382 it does not move to 1.618.
 - 1212-A22.3 (coordinator): an extended candidate shows no early reversal and no C leg trade.
 - 1212-A26.1 (coordinator): row ABCD-30 is information only. It does not count in the required or bonus score, the verdict, `invalidBy`, the Favorites filter, the shared image or the alarm. Reason: Perfect is a confirmation and gives a bonus point; Extended is a state that says that level 1 did not hold.
+- 1212-A29.1 (coordinator): the rule texts that say "level 1" stay. On an extended candidate the information row ABCD-30 says which level they measure (1.382 or 1.618), and so does the hint of the card label. Solved by the information row.
 
 ## Change
 - `abcd.ts`: `AbcdPoints.stage` (ratio and trigger candle). `shapeOf` gives the level of the stage. Only candles after the trigger candle count as a touch and as an entry.
@@ -57,6 +58,5 @@ areas: [frontend, tests, docs]
 ## Open points
 - [ ] 1212-A22.2 (Halil): a candidate that another exclusion ended at level 1.
 - [ ] A wick beyond 1.618 × AB removes a candidate without a trade (`maxCdAb`, plan 1211-B6.1 "as today"). At stage 1.618 a trade with a later entry (reversal candle) is then strict. The coordinator asks Halil; no change here.
-- [ ] The rule row texts ABCD-07 to ABCD-15 say "level 1"; on an extended candidate they are measured at the new level. Row ABCD-30 gives the level.
 - [ ] Labels of other forming formations can cover chart labels at the right edge (also without this change).
 - [ ] Eye check on the real app (13 to 26 inch).

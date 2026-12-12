@@ -226,3 +226,14 @@ frm('Bilgi-Zeile (1212-A26.1): mit und ohne ABCD-30 dieselben Zähler, dasselbe 
     expect(texts.filter((x) => x.includes('Uzayan AB=CD'))).toEqual([expect.stringContaining('(formation.mark.info)')]);
   }
 });
+
+frm('Zeile ABCD-30 nennt die gemessene Stufe (1212-A29.1): die „Level 1“-Zeilen messen dort', () => {
+  expect(ruleText('tr', 'ABCD-30', ON, 1.382)).toContain('„Seviye 1“ satırları 1,382 seviyesini ölçer');
+  expect(ruleText('tr', 'ABCD-30', ON, 1.618)).toContain('1,618 seviyesini ölçer');
+  expect(ruleText('en', 'ABCD-30', ON, 1.382)).toContain('rows measure level 1.382');
+  expect(ruleText('de', 'ABCD-30', ON, 1.618)).toContain('messen die „Level 1“-Zeilen das Level 1,618');
+  // das geteilte Bild trägt denselben Text
+  const c = at(X.after(X.TOUCH_1618), ON);
+  const shot = buildShotData({ hit: { form: 'ABCD', tf: 'H4', candidate: c }, symbol: 'TEST', stamp: '', locale: 'tr', rules: ON, t: (k) => k, number: (v) => String(v) });
+  expect(shot.groups.flatMap((g) => g.rows.map((r) => r.text)).filter((x) => x.includes('1,618 seviyesini ölçer'))).toHaveLength(1);
+});

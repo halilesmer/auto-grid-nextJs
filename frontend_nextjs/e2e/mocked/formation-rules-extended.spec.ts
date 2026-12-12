@@ -112,6 +112,7 @@ test.describe('FRM-69 Uzayan AB=CD: Karte und Chart', { tag: '@FRM-69' }, () => 
     await expect(overlay(page)).toContainText(msg('formation.draw.ext1618'));
     await expect(overlay(page)).toContainText(msg('formation.draw.passedLevelOne'));
     await expect(overlay(page)).toContainText(msg('formation.draw.passed1382'));
+    await expect(row(page, 'ABCD-30')).toContainText('„Seviye 1“ satırları 1,618 seviyesini ölçer');
     // der Handelsblock nennt die erreichte Stufe, nicht „Level 1“
     const trade = page.getByTestId('trade-block');
     await expect(trade).toContainText(msg('formation.trade.status.open.sub.ext', { k: '1,618' }));

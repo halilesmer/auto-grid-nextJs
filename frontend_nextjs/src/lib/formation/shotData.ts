@@ -80,7 +80,7 @@ export function buildShotData(input: {
           return {
             state,
             // Auskunftszeile (1212-A26.1): die Marke steht im Text, sonst sähe sie wie eine gezählte Verstärkung aus
-            text: `${ruleText(locale, c.id, rules) ?? c.id}${c.info ? ` (${t('formation.mark.info')})` : ''}`,
+            text: `${ruleText(locale, c.id, rules, c.value) ?? c.id}${c.info ? ` (${t('formation.mark.info')})` : ''}`,
             stateLabel: t(`formation.state.${state}` as MessageKey),
             value: c.value === undefined ? '' : number(c.value, { maximumFractionDigits: 3 }),
           };
