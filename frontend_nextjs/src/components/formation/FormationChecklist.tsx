@@ -175,6 +175,11 @@ export function FormationChecklist({
                           <span className="ml-1 cursor-help rounded-[5px] border border-danger/40 px-1 text-[10px] text-danger">{t('formation.mark.veto')}</span>
                         </Tooltip>
                       )}
+                      {c.info && (
+                        <Tooltip content={t('formation.mark.info.hint')} role="presentation">
+                          <span data-testid="rule-info" className="ml-1 cursor-help whitespace-nowrap rounded-[5px] border border-border px-1 text-[10px] text-muted-foreground">{t('formation.mark.info')}</span>
+                        </Tooltip>
+                      )}
                       {c.status !== 'confirmed' && (
                         <Tooltip content={t(`formation.mark.${c.status}.hint` as MessageKey)} role="presentation">
                           <span className="ml-1 cursor-help whitespace-nowrap rounded-[5px] border border-border px-1 text-[10px] text-muted-foreground">{t(`formation.mark.${c.status}` as MessageKey)}</span>

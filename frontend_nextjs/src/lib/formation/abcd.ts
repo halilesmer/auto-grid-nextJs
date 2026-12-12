@@ -17,11 +17,19 @@ export interface AbcdPoint {
   price: number;
 }
 
+/** Stufe des verlängerten AB=CD (1208-A8, P6): D-Ziel bei `ratio` × AB ab C; nur Kerzen nach `after` (Schluss jenseits der Zone davor) zählen als Berührung */
+export interface AbcdStage {
+  ratio: number;
+  after: number;
+}
+
 /** A, B, C vor der Messung: Kerzenindex und Preis */
 export interface AbcdPoints {
   a: AbcdPoint;
   b: AbcdPoint;
   c: AbcdPoint;
+  /** fehlt beim AB=CD am Level 1 */
+  stage?: AbcdStage;
 }
 
 export interface AbcdShape extends AbcdPoints {
@@ -35,10 +43,12 @@ export interface AbcdShape extends AbcdPoints {
   len: number;
   /** Anteil von AB, den die Korrektur B → C zurückläuft; null bei Länge 0 */
   depth: number | null;
-  /** Level 1 der trendbasierten Ausdehnung A → B → C (Länge CD = Länge AB) */
+  /** D-Ziel der trendbasierten Ausdehnung A → B → C: Level 1 (Länge CD = Länge AB), beim verlängerten AB=CD das Level der Stufe */
   level1: number;
   /** äußerster Docht in Richtung B seit C; null ohne Kerze nach C (oder der Eingabe-Punkt) */
   d: AbcdPoint | null;
+  /** nur mit `stage`: eine Kerze nach der Stufe hat das Level mit Toleranz erreicht (oder das D ist eingegeben) */
+  touched?: boolean;
 }
 
 /**
@@ -92,6 +102,9 @@ export function extremeAfter(bars: Bars, from: number, es: ZoneSide, to: number 
 export function shapeOf(bars: Bars, p: AbcdPoints, d?: AbcdPoint, limit?: number): AbcdShape {
   const es: ZoneSide = p.b.price > p.a.price ? 'resistance' : 'support';
   const len = Math.abs(p.b.price - p.a.price);
+  const level1 = p.c.price + (p.stage?.ratio ?? 1) * (p.b.price - p.a.price);
+  // Die Kerze der Stufe und alle davor zählen nicht: das neue Level gab es erst nach ihrem Schluss
+  const reachedAfter = p.stage ? extremeAfter(bars, p.stage.after, es, limit) : null;
   return {
     ...p,
     es,
@@ -99,8 +112,9 @@ export function shapeOf(bars: Bars, p: AbcdPoints, d?: AbcdPoint, limit?: number
     side: tradeSideOf(es),
     len,
     depth: len > 0 ? (outward(es, p.b.price) - outward(es, p.c.price)) / len : null,
-    level1: p.c.price + (p.b.price - p.a.price),
+    level1,
     d: d ?? extremeAfter(bars, p.c.idx, es, limit),
+    ...(p.stage ? { touched: !!d || (!!reachedAfter && len > 0 && (outward(es, level1) - outward(es, reachedAfter.price)) / len <= ABCD_PARAMS.tolerance) } : {}),
   };
 }
 
@@ -116,7 +130,7 @@ export function shortfall(s: AbcdShape): number | null {
 /** D gilt als erreicht, wenn Level 1 höchstens um die Toleranz verfehlt ist (ABCD-08) */
 export const dReached = (s: AbcdShape): boolean => {
   const miss = shortfall(s);
-  return miss !== null && miss <= ABCD_PARAMS.tolerance;
+  return miss !== null && miss <= ABCD_PARAMS.tolerance && s.touched !== false;
 };
 
 /**
@@ -128,7 +142,7 @@ export function entryIdxOf(bars: Bars, s: AbcdShape): number | null {
   if (!s.d || !dReached(s)) return null;
   const last = bars.length - 1;
   const missAt = (k: number) => Math.max(0, outward(s.es, s.level1) - outward(s.es, wickEnd(bars[k], s.es))) / s.len;
-  let k = s.c.idx + 1;
+  let k = (s.stage?.after ?? s.c.idx) + 1;
   while (k <= last && missAt(k) > ABCD_PARAMS.tolerance) k++;
   return k > last ? s.d.idx : k;
 }

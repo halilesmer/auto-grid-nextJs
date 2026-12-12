@@ -46,6 +46,7 @@ export function EndedPill({ ended, withResult = true, testId = 'ended-pill' }: {
 /** Kandidaten der gewählten Formation und Zeiteinheit als Umschalter (Seite · Urteil); der Chart zeigt immer nur den gewählten. */
 export function CandidateList({ hits, selected, onSelect }: { hits: readonly ScanHit[]; selected: ScanHit | null; onSelect: (hit: ScanHit) => void }) {
   const t = useT();
+  const format = useFormat();
   return (
     <div className="flex flex-wrap gap-1.5 px-3 py-2" role="group" aria-label={t('formation.cand.label')} data-testid="candidate-list">
       {hits.map((hit) => {
@@ -54,8 +55,11 @@ export function CandidateList({ hits, selected, onSelect }: { hits: readonly Sca
         const veto = hit.candidate.checks.some((c) => c.veto && c.state === 'met');
         // Perfect AB=CD (1208-A8): die Zeile ABCD-29 gibt es nur am Perfect und nur, wenn die Einstellung sie verlangt
         const perfect = hit.candidate.checks.some((c) => c.id === 'ABCD-29' && c.state === 'met');
+        // Uzayan AB=CD (1208-A8): die Zeile ABCD-30 trägt die Stufe (1,382 oder 1,618)
+        const stage = hit.candidate.checks.find((c) => c.id === 'ABCD-30')?.value;
+        const extended = stage === undefined ? null : { k: format.number(stage, { maximumFractionDigits: 3 }) };
         return (
-          <Tooltip key={`${hit.form}-${hit.tf}-${hit.candidate.side}`} content={[t('formation.cand.item.hint', { title, tf: hit.tf }), ...(perfect ? [t('formation.mark.perfect.hint')] : []), ...(veto ? [t('formation.mark.veto.hint')] : [])].join(' ')} role="presentation">
+          <Tooltip key={`${hit.form}-${hit.tf}-${hit.candidate.side}`} content={[t('formation.cand.item.hint', { title, tf: hit.tf }), ...(perfect ? [t('formation.mark.perfect.hint')] : []), ...(extended ? [t('formation.mark.extended.hint', extended)] : []), ...(veto ? [t('formation.mark.veto.hint')] : [])].join(' ')} role="presentation">
             <button
               type="button"
               aria-pressed={hit === selected}
@@ -72,6 +76,11 @@ export function CandidateList({ hits, selected, onSelect }: { hits: readonly Sca
               {perfect && (
                 <span data-testid="perfect-badge" className="whitespace-nowrap rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs text-primary">
                   {t('formation.mark.perfect')}
+                </span>
+              )}
+              {extended && (
+                <span data-testid="extended-badge" className="whitespace-nowrap rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs text-warning">
+                  {t('formation.mark.extended', extended)}
                 </span>
               )}
               {veto && (

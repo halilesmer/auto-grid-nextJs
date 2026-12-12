@@ -47,6 +47,7 @@ const stateOf = (c: Candidate, id: string): CheckState | undefined => c.checks.f
 const OTHER: { [K in keyof FormationRules]: FormationRules[K][] } = {
   abcdDeepestC: [0.786, 0.886, 1],
   abcdPerfect: ['mark', 'only'],
+  abcdExtended: [true],
   gartleyC: ['abcd'],
   harmonicEntry: ['rsi', 'reversal', 'touch'],
   libM15: [false],
@@ -59,6 +60,7 @@ rulesTest('die Voreinstellung sind die Konstanten aus params.ts (Werte des Regel
   expect(DEFAULT_FORMATION_RULES).toEqual({
     abcdDeepestC: ABCD_PARAMS.maxCorrection,
     abcdPerfect: 'off',
+    abcdExtended: false,
     gartleyC: 'x886',
     harmonicEntry: ENTRY_PARAMS.butterflyCrab,
     libM15: LIB_PARAMS.allowM15,
@@ -66,7 +68,7 @@ rulesTest('die Voreinstellung sind die Konstanten aus params.ts (Werte des Regel
     oboM15: !OBO_PARAMS.belowH1.includes('M15'),
     tdfM15: !TDF_PARAMS.belowH1.includes('M15'),
   });
-  expect(DEFAULT_FORMATION_RULES).toEqual({ abcdDeepestC: 0.728, abcdPerfect: 'off', gartleyC: 'x886', harmonicEntry: 'rsiOrReversal', libM15: true, libM15NeedsH4: true, oboM15: false, tdfM15: false });
+  expect(DEFAULT_FORMATION_RULES).toEqual({ abcdDeepestC: 0.728, abcdPerfect: 'off', abcdExtended: false, gartleyC: 'x886', harmonicEntry: 'rsiOrReversal', libM15: true, libM15NeedsH4: true, oboM15: false, tdfM15: false });
   expect(ABCD_DEEPEST_C).toEqual([0.728, FIB_PARAMS.farLevel, FIB_PARAMS.lastLevel, 1]);
   expect(GAR_PARAMS.cExclude).toBe(0.886);
 });
@@ -95,9 +97,9 @@ rulesTest('Fingerabdruck: leer für die Voreinstellung; sonst kurz, ohne „|“
 
 rulesTest('sanitize: unbekannte Schlüssel fallen weg, kaputte Werte werden zur Voreinstellung', () => {
   for (const raw of [undefined, null, 5, 'x', []]) expect(sanitizeFormationRules(raw)).toEqual(DEFAULT_FORMATION_RULES);
-  const broken = { abcdDeepestC: 0.9, abcdPerfect: 'always', gartleyC: 'none', harmonicEntry: 'both', libM15: 'no', libM15NeedsH4: 0, oboM15: 1, tdfM15: null, extra: true };
+  const broken = { abcdDeepestC: 0.9, abcdPerfect: 'always', abcdExtended: 'yes', gartleyC: 'none', harmonicEntry: 'both', libM15: 'no', libM15NeedsH4: 0, oboM15: 1, tdfM15: null, extra: true };
   expect(sanitizeFormationRules(broken)).toEqual(DEFAULT_FORMATION_RULES);
-  const chosen: FormationRules = { abcdDeepestC: 1, abcdPerfect: 'only', gartleyC: 'abcd', harmonicEntry: 'touch', libM15: false, libM15NeedsH4: false, oboM15: true, tdfM15: true };
+  const chosen: FormationRules = { abcdDeepestC: 1, abcdPerfect: 'only', abcdExtended: true, gartleyC: 'abcd', harmonicEntry: 'touch', libM15: false, libM15NeedsH4: false, oboM15: true, tdfM15: true };
   expect(sanitizeFormationRules(JSON.parse(JSON.stringify({ ...chosen, extra: 1 })))).toEqual(chosen);
   expect(Object.keys(sanitizeFormationRules({ ...chosen, extra: 1 }))).not.toContain('extra');
 });

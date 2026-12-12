@@ -1,0 +1,62 @@
+---
+date: 2026-12-12
+author: Claude
+type: feature
+status: open
+pr: []
+features: [FRM-69]
+areas: [frontend, tests, docs]
+---
+
+# Formation rules settings, P6: Extended AB=CD (1208-A8)
+
+## Request
+- P6 of the approved plan `2026-12-11-formation-rules-settings-plan.md` (1211-B6.1): the setting Extended AB=CD, default off.
+
+## Decisions
+- 1212-A20.1 (Halil, A): the event of ABCD-22, a close beyond the D zone, starts the step. With the setting on, this event does not make the candidate invalid. It moves the D target from level 1 to AB × 1.382, then to AB × 1.618. A close beyond the zone at 1.618, or `maxCdAb`, ends the candidate.
+- 1212-A20.2 (assumption, Halil did not object): a candidate with a trade opened at the earlier level does not extend.
+- 1212-A22.1 (coordinator, a result of A20.1): without a zone there is no event. Without a zone at level 1 the candidate does not extend. Without a zone at 1.382 it does not move to 1.618.
+- 1212-A22.3 (coordinator): an extended candidate shows no early reversal and no C leg trade.
+- 1212-A26.1 (coordinator): row ABCD-30 is information only. It does not count in the required or bonus score, the verdict, `invalidBy`, the Favorites filter, the shared image or the alarm. Reason: Perfect is a confirmation and gives a bonus point; Extended is a state that says that level 1 did not hold.
+
+## Change
+- `abcd.ts`: `AbcdPoints.stage` (ratio and trigger candle). `shapeOf` gives the level of the stage. Only candles after the trigger candle count as a touch and as an entry.
+- `abcdChecks.ts`: `abcdStaged` walks the candles after C, each in its own environment, and finds the stage. Search, own points and history use it. All conditions then measure at the new level. The ABCD-22 event of one candle is now one function (`closesBeyondZoneAt`).
+- Bonus zone at the new level: if no second level is near, the D zone is the tolerance band before the level, not the band down to the −0.272 extension.
+- Row ABCD-30 (value = 1.382 or 1.618; display flag `Check.info`, mark "bilgi" in the card and in the shared image), card label "Uzayan AB=CD · ratio", chart lines for the passed levels.
+- `rules.ts`: field `abcdExtended`, fingerprint key `ex`. Settings card with a switch and a drawing in the AB=CD tab. Texts tr/en/de.
+- Trade block: an extended candidate names the reached D level ("D 1,382 seviyesine ulaşıldı"), not level 1. Seen in the first screenshots; a failing test came before the fix.
+- Chart: the text of a passed level stands at the start of its line, left of B. At the right edge it was on the −0.272 fib text.
+
+## Assumptions
+- Entry at the new level counts only from candles after the trigger candle: the new level did not exist before its close.
+- One candle can cause both steps (close beyond the zone at level 1 and at 1.382).
+- "A trade was opened": with the entry rule, the rule opened the trade in an earlier candle. Own points have no entry rule: a touch in an earlier candle counts.
+- Perfect (ABCD-29) stays a property of C: measured at level 1.
+
+## Verification
+- Failing test first: `formation-rules-extended-lib.spec.ts` 12 of 14 red before the code (the 2 green ones guard behaviour that must not change). Later red runs: the image count for row ABCD-30, the trade block text, the label overlap.
+- One new test of mine pointed at the wrong element: the hint of a switch with a label is on the (i) icon, not on the switch. The test was corrected; no expectation was weakened.
+- Older tests got the new field (`formation-rules-lib`, `formation-rules-storage-lib`, now 4 x 3 x 2 x 4 x 32 combinations).
+- Golden files and `RULE_VERSION` did not change.
+- Mutations (local, source restored): (1) the trigger candle and earlier candles count as entry: 1 red. (2) An open trade does not stop the step: 1 red. (3) Early reversal and C leg also on an extended candidate: 1 red. (4) The information row counts in the score: 2 red.
+
+| Chart (light) | Chart (dark) |
+|---|---|
+| ![chart light](images/2026-12-12-formation-rules-p6-chart-light.png) | ![chart dark](images/2026-12-12-formation-rules-p6-chart-dark.png) |
+
+| Settings (light) | Settings (dark) |
+|---|---|
+| ![settings light](images/2026-12-12-formation-rules-p6-settings-light.png) | ![settings dark](images/2026-12-12-formation-rules-p6-settings-dark.png) |
+
+| Card (light) | Card (dark) |
+|---|---|
+| ![card light](images/2026-12-12-formation-rules-p6-card-light.png) | ![card dark](images/2026-12-12-formation-rules-p6-card-dark.png) |
+
+## Open points
+- [ ] 1212-A22.2 (Halil): a candidate that another exclusion ended at level 1.
+- [ ] A wick beyond 1.618 × AB removes a candidate without a trade (`maxCdAb`, plan 1211-B6.1 "as today"). At stage 1.618 a trade with a later entry (reversal candle) is then strict. The coordinator asks Halil; no change here.
+- [ ] The rule row texts ABCD-07 to ABCD-15 say "level 1"; on an extended candidate they are measured at the new level. Row ABCD-30 gives the level.
+- [ ] Labels of other forming formations can cover chart labels at the right edge (also without this change).
+- [ ] Eye check on the real app (13 to 26 inch).

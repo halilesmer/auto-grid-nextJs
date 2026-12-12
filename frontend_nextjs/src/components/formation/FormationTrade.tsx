@@ -46,10 +46,13 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
   };
   // Erken dönüş (1114-A4.5): Einstieg am Engulf-Schluss, Ziele aus Zonen, kein Stand und keine Ergebnisse
   const early = trade.earlyReversal;
+  // Uzayan AB=CD (1208-A8): der Einstieg liegt an der Stufe (ABCD-30), nicht an Level 1; die Texte nennen sie
+  const stage = candidate.checks.find((c) => c.id === 'ABCD-30')?.value;
+  const level = stage === undefined ? null : number(stage, { maximumFractionDigits: 3 });
   const missedSub =
     trade.missed === undefined
       ? reasonText(trade.reason.entry)
-      : t(pipSize === null ? 'formation.trade.missed.price' : 'formation.trade.missed.pips', { n: pipSize === null ? fmt(trade.missed) : dist(trade.missed) });
+      : t(`formation.trade.missed.${pipSize === null ? 'price' : 'pips'}${level === null ? '' : '.ext'}` as MessageKey, { n: pipSize === null ? fmt(trade.missed) : dist(trade.missed), ...(level === null ? {} : { k: level }) });
   const entrySub = early ? t('formation.trade.early.entry') : missedSub;
   const sig29 = trade.sig29 && metrics !== null && metrics.crv <= 1 + EPS ? trade.sig29 : null;
   const hdl02 = metrics !== null && metrics.crv < 1 - EPS;
@@ -182,6 +185,7 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
     if (open) return sub ? `formation.trade.status.${status.kind}.big.sub` : `formation.trade.status.${status.kind === 'tp12' ? 'tp12.big' : 'tp1'}`;
     // „Seviye 1“ ist ein Begriff von AB=CD; bei Harmoniken liegt der Einstieg am D-Level
     if (status.kind === 'open' && sub && candidate.code !== 'ABCD') return 'formation.trade.status.open.sub.harmonic';
+    if (status.kind === 'open' && sub && level !== null) return 'formation.trade.status.open.sub.ext';
     return `formation.trade.status.${status.kind}${sub ? '.sub' : ''}`;
   };
 
@@ -299,7 +303,7 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
             </span>
             <span className="text-[11.5px] text-muted-foreground">
               {' · '}
-              {t(statusKey(true) as 'formation.trade.status.tp1.sub')}
+              {t(statusKey(true) as 'formation.trade.status.tp1.sub', level === null ? undefined : { k: level })}
             </span>
           </span>
           <InfoHint hint={t(single?.statusHint ?? (big ? 'formation.trade.status.big.hint' : 'formation.trade.status.hint'))} />
