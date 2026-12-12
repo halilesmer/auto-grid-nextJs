@@ -3,7 +3,7 @@ date: 2026-12-12
 author: Claude
 type: feature
 status: open
-pr: []
+pr: [816]
 features: [FRM-69]
 areas: [frontend, tests, docs]
 ---
@@ -18,6 +18,7 @@ areas: [frontend, tests, docs]
 - 1212-A20.2 (assumption, Halil did not object): a candidate with a trade opened at the earlier level does not extend.
 - 1212-A22.1 (coordinator, a result of A20.1): without a zone there is no event. Without a zone at level 1 the candidate does not extend. Without a zone at 1.382 it does not move to 1.618.
 - 1212-A22.3 (coordinator): an extended candidate shows no early reversal and no C leg trade.
+- 1212-A22.2 (Halil, 2026-12-12, A: "Devam" after the recommendation A): a candidate that another exclusion ended at level 1 also extends on a close beyond the zone. All exclusions are measured again at the new level. A test in `formation-rules-extended-lib.spec.ts` (commit 9b7d33cb) pins this: it is red if such a candidate does not extend. The condition of 1212-A31 (no merge before the answer) is closed.
 - 1212-A26.1 (coordinator): row ABCD-30 is information only. It does not count in the required or bonus score, the verdict, `invalidBy`, the Favorites filter, the shared image or the alarm. Reason: Perfect is a confirmation and gives a bonus point; Extended is a state that says that level 1 did not hold.
 - 1212-A29.1 (coordinator): the rule texts that say "level 1" stay. On an extended candidate the information row ABCD-30 says which level they measure (1.382 or 1.618), and so does the hint of the card label. Solved by the information row.
 
@@ -64,7 +65,7 @@ areas: [frontend, tests, docs]
 | ![card light](images/2026-12-12-formation-rules-p6-card-light.png) | ![card dark](images/2026-12-12-formation-rules-p6-card-dark.png) |
 
 ## Open points
-- [ ] 1212-A22.2 is with Halil: a candidate that another exclusion ended at level 1. The code has the recommended behaviour A: only the ABCD-22 event (and an opened trade) decides the step, and all exclusions are measured again at the new level. Behaviour B would be: a candidate that another rule ended at level 1 does not extend. No test fixes this case yet. The PR is not merged before the answer (1212-A31).
+- [ ] Known limit of the 1212-A22.2 test: the case where the other exclusion and the close beyond the zone are on different candles has no test. It could not be built in a hand-made series. The test covers both events on the same candle.
 - [ ] A wick beyond 1.618 × AB removes a candidate without a trade (`maxCdAb`, plan 1211-B6.1 "as today"). At stage 1.618 a trade with a later entry (reversal candle) is then strict. The coordinator asks Halil; no change here.
 - [ ] Speed with the setting on (numbers above). About half is the zone work, half the entry rule of the extended candidates.
 - [ ] `closedBeyondEarlier`: store the candle of the hit and compare it with the asked time (older behaviour, see above).
