@@ -9,6 +9,13 @@ import type { ScanFormation } from './scan';
 /** AB=CD: wählbare tiefste Korrektur C (72,8 % Regelbuch, 78,6 %, 88,6 %, 100 %); 100 % nimmt die Regel ABCD-06 weg, ABCD-05 bleibt */
 export const ABCD_DEEPEST_C: readonly number[] = [ABCD_PARAMS.maxCorrection, FIB_PARAMS.farLevel, FIB_PARAMS.lastLevel, 1];
 
+/**
+ * Perfect AB=CD (C bei 0,618 von AB, dann trifft BC × 1,618 das Level 1; ABCD-29): `off` = nicht gezeigt (Regelbuch) | `mark` = Marke und
+ * Verstärkungszeile am Perfect AB=CD | `only` = andere AB=CD werden nicht gezeigt, nicht gemeldet und nicht aufgezeichnet
+ */
+export const ABCD_PERFECT = ['off', 'mark', 'only'] as const;
+export type AbcdPerfect = (typeof ABCD_PERFECT)[number];
+
 /** Gartley: Obergrenze von C (GAR-08). `x886` = unter 0,886 (Regelbuch); `abcd` = folgt der AB=CD-Einstellung, nie über 0,886. GAR-16 bleibt in beiden */
 export const GARTLEY_C = ['x886', 'abcd'] as const;
 export type GartleyC = (typeof GARTLEY_C)[number];
@@ -20,6 +27,7 @@ export type HarmonicEntryMode = (typeof HARMONIC_ENTRY_MODES)[number];
 export interface FormationRules {
   /** AB=CD: tiefste Korrektur C als Anteil von AB (`ABCD_DEEPEST_C`); auch für das C-Bein und die AB=CD in der tieferen Zeiteinheit */
   abcdDeepestC: number;
+  abcdPerfect: AbcdPerfect;
   gartleyC: GartleyC;
   harmonicEntry: HarmonicEntryMode;
   /** LIB-16: Libra auf M15 suchen */
@@ -34,6 +42,7 @@ export interface FormationRules {
 
 export const DEFAULT_FORMATION_RULES: Readonly<FormationRules> = Object.freeze({
   abcdDeepestC: ABCD_PARAMS.maxCorrection,
+  abcdPerfect: 'off',
   gartleyC: 'x886',
   harmonicEntry: ENTRY_PARAMS.butterflyCrab,
   libM15: LIB_PARAMS.allowM15,
@@ -50,6 +59,7 @@ export function sanitizeFormationRules(raw: unknown): FormationRules {
   const p = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   return {
     abcdDeepestC: ABCD_DEEPEST_C.find((x) => x === p.abcdDeepestC) ?? d.abcdDeepestC,
+    abcdPerfect: ABCD_PERFECT.find((x) => x === p.abcdPerfect) ?? d.abcdPerfect,
     gartleyC: GARTLEY_C.find((x) => x === p.gartleyC) ?? d.gartleyC,
     harmonicEntry: HARMONIC_ENTRY_MODES.find((x) => x === p.harmonicEntry) ?? d.harmonicEntry,
     libM15: bool(p.libM15, d.libM15),
@@ -84,6 +94,7 @@ export interface RuleSetting {
 /** Bedingungen, deren Ergebnis an genau einer Einstellung hängt (Zahnrad an der Zeile) */
 const ROW_SETTINGS: Record<string, RuleSetting> = {
   'ABCD-06': { tab: 'abcd', setting: 'abcdDeepestC' },
+  'ABCD-29': { tab: 'abcd', setting: 'abcdPerfect' },
   'GAR-08': { tab: 'gar', setting: 'gartleyC' },
   'BUT-13': { tab: 'but', setting: 'harmonicEntry' },
   'BUT-16': { tab: 'but', setting: 'harmonicEntry' },
@@ -98,7 +109,7 @@ export const ruleSettingOf = (id: string): RuleSetting | null => ROW_SETTINGS[id
 
 /** Einstellungen, die eine Formation selbst liest (ohne Wirkungen über fremde Bedingungen wie ABCD-16, LIB-10, CYP-10) */
 const FORM_SETTINGS: Partial<Record<ScanFormation, (rules: FormationRules) => (keyof FormationRules)[]>> = {
-  ABCD: () => ['abcdDeepestC'],
+  ABCD: () => ['abcdDeepestC', 'abcdPerfect'],
   // Die AB=CD-Tiefe wirkt auf den Gartley nur, wenn er ihr folgt
   GAR: (r) => (r.gartleyC === 'abcd' ? ['gartleyC', 'abcdDeepestC'] : ['gartleyC']),
   BUT: () => ['harmonicEntry'],
@@ -109,13 +120,23 @@ const FORM_SETTINGS: Partial<Record<ScanFormation, (rules: FormationRules) => (k
   TDF: () => ['tdfM15'],
 };
 
+/** Vom Regelbuch abweichende Einstellungen, die die Formation liest */
+const changedSettings = (form: ScanFormation, rules: FormationRules): (keyof FormationRules)[] =>
+  (FORM_SETTINGS[form]?.(rules) ?? []).filter((k) => rules[k] !== DEFAULT_FORMATION_RULES[k]);
+
 /** Wie `rulesDiffCount`, aber nur über die Einstellungen der Formation (Marke in der Formationskarte) */
-export const rulesDiffCountFor = (form: ScanFormation, rules: FormationRules): number =>
-  (FORM_SETTINGS[form]?.(rules) ?? []).filter((k) => rules[k] !== DEFAULT_FORMATION_RULES[k]).length;
+export const rulesDiffCountFor = (form: ScanFormation, rules: FormationRules): number => changedSettings(form, rules).length;
+
+/** Marke „senin ayarın“ an der Bedingungszeile (1212-A12.1): ihre Einstellung zählt für die Formation und weicht vom Regelbuch ab */
+export function ruleChanged(form: ScanFormation, id: string, rules: FormationRules): boolean {
+  const target = ruleSettingOf(id);
+  return target !== null && changedSettings(form, rules).includes(target.setting);
+}
 
 /** Kürzel je Einstellung im Fingerabdruck (Reihenfolge fest) */
 const KEYS: Record<keyof FormationRules, string> = {
   abcdDeepestC: 'ac',
+  abcdPerfect: 'ap',
   gartleyC: 'gc',
   harmonicEntry: 'he',
   libM15: 'lm',

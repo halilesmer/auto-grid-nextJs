@@ -4,7 +4,7 @@ import { Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
-import { formRulesTab, ruleSettingOf, rulesDiffCountFor } from '@/lib/formation/rules';
+import { formRulesTab, ruleChanged, ruleSettingOf, rulesDiffCountFor } from '@/lib/formation/rules';
 import type { ScanFormation } from '@/lib/formation/scan';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { useSettingsDialogStore } from '@/store/useSettingsDialogStore';
@@ -38,6 +38,20 @@ export function FormationRulesShortcut({ form }: { form: ScanFormation }) {
         {t('formation.frules.open')}
       </Button>
     </div>
+  );
+}
+
+/** Marke „senin ayarın“ an einer Zeile mit Zahnrad, deren Einstellung vom Regelbuch abweicht (angewendeter Stand, nicht der Entwurf) */
+export function RuleYours({ form, id }: { form: ScanFormation; id: string }) {
+  const t = useT();
+  const changed = useAnalysisPrefsStore((s) => ruleChanged(form, id, s.formationRules));
+  if (!changed) return null;
+  return (
+    <Tooltip content={t('formation.frules.yours.hint')} role="presentation">
+      <span data-testid="rule-yours" className="ml-1 cursor-help whitespace-nowrap rounded-[5px] border border-warning/40 px-1 text-[10px] text-warning">
+        {t('formation.frules.yours')}
+      </span>
+    </Tooltip>
   );
 }
 

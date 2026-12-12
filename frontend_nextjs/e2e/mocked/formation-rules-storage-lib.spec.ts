@@ -7,6 +7,7 @@ import { parseSettings, setKeyOf, storedSettings, type HistorySettings } from '.
 import { DEFAULT_TREND_SETTINGS, EWO_SOURCES, LEG_MEASURES, TREND_LIMITS, TREND_RULES, type TrendSettings } from '../../src/lib/formation/params';
 import {
   ABCD_DEEPEST_C,
+  ABCD_PERFECT,
   DEFAULT_FORMATION_RULES,
   GARTLEY_C,
   HARMONIC_ENTRY_MODES,
@@ -22,7 +23,7 @@ import { FIXTURE_TREND } from '../fixtures/formation-trend';
 const storageTest = (title: string, fn: () => void) => test(title, { tag: '@FRM-65' }, fn);
 /** Worker: `HISTORY_SET_KEY` (worker_python/src/api/models.py) */
 const WORKER_SET_KEY = /^[A-Za-z0-9_.:|/+-]{1,200}$/;
-const OTHER_RULES: FormationRules = { abcdDeepestC: 0.886, gartleyC: 'abcd', harmonicEntry: 'touch', libM15: false, libM15NeedsH4: false, oboM15: true, tdfM15: true };
+const OTHER_RULES: FormationRules = { abcdDeepestC: 0.886, abcdPerfect: 'only', gartleyC: 'abcd', harmonicEntry: 'touch', libM15: false, libM15NeedsH4: false, oboM15: true, tdfM15: true };
 
 storageTest('Mit der Voreinstellung bleibt der Satzschlüssel Byte für Byte der von vor 1208-A8', () => {
   for (const trend of [DEFAULT_TREND_SETTINGS, FIXTURE_TREND, { ...DEFAULT_TREND_SETTINGS, rule: 'welle382' as const, legMeasure: 'bars' as const }]) {
@@ -39,7 +40,7 @@ storageTest('Mit der Voreinstellung bleibt der Satzschlüssel Byte für Byte der
 storageTest('Abweichende Regeln geben einen eigenen Satzschlüssel; jede einzelne Abweichung einen anderen', () => {
   const base: HistorySettings = { trend: FIXTURE_TREND, entryRule: true };
   const keys = new Set([setKeyOf(base)]);
-  const changes: Partial<FormationRules>[] = [{ abcdDeepestC: 1 }, { gartleyC: 'abcd' }, { harmonicEntry: 'rsi' }, { libM15: false }, { libM15NeedsH4: false }, { oboM15: true }, { tdfM15: true }];
+  const changes: Partial<FormationRules>[] = [{ abcdDeepestC: 1 }, { abcdPerfect: 'mark' }, { abcdPerfect: 'only' }, { gartleyC: 'abcd' }, { harmonicEntry: 'rsi' }, { libM15: false }, { libM15NeedsH4: false }, { oboM15: true }, { tdfM15: true }];
   for (const change of changes) {
     const key = setKeyOf({ ...base, rules: { ...DEFAULT_FORMATION_RULES, ...change } });
     expect(key.startsWith(`${setKeyOf(base)}|r`), JSON.stringify(change)).toBe(true);
@@ -50,19 +51,19 @@ storageTest('Abweichende Regeln geben einen eigenen Satzschlüssel; jede einzeln
 });
 
 storageTest('Länge: der längste Trend-Abdruck mit dem längsten Regel-Abdruck bleibt im Muster des Workers (höchstens 200 Zeichen)', () => {
-  // Alle 4 × 2 × 4 × 2^4 Wahlmöglichkeiten der Regeln
+  // Alle 4 × 3 × 2 × 4 × 2^4 Wahlmöglichkeiten der Regeln
   let longestRules = '';
   let combos = 0;
-  for (const abcdDeepestC of ABCD_DEEPEST_C) for (const gartleyC of GARTLEY_C) for (const harmonicEntry of HARMONIC_ENTRY_MODES) {
+  for (const abcdDeepestC of ABCD_DEEPEST_C) for (const abcdPerfect of ABCD_PERFECT) for (const gartleyC of GARTLEY_C) for (const harmonicEntry of HARMONIC_ENTRY_MODES) {
     for (let bits = 0; bits < 16; bits++) {
-      const rules: FormationRules = { abcdDeepestC, gartleyC, harmonicEntry, libM15: !!(bits & 1), libM15NeedsH4: !!(bits & 2), oboM15: !!(bits & 4), tdfM15: !!(bits & 8) };
+      const rules: FormationRules = { abcdDeepestC, abcdPerfect, gartleyC, harmonicEntry, libM15: !!(bits & 1), libM15NeedsH4: !!(bits & 2), oboM15: !!(bits & 4), tdfM15: !!(bits & 8) };
       const fp = rulesFingerprint(rules);
       combos++;
       expect(fp).toMatch(/^[A-Za-z0-9_.:/+-]*$/);
       if (fp.length > longestRules.length) longestRules = fp;
     }
   }
-  expect(combos).toBe(4 * 2 * 4 * 16);
+  expect(combos).toBe(4 * 3 * 2 * 4 * 16);
   // Trend: jede Regel × Quelle × Maß, Zahlen an der oberen Grenze und mit der längsten Dezimalschreibweise, die eine Zahl hat (17 Stellen)
   const longDecimal = 0.30000000000000004;
   let longestTrend = '';

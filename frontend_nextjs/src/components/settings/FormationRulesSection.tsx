@@ -7,6 +7,7 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { useFormat, useT, type MessageKey } from '@/i18n';
 import {
   ABCD_DEEPEST_C,
+  ABCD_PERFECT,
   DEFAULT_FORMATION_RULES,
   HARMONIC_ENTRY_MODES,
   rulesDiffCount,
@@ -20,7 +21,7 @@ import { cn } from '@/lib/utils';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { useSettingsDialogStore } from '@/store/useSettingsDialogStore';
 import { useUserPrefsStore } from '@/store/useUserPrefsStore';
-import { AbcdDepthDrawing, EntryDrawing, GartleyDrawing, LibraDrawing, OboDrawing } from './FormationRuleDrawings';
+import { AbcdDepthDrawing, EntryDrawing, GartleyDrawing, LibraDrawing, OboDrawing, PerfectDrawing } from './FormationRuleDrawings';
 import { PrefLoadBadge, PrefStatusBadge, usePrefsLock } from './parts';
 
 export type { FormationRulesTab };
@@ -178,6 +179,26 @@ export default function FormationRulesSection({ tab }: { tab: FormationRulesTab 
             <div className="text-xs text-muted-foreground" data-testid="frules-abcd-reach">
               {reach > 0 ? t('sdlg.frules.abcd.reach', { pct: f.number(reach / 100, { maximumFractionDigits: 3 }) }) : t('sdlg.frules.abcd.reach.none')}
             </div>
+          </Card>
+        )}
+
+        {tab === 'abcd' && (
+          <Card title={t('sdlg.frules.perfect.title')} drawing={<PerfectDrawing mode={draft.abcdPerfect} />}>
+            <p className="text-[13px] leading-relaxed text-muted-foreground">{t('sdlg.frules.perfect.desc')}</p>
+            <div role="radiogroup" aria-label={t('sdlg.frules.perfect.title')} data-setting="abcdPerfect" tabIndex={-1} className={cn(FLASH, 'flex flex-wrap gap-2')}>
+              {ABCD_PERFECT.map((m) => (
+                <Choice
+                  key={m}
+                  testId={`frules-abcdPerfect-${m}`}
+                  on={draft.abcdPerfect === m}
+                  label={t(`sdlg.frules.perfect.${m}` as MessageKey)}
+                  hint={t(`sdlg.frules.perfect.${m}.hint` as MessageKey)}
+                  book={m === D.abcdPerfect}
+                  onClick={put('abcdPerfect', m)}
+                />
+              ))}
+            </div>
+            <div className="text-xs text-muted-foreground" data-testid="frules-perfect-desc">{t(`sdlg.frules.perfect.${draft.abcdPerfect}.desc` as MessageKey)}</div>
           </Card>
         )}
 
