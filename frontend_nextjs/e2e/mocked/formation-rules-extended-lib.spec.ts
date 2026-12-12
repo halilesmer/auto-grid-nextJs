@@ -237,3 +237,17 @@ frm('Zeile ABCD-30 nennt die gemessene Stufe (1212-A29.1): die „Level 1“-Zei
   const shot = buildShotData({ hit: { form: 'ABCD', tf: 'H4', candidate: c }, symbol: 'TEST', stamp: '', locale: 'tr', rules: ON, t: (k) => k, number: (v) => String(v) });
   expect(shot.groups.flatMap((g) => g.rows.map((r) => r.text)).filter((x) => x.includes('1,618 seviyesini ölçer'))).toHaveLength(1);
 });
+
+frm('Docht der auslösenden Kerze über dem späteren Einstieg: Stand zählt dieselbe TP1, die der Handel zeigt (D = äußerster Docht seit C)', () => {
+  // Index 67: Docht 150,4, Schluss 140; Index 70 berührt 150,46 mit 149,6; danach fällt der Kurs auf 134,4
+  const rows = X.after(X.UP);
+  rows.push([136.5, 150.4, 136.4, 140], ...walk(140, [143.5, 147, 149.5]));
+  const open = at(rows, ON);
+  expect(open.trade!.entryIdx).toBe(70);
+  // Ziel-Fib C 109 → D 150,4: TP1 = 150,4 − 0,382 × 41,4 (ab der Einstiegskerze allein wären es 134,09)
+  expect(open.trade!.tp1).toBeCloseTo(134.5852, 4);
+  rows.push(...walk(149.5, [145, 141, 134.5]));
+  const later = at(rows, ON);
+  expect(later.trade!.tp1).toBeCloseTo(134.5852, 4);
+  expect(later.trade!.status!.kind).toBe('tp1');
+});

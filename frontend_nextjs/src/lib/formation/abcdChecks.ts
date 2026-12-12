@@ -14,6 +14,7 @@ import {
   dReached,
   entryIdxOf,
   extensionPrice,
+  extremeAfter,
   gapToRect,
   innerLevels,
   selectOrder,
@@ -105,6 +106,15 @@ function zoneFallback(s: AbcdShape): number {
   if (!s.stage) return extensionPrice(s, ABCD_PARAMS.minExtension);
   return s.level1 - (s.es === 'resistance' ? 1 : -1) * ABCD_PARAMS.tolerance * s.len;
 }
+
+/**
+ * Verlängertes AB=CD: D (äußerster Docht seit C) kann älter sein als die Einstiegskerze (Docht der auslösenden Kerze). Der Stand beginnt dann mit
+ * diesem D, sonst zählte er eine andere TP1 als die gezeigte. Am Level 1 ist es stets die Einstiegskerze selbst: keine Angabe.
+ */
+const statusExtreme = (bars: readonly FormationBar[], s: AbcdShape, entryIdx: number): { extreme?: number } => {
+  const d = s.stage ? extremeAfter(bars, s.c.idx, s.es, entryIdx) : null;
+  return d ? { extreme: d.price } : {};
+};
 
 /** Schlüssel eines Tripels samt Stufe für die Merker je Kontext */
 const tripleKey = (tf: ContextTimeframe, bars: readonly FormationBar[], p: AbcdPoints) =>
@@ -446,6 +456,7 @@ export function tradeOnlyOf(env: Env, p: AbcdPoints, pip: number, atEntry: AtEnt
     emergencyStop: emergencyStopOf(input.stop, s.side, bars.length > 0 ? (view.atr[freezeIdx - 1] ?? null) : null),
     from: frozenFrom.price,
     targets: ABCD_PARAMS.targets,
+    ...statusExtreme(bars, s, freezeIdx),
     ...(big ? { big } : {}),
   });
   const trade = { entry: input.entry, stop: input.stop, emergencyStop: null, tp1: null, reason: {}, sig29: null, status, entryIdx: freezeIdx } as unknown as Trade;
@@ -618,6 +629,25 @@ export interface EntryRule {
 /** Schluss jenseits einer Zone am D (ABCD-22), je Kontext und Tripel: bis `to` geprüfte Kerzen und ob einer dabei war (1130-A1.5) */
 const closeBeyondStore = new WeakMap<FormationContext, Map<string, { to: number; hit: boolean }>>();
 
+/**
+ * Zonen zum Schluss einer Kerze je Kontext: `closesBeyondZoneAt` fragt dieselbe Kerze für jedes Tripel, jede Stufe und jeden früheren Suchzeitpunkt.
+ * Gemerkt werden nur die Zonen, nicht die Umgebung.
+ */
+const zonesStore = new WeakMap<FormationContext, Map<string, (Env['frz'] & { engulf: ReturnType<typeof engulfZones> }) | null>>();
+
+function zonesAtClose(ctx: FormationContext, tf: ContextTimeframe, time: number) {
+  let store = zonesStore.get(ctx);
+  if (!store) zonesStore.set(ctx, (store = new Map()));
+  const key = `${tf}|${time}`;
+  let out = store.get(key);
+  if (out === undefined) {
+    const env = buildEnv(ctx, time + TIMEFRAME_SEC[tf], tf);
+    const view = env?.views.get(tf);
+    store.set(key, (out = env && view ? { zones: env.frz.zones, reversed: env.frz.reversed, engulf: engulfZones(view.bars, view.wide) } : null));
+  }
+  return out;
+}
+
 /** ABCD-22 an der Kerze `k` in deren eigener Umgebung (Zonen und D wie dort): Schluss jenseits einer Zone am D-Ziel; ohne ATR oder Zone nein */
 function closesBeyondZoneAt(env: Env, p: AbcdPoints, ctx: FormationContext, k: number): boolean {
   const { tf } = env;
@@ -631,19 +661,18 @@ function closesBeyondZoneAt(env: Env, p: AbcdPoints, ctx: FormationContext, k: n
   const close = bars[k].close;
   // wie `need22` in `entryChecksAt`: nur ein Schluss nahe oder jenseits von Level 1 braucht die Zonen
   if (!(sk.side === 'sell' ? close > sk.level1 - near : close < sk.level1 + near)) return false;
-  const Ek = buildEnv(ctx, bars[k].time + TIMEFRAME_SEC[tf], tf);
-  if (!Ek) return false;
+  const zonesK = zonesAtClose(ctx, tf, bars[k].time);
+  if (!zonesK) return false;
   const tradeZone = zoneSideOf(sk.side);
   const dTime = bars[dk.idx].time;
   const rects: Rect[] = [];
-  for (const z of [...Ek.frz.zones, ...Ek.frz.reversed]) {
+  for (const z of [...zonesK.zones, ...zonesK.reversed]) {
     if (z.side === tradeZone && !z.fractalTimes.every((ft) => ft >= dTime) && gapToRect(z.rect, sk.level1) <= near) rects.push(z.rect);
   }
-  const vk = Ek.views.get(tf)!;
-  for (const z of engulfZones(vk.bars, vk.wide)) {
+  for (const z of zonesK.engulf) {
     if (z.holds && z.side === sk.side && z.idx < dk.idx && gapToRect(z.rect, sk.level1) <= near) rects.push(z.rect);
   }
-  for (const z of Ek.frz.reversed) if (z.side !== tradeZone && gapToRect(z.rect, sk.level1) <= near) rects.push(z.rect);
+  for (const z of zonesK.reversed) if (z.side !== tradeZone && gapToRect(z.rect, sk.level1) <= near) rects.push(z.rect);
   return rects.some((r) => (sk.side === 'sell' ? close > r.top : close < r.bottom));
 }
 
@@ -667,7 +696,13 @@ function abcdStaged(env: Env, p: AbcdPoints, ctx: FormationContext, pip: number,
   let st = store.get(key);
   if (!st) store.set(key, (st = { to: p.c.idx, steps: [], done: false }));
   const at = (stage: AbcdStage | undefined): AbcdPoints => (stage ? { a: p.a, b: p.b, c: p.c, stage } : p);
+  const { es, len } = shapeOf(bars, p);
   for (let k = st.to + 1; k <= last && !st.done; k++) {
+    // Docht über 1,618 × AB hinaus: ohne Handel fällt das AB=CD weg (`proportionLost`), weitere Stufen ändern nichts mehr
+    if (outward(es, wickEnd(bars[k], es)) - outward(es, p.c.price) > ABCD_PARAMS.maxCdAb * len) {
+      st.done = true;
+      break;
+    }
     for (let next = ABCD_PARAMS.extendTo[st.steps.length]; next !== undefined; next = ABCD_PARAMS.extendTo[st.steps.length]) {
       const here = at(st.steps[st.steps.length - 1]);
       if (!closesBeyondZoneAt(env, here, ctx, k)) break;
@@ -1117,6 +1152,7 @@ function evaluateFull(
           emergencyStop: emergencyStopOf(input.stop, side, atrAt(freezeIdx - 1)),
           from: targetFrom.price,
           targets: ABCD_PARAMS.targets,
+          ...statusExtreme(bars, s, freezeIdx),
           ...(big ? { big } : {}),
         })
       : null;

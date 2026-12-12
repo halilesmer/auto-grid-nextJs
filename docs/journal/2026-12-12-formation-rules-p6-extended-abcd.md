@@ -35,6 +35,8 @@ areas: [frontend, tests, docs]
 - One candle can cause both steps (close beyond the zone at level 1 and at 1.382).
 - "A trade was opened": with the entry rule, the rule opened the trade in an earlier candle. Own points have no entry rule: a touch in an earlier candle counts.
 - Perfect (ABCD-29) stays a property of C: measured at level 1.
+- D stays the outermost wick since C, also when it is the wick of the trigger candle. The targets, RSI and the reversal band are read at that wick. The trade status starts from the same D.
+- A candle with a wick beyond 1.618 × AB ends the steps: without a trade the candidate drops anyway. For own points such a candle then gives no further step.
 
 ## Verification
 - Failing test first: `formation-rules-extended-lib.spec.ts` 12 of 14 red before the code (the 2 green ones guard behaviour that must not change). Later red runs: the image count for row ABCD-30, the trade block text, the label overlap.
@@ -42,6 +44,12 @@ areas: [frontend, tests, docs]
 - Older tests got the new field (`formation-rules-lib`, `formation-rules-storage-lib`, now 4 x 3 x 2 x 4 x 32 combinations).
 - Golden files and `RULE_VERSION` did not change.
 - Mutations (local, source restored): (1) the trigger candle and earlier candles count as entry: 1 red. (2) An open trade does not stop the step: 1 red. (3) Early reversal and C leg also on an extended candidate: 1 red. (4) The information row counts in the score: 2 red.
+
+### Review before the PR (`reviewer`)
+- Fixed: on an extended trade the chart showed a TP1 from the older D, the status counted TP1 from the entry candle. Failing test first.
+- Fixed (speed): with the setting on, a scan was 3 to 4 times slower, the history scan (20 days) 20 to 40 times. Two changes with the same result: the zones of a candle are computed once per search context, and the walk ends at a wick beyond 1.618 × AB.
+- Measured on the two long H1 fixtures (`runScan`, mean of 6; history 20 days): off 0.9 to 1.2 s and 0.1 to 0.4 s; on 2.2 to 2.4 s and 1.7 to 4.5 s. The default path has no extra work.
+- Not changed here, older behaviour: `closedBeyondEarlier` can return a close beyond a zone that is later than the time it is asked for, when a later slice was measured first.
 
 | Chart (light) | Chart (dark) |
 |---|---|
@@ -58,5 +66,7 @@ areas: [frontend, tests, docs]
 ## Open points
 - [ ] 1212-A22.2 (Halil): a candidate that another exclusion ended at level 1.
 - [ ] A wick beyond 1.618 × AB removes a candidate without a trade (`maxCdAb`, plan 1211-B6.1 "as today"). At stage 1.618 a trade with a later entry (reversal candle) is then strict. The coordinator asks Halil; no change here.
+- [ ] Speed with the setting on (numbers above). About half is the zone work, half the entry rule of the extended candidates.
+- [ ] `closedBeyondEarlier`: store the candle of the hit and compare it with the asked time (older behaviour, see above).
 - [ ] Labels of other forming formations can cover chart labels at the right edge (also without this change).
 - [ ] Eye check on the real app (13 to 26 inch).
