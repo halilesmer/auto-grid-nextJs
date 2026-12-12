@@ -682,7 +682,8 @@ const stageStore = new WeakMap<FormationContext, Map<string, { to: number; steps
 /**
  * Stufe eines Tripels zum Schluss der letzten Kerze von `env` (1208-A8, P6; nur mit der Einstellung). Jede Kerze nach C wird in ihrer eigenen Umgebung
  * geprüft: schließt sie jenseits der Zone am D-Ziel (ABCD-22), rückt das Ziel auf 1,382, dann auf 1,618 (1212-A20.1); eine Kerze kann beide Schritte
- * auslösen. War am Level in einer früheren Kerze ein Handel eröffnet, rückt es nicht (1212-A20.2). Das Ergebnis hängt nur von Kerzen bis dahin ab.
+ * auslösen. War am Level in einer früheren Kerze ein Handel eröffnet, rückt es nicht (1212-A20.2), mit „Ausgeschiedene nicht verlängern“ auch nicht
+ * nach einem Ausschluss durch eine andere Regel (1212-A22.2 B). Das Ergebnis hängt nur von Kerzen bis dahin ab.
  */
 function abcdStaged(env: Env, p: AbcdPoints, ctx: FormationContext, pip: number, atEntry: AtEntry): AbcdPoints {
   if (!env.rules.abcdExtended) return p;
@@ -706,7 +707,7 @@ function abcdStaged(env: Env, p: AbcdPoints, ctx: FormationContext, pip: number,
     for (let next = ABCD_PARAMS.extendTo[st.steps.length]; next !== undefined; next = ABCD_PARAMS.extendTo[st.steps.length]) {
       const here = at(st.steps[st.steps.length - 1]);
       if (!closesBeyondZoneAt(env, here, ctx, k)) break;
-      if (tradeOpenedBefore(env, here, pip, atEntry, k)) {
+      if (tradeOpenedBefore(env, here, pip, atEntry, k) || (!env.rules.abcdExtendEliminated && eliminatedByOtherRule(env, here, ctx, pip, atEntry, k))) {
         st.done = true;
         break;
       }
@@ -715,6 +716,32 @@ function abcdStaged(env: Env, p: AbcdPoints, ctx: FormationContext, pip: number,
   }
   st.to = Math.max(st.to, last);
   return at(st.steps.filter((x) => x.after <= last).at(-1));
+}
+
+/**
+ * Ist das AB=CD an seinem Level bis zum Schluss der Kerze `k` durch eine andere Regel als ABCD-22 ausgeschieden (1212-A22.2, B)? Jede Kerze ab `k1`
+ * (Level erreicht) wird mit den Prüfungen der Einstiegsregel gemessen, nicht an deren gemerktem ersten Grund: der hängt davon ab, was früher gefragt
+ * wurde. Wer nur auf die Umkehrkerze wartet, ist nicht ausgeschieden; nach einem Einstieg der Regel zählt nichts mehr (die Liste friert dort ein).
+ * An der Kerze `k` gehört ABCD-10 zum Schluss selbst (1212-A43.1): er bricht die Zone am D, die ABCD-10 trug. Früher ausgefallen zählt es.
+ * Ohne Einstiegsregel (eigene Punkte) und solange das Level nicht erreicht ist, gilt das Urteil an der Kerze `k`; ABCD-20 fehlt dort nur, weil die
+ * Umkehrkerze noch aussteht. Nur Kerzen bis `k`.
+ */
+function eliminatedByOtherRule(env: Env, p: AbcdPoints, ctx: FormationContext, pip: number, atEntry: AtEntry, k: number): boolean {
+  const { tf } = env;
+  const bars = env.views.get(tf)!.bars;
+  const k1 = entryIdxOf(bars, shapeOf(bars, p, undefined, k));
+  if (atEntry.ctx && k1 !== null) {
+    const rule = entryRuleOf(env, p, atEntry);
+    const to = rule?.state === 'entered' ? Math.min(rule.idx, k) : k;
+    const checksAt = entryChecker(ctx, tf, bars, p);
+    for (let j = k1; j <= to; j++) {
+      const id = checksAt(j, true).invalid;
+      if (id && id !== 'ABCD-22' && !(id === 'ABCD-10' && j === k)) return true;
+    }
+    return false;
+  }
+  const atK = buildEnv(ctx, bars[k].time + TIMEFRAME_SEC[tf], tf)!;
+  return (evaluate(atK, p, undefined, pip).invalidBy ?? []).some((id) => !['ABCD-22', 'ABCD-10', 'ABCD-20'].includes(id));
 }
 
 /** War am D-Ziel von `p` vor der Kerze `k` ein Handel eröffnet? Mit Einstiegsregel nach ihrer Entscheidung, sonst die Berührung */
@@ -750,6 +777,16 @@ function closedBeyondEarlier(env: Env, p: AbcdPoints, ctx: FormationContext): bo
   return st.hit;
 }
 
+/** Die Prüfungen der Einstiegsregel an der Kerze `k` in deren eigener Umgebung; Zonen und Umkehrkerze je nach `zoneChecks` */
+function entryChecker(ctx: FormationContext, tf: ContextTimeframe, bars: readonly FormationBar[], p: AbcdPoints) {
+  const dur = TIMEFRAME_SEC[tf];
+  const envAt = (k: number) => buildEnvWithoutZones(ctx, bars[k].time + dur, tf);
+  // CDT-06 in ABCD-24: Trendrichtung nach den Kerzen bis D aus dem Präfix-Trend des Kontexts (gleich `formationTrend(view, idx)`, FRM-18), nicht neu gebaut
+  const dirAt = (idx: number) => envAt(idx)?.trends.get(tf)?.dir ?? null;
+  const zonesAt = (k: number) => () => buildEnv(ctx, bars[k].time + dur, tf);
+  return (k: number, zoneChecks: boolean) => entryChecksAt(envAt(k)!, zonesAt(k), p, !zoneChecks, dirAt, zoneChecks);
+}
+
 /** Entscheidungen der Einstiegsregel je Kontext und Tripel: hängen nur von Kerzen bis zur Entscheidung ab */
 const entryRuleStore = new WeakMap<FormationContext, Map<string, EntryRule>>();
 
@@ -774,12 +811,7 @@ export function entryRuleOf(env: Env, p: AbcdPoints, atEntry: AtEntry, exact = f
     if (r.state !== 'waiting' && r.idx <= last) return r;
     return { state: 'waiting', path: r.path, k1, idx: Math.min(r.idx, last), zonesTo: Math.min(r.zonesTo, last) };
   };
-  const dur = TIMEFRAME_SEC[tf];
-  const envAt = (k: number) => buildEnvWithoutZones(ctx, bars[k].time + dur, tf);
-  // CDT-06 in ABCD-24: Trendrichtung nach den Kerzen bis D aus dem Präfix-Trend des Kontexts (gleich `formationTrend(view, idx)`, FRM-18), nicht neu gebaut
-  const dirAt = (idx: number) => envAt(idx)?.trends.get(tf)?.dir ?? null;
-  const zonesAt = (k: number) => () => buildEnv(ctx, bars[k].time + dur, tf);
-  const checksAt = (k: number, zoneChecks: boolean) => entryChecksAt(envAt(k)!, zonesAt(k), p, !zoneChecks, dirAt, zoneChecks);
+  const checksAt = entryChecker(ctx, tf, bars, p);
   const dead = (k: number, id: string, path: EntryRule['path'], zonesTo = k): EntryRule => ({ state: 'dead', path, k1, idx: k, invalid: id, zonesTo });
   /** Zonen-Ausschlüsse der Kerzen nach `r.zonesTo` bis `to` in Reihenfolge; der erste ist endgültig (Annahme 1126-A20.2.1.2.1) */
   const zonesUpTo = (r: EntryRule, to: number): EntryRule | null => {

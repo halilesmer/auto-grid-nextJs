@@ -43,36 +43,55 @@ export function AbcdDepthDrawing({ depth, pct }: { depth: number; pct: (n: numbe
 
 /**
  * Uzayan AB=CD: fiyat Seviye 1 bölgesinin ötesinde kapanır (mum), D bölgesi 1,382’ye, sonra 1,618’e taşınır; 1,618 ötesinde aday düşer. Kapalıyken
- * aday kapanışta düşer: uzama soluk ve kesik çizilir.
+ * aday kapanışta düşer: uzama soluk ve kesik çizilir. Açıkken çizim Seviye 1’de başka bir kuralla elenen adayı gösterir (1212-A22.2): `extendEliminated`
+ * ile 1,382’ye uzayıp yeniden ölçülür, onsuz elenmiş kalır (temiz aday yine uzar).
  */
-export function ExtendedDrawing({ on }: { on: boolean }) {
+export function ExtendedDrawing({ on, extendEliminated }: { on: boolean; extendEliminated: boolean }) {
   const t = useT();
   const f = useFormat();
   const k = (n: number) => f.number(n, { maximumFractionDigits: 3 });
-  const zone = on ? 'fill-success/15' : 'fill-muted-foreground/10';
+  const goes = on && extendEliminated;
+  const stays = on && !extendEliminated;
+  const zone = goes ? 'fill-success/15' : 'fill-muted-foreground/10';
+  const ariaOn = extendEliminated ? 'sdlg.frules.extended.aria.extends' : 'sdlg.frules.extended.aria.stays';
   return (
-    <svg viewBox="0 0 300 170" role="img" aria-label={t('sdlg.frules.extended.aria')} className={FRAME} data-testid="frules-draw-extended" data-on={on}>
-      <rect x="120" y="70" width="140" height="7" className="fill-success/15" />
-      <rect x="120" y="47" width="140" height="7" className={zone} />
-      <rect x="120" y="33" width="140" height="7" className={zone} />
+    <svg viewBox="0 0 300 170" role="img" aria-label={t(on ? ariaOn : 'sdlg.frules.extended.aria')} className={FRAME} data-testid="frules-draw-extended" data-on={on} data-eliminated={extendEliminated ? 'extends' : 'stays'}>
+      <rect data-zone x="120" y="70" width="140" height="7" className="fill-success/15" />
+      <rect data-zone x="120" y="47" width="140" height="7" className={zone} />
+      <rect data-zone x="120" y="33" width="140" height="7" className={zone} />
       <line x1="20" y1="70" x2="260" y2="70" className={LEVEL} strokeDasharray="4 3" />
-      <line x1="20" y1="47" x2="260" y2="47" className={on ? LEVEL : GRID} strokeDasharray="4 3" />
-      <line x1="20" y1="33" x2="260" y2="33" className={on ? LEVEL : GRID} strokeDasharray="4 3" />
+      <line x1="20" y1="47" x2="260" y2="47" className={goes ? LEVEL : GRID} strokeDasharray="4 3" />
+      <line x1="20" y1="33" x2="260" y2="33" className={goes ? LEVEL : GRID} strokeDasharray="4 3" />
       <text x="266" y="74" className="fill-secondary" fontSize="9">{k(1)}</text>
-      <text x="266" y="51" className={on ? 'fill-secondary' : LABEL} fontSize="9">{k(1.382)}</text>
-      <text x="266" y="37" className={on ? 'fill-secondary' : LABEL} fontSize="9">{k(1.618)}</text>
+      <text x="266" y="51" className={goes ? 'fill-secondary' : LABEL} fontSize="9">{k(1.382)}</text>
+      <text x="266" y="37" className={goes ? 'fill-secondary' : LABEL} fontSize="9">{k(1.618)}</text>
       <polyline points="20,155 80,100 120,130 170,75" fill="none" className="stroke-foreground" strokeWidth="2" />
+      {/* Seviye 1’de başka bir kuralla elendi */}
+      {on && (
+        <>
+          <path d="M166 71 L174 79 M174 71 L166 79" className="stroke-destructive" strokeWidth="2" />
+          <text x="82" y="64" className="fill-destructive" fontSize="9">{t('sdlg.frules.extended.draw.ended')}</text>
+        </>
+      )}
       {/* Kapanış Seviye 1 bölgesinin ötesinde */}
       <line x1="178" y1="55" x2="178" y2="80" className="stroke-foreground" />
       <rect x="174" y="60" width="8" height="16" className="fill-foreground" />
-      <polyline points="182,60 206,47 222,54 244,33" fill="none" className={on ? 'stroke-primary' : 'stroke-muted-foreground'} strokeWidth="2" strokeDasharray={on ? undefined : '4 3'} />
-      <circle cx="206" cy="47" r="3.5" className={on ? 'fill-success' : 'fill-muted-foreground'} />
-      <circle cx="244" cy="33" r="3.5" className={on ? 'fill-success' : 'fill-muted-foreground'} />
+      <polyline points="182,60 206,47 222,54 244,33" fill="none" className={goes ? 'stroke-primary' : 'stroke-muted-foreground'} strokeWidth="2" strokeDasharray={goes ? undefined : '4 3'} />
+      <circle cx="206" cy="47" r="3.5" className={goes ? 'fill-success' : 'fill-muted-foreground'} />
+      <circle cx="244" cy="33" r="3.5" className={goes ? 'fill-success' : 'fill-muted-foreground'} />
+      {/* Sağ kenarı 116: 120’de başlayan bölgelere değmez */}
+      {goes && <text x="116" y="43" textAnchor="end" className="fill-success" fontSize="9">{t('sdlg.frules.extended.draw.again')}</text>}
       <text x="12" y="165" className={PT}>A</text>
       <text x="74" y="93" className={PT}>B</text>
       <text x="122" y="143" className={PT}>C</text>
       <text x="188" y="96" className={LABEL} fontSize="9">{t('sdlg.frules.extended.draw.close')}</text>
       {!on && <text x="188" y="110" className="fill-warning" fontSize="9">{t('sdlg.frules.extended.draw.drop')}</text>}
+      {stays && (
+        <>
+          <text x="188" y="110" className="fill-warning" fontSize="9">{t('sdlg.frules.extended.draw.stays')}</text>
+          <text x="188" y="124" className={LABEL} fontSize="9">{t('sdlg.frules.extended.draw.clean')}</text>
+        </>
+      )}
       <text x="180" y="20" className={LABEL} fontSize="9">{`${k(1.618)} ${t('sdlg.frules.extended.draw.limit')}`}</text>
     </svg>
   );

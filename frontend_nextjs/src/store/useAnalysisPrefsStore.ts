@@ -4,7 +4,7 @@ import { DEFAULT_TREND_SETTINGS, type TrendSettings } from '@/lib/formation/para
 import { sanitizeTrendSettings } from '@/lib/formation/trdPath';
 import { encodeTrendTemplates, parseTrendTemplates, type TrendTemplates } from '@/lib/formation/trendTemplates';
 import { writeChartPref } from '@/lib/chart-workspace/chartPrefs';
-import { DEFAULT_FORMATION_RULES, rulesFingerprint, sanitizeFormationRules, type FormationRules } from '@/lib/formation/rules';
+import { DEFAULT_FORMATION_RULES, sanitizeFormationRules, type FormationRules } from '@/lib/formation/rules';
 import { DEFAULT_ENTRY_SETTINGS, sanitizeEntrySettings, type EntrySettings } from '@/lib/formation/entrySettings';
 import { DEFAULT_FORMATION_STYLE, sanitizeFormationStyle, type FormationLineRole, type FormationStyle, type LineStyleSpec } from '@/lib/formation/lineStyle';
 
@@ -89,7 +89,8 @@ interface AnalysisPrefsState extends AnalysisPrefs {
 /** Alle Felder gleich (nicht nur die, die die Linie rechnet): so bleibt ein Objekt oder ein Entwurf nur stehen, wenn nichts abweicht */
 const sameSettings = (a: TrendSettings, b: TrendSettings) => (Object.keys(DEFAULT_TREND_SETTINGS) as (keyof TrendSettings)[]).every((key) => a[key] === b[key]);
 
-const sameRules = (a: FormationRules, b: FormationRules) => rulesFingerprint(a) === rulesFingerprint(b);
+// Jeder Wert zählt, nicht nur der Fingerabdruck: eine gerade wirkungslose Wahl (Ausgeschiedene verlängern ohne Uzayan AB=CD) muss das Laden überleben
+const sameRules = (a: FormationRules, b: FormationRules) => (Object.keys(a) as (keyof FormationRules)[]).every((k) => a[k] === b[k]);
 
 /** Katman anahtarları (kullanıcı tercihi `analysis_layers`): dokuz katman + trend çizgisi */
 export const layersOf = (s: AnalysisPrefs & { showTrend: boolean }): Record<string, boolean> => {
