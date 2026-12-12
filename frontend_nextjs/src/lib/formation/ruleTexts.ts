@@ -48,6 +48,7 @@ export const RULE_TEXTS: Record<string, Text> = {
   'ABCD-26': ['Trend D’den önce döndü, C kırıldı', 'The trend turned before D and broke C', 'Trend dreht vor D und bricht C'],
   'ABCD-27': ['Girişte hacimli ters mum (ilk test hariç)', 'A candle with volume against the trade at the entry (except the first test)', 'Beim Einstieg eine volumenstarke Kerze gegen den Trade (außer beim ersten Test)'],
   'ABCD-28': ['D, BC inversion 1,618 / 2,0 / 2,618 seviyesine yakın', 'D is near a BC inversion of 1.618, 2.0 or 2.618', 'D liegt nahe einer BC-Inversion von 1,618, 2,0 oder 2,618'],
+  'ABCD-29': ['Perfect AB=CD: C, AB’nin %61,8’inde; BC × 1,618 Seviye 1’e denk gelir', 'Perfect AB=CD: C is at 61.8% of AB; BC × 1.618 meets level 1', 'Perfect AB=CD: C bei 61,8 % von AB; BC × 1,618 trifft Level 1'],
 
   'GAR-01': FRACTAL_AB,
   'GAR-02': ALT,

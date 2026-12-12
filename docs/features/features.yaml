@@ -3297,6 +3297,15 @@ kategorien:
           - "Playwright-Tests formation-rules-shortcut.spec.ts und formation-rules-shortcut-lib.spec.ts (@FRM-67) ausführen: Tab je Formation, Markieren je Zahnrad, Marke je Formation, Texte, Hinweise."
           - "Auf /chart eine Formation mit Einstellung wählen, Knopf und Zahnrad antippen (13 bis 26 Zoll, hell und dunkel)."
         erwartet: Mit der Voreinstellung bleiben Ausgabe und Texte wie vorher; der Kurzweg öffnet den richtigen Tab und markiert die richtige Einstellung.
+      - id: FRM-68
+        titel: "Formationsregeln: Perfect AB=CD und Marke „senin ayarın“"
+        beschreibung: "1208-A8, Phase 1, P5. Neue Einstellung `abcdPerfect` im Tab AB=CD: „Kapalı“ (Regelbuch, Voreinstellung), „İşaretle“, „Yalnız Perfect“, mit Zeichnung. Perfect heißt: |Level 1 − (C ± 1,618 × BC)| höchstens 0,5 × ATR(14) am D (1212-A16.1); gemessen wird das D-Ziel, nicht das erreichte D. „İşaretle“ setzt am Perfect AB=CD die Marke „Perfect“ am Kandidaten und die Verstärkungszeile ABCD-29, alle anderen AB=CD bleiben unverändert. „Yalnız Perfect“: andere AB=CD werden nicht gewählt, nicht gemeldet und nicht aufgezeichnet; die Einstellung hat einen eigenen Verlaufssatz. Eigene Punkte werden nie gefiltert; AB=CD innerhalb anderer Formationen ist nicht betroffen. Bedingungszeilen mit Zahnrad, deren Einstellung für die Formation zählt und vom Regelbuch abweicht, tragen die Marke „senin ayarın“ zwischen Text und Zahnrad (angewendeter Stand, nicht der Entwurf; 1212-A12.1)."
+        code: [frontend_nextjs/src/lib/formation/rules.ts, frontend_nextjs/src/lib/formation/abcdChecks.ts, frontend_nextjs/src/lib/formation/ruleTexts.ts, frontend_nextjs/src/components/settings/FormationRulesSection.tsx, frontend_nextjs/src/components/settings/FormationRuleDrawings.tsx, frontend_nextjs/src/components/formation/CandidateList.tsx, frontend_nextjs/src/components/formation/FormationRulesShortcut.tsx, frontend_nextjs/src/components/formation/FormationChecklist.tsx, frontend_nextjs/e2e/mocked/formation-rules-perfect.spec.ts, frontend_nextjs/e2e/mocked/formation-rules-perfect-lib.spec.ts]
+        tiers: [e2e, manuell]
+        pruefung:
+          - "Playwright-Tests formation-rules-perfect.spec.ts und formation-rules-perfect-lib.spec.ts (@FRM-68) ausführen: Grenzfälle von Hand gerechnet, Zeile und Marke, „Yalnız Perfect“ in Suche und Verlauf, Marke „senin ayarın“, Hinweise (UI-07); dazu die beiden Golden-Dateien unverändert."
+          - "Einstellungen → Formasyon kuralları → AB=CD und eine AB=CD-Karte in Hell und Dunkel ansehen (13 bis 26 Zoll)."
+        erwartet: Mit „Kapalı“ bleiben Ausgabe und Karte wie vorher; „Yalnız Perfect“ zeigt nur Perfect AB=CD.
 
   # ---------------------------------------------------------------------------
   - id: NWS

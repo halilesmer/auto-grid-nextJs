@@ -87,6 +87,27 @@ const RULES: Record<string, [RuleKind, RuleStatus]> = {
 /** Bedingungen mit Prüfung, in der Reihenfolge des Regelwerks */
 export const ABCD_CHECK_IDS: readonly string[] = Object.keys(RULES);
 
+/**
+ * ABCD-29 (Perfect AB=CD, 1208-A8, Annahme) steht nicht in `ABCD_CHECK_IDS`: die Zeile gibt es nur, wenn die Einstellung sie verlangt und das
+ * AB=CD perfect ist. Sie ist reine Verstärkung; mit der Voreinstellung ändert sich keine Ausgabe.
+ */
+const perfectCheck = (): Check => ({ id: 'ABCD-29', kind: 'bonus', status: 'assumption', state: 'met', drawings: [] });
+
+/**
+ * Perfect: C liegt bei 0,618 von AB, dann fällt BC × 1,618 auf das Level 1. Gemessen am D-Ziel (1212-A16.1): |Level 1 − (C ± 1,618 × BC)| höchstens
+ * „nahe“ wie ABCD-28; das erreichte D zählt nicht. Die ATR ist die am D (wie ABCD-28), nach dem Erreichen von Level 1 eingefroren an dem D bis zur
+ * ersten Kerze dort: spätere Kerzen ändern das Ergebnis eines Handels nicht. Ohne ATR nicht perfect.
+ */
+function isPerfect(view: NonNullable<ReturnType<Env['views']['get']>>, p: AbcdPoints): boolean {
+  const { bars } = view;
+  const s = shapeOf(bars, p);
+  const k1 = entryIdxOf(bars, s);
+  const d = k1 === null ? s.d : shapeOf(bars, p, undefined, k1).d;
+  const atr = view.atr[d ? d.idx : bars.length - 1] ?? null;
+  const target = p.c.price + ABCD_PARAMS.bcInversion[0] * (p.b.price - p.c.price);
+  return atr !== null && Math.abs(s.level1 - target) <= ABCD_PARAMS.nearAtr * atr;
+}
+
 export interface AbcdPointsInput {
   tf: ContextTimeframe;
   /** Dochtspitzen: Öffnungszeit der Kerze und Preis */
@@ -936,6 +957,7 @@ function evaluateFull(
     const nearestK = ks.reduce((best, k) => (Math.abs(dLen - k * bcLen) < Math.abs(dLen - best * bcLen) ? k : best), ks[0]);
     add('ABCD-28', flag(Math.abs(dLen - nearestK * bcLen) <= near), nearestK);
   }
+  if (env.rules.abcdPerfect !== 'off' && isPerfect(view, p)) checks.push(perfectCheck());
   if (rule?.state === 'entered') {
     for (const [id, st] of [['ABCD-17', rule.s17], ['ABCD-18', rule.s18]] as const) checks[checks.findIndex((c) => c.id === id)] = mk(id, st ?? U, rule.rsi ?? undefined);
     const noRsiE = rule.s17 === 'unmet' && rule.s18 === 'unmet';
@@ -1329,6 +1351,10 @@ export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRu
       if (!list.some((x) => x.points === e.points && x.endTime === e.endTime)) endedOf.set(k, [...list, e]);
     };
     const hidden = hiddenOf(tf, bars, tradeAt);
+    // „Yalnız Perfect“ (1208-A8): ein anderes AB=CD gibt es für die Suche nicht (nicht gewählt, kein Vorrang, nicht im Handelsbuch)
+    const view = env.views.get(tf)!;
+    const wanted = (p: AbcdPoints) => ctx.rules.abcdPerfect !== 'only' || isPerfect(view, p);
+    const picks = order.filter(wanted);
     // Hayalet (1120-A42.1, wie bei den Harmoniken): derselbe Handel mit anderen Punkten, nachdem der beim Einstieg gezeigte vor der letzten Kerze
     // endete. Die Identität hat keine Wendepunkte (1122-A1.4 c), also ließe Regel B ihn durch; er käme mit anderem Stand wieder.
     const ghost = (c: Candidate): boolean => {
@@ -1346,7 +1372,7 @@ export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRu
     const wide = env.views.get(tf)!.wide;
     const gone = (c: Candidate) => abcdFinishedBefore(c, last, bars, wide) || proportionLost(c, last, bars, pointsOf.get(c));
     let picked: Candidate | null = null;
-    for (const p of order) {
+    for (const p of picks) {
       const c = candidateFor(p);
       if (!hidden(c) && !gone(c)) {
         picked = c;
@@ -1359,6 +1385,7 @@ export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRu
     const start = historyStart(tf, at);
     const queue: { p: AbcdPoints; key: string; entryIdx: number; order: number }[] = [];
     const enqueue = (p: AbcdPoints) => {
+      if (!wanted(p)) return;
       const key = pointsKey(p);
       const from = skip.get(key);
       if (from !== undefined && bars[last].time >= from) return;
@@ -1405,7 +1432,7 @@ export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRu
     }
     if (picked && ghost(picked)) {
       picked = null;
-      for (const p of order) {
+      for (const p of picks) {
         const c = candidateFor(p);
         if (!hidden(c) && !ghost(c) && !gone(c)) {
           picked = c;

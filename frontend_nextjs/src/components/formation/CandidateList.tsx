@@ -52,8 +52,10 @@ export function CandidateList({ hits, selected, onSelect }: { hits: readonly Sca
         const title = `${t(`formation.form.${hit.form}` as MessageKey)} ${t(`formation.side.${hit.candidate.side}` as MessageKey)}`;
         const buy = hit.candidate.side === 'buy';
         const veto = hit.candidate.checks.some((c) => c.veto && c.state === 'met');
+        // Perfect AB=CD (1208-A8): die Zeile ABCD-29 gibt es nur am Perfect und nur, wenn die Einstellung sie verlangt
+        const perfect = hit.candidate.checks.some((c) => c.id === 'ABCD-29' && c.state === 'met');
         return (
-          <Tooltip key={`${hit.form}-${hit.tf}-${hit.candidate.side}`} content={veto ? `${t('formation.cand.item.hint', { title, tf: hit.tf })} ${t('formation.mark.veto.hint')}` : t('formation.cand.item.hint', { title, tf: hit.tf })} role="presentation">
+          <Tooltip key={`${hit.form}-${hit.tf}-${hit.candidate.side}`} content={[t('formation.cand.item.hint', { title, tf: hit.tf }), ...(perfect ? [t('formation.mark.perfect.hint')] : []), ...(veto ? [t('formation.mark.veto.hint')] : [])].join(' ')} role="presentation">
             <button
               type="button"
               aria-pressed={hit === selected}
@@ -67,6 +69,11 @@ export function CandidateList({ hits, selected, onSelect }: { hits: readonly Sca
               {buy ? <ArrowUp size={12} aria-hidden="true" className="text-success" /> : <ArrowDown size={12} aria-hidden="true" className="text-danger" />}
               <span>{t(`formation.side.${hit.candidate.side}` as MessageKey)}</span>
               {endedOf(hit) ? <EndedPill ended={endedOf(hit)!} withResult={false} testId="candidate-ended" /> : <VerdictPill verdict={hit.candidate.verdict} />}
+              {perfect && (
+                <span data-testid="perfect-badge" className="whitespace-nowrap rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs text-primary">
+                  {t('formation.mark.perfect')}
+                </span>
+              )}
               {veto && (
                 <span data-testid="veto-badge" className="whitespace-nowrap rounded-full border border-danger/40 bg-danger/10 px-2 py-0.5 text-xs text-danger">
                   {t('formation.mark.veto')}

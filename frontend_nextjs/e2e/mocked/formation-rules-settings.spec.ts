@@ -10,6 +10,7 @@ import { parseFixture } from '../../src/lib/formation/fixture';
 import { DEFAULT_FORMATION_RULES, rulesDiffCount, type FormationRules } from '../../src/lib/formation/rules';
 import { groupZones, makeZone } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
+import { textOverlaps } from '../fixtures/svg-text-overlap';
 import { DEMO_ID, ZONE_ID, expect, test } from '../fixtures/test';
 import { named, seedFixtureTrend, trendOf } from '../fixtures/formation-trend';
 import { noPriceClock } from '../fixtures/no-price-clock';
@@ -28,6 +29,7 @@ const CASES: Case[] = [
   { name: 'C-Tiefe 78,6 %', tab: 'abcd', pick: (p) => choice(p, 'abcdDeepestC', 0.786).click(), expected: { abcdDeepestC: 0.786 } },
   { name: 'C-Tiefe 88,6 %', tab: 'abcd', pick: (p) => choice(p, 'abcdDeepestC', 0.886).click(), expected: { abcdDeepestC: 0.886 } },
   { name: 'C-Tiefe 100 %', tab: 'abcd', pick: (p) => choice(p, 'abcdDeepestC', 1).click(), expected: { abcdDeepestC: 1 } },
+  { name: 'Perfect AB=CD kennzeichnen', tab: 'abcd', pick: (p) => choice(p, 'abcdPerfect', 'mark').click(), expected: { abcdPerfect: 'mark' } },
   { name: 'Gartley folgt AB=CD', tab: 'gar', pick: (p) => choice(p, 'gartleyC', 'abcd').click(), expected: { gartleyC: 'abcd' } },
   { name: 'Einstieg nur RSI', tab: 'but', pick: (p) => choice(p, 'harmonicEntry', 'rsi').click(), expected: { harmonicEntry: 'rsi' } },
   { name: 'Einstieg nur Umkehrkerze', tab: 'but', pick: (p) => choice(p, 'harmonicEntry', 'reversal').click(), expected: { harmonicEntry: 'reversal' } },
@@ -77,11 +79,25 @@ test.describe('FRM-66 Formationsregeln: Einstellungsbereich', () => {
     expect(worker.callsTo('PUT', /\/api\/me\/prefs\/formation_rules/)).toHaveLength(0);
   });
 
+  test('Gartley-Zeichnung: bei jeder C-Tiefe liegt keine Beschriftung auf einer anderen (1212-A19)', { tag: '@FRM-66' }, async ({ page, dashboard }) => {
+    await dashboard.open(DEMO_ID);
+    await openRules(page, 'gar');
+    await choice(page, 'gartleyC', 'abcd').click();
+    for (const depth of [0.728, 0.786, 0.886, 1]) {
+      await page.getByTestId('settings-tab-abcd').click();
+      await choice(page, 'abcdDeepestC', depth).click();
+      await page.getByTestId('settings-tab-gar').click();
+      expect(await textOverlaps(page.getByTestId('frules-draw-gar')), `Tiefe ${depth}`).toEqual([]);
+    }
+  });
+
   test('Der Regelbuch-Wert trägt in jeder Auswahl die Marke „Kural kitabı“', { tag: '@FRM-66' }, async ({ page, dashboard }) => {
     await dashboard.open(DEMO_ID);
     await openRules(page, 'abcd');
     await expect(choice(page, 'abcdDeepestC', 0.728).getByTestId('frules-book')).toHaveText(msg('sdlg.frules.book'));
-    await expect(page.getByTestId('frules-book')).toHaveCount(1);
+    await expect(choice(page, 'abcdPerfect', 'off').getByTestId('frules-book')).toHaveText(msg('sdlg.frules.book'));
+    // je eine Marke pro Auswahlgruppe des Tabs (C-Tiefe und Perfect AB=CD)
+    await expect(page.getByTestId('frules-book')).toHaveCount(2);
     await choice(page, 'abcdDeepestC', 1).click();
     // Die Marke bleibt am Regelbuch-Wert, nicht am gewählten
     await expect(choice(page, 'abcdDeepestC', 0.728).getByTestId('frules-book')).toBeVisible();

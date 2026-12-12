@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { Check as CheckIcon, ChevronDown, ChevronRight, Minus, Slash, X } from 'lucide-react';
-import { RuleGear } from '@/components/formation/FormationRulesShortcut';
+import { RuleGear, RuleYours } from '@/components/formation/FormationRulesShortcut';
 import { InfoHint, Tooltip } from '@/components/ui/tooltip';
 import { useFormat, useLocale, useT, type MessageKey } from '@/i18n';
 import { ruleText } from '@/lib/formation/ruleTexts';
@@ -185,6 +185,7 @@ export function FormationChecklist({
                           <span className="ml-1 cursor-help whitespace-nowrap rounded-[5px] bg-muted px-1 text-[10px] text-muted-foreground">{t('formation.mark.inactive')}</span>
                         </Tooltip>
                       )}
+                      <RuleYours form={hit.form} id={c.id} />
                     </span>
                     <span className="flex items-start gap-1.5 text-[11px] tabular-nums text-muted-foreground">
                       {c.value !== undefined && <span className="text-xs text-foreground/80">{number(c.value, { maximumFractionDigits: 3 })}</span>}

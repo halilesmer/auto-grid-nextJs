@@ -1,7 +1,7 @@
 'use client';
 
 import { useFormat, useT } from '@/i18n';
-import type { FormationRules, HarmonicEntryMode } from '@/lib/formation/rules';
+import type { AbcdPerfect, FormationRules, HarmonicEntryMode } from '@/lib/formation/rules';
 
 /**
  * Çizimler (1208-A8 P3): her ayarın seçeneklerini gösterir. Yalnız tema belirteçleri kullanılır (sabit renk yok);
@@ -41,6 +41,37 @@ export function AbcdDepthDrawing({ depth, pct }: { depth: number; pct: (n: numbe
   );
 }
 
+/**
+ * Perfect AB=CD: oben C bei 0,618 (BC × 1,618 = Level 1, Perfect), unten ein anderes AB=CD mit flacherem C. Die Wahl ändert, was mit beiden
+ * geschieht: Kapalı = beide gleich; İşaretle = Marke am Perfect; Yalnız Perfect = das andere wird nicht gezeigt.
+ */
+export function PerfectDrawing({ mode }: { mode: AbcdPerfect }) {
+  const t = useT();
+  const f = useFormat();
+  const hidden = mode === 'only';
+  return (
+    <svg viewBox="0 0 300 190" role="img" aria-label={t('sdlg.frules.perfect.aria')} className={FRAME} data-testid="frules-draw-perfect" data-mode={mode}>
+      <line x1="20" y1="20" x2="295" y2="20" className={LEVEL} strokeDasharray="4 3" />
+      <line x1="20" y1="70.9" x2="220" y2="70.9" className={GRID} strokeDasharray="2 4" />
+      <text x="222" y="15" className="fill-secondary" fontSize="9">{t('sdlg.frules.perfect.draw.d', { k: f.number(1.618, { maximumFractionDigits: 3 }) })}</text>
+      <text x="172" y="78" className={LABEL} fontSize="9">{t('sdlg.frules.perfect.draw.c', { pct: t('sdlg.frules.pct', { n: f.number(61.8) }) })}</text>
+      <polyline points="20,90 80,40 120,70.9 205,20" fill="none" className={mode === 'off' ? 'stroke-foreground' : 'stroke-primary'} strokeWidth="2" />
+      <circle cx="120" cy="70.9" r="4" className="fill-primary" />
+      <circle cx="205" cy="20" r="4" className="fill-success" />
+      <text x="212" y="38" className={mode === 'off' ? LABEL : 'fill-primary'} fontSize="10">{t('sdlg.frules.perfect.draw.perfect')}</text>
+      <text x="212" y="52" className={mode === 'mark' ? 'fill-warning' : 'fill-transparent'} fontSize="9">{t('sdlg.frules.perfect.draw.tag')}</text>
+      <line x1="10" y1="112" x2="290" y2="112" className="stroke-border" />
+      <g className={hidden ? 'opacity-30' : undefined}>
+        <polyline points="20,176 80,141 125,156.8 195,121.8" fill="none" className="stroke-foreground" strokeWidth="2" strokeDasharray={hidden ? '4 3' : undefined} />
+        <circle cx="125" cy="156.8" r="4" className="fill-primary" />
+        <circle cx="195" cy="121.8" r="4" className="fill-success" />
+      </g>
+      <text x="212" y="140" className={LABEL} fontSize="10">{t('sdlg.frules.perfect.draw.other')}</text>
+      {hidden && <text x="212" y="156" className="fill-warning" fontSize="9">{t('sdlg.frules.perfect.draw.hidden')}</text>}
+    </svg>
+  );
+}
+
 export function GartleyDrawing({ follow, abcdDepth, pct }: { follow: boolean; abcdDepth: number; pct: (n: number) => string }) {
   const t = useT();
   const limitDepth = Math.min(abcdDepth, 0.886);
@@ -61,7 +92,8 @@ export function GartleyDrawing({ follow, abcdDepth, pct }: { follow: boolean; ab
       <text x="12" y="166" className={PT}>X</text>
       <text x="76" y="33" className={PT}>A</text>
       <text x="126" y="128" className={PT}>B</text>
-      <text x="186" y="60" className="fill-primary" fontSize="11">C</text>
+      {/* C solda: sağında „AB=CD %…“ etiketi durur (1212-A19) */}
+      <text x="167" y="60" className="fill-primary" fontSize="11">C</text>
       <text x="276" y="140" className="fill-success" fontSize="11">D</text>
     </svg>
   );
