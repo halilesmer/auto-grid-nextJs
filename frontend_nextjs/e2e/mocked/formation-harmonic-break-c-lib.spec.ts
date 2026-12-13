@@ -79,13 +79,13 @@ test.describe('Harmoniken: Trend bricht C vor dem Einstieg (1213-A3)', () => {
 
   garBat('GAR-24 ☑ nach Trendwechsel über C vor dem Einstieg, ☐ ohne Wechsel', () => {
     const broken = makeRun(checkGarCandidate)({ H4: GAR_BREAK }, atFor(GB_LEGS, 26));
-    expect([state(broken, 'GAR-24'), broken.invalidBy.includes('GAR-24')]).toEqual([M, true]);
+    expect([state(broken, 'GAR-24'), broken.invalidBy?.includes('GAR-24')]).toEqual([M, true]);
     expect(state(makeRun(checkGarCandidate)({ H4: GAR_PLAIN }), 'GAR-24')).toBe(N);
   });
 
   garBat('BAT-20 ☑ nach Trendwechsel über C vor dem Einstieg, ☐ ohne Wechsel', () => {
     const broken = makeRun(checkBatCandidate)({ H4: BAT_BREAK }, atFor(GB_LEGS, 26));
-    expect([state(broken, 'BAT-20'), broken.invalidBy.includes('BAT-20')]).toEqual([M, true]);
+    expect([state(broken, 'BAT-20'), broken.invalidBy?.includes('BAT-20')]).toEqual([M, true]);
     expect(state(makeRun(checkBatCandidate)({ H4: BAT_PLAIN }), 'BAT-20')).toBe(N);
   });
 });
