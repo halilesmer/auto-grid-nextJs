@@ -183,6 +183,25 @@ test.describe('FRM-55 Geçmiş', () => {
     expect(params.get('form')).toBe('BUT');
   });
 
+  test('Im Vollbild der Chartseite liegt das Fenster im Vollbild-Element: Zeile klickbar, beim Schließen Fokus zurück zum Knopf', { tag: '@FRM-55' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    seed(worker, [trade('a', {})]);
+    await open(page, worker);
+    await page.getByTestId('chart-workspace').getByRole('button', { name: msg('analysis.chart.fullscreen') }).click();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement?.getAttribute('data-testid'))).toBe('chart-page');
+    await toggle(page);
+    await expect(page.getByTestId('history-row')).toHaveCount(1);
+    expect(await history(page).evaluate((el) => Boolean(document.fullscreenElement?.contains(el)))).toBe(true);
+    await page.getByTestId('history-close').click();
+    await expect(history(page)).toHaveCount(0);
+    await expect(page.getByTestId('fav-history')).toBeFocused();
+    await toggle(page);
+    await page.getByTestId('history-row').click();
+    await expect(history(page)).toHaveCount(0);
+    await expect.poll(() => new globalThis.URL(page.url()).searchParams.get('at')).not.toBeNull();
+    expect(await page.evaluate(() => document.fullscreenElement?.getAttribute('data-testid'))).toBe('chart-page');
+  });
+
   test('Leer und Fehler sind getrennt; ohne Worker bleibt die Kopie des Browsers', { tag: '@FRM-55' }, async ({ page, worker }) => {
     seed(worker, []);
     await open(page, worker);

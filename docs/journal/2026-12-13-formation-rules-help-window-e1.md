@@ -71,5 +71,5 @@ The window tells the code (1212-B5.1 = A).
 
 ## Open points
 - [ ] E2.
-- [ ] Older behaviour, not changed: the "Geçmiş" window (`FormationHistoryWindow`) is also mounted outside `ChartPage`, so it is probably not visible in full screen (not tried).
+- [x] Older behaviour: the "Geçmiş" window was also mounted outside `ChartPage`. Confirmed and fixed (`2026-12-13-history-window-fullscreen.md`).
 - [ ] Eye check on the real app (13 to 26 inch).
