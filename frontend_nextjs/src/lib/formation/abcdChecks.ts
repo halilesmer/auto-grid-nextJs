@@ -648,6 +648,26 @@ function zonesAtClose(ctx: FormationContext, tf: ContextTimeframe, time: number)
   return out;
 }
 
+/**
+ * Zonen am Level von `sk` zum Schluss der Kerze `k` (die Zonen, an denen ABCD-22 misst): höchstens `near` von Level 1 entfernt, nicht erst durch D
+ * gebildet. null, wenn die Zonen dort nicht gebaut werden können.
+ */
+function levelZonesAt(ctx: FormationContext, tf: ContextTimeframe, bars: readonly FormationBar[], sk: AbcdShape, near: number, k: number): Rect[] | null {
+  const zonesK = zonesAtClose(ctx, tf, bars[k].time);
+  if (!zonesK || !sk.d) return null;
+  const tradeZone = zoneSideOf(sk.side);
+  const dTime = bars[sk.d.idx].time;
+  const rects: Rect[] = [];
+  for (const z of [...zonesK.zones, ...zonesK.reversed]) {
+    if (z.side === tradeZone && !z.fractalTimes.every((ft) => ft >= dTime) && gapToRect(z.rect, sk.level1) <= near) rects.push(z.rect);
+  }
+  for (const z of zonesK.engulf) {
+    if (z.holds && z.side === sk.side && z.idx < sk.d.idx && gapToRect(z.rect, sk.level1) <= near) rects.push(z.rect);
+  }
+  for (const z of zonesK.reversed) if (z.side !== tradeZone && gapToRect(z.rect, sk.level1) <= near) rects.push(z.rect);
+  return rects;
+}
+
 /** ABCD-22 an der Kerze `k` in deren eigener Umgebung (Zonen und D wie dort): Schluss jenseits einer Zone am D-Ziel; ohne ATR oder Zone nein */
 function closesBeyondZoneAt(env: Env, p: AbcdPoints, ctx: FormationContext, k: number): boolean {
   const { tf } = env;
@@ -661,19 +681,30 @@ function closesBeyondZoneAt(env: Env, p: AbcdPoints, ctx: FormationContext, k: n
   const close = bars[k].close;
   // wie `need22` in `entryChecksAt`: nur ein Schluss nahe oder jenseits von Level 1 braucht die Zonen
   if (!(sk.side === 'sell' ? close > sk.level1 - near : close < sk.level1 + near)) return false;
-  const zonesK = zonesAtClose(ctx, tf, bars[k].time);
-  if (!zonesK) return false;
-  const tradeZone = zoneSideOf(sk.side);
-  const dTime = bars[dk.idx].time;
-  const rects: Rect[] = [];
-  for (const z of [...zonesK.zones, ...zonesK.reversed]) {
-    if (z.side === tradeZone && !z.fractalTimes.every((ft) => ft >= dTime) && gapToRect(z.rect, sk.level1) <= near) rects.push(z.rect);
+  return (levelZonesAt(ctx, tf, bars, sk, near, k) ?? []).some((r) => (sk.side === 'sell' ? close > r.top : close < r.bottom));
+}
+
+/** Schluss der Kerze `bar` jenseits der Linie `ABCD_PARAMS.maxCdAb` × AB ab C */
+function closesPastLine(bar: FormationBar, p: AbcdPoints, es: AbcdShape['es'], len: number): boolean {
+  return outward(es, bar.close) - outward(es, p.c.price) > ABCD_PARAMS.maxCdAb * len;
+}
+
+/**
+ * 1213-A10 (nur „Uzayan AB=CD“): schloss bis zur letzten Kerze eine Kerze jenseits der Linie 1,618 × AB, während an ihr keine Zone am Level des
+ * AB=CD lag? Dann hält die Linie den Platz der Zone: mit diesem Schluss lebt das AB=CD nicht mehr. Mit Zone entscheidet allein ABCD-22. Nur Kerzen bis
+ * zur letzten.
+ */
+function closedPastLineWithoutZone(env: Env, p: AbcdPoints, ctx: FormationContext): boolean {
+  const { tf } = env;
+  const { bars, atr } = env.views.get(tf)!;
+  const { es, len } = shapeOf(bars, p);
+  for (let k = p.c.idx + 1; k < bars.length; k++) {
+    if (!closesPastLine(bars[k], p, es, len)) continue;
+    const sk = shapeOf(bars, p, undefined, k);
+    const a = sk.d ? (atr[sk.d.idx] ?? null) : null;
+    if (a !== null && levelZonesAt(ctx, tf, bars, sk, ABCD_PARAMS.nearAtr * a, k)?.length === 0) return true;
   }
-  for (const z of zonesK.engulf) {
-    if (z.holds && z.side === sk.side && z.idx < dk.idx && gapToRect(z.rect, sk.level1) <= near) rects.push(z.rect);
-  }
-  for (const z of zonesK.reversed) if (z.side !== tradeZone && gapToRect(z.rect, sk.level1) <= near) rects.push(z.rect);
-  return rects.some((r) => (sk.side === 'sell' ? close > r.top : close < r.bottom));
+  return false;
 }
 
 /** Stufenwechsel je Kontext und Tripel: bis `to` geprüfte Kerzen; `done`: am Level war schon ein Handel offen, es rückt nicht mehr */
@@ -683,7 +714,8 @@ const stageStore = new WeakMap<FormationContext, Map<string, { to: number; steps
  * Stufe eines Tripels zum Schluss der letzten Kerze von `env` (1208-A8, P6; nur mit der Einstellung). Jede Kerze nach C wird in ihrer eigenen Umgebung
  * geprüft: schließt sie jenseits der Zone am D-Ziel (ABCD-22), rückt das Ziel auf 1,382, dann auf 1,618 (1212-A20.1); eine Kerze kann beide Schritte
  * auslösen. War am Level in einer früheren Kerze ein Handel eröffnet, rückt es nicht (1212-A20.2), mit „Ausgeschiedene nicht verlängern“ auch nicht
- * nach einem Ausschluss durch eine andere Regel (1212-A22.2 B). Das Ergebnis hängt nur von Kerzen bis dahin ab.
+ * nach einem Ausschluss durch eine andere Regel (1212-A22.2 B). Ein Docht über 1,618 × AB hinaus beendet die Stufen nicht: am Level 1,618 entscheidet
+ * der Schluss jenseits der Zone (1212-A42.1). Das Ergebnis hängt nur von Kerzen bis dahin ab.
  */
 function abcdStaged(env: Env, p: AbcdPoints, ctx: FormationContext, pip: number, atEntry: AtEntry): AbcdPoints {
   if (!env.rules.abcdExtended) return p;
@@ -699,11 +731,6 @@ function abcdStaged(env: Env, p: AbcdPoints, ctx: FormationContext, pip: number,
   const at = (stage: AbcdStage | undefined): AbcdPoints => (stage ? { a: p.a, b: p.b, c: p.c, stage } : p);
   const { es, len } = shapeOf(bars, p);
   for (let k = st.to + 1; k <= last && !st.done; k++) {
-    // Docht über 1,618 × AB hinaus: ohne Handel fällt das AB=CD weg (`proportionLost`), weitere Stufen ändern nichts mehr
-    if (outward(es, wickEnd(bars[k], es)) - outward(es, p.c.price) > ABCD_PARAMS.maxCdAb * len) {
-      st.done = true;
-      break;
-    }
     for (let next = ABCD_PARAMS.extendTo[st.steps.length]; next !== undefined; next = ABCD_PARAMS.extendTo[st.steps.length]) {
       const here = at(st.steps[st.steps.length - 1]);
       if (!closesBeyondZoneAt(env, here, ctx, k)) break;
@@ -713,6 +740,7 @@ function abcdStaged(env: Env, p: AbcdPoints, ctx: FormationContext, pip: number,
       }
       st.steps.push({ ratio: next, after: k });
     }
+    if (closesPastLine(bars[k], p, es, len)) st.done = true;
   }
   st.to = Math.max(st.to, last);
   return at(st.steps.filter((x) => x.after <= last).at(-1));
@@ -1416,18 +1444,22 @@ export function abcdFinishedBefore(c: Candidate, last: number, bars: readonly Fo
  * 1123-A (Entscheidung b1, Halil 2026-11-23): ein beendeter Handel, dessen D-Bein weiter als `ABCD_PARAMS.maxCdAb` × AB läuft, hat die
  * Proportion verloren; das AB=CD wird nicht mehr gewählt. Gemessen erst nach der Endkerze (das Ende zeigt sich einmal, 1120-A42.1); ein
  * laufender Handel ist nie betroffen (Vorrang 1122-A1.3). Vor dem Einstieg kann D nicht über Level 1 hinaus sein (Einstieg an Level 1).
+ * 1212-A42.1 (1213-A6, nur mit „Uzayan AB=CD“): ohne Handel nimmt der Docht allein ein oluşan oder gültiges AB=CD nicht weg (`alive`); erst wenn es
+ * ungültig ist (am Level 1,618 der Schluss jenseits der Zone, ABCD-22, ohne Zone am Level der Schluss jenseits der Linie, 1213-A10, oder eine andere
+ * Regel), gilt die Oberlinie wie sonst. Die Stufen laufen unabhängig von der Wahl weiter (`abcdStaged`).
  */
-function proportionLost(c: Candidate, last: number, bars: readonly FormationBar[], p: AbcdPoints | undefined): boolean {
+function proportionLost(c: Candidate, last: number, bars: readonly FormationBar[], p: AbcdPoints | undefined, alive: () => boolean): boolean {
   const endIdx = c.trade?.status?.endIdx;
   const { A, B } = c.points;
-  // 1123-A und 1126-A20.2: ohne Handel (Form verfehlt) gilt die Oberlinie sofort. Ein Tripel mit gültiger Form und ohne Einstieg hat D höchstens an Level 1 (CD ≤ AB), die Regel löst dort nie aus
+  // 1123-A und 1126-A20.2: ohne Handel (Form verfehlt) gilt die Oberlinie sofort. Ein Tripel mit gültiger Form und ohne Einstieg hat D in aller Regel höchstens an Level 1 (CD ≤ AB)
   if (endIdx === undefined ? c.trade !== undefined : endIdx >= last) return false;
   if (!A || !B || !p) return false;
   // Gemessen am äußersten Docht bis zur letzten Kerze, nicht am eingefrorenen D des Handels (1124-A2.1): die Regel misst, wie weit das D-Bein weiterlief
   const d = shapeOf(bars, p).d;
   if (!d) return false;
   const ab = Math.abs(B.price - A.price);
-  return ab > 0 && Math.abs(d.price - p.c.price) > ABCD_PARAMS.maxCdAb * ab;
+  if (!(ab > 0 && Math.abs(d.price - p.c.price) > ABCD_PARAMS.maxCdAb * ab)) return false;
+  return !(c.trade === undefined && alive());
 }
 
 /**
@@ -1517,7 +1549,19 @@ export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRu
     // Reihenfolge oder keins. Offenes Fenster des Wiedereinstiegs nach TP2: bleibt (1114-A4.4). Ein Ende in der letzten Kerze zeigt sich einmal (1120-A42.1).
     // Vorher fiel ein beendeter Handel nur mit verlorener Proportion (1123-A) weg
     const wide = env.views.get(tf)!.wide;
-    const gone = (c: Candidate) => abcdFinishedBefore(c, last, bars, wide) || proportionLost(c, last, bars, pointsOf.get(c));
+    // „Uzayan AB=CD“ (1212-A42.1, 1213-A6): „lebt“ = ohne Handel noch oluşan oder gültig. Ein Ausschluss der Einstiegsregel ist endgültig, auch wenn das
+    // Urteil der letzten Kerze wieder „gültig“ zeigt; „entered“ ohne Handel (Ziel schon hinter dem Schluss) bekommt keinen mehr. Gerechnet nur, wenn der
+    // Docht schon über der Oberlinie liegt
+    const alive = (c: Candidate): boolean => {
+      if (!ctx.rules.abcdExtended) return false;
+      const p = pointsOf.get(c)!;
+      const rule = atEntry.ctx ? entryRuleOf(env, p, atEntry, true) : null;
+      if (rule && rule.state !== 'waiting') return false;
+      // ohne Zone am Level entscheidet der Schluss jenseits der Linie (1213-A10)
+      if (closedPastLineWithoutZone(env, p, ctx)) return false;
+      return evaluate(env, p, undefined, pip, atEntry).verdict !== 'invalid';
+    };
+    const gone = (c: Candidate) => abcdFinishedBefore(c, last, bars, wide) || proportionLost(c, last, bars, pointsOf.get(c), () => alive(c));
     let picked: Candidate | null = null;
     for (const p of picks) {
       const c = candidateFor(p);

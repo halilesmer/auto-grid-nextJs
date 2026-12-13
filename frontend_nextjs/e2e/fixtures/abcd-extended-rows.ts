@@ -9,6 +9,8 @@ import { walk, zig, type Row } from './formation-rows';
 
 /** Vorlauf mit den Zonen der drei Stufen, dann A, B, C (Indizes 42, 50, 58) */
 export const VORLAUF = [157.6, 120, 150.5, 120, 139, 100, 130, 109];
+/** Zone der Stufe 1,618 höher (158,6): ein Docht knapp über 1,618 × AB (157,54) bleibt in der Zone (P8) */
+export const VORLAUF_HIGH_1618 = [158.6, ...VORLAUF.slice(1)];
 /** Ohne die Zone der Stufe 1,382 */
 export const VORLAUF_NO_1382 = [157.6, 120, 139, 100, 130, 109];
 /** Ohne die Zone am Level 1 */

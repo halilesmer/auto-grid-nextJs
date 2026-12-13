@@ -42,7 +42,7 @@ export function AbcdDepthDrawing({ depth, pct }: { depth: number; pct: (n: numbe
 }
 
 /**
- * Uzayan AB=CD: fiyat Seviye 1 bölgesinin ötesinde kapanır (mum), D bölgesi 1,382’ye, sonra 1,618’e taşınır; 1,618 ötesinde aday düşer. Kapalıyken
+ * Uzayan AB=CD: fiyat Seviye 1 bölgesinin ötesinde kapanır (mum), D bölgesi 1,382’ye, sonra 1,618’e taşınır; 1,618 bölgesinin ötesinde kapanışta aday düşer (fitil yetmez, 1212-A42.1). Kapalıyken
  * aday kapanışta düşer: uzama soluk ve kesik çizilir. Açıkken çizim Seviye 1’de başka bir kuralla elenen adayı gösterir (1212-A22.2): `extendEliminated`
  * ile 1,382’ye uzayıp yeniden ölçülür, onsuz elenmiş kalır (temiz aday yine uzar).
  */
@@ -92,7 +92,8 @@ export function ExtendedDrawing({ on, extendEliminated }: { on: boolean; extendE
           <text x="188" y="124" className={LABEL} fontSize="9">{t('sdlg.frules.extended.draw.clean')}</text>
         </>
       )}
-      <text x="180" y="20" className={LABEL} fontSize="9">{`${k(1.618)} ${t('sdlg.frules.extended.draw.limit')}`}</text>
+      {/* Sağa yaslı: yazı tipi genişliği sisteme göre değişir, uzun dil de çizimin içinde kalır */}
+      <text x="296" y="20" textAnchor="end" className={LABEL} fontSize="9">{`${k(1.618)} ${t('sdlg.frules.extended.draw.limit')}`}</text>
     </svg>
   );
 }
