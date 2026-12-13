@@ -92,7 +92,8 @@ export function ExtendedDrawing({ on, extendEliminated }: { on: boolean; extendE
           <text x="188" y="124" className={LABEL} fontSize="9">{t('sdlg.frules.extended.draw.clean')}</text>
         </>
       )}
-      <text x="180" y="20" className={LABEL} fontSize="9">{`${k(1.618)} ${t('sdlg.frules.extended.draw.limit')}`}</text>
+      {/* Sağa yaslı: yazı tipi genişliği sisteme göre değişir, uzun dil de çizimin içinde kalır */}
+      <text x="296" y="20" textAnchor="end" className={LABEL} fontSize="9">{`${k(1.618)} ${t('sdlg.frules.extended.draw.limit')}`}</text>
     </svg>
   );
 }

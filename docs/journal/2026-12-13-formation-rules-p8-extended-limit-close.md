@@ -93,6 +93,7 @@ In the final state 15 far views had a close beyond the line. All of them have a 
 - The first test for (5) did not catch the mutation: a finished trade with a stop drops before the proportion rule. The case with an open re-entry window (`sig-diverg-h4-02`) catches it.
 - One older test keeps its expectation and got a new title: the candidate now leaves the list because of the close, not because of the wick.
 - 1213-A9 (coordinator review): the longer limit label of the drawing is tested in tr, en and de: no text on text or on a zone, and no text outside the drawing (`textOutside` in `e2e/fixtures/svg-text-overlap.ts`). The German text is "Schluss jenseits: Ende".
+- CI of PR 819 (shard 3/4) was red in that test: with the wider font on Linux the German label left the drawing (on the Mac it ended 2 px inside). The label is now right-aligned at the edge. Reproduced locally with a wider font before the fix; the local run without that font could not show it.
 - No golden file and no `RULE_VERSION` changed.
 
 | Drawing (light) | Drawing (dark) |
