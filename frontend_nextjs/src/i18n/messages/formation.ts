@@ -38,7 +38,7 @@ export default defineArea(
     'formation.group.bonus': 'Takviye',
     'formation.group.exclusion': 'Dışlama',
     'formation.group.exclusion.note': '✓ = tetiklenmedi',
-    'formation.group.help': '{group} kuralları nedir?',
+    'formation.group.help': '{group} grubundaki kurallar nedir?',
     'formation.score.required': 'Zorunlu',
     'formation.score.bonus': 'Takviyeler',
     'formation.score.unmeasurable': '{n} ölçülemez',

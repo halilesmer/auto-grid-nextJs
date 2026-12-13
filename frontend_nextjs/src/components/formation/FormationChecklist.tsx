@@ -134,7 +134,7 @@ export function FormationChecklist({
         </div>
         {(notes.length > 0 || why) && (
           <div className="flex items-start gap-1.5 rounded-lg border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-xs text-warning" data-testid="checklist-note">
-            <span className="flex flex-col gap-0.5">
+            <div className="flex flex-col gap-0.5">
               {notes.map((n, i) => (
                 <div key={n}>
                   <span>{n}</span>
@@ -143,7 +143,7 @@ export function FormationChecklist({
               ))}
               {/* 1213-A22.1: auch ohne Satz (z. B. D erreicht, Signal fehlt) steht derselbe Kasten, dann nur mit dem Link */}
               {notes.length === 0 && why}
-            </span>
+            </div>
             {noteHint && <InfoHint hint={t('formation.note.unmeasurable.hint')} className="ml-auto shrink-0 text-warning" />}
           </div>
         )}
@@ -154,19 +154,22 @@ export function FormationChecklist({
         const folded = collapsed.has(kind);
         return (
           <section key={kind} className="border-t border-border" data-testid={`group-${kind}`}>
-            <h3 className="flex flex-wrap items-baseline gap-x-2 pr-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              <Tooltip content={t('formation.group.toggle.hint', { group: t(`formation.group.${kind}` as MessageKey) })} role="presentation">
-                <button
-                  type="button"
-                  aria-expanded={!folded}
-                  data-testid={`group-toggle-${kind}`}
-                  onClick={() => toggleGroup(kind)}
-                  className="flex cursor-pointer items-center gap-1 py-1.5 pl-2.5 pr-1 uppercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {folded ? <ChevronRight size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
-                  {t(`formation.group.${kind}` as MessageKey)}
-                </button>
-              </Tooltip>
+            <div className="flex flex-wrap items-baseline gap-x-2 pr-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {/* Nur der Auf-/Zuklapp-Knopf steht in der Überschrift: ihr Name bleibt der Gruppenname */}
+              <h3 className="flex">
+                <Tooltip content={t('formation.group.toggle.hint', { group: t(`formation.group.${kind}` as MessageKey) })} role="presentation">
+                  <button
+                    type="button"
+                    aria-expanded={!folded}
+                    data-testid={`group-toggle-${kind}`}
+                    onClick={() => toggleGroup(kind)}
+                    className="flex cursor-pointer items-center gap-1 py-1.5 pl-2.5 pr-1 uppercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {folded ? <ChevronRight size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
+                    {t(`formation.group.${kind}` as MessageKey)}
+                  </button>
+                </Tooltip>
+              </h3>
               {/* Eigener Knopf neben dem Auf-/Zuklapp-Knopf: ein Klick hier ändert die Gruppe nicht */}
               <Tooltip content={t('formation.group.help.hint')} role="presentation" className="self-center">
                 <button
@@ -180,7 +183,7 @@ export function FormationChecklist({
                 </button>
               </Tooltip>
               {kind === 'exclusion' && <span className="text-[11px] font-normal normal-case tracking-normal" data-testid="exclusion-note">{t('formation.group.exclusion.note')}</span>}
-            </h3>
+            </div>
             {!folded && rows.map((c) => {
               const state = checkRowState(c);
               const highlighted = activeSet !== null && c.drawings.some((d) => activeSet.has(d));

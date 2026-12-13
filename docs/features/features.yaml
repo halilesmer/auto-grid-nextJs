@@ -3326,7 +3326,7 @@ kategorien:
         tiers: [e2e, manuell]
         pruefung:
           - "Playwright-Tests formation-rules-help.spec.ts und formation-rules-help-lib.spec.ts (@FRM-70) ausführen: Fenster öffnen und verschieben, Karte bedienbar, Reiter folgt der Formation, D-Bein je Einstellung, Hinweise (UI-07), Tabelle gegen die Prüfer."
-          - "Auf /chart eine Formation wählen, „Kurallar nedir?“ öffnen, Fenster verschieben, Kandidat wechseln (13 bis 26 Zoll, hell und dunkel)."
+          - "Auf /chart eine Formation wählen, „Kurallar nedir?“ öffnen, Fenster verschieben, Kandidat wechseln; dazu „?“ an den drei Gruppen und „Neden …?“ im Hinweiskasten antippen (13 bis 26 Zoll, hell und dunkel)."
         erwartet: "Das Fenster liegt neben der Karte, die Karte bleibt bedienbar, der zweite Reiter nennt die gewählte Formation."
 
   # ---------------------------------------------------------------------------
