@@ -11,6 +11,7 @@ import time
 
 import pytest
 
+import src.utils.market_db as market_db
 import src.utils.mt5_connection as mc
 import src.utils.mt5_market as mm
 from tests.api.conftest import account
@@ -368,6 +369,58 @@ def test_uhr_ohne_messung_meldet_fehler(client, broker, monkeypatch):
     monkeypatch.setattr(market, "is_account_busy", lambda account_id: False)
     monkeypatch.setattr(mc, "connect_to_mt5_with_timeout", lambda *a, **k: (False, True, "[TIMEOUT] test"))
     assert client.get(CLOCK_URL).status_code == 503
+
+
+DAY = 86400
+
+
+@pytest.mark.feature("BKT-38")
+def test_uhr_bei_geschlossenem_markt_aus_dem_protokoll(client, broker):
+    """1213-A1.1.2: nach Neustart am Wochenende kommt der Abstand aus dem Protokoll, nicht „null“."""
+    market_db.log_broker_offset("Fake-Demo", time.time() - 3 * DAY, OFFSET)
+    broker.ticks[SYMBOL].time -= 2 * DAY + 7 * 60
+
+    body = client.get(CLOCK_URL, params={"symbol": SYMBOL}).json()
+
+    # `reliable` bleibt false: Grafik und Statistik warnen wie bisher
+    assert body["reliable"] is False and body["source"] == "log" and body["cached"] is True
+    assert body["offset_sec"] == OFFSET and body["offset_hours"] == OFFSET / 3600
+    assert abs(body["server_now"] - (time.time() + OFFSET)) < 5
+    # Kurz danach ohne neue MT5-Verbindung dieselbe Antwort
+    again = client.get(CLOCK_URL, params={"symbol": SYMBOL}).json()
+    assert again["offset_sec"] == OFFSET and again["source"] == "log"
+    assert len(broker.connect_calls) == 1
+
+
+@pytest.mark.feature("BKT-38")
+def test_uhr_protokoll_hoechstens_30_tage_und_nur_eigener_server(client, broker):
+    market_db.log_broker_offset("Fake-Demo", time.time() - 31 * DAY, OFFSET)
+    market_db.log_broker_offset("Anderer-Server", time.time() - DAY, OFFSET)
+    broker.ticks[SYMBOL].time -= 2 * DAY + 7 * 60
+
+    body = client.get(CLOCK_URL, params={"symbol": SYMBOL}).json()
+
+    assert body["offset_sec"] is None and "source" not in body
+
+
+@pytest.mark.feature("BKT-38")
+def test_uhr_nimmt_keinen_unsinnigen_abstand_aus_dem_protokoll(client, broker):
+    market_db.log_broker_offset("Fake-Demo", time.time() - DAY, -45 * 3600)
+    broker.ticks[SYMBOL].time -= 2 * DAY + 7 * 60
+
+    assert client.get(CLOCK_URL, params={"symbol": SYMBOL}).json()["offset_sec"] is None
+
+
+@pytest.mark.feature("BKT-38")
+def test_uhr_ohne_mt5_nimmt_das_protokoll(client, broker, monkeypatch):
+    import src.api.market as market
+
+    market_db.log_broker_offset("Fake-Demo", time.time() - DAY, OFFSET)
+    monkeypatch.setattr(market, "is_account_busy", lambda account_id: True)
+
+    res = client.get(CLOCK_URL)
+
+    assert res.status_code == 200 and res.json()["offset_sec"] == OFFSET and res.json()["source"] == "log"
 
 
 @pytest.mark.feature("ANA-10")

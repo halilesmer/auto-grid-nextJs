@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountDropdown } from '@/components/account/components';
 import { useAccounts } from '@/components/account/hooks';
-import { BrokerClockNotice } from '@/components/analysis/BrokerClockNotice';
 import { DateRangePicker, rangeLabel, resolveRange } from '@/components/analysis/DateRangePicker';
 import { Alert } from '@/components/ui/alert';
 import AnimatedTabs from '@/components/ui/animated-tabs';
@@ -77,8 +76,8 @@ export function FormationBacktest() {
   }, [urlAccount, selected, accountKnown, adoptAccount]);
 
   const clock = useBrokerClock(accountKnown ? accountId : null);
-  const offsetSec = clock.clock?.reliable ? clock.clock.offset_sec : null;
-  const clockReady = clock.clock !== null || clock.error !== null;
+  // 1213-A1.1: die Suche wartet nicht auf die Brokeruhr; ohne Messung gilt der protokollierte Abstand, sonst UTC
+  const offsetSec = clock.clock?.offset_sec ?? null;
   const today = brokerToday(offsetSec ?? 0);
   const bounds = rangeBounds(resolveRange(range, today));
   const to = bounds.to ?? dayStart(today) + DAY_SEC;
@@ -153,7 +152,7 @@ export function FormationBacktest() {
     if (symbolSel.kind === 'one') return [symbolSel.symbol];
     return saved;
   }, [symbolSel, favorites.symbols, saved]);
-  useFormationHistorySync({ active: accountKnown && clockReady, accountId: accountKnown ? accountId : null, symbols: symbolsToScan, settings, offsetSec });
+  useFormationHistorySync({ active: accountKnown, accountId: accountKnown ? accountId : null, symbols: symbolsToScan, settings, offsetSec });
 
   const filter: BtFilter = { symbol: symbolSel, form, tf, from: bounds.from, to };
   const rows = useMemo(() => filterBacktestRows(allRows, filter, favSet), [allRows, symbolSel, form, tf, bounds.from, to, favSet]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -226,7 +225,6 @@ export function FormationBacktest() {
         </div>
         <DateRangePicker value={range} today={today} onChange={setRange} focusFrom />
       </div>
-      <BrokerClockNotice state={clock} />
       {status === 'scanning' && progress && (
         <p className="text-xs text-muted-foreground" role="status" data-testid="bt-scan-progress">{t('btf.scan.running', { done: progress.done, total: progress.total })}</p>
       )}

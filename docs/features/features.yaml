@@ -1991,7 +1991,7 @@ kategorien:
 
       - id: ANA-10
         titel: Kalender in Brokerzeit
-        beschreibung: "Zeitraum in Brokertagen (MT5-Zeit): Vorauswahlen (heute, diese Woche ab Montag, dieser/letzter Monat, letzte 7/30/90 Tage, dieses/letztes Jahr, letzte 12 Monate, alles), Kalender und Eingabe als TT.MM.JJ mit Prüfung. „Heute“ ist der Tag auf der Brokeruhr, nicht im Browser; dazu misst GET /market/{id}/clock (nur lesend, für eigene Konten) den Abstand der Brokeruhr zu UTC und merkt ihn sich 10 min; ist MT5 nicht erreichbar, gilt die letzte sichere Messung. Ohne sichere Messung (Markt zu, alter Tick) liefert er keinen Abstand statt eines falschen; die Seite rechnet dann in UTC, fragt jede Minute erneut und zeigt einen nicht abschaltbaren Hinweis. Zeiträume sind halb offen, ohne 23:59:59 (src/lib/serverTime.ts, docs/analyse-regeln.md §1). Ein Abstand außerhalb UTC−12…UTC+14 (z. B. aus einem alten Tick bei geschlossenem Markt) gilt als unsicher: Pflicht-Hinweis, kein Abzeichen."
+        beschreibung: "Zeitraum in Brokertagen (MT5-Zeit): Vorauswahlen (heute, diese Woche ab Montag, dieser/letzter Monat, letzte 7/30/90 Tage, dieses/letztes Jahr, letzte 12 Monate, alles), Kalender und Eingabe als TT.MM.JJ mit Prüfung. „Heute“ ist der Tag auf der Brokeruhr, nicht im Browser; dazu misst GET /market/{id}/clock (nur lesend, für eigene Konten) den Abstand der Brokeruhr zu UTC und merkt ihn sich 10 min; ist MT5 nicht erreichbar, gilt die letzte sichere Messung. Ohne sichere Messung (Markt zu, alter Tick) liefert er keinen Abstand statt eines falschen; die Seite rechnet dann in UTC, fragt jede Minute erneut und zeigt einen nicht abschaltbaren Hinweis (außer /backtest, BKT-38; dort gilt der protokollierte Abstand, `source: log`). Zeiträume sind halb offen, ohne 23:59:59 (src/lib/serverTime.ts, docs/analyse-regeln.md §1). Ein Abstand außerhalb UTC−12…UTC+14 (z. B. aus einem alten Tick bei geschlossenem Markt) gilt als unsicher: Pflicht-Hinweis, kein Abzeichen."
         code: [frontend_nextjs/src/lib/serverTime.ts, frontend_nextjs/src/components/analysis/DateRangePicker.tsx, frontend_nextjs/src/components/analysis/BrokerClockNotice.tsx, frontend_nextjs/src/hooks/useBrokerClock.ts, worker_python/src/api/market.py, worker_python/src/utils/mt5_market.py]
         tiers: [api, e2e]
         pruefung:
@@ -2587,6 +2587,16 @@ kategorien:
           - "Playwright-Logiktest e2e/mocked/backtest-formation-trade-chart-lib.spec.ts ausführen (@BKT-34: beendeter Handel, AB=CD ohne X, laufender Handel, Verkauf mit einem Ziel, Stop und Einstieg als Ende, fehlende Kerzen, Abfragefenster, Adresse der Chartseite)."
           - "Playwright-Test e2e/mocked/backtest-formation-views.spec.ts ausführen (@BKT-34: Fenster aus dem Ranking mit Kerzen, Punkten, Linien und Link; jedes klickbare Element jeder Ansicht öffnet den zuletzt beendeten Handel)."
         erwartet: "Die Tests bestehen. Das Fenster zeigt Kerzen, die Punkte X A B C D, die Linien Stop, Einstieg, TP1, TP2 und den Link „Grafik sayfasında aç“."
+
+      - id: BKT-38
+        titel: "Backtest unabhängig vom Broker (1213-A1.1)"
+        beschreibung: "Die Seite /backtest (Grid und Formation) zeigt keinen Brokeruhr-Hinweis und wartet nicht auf die Uhr: „Çalıştır“ und die Formationssuche laufen sofort, auch bei geschlossenem Markt. Ohne sichere Messung liefert GET /market/{id}/clock den letzten protokollierten Abstand dieses Servers (höchstens 30 Tage alt, `source: log`, `reliable` bleibt false); gibt es keinen, rechnet der Backtest still in UTC. Chart und Statistik zeigen ihren Hinweis wie bisher (ANA-10)."
+        code: [frontend_nextjs/src/components/backtest/BacktestView.tsx, frontend_nextjs/src/components/backtest/formation/FormationBacktest.tsx, frontend_nextjs/src/services/marketApi.ts, worker_python/src/api/market.py]
+        tiers: [api, e2e]
+        pruefung:
+          - "Am Wochenende /backtest öffnen (Reiter Grid und Formation): kein Hinweis „Broker saati kesin değil“; „Çalıştır“ ist sofort frei."
+          - "Dieselbe Seite auf /chart öffnen: der Hinweis steht wie bisher da."
+        erwartet: "Der Backtest läuft ohne Uhr-Hinweis; die Zeiträume entsprechen dem Brokertag aus dem protokollierten Abstand."
 
   # ---------------------------------------------------------------------------
   - id: FRM
