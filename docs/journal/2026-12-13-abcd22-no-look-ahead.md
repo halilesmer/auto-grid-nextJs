@@ -74,12 +74,11 @@ The repair adds no work. Measured in one process with the old and the new code, 
 | EURUSD | 3 | 85 370 | 68 791 |
 | XAUUSD | 4 | 107 414 | 92 421 |
 
-| CPU seconds, mean of 6, old → new | off | A | B |
+| `runScan`, mean of 6, two long H1 fixtures, old → new, series memory empty for each scan | off | A | B |
 |---|---|---|---|
-| Run 1 | 1.70 → 1.76 | 7.52 → 6.06 | 4.28 → 4.48 |
-| Run 2 | 1.64 → 1.89 | 5.40 → 7.17 | 5.32 → 4.69 |
+| Only H1 | 1.35 → 1.24 s | 2.87 → 2.83 s | 2.67 → 2.64 s |
 
-Other sessions loaded the Mac (load average 10 to 40). The times change by about 30 % in both directions, thus they are no proof. The call counts are the proof. They are not comparable with the P8 table (0.72 / 2.16 / 1.93 s).
+The old and the new code ran in turns in one process. Other sessions loaded the Mac (load average 5 to 20), thus the absolute values are higher than in the P8 table (0.72 / 2.16 / 1.93 s) and only the comparison of old and new counts.
 
 ## Open points
 - [ ] Older behaviour, not changed (read from the code, not reproduced): `entryRuleOf` can name a different first reason for a dead candidate when an earlier time was asked before a later one. The trade and the verdict "invalid" are the same.
