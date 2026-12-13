@@ -70,6 +70,6 @@ The window tells the code (1212-B5.1 = A).
 | ![general](images/2026-12-13-formation-rules-help-general-light.png) | ![form](images/2026-12-13-formation-rules-help-form-dark.png) | ![legs](images/2026-12-13-formation-rules-help-abcd-legs-light.png) |
 
 ## Open points
-- [ ] E2.
+- [x] E2. Done: PR 823.
 - [x] Older behaviour: the "Geçmiş" window was also mounted outside `ChartPage`. Confirmed and fixed (`2026-12-13-history-window-fullscreen.md`).
 - [ ] Eye check on the real app (13 to 26 inch).

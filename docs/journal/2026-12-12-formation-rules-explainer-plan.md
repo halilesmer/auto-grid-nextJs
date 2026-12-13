@@ -2,8 +2,8 @@
 date: 2026-12-12
 author: Claude
 type: plan
-status: open
-pr: [818]
+status: done
+pr: [818, 821, 823]
 features: []
 areas: [frontend, docs]
 ---
@@ -90,6 +90,6 @@ Order: E1 → E2. E2 needs the store of E1.
 - Not compared with code in this session: the timeframe and Wave lines of the notes (items 5 to 7). E1 compares each text with the code before it is written.
 
 ## Open points
-- [ ] E1, E2.
-- [ ] E1: a modeless option for the movable window, if `Modal` cannot drop its backdrop.
+- [x] E1, E2. Done: E1 = PR 821, E2 = PR 823. Coordinator 1213-A16.1: the button "Kurallar nedir?" moved from E2 to E1, else the window had no entry point.
+- [x] E1: a modeless option for the movable window, if `Modal` cannot drop its backdrop. Done: `Modal` has the option `modeless` (PR 821).
 - [x] E1: the 1.618 line of the D-leg table waits for 1212-A42.1. Closed: 1212-A42.1 = B (2026-12-13).
