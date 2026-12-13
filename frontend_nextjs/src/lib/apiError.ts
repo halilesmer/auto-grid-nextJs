@@ -2,8 +2,9 @@ import axios from 'axios';
 import { t } from '@/i18n';
 
 /** İstek iptal edildi (AbortController): hata değil, yeni seçim için eski cevap atılır. */
+// `AbortError`: `controller.abort()` bekleyen `navigator.locks.request`'i ve fetch'i sinyalin sebebiyle (DOMException) reddeder
 export const isAbortError = (err: unknown) =>
-  axios.isCancel(err) || (err instanceof Error && err.name === 'CanceledError');
+  axios.isCancel(err) || (err instanceof Error && (err.name === 'CanceledError' || err.name === 'AbortError'));
 
 /**
  * Worker hatalarını kullanıcıya gösterilebilir tek bir metne çevirir.
