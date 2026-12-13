@@ -27,6 +27,7 @@ import { FormationAsOf, FormationAsOfSteps, useCompact } from '@/components/form
 import { FormationConditions } from '@/components/formation/FormationConditions';
 import { FavoritesForms, FavoritesModes, FavoritesTimeframes } from '@/components/formation/FormationFavoritesBar';
 import { FormationHistoryWindow } from '@/components/formation/FormationHistoryWindow';
+import { FormationRulesHelpWindow } from '@/components/formation/FormationRulesHelpWindow';
 import { FormationForms, type EmptyNote } from '@/components/formation/FormationForms';
 import { FormationLayer } from '@/components/formation/FormationLayer';
 import { FormationLineTable } from '@/components/formation/FormationLineTable';
@@ -749,6 +750,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       notices={null}
       floating={
         <>
+          {/* innerhalb der Seite: im Vollbild (`data-chart-page`) portalt das Fenster dorthin */}
+          <FormationRulesHelpWindow form={hit?.form ?? null} />
           <ChartOverlays notices={notices}>{!wide && card}</ChartOverlays>
           {/* Phone: the card starts closed; this button opens it (board 4). It sits outside the dock, so it does not take room from the tool packages */}
           <div className="pointer-events-auto absolute right-3 top-[calc(var(--chart-top,0px)+0.5rem)] z-[51] lg:hidden"><Button size="icon-sm" variant="outline" className="bg-background" hint={t('chart.card.open.hint')} aria-label={t('chart.card.open')} aria-expanded={sidebar.open} data-testid="chart-card-open" onClick={() => sidebar.setOpen(!sidebar.open)}><PanelRight size={15} aria-hidden="true" /></Button></div>

@@ -15,7 +15,7 @@ import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 
 const GROUPS: RuleKind[] = ['required', 'bonus', 'exclusion'];
 
-type RowState = 'met' | 'unmet' | 'excluded' | 'clear' | 'unmeasurable' | 'inactive';
+export type RowState = 'met' | 'unmet' | 'excluded' | 'clear' | 'unmeasurable' | 'inactive';
 
 /** Ausschlüsse sind Ereignisse: „erfüllt“ heißt, das Ereignis liegt vor (ausgelöst) */
 export const checkRowState = (c: Check): RowState => {
