@@ -81,4 +81,4 @@ The repair adds no work. Measured in one process with the old and the new code, 
 The old and the new code ran in turns in one process. Other sessions loaded the Mac (load average 5 to 20), thus the absolute values are higher than in the P8 table (0.72 / 2.16 / 1.93 s) and only the comparison of old and new counts.
 
 ## Open points
-- [ ] Older behaviour, not changed (read from the code, not reproduced): `entryRuleOf` can name a different first reason for a dead candidate when an earlier time was asked before a later one. The trade and the verdict "invalid" are the same.
+- [ ] Older behaviour, not changed (read from the code, not reproduced): `entryRuleOf` can name a different first reason for a dead candidate when an earlier time was asked before a later one. The trade and the verdict "invalid" are the same. Coordinator 1213-A23.1: no separate fix now. Reason: the trade and the verdict do not change, and the scan comparison above (110 fixtures, 19 800 comparisons for each code state) shows 0 differences after this fix. That comparison does not see the reason of a dead candidate, so the point stays open.

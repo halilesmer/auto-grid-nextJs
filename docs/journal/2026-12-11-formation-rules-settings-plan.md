@@ -68,6 +68,6 @@ Order: P1 → P2 → P3. Then P4. P5 and P6 both change `abcdChecks.ts`, so they
 - The code references in this entry were read on `origin/main` v0.7.848.
 
 ## Open points
-- [ ] P1 to P6 (phase 1).
+- [x] P1 to P6 (phase 1). Done: PR 811 to PR 816. Two steps were added later: P7 (PR 817) and P8 (PR 819).
 - [ ] Phase 2: separate design and plan for the PDF and lesson note rules, Reciprocal AB=CD included.
-- [ ] Before P6: the "passes Level 1 without a reversal" condition (one question to Halil).
+- [x] Before P6: the "passes Level 1 without a reversal" condition (one question to Halil). Closed: 1212-A20.1 (Halil, A), a close beyond the D zone starts the step (`2026-12-12-formation-rules-p6-extended-abcd.md`).
