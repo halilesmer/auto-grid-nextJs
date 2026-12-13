@@ -53,8 +53,8 @@ AB=CD has more sections: rules whose kind depends on a condition (ABCD-19, ABCD-
 
 D-leg limits and the setting "Uzayan AB=CD" (coordinator 1213-A2, scope of 1212-B5.1 = A; code: `abcdStaged` in `abcdChecks.ts`, `abcdExtended` and `abcdExtendEliminated` in `rules.ts`, PR 816 and PR 817). E1 selects the text from the user's settings:
 - Setting off (default): the table stays as it is today. A close beyond the zone (ABCD-22) makes the candidate invalid.
-- Setting on: the close line becomes "the D target extends to 1.382, then to 1.618". The candidate is not invalid. The extension stops when a trade opened at the level, or when a wick goes beyond 1.618 × AB. The row ABCD-30 ("Uzayan AB=CD") shows the step. One sentence tells the setting for eliminated candidates: A (default) = a candidate that another rule eliminated at the level also extends; B = it does not extend.
-- The 1.618 line depends on the open decision 1212-A42.1 (does a wick or a close drop the candidate at 1.618; Halil decides). E1 writes the text of this line only after that decision.
+- Setting on: the close line becomes "the D target extends to 1.382, then to 1.618". The candidate is not invalid. The extension stops when a trade opened at the level. The row ABCD-30 ("Uzayan AB=CD") shows the step. One sentence tells the setting for eliminated candidates: A (default) = a candidate that another rule eliminated at the level also extends; B = it does not extend.
+- The 1.618 line, decision 1212-A42.1 = B (Halil, 2026-12-13: "B — kapanışla düşsün"; coordinator 1213-A5). Setting on: "1,618 bölgesinin ötesinde kapanış adayı geçersiz yapar". A candidate without a trade does not drop on a wick at 1.618; it becomes invalid on a close beyond the zone at the last step (ABCD-22). Setting off: the line stays as today. The code change is the A8 step P8; E1 starts after P8 is merged and compares the text with the code.
 
 ## Plan
 
@@ -92,4 +92,4 @@ Order: E1 → E2. E2 needs the store of E1.
 ## Open points
 - [ ] E1, E2.
 - [ ] E1: a modeless option for the movable window, if `Modal` cannot drop its backdrop.
-- [ ] E1: the 1.618 line of the D-leg table waits for 1212-A42.1.
+- [x] E1: the 1.618 line of the D-leg table waits for 1212-A42.1. Closed: 1212-A42.1 = B (2026-12-13).

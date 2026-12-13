@@ -36,9 +36,9 @@ Oranlar CD / AB olarak okunur.
 | bölge ötesinde kapanış | geçersiz (Uzayan AB=CD kapalıyken, varsayılan); Uzayan AB=CD açıkken D hedefi 1,382'ye, sonra 1,618'e uzar |
 | stop | hedef Fibonacci'sinin girişten 0,382 ötesi (kapanışla); Fibonacci C'den çizilince ≈ 1,382, A'dan çizilince daha uzak |
 | stop + 1 ATR | acil stop (fitille) |
-| 1,618 | oran bozuldu |
+| 1,618 | oran bozuldu (Uzayan AB=CD kapalıyken); Uzayan AB=CD açıkken 1,618 bölgesinin ötesinde kapanış adayı geçersiz yapar |
 
-Uzayan AB=CD (ayar, `abcdStaged`, PR 816 ve 817): açıkken bölge ötesindeki kapanış adayı geçersiz yapmaz; D hedefi 1,0 → 1,382 → 1,618 uzar ve ABCD-30 satırı adımı gösterir. Seviyede işlem açıldıysa ya da 1,618 × AB ötesinde fitil varsa uzama durur. "Elenen aday da uzasın" ayarı: A (varsayılan) Seviye 1'de başka bir kuralla elenen aday da uzar; B uzamaz. 1,618 satırının metni açık karar 1212-A42.1'e bağlı (1,618'de adayı fitil mi kapanış mı düşürür).
+Uzayan AB=CD (ayar, `abcdStaged`, PR 816 ve 817): açıkken bölge ötesindeki kapanış adayı geçersiz yapmaz; D hedefi 1,0 → 1,382 → 1,618 uzar ve ABCD-30 satırı adımı gösterir. Seviyede işlem açıldıysa uzama durur. "Elenen aday da uzasın" ayarı: A (varsayılan) Seviye 1'de başka bir kuralla elenen aday da uzar; B uzamaz. 1,618'de işlemi olmayan aday fitille düşmez; son basamakta bölgenin ötesinde kapanışla (ABCD-22) geçersiz olur (1212-A42.1 = B, Halil 2026-12-13; kod değişikliği A8 P8). Ayar kapalıyken ve bitmiş işlemdeki oran kuralında değişiklik yok.
 
 ## 5. Zaman dilimleri
 
