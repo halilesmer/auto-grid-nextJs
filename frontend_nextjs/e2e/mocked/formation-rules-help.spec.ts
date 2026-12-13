@@ -25,8 +25,7 @@ const FIXTURES = {
   CDT: { file: 'cdt-top-h4-01', now: undefined },
 } as const;
 
-async function openForm(page: Page, worker: MockWorker, form: keyof typeof FIXTURES, rules?: Partial<FormationRules>) {
-  const { file, now: at } = FIXTURES[form];
+async function openForm(page: Page, worker: MockWorker, form: keyof typeof FIXTURES, rules?: Partial<FormationRules>, at: number | undefined = FIXTURES[form].now, file: string = FIXTURES[form].file) {
   const path = `e2e/fixtures/formation/${file}.json`;
   const bars = named(path, parseFixture(JSON.parse(readFileSync(path, 'utf-8')))).bars;
   const now = at ?? bars[bars.length - 1].time + 14400;
@@ -194,4 +193,74 @@ test.describe('FRM-70 Fenster der Formationsregeln', { tag: '@FRM-70' }, () => {
       await expect(legs.getByRole('row').nth(5)).toContainText(msg(limit));
     });
   }
+});
+
+const note = (page: Page) => page.getByTestId('checklist-note');
+const verdict = (page: Page) => page.getByTestId('candidate-item').first().getByTestId('verdict-pill');
+/** Ziel des Fensters: der genannte Abschnitt steht oben im Fensterinhalt */
+const atSection = async (page: Page, id: 'types' | 'result') => {
+  await expect(win(page).getByRole('tab').first()).toHaveAttribute('aria-selected', 'true');
+  await expect
+    .poll(() =>
+      body(page).evaluate((el, key) => {
+        const top = el.querySelector<HTMLElement>(`[data-anchor="${key}"]`)!.offsetTop;
+        return Math.abs(el.scrollTop - Math.min(top, el.scrollHeight - el.clientHeight));
+      }, id),
+    )
+    .toBeLessThanOrEqual(2);
+  // der Anfang (Inhaltsverzeichnis) ist weggerollt: das Fenster steht wirklich am Abschnitt, nicht oben
+  expect(await body(page).evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+};
+/** Cypher ohne D1-Reihe: CYP-02 ist nicht messbar, das Ergebnis bleibt im Aufbau und der Hinweiskasten steht */
+const CYP_FORMING = Date.UTC(2025, 11, 17) / 1000;
+const CDT_INVALID = Date.UTC(2025, 9, 8) / 1000;
+
+test.describe('FRM-70 Einstiege in der Karte (1208-A7, E2)', { tag: '@FRM-70' }, () => {
+  test('„?“ an jeder Gruppe öffnet „Genel › Kural türleri“ und klappt die Gruppe nicht auf oder zu', async ({ page, worker }) => {
+    await openForm(page, worker, 'ABCD');
+    for (const kind of ['required', 'bonus', 'exclusion'] as const) {
+      const toggle = page.getByTestId(`group-toggle-${kind}`);
+      await page.getByTestId(`group-help-${kind}`).click();
+      await atSection(page, 'types');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await dialog(page).getByRole('button', { name: msg('ui.close') }).click();
+      // auch bei zugeklappter Gruppe: bleibt zu
+      await toggle.click();
+      await page.getByTestId(`group-help-${kind}`).click();
+      await expect(win(page)).toBeVisible();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await dialog(page).getByRole('button', { name: msg('ui.close') }).click();
+    }
+  });
+
+  for (const [state, form, time, file, key] of [
+    ['forming', 'CYP', CYP_FORMING, FIXTURES.CYP.file, 'formation.note.why.forming'],
+    ['invalid', 'CDT', CDT_INVALID, FIXTURES.CDT.file, 'formation.note.why.invalid'],
+  ] as const) {
+    test(`Hinweiskasten „${state}“: der Link öffnet „Genel › Sonuç“`, async ({ page, worker }) => {
+      await openForm(page, worker, form, undefined, time, file);
+      await expect(verdict(page)).toHaveAttribute('data-verdict', state);
+      const link = note(page).getByTestId('note-why');
+      await expect(link).toHaveText(msg(key));
+      await link.click();
+      await atSection(page, 'result');
+    });
+  }
+
+  test('gültiges Ergebnis: kein Link', async ({ page, worker }) => {
+    await openForm(page, worker, 'GAR');
+    await expect(verdict(page)).toHaveAttribute('data-verdict', 'valid');
+    await expect(page.getByTestId('group-help-required')).toBeVisible();
+    await expect(page.getByTestId('note-why')).toHaveCount(0);
+  });
+
+  test('„?“ und Link erklären sich (UI-07); die Legende nennt keine Kürzel', { tag: '@UI-07' }, async ({ page, worker }) => {
+    await openForm(page, worker, 'CYP', undefined, CYP_FORMING);
+    await hover(page, page.getByTestId('group-help-required'), msg('formation.group.help.hint'));
+    await hover(page, note(page).getByTestId('note-why'), msg('formation.note.why.hint'));
+    await page.getByTestId('checklist-legend-hint').getByTestId('field-hint').hover();
+    const legend = page.getByTestId('checklist-legend');
+    await expect(legend.getByText(msg('formation.legend.secondary'), { exact: true })).toBeVisible();
+    await expect(legend.getByText(msg('formation.legend.assumption'), { exact: true })).toBeVisible();
+  });
 });

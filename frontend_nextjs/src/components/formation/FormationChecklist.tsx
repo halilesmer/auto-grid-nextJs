@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Check as CheckIcon, ChevronDown, ChevronRight, Minus, Slash, X } from 'lucide-react';
+import { Check as CheckIcon, ChevronDown, ChevronRight, CircleHelp, Minus, Slash, X } from 'lucide-react';
 import { RuleGear, RuleYours } from '@/components/formation/FormationRulesShortcut';
 import { InfoHint, Tooltip } from '@/components/ui/tooltip';
 import { useFormat, useLocale, useT, type MessageKey } from '@/i18n';
@@ -12,6 +12,7 @@ import { blockingUnknowns, exemptFor } from '@/lib/formation/settle';
 import type { Check, RuleKind } from '@/lib/formation/types';
 import { cn } from '@/lib/utils';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
+import { useFormationRulesHelpStore } from '@/store/useFormationRulesHelpStore';
 
 const GROUPS: RuleKind[] = ['required', 'bonus', 'exclusion'];
 
@@ -121,8 +122,23 @@ export function FormationChecklist({
         {notes.length > 0 && (
           <div className="flex items-start gap-1.5 rounded-lg border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-xs text-warning" data-testid="checklist-note">
             <span className="flex flex-col gap-0.5">
-              {notes.map((n) => (
-                <span key={n}>{n}</span>
+              {notes.map((n, i) => (
+                <div key={n}>
+                  <span>{n}</span>
+                  {/* „Neden …?“ (1208-A7, E2) hinter dem letzten Satz; `verdict` ist hier nie „valid“, sonst gäbe es keinen Hinweis */}
+                  {i === notes.length - 1 && candidate.verdict !== 'valid' && (
+                    <Tooltip content={t('formation.note.why.hint')} role="presentation" className="ml-1.5 align-baseline">
+                      <button
+                        type="button"
+                        data-testid="note-why"
+                        onClick={() => useFormationRulesHelpStore.getState().openHelp('result')}
+                        className="cursor-pointer whitespace-nowrap rounded-[3px] underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {t(`formation.note.why.${candidate.verdict}`)}
+                      </button>
+                    </Tooltip>
+                  )}
+                </div>
               ))}
             </span>
             {noteHint && <InfoHint hint={t('formation.note.unmeasurable.hint')} className="ml-auto shrink-0 text-warning" />}
@@ -146,6 +162,18 @@ export function FormationChecklist({
                 >
                   {folded ? <ChevronRight size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
                   {t(`formation.group.${kind}` as MessageKey)}
+                </button>
+              </Tooltip>
+              {/* Eigener Knopf neben dem Auf-/Zuklapp-Knopf: ein Klick hier ändert die Gruppe nicht */}
+              <Tooltip content={t('formation.group.help.hint')} role="presentation" className="self-center">
+                <button
+                  type="button"
+                  data-testid={`group-help-${kind}`}
+                  aria-label={t('formation.group.help', { group: t(`formation.group.${kind}` as MessageKey) })}
+                  onClick={() => useFormationRulesHelpStore.getState().openHelp('types')}
+                  className="-ml-1.5 grid size-5 cursor-pointer place-items-center rounded-full hover:bg-accent hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <CircleHelp size={13} aria-hidden="true" />
                 </button>
               </Tooltip>
               {kind === 'exclusion' && <span className="text-[11px] font-normal normal-case tracking-normal" data-testid="exclusion-note">{t('formation.group.exclusion.note')}</span>}
