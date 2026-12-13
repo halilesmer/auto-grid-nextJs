@@ -1462,7 +1462,7 @@
     "e2e": {
       "datum": "2026-12-13",
       "status": "passed",
-      "tests": 48
+      "tests": 50
     }
   },
   "LOG-01": {

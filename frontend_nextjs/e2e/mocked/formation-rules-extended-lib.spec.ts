@@ -529,13 +529,14 @@ frm('P8: auch nach TP1+2 (offenes Fenster des Wiedereinstiegs) gilt die Oberlini
 });
 
 frm('P8 (1213-A7): schließt eine Kerze jenseits 1,618 × AB, enden die Stufen: eine danach entstandene Zone rückt nicht mehr auf 1,618', () => {
-  // Echte H4-Fixture, Kerze 241: ohne das Ende am Schluss stünde dort ein oluşan AB=CD auf 1,618 (A 1768204800), aus einer später gebildeten Zone
-  const path = 'e2e/fixtures/formation/obo-gone-h4-01.json';
+  // Echte H4-Fixture, Kerze 99: ohne das Ende am Schluss stünde das AB=CD hier auf 1,618, aus einer später gebildeten Zone. Gemessen mit dem Handel an
+  // der Berührung (`entryRule: false`): mit der Einstiegsregel nimmt 1213-A10 solche Fälle schon vorher aus der Wahl, das Ende spart dann nur Rechenzeit
+  const path = 'e2e/fixtures/formation/but-form-h4-01.json';
   const fx = named(path, parseFixture(JSON.parse(readFileSync(path, 'utf-8'))));
-  const ctx = new FormationContext(fx.symbol, { H4: { bars: fx.bars, missing: [] } }, { trend: trendOf(fx.bars), entryRule: true, rules: ON });
-  const c = analyzeAbcd(ctx, fx.bars[241].time + H4).find((a) => a.tf === 'H4')!.candidate;
-  expect(c.points.A?.time).toBe(1768176000);
-  expect(row(c)).toBeUndefined();
+  const ctx = new FormationContext(fx.symbol, { H4: { bars: fx.bars, missing: [] } }, { trend: trendOf(fx.bars), entryRule: false, rules: ON });
+  const c = analyzeAbcd(ctx, fx.bars[99].time + H4).find((a) => a.tf === 'H4')!.candidate;
+  expect(c.points.A?.time).toBe(1760328000);
+  expect(row(c)?.value).toBe(1.382);
 });
 
 frm('P8: ein am letzten Schluss ungültiges AB=CD fällt mit dem Docht weg, auch wenn die Einstiegsregel noch wartet', () => {
@@ -545,4 +546,35 @@ frm('P8: ein am letzten Schluss ungültiges AB=CD fällt mit dem Docht weg, auch
   const ctx = new FormationContext(fx.symbol, { H4: { bars: fx.bars, missing: [] } }, { trend: trendOf(fx.bars), entryRule: true, rules: ON });
   const c = analyzeAbcd(ctx, fx.bars[86].time + H4).find((a) => a.tf === 'H4')!.candidate;
   expect(c.points.A?.time).toBe(1760688000);
+});
+
+frm('P8 (1213-A10): ohne Zone am Level hält die Linie 1,618 × AB ihren Platz: ein Schluss dahinter nimmt das AB=CD weg, das nächste Tripel gilt', () => {
+  // Echte Fixtures: oluşan AB=CD ohne Zone an seinem Level (ABCD-22 nicht messbar), Schluss jenseits C ± 1,618 × AB. `next`: A der dann gezeigten Wahl
+  for (const [file, now, dropped, next] of [
+    ['but-buy-h4-01', 1764964800, 1764547200, 1764748800],
+    ['gar-buy-h4-03', 1763035200, 1762905600, 1762848000],
+    ['but-bad-h4-02', 1767758400, 1767657600, undefined],
+    ['trd-ref-d1-usdjpy', 1763683200, 1762473600, undefined],
+  ] as const) {
+    const path = `e2e/fixtures/formation/${file}.json`;
+    const fx = named(path, parseFixture(JSON.parse(readFileSync(path, 'utf-8'))));
+    const tf = fx.timeframe as 'H4' | 'D1';
+    const ctx = new FormationContext(fx.symbol, { [tf]: { bars: fx.bars, missing: [] } }, { trend: trendOf(fx.bars), entryRule: true, rules: ON });
+    const c = analyzeAbcd(ctx, now).find((x) => x.tf === tf)!.candidate;
+    expect(c.points.A?.time, file).not.toBe(dropped);
+    expect(c.points.A?.time, file).toBe(next);
+  }
+});
+
+frm('P8 (1213-A10): mit Zone am Level lebt das AB=CD nach einem Schluss jenseits 1,618 × AB weiter, solange er in der Zone bleibt', () => {
+  // Index 80 schließt mit 158: über der Linie 157,54, unter dem oberen Zonenrand 158,6
+  const rows = then(spike([...X.BEYOND_1382, 153, 152, 153, 152.5], 158, 146.5, X.VORLAUF_HIGH_1618), [148, 151, 154, 156.5, 158, 156.5]);
+  expect(rows[80][3]).toBe(158);
+  for (const idx of [80, 81]) {
+    const c = closeOf(rows, idx, ON);
+    expect(isOurs(c)).toBe(true);
+    expect(row(c)?.value).toBe(1.618);
+    expect(c.verdict).toBe('forming');
+    expect(cdOverAb(c)).toBeGreaterThan(ABCD_PARAMS.maxCdAb);
+  }
 });
