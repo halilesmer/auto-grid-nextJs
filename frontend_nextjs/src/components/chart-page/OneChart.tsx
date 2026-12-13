@@ -635,7 +635,6 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   ) : (
     <p className="px-3 py-2 text-xs text-muted-foreground" data-testid="conditions-off-tf">{t('chart.formation.offTf')}</p>
   );
-  const historyWindow = <FormationHistoryWindow open={historyOpen} onClose={() => setHistoryOpen(false)} accountId={accountId} symbols={favorites.symbols} offsetSec={offsetSec} onPick={openHistoryRow} />;
   const favoritesAdd = <FavoritesAddButton onAdd={() => document.querySelector<HTMLInputElement>('[data-testid="formation-symbol"] input')?.focus()} />;
   const favoritesNode = (
     <FavoritesSidebar
@@ -683,7 +682,6 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   if (hit) finalPoint = hit.candidate.points[FINAL_POINT[hit.form]] ? 'done' : 'open';
 
   return (
-    <>
     <ChartPage
       title={t('nav.chart')}
       testId="chart-page"
@@ -752,6 +750,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
         <>
           {/* innerhalb der Seite: im Vollbild (`data-chart-page`) portalt das Fenster dorthin */}
           <FormationRulesHelpWindow form={hit?.form ?? null} />
+          <FormationHistoryWindow open={historyOpen} onClose={() => setHistoryOpen(false)} accountId={accountId} symbols={favorites.symbols} offsetSec={offsetSec} onPick={openHistoryRow} />
           <ChartOverlays notices={notices}>{!wide && card}</ChartOverlays>
           {/* Phone: the card starts closed; this button opens it (board 4). It sits outside the dock, so it does not take room from the tool packages */}
           <div className="pointer-events-auto absolute right-3 top-[calc(var(--chart-top,0px)+0.5rem)] z-[51] lg:hidden"><Button size="icon-sm" variant="outline" className="bg-background" hint={t('chart.card.open.hint')} aria-label={t('chart.card.open')} aria-expanded={sidebar.open} data-testid="chart-card-open" onClick={() => sidebar.setOpen(!sidebar.open)}><PanelRight size={15} aria-hidden="true" /></Button></div>
@@ -792,7 +791,5 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
         ) : null
       }
     />
-    {historyWindow}
-    </>
   );
 }
