@@ -23,6 +23,7 @@ import { SCAN_FORMATIONS, type ScanFormation } from '../../src/lib/formation/sca
 import { analyzeTdf } from '../../src/lib/formation/tdfChecks';
 import type { Candidate } from '../../src/lib/formation/types';
 import { named, trendOf } from '../fixtures/formation-trend';
+import { msg } from '../fixtures/i18n';
 
 const frm = (name: string, fn: () => void) => test(name, { tag: '@FRM-70' }, fn);
 const DIR = 'e2e/fixtures/formation';
@@ -125,4 +126,14 @@ test.describe('FRM-70 Tabelle der Erklärung', () => {
     }
     expect(seen).toBeGreaterThan(0);
   });
+});
+
+/** E2: die Legende (i) schreibt die Wörter aus, keine Kürzel wie „YK = …“, „V = …“, „TK = …“ */
+frm('Legende ohne Kürzel in tr, en und de', () => {
+  for (const lang of ['tr', 'en', 'de'] as const) {
+    for (const key of ['formation.legend.secondary', 'formation.legend.assumption'] as const) {
+      expect(msg(key, undefined, lang), `${lang} ${key}`).not.toContain('=');
+      expect(msg(key, undefined, lang).length, `${lang} ${key}`).toBeGreaterThan(3);
+    }
+  }
 });

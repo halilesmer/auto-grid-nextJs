@@ -1572,7 +1572,7 @@
     "e2e": {
       "datum": "2026-12-13",
       "status": "passed",
-      "tests": 25
+      "tests": 32
     }
   },
   "LOG-01": {
@@ -2038,7 +2038,7 @@
     "e2e": {
       "datum": "2026-12-13",
       "status": "passed",
-      "tests": 5
+      "tests": 2
     }
   },
   "UI-08": {
