@@ -3,7 +3,7 @@ date: 2026-12-13
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [820]
 features: [FRM-05, FRM-69, FRM-54]
 areas: [frontend, tests, docs]
 ---
