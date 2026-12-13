@@ -63,5 +63,5 @@ B adds no cost over A: it stops the steps earlier.
 | ![b light](images/2026-12-12-formation-rules-p7-b-light.png) | ![b dark](images/2026-12-12-formation-rules-p7-b-dark.png) |
 
 ## Open points
-- [ ] Older behavior, not changed: `closedBeyondEarlier` can return a close beyond a zone that is later than the time it is asked for. A new test found the same with the setting off. The test compares only the step and the trade.
+- [x] Older behavior, not changed: `closedBeyondEarlier` can return a close beyond a zone that is later than the time it is asked for. A new test found the same with the setting off. The test compares only the step and the trade. Repaired: `2026-12-13-abcd22-no-look-ahead`.
 - [ ] Eye check on the real app (13 to 26 inch).
