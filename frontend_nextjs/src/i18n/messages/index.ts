@@ -32,9 +32,10 @@ import floatingBar from './floatingBar';
 import tools from './tools';
 import settingsDialog from './settingsDialog';
 import formationRules from './formationRules';
+import formationRulesHelp from './formationRulesHelp';
 
 // Yeni bölüm: dosyayı ekle, buraya import et ve aşağıdaki listeye koy.
-const areas = [common, dashboard, bot, settings, logs, errors, account, zone, ui, chart, analysis, backtest, btFormation, livecompare, csvimport, vps, connection, users, spread, formation, workspace, toolbar, hints, news, lineStyle, entryLine, trendLine, fibDialog, floatingBar, indicatorDialog, tools, media, settingsDialog, formationRules] as const;
+const areas = [common, dashboard, bot, settings, logs, errors, account, zone, ui, chart, analysis, backtest, btFormation, livecompare, csvimport, vps, connection, users, spread, formation, workspace, toolbar, hints, news, lineStyle, entryLine, trendLine, fibDialog, floatingBar, indicatorDialog, tools, media, settingsDialog, formationRules, formationRulesHelp] as const;
 
 type Union2Intersection<U> = (U extends unknown ? (k: U) => void : never) extends (k: infer I) => void ? I : never;
 

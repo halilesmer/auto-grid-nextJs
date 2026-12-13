@@ -1,27 +1,27 @@
 'use client';
 
-import { Settings } from 'lucide-react';
+import { CircleHelp, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
 import { formRulesTab, ruleChanged, ruleSettingOf, rulesDiffCountFor } from '@/lib/formation/rules';
 import type { ScanFormation } from '@/lib/formation/scan';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
+import { useFormationRulesHelpStore } from '@/store/useFormationRulesHelpStore';
 import { useSettingsDialogStore } from '@/store/useSettingsDialogStore';
 
 /**
- * Kopfzeile der Formationskarte (1208-A8, P4): Marke „Kural kitabından N fark“ (angewendete Einstellungen dieser Formation) und
- * der Knopf „Kuralları ayarla“. Beide öffnen den Tab der Formation; ohne Einstellung (Bat, Cypher, 2618, CDT) steht hier nichts.
+ * Kopfzeile der Formationskarte: „Kurallar nedir?“ (1208-A7) steht bei jeder Formation. Marke „Kural kitabından N fark“ (angewendete Einstellungen
+ * dieser Formation) und „Kuralları ayarla“ (1208-A8, P4) öffnen den Tab der Formation; ohne Einstellung (Bat, Cypher, 2618, CDT) fehlen beide.
  */
 export function FormationRulesShortcut({ form }: { form: ScanFormation }) {
   const t = useT();
   const diff = useAnalysisPrefsStore((s) => rulesDiffCountFor(form, s.formationRules));
   const tab = formRulesTab(form);
-  if (!tab) return null;
-  const open = () => useSettingsDialogStore.getState().showRules({ tab });
+  const open = () => tab && useSettingsDialogStore.getState().showRules({ tab });
   return (
     <div className="flex flex-wrap items-center justify-end gap-1.5 border-b border-border px-3 pb-2" data-testid="frules-card-head">
-      {diff > 0 && (
+      {tab && diff > 0 && (
         <Tooltip content={t('formation.frules.chip.hint')}>
           <button
             type="button"
@@ -33,10 +33,14 @@ export function FormationRulesShortcut({ form }: { form: ScanFormation }) {
           </button>
         </Tooltip>
       )}
-      <Button size="xs" variant="outline" data-testid="frules-shortcut" onClick={open} hint={t('formation.frules.open.hint')} className="border-primary bg-primary/10 text-primary">
+      <Button size="xs" variant="outline" data-testid="frhelp-open" onClick={() => useFormationRulesHelpStore.getState().openHelp()} hint={t('frhelp.button.hint')}>
+        <CircleHelp size={12} aria-hidden="true" />
+        {t('frhelp.button')}
+      </Button>
+      {tab && <Button size="xs" variant="outline" data-testid="frules-shortcut" onClick={open} hint={t('formation.frules.open.hint')} className="border-primary bg-primary/10 text-primary">
         <Settings size={12} aria-hidden="true" />
         {t('formation.frules.open')}
-      </Button>
+      </Button>}
     </div>
   );
 }

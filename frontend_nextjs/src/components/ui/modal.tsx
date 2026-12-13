@@ -27,6 +27,11 @@ interface ModalProps {
   windowId?: string;
   /** `question`: onay ve kaydet/üzerine yaz soruları; açan pencerenin ortasında açılır, konum hatırlamaz, tamamen ekranda kalır. */
   kind?: 'window' | 'question';
+  /**
+   * Engellemeyen pencere (1208-A7): arka plan örtüsü ve odak tuzağı yok, sayfa tıklanabilir kalır; soru ve ayar pencereleri üstte açılır.
+   * Escape yalnız odak pencerenin içindeyken kapatır.
+   */
+  modeless?: boolean;
 }
 
 // Escape'i bir alt öğe işlediyse (alan düzenlemesi geri alındı) `claimEscape` ile işaretler; pencere o olayda kapanmaz.
@@ -56,7 +61,7 @@ const FOCUSABLE = ['a[href]', 'button:not([disabled])', 'input:not([disabled])',
 const focusables = (root: HTMLElement) =>
   Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.closest('fieldset[disabled]') && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
 
-export function Modal({ open, onClose, title, icon, children, className, dismissible = true, chrome = true, label, mobileFull = false, windowId, kind = 'window' }: ModalProps) {
+export function Modal({ open, onClose, title, icon, children, className, dismissible = true, chrome = true, label, mobileFull = false, windowId, kind = 'window', modeless = false }: ModalProps) {
   const t = useT();
   // Anker bleibt an der Einbaustelle, um den Portal-Container zu bestimmen (erst im Browser vorhanden)
   const [anchor, setAnchor] = useState<HTMLSpanElement | null>(null);
@@ -84,18 +89,29 @@ export function Modal({ open, onClose, title, icon, children, className, dismiss
 
   // Escape: yalnız en üstteki pencere kapanır; açık bir alt öğe (alan, liste) Escape'i kendisi işlediyse (`claimEscape`) pencere kapanmaz
   useEffect(() => {
-    if (!open || !dismissible) return;
+    if (!open || !dismissible || modeless) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || claimedEscapes.has(e) || openStack[openStack.length - 1] !== id) return;
       onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, dismissible, onClose, id]);
+  }, [open, dismissible, modeless, onClose, id]);
 
   // Açık pencere yığını ve odak dönüşü: kapanınca odak açan öğeye geri gider
+  // Engellemeyen Fenster: nicht im Stapel; schließt es mit dem Fokus darin, geht der Fokus zum Öffner zurück
   useEffect(() => {
-    if (!open) return;
+    if (!open || !modeless) return;
+    const opener = document.activeElement as HTMLElement | null;
+    return () => {
+      const active = document.activeElement;
+      const lost = !active || active === document.body || Boolean(dialogRef.current?.contains(active));
+      if (lost && opener && opener !== document.body && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [open, modeless]);
+
+  useEffect(() => {
+    if (!open || modeless) return;
     openStack.push(id);
     const active = document.activeElement;
     const inside = dialogRef.current?.contains(active) ?? false;
@@ -105,7 +121,7 @@ export function Modal({ open, onClose, title, icon, children, className, dismiss
       if (at >= 0) openStack.splice(at, 1);
       if (opener && opener !== document.body && opener.isConnected) opener.focus({ preventScroll: true });
     };
-  }, [open, id]);
+  }, [open, modeless, id]);
 
   // Pencere gösterilince odak pencerenin içine alınır (içeride zaten odak varsa dokunulmaz)
   const portalReady = anchor !== null;
@@ -132,6 +148,12 @@ export function Modal({ open, onClose, title, icon, children, className, dismiss
 
   // Tab: odak pencerenin içinde döner (iç içe pencerede yalnız odağı taşıyan pencere işler)
   const onDialogKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (modeless) {
+      if (e.key !== 'Escape' || !dismissible || claimedEscapes.has(e.nativeEvent)) return;
+      e.stopPropagation(); // Escape gehört dem Fenster: Zeichenwerkzeuge und Menüs der Seite reagieren nicht mit
+      onClose();
+      return;
+    }
     const dialog = e.currentTarget;
     if (e.key !== 'Tab' || !dialog.contains(e.target as Node) || openStack[openStack.length - 1] !== id) return;
     const items = focusables(dialog);
@@ -158,6 +180,9 @@ export function Modal({ open, onClose, title, icon, children, className, dismiss
 
   // Im Vollbild einer Chartseite liegt `formation-main` mit z-70 im selben Stapelkontext: der Dialog muss darüber
   const inFullscreen = container !== null && container === fullscreen;
+  // Engellemeyen Fenster liegt unter echten Dialogen
+  let layer = inFullscreen ? 'z-[100]' : 'z-[60]';
+  if (modeless) layer = inFullscreen ? 'z-[90]' : 'z-[55]';
 
   return (
     <>
@@ -166,8 +191,8 @@ export function Modal({ open, onClose, title, icon, children, className, dismiss
         createPortal(
         <AnimatePresence>
           {open && (
-            <div onPointerDownCapture={() => { downOnBackdrop.current = false; }} className={cn('fixed inset-0 flex items-center justify-center', mobileFull ? 'sm:p-4' : 'p-4', inFullscreen ? 'z-[100]' : 'z-[60]')}>
-              <motion.div
+            <div onPointerDownCapture={() => { downOnBackdrop.current = false; }} className={cn('fixed inset-0 flex items-center justify-center', mobileFull ? 'sm:p-4' : 'p-4', modeless && 'pointer-events-none', layer)}>
+              {!modeless && <motion.div
                 className="absolute inset-0 bg-overlay"
                 data-testid="modal-backdrop"
                 initial={{ opacity: 0 }}
@@ -175,11 +200,11 @@ export function Modal({ open, onClose, title, icon, children, className, dismiss
                 exit={{ opacity: 0 }}
                 onPointerDown={() => { downOnBackdrop.current = true; }}
                 onClick={dismissible ? () => { if (downOnBackdrop.current) onClose(); downOnBackdrop.current = false; } : undefined}
-              />
+              />}
               <motion.div
                 ref={dialogRef}
                 role="dialog"
-                aria-modal="true"
+                aria-modal={!modeless}
                 aria-label={label}
                 tabIndex={-1}
                 onKeyDown={onDialogKeyDown}
@@ -191,6 +216,7 @@ export function Modal({ open, onClose, title, icon, children, className, dismiss
                 transition={{ type: 'spring', bounce: 0.1, duration: 0.3 }}
                 className={cn(
                   'relative w-full max-w-md cursor-grab rounded-xl outline-none border border-border bg-popover p-6 text-popover-foreground shadow-2xl shadow-black/15 dark:shadow-black/60',
+                  modeless && 'pointer-events-auto',
                   mobileFull && 'max-sm:h-dvh max-sm:max-w-none max-sm:rounded-none max-sm:border-0',
                   className,
                 )}
