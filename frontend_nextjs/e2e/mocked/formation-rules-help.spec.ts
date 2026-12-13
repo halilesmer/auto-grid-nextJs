@@ -213,6 +213,8 @@ const atSection = async (page: Page, id: 'types' | 'result') => {
 };
 /** Cypher ohne D1-Reihe: CYP-02 ist nicht messbar, das Ergebnis bleibt im Aufbau und der Hinweiskasten steht */
 const CYP_FORMING = Date.UTC(2025, 11, 17) / 1000;
+/** In der Gartley-Fixture steht zu diesem Zeitpunkt ein AB=CD im Aufbau, für das die Karte keinen Hinweistext hat */
+const ABCD_NO_NOTE = 1761192000;
 const CDT_INVALID = Date.UTC(2025, 9, 8) / 1000;
 
 test.describe('FRM-70 Einstiege in der Karte (1208-A7, E2)', { tag: '@FRM-70' }, () => {
@@ -247,11 +249,21 @@ test.describe('FRM-70 Einstiege in der Karte (1208-A7, E2)', { tag: '@FRM-70' },
     });
   }
 
+  test('„forming“ ohne Hinweistext: derselbe Kasten nur mit dem Link (1213-A22.1)', async ({ page, worker }) => {
+    await openForm(page, worker, 'ABCD', undefined, ABCD_NO_NOTE, FIXTURES.GAR.file);
+    await expect(verdict(page)).toHaveAttribute('data-verdict', 'forming');
+    // der Kasten trägt keinen Satz, nur den Link
+    await expect(note(page)).toHaveText(msg('formation.note.why.forming'));
+    await note(page).getByTestId('note-why').click();
+    await atSection(page, 'result');
+  });
+
   test('gültiges Ergebnis: kein Link', async ({ page, worker }) => {
     await openForm(page, worker, 'GAR');
     await expect(verdict(page)).toHaveAttribute('data-verdict', 'valid');
     await expect(page.getByTestId('group-help-required')).toBeVisible();
     await expect(page.getByTestId('note-why')).toHaveCount(0);
+    await expect(note(page)).toHaveCount(0);
   });
 
   test('„?“ und Link erklären sich (UI-07); die Legende nennt keine Kürzel', { tag: '@UI-07' }, async ({ page, worker }) => {

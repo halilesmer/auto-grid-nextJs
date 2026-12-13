@@ -85,6 +85,19 @@ export function FormationChecklist({
     notes.push(t('formation.note.unmeasurable', { ids: unknownIds.join(', ') }));
     noteHint = true;
   } else if (candidate.verdict === 'invalid' && candidate.invalidBy && candidate.invalidBy.length > 0) notes.push(t('formation.note.invalid', { ids: candidate.invalidBy.join(', ') }));
+  // „Neden …?“ (1208-A7, E2) steht bei jedem Ergebnis außer „valid“, hinter dem letzten Satz
+  const why = candidate.verdict !== 'valid' && (
+    <Tooltip content={t('formation.note.why.hint')} role="presentation" className="align-baseline">
+      <button
+        type="button"
+        data-testid="note-why"
+        onClick={() => useFormationRulesHelpStore.getState().openHelp('result')}
+        className="cursor-pointer whitespace-nowrap rounded-[3px] underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {t(`formation.note.why.${candidate.verdict}`)}
+      </button>
+    </Tooltip>
+  );
   const activeSet = active ? new Set(active) : null;
   const toggleGroup = (kind: RuleKind) => {
     const next = new Set(collapsed);
@@ -119,27 +132,17 @@ export function FormationChecklist({
           <span className="block h-full bg-danger" style={{ width: `${share(requiredTotal - requiredMet - requiredUnmeasurable)}%` }} />
           <span className="block h-full bg-muted-foreground opacity-40" style={{ width: `${share(requiredUnmeasurable)}%` }} />
         </div>
-        {notes.length > 0 && (
+        {(notes.length > 0 || why) && (
           <div className="flex items-start gap-1.5 rounded-lg border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-xs text-warning" data-testid="checklist-note">
             <span className="flex flex-col gap-0.5">
               {notes.map((n, i) => (
                 <div key={n}>
                   <span>{n}</span>
-                  {/* „Neden …?“ (1208-A7, E2) hinter dem letzten Satz; `verdict` ist hier nie „valid“, sonst gäbe es keinen Hinweis */}
-                  {i === notes.length - 1 && candidate.verdict !== 'valid' && (
-                    <Tooltip content={t('formation.note.why.hint')} role="presentation" className="ml-1.5 align-baseline">
-                      <button
-                        type="button"
-                        data-testid="note-why"
-                        onClick={() => useFormationRulesHelpStore.getState().openHelp('result')}
-                        className="cursor-pointer whitespace-nowrap rounded-[3px] underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {t(`formation.note.why.${candidate.verdict}`)}
-                      </button>
-                    </Tooltip>
-                  )}
+                  {i === notes.length - 1 && why && <span className="ml-1.5">{why}</span>}
                 </div>
               ))}
+              {/* 1213-A22.1: auch ohne Satz (z. B. D erreicht, Signal fehlt) steht derselbe Kasten, dann nur mit dem Link */}
+              {notes.length === 0 && why}
             </span>
             {noteHint && <InfoHint hint={t('formation.note.unmeasurable.hint')} className="ml-auto shrink-0 text-warning" />}
           </div>
