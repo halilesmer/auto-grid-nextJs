@@ -26,3 +26,16 @@ export const textOnZones = (svg: Locator): Promise<string[]> =>
       })
       .map((t) => t.textContent ?? '');
   });
+
+/** Texte einer Zeichnung, deren Kasten über die Zeichnung hinausragt (dort wird er abgeschnitten) */
+export const textOutside = (svg: Locator): Promise<string[]> =>
+  svg.evaluate((el) => {
+    const frame = el.getBoundingClientRect();
+    return [...el.querySelectorAll('text')]
+      .filter((t) => !t.classList.contains('fill-transparent'))
+      .filter((t) => {
+        const r = t.getBoundingClientRect();
+        return r.left < frame.left || r.right > frame.right || r.top < frame.top || r.bottom > frame.bottom;
+      })
+      .map((t) => t.textContent ?? '');
+  });

@@ -11,7 +11,7 @@ import { barsOf, type Row } from '../fixtures/formation-rows';
 import { FIXTURE_TREND, seedFixtureTrend } from '../fixtures/formation-trend';
 import { msg } from '../fixtures/i18n';
 import { noPriceClock } from '../fixtures/no-price-clock';
-import { textOnZones, textOverlaps } from '../fixtures/svg-text-overlap';
+import { textOnZones, textOutside, textOverlaps } from '../fixtures/svg-text-overlap';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
 
 const PREF = 'formation_rules';
@@ -129,6 +129,33 @@ test.describe('FRM-69 Uzayan AB=CD: ausgeschiedene Kandidaten (1212-A22.2)', { t
     await expect(stays(page)).toHaveAttribute('aria-checked', 'true');
   });
 });
+
+// Die Grenz-Beschriftung oben rechts steht in jedem Zustand und ist in jeder Sprache anders lang (A8-P8)
+for (const lang of ['tr', 'en', 'de'] as const) {
+  test.describe(`FRM-69 Uzayan AB=CD: Zeichnung (${lang})`, { tag: '@FRM-69' }, () => {
+    test.use({ appLocale: lang });
+
+    test(`Grenz-Beschriftung: kein Text auf Text oder Zone, keiner ragt hinaus (${lang})`, async ({ page, dashboard }) => {
+      await dashboard.open(DEMO_ID);
+      await openRules(page);
+      const drawing = page.getByTestId('frules-draw-extended');
+      const check = async (state: string) => {
+        await expect(drawing).toContainText(msg('sdlg.frules.extended.draw.limit', undefined, lang));
+        expect(await textOverlaps(drawing), `${state}: Schrift auf Schrift`).toEqual([]);
+        expect(await textOnZones(drawing), `${state}: Schrift auf Zone`).toEqual([]);
+        expect(await textOutside(drawing), `${state}: Schrift außerhalb`).toEqual([]);
+      };
+      await expect(drawing).toHaveAttribute('data-on', 'false');
+      await check('aus');
+      await page.getByRole('switch', { name: msg('sdlg.frules.extended.switch', undefined, lang) }).click();
+      await expect(drawing).toHaveAttribute('data-eliminated', 'extends');
+      await check('an, A');
+      await stays(page).click();
+      await expect(drawing).toHaveAttribute('data-eliminated', 'stays');
+      await check('an, B');
+    });
+  });
+}
 
 test.describe('FRM-69 Uzayan AB=CD: Karte und Chart', { tag: '@FRM-69' }, () => {
   test('Aus: keine Marke und keine Zeile', async ({ page, worker }) => {

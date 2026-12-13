@@ -1518,8 +1518,16 @@ export function analyzeAbcd(ctx: FormationContext, t: number, options: { entryRu
     // Reihenfolge oder keins. Offenes Fenster des Wiedereinstiegs nach TP2: bleibt (1114-A4.4). Ein Ende in der letzten Kerze zeigt sich einmal (1120-A42.1).
     // Vorher fiel ein beendeter Handel nur mit verlorener Proportion (1123-A) weg
     const wide = env.views.get(tf)!.wide;
-    // „Uzayan AB=CD“ (1212-A42.1): oluşan oder gültig = nicht ungültig nach dem vollen Urteil; gerechnet nur, wenn der Docht schon über der Oberlinie liegt
-    const alive = (c: Candidate) => ctx.rules.abcdExtended && evaluate(env, pointsOf.get(c)!, undefined, pip, atEntry).verdict !== 'invalid';
+    // „Uzayan AB=CD“ (1212-A42.1, 1213-A6): „lebt“ = ohne Handel noch oluşan oder gültig. Ein Ausschluss der Einstiegsregel ist endgültig, auch wenn das
+    // Urteil der letzten Kerze wieder „gültig“ zeigt; „entered“ ohne Handel (Ziel schon hinter dem Schluss) bekommt keinen mehr. Gerechnet nur, wenn der
+    // Docht schon über der Oberlinie liegt
+    const alive = (c: Candidate): boolean => {
+      if (!ctx.rules.abcdExtended) return false;
+      const p = pointsOf.get(c)!;
+      const rule = atEntry.ctx ? entryRuleOf(env, p, atEntry, true) : null;
+      if (rule && rule.state !== 'waiting') return false;
+      return evaluate(env, p, undefined, pip, atEntry).verdict !== 'invalid';
+    };
     const gone = (c: Candidate) => abcdFinishedBefore(c, last, bars, wide) || proportionLost(c, last, bars, pointsOf.get(c), () => alive(c));
     let picked: Candidate | null = null;
     for (const p of picks) {

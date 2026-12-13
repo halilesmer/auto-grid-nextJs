@@ -406,7 +406,7 @@ export default defineArea(
     'sdlg.frules.extended.aria': 'Zeichnung zum verlängerten AB=CD: Schluss jenseits von Level 1, D bei 1,382, Grenze 1,618',
     'sdlg.frules.extended.draw.close': 'Schluss jenseits',
     'sdlg.frules.extended.draw.drop': 'fällt weg',
-    'sdlg.frules.extended.draw.limit': 'Schluss drüber: Ende',
+    'sdlg.frules.extended.draw.limit': 'Schluss jenseits: Ende',
     'sdlg.frules.perfect.title': 'Perfect AB=CD',
     'sdlg.frules.perfect.desc': 'Bleibt C bei 61,8 % von AB stehen, trifft das D-Ziel von selbst das 1,618-Fache von BC (Nähe 0,5 ATR).',
     'sdlg.frules.perfect.off': 'Aus',

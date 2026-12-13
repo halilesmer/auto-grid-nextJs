@@ -32,7 +32,7 @@ areas: [frontend, tests, docs]
 ## Change
 | File | Change |
 |---|---|
-| `lib/formation/abcdChecks.ts` | `abcdStaged`: the wick guard is gone. The walk stops when a candle closes beyond 1.618 × AB. `proportionLost`: a candidate without a trade is kept while it is not invalid (`alive`), only with Extended AB=CD. |
+| `lib/formation/abcdChecks.ts` | `abcdStaged`: the wick guard is gone. The walk stops when a candle closes beyond 1.618 × AB. `proportionLost`: a candidate without a trade is kept while it can still trade and is not invalid (`alive`), only with Extended AB=CD. |
 | `lib/formation/params.ts` | Comment of `maxCdAb`. |
 | `i18n/messages/formationRules.ts` | Description of the setting and the limit label of the drawing, tr/en/de. |
 | `components/settings/FormationRuleDrawings.tsx` | Comment only. The drawing shows no wick, so it did not change. |
@@ -52,18 +52,30 @@ areas: [frontend, tests, docs]
 | After, with the close stop | 0.68 s | 1.96 s | 1.75 s |
 
 ## Observed behaviour
-- At 1.382 and 1.618 a long wick often passes the zone near the level. Then ABCD-10 fails on that candle and the candidate is invalid, so it drops. It can come back on a later candle. This is the same verdict change that exists at level 1.
+- At 1.382 and 1.618 a long wick often passes the zone near the level. Then the entry rule ends the candidate with ABCD-10, so it drops. It can come back at a later step.
 - Change of the shown candidate from one candle to the next and back (A-B-A), 21 740 candle triples: 133 before, 130 after.
 - With own points, a touch of the level counts as a trade (no entry rule). The wick candle therefore stops the steps there, as before.
 
+## Review before the PR (`reviewer`)
+- Fixed: the verdict of the last candle can show "valid" for a candidate that the entry rule had ended for good, or for an entry that opened no trade. `alive` now reads the entry rule first (`waiting` only). Failing test first. Before the fix, 78 of 337 far views were such dead candidates.
+- After the fix, with every candle of the 111 series: 252 of 20 049 shown views have no trade result and D beyond 1.618 × AB. All are "forming". Largest D: 2.7 × AB.
+- Fixed by the same change: the selection at an earlier candle could differ when a later candle was computed first (`closedBeyondEarlier` keeps a later close). The dead candidate is now stopped before the verdict. Forward and reverse order give the same selection in 20 961 views. `closedBeyondEarlier` itself did not change.
+- Test (e) of the brief used a candidate that the entry rule had ended. It now uses a waiting candidate (the wick is on the candle that causes the step to 1.382).
+
 ## Verification
 - Failing test first: three new tests in `formation-rules-extended-lib.spec.ts` were red before the code. The other new tests guard behaviour that must not change. The test for 1213-A7 came after the code; the mutation without the stop makes it red.
-- Mutations (local, source restored), each at least 1 red: (1) the wick guard back: 1. (2) no exemption: 3. (3) each candidate without a trade is exempt: 3. (4) exemption also with the setting off: 1. (5) a finished trade can be exempt: 1. (6) the walk never stops: 1. (7) the walk stops on the wick in place of the close: 1.
+- Mutations (local, source restored), each at least 1 red: (1) the wick guard back: 1. (2) no exemption: 3. (3) each candidate without a trade is exempt: 3. (4) exemption also with the setting off: 1. (5) a finished trade can be exempt: 1. (6) the walk never stops: 1. (7) the walk stops on the wick in place of the close: 1. (8) no entry rule check: 1. (9) no verdict check after the entry rule: 1 (on data, 333 views change).
 - The first test for (5) did not catch the mutation: a finished trade with a stop drops before the proportion rule. The case with an open re-entry window (`sig-diverg-h4-02`) catches it.
 - One older test keeps its expectation and got a new title: the candidate now leaves the list because of the close, not because of the wick.
 - Older behaviour, not changed: `closedBeyondEarlier` can see a close that is later than the time it is asked for. A new test found the same selection on a shared and on a fresh context for the new series.
 
 - All engine specs (`*-lib.spec.ts`): 4599 passed. No golden file and no `RULE_VERSION` changed.
+- 1213-A9 (coordinator review): the longer limit label of the drawing is now tested in tr, en and de: no text on text or on a zone, and no text outside the drawing (`textOutside` in `e2e/fixtures/svg-text-overlap.ts`). The German text is "Schluss jenseits: Ende".
+
+| Drawing (light) | Drawing (dark) |
+|---|---|
+| ![light](images/2026-12-13-formation-rules-p8-extended-light.png) | ![dark](images/2026-12-13-formation-rules-p8-extended-dark.png) |
 
 ## Open points
+- [ ] A waiting candidate with no zone at its level stays "forming" after closes beyond 1.618 × AB (14 of 20 049 views): no zone, so ABCD-22 cannot decide. The UI text says that a close beyond the D area drops the candidate.
 - [ ] Eye check on the real app (13 to 26 inch).

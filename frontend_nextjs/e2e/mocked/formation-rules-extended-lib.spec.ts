@@ -439,17 +439,26 @@ frm('P8: auch am Level 1 bleibt ein oluşan AB=CD auf seiner Stufe, wenn nur der
 });
 
 frm('P8: auf der Stufe 1,382 nimmt der Docht über 1,618 × AB weder die Stufe noch den nächsten Schritt', () => {
-  // Index 68: Docht 158, Schluss 139,7; Index 69 oluşan bzw. gültig: auf 1,382 gezeigt
-  const stays = then(spike(X.JUMP, 158, 139.7), [138.7]);
-  const c = closeOf(stays, 69, ON);
+  // Index 67 löst den Schritt aus (Schluss 140 über der Zone am Level 1), sein Docht 158 geht über 1,618 × AB; 150,46 ist danach noch nicht berührt: oluşan
+  const rows = then(spike(X.UP, 158, 140), [143.5, 147, 152]);
+  const c = closeOf(rows, 68, ON);
   expect(isOurs(c)).toBe(true);
   expect(row(c)?.value).toBe(1.382);
-  expect(c.verdict).not.toBe('invalid');
+  expect(c.verdict).toBe('forming');
   expect(cdOverAb(c)).toBeGreaterThan(ABCD_PARAMS.maxCdAb);
   // Index 70 schließt mit 152 jenseits der Zone bei 150,46: weiter auf 1,618
-  const goes = closeOf(then(spike(X.JUMP, 158, 143.5), [147, 152]), 70, ON);
+  const goes = closeOf(rows, 70, ON);
   expect(isOurs(goes)).toBe(true);
   expect(row(goes)?.value).toBe(1.618);
+});
+
+frm('P8: hat die Einstiegsregel das AB=CD ausgeschlossen, nimmt der Docht es weg, auch wenn die letzte Kerze wieder „gültig“ zeigt', () => {
+  // Index 68: Docht 158 auf der Stufe 1,382, die Einstiegsregel schließt dort aus (ABCD-10, endgültig); Index 69 allein wäre „gültig“
+  const rows = then(spike(X.JUMP, 158, 139.7), [138.7]);
+  const wick = (idx: number, high: boolean) => ({ time: timeAt(idx), price: high ? rows[idx][1] : rows[idx][2] });
+  const own = checkAbcdCandidate(ctxOf(rows, ON), timeAt(69) + H4, { tf: 'H4', a: wick(X.A_IDX, false), b: wick(X.B_IDX, true), c: wick(X.C_IDX, false) });
+  expect(own.verdict).toBe('valid');
+  for (const idx of [68, 69]) expect(isOurs(closeOf(rows, idx, ON))).toBe(false);
 });
 
 frm('P8: ein Schluss jenseits der Zone bei 1,618 macht ungültig (ABCD-22) und nimmt das AB=CD mit dem Docht aus der Wahl', () => {
@@ -479,7 +488,9 @@ frm('P8: durch eine andere Regel ungültig → der Docht über 1,618 × AB nimmt
 
 frm('P8 schaut nicht voraus: ein Kontext, der zuerst einen späteren Zeitpunkt rechnet, wählt früher dasselbe wie ein neuer', () => {
   const seen = (c: Candidate) => ({ a: c.points.A, c: c.points.C, stage: row(c)?.value, entry: c.trade?.entry ?? null });
-  for (const rows of [WICK_AT_1618(), WICK_AT_1(), then(spike(X.JUMP, 158, 139.7), [138.7, 147, 152]), X.after([...X.BEYOND_1382, 159.5, 158, 156])]) {
+  // die letzte Reihe: erst ein später Schluss über der Zone bei 1,618 (Index 76); er darf die Wahl am Docht (Index 75) nicht ändern
+  const late = then(spike([...X.BEYOND_1382, 153, 152, 153, 152.5], 158, 146.5, X.VORLAUF_HIGH_1618), [155, 159.5, 155]);
+  for (const rows of [WICK_AT_1618(), WICK_AT_1(), then(spike(X.JUMP, 158, 139.7), [138.7, 147, 152]), X.after([...X.BEYOND_1382, 159.5, 158, 156]), late]) {
     const shared = ctxOf(rows, ON);
     analyzeAbcd(shared, rows.length * H4);
     for (let idx = 66; idx < rows.length; idx++) expect(seen(analyzeAbcd(shared, timeAt(idx) + H4)[0].candidate), `Kerze ${idx}`).toEqual(seen(closeOf(rows, idx, ON)));
@@ -525,4 +536,13 @@ frm('P8 (1213-A7): schließt eine Kerze jenseits 1,618 × AB, enden die Stufen: 
   const c = analyzeAbcd(ctx, fx.bars[241].time + H4).find((a) => a.tf === 'H4')!.candidate;
   expect(c.points.A?.time).toBe(1768176000);
   expect(row(c)).toBeUndefined();
+});
+
+frm('P8: ein am letzten Schluss ungültiges AB=CD fällt mit dem Docht weg, auch wenn die Einstiegsregel noch wartet', () => {
+  // Echte H4-Fixture, Kerze 86: ohne die Prüfung des Urteils stünde dort ein ungültiges AB=CD auf 1,618, dessen D längst über 1,618 × AB hinaus ist
+  const path = 'e2e/fixtures/formation/bat-buy-h4-01.json';
+  const fx = named(path, parseFixture(JSON.parse(readFileSync(path, 'utf-8'))));
+  const ctx = new FormationContext(fx.symbol, { H4: { bars: fx.bars, missing: [] } }, { trend: trendOf(fx.bars), entryRule: true, rules: ON });
+  const c = analyzeAbcd(ctx, fx.bars[86].time + H4).find((a) => a.tf === 'H4')!.candidate;
+  expect(c.points.A?.time).toBe(1760688000);
 });
