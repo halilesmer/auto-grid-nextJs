@@ -4,7 +4,7 @@
 > Aktualisieren: `scripts/features/run.sh` (oder in Claude Code `/feature-test`).
 > Manuelles Ergebnis eintragen: `scripts/features/run.sh sign ENG-13 bestanden`.
 
-**Stand:** 2026-12-13 · **280/323** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
+**Stand:** 2026-12-13 · **281/324** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
 
 Legende: 🧪 unit · 🔌 api · 🖥️ e2e (gemockt) · 🌐 live (DEMO-Konto) · 👤 manuell — ✅ bestanden · ❌ fehlgeschlagen · 🐞 bekannter Fehler (xfail) · ⏭️ übersprungen · ⏳ noch kein Ergebnis
 
@@ -28,7 +28,7 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
 | 12 | **VPS** – VPS-Fernsteuerung vom Mac | 8/11 |
 | 13 | **UI** – Oberfläche | 32/32 |
 | 14 | **ANA** – Analyse (Chart, Statistik, Backtest) | 26/30 |
-| 15 | **BKT** – Backtest (Musterlösungen, Nachbau, Rechner) | 26/37 |
+| 15 | **BKT** – Backtest (Musterlösungen, Nachbau, Rechner) | 27/38 |
 | 16 | **FRM** – Formationserkennung | 62/67 |
 | 17 | **NWS** – Nachrichten (Wirtschaftskalender) | 1/3 |
 | 18 | **TLS** – Werkzeuge (Rechner) | 1/1 |
@@ -920,7 +920,7 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - **Erwartet:** Netto und Anzahl stimmen mit MT5 überein; je Setup stehen die Trades mit der Magic des Setups; Kontostand-Kurve endet beim heutigen Kontostand oder ist mit Grund ausgeblendet.
   - 📝 Live DEMO 2026-10-06, 30 Tage, nur lesend: Zone 1 116 Trades +149,34 USD und ganzes Konto 1915 Trades +431,43 USD gleich wie rohe /deals; je Setup erkennt Z4 Setup 2 (gelöscht)
 - [x] **ANA-10** Kalender in Brokerzeit — 🔌 api ✅ 2026-11-15 · 🖥️ e2e ✅ 2026-11-15 · 👤 manuell ✅ 2026-10-09
-  - Zeitraum in Brokertagen (MT5-Zeit): Vorauswahlen (heute, diese Woche ab Montag, dieser/letzter Monat, letzte 7/30/90 Tage, dieses/letztes Jahr, letzte 12 Monate, alles), Kalender und Eingabe als TT.MM.JJ mit Prüfung. „Heute“ ist der Tag auf der Brokeruhr, nicht im Browser; dazu misst GET /market/{id}/clock (nur lesend, für eigene Konten) den Abstand der Brokeruhr zu UTC und merkt ihn sich 10 min; ist MT5 nicht erreichbar, gilt die letzte sichere Messung. Ohne sichere Messung (Markt zu, alter Tick) liefert er keinen Abstand statt eines falschen; die Seite rechnet dann in UTC, fragt jede Minute erneut und zeigt einen nicht abschaltbaren Hinweis. Zeiträume sind halb offen, ohne 23:59:59 (src/lib/serverTime.ts, docs/analyse-regeln.md §1). Ein Abstand außerhalb UTC−12…UTC+14 (z. B. aus einem alten Tick bei geschlossenem Markt) gilt als unsicher: Pflicht-Hinweis, kein Abzeichen.
+  - Zeitraum in Brokertagen (MT5-Zeit): Vorauswahlen (heute, diese Woche ab Montag, dieser/letzter Monat, letzte 7/30/90 Tage, dieses/letztes Jahr, letzte 12 Monate, alles), Kalender und Eingabe als TT.MM.JJ mit Prüfung. „Heute“ ist der Tag auf der Brokeruhr, nicht im Browser; dazu misst GET /market/{id}/clock (nur lesend, für eigene Konten) den Abstand der Brokeruhr zu UTC und merkt ihn sich 10 min; ist MT5 nicht erreichbar, gilt die letzte sichere Messung. Ohne sichere Messung (Markt zu, alter Tick) liefert er keinen Abstand statt eines falschen; die Seite rechnet dann in UTC, fragt jede Minute erneut und zeigt einen nicht abschaltbaren Hinweis (außer /backtest, BKT-38; dort gilt der protokollierte Abstand, `source: log`). Zeiträume sind halb offen, ohne 23:59:59 (src/lib/serverTime.ts, docs/analyse-regeln.md §1). Ein Abstand außerhalb UTC−12…UTC+14 (z. B. aus einem alten Tick bei geschlossenem Markt) gilt als unsicher: Pflicht-Hinweis, kein Abzeichen.
   - **Prüfung:** Auf der Analyse-Seite den Zeitraum öffnen, „Letztes Jahr“ wählen. → Eigenen Zeitraum 01.09.26 bis 15.09.26 eingeben, übernehmen, Seite neu laden. → „31.02.26“ eingeben.
   - **Erwartet:** Neben dem Titel steht „Broker UTC+3“ (je nach Broker). „Letztes Jahr“ zeigt 01.01.–31.12. des Vorjahres; der eigene Zeitraum bleibt nach dem Neuladen; ein ungültiges Datum wird rot gemeldet und „Übernehmen“ ist gesperrt.
   - 📝 Live v0.7.182: Broker UTC+3; GET clock HTTP 200 in 148 ms; Letztes Jahr zeigte 01.01.25–31.12.25, eigener Zeitraum blieb nach Neuladen erhalten, 31.02.26 wurde abgewiesen.
@@ -1163,6 +1163,10 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - Im Reiter „Formation“ eingebaut: ein Klick auf eine Zeile von „En sağlam“ (Bulgular), eine Heat-map-Zelle, eine Ranking-Zeile, eine Podium-Karte, eine Küp-Zelle, einen Saçılım-Punkt oder einen der „En sağlam beş“, ein Produkt der dritten Drill-down-Spalte oder „Son işlemi grafikte gör“ (Vergleich) öffnet den zuletzt beendeten Handel (Schlusszeit) dieser Gruppe; ein Fensterzustand für alle Ansichten (useTradeWindow). Fehlt der volle Datensatz noch, wird er vom Worker gelesen; ist er nicht erreichbar, steht der Hinweis „Worker nicht erreichbar“. TradeChartWindow (record: HistoryRecord | null, accountId, onClose) zeigt einen Handel der Formationsaufzeichnung im Fenster: Kopf mit Produkt, Formation, Zeiteinheit, Seite, Einstiegsdatum, Ergebnis und R (farbig); Kerzen aus /market/{id}/rates (useMarketRates) mit gelbem Band über Formation und Handel, blassen Kontextkerzen (12 je Seite), Punkten mit Namen und Schenkellinie, gestrichelten Linien Stop, Einstieg, TP1, TP2 und großem Ziel sowie einem Ring am Ende; ein laufender Handel reicht bis zur letzten Kerze und heißt „offen“. Der Link öffnet die Chartseite in einem neuen Tab (Produkt, Formation, Zeiteinheit, bei beendetem Handel `at` = Schluss der Endkerze). Escape, Klick auf den Hintergrund und × schließen. Die reinen Daten (Bereich, Punkte, Linien, Band, Marke, Adresse) stehen in src/lib/formation/tradeChart.ts.
   - **Prüfung:** Playwright-Logiktest e2e/mocked/backtest-formation-trade-chart-lib.spec.ts ausführen (@BKT-34: beendeter Handel, AB=CD ohne X, laufender Handel, Verkauf mit einem Ziel, Stop und Einstieg als Ende, fehlende Kerzen, Abfragefenster, Adresse der Chartseite). → Playwright-Test e2e/mocked/backtest-formation-views.spec.ts ausführen (@BKT-34: Fenster aus dem Ranking mit Kerzen, Punkten, Linien und Link; jedes klickbare Element jeder Ansicht öffnet den zuletzt beendeten Handel).
   - **Erwartet:** Die Tests bestehen. Das Fenster zeigt Kerzen, die Punkte X A B C D, die Linien Stop, Einstieg, TP1, TP2 und den Link „Grafik sayfasında aç“.
+- [x] **BKT-38** Backtest unabhängig vom Broker (1213-A1.1) — 🔌 api ✅ 2026-12-13 · 🖥️ e2e ✅ 2026-12-13
+  - Die Seite /backtest (Grid und Formation) zeigt keinen Brokeruhr-Hinweis und wartet nicht auf die Uhr: „Çalıştır“ und die Formationssuche laufen sofort, auch bei geschlossenem Markt. Ohne sichere Messung liefert GET /market/{id}/clock den letzten protokollierten Abstand dieses Servers (höchstens 30 Tage alt, `source: log`, `reliable` bleibt false); gibt es keinen, rechnet der Backtest still in UTC. Chart und Statistik zeigen ihren Hinweis wie bisher (ANA-10).
+  - **Prüfung:** Am Wochenende /backtest öffnen (Reiter Grid und Formation): kein Hinweis „Broker saati kesin değil“; „Çalıştır“ ist sofort frei. → Dieselbe Seite auf /chart öffnen: der Hinweis steht wie bisher da.
+  - **Erwartet:** Der Backtest läuft ohne Uhr-Hinweis; die Zeiträume entsprechen dem Brokertag aus dem protokollierten Abstand.
 
 ## 16. FRM – Formationserkennung
 

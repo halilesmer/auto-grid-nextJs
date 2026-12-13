@@ -3,7 +3,8 @@ import type { MissingRange, Timeframe } from '@/lib/analysis/candles';
 
 /**
  * GET /market/{id}/clock: Abstand der Brokeruhr zu UTC (worker_python/src/api/market.py).
- * Nur `reliable` liefert einen Abstand; ohne sichere Messung (Markt zu) sind die Werte null.
+ * `reliable` = frisch gemessen. Ohne Messung (Markt zu) kommt der protokollierte Abstand des Servers (`source: 'log'`,
+ * 1213-A1.1.2), gibt es keinen, sind die Werte null. Grafik und Statistik nutzen nur `reliable`, der Backtest jeden Abstand.
  */
 export type BrokerClock =
   | {
@@ -17,7 +18,7 @@ export type BrokerClock =
       server_now: number;
       cached: boolean;
     }
-  | { account_id: string; reliable: false; offset_sec: null; offset_hours: null; server_now: null; cached: boolean };
+  | { account_id: string; reliable: false; offset_sec: number | null; offset_hours: number | null; server_now: number | null; cached: boolean; source?: 'log' };
 
 /** Zeitzonen reichen von UTC−12 bis UTC+14; ein Abstand außerhalb stammt aus einem alten Tick (Markt zu), nicht aus der Brokeruhr */
 const MIN_OFFSET_SEC = -12 * 3600;
@@ -26,7 +27,7 @@ const MAX_OFFSET_SEC = 14 * 3600;
 export async function fetchBrokerClock(accountId: string): Promise<BrokerClock> {
   const res = await axiosInstance.get<BrokerClock>(`/market/${encodeURIComponent(accountId)}/clock`);
   const clock = res.data;
-  if (clock.reliable && (clock.offset_sec < MIN_OFFSET_SEC || clock.offset_sec > MAX_OFFSET_SEC)) {
+  if (clock.offset_sec !== null && (clock.offset_sec < MIN_OFFSET_SEC || clock.offset_sec > MAX_OFFSET_SEC)) {
     return { account_id: clock.account_id, reliable: false, offset_sec: null, offset_hours: null, server_now: null, cached: clock.cached };
   }
   return clock;

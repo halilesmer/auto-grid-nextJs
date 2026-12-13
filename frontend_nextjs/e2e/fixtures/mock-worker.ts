@@ -1214,8 +1214,12 @@ export class MockWorker {
       if (!s.accounts.some((a) => String(a.id) === seg[1])) {
         return { status: 404, body: { detail: `Account '${seg[1]}' not found` } };
       }
-      // Wie market.py: ohne sichere Messung (Markt zu) kein Abstand
+      // Wie market.py: ohne sichere Messung (Markt zu) der protokollierte Abstand, sonst keiner
       if (!s.brokerClockReliable) {
+        const logged = s.brokerLogOffset;
+        if (logged !== null) {
+          return ok({ account_id: seg[1], reliable: false, offset_sec: logged, offset_hours: logged / 3600, server_now: nowMs() / 1000 + logged, cached: true, source: 'log' });
+        }
         return ok({ account_id: seg[1], reliable: false, offset_sec: null, offset_hours: null, server_now: null, cached: false });
       }
       const now = nowMs() / 1000;

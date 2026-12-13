@@ -29,6 +29,10 @@ router = APIRouter(tags=["Market"])
 # (sayfa her açılışta MT5'e bağlanmasın). Son güvenilir ölçüm, MT5'e ulaşılamayınca yedek olur.
 CLOCK_CACHE_SEC = 600
 OFFSET_LOG_MAX_AGE = 24 * 3600  # /rates, /coverage: DB-Protokoll nur so lange als „aktuell“
+# /clock ohne Messung (Markt zu, nach Neustart): letzter protokollierter Abstand des Servers, höchstens so alt (1213-A1.1.2)
+CLOCK_FALLBACK_MAX_AGE = 30 * 24 * 3600
+# Zaman dilimleri UTC−12…UTC+14; dışındaki kayıt eski tick'ten çıkmıştır (frontend marketApi ile aynı sınır)
+OFFSET_RANGE = (-12 * 3600, 14 * 3600)
 # Piyasa kapalıyken (güvenilir ölçüm yok) her sayfa açılışı MT5'e bağlanmasın: kısa süre tekrar kullanılır
 UNSURE_CACHE_SEC = 60
 _last_clock: dict[str, tuple[dict, float]] = {}
@@ -78,11 +82,28 @@ async def time_check(account_id: str, symbol: Optional[str] = None):
     return {"account_id": account_id, **result}
 
 
-def _clock_reply(account_id: str, measured: dict | None, cached: bool) -> dict:
-    """Güvenilir ölçüm (measured) veya güvenilir ölçüm yok (None: fark bilinmiyor)."""
+def _logged_offset(server: str) -> int | None:
+    if not server:
+        return None
+    try:
+        offset = market_db.last_broker_offset(server, CLOCK_FALLBACK_MAX_AGE)
+    except market_db.MarketDbUnavailable:
+        return None
+    return offset if offset is not None and OFFSET_RANGE[0] <= offset <= OFFSET_RANGE[1] else None
+
+
+def _clock_reply(account_id: str, measured: dict | None, cached: bool, logged: int | None = None) -> dict:
+    """Güvenilir ölçüm (measured) veya güvenilir ölçüm yok (None).
+
+    `logged`: ölçüm yokken veritabanında kayıtlı son güvenilir fark. `reliable` false kalır (Grafik/İstatistik
+    uyarısı aynı), ama fark döner ve `source="log"` ile işaretlidir; backtest bunu kullanır.
+    """
     if measured is None:
-        return {"account_id": account_id, "reliable": False, "offset_sec": None, "offset_hours": None,
-                "server_now": None, "cached": cached}
+        if logged is None:
+            return {"account_id": account_id, "reliable": False, "offset_sec": None, "offset_hours": None,
+                    "server_now": None, "cached": cached}
+        return {"account_id": account_id, "reliable": False, "offset_sec": logged, "offset_hours": logged / 3600,
+                "server_now": round(time.time() + logged, 3), "cached": True, "source": "log"}
     return {
         "account_id": account_id,
         **measured,
@@ -96,9 +117,10 @@ def _clock_reply(account_id: str, measured: dict | None, cached: bool) -> dict:
 async def clock(account_id: str, symbol: Optional[str] = None):
     """Broker saatinin UTC farkı (salt-okunur).
 
-    Yalnızca güvenilir ölçüm (taze tick) bir fark döndürür. Piyasa kapalıyken eski tick'ten çıkan
-    fark anlamsızdır (ör. 2 gün eski tick → "UTC−45"): o zaman son güvenilir ölçüm, o da yoksa
-    reliable=false ve offset_sec=null döner. MT5'e ulaşılamazsa da son güvenilir ölçüm geçerlidir.
+    `reliable=true` yalnız güvenilir ölçümde (taze tick). Piyasa kapalıyken eski tick'ten çıkan
+    fark anlamsızdır (ör. 2 gün eski tick → "UTC−45"): o zaman bellekteki son güvenilir ölçüm, o da yoksa
+    bu sunucunun protokoldeki son farkı (en çok 30 gün; reliable=false, source="log"), o da yoksa
+    offset_sec=null döner. MT5'e ulaşılamazsa da aynı sıra geçerlidir; hiçbiri yoksa hata.
     """
     lock = _clock_locks.setdefault(account_id, asyncio.Lock())
     async with lock:
@@ -106,10 +128,19 @@ async def clock(account_id: str, symbol: Optional[str] = None):
         last = _last_clock.get(account_id)
         if last and now - last[1] < CLOCK_CACHE_SEC:
             return _clock_reply(account_id, last[0], cached=True)
+        account = next((a for a in _load_accounts() if str(a.get("id")) == account_id), None)
+
+        async def unmeasured(cached: bool) -> dict:
+            """Son güvenilir ölçüm (bellek), o da yoksa protokoldeki fark."""
+            if last:
+                return _clock_reply(account_id, last[0], cached=True)
+            server = str((account or {}).get("server") or "")
+            logged = await asyncio.to_thread(_logged_offset, server)
+            return _clock_reply(account_id, None, cached=cached, logged=logged)
+
         unsure_at = _last_unsure.get(account_id)
         if unsure_at is not None and now - unsure_at < UNSURE_CACHE_SEC:
-            return _clock_reply(account_id, last[0] if last else None, cached=True)
-        account = next((a for a in _load_accounts() if str(a.get("id")) == account_id), None)
+            return await unmeasured(cached=True)
         if account is None:
             raise HTTPException(status_code=404, detail=f"Account '{account_id}' not found")
 
@@ -128,9 +159,10 @@ async def clock(account_id: str, symbol: Optional[str] = None):
                     _last_unsure.pop(account_id, None)
                     return _clock_reply(account_id, measured, cached=False)
                 _last_unsure[account_id] = time.monotonic()
-                return _clock_reply(account_id, last[0] if last else None, cached=bool(last))
-        if last:
-            return _clock_reply(account_id, last[0], cached=True)
+                return await unmeasured(cached=False)
+        reply = await unmeasured(cached=True)
+        if reply["offset_sec"] is not None:
+            return reply
         raise error
 
 

@@ -200,6 +200,8 @@ export function defaultState() {
     /** Brokeruhr je Konto (GET /market/{id}/clock): Abstand zu UTC in Sekunden; reliable=false = Markt zu. */
     brokerOffset: 3 * 3600,
     brokerClockReliable: true,
+    /** 1213-A1.1.2: protokollierter Abstand des Servers, wenn ohne sichere Messung (`source: 'log'`) */
+    brokerLogOffset: null as number | null,
     /** Fehlende Kerzen-Bereiche (GET /market/{id}/rates → missing), MT5-Zeit; dort liefert der Mock keine Kerzen. */
     /** Feste Kerzen je Zeitrahmen als Zeilen [Zeit, Open, High, Low, Close] (Formationserkennung); null = erzeugte Sinuskurve */
     ratesSeries: null as Record<string, number[][]> | null,

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { AccountDropdown } from '@/components/account/components';
 import { useAccounts } from '@/components/account/hooks';
-import { BrokerClockNotice } from '@/components/analysis/BrokerClockNotice';
 import { DateRangePicker } from '@/components/analysis/DateRangePicker';
 import { ZoneSelect } from '@/components/analysis/ZoneSelect';
 import { Alert } from '@/components/ui/alert';
@@ -203,7 +202,8 @@ export function BacktestView() {
   const dataTimeframe = csvImport?.timeframe ?? form.timeframe;
 
   const clock = useBrokerClock(accountKnown ? accountId : null);
-  const offsetSec = clock.clock?.reliable ? clock.clock.offset_sec : null;
+  // 1213-A1.1: der Backtest wartet nicht auf die Brokeruhr und zeigt keinen Hinweis; ohne Messung gilt der protokollierte Abstand, sonst UTC
+  const offsetSec = clock.clock?.offset_sec ?? null;
   const today = brokerToday(offsetSec ?? 0);
   const days = 'preset' in range ? presetRange(range.preset, today) : range.custom;
   const rangeLimit = rangeBounds(days);
@@ -212,7 +212,7 @@ export function BacktestView() {
   const rangeOpen = bounds.from === null;
 
   // Deal-Archiv des letzten Jahres: Kommissionsvorschlag, Kontowährung und Margin-Modell des Kontos
-  const archive = accountKnown && accountId && !clock.loading
+  const archive = accountKnown && accountId
     ? { accountId, from: dayStart(today) - ARCHIVE_DAYS * DAY_SEC, to: dayStart(today) + DAY_SEC }
     : null;
   const deals = useDealsHistory(archive, false);
@@ -235,7 +235,7 @@ export function BacktestView() {
   else if (!symbol) blockedKey = 'backtest.run.off.symbol.hint';
   else if (rangeOpen) blockedKey = 'backtest.run.off.range.hint';
   else if (Object.values(runs).filter((r) => r.status === 'running').length >= MAX_RUNNING) blockedKey = 'backtest.setups.busy.hint';
-  else if (storeAccount !== accountId || clock.loading || !archiveReady || zones === null) blockedKey = 'backtest.run.off.loading.hint';
+  else if (storeAccount !== accountId || !archiveReady || zones === null) blockedKey = 'backtest.run.off.loading.hint';
 
   const run = () => {
     if (!activeId || !accountId || !zone || !symbol || bounds.from === null || blockedKey) return;
@@ -475,7 +475,6 @@ export function BacktestView() {
       {presets && <PresetPanel saveSetup={presets.setup} onClose={() => setPresets(null)}
         onTransfer={(zone) => { setPresets(null); setTransferZone(zone); }} />}
       {transferZone && <TransferDialog zone={transferZone} onClose={() => setTransferZone(null)} />}
-      {accountKnown && <BrokerClockNotice state={clock} />}
       {renderBody()}
     </div>
   );
