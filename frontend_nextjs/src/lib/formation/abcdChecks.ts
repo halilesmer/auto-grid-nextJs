@@ -626,8 +626,12 @@ export interface EntryRule {
   zonesTo: number;
 }
 
-/** Schluss jenseits einer Zone am D (ABCD-22), je Kontext und Tripel: bis `to` geprüfte Kerzen und ob einer dabei war (1130-A1.5) */
-const closeBeyondStore = new WeakMap<FormationContext, Map<string, { to: number; hit: boolean }>>();
+/**
+ * Schluss jenseits einer Zone am D (ABCD-22), je Kontext und Tripel: bis `to` erledigt, `hitIdx` = erste Kerze mit einem solchen Schluss (1130-A1.5);
+ * nach ihr wird nicht weiter gesucht.
+ * Die Kerze statt eines Ja/Nein: eine spätere Frage nach einem früheren Zeitpunkt darf einen späteren Schluss nicht sehen (1213-A5.1).
+ */
+const closeBeyondStore = new WeakMap<FormationContext, Map<string, { to: number; hitIdx: number | null }>>();
 
 /**
  * Zonen zum Schluss einer Kerze je Kontext: `closesBeyondZoneAt` fragt dieselbe Kerze für jedes Tripel, jede Stufe und jeden früheren Suchzeitpunkt.
@@ -789,7 +793,7 @@ function tradeOpenedBefore(env: Env, p: AbcdPoints, pip: number, atEntry: AtEntr
  * bis vor der letzten, je in ihrer eigenen Umgebung (Zonen und D wie an dieser Kerze); die letzte misst `evaluateFull` selbst. Das Ergebnis hängt nur
  * von Kerzen bis dahin ab und wächst je Suche um die neuen Kerzen. Nicht erfasst: Schlüsse vor k1 (nur das heutige D misst sie).
  */
-function closedBeyondEarlier(env: Env, p: AbcdPoints, ctx: FormationContext): boolean {
+export function closedBeyondEarlier(env: Env, p: AbcdPoints, ctx: FormationContext): boolean {
   const { tf } = env;
   const bars = env.views.get(tf)!.bars;
   const last = bars.length - 1;
@@ -798,11 +802,11 @@ function closedBeyondEarlier(env: Env, p: AbcdPoints, ctx: FormationContext): bo
   let store = closeBeyondStore.get(ctx);
   if (!store) closeBeyondStore.set(ctx, (store = new Map()));
   const key = tripleKey(tf, bars, p);
-  const st = store.get(key) ?? { to: k1 - 1, hit: false };
-  for (let k = st.to + 1; k < last && !st.hit; k++) st.hit = closesBeyondZoneAt(env, p, ctx, k);
+  const st = store.get(key) ?? { to: k1 - 1, hitIdx: null };
+  for (let k = st.to + 1; k < last && st.hitIdx === null; k++) if (closesBeyondZoneAt(env, p, ctx, k)) st.hitIdx = k;
   st.to = Math.max(st.to, last - 1);
   store.set(key, st);
-  return st.hit;
+  return st.hitIdx !== null && st.hitIdx < last;
 }
 
 /** Die Prüfungen der Einstiegsregel an der Kerze `k` in deren eigener Umgebung; Zonen und Umkehrkerze je nach `zoneChecks` */

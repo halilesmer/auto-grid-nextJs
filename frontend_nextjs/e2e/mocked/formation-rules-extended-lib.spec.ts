@@ -17,6 +17,7 @@ import { ruleText } from '../../src/lib/formation/ruleTexts';
 import { hitState, reasonOf, type ScanHit } from '../../src/lib/formation/scan';
 import { checkScore } from '../../src/lib/formation/score';
 import { exemptFor, settle } from '../../src/lib/formation/settle';
+import { clearShownMemo } from '../../src/lib/formation/shownTrade';
 import { buildShotData } from '../../src/lib/formation/shotData';
 import type { Candidate } from '../../src/lib/formation/types';
 import * as X from '../fixtures/abcd-extended-rows';
@@ -363,14 +364,18 @@ frm('B bei eigenen Punkten (ohne Einstiegsregel): der an Level 1 ausgeschiedene 
   expect(own(B)).toEqual(own(D));
 });
 
-frm('B schaut nicht voraus: ein Kontext, der zuerst einen späteren Zeitpunkt rechnet, liefert früher dieselbe Stufe und denselben Handel wie ein neuer', () => {
-  // Nur Stufe und Handel: die Zeile ABCD-22 selbst kann aus einem später gerechneten Schnitt stammen (älteres Verhalten von `closedBeyondEarlier`, auch ohne Uzayan AB=CD)
-  const seen = (c: Candidate) => ({ stage: row(c)?.value, entry: c.trade?.entry ?? null, d: c.points.D });
+frm('B schaut nicht voraus: ein Kontext, der zuerst einen späteren Zeitpunkt rechnet, liefert früher denselben Kandidaten (Prüfungen, Urteil, Handel) wie ein neuer', () => {
   for (const closes of [OTHER_CANDLE, OUT_AT_1382, SAME_CANDLE]) {
     const rows = X.after(closes);
+    clearShownMemo();
     const shared = ctxOf(rows, B);
     analyzeAbcd(shared, END);
-    for (const idx of [65, 66, 67, 71, 72].filter((i) => i < rows.length)) expect(seen(analyzeAbcd(shared, timeAt(idx) + H4)[0].candidate)).toEqual(seen(closeOf(rows, idx, B)));
+    for (const idx of [65, 66, 67, 71, 72].filter((i) => i < rows.length)) {
+      // sonst übernähme der neue Kontext die früheren Schlüsse des ersten (Merkzettel je Reihe, shownTrade.ts)
+      clearShownMemo();
+      const fresh = closeOf(rows, idx, B);
+      expect(analyzeAbcd(shared, timeAt(idx) + H4)[0].candidate, `Kerze ${idx}`).toEqual(fresh);
+    }
   }
 });
 
@@ -487,13 +492,17 @@ frm('P8: durch eine andere Regel ungültig → der Docht über 1,618 × AB nimmt
 });
 
 frm('P8 schaut nicht voraus: ein Kontext, der zuerst einen späteren Zeitpunkt rechnet, wählt früher dasselbe wie ein neuer', () => {
-  const seen = (c: Candidate) => ({ a: c.points.A, c: c.points.C, stage: row(c)?.value, entry: c.trade?.entry ?? null });
-  // die letzte Reihe: erst ein später Schluss über der Zone bei 1,618 (Index 76); er darf die Wahl am Docht (Index 75) nicht ändern
+  // die letzte Reihe: erst ein später Schluss über der Zone bei 1,618 (Index 77); er darf die Wahl am Docht (Index 75) nicht ändern
   const late = then(spike([...X.BEYOND_1382, 153, 152, 153, 152.5], 158, 146.5, X.VORLAUF_HIGH_1618), [155, 159.5, 155]);
   for (const rows of [WICK_AT_1618(), WICK_AT_1(), then(spike(X.JUMP, 158, 139.7), [138.7, 147, 152]), X.after([...X.BEYOND_1382, 159.5, 158, 156]), late]) {
+    clearShownMemo();
     const shared = ctxOf(rows, ON);
     analyzeAbcd(shared, rows.length * H4);
-    for (let idx = 66; idx < rows.length; idx++) expect(seen(analyzeAbcd(shared, timeAt(idx) + H4)[0].candidate), `Kerze ${idx}`).toEqual(seen(closeOf(rows, idx, ON)));
+    for (let idx = 66; idx < rows.length; idx++) {
+      clearShownMemo();
+      const fresh = closeOf(rows, idx, ON);
+      expect(analyzeAbcd(shared, timeAt(idx) + H4)[0].candidate, `Kerze ${idx}`).toEqual(fresh);
+    }
   }
 });
 

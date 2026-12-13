@@ -101,5 +101,5 @@ In the final state 15 far views had a close beyond the line. All of them have a 
 | ![light](images/2026-12-13-formation-rules-p8-extended-light.png) | ![dark](images/2026-12-13-formation-rules-p8-extended-dark.png) |
 
 ## Open points
-- [ ] Older behaviour, not changed: `closedBeyondEarlier` can see a close that is later than the time it is asked for (also with the setting off).
+- [x] Older behaviour, not changed: `closedBeyondEarlier` can see a close that is later than the time it is asked for (also with the setting off). Repaired: `2026-12-13-abcd22-no-look-ahead`.
 - [ ] Eye check on the real app (13 to 26 inch).
