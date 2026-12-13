@@ -5,11 +5,13 @@
  * FRM-69 Uzayan AB=CD
  */
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { analyzeAbcd, checkAbcdCandidate } from '../../src/lib/formation/abcdChecks';
 import { FormationContext } from '../../src/lib/formation/context';
+import { parseFixture } from '../../src/lib/formation/fixture';
 import { runHistoryScan } from '../../src/lib/formation/historyScanRun';
 import { setKeyOf } from '../../src/lib/formation/historyView';
-import { DEFAULT_TREND_SETTINGS } from '../../src/lib/formation/params';
+import { ABCD_PARAMS, DEFAULT_TREND_SETTINGS } from '../../src/lib/formation/params';
 import { DEFAULT_FORMATION_RULES, ruleChanged, ruleSettingOf, rulesDiffCount, rulesDiffCountFor, rulesFingerprint, rulesKeySuffix, sanitizeFormationRules, type FormationRules } from '../../src/lib/formation/rules';
 import { ruleText } from '../../src/lib/formation/ruleTexts';
 import { hitState, reasonOf, type ScanHit } from '../../src/lib/formation/scan';
@@ -18,8 +20,9 @@ import { exemptFor, settle } from '../../src/lib/formation/settle';
 import { buildShotData } from '../../src/lib/formation/shotData';
 import type { Candidate } from '../../src/lib/formation/types';
 import * as X from '../fixtures/abcd-extended-rows';
+import { XAUUSD_M15_1114_1120 } from '../fixtures/formation-abcd-overshoot-rows';
 import { END, H4, barsOf, mirror, walk, zig, type Row } from '../fixtures/formation-rows';
-import { FIXTURE_TREND } from '../fixtures/formation-trend';
+import { CHART_TREND_HL2, FIXTURE_TREND, named, trendOf } from '../fixtures/formation-trend';
 
 const D = DEFAULT_FORMATION_RULES;
 const ON: FormationRules = { ...D, abcdExtended: true };
@@ -123,8 +126,8 @@ frm('Schluss jenseits der Zone bei 1,382: weiter auf 1,618; Berührung dort: Ein
   expect(c.trade!.entryIdx).toBe(72);
 });
 
-frm('Jenseits von 1,618 ist Schluss: der Docht über 1,618 × AB nimmt das AB=CD aus der Wahl', () => {
-  // ohne Handel: Kerze 70 springt über 1,382, Kerze 71 läuft über 1,618 × AB hinaus, ohne 157,54 vorher mit Toleranz berührt zu haben
+frm('Jenseits von 1,618 ist Schluss: ein Schluss über der Zone dort nimmt das AB=CD aus der Wahl', () => {
+  // ohne Handel: Kerze 70 springt über 1,382, Kerze 71 schließt jenseits der Zone bei 157,54 (Docht über 1,618 × AB), ohne sie vorher berührt zu haben
   const c = at(X.after([...X.BEYOND_1382, 159.5]), ON);
   expect(isOurs(c)).toBe(false);
 });
@@ -388,4 +391,138 @@ frm('1212-A43.1: B, ABCD-10 auf einer früheren Kerze eliminiert: die später en
     expect(row(c)?.value).toBe(1.382);
     expect(c.invalidBy).toEqual(expect.arrayContaining(['ABCD-10', 'ABCD-22']));
   }
+});
+
+// ---- 1212-A42.1 (1213-A6): am Level 1,618 entscheidet der Schluss. Der Docht allein nimmt nur ein schon ungültiges AB=CD aus der Wahl ----
+
+/** 1,618 × AB ab C: 157,54. Docht-Verhältnis CD / AB eines Kandidaten */
+const cdOverAb = (c: Candidate) => (c.points.D!.price - c.points.C!.price) / (c.points.B!.price - c.points.A!.price);
+/** Eine Kerze nach `closes`, mit eigenem Docht nach oben und Schluss */
+const spike = (closes: readonly number[], high: number, close: number, points: number[] = X.VORLAUF): Row[] => {
+  const rows = X.after(closes, points);
+  const open = rows[rows.length - 1][3];
+  return [...rows, [open, high, Math.min(open, close) - 0.1, close]];
+};
+/** Nach der letzten Kerze weiter mit diesen Schlüssen */
+const then = (rows: Row[], closes: number[]): Row[] => [...rows, ...walk(rows[rows.length - 1][3], closes)];
+/** Index 75: Docht 158 über 1,618 × AB, Schluss 146,5; danach fällt der Kurs. Die Zone dort reicht bis 158,6 */
+const WICK_AT_1618 = () => then(spike([...X.BEYOND_1382, 153, 152, 153, 152.5], 158, 146.5, X.VORLAUF_HIGH_1618), [145.5, 144.5, 143.5]);
+/** Index 67: Docht 158 schon am Level 1, Schluss 132,5 unter der Zone */
+const WICK_AT_1 = () => then(spike(X.UP, 158, 132.5), [131.5, 130.5, 129.5]);
+
+frm('P8: auf der Stufe 1,618 nimmt der Docht über 1,618 × AB ein oluşan AB=CD nicht aus der Wahl', () => {
+  const rows = WICK_AT_1618();
+  for (const idx of [75, 76, 77, 78]) {
+    const c = closeOf(rows, idx, ON);
+    expect(isOurs(c)).toBe(true);
+    expect(row(c)?.value).toBe(1.618);
+    expect(c.verdict).toBe('forming');
+    expect(c.trade?.entry ?? null).toBeNull();
+    expect(cdOverAb(c)).toBeGreaterThan(ABCD_PARAMS.maxCdAb);
+  }
+  // Spiegel (Kauf)
+  const buy = closeOf(mirror(rows), 78, ON);
+  expect(row(buy)?.value).toBe(1.618);
+  expect(buy.verdict).toBe('forming');
+});
+
+frm('P8: auch am Level 1 bleibt ein oluşan AB=CD auf seiner Stufe, wenn nur der Docht über 1,618 × AB läuft; aus: der Docht nimmt es weg wie heute', () => {
+  const rows = WICK_AT_1();
+  for (const idx of [67, 68, 69, 70]) {
+    const c = closeOf(rows, idx, ON);
+    expect(isOurs(c)).toBe(true);
+    expect(row(c)).toBeUndefined();
+    expect(c.verdict).toBe('forming');
+    expect(cdOverAb(c)).toBeGreaterThan(ABCD_PARAMS.maxCdAb);
+    expect(isOurs(closeOf(rows, idx, D))).toBe(false);
+  }
+});
+
+frm('P8: auf der Stufe 1,382 nimmt der Docht über 1,618 × AB weder die Stufe noch den nächsten Schritt', () => {
+  // Index 68: Docht 158, Schluss 139,7; Index 69 oluşan bzw. gültig: auf 1,382 gezeigt
+  const stays = then(spike(X.JUMP, 158, 139.7), [138.7]);
+  const c = closeOf(stays, 69, ON);
+  expect(isOurs(c)).toBe(true);
+  expect(row(c)?.value).toBe(1.382);
+  expect(c.verdict).not.toBe('invalid');
+  expect(cdOverAb(c)).toBeGreaterThan(ABCD_PARAMS.maxCdAb);
+  // Index 70 schließt mit 152 jenseits der Zone bei 150,46: weiter auf 1,618
+  const goes = closeOf(then(spike(X.JUMP, 158, 143.5), [147, 152]), 70, ON);
+  expect(isOurs(goes)).toBe(true);
+  expect(row(goes)?.value).toBe(1.618);
+});
+
+frm('P8: ein Schluss jenseits der Zone bei 1,618 macht ungültig (ABCD-22) und nimmt das AB=CD mit dem Docht aus der Wahl', () => {
+  // Index 71 schließt mit 159,5 über der Zone bei 157,54
+  const rows = X.after([...X.BEYOND_1382, 159.5]);
+  const wick = (idx: number, high: boolean) => ({ time: timeAt(idx), price: high ? rows[idx][1] : rows[idx][2] });
+  const own = checkAbcdCandidate(ctxOf(rows, ON), END, { tf: 'H4', a: wick(X.A_IDX, false), b: wick(X.B_IDX, true), c: wick(X.C_IDX, false) });
+  expect(row(own)?.value).toBe(1.618);
+  expect(own.verdict).toBe('invalid');
+  expect(own.invalidBy).toContain('ABCD-22');
+  expect(isOurs(closeOf(rows, 70, ON))).toBe(true);
+  expect(isOurs(closeOf(rows, 71, ON))).toBe(false);
+});
+
+frm('P8: durch eine andere Regel ungültig → der Docht über 1,618 × AB nimmt es wie bisher aus der Wahl', () => {
+  // Index 68: breite Gegenkerze mit Docht 159 (ABCD-27), Schluss 143,5 unter der Zone bei 150,46: kein ABCD-22
+  const rows = spike(X.JUMP, 159, 143.5);
+  rows[68] = [140, 159, 139.9, 143.5];
+  const wick = (idx: number, high: boolean) => ({ time: timeAt(idx), price: high ? rows[idx][1] : rows[idx][2] });
+  const own = checkAbcdCandidate(ctxOf(rows, ON), timeAt(68) + H4, { tf: 'H4', a: wick(X.A_IDX, false), b: wick(X.B_IDX, true), c: wick(X.C_IDX, false) });
+  expect(row(own)?.value).toBe(1.382);
+  expect(own.invalidBy).toContain('ABCD-27');
+  expect(own.invalidBy).not.toContain('ABCD-22');
+  expect(isOurs(closeOf(rows, 67, ON))).toBe(true);
+  expect(isOurs(closeOf(rows, 68, ON))).toBe(false);
+});
+
+frm('P8 schaut nicht voraus: ein Kontext, der zuerst einen späteren Zeitpunkt rechnet, wählt früher dasselbe wie ein neuer', () => {
+  const seen = (c: Candidate) => ({ a: c.points.A, c: c.points.C, stage: row(c)?.value, entry: c.trade?.entry ?? null });
+  for (const rows of [WICK_AT_1618(), WICK_AT_1(), then(spike(X.JUMP, 158, 139.7), [138.7, 147, 152]), X.after([...X.BEYOND_1382, 159.5, 158, 156])]) {
+    const shared = ctxOf(rows, ON);
+    analyzeAbcd(shared, rows.length * H4);
+    for (let idx = 66; idx < rows.length; idx++) expect(seen(analyzeAbcd(shared, timeAt(idx) + H4)[0].candidate), `Kerze ${idx}`).toEqual(seen(closeOf(rows, idx, ON)));
+  }
+});
+
+frm('P8: ein beendeter Handel verliert die Proportion auch mit Uzayan AB=CD wie bisher (1123-A)', () => {
+  // Fall aus formation-abcd-overshoot-lib.spec.ts: Kauf, gestoppt am 11-19 14:30, D läuft danach auf 13,7 × AB
+  const bars = XAUUSD_M15_1114_1120.map(([time, open, high, low, close]) => ({ time, open, high, low, close }));
+  const sec = (iso: string) => Date.parse(`${iso}:00Z`) / 1000;
+  const aOf = (iso: string, rules: FormationRules) => {
+    const ctx = new FormationContext('XAUUSD', { M15: { bars, missing: [] } }, { trend: { ...CHART_TREND_HL2, rule: 'welle', changeCloses: 2 }, rules });
+    return analyzeAbcd(ctx, sec(iso), { entryRule: false }).find((a) => a.tf === 'M15')!.candidate.points.A?.time ?? null;
+  };
+  const ours = sec('2026-11-19T10:00');
+  for (const rules of [D, ON]) {
+    expect(aOf('2026-11-19T14:45', rules)).toBe(ours);
+    expect(aOf('2026-11-21T00:00', rules)).not.toBe(ours);
+  }
+});
+
+frm('P8: auch nach TP1+2 (offenes Fenster des Wiedereinstiegs) gilt die Oberlinie mit Uzayan AB=CD: ein Handel ist nie ausgenommen', () => {
+  // Echte H4-Fixtures: nach dem Ende (tp12) läuft D über 1,618 × AB; das Fenster des Wiedereinstiegs ist offen, also entscheidet allein die Oberlinie.
+  // sig-diverg-h4-02 Kerze 60: das Urteil wäre „gültig“ (nur ein Handel schützt nicht); crb-form-h4-01: Fall aus formation-abcd-overshoot-lib.spec.ts
+  const at = (file: string, now: number, rules: FormationRules) => {
+    const path = `e2e/fixtures/formation/${file}.json`;
+    const fx = named(path, parseFixture(JSON.parse(readFileSync(path, 'utf-8'))));
+    const ctx = new FormationContext(fx.symbol, { H4: { bars: fx.bars.filter((b) => b.time + H4 <= now), missing: [] } }, { trend: trendOf(fx.bars), rules });
+    return analyzeAbcd(ctx, now, { entryRule: false }).find((a) => a.tf === 'H4')!.candidate.points.A?.time ?? null;
+  };
+  for (const rules of [D, ON]) {
+    expect(at('crb-form-h4-01', 1763467200, rules)).toBe(1763136000);
+    expect(at('crb-form-h4-01', 1763481600, rules)).not.toBe(1763136000);
+    expect(at('sig-diverg-h4-02', 1763524800, rules)).not.toBe(1763136000);
+  }
+});
+
+frm('P8 (1213-A7): schließt eine Kerze jenseits 1,618 × AB, enden die Stufen: eine danach entstandene Zone rückt nicht mehr auf 1,618', () => {
+  // Echte H4-Fixture, Kerze 241: ohne das Ende am Schluss stünde dort ein oluşan AB=CD auf 1,618 (A 1768204800), aus einer später gebildeten Zone
+  const path = 'e2e/fixtures/formation/obo-gone-h4-01.json';
+  const fx = named(path, parseFixture(JSON.parse(readFileSync(path, 'utf-8'))));
+  const ctx = new FormationContext(fx.symbol, { H4: { bars: fx.bars, missing: [] } }, { trend: trendOf(fx.bars), entryRule: true, rules: ON });
+  const c = analyzeAbcd(ctx, fx.bars[241].time + H4).find((a) => a.tf === 'H4')!.candidate;
+  expect(c.points.A?.time).toBe(1768176000);
+  expect(row(c)).toBeUndefined();
 });

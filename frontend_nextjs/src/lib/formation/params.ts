@@ -229,6 +229,7 @@ export const ABCD_PARAMS = {
    * 1123-A (Annahme, Halil kann die Zahl ändern): Proportion des D-Beins. Ist der Handel beendet und liegt D weiter als dieses Vielfache von AB
    * jenseits von C (CD/AB), ist die Proportion verloren: das AB=CD wird nicht mehr gewählt, die Suche geht mit dem nächsten Tripel weiter.
    * 1.618 ist die äußerste Länge des verlängerten AB=CD im Regelbuch (nur Nebenquelle; gehandelt wird nur Level 1).
+   * Mit „Uzayan AB=CD“ (1212-A42.1) nimmt der Docht darüber ein AB=CD ohne Handel erst weg, wenn es ungültig ist; am Level 1,618 entscheidet der Schluss.
    */
   maxCdAb: 1.618,
   /** ABCD-11 (Annahme): „nahe“ = Abstand höchstens dieses Vielfache der ATR(14) der Formations-Zeiteinheit */
