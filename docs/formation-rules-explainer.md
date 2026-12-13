@@ -4,11 +4,15 @@ Formasyon kontrolü (1208-A4) sırasında toplanan notlar (1208-A7). İleride bi
 
 ## 1. Kural türleri ve sonuç
 
-- **Zorunlu** kuralların hepsi tutarsa formasyon **geçerli**.
-- Biri tutmazsa **geçersiz**. İstisna (AB=CD): D henüz beklenirken yalnız yapıyı kuran zorunlular (ABCD-01, 02, 04, 05, 06) ve dışlayan olaylar geçersiz yapar; öteki zorunlular D'yi bekler.
-- Biri gri (ölçülemiyor) ise **oluşuyor**.
-- **Takviye** kuralları yalnız sayaçtır, sonucu değiştirmez.
+Kod kaynağı: her `*Checks.ts` dosyasındaki `causesInvalid` ve `settle.ts` (1212-B5.1, Halil 2026-12-13: açıklama kodu anlatır).
+
+- **Zorunlu** kuralların hepsi tutarsa ve dışlama yoksa formasyon **geçerli**.
+- Yapıyı kuran bir zorunlu tutmazsa **geçersiz**.
+- Bir olayı bekleyen zorunlu (bitiş noktası, dokunuş, kırılım, sinyal) tutmazsa **oluşuyor**. Bu her formasyonda vardır, yalnız AB=CD'de değil. Örnekler: AB=CD'de D beklenirken yalnız ABCD-01, 02, 04, 05, 06 ve dışlamalar geçersiz yapar; Gartley'de GAR-05, Bat'ta BAT-07, Cypher'da CYP-07, çift tepe/dipte CDT-05 ve sinyal, trend devamında TDF-04, Libra'da LIB-04 ve LIB-12, omuz-baş-omuzda OBO-11 ve OBO-12 beklenir.
+- Bir zorunlu gri (ölçülemiyor) ise **oluşuyor**. Üç istisna (`exemptFor`): "bu varyant için geçerli değil" satırları sayılmaz; Bat'ta BAT-02 tuttuysa BAT-01 gri sonucu tutmaz; çift tepe/dipte CDT-13 tuttuysa CDT-12 gri sonucu tutmaz.
+- **Takviye** kuralları sonucu değiştirmez. Ama AB=CD'de işlem değerlerini değiştirebilir: D'de Wave sapması ya da harmonik D varsa hedef Fibonacci'si C'den değil A'dan çizilir; sapmada üçüncü hedef (0,786) eklenir, harmonik D'de büyük hedef gelir.
 - **Dışlayan** olay olursa formasyon geçersiz.
+- **Veto satırı** (SIG-15, SIG-16: "Son iki tepede/dipte Wave uyumsuzluğu → alış/satış yok") trend devamı, omuz-baş-omuz, çift tepe/dip ve Libra'da dışlama grubunda durur ama sonucu değiştirmez; satırda "veto" işareti, işlem bloğunda uyarı çıkar.
 
 ## 2. Koşula bağlı tür
 
@@ -29,10 +33,12 @@ Oranlar CD / AB olarak okunur.
 |---|---|
 | 0,95 AB | D'ye ulaşıldı |
 | 1,0 | giriş |
-| bölge ötesinde kapanış | geçersiz |
-| 1,382 | stop (kapanışla) |
+| bölge ötesinde kapanış | geçersiz (Uzayan AB=CD kapalıyken, varsayılan); Uzayan AB=CD açıkken D hedefi 1,382'ye, sonra 1,618'e uzar |
+| stop | hedef Fibonacci'sinin girişten 0,382 ötesi (kapanışla); Fibonacci C'den çizilince ≈ 1,382, A'dan çizilince daha uzak |
 | stop + 1 ATR | acil stop (fitille) |
-| 1,618 | oran bozuldu |
+| 1,618 | oran bozuldu (Uzayan AB=CD kapalıyken); Uzayan AB=CD açıkken 1,618 bölgesinin ötesinde kapanış adayı geçersiz yapar |
+
+Uzayan AB=CD (ayar, `abcdStaged`, PR 816 ve 817): açıkken bölge ötesindeki kapanış adayı geçersiz yapmaz; D hedefi 1,0 → 1,382 → 1,618 uzar ve ABCD-30 satırı adımı gösterir. Seviyede işlem açıldıysa uzama durur. "Elenen aday da uzasın" ayarı: A (varsayılan) Seviye 1'de başka bir kuralla elenen aday da uzar; B uzamaz. 1,618'de işlemi olmayan aday fitille düşmez; son basamakta bölgenin ötesinde kapanışla (ABCD-22) geçersiz olur (1212-A42.1 = B, Halil 2026-12-13; kod değişikliği A8 P8). Ayar kapalıyken ve bitmiş işlemdeki oran kuralında değişiklik yok.
 
 ## 5. Zaman dilimleri
 
