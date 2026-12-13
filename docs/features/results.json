@@ -739,6 +739,13 @@
       "tests": 3
     }
   },
+  "BKT-39": {
+    "e2e": {
+      "datum": "2026-12-13",
+      "status": "passed",
+      "tests": 8
+    }
+  },
   "BOT-01": {
     "live": {
       "datum": "2026-11-09",

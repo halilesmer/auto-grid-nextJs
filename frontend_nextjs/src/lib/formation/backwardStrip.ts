@@ -77,23 +77,42 @@ export function durationParts(ms: number): { unit: 'second' | 'minute'; n: numbe
   return { unit: 'minute', n: Math.ceil(ms / 60_000) };
 }
 
-export type StripState = 'none' | 'missing' | 'running' | 'stopped' | 'done';
+/** İleri taramanın "güncel" sayıldığı süre (saniye): bu kadar eski imleç ya da bu kadar önce yapılmış denetim yeniden taranmaz (1213-A1.4.3) */
+export const FRESH_SEC = 3600;
+
+/**
+ * "Uygula" planı (1213-A1.4.3): geriye planına (`backwardPlan`: aralık başı) ileri kısmı ekler. Geriye tamam olan bir ürün yalnız
+ * imleci aralık sonunun (en geç şimdi) `FRESH_SEC`'inden daha geride kaldıysa ve bu oturumda az önce denetlenmediyse yeniden taranır.
+ * Böylece aynı kural, ürün ve tarih için ikinci "Uygula" tarama başlatmaz.
+ */
+export function applyPlan(
+  cursors: readonly ApiCursor[], symbols: readonly string[], forms: readonly HistoryForm[], rangeStart: number, rangeEnd: number, now: number,
+  checked: (symbol: string) => boolean = () => false,
+): BackwardPlan {
+  const base = backwardPlan(cursors, symbols, forms, rangeStart, now);
+  const until = Math.min(rangeEnd, now) - FRESH_SEC;
+  const stale = symbols.filter((symbol) => !base.needed.includes(symbol) && !checked(symbol)
+    && forms.some((form) => (cursors.find((c) => c.symbol === symbol && c.form === form)?.scanned_to ?? -Infinity) < until));
+  if (stale.length === 0) return base;
+  return { ...base, needed: symbols.filter((s) => base.needed.includes(s) || stale.includes(s)), done: base.done - stale.length };
+}
+
+export type StripState = 'none' | 'running' | 'stopped' | 'done' | 'cached';
 
 export interface StripInput {
-  /** İleri tarama bitti ve imleçler okundu */
-  ready: boolean;
   running: boolean;
   /** Bu seçim için son çalışma kullanıcı tarafından durduruldu */
   cancelled: boolean;
   /** Bu seçim için son çalışma bitti ve şerit "bitti"yi gösteriyor */
   justDone: boolean;
-  plan: BackwardPlan;
+  /** Son "Uygula" taranacak bir şey bulmadı */
+  cached: boolean;
 }
 
-/** Şeridin durumu (tasarım: 1 eksik aralık, 2 taranıyor, 3 durduruldu, 5 bitti; 4 uyarı ayrı bir satırdır, `plan.limit`) */
+/** Şeridin durumu (1213-A1.3.2: "henüz taranmadı" şeridi yok; uyarı ayrı bir satırdır, `plan.limit`) */
 export function stripState(i: StripInput): StripState {
   if (i.running) return 'running';
   if (i.justDone) return 'done';
-  if (!i.ready || i.plan.missing === null) return 'none';
-  return i.cancelled || i.plan.done > 0 ? 'stopped' : 'missing';
+  if (i.cancelled) return 'stopped';
+  return i.cached ? 'cached' : 'none';
 }

@@ -56,6 +56,9 @@ const formName = (code: string) => msg(`formation.form.${code}` as never);
 
 test.beforeEach(({ page }) => noPriceClock(page));
 
+/** 1213-A1.2: Filter wirken erst mit „Uygula“ */
+const applyFilters = (page: Page) => page.getByTestId('bt-apply').click();
+
 test.describe('BKT Formation-Reiter', () => {
   test('Filterkarte: Zahlen neben den Optionen folgen den übrigen Filtern; Abzeichen zeigen die Auswahl', { tag: '@BKT-35' }, async ({ page, worker }) => {
     seed(worker);
@@ -70,6 +73,7 @@ test.describe('BKT Formation-Reiter', () => {
 
     // Formasyon BAT gewählt: die Zeiteinheiten zählen nur BAT (H1: 9); die Formations-Zahlen bleiben (eigene Dimension)
     await filter(page, 'form').selectOption('BAT');
+    await applyFilters(page);
     await expect(filter(page, 'tf').locator('option[value="H1"]')).toHaveText(msg('btf.tf.option', { tf: 'H1', count: 9 }));
     await expect(filter(page, 'tf').locator('option[value="H4"]')).toHaveText(msg('btf.tf.option', { tf: 'H4', count: 0 }));
     await expect(filter(page, 'form').locator(`option[value="BUT"]`)).toHaveText(msg('btf.form.option', { name: formName('BUT'), count: 10 }));
@@ -101,7 +105,8 @@ test.describe('BKT Formation-Reiter', () => {
     // Die Filter blieben, ein „erneut anwenden“-Knopf gibt es nicht
     await expect(filter(page, 'form')).toHaveValue('');
     await expect(badge(page, 2)).toContainText(msg('btf.tf.all'));
-    await expect(page.getByRole('button', { name: /uygula|apply|anwenden/i }).filter({ hasNot: page.getByTestId('range-apply') })).toHaveCount(0);
+    // Die Ansicht selbst ändert keinen Filter: „Uygula“ hat nichts anzuwenden
+    await expect(page.getByTestId('bt-apply')).toHaveAttribute('data-pending', 'false');
 
     await page.getByTestId('bt-pie-all').click();
     await expect(page.getByTestId('bt-pie-general')).toBeVisible();
@@ -126,11 +131,13 @@ test.describe('BKT Formation-Reiter', () => {
 
     // Wenige Handel: nur GAR (3 Handel)
     await filter(page, 'form').selectOption('GAR');
+    await applyFilters(page);
     await expect(page.getByTestId('bt-finding-best')).toContainText(msg('btf.find.best.few', { name: `${formName('GAR')} · D1`, n: 3, total: '+2,0 R', hit: '67 %', positive: 1, active: 1 }).slice(0, 40));
     await expect(page.getByTestId('bt-finding-avoid')).toContainText(msg('btf.find.avoid.none', { min: 8 }));
 
     // Leere Auswahl: GAR auf H4 gibt es nicht
     await filter(page, 'tf').selectOption('H4');
+    await applyFilters(page);
     await expect(page.getByTestId('bt-findings-empty')).toHaveText(msg('btf.empty'));
     await page.getByRole('tab', { name: msg('btf.view.pie'), exact: true }).click();
     await expect(page.getByTestId('bt-pie-empty')).toHaveText(msg('btf.empty'));
@@ -141,6 +148,7 @@ test.describe('BKT Formation-Reiter', () => {
     await page.goto(URL);
     await expect(page.getByTestId('bt-pie')).toBeVisible();
     await filter(page, 'rule').selectOption('groesse');
+    await applyFilters(page);
     // Menge „groesse“: nur 9 verlorene BAT·H1-Handel von EURUSD: keine Gewinner, die Pie bleibt ohne Scheiben
     await expect(page.getByTestId('bt-pie-chart')).toContainText(msg('btf.pie.noWins'));
     await page.getByRole('tab', { name: msg('btf.view.findings'), exact: true }).click();
@@ -155,6 +163,7 @@ test.describe('BKT Formation-Reiter', () => {
     // Nie gesuchte Menge: die Seite liest und durchsucht genau diese Menge (der Mock legt sie ohne neue Kerzen nicht an)
     const asked = page.waitForRequest((req) => req.method() === 'GET' && req.url().includes('/formation-history/') && decodeURIComponent(req.url()).includes(`set=${NEVER}`));
     await filter(page, 'rule').selectOption('welle');
+    await applyFilters(page);
     await asked;
     await expect(filter(page, 'rule')).toHaveValue('welle');
     await expect(page.getByTestId('bt-findings-empty')).toHaveText(msg('btf.empty'));
@@ -172,12 +181,14 @@ test.describe('BKT Formation-Reiter', () => {
     await expect(page.locator('[data-testid="bt-symbol-item"][data-symbol="GBPUSD"]')).toContainText(msg('btf.symbol.item', { symbol: 'GBPUSD', count: 2 }));
     await expect(page.locator('[data-testid="bt-symbol-item"][data-symbol="AUDUSD"]')).toContainText(msg('btf.symbol.notScanned', { symbol: 'AUDUSD' }));
     await page.getByTestId('bt-symbol-all').click();
+    await applyFilters(page);
     await expect(page.getByTestId('bt-symbol-label')).toContainText(msg('btf.symbol.all', { count: 3 }));
     await expect(filter(page, 'form').locator('option[value="CRB"]')).toHaveText(msg('btf.form.option', { name: formName('CRB'), count: 2 }));
     await expect(page.getByTestId('bt-pie-row-CRB')).toBeVisible();
 
     await page.getByTestId('bt-symbol-trigger').click();
     await page.locator('[data-testid="bt-symbol-item"][data-symbol="GBPUSD"]').getByRole('button').first().click();
+    await applyFilters(page);
     await expect(page.getByTestId('bt-symbol-label')).toHaveText('GBPUSD');
     await expect(badge(page, 1)).toContainText('GBPUSD');
     await expect(page.getByTestId('bt-pie-row-BUT')).toHaveCount(0);

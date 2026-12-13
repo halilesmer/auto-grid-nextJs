@@ -53,6 +53,9 @@ const formName = (code: string) => msg(`formation.form.${code}` as never);
 
 test.beforeEach(({ page }) => noPriceClock(page));
 
+/** 1213-A1.2: Filter wirken erst mit „Uygula“ */
+const applyFilters = (page: Page) => page.getByTestId('bt-apply').click();
+
 test.describe('BKT Formation-Reiter: weitere Ansichten', () => {
   test('Ansichtsleiste: 11 Ansichten in der Reihenfolge des Entwurfs, Pie ist die Vorgabe, jede Ansicht öffnet sich', { tag: '@BKT-36' }, async ({ page, worker }) => {
     seed(worker);
@@ -213,6 +216,7 @@ test.describe('BKT Formation-Reiter: weitere Ansichten', () => {
     await page.goto(URL);
     await page.getByTestId('bt-form').selectOption('GAR');
     await page.getByTestId('bt-tf').selectOption('H4');
+    await applyFilters(page);
     for (const [view, id] of [['heat', 'heat'], ['rank', 'rank'], ['podium', 'podium'], ['cube', 'cube'], ['scatter', 'scatter'], ['drill', 'drill'], ['curves', 'curves'], ['cons', 'cons'], ['cmp', 'cmp']] as const) {
       await open(page, view);
       await expect(page.getByTestId(`bt-${id}-empty`)).toHaveText(msg('btf.empty'));
@@ -223,6 +227,7 @@ test.describe('BKT Formation-Reiter: weitere Ansichten', () => {
     seed(worker);
     await page.goto(URL);
     await page.getByTestId('bt-form').selectOption('GAR');
+    await applyFilters(page);
     await open(page, 'podium');
     await expect(page.getByTestId('bt-podium-place')).toHaveCount(1);
     await open(page, 'rank');
@@ -242,6 +247,7 @@ test.describe('BKT Formation-Reiter: weitere Ansichten', () => {
     seed(worker);
     await page.goto(URL);
     await page.getByTestId('bt-rule').selectOption('groesse');
+    await applyFilters(page);
     await open(page, 'podium');
     await expect(page.getByTestId('bt-podium-none')).toHaveText(msg('btf.podium.none'));
     await expect(page.getByTestId('bt-podium-place')).toHaveCount(0);
@@ -266,6 +272,7 @@ test.describe('BKT Formation-Reiter: weitere Ansichten', () => {
     expect(await heightOf('BUT', 1, 1)).toBeCloseTo(2, 0);
     // süzgeç değişince ölçek değişir: yalnız BAT kaldı → en büyük 4,0 R
     await page.getByTestId('bt-form').selectOption('BAT');
+    await applyFilters(page);
     await expect(page.getByTestId('bt-cube-scale')).toHaveText(msg('btf.cube.scale', { value: '4,0' }));
     expect(await heightOf('BAT', 2, 0)).toBeCloseTo(36, 0); // tek ürün (XAUUSD) kaldı
   });
