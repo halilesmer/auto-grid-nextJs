@@ -1,5 +1,5 @@
 /**
- * BKT-37 (arayüz): geriye tarama şeridi (1208-B1 adım 4, 2b; karar 1209-B9.1 = A). Mock worker'da kayıt (formation-history-mock.ts: geriye boşluk denetimi dahil),
+ * BKT-37 (arayüz): tarama şeridi (1208-B1 adım 4, 2b; 1213-A1.3: tarama yalnız „Uygula“ ile başlar). Mock worker'da kayıt (formation-history-mock.ts: geriye boşluk denetimi dahil),
  * sabit mumlar (boş D1/H4/H1/M5, tek M15 mumu): tarama gerçek kodla koşar, parçalar boş kayıt yazar. Sunucu saati broker saatidir (3 saat ileri).
  */
 import { HISTORY_FORMS } from '../../src/lib/formation/history';
@@ -47,7 +47,8 @@ function seed(worker: MockWorker, symbols = ['EURUSD', 'XAUUSD', 'GBPUSD'], from
 }
 
 const url = (fromAgo: number, now = NOW) => `/backtest?account=${DEMO_ID}&tab=formation&from=${day(fromAgo, now)}&to=${day(0, now)}`;
-const strip = (page: Page, id: 'missing' | 'running' | 'stopped' | 'done' | 'limit') => page.getByTestId(`bt-back-${id}`);
+const strip = (page: Page, id: 'running' | 'stopped' | 'done' | 'cached' | 'limit') => page.getByTestId(`bt-back-${id}`);
+const apply = (page: Page) => page.getByTestId('bt-apply').click();
 const cursorStart = (worker: MockWorker, symbol: string) => Math.min(...worker.state.formationHistory[DEMO_ID][SET].cursors.filter((c) => c.symbol === symbol).map((c) => c.scanned_from));
 
 test.beforeEach(({ page }) => noPriceClock(page));
@@ -65,8 +66,7 @@ test.describe('BKT Geriye tarama şeridi', () => {
     worker.userPrefs.admin = { formation_rules: { rules: RULES } };
     await recordScanRequests(page);
     await page.goto(url(100));
-    await expect(strip(page, 'missing')).toBeVisible();
-    await page.getByTestId('bt-back-start').click();
+    await apply(page);
     await expect(strip(page, 'done')).toBeVisible({ timeout: 20_000 });
     const requests = await seenRequests(page);
     expect(requests.length).toBeGreaterThan(0);
@@ -74,31 +74,29 @@ test.describe('BKT Geriye tarama şeridi', () => {
     expect(worker.callsTo('POST', /formation-history\/.*\/sync$/).every((c) => (c.body as { set_key: string }).set_key === SET_R)).toBe(true);
   });
 
-  test('Vor dem Lesen der Einstellungen gibt es keine Suche und keinen offenen Knopf „Geriye tara“; danach geht er auf', { tag: '@FRM-65' }, async ({ page, worker }) => {
+  test('Vor dem Lesen der Einstellungen ist „Uygula“ zu und nichts wird gesucht; danach geht er auf', { tag: '@FRM-65' }, async ({ page, worker }) => {
     seed(worker);
     worker.userPrefsGetDelayMs = 3000;
     await page.goto(url(100));
-    // Der Satz wird erst nach dem Lesen der Einstellungen gelesen und gesucht: bis dahin zeigt der Streifen keinen Knopf, es geht nichts an den Worker
+    // Der Satz wird erst nach dem Lesen der Einstellungen gelesen: bis dahin ist „Uygula“ gesperrt, es geht nichts an den Worker
     await page.waitForTimeout(1500);
-    await expect(page.getByTestId('bt-back-start')).toHaveCount(0);
+    await expect(page.getByTestId('bt-apply')).toBeDisabled();
     expect(worker.formationHistorySyncs).toHaveLength(0);
-    await expect(strip(page, 'missing')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId('bt-back-start')).toBeEnabled();
+    await expect(page.getByTestId('bt-apply')).toBeEnabled({ timeout: 20_000 });
     expect(worker.formationHistorySyncs).toHaveLength(0);
   });
 
-  test('Favoriler: eksik aralık, ürün sayısı ve düğme; tarama yalnız düğmeyle başlar; parçalar en yeniden en eskiye yazılır; sonunda "bitti" kaybolur', TAG, async ({ page, worker }) => {
+  test('Favoriler: sayfa açılınca tarama yok, „Uygula“ ile başlar; parçalar en yeniden en eskiye yazılır; sonunda "bitti" kaybolur', TAG, async ({ page, worker }) => {
     seed(worker);
     await page.goto(url(100));
-    await expect(strip(page, 'missing')).toBeVisible();
-    // 2 favori ürün, 90 günlük eksik; kendiliğinden başlamaz
-    await expect(strip(page, 'missing')).toContainText(`${msg('btf.back.start')}`);
-    await expect(strip(page, 'missing')).toContainText(day(100).slice(8, 10) + '.' + day(100).slice(5, 7));
+    await expect(page.getByTestId('bt-pie')).toBeVisible();
+    // 1213-A1.2.2: 90 günlük eksik var, ama sayfa açılınca hiçbir şey taranmaz ve şerit görünmez
     await page.waitForTimeout(1200);
     expect(worker.formationHistorySyncs).toHaveLength(0);
+    await expect(page.getByTestId('bt-back').locator('[data-testid^="bt-back-"]')).toHaveCount(0);
 
     worker.formationHistorySyncDelayMs = 150;
-    await page.getByTestId('bt-back-start').click();
+    await apply(page);
     await expect(strip(page, 'done')).toBeVisible({ timeout: 20_000 });
     // her ürün için 4 parça (90 gün ve birkaç saat = 30 + 30 + 30 + kısa), en yeniden en eskiye, bitişik
     for (const symbol of ['EURUSD', 'XAUUSD']) {
@@ -115,16 +113,17 @@ test.describe('BKT Geriye tarama şeridi', () => {
     await expect(page.getByTestId('bt-back').locator('[data-testid^="bt-back-"]')).toHaveCount(0);
   });
 
-  test('Tek ürün seçiliyse tarama kendiliğinden başlar (ileri taramadan sonra), düğme gerekmez', TAG, async ({ page, worker }) => {
+  test('Tek ürün seçiliyse de tarama yalnız „Uygula“ ile başlar ve yalnız o ürünü tarar', TAG, async ({ page, worker }) => {
     seed(worker);
     worker.formationHistorySyncDelayMs = 150;
     await page.addInitScript((acc) => localStorage.setItem('grid-robot-bt-formation', JSON.stringify({ state: { recent: { [acc]: ['GBPUSD'] } }, version: 1 })), DEMO_ID);
     await page.goto(url(100));
-    await expect(strip(page, 'missing')).toBeVisible();
     await page.getByTestId('bt-symbol-trigger').click();
     await page.locator('[data-testid="bt-symbol-item"][data-symbol="GBPUSD"]').getByRole('button').first().click();
+    await page.waitForTimeout(1200);
+    expect(worker.formationHistorySyncs).toHaveLength(0);
+    await apply(page);
     await expect(strip(page, 'done')).toBeVisible({ timeout: 20_000 });
-    expect(worker.formationHistorySyncs.length).toBeGreaterThan(0);
     expect(new Set(worker.formationHistorySyncs.map((s) => s.symbol))).toEqual(new Set(['GBPUSD']));
     expect(cursorStart(worker, 'GBPUSD')).toBeLessThan(NOW - 99 * DAY);
   });
@@ -133,9 +132,10 @@ test.describe('BKT Geriye tarama şeridi', () => {
     seed(worker);
     worker.formationHistorySyncDelayMs = 700;
     await page.goto(url(100));
-    await page.getByTestId('bt-back-start').click();
+    await apply(page);
     const text = page.getByTestId('bt-back-text');
     await expect(strip(page, 'running')).toBeVisible();
+    await expect(page.getByTestId('bt-back-spinner')).toBeVisible();
     await expect(text).toContainText('EURUSD');
     await expect(text).toContainText(msg('btf.back.running', { i: 1, n: 2, symbol: 'EURUSD', j: 1, m: 4 }));
     await expect(page.getByTestId('bt-back-remaining')).toBeVisible();
@@ -168,7 +168,7 @@ test.describe('BKT Geriye tarama şeridi', () => {
     await page.goto(url(100));
     await expect(page.getByTestId('bt-pie')).toBeVisible();
     const before = reads.length;
-    await page.getByTestId('bt-back-start').click();
+    await apply(page);
     // ilk parça yazılınca (sync kaydı) kayda bir işlem eklenir; görünüm bunu işlem süresince okur
     await expect.poll(() => worker.formationHistorySyncs.length, { timeout: 10_000 }).toBeGreaterThan(0);
     const set = worker.state.formationHistory[DEMO_ID][SET];
@@ -178,44 +178,45 @@ test.describe('BKT Geriye tarama şeridi', () => {
     await expect(page.getByTestId('bt-pie-row-GAR')).toBeVisible();
   });
 
-  test('12 aydan eski aralık: uyarı satırı; taranabilen kısım tamamsa başka şerit yok', TAG, async ({ page, worker }) => {
+  test('12 aydan eski aralık: uyarı satırı; taranabilen kısım tamamsa „zaten taranmış“ notu, tarama yok', TAG, async ({ page, worker }) => {
     seed(worker, ['EURUSD', 'XAUUSD', 'GBPUSD'], 370);
     await page.goto(url(500));
     await expect(strip(page, 'limit')).toBeVisible();
     await expect(strip(page, 'limit')).toContainText(day(365).slice(8, 10) + '.' + day(365).slice(5, 7));
-    await expect(strip(page, 'missing')).toHaveCount(0);
+    await apply(page);
+    await expect(strip(page, 'cached')).toContainText(msg('btf.back.cached'));
     await expect(strip(page, 'running')).toHaveCount(0);
     expect(worker.formationHistorySyncs).toHaveLength(0);
   });
 
-  test('Tarih süzgeci "Tümü": 12 aya kadar önerilir; tek ürün dahil yalnız "Geriye tara" ile başlar (1209-B16.1)', TAG, async ({ page, worker }) => {
+  test('Tarih süzgeci "Tümü": 12 aya kadar taranır; tarama sürerken yeni „Uygula“ eskisini durdurur, yenisi başlar (1213-A1.2.3)', TAG, async ({ page, worker }) => {
     seed(worker);
-    worker.formationHistorySyncDelayMs = 150;
+    worker.formationHistorySyncDelayMs = 700;
     await page.addInitScript((acc) => localStorage.setItem('grid-robot-bt-formation', JSON.stringify({ state: { recent: { [acc]: ['GBPUSD'] } }, version: 1 })), DEMO_ID);
     await page.goto(`/backtest?account=${DEMO_ID}&tab=formation&range=all`);
-    // Favoriler: iki ürün, sınır uyarısı yok (aralık sınırdan eski seçilmedi)
-    await expect(strip(page, 'missing')).toContainText(msg('btf.back.products', { count: 2 }));
-    await expect(strip(page, 'missing')).toContainText(day(365).slice(8, 10) + '.' + day(365).slice(5, 7));
+    await apply(page);
+    await expect(strip(page, 'running')).toContainText('EURUSD');
     await expect(strip(page, 'limit')).toHaveCount(0);
     await page.getByTestId('bt-symbol-trigger').click();
     await page.locator('[data-testid="bt-symbol-item"][data-symbol="GBPUSD"]').getByRole('button').first().click();
-    await expect(strip(page, 'missing')).toContainText(msg('btf.back.products', { count: 1 }));
-    await page.waitForTimeout(1200);
-    expect(worker.formationHistorySyncs).toHaveLength(0);
-    await page.getByTestId('bt-back-start').click();
-    await expect(strip(page, 'running')).toBeVisible();
-    await expect.poll(() => worker.formationHistorySyncs.length, { timeout: 10_000 }).toBeGreaterThan(0);
-    expect(new Set(worker.formationHistorySyncs.map((s) => s.symbol))).toEqual(new Set(['GBPUSD']));
+    // Entwurf allein hält die Suche nicht an
+    await expect(strip(page, 'running')).toContainText('EURUSD');
+    await apply(page);
+    await expect(strip(page, 'running')).toContainText('GBPUSD', { timeout: 20_000 });
+    const from = worker.formationHistorySyncs.length;
+    await expect.poll(() => worker.formationHistorySyncs.length, { timeout: 20_000 }).toBeGreaterThan(from);
+    expect(worker.formationHistorySyncs.slice(from).every((s) => s.symbol === 'GBPUSD')).toBe(true);
     await page.getByTestId('bt-back-stop').click();
-    await expect(strip(page, 'stopped')).toContainText(msg('btf.back.products', { count: 1 }));
+    await expect(strip(page, 'stopped')).toContainText(msg('btf.back.products', { count: 1 }), { timeout: 10_000 });
   });
 
-  test('Eksik aralık yoksa şerit görünmez', TAG, async ({ page, worker }) => {
+  test('Eksik aralık yoksa „Uygula“ çubuk açmaz: „zaten taranmış“ notu', TAG, async ({ page, worker }) => {
     seed(worker, ['EURUSD', 'XAUUSD', 'GBPUSD'], 120);
     await page.goto(url(100));
     await expect(page.getByTestId('bt-pie')).toBeVisible();
-    await page.waitForTimeout(800);
-    await expect(page.getByTestId('bt-back').locator('[data-testid^="bt-back-"]')).toHaveCount(0);
+    await apply(page);
+    await expect(strip(page, 'cached')).toContainText(msg('btf.back.cached'));
+    await expect(strip(page, 'running')).toHaveCount(0);
     expect(worker.formationHistorySyncs).toHaveLength(0);
   });
 });
@@ -227,7 +228,7 @@ test.describe('BKT Geriye tarama: broker gece yarısı', () => {
     const now = brokerM15(MIDNIGHT_CLOCK);
     seed(worker, ['EURUSD', 'XAUUSD', 'GBPUSD'], 10, now);
     await page.goto(url(100, now));
-    await page.getByTestId('bt-back-start').click();
+    await apply(page);
     await expect(strip(page, 'done')).toBeVisible({ timeout: 20_000 });
     for (const symbol of ['EURUSD', 'XAUUSD']) {
       const mine = worker.formationHistorySyncs.filter((s) => s.symbol === symbol);

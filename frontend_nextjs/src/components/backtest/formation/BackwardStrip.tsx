@@ -1,23 +1,33 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Info } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, Loader2 } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useFormationBackwardScan } from '@/hooks/useFormationBackwardScan';
 import { useFormat } from '@/i18n';
 import { BACKWARD_MAX_DAYS } from '@/lib/formation/backwardScan';
-import { backwardPlan, durationParts, estimateMs, remainingMs, stripState } from '@/lib/formation/backwardStrip';
+import { applyPlan, BACKWARD_LOAD_MS, durationParts, estimateMs, FRESH_SEC, remainingMs, stripState, type BackwardPlan } from '@/lib/formation/backwardStrip';
 import { HISTORY_FORMS } from '@/lib/formation/history';
 import type { HistorySettings } from '@/lib/formation/historyView';
 import { DAY_SEC, dayOf, formatDayInput } from '@/lib/serverTime';
 import type { ApiCursor } from '@/services/formationHistoryApi';
 import { useBtText } from './btText';
-import { useUserPrefsStore } from '@/store/useUserPrefsStore';
 
 /** Bitti şeridinin görünme süresi (ms) */
 const DONE_MS = 4000;
 const box = 'flex flex-col gap-2 rounded-lg border px-4 py-3 text-sm';
+
+/** Bu oturumda az önce taranan hesap+küme+ürün (ms): kapalı piyasada imleç ilerlemese de aynı tarama tekrar etmez (1213-A1.4.3) */
+const checkedAt = new Map<string, number>();
+
+/** Bir "Uygula" basışı: aralık hazır olunca bir kez işlenir */
+export interface ScanRequest {
+  id: number;
+  accountId: string;
+  /** Yalnız formasyon / zaman dilimi değişti (bilgi notunun metni) */
+  filterOnly: boolean;
+}
 
 interface Props {
   accountId: string;
@@ -25,15 +35,16 @@ interface Props {
   settings: HistorySettings;
   setKey: string;
   cursors: readonly ApiCursor[];
-  /** İleri tarama bitti ve kayıt okundu */
+  /** Kayıt okundu, favoriler ve kişisel ayarlar hazır, adres uygulanan aralığı taşıyor */
   ready: boolean;
-  /** Aralık başı (MT5 saniyesi); null = tarih süzgeci "Tümü": 12 ay sınırına kadar, yalnız düğmeyle (karar 1209-B16.1) */
+  /** Uygulanan aralık [from, to) (MT5 saniyesi); from null = tarih süzgeci "Tümü": 12 ay sınırına kadar */
   rangeFrom: number | null;
+  rangeTo: number;
   /** Şimdi (MT5 saniyesi) */
   now: number;
   offsetSec: number | null;
-  /** Tek ürün seçili: eksik aralık kendiliğinden taranır (karar 1209-B9.1 = A) */
-  auto: boolean;
+  /** Son "Uygula"; null = henüz basılmadı (sayfa açılınca tarama yok, 1213-A1.2.2) */
+  request: ScanRequest | null;
   /** Süzgeçlerden sonra sayılan işlem sayısı ("bitti" satırı) */
   tradeCount: number;
   /** Bir parça yazıldı: görünümler yeni satırları okur */
@@ -41,63 +52,77 @@ interface Props {
 }
 
 /**
- * Geriye tarama şeridi (1208-B1 adım 4, 2b, BKT-37): süzgeç kartının altında, görünüm çubuğunun üstünde. Durumlar: eksik aralık, taranıyor, durduruldu, bitti;
- * 12 aydan eski aralık için ayrıca uyarı. Tarihli aralıkta tek ürün seçiliyse tarama kendiliğinden başlar; Favoriler, Hepsi ve tarih süzgeci "Tümü" iken yalnız "Geriye tara" düğmesiyle.
+ * Tarama şeridi (1208-B1 adım 4, BKT-37; 1213-A1.3, BKT-39): süzgeç kartının altında, görünüm çubuğunun üstünde. "Uygula" ile eksik kalan kısım taranır;
+ * eksik yoksa bilgi notu görünür. Durumlar: taranıyor (dönen gösterge), durduruldu, bitti, zaten taranmış; 12 aydan eski aralık için ayrıca uyarı.
  */
-export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, ready, rangeFrom, now, offsetSec, auto, tradeCount, onWritten }: Props) {
+export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, ready, rangeFrom, rangeTo, now, offsetSec, request, tradeCount, onWritten }: Props) {
   const { t } = useBtText();
   const fmt = useFormat();
   const scan = useFormationBackwardScan();
-  // 1208-A8 P2: ohne gelesene persönliche Einstellungen (formation_rules) laufen die Aufträge mit der Voreinstellung; der Knopf wartet, die Selbststart auch
-  const prefsSettled = useUserPrefsStore((s) => s.settled);
   // "Tümü": sınır zamanla ilerler, bu yüzden çalışmanın kimliği (`key`) bundan değil `rangeFrom`'dan kurulur
   const start = rangeFrom ?? now - BACKWARD_MAX_DAYS * DAY_SEC;
-  const plan = useMemo(() => backwardPlan(cursors, symbols, HISTORY_FORMS, start, now), [cursors, symbols, start, now]);
   // Çalışmanın kimliği: seçim değişince (hesap, kural, ürünler, aralık) eski çalışmanın sonucu yeni seçime ait sayılmaz ve çalışan tarama durur
-  const key = `${accountId}|${setKey}|${symbols.join(',')}|${rangeFrom}`;
-  const autoKey = useRef<string | null>(null);
-  /** Başlatılan çalışma: seçimin kimliği ve başlangıçtaki parça sayısı */
-  const [run, setRun] = useState<{ key: string; total: number } | null>(null);
+  const key = `${accountId}|${setKey}|${symbols.join(',')}|${rangeFrom}|${rangeTo}`;
+  const plan = useMemo(() => applyPlan(cursors, symbols, HISTORY_FORMS, start, rangeTo, now), [cursors, symbols, start, rangeTo, now]);
+  /** Başlatılan çalışma: seçimin kimliği, parça sayısı ve taranan ürünler */
+  const [run, setRun] = useState<{ key: string; total: number; symbols: string[] } | null>(null);
   /** Sonucu "bitti" şeridi artık gösterilmeyen çalışma */
   const [hidden, setHidden] = useState<object | null>(null);
+  /** "Uygula" taranacak bir şey bulmadı: hangi seçim için */
+  const [cached, setCached] = useState<{ key: string; filterOnly: boolean } | null>(null);
+  const handled = useRef(0);
 
   useEffect(() => {
     if (scan.running && run !== null && run.key !== key) scan.cancel();
   }, [key, run, scan]);
 
-  const begin = () => {
-    setRun({ key, total: plan.chunks });
-    scan.start({ accountId, symbols: plan.needed, settings, rangeStart: start, offsetSec, onWritten });
+  const begin = (todo: BackwardPlan) => {
+    setRun({ key, total: todo.chunks, symbols: todo.needed });
+    setCached(null);
+    scan.start({ accountId, symbols: todo.needed, settings, rangeStart: start, offsetSec, onWritten });
   };
 
-  // Tek ürün: ileri tarama bitince, bu seçim için bir kez kendiliğinden başlar (durdurulan ya da hata veren seçim yeniden başlamaz)
+  // "Uygula": veri hazır olunca bir kez. Aynı seçim taranıyorsa (yalnız formasyon / zaman dilimi değişti) tarama sürer.
   useEffect(() => {
-    if (!prefsSettled || !auto || rangeFrom === null || !ready || scan.running || plan.missing === null || autoKey.current === key) return;
-    autoKey.current = key;
-    begin();
+    if (!request || request.accountId !== accountId || handled.current === request.id || !ready) return;
+    handled.current = request.id;
+    if (scan.running && run?.key === key && !scan.stopping()) return;
+    scan.cancel();
+    const { filterOnly } = request;
+    // Effektin içinde doğrudan setState yok: karar bir sonraki mikro görevde
+    queueMicrotask(() => {
+      const fresh = Date.now() - FRESH_SEC * 1000;
+      const todo = applyPlan(cursors, symbols, HISTORY_FORMS, start, rangeTo, now, (s) => (checkedAt.get(`${accountId}|${setKey}|${s}`) ?? 0) > fresh);
+      if (todo.needed.length === 0) {
+        setRun(null);
+        setCached({ key, filterOnly });
+      } else begin(todo);
+    });
   });
 
   // Çalışma bitti: iptal ise "Devam et"; hatasız bittiyse "bitti" birkaç saniye görünür
   const finished = scan.running || run?.key !== key ? null : scan.result;
   const completed = finished !== null && !finished.cancelled && finished.failed.length === 0;
   useEffect(() => {
-    if (!finished || !completed) return;
+    if (!finished || !completed || !run) return;
+    for (const s of run.symbols) checkedAt.set(`${accountId}|${setKey}|${s}`, Date.now());
     const id = setTimeout(() => setHidden(finished), DONE_MS);
     return () => clearTimeout(id);
-  }, [finished, completed]);
+  }, [finished, completed, run, accountId, setKey]);
 
-  const state = stripState({ ready, running: scan.running, cancelled: finished?.cancelled === true, justDone: completed && hidden !== finished, plan });
+  const state = stripState({ running: scan.running, cancelled: finished?.cancelled === true, justDone: completed && hidden !== finished, cached: cached?.key === key });
   const limitDate = plan.limit === null ? null : formatDayInput(dayOf(plan.limit));
   const time = (ms: number) => {
     const p = durationParts(ms);
     return t(p.unit === 'second' ? 'btf.back.seconds' : 'btf.back.minutes', { count: p.n });
   };
   const products = (count: number) => t('btf.back.products', { count });
-  const days = plan.missing ? { from: formatDayInput(dayOf(plan.missing.from)), to: formatDayInput(dayOf(plan.missing.to)) } : null;
   const prog = scan.progress;
   const total = run?.total ?? 0;
-  const fraction = total > 0 ? Math.min(1, scan.chunksDone / total) : 0;
-  const remaining = remainingMs(total, scan.chunksDone, scan.chunkMsTotal);
+  // Parçasız (yalnız ileri) tarama: ilerleme ürün sayısıyla
+  const bySymbol = prog ? (prog.symbolIndex - 1) / prog.symbolCount : 0;
+  const fraction = total > 0 ? Math.min(1, scan.chunksDone / total) : bySymbol;
+  const remaining = total > 0 ? remainingMs(total, scan.chunksDone, scan.chunkMsTotal) : (run?.symbols.length ?? 0) * BACKWARD_LOAD_MS;
   const failed = finished ? finished.failed.map((f) => f.symbol) : [];
   let runningText = t('btf.back.starting');
   if (prog) {
@@ -108,16 +133,10 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
 
   return (
     <div className="flex flex-col gap-2" data-testid="bt-back">
-      {state === 'missing' && days && (
-        <div className={`${box} flex-row items-center gap-3 border-border bg-card`} data-testid="bt-back-missing" role="status">
-          <Info className="size-4 shrink-0 text-info" aria-hidden />
-          <span className="min-w-0 flex-1">{t('btf.back.missing', { from: days.from, to: days.to, products: products(plan.needed.length), time: time(estimateMs(plan)) })}</span>
-          <Button variant="primary" hint={prefsSettled ? t('btf.back.start.hint') : t('btf.back.start.wait.hint')} disabled={!prefsSettled} onClick={begin} data-testid="bt-back-start">{t('btf.back.start')}</Button>
-        </div>
-      )}
       {state === 'running' && (
         <div className={`${box} border-border bg-card`} data-testid="bt-back-running" role="status">
           <div className="flex flex-wrap items-center gap-3">
+            <Loader2 className="size-4 shrink-0 animate-spin text-primary" aria-hidden data-testid="bt-back-spinner" />
             <span className="min-w-0 flex-1" data-testid="bt-back-text">
               {runningText}
             </span>
@@ -132,7 +151,7 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
       {state === 'stopped' && (
         <div className={`${box} flex-row items-center gap-3 border-border bg-card`} data-testid="bt-back-stopped" role="status">
           <span className="min-w-0 flex-1">{t('btf.back.stopped', { done: plan.done, products: products(plan.done + plan.needed.length), time: time(estimateMs(plan)) })}</span>
-          <Button variant="primary" hint={t('btf.back.resume.hint')} onClick={begin} data-testid="bt-back-resume">{t('btf.back.resume')}</Button>
+          <Button variant="primary" hint={t('btf.back.resume.hint')} onClick={() => begin(plan)} data-testid="bt-back-resume">{t('btf.back.resume')}</Button>
         </div>
       )}
       {state === 'done' && (
@@ -141,7 +160,13 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
           <span className="min-w-0 flex-1">{t('btf.back.done', { products: products(symbols.length), trades: t('btf.back.trades', { count: tradeCount, n: fmt.number(tradeCount) }) })}</span>
         </div>
       )}
-      {limitDate && (ready || scan.running) && (
+      {state === 'cached' && (
+        <div className={`${box} flex-row items-center gap-3 border-info/30 bg-info/[0.07]`} data-testid="bt-back-cached" role="status">
+          <Info className="size-4 shrink-0 text-info" aria-hidden />
+          <span className="min-w-0 flex-1">{t(cached?.filterOnly ? 'btf.back.filtered' : 'btf.back.cached')}</span>
+        </div>
+      )}
+      {limitDate && ready && (
         <div className={`${box} flex-row items-center gap-3 border-warning/30 bg-warning/[0.07]`} data-testid="bt-back-limit" role="status">
           <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden />
           <span className="min-w-0 flex-1">{t('btf.back.limit', { date: limitDate })}</span>

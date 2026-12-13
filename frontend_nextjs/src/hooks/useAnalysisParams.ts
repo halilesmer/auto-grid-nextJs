@@ -24,6 +24,8 @@ export function useAnalysisParams() {
   const fromTimeParam = params.get('ft');
   const toTimeParam = params.get('tt');
 
+  /** Adres geçerli bir aralık taşıyor mu (yoksa `range` = varsayılan) */
+  const hasRange = (isDayString(fromParam) && isDayString(toParam) && fromParam <= toParam) || (RANGE_PRESETS as readonly string[]).includes(rangeParam ?? '');
   const range = useMemo<RangeSelection>(() => {
     if (isDayString(fromParam) && isDayString(toParam) && fromParam <= toParam) {
       const custom: DayRange = { from: fromParam, to: toParam };
@@ -36,7 +38,11 @@ export function useAnalysisParams() {
   }, [rangeParam, fromParam, toParam, fromTimeParam, toTimeParam]);
 
   // New account: the old zone is dropped
-  const setAccount = useCallback((value: string) => update({ account: value, zone: null }), [update]);
+  const setAccount = useCallback(
+    (value: string, opts?: { dropRange?: boolean }) =>
+      update({ account: value, zone: null, ...(opts?.dropRange ? { range: null, from: null, to: null, ft: null, tt: null } : {}) }),
+    [update],
+  );
   // Write the account from the store into the URL (page opened without ?account=): the zone stays
   const adoptAccount = useCallback((value: string) => update({ account: value }), [update]);
   const setZone = useCallback((value: string | null) => update({ zone: value }), [update]);
@@ -50,5 +56,5 @@ export function useAnalysisParams() {
     [update],
   );
 
-  return { accountId, zoneId, range, setAccount, adoptAccount, setZone, setRange };
+  return { accountId, zoneId, range, hasRange, setAccount, adoptAccount, setZone, setRange };
 }

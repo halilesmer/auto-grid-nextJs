@@ -9,6 +9,7 @@ import {
   BACKWARD_CHUNK_DAYS, BACKWARD_MAX_DAYS, backwardWindow, chunkPlan, closedBars, recheckOpen, runBackwardScan, syncPackets,
   type BackwardDeps, type BackwardProgress, type LoadedCandles,
 } from '../../src/lib/formation/backwardScan';
+import { applyPlan, backwardPlan, FRESH_SEC, stripState } from '../../src/lib/formation/backwardStrip';
 import { HISTORY_FORMS, type HistoryRecord } from '../../src/lib/formation/history';
 import { DEFAULT_TREND_SETTINGS } from '../../src/lib/formation/params';
 import { RULE_VERSION } from '../../src/lib/formation/ruleVersion';
@@ -300,3 +301,30 @@ test('şerit metni: tekil ve çoğul (en, de; 1209-B16.2)', { tag: '@BKT-37' }, 
   expect(translate('tr', 'btf.back.products', { count: 2 })).toBe('2 ürün');
 });
 
+
+test('1213-A1.4.3: tamamı taranmış ürün bir daha planlanmaz (backwardPlan done sayar)', { tag: '@BKT-39' }, () => {
+  const cursors = cursorsOf('EURUSD', NOW - 100 * DAY, NOW);
+  const plan = backwardPlan(cursors, ['EURUSD'], HISTORY_FORMS, NOW - 90 * DAY, NOW);
+  expect(plan).toMatchObject({ needed: [], done: 1, chunks: 0 });
+  expect(applyPlan(cursors, ['EURUSD'], HISTORY_FORMS, NOW - 90 * DAY, NOW, NOW)).toMatchObject({ needed: [], done: 1 });
+});
+
+test('applyPlan: imleç aralık sonunun gerisindeyse ileri kısım taranır; az önce denetlenen, bir saat içindeki ve geçmişte biten aralık taranmaz', { tag: '@BKT-39' }, () => {
+  const old = cursorsOf('EURUSD', NOW - 100 * DAY, NOW - 3 * DAY);
+  const start = NOW - 90 * DAY;
+  expect(backwardPlan(old, ['EURUSD'], HISTORY_FORMS, start, NOW).needed).toEqual([]);
+  expect(applyPlan(old, ['EURUSD'], HISTORY_FORMS, start, NOW + DAY, NOW)).toMatchObject({ needed: ['EURUSD'], done: 0 });
+  expect(applyPlan(old, ['EURUSD'], HISTORY_FORMS, start, NOW + DAY, NOW, () => true).needed).toEqual([]);
+  // Aralık imlecin gerisinde bitiyor: yeni mum gerekmez
+  expect(applyPlan(old, ['EURUSD'], HISTORY_FORMS, start, NOW - 10 * DAY, NOW).needed).toEqual([]);
+  expect(applyPlan(cursorsOf('EURUSD', NOW - 100 * DAY, NOW - FRESH_SEC), ['EURUSD'], HISTORY_FORMS, start, NOW + DAY, NOW).needed).toEqual([]);
+});
+
+test('stripState: "henüz taranmadı" durumu yok; taranıyor > bitti > durduruldu > zaten taranmış', { tag: '@BKT-39' }, () => {
+  const none = { running: false, cancelled: false, justDone: false, cached: false };
+  expect(stripState(none)).toBe('none');
+  expect(stripState({ ...none, cached: true })).toBe('cached');
+  expect(stripState({ ...none, cancelled: true, cached: true })).toBe('stopped');
+  expect(stripState({ ...none, justDone: true, cancelled: true })).toBe('done');
+  expect(stripState({ ...none, running: true, justDone: true })).toBe('running');
+});
