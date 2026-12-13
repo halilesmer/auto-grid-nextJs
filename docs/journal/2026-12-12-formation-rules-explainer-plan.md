@@ -51,6 +51,11 @@ For each of the 11 formations (AB=CD, Gartley, Bat, Butterfly, Crab, Cypher, dou
 
 AB=CD has more sections: rules whose kind depends on a condition (ABCD-19, ABCD-20), the persistent event (ABCD-22), the D-leg limits (corrected stop line), the effect of bonus rules on the trade (B5.1.4), BC inversion and Perfect AB=CD.
 
+D-leg limits and the setting "Uzayan AB=CD" (coordinator 1213-A2, scope of 1212-B5.1 = A; code: `abcdStaged` in `abcdChecks.ts`, `abcdExtended` and `abcdExtendEliminated` in `rules.ts`, PR 816 and PR 817). E1 selects the text from the user's settings:
+- Setting off (default): the table stays as it is today. A close beyond the zone (ABCD-22) makes the candidate invalid.
+- Setting on: the close line becomes "the D target extends to 1.382, then to 1.618". The candidate is not invalid. The extension stops when a trade opened at the level, or when a wick goes beyond 1.618 × AB. The row ABCD-30 ("Uzayan AB=CD") shows the step. One sentence tells the setting for eliminated candidates: A (default) = a candidate that another rule eliminated at the level also extends; B = it does not extend.
+- The 1.618 line depends on the open decision 1212-A42.1 (does a wick or a close drop the candidate at 1.618; Halil decides). E1 writes the text of this line only after that decision.
+
 ## Plan
 
 Frontend only. No worker change. No scan output changes, so the golden files must not change. The PRs start after the 1208-A8 PRs that change the card and the settings files are merged (P7 = PR 817 is merged on 2026-12-12; if a later A8 step opens, these PRs wait for it).
@@ -87,3 +92,4 @@ Order: E1 → E2. E2 needs the store of E1.
 ## Open points
 - [ ] E1, E2.
 - [ ] E1: a modeless option for the movable window, if `Modal` cannot drop its backdrop.
+- [ ] E1: the 1.618 line of the D-leg table waits for 1212-A42.1.
