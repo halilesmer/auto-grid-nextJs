@@ -47,3 +47,5 @@ Halil showed a USOUSD M15 chart with a Butterfly "geçerli" (valid, 5/5). After 
 ## Verification
 - New spec before the change: 8 of 8 tests failed; the search showed the base X 100, A 130, B 106, C 120.16, D 91.8. After the change: 8 of 8 passed.
 - All `*-lib.spec.ts` files after the change (local config without web server): 4501 passed, 130 failed. 117 were golden hashes (rewritten), 7 were `test-scripts-lib` (catalog check before FEATURES.md was regenerated), 6 were the tests above. After the updates, the 7 changed specs passed (428 tests) and the golden spec passed (118 tests).
+- `GOLDEN_UPDATE=1` wrote `__keyBuildsMax` and `__evaluatedMax` as 0 (the command needs `KEY_MAX` and `EVALUATED_MAX`). The values from `main` (75000, 6600) are back; the page runs measured 42490 key builds.
+- `scripts/features/precheck.sh`: catalog, worker, lint, tsc ok; e2e 6307 of 6310 passed, the 3 failures were the zero limits above. After the fix, `formation-scan-golden-lib.spec.ts` passed (118 tests).
