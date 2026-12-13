@@ -55,9 +55,9 @@ const kindOf = (c: Candidate, id: string) => {
 };
 
 test.describe('A9.1: kein Ausschluss von M15', () => {
-  bat('BAT-16 gibt es nicht mehr, BAT-17 bis BAT-19 bleiben', () => {
+  bat('BAT-16 gibt es nicht mehr, BAT-17 bis BAT-19 bleiben (danach BAT-20, 1213-A3)', () => {
     expect(BAT_CHECK_IDS).not.toContain('BAT-16');
-    expect(BAT_CHECK_IDS.slice(-3)).toEqual(['BAT-17', 'BAT-18', 'BAT-19']);
+    expect(BAT_CHECK_IDS.slice(-4)).toEqual(['BAT-17', 'BAT-18', 'BAT-19', 'BAT-20']);
   });
   cyp('CYP-14 gibt es nicht mehr, CYP-16 ist neu', () => {
     expect(CYP_CHECK_IDS).not.toContain('CYP-14');

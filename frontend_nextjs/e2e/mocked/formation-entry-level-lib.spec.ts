@@ -41,7 +41,8 @@ function candidateAt(form: keyof typeof ANALYZE, name: string, iso: string) {
 // Fixture, Zeit: Formation im Aufbau (D fehlt). Erwartung = Formel der Checks-Datei, hier unabhängig aus den Punkten gerechnet.
 const CASES: { form: ScanFormation; fixture: string; iso: string; leg: string; ratio: number; price: (p: Record<string, { price: number }>) => number }[] = [
   { form: 'GAR', fixture: 'gar-buy-h4-01', iso: '2025-11-17T04:00', leg: 'AB', ratio: -GAR_PARAMS.dExtension, price: ({ A, B }) => B.price - GAR_PARAMS.dExtension * (A.price - B.price) },
-  { form: 'BAT', fixture: 'bat-buy-h4-01', iso: '2025-10-21T08:00', leg: 'XA', ratio: BAT_PARAMS.dLevel, price: ({ X, A }) => A.price + BAT_PARAMS.dLevel * (X.price - A.price) },
+  // BAT 2025-10-21T08:00 war nur „im Aufbau“, weil der Schluss über C (BAT-20, 1213-A3) den Trend drehte; jetzt ein späterer Aufbau ohne Bruch von C
+  { form: 'BAT', fixture: 'bat-buy-h4-01', iso: '2025-12-11T20:00', leg: 'XA', ratio: BAT_PARAMS.dLevel, price: ({ X, A }) => A.price + BAT_PARAMS.dLevel * (X.price - A.price) },
   { form: 'CRB', fixture: 'crb-buy-h4-01', iso: '2025-11-13T04:00', leg: 'XA', ratio: 1 + CRB_PARAMS.dExtension, price: ({ X, A }) => A.price + (1 + CRB_PARAMS.dExtension) * (X.price - A.price) },
   { form: 'CYP', fixture: 'cyp-bad-h4-01', iso: '2025-11-26T00:00', leg: 'XC', ratio: CYP_PARAMS.dLevel, price: ({ X, C }) => C.price + CYP_PARAMS.dLevel * (X.price - C.price) },
 ];

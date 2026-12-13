@@ -222,8 +222,11 @@ test.describe('CRB: Abgrenzung, Urteil und Zeichnungen', () => {
     expect(c.checks.map((k) => k.kind)).toEqual([
       'required', 'required', 'exclusion', 'required', 'required', 'required', 'exclusion', 'required', 'exclusion',
       'bonus', 'bonus', 'bonus', 'bonus', 'bonus', 'bonus', 'bonus',
+      // CRB-17: C-Bruch vor dem Einstieg (1213-A3, Annahme)
+      'exclusion',
     ]);
-    expect(c.checks.every((k) => k.status === 'secondary')).toBe(true);
+    expect(c.checks.filter((k) => k.id !== 'CRB-17').every((k) => k.status === 'secondary')).toBe(true);
+    expect(find(c, 'CRB-17').status).toBe('assumption');
   });
 
   frm('Automatische Auswahl: Crab, Deep Crab und Spiegelbild liefern X, A, B, C, D aus den Wendepunkten', () => {
