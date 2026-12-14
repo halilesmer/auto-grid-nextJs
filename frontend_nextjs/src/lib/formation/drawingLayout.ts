@@ -91,8 +91,8 @@ export function expectedD(c: Candidate, form: ScanFormation, after?: { time: num
 export function openTargetOf(c: Candidate, form: ScanFormation): { low: Anchor; target: number } | null {
   const trade = c.trade;
   if (form !== 'TDF' || c.verdict !== 'valid' || trade?.entry === null || trade?.entry === undefined) return null;
-  // Flagge: nach TP1 läuft der Handel weiter zur Masthöhe
-  if (trade.status && trade.status.kind !== 'open' && trade.status.kind !== 'tp1') return null;
+  // Flagge: nach TP1 läuft der Handel weiter zur Masthöhe. Ohne Stand kein Handel (1214-A2.1: z. B. beide Ziele hinter dem Einstieg), also kein Zielpfeil
+  if (!trade.status || (trade.status.kind !== 'open' && trade.status.kind !== 'tp1')) return null;
   const low = c.drawings.find((d) => d.id === 'Z-TDF-03')?.anchors[2];
   const target = c.drawings.find((d) => d.id === 'Z-TDF-09')?.anchors[0]?.price;
   return low && target !== undefined ? { low, target } : null;

@@ -109,6 +109,11 @@ export interface Trade {
   /** Ein Ziel (1203-P1.1): `tp1` ist das einzige Ziel (fester Preis), es schließt die ganze Position; kein TP2, keine Aufteilung, kein Stop am Einstieg */
   single?: true;
   /**
+   * TDF (1214-A2.1): das erste Ziel der Form lag beim Einstieg nicht auf der Gewinnseite (die Bruchkerze schloss schon jenseits davon); `tp1` ist das zweite Ziel
+   * der Form als das eine Ziel (Regelbuch: deckt Ziel 1 den Stop nicht, muss Ziel 2 angestrebt werden). Nur Hinweis im Handelsblock.
+   */
+  firstBehind?: true;
+  /**
    * AB=CD (1114-A4.5): Erken dönüş. D erreicht Level 1 nicht, dreht aber vorher in einer Zone mit einer Engulf-Kerze.
    * Dann gelten Einstieg (Engulf-Schluss), Stop (ferne Zonenkante) und `tp1` (nächste Gegenzone); Ziel 2 und der Abstand zu Level 1 stehen hier.
    * `tp2`, `tp3`, `status` und die Ergebnisse in R fehlen.

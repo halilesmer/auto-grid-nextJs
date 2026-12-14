@@ -47,8 +47,11 @@ const TARGET_NOTE: Partial<Record<string, MessageKey>> = { OBO: 'formation.trade
  * TDF: Hinweis je Unterform, aus den Punkten des Kandidaten (Schale `LOW`, Box `FLOOR`, Dreieck `L1`, Flagge `C1`); `flag1` und `flag2` sind TP1 und TP2 der Flagge (zwei Ziele).
  * Die Unterform steht nicht im Kandidaten, die Karte kennt nur Code und Punkte.
  */
-export function tdfTargetNote(points: Record<string, unknown>, which: 'tp1' | 'tp2' | 'single'): MessageKey | null {
-  if (points.C1) return which === 'single' ? null : (`formation.trade.targetNote.tdf.flag${which === 'tp1' ? 1 : 2}` as MessageKey);
+export function tdfTargetNote(points: Record<string, unknown>, which: 'tp1' | 'tp2' | 'single', firstBehind?: boolean): MessageKey | null {
+  // 1214-A2.1: das erste Ziel lag hinter dem Einstieg, das eine Ziel ist das zweite der Form
+  if (firstBehind) return 'formation.trade.targetNote.tdf.second';
+  // Flagge mit einem Ziel (1214-A2.1: TP2 lag hinter dem Einstieg): das Ziel ist TP1, die Widerstandszone der Flagge
+  if (points.C1) return which === 'tp2' ? 'formation.trade.targetNote.tdf.flag2' : 'formation.trade.targetNote.tdf.flag1';
   if (points.LOW) return 'formation.trade.targetNote.tdf.bowl';
   if (points.FLOOR) return 'formation.trade.targetNote.tdf.box';
   if (points.L1) return 'formation.trade.targetNote.tdf.triangle';
@@ -80,7 +83,7 @@ export function singleTargetView(trade: Trade, side: Side, code?: string, points
   const outcomes = singleOutcomesOf(trade, side);
   return {
     label: 'formation.trade.target',
-    note: (code === 'TDF' && points ? tdfTargetNote(points, 'single') : code && TARGET_NOTE[code]) || null,
+    note: (code === 'TDF' && points ? tdfTargetNote(points, 'single', trade.firstBehind) : code && TARGET_NOTE[code]) || null,
     hint: 'formation.trade.target.hint',
     state,
     status: statusKey,

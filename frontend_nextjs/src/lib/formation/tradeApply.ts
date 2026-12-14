@@ -11,7 +11,7 @@ import type { ContextTimeframe } from './params';
 import { TRADE_RULES, type Candidate, type Drawing, type FormationBar, type Side, type Trade } from './types';
 
 /** Werte, die der Prüfer kennt; der Not-SL und SIG-29 kommen hier dazu */
-export type TradeInput = Pick<Trade, 'entry' | 'stop' | 'tp1' | 'reason'> & Partial<Pick<Trade, 'tp1AtEntry' | 'missed' | 'tp2' | 'tp2AtEntry' | 'tp3' | 'tpBig' | 'tpBigAtEntry' | 'tpBigActivation' | 'tpBigHarmonicBroken' | 'tp1StrongZone' | 'status' | 'earlyReversal' | 'reentry' | 'reentryTp1Only' | 'cLeg' | 'single'>> & {
+export type TradeInput = Pick<Trade, 'entry' | 'stop' | 'tp1' | 'reason'> & Partial<Pick<Trade, 'tp1AtEntry' | 'missed' | 'tp2' | 'tp2AtEntry' | 'tp3' | 'tpBig' | 'tpBigAtEntry' | 'tpBigActivation' | 'tpBigHarmonicBroken' | 'tp1StrongZone' | 'status' | 'earlyReversal' | 'reentry' | 'reentryTp1Only' | 'cLeg' | 'single' | 'firstBehind'>> & {
     /** Kerze, deren ATR(14) beim Einstieg bekannt war (bei Einstieg in der Kerze die davor): der Not-SL rechnet mit ihr, nicht mit der der letzten Kerze; fehlt vor dem Einstieg */
     entryAtrIdx?: number;
   };
@@ -93,6 +93,7 @@ export function withTrade(candidate: Candidate, env: Env, tf: ContextTimeframe, 
     ...(input.status === undefined ? {} : { status: input.status }),
     ...(run && input.status !== undefined ? { entryIdx: run.entryIdx } : {}),
     ...(single ? { single: true as const } : {}),
+    ...(input.firstBehind ? { firstBehind: true as const } : {}),
     ...(input.earlyReversal === undefined ? {} : { earlyReversal: input.earlyReversal }),
     ...(input.reentry === undefined ? {} : { reentry: input.reentry }),
     ...(input.reentryTp1Only === undefined ? {} : { reentryTp1Only: input.reentryTp1Only }),
