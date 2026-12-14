@@ -63,6 +63,13 @@ export function separateLabels(model: DArrowModel, badges: readonly DBadge[], he
     if (marker.note) fixed.push(centered(marker.note, marker.noteY));
   }
 
+  // Zielring und Zielabzeichen der Trendfortsetzung (1213-A1.3) stehen fest
+  const { goal } = model;
+  if (goal) {
+    fixed.push({ x: goal.x - 6, y: goal.y - 6, w: 12, h: 12 });
+    if (goal.badge) fixed.push(goal.badge);
+  }
+
   const out = badges.map((b) => ({ ...b }));
   const rectOf = (b: DBadge): Rect => ({ x: b.bx, y: b.by, w: b.w, h: b.h });
   out.forEach((b, i) => {
@@ -70,6 +77,8 @@ export function separateLabels(model: DArrowModel, badges: readonly DBadge[], he
     b.by += freeShift(rectOf(b), [...fixed, ...others], height, 12);
   });
   const badgeRects = out.map(rectOf);
+  // Der Zielpfeil hat weder Etikett noch Kasten
+  if (goal) return { model, badges: out };
 
   // Durum etiketi (A1.2) pill'in yerini alır: aynı kuralla dikey kayar
   if (model.tag) {

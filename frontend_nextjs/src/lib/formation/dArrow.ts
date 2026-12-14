@@ -10,10 +10,11 @@
  * Bei einem gebildeten D (gültig mit Punkt D) und bei allen anderen Urteilen gibt es kein Modell.
  *
  * Formationen, deren Endpunkt nicht D ist (CDT, LIB, OBO, TDF, 2618; `pendingEntryOf`), kennen nur `wait`, `near` und `signal` (CDT: Zone berührt, Einstieg wartet; kein Pfeil).
- * Ihren Ring mit Namen und Notiz (`marker`) zeichnet dieses Modell, bei den Harmoniken zeichnet ihn `drawingLayout.ts`. Ungültig und offener Handel bleiben den Harmoniken.
+ * Ihren Ring mit Namen und Notiz (`marker`) zeichnet dieses Modell, bei den Harmoniken zeichnet ihn `drawingLayout.ts`. Ungültig bleibt den Harmoniken, der offene Handel auch (außer TDF, unten).
+ * Trendfortsetzung mit offenem Handel (1213-A1.3): Zustand `open` mit Pfeil vom LOW zum Ziel an der letzten Kerze (`goal`), ohne Etikett.
  * Der Pfeil geht schräg (waagerecht 30 % des senkrechten Wegs) vom Kurs zum Ring (1208-A3.4).
  */
-import { ARROW_SLANT, ringSpot } from './drawingLayout';
+import { ARROW_SLANT, openTargetOf, ringSpot } from './drawingLayout';
 import { ENTRY_FIB, entryLevelOf, fibLevel, pendingEntryOf, type PendingEntry } from './entryLevel';
 import type { EntrySettings } from './entrySettings';
 import { CHAR_PX } from './labelFit';
@@ -126,6 +127,8 @@ export interface DArrowModel {
   /** Giriş fiyatı (Eksen etiketi) ve B fiyatı (bBreak) */
   entryPrice?: number | null;
   bPrice?: number | null;
+  /** TDF mit offenem Handel (1213-A1.3): Zielring an der letzten Kerze und Abzeichen „noch n Pips“ (aus bei „Pip-Text neben dem Pfeil“ = aus) */
+  goal?: { x: number; y: number; badge: { x: number; y: number; w: number; h: number; text: string } | null } | null;
   /** Ring des D (nur `near`: blinkt) */
   ring: { x: number; y: number } | null;
   /** Grund bei Ungültig (B zu flach) */
@@ -153,6 +156,11 @@ const dLevelOf = entryLevelOf;
 
 /** Senkrechter Abstand der Pfeilspitze von der Ringmitte (px) */
 const TIP_GAP = 8;
+/** Abstand des Zielpfeils vom LOW-Punkt (px) */
+const TAIL_GAP = 6;
+/** Zielabzeichen: Höhe und Abstand zur Ringmitte (px) */
+const GOAL_BADGE_H = 20;
+const GOAL_BADGE_GAP = 12;
 
 /** Schräger Pfeil (1208-A3.4) von Höhe `fromY` zum Ziel (`tx`, `ty`): die Gerade liefe in die Ringmitte, die Spitze hält `TIP_GAP` davor (auf derselben Geraden) */
 function slanted(tx: number, ty: number, fromY: number) {
@@ -168,8 +176,9 @@ const COLOR = { buy: 'var(--success)', sell: 'var(--danger)', warn: 'var(--warni
 export function layoutDArrow(input: DArrowInput): DArrowModel | null {
   const { candidate: c, form, width, lastBar, barSec, pip, x, y, text, fmt, ratio: fmtRatio, pips, ruleName } = input;
   const harmonic = FINAL_POINT[form] === 'D';
-  // Ungültig und offener Handel zeigen nur die Harmoniken
-  if (pip <= 0 || (!harmonic && c.verdict !== 'forming')) return null;
+  const open = openTargetOf(c, form);
+  // Ungültig und offener Handel zeigen nur die Harmoniken; dazu die Trendfortsetzung mit offenem Handel (1213-A1.3)
+  if (pip <= 0 || (!harmonic && c.verdict !== 'forming' && !open)) return null;
   const rules = RULES[form];
   const side = c.side;
   const lx0 = x(lastBar.time);
@@ -206,6 +215,51 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
     ...extra,
   });
   const tagSide = text(side === 'buy' ? 'formation.dArrow.tag.buy' : 'formation.dArrow.tag.sell');
+  // ---- Trendfortsetzung mit offenem Handel (1213-A1.3): Pfeil vom LOW zum Ziel an der letzten Kerze ----
+  if (open) {
+    const sx = x(open.low.time);
+    const sy = y(open.low.price);
+    const gy = y(open.target);
+    if (!o || sx === null || sy === null || gy === null) return null;
+    const len = Math.hypot(lx0 - sx, gy - sy);
+    if (len === 0) return null;
+    const ux = (lx0 - sx) / len;
+    const uy = (gy - sy) / len;
+    const tail = Math.min(TAIL_GAP, len / 4);
+    const tip = Math.min(TIP_GAP, len / 2);
+    const left = Math.max(0, (side === 'buy' ? open.target - fromPrice : fromPrice - open.target) / pip);
+    const badgeText = o.pips ? text('formation.dArrow.goal', { pips: pips(left) }) : null;
+    const w = badgeText ? badgeText.length * CHAR_PX + 18 : 0;
+    const badge = badgeText
+      ? {
+          x: Math.max(2, Math.min(width - 6, lx0 + 22) - w),
+          // Unter dem Ring beim Verkauf (Ziel unten), darüber beim Kauf
+          y: side === 'sell' ? gy + GOAL_BADGE_GAP : gy - GOAL_BADGE_GAP - GOAL_BADGE_H,
+          w,
+          h: GOAL_BADGE_H,
+          text: badgeText,
+        }
+      : null;
+    const arrowColor = o.arrowColor === 'gray' ? COLOR.muted : COLOR[side];
+    return {
+      state: 'open',
+      side,
+      level: null,
+      arrow: { x1: sx + tail * ux, y1: sy + tail * uy, x2: lx0 - tip * ux, y2: gy - tip * uy, color: arrowColor },
+      goal: { x: lx0, y: gy, badge },
+      ring: null,
+      reason: null,
+      tag: null,
+      pill: { x: 0, y: 0, main: '', badge: '', color: arrowColor },
+      hit: { x: 0, y: 0, w: 0, h: 0 },
+      tip: {
+        title: text('formation.dArrow.tip.goal.title', { side: sideWord }),
+        body: text('formation.dArrow.tip.goal.body', { price: fmt(open.target) }),
+        meta: text('formation.dArrow.goal', { pips: pips(left) }),
+      },
+    };
+  }
+
   // ---- Ungültig: kein D-Pfeil, der Grund steht dort, wo er entsteht ----
   if (c.verdict === 'invalid') {
     const causes = c.invalidBy ?? [];

@@ -320,6 +320,19 @@ test.describe('UI-07 Hinweise: Verhalten', () => {
     await expect(page.getByTestId('unsaved-bar')).toBeHidden();
   });
 
+  test('Mausklick auf (i) zeigt den Hinweis sofort, ohne die Verzögerung abzuwarten', { tag: '@UI-07' }, async ({ page, dashboard }) => {
+    await dashboard.open(DEMO_ID);
+    await openSetup(dashboard.zone());
+    const hint = fieldHint(dashboard.zone(), msg('zone.field.gridStep'));
+    await hint.click();
+    await expect(page.getByRole('tooltip')).toContainText(msg('zone.field.gridStep.hint'));
+    // Ein zweiter Klick lässt ihn offen; erst das Verlassen schließt
+    await hint.click();
+    await expect(page.getByRole('tooltip')).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+  });
+
   test('Deaktivierter Button nennt den Grund', { tag: '@UI-07' }, async ({ page, worker, dashboard }) => {
     worker.setBotRunning(DEMO_ID);
     await dashboard.open(DEMO_ID);

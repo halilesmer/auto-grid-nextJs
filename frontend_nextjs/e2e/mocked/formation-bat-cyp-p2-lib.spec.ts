@@ -59,9 +59,9 @@ test.describe('A9.1: kein Ausschluss von M15', () => {
     expect(BAT_CHECK_IDS).not.toContain('BAT-16');
     expect(BAT_CHECK_IDS.slice(-4)).toEqual(['BAT-17', 'BAT-18', 'BAT-19', 'BAT-20']);
   });
-  cyp('CYP-14 gibt es nicht mehr, CYP-16 ist neu', () => {
+  cyp('CYP-14 gibt es nicht mehr, CYP-16 ist neu (danach CYP-17, 1214-A1)', () => {
     expect(CYP_CHECK_IDS).not.toContain('CYP-14');
-    expect(CYP_CHECK_IDS.slice(-2)).toEqual(['CYP-15', 'CYP-16']);
+    expect(CYP_CHECK_IDS.slice(-3)).toEqual(['CYP-15', 'CYP-16', 'CYP-17']);
   });
   bat('Bat: in D1, H1 und M15 dasselbe Urteil wie in H4', () => {
     const h4 = runIn(checkBatCandidate, BAT, AT, 'H4');

@@ -3,7 +3,7 @@
  * `analyzeCyp` sucht je geladener Zeiteinheit die letzten Punkte X, A, B, C aus den Wendepunkten und misst D;
  * `checkCypCandidate` prüft eigene Punkte, auch wenn sie keine Formation ergeben (Zeichnung und ☐ gibt es trotzdem).
  *
- * Lesart der Zustände: bei Ereignis-Bedingungen (CYP-07, CYP-11, CYP-15) heißt ☑ „liegt vor“, bei Ausschlüssen also
+ * Lesart der Zustände: bei Ereignis-Bedingungen (CYP-07, CYP-11, CYP-15, CYP-17) heißt ☑ „liegt vor“, bei Ausschlüssen also
  * „ausgeschlossen“. Ohne die nötigen Daten ist der Zustand „nicht messbar“ (CYP-02 ohne höhere Zeiteinheit im Kontext).
  * Nur CYP-07 nutzt 1 Pip Toleranz; CYP-03, CYP-04 und die Ausschluss-Level werden ohne Pip-Toleranz geprüft.
  * Die Divergenz (CYP-05) und der RSI (CYP-06) am C sind Pflicht, der RSI am D (CYP-08) nur Verstärkung.
@@ -25,6 +25,7 @@ import {
   atrDistance,
   checkXabcd,
   fractalDone,
+  harmonicBreaksC,
   ids,
   reaches,
   retraceXA,
@@ -56,6 +57,7 @@ const RULES: Record<string, [RuleKind, RuleStatus]> = {
   'CYP-13': ['bonus', 'confirmed'],
   'CYP-15': ['exclusion', 'assumption'],
   'CYP-16': ['bonus', 'secondary'],
+  'CYP-17': ['exclusion', 'assumption'],
 };
 
 /** Bedingungen mit Prüfung, in der Reihenfolge des Regelwerks */
@@ -142,6 +144,10 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: number, li
   add('CYP-15', flag(closedBeyondBLimit(bars, s)));
   // 1209-A21.2: Umkehrkerze nach D in der nächsttieferen Zeiteinheit (in M15: M5)
   add('CYP-16', lowerReversal(env, tf, s));
+  // Vorab: das Level muss auf der D-Seite von C liegen, sonst kein Handel (1125-A1, `harmonicFreeze`)
+  const freeze = reached ? harmonicFreeze(bars, s, entry, HARMONIC_PARAMS.touchPips * pip, true) : null;
+  // CYP-17 (1214-A1, Annahme): der Trend bricht C vor dem Einstieg wie GAR-24 (`harmonicBreaksC`); ohne Einstieg jederzeit nach C
+  add('CYP-17', flag(harmonicBreaksC(trend, s, freeze?.idx)));
 
   const drawings = drawingsOf(env, tf, s, reached);
   const withDrawings = checks.map((k) => ({
@@ -151,7 +157,7 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: number, li
 
   // CYP-07 (Endpunkt) wartet nur: im Aufbau
   const causesInvalid = (k: Check) =>
-    (['CYP-11', 'CYP-15'].includes(k.id) && k.state === 'met') || (k.kind === 'required' && k.state === 'unmet' && k.id !== 'CYP-07');
+    (['CYP-11', 'CYP-15', 'CYP-17'].includes(k.id) && k.state === 'met') || (k.kind === 'required' && k.state === 'unmet' && k.id !== 'CYP-07');
   const invalidBy = checks.filter(causesInvalid).map((k) => k.id);
   let verdict: Verdict = 'valid';
   if (invalidBy.length > 0) verdict = 'invalid';
@@ -171,8 +177,6 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: number, li
   // Ende der Ziel-Fib höchstens am Stop: ein Docht jenseits des Stops ohne Schluss zieht die Ziele nicht weiter (1121-A14.1)
   const stop = fibPrice(c.price, entry, -P.targets.stop);
   const end = d ? targetEnd(c.price, d.price, stop) : null;
-  // Vorab: das Level muss auf der D-Seite von C liegen, sonst kein Handel (1125-A1, `harmonicFreeze`)
-  const freeze = reached ? harmonicFreeze(bars, s, entry, HARMONIC_PARAMS.touchPips * pip, true) : null;
   const trade: TradeInput = reached && d && end !== null && freeze
     ? {
         entry,
