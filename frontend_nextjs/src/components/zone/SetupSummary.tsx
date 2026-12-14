@@ -32,7 +32,7 @@ export function SetupSummary({ zone, symbolDetails }: { zone: ZoneSettings; symb
     >
       {items.map((item) => (
         <li key={item.id} className="min-w-0 max-w-full">
-          <Tooltip content={item.full ? `${t(`zone.summary.${item.id}.hint` as MessageKey)} ${item.full}` : t(`zone.summary.${item.id}.hint` as MessageKey)} className="max-w-full" touchToggle>
+          <Tooltip content={item.full ? `${t(`zone.summary.${item.id}.hint` as MessageKey)} ${item.full}` : t(`zone.summary.${item.id}.hint` as MessageKey)} className="max-w-full" clickOpens>
             <span
               tabIndex={0}
               aria-label={item.full ? `${item.label} ${item.full}` : undefined}

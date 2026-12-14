@@ -39,11 +39,11 @@ interface TooltipProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'content'> 
   content: HintContent;
   /** `left`: links neben dem Anker, senkrecht mittig; ohne Platz links fällt es auf `bottom` zurück (schmale Ansicht). */
   side?: 'top' | 'bottom' | 'left';
-  /** Antippen (Touch) schaltet den Tooltip um; für das (i)-Icon, das es auf Touch sonst nicht gäbe. */
-  touchToggle?: boolean;
+  /** Für Anker, die nur erklären ((i)-Icon, Chip): Antippen schaltet um, ein Mausklick öffnet sofort. */
+  clickOpens?: boolean;
 }
 
-export function Tooltip({ content, side = 'top', touchToggle = false, className, children, ...rest }: TooltipProps) {
+export function Tooltip({ content, side = 'top', clickOpens = false, className, children, ...rest }: TooltipProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLSpanElement>(null);
@@ -167,12 +167,17 @@ export function Tooltip({ content, side = 'top', touchToggle = false, className,
       onPointerDown={(e) => {
         rest.onPointerDown?.(e);
         pointerTypeRef.current = e.pointerType;
-        // Klick auf den Button selbst: Tooltip weg (bei Touch-Toggle regelt der Klick das)
-        if (!(touchToggle && e.pointerType === 'touch')) hide();
+        // Klick auf den Button selbst: Tooltip weg (bei Touch auf einem clickOpens-Anker regelt der Klick das)
+        if (!(clickOpens && e.pointerType === 'touch')) hide();
       }}
       onClick={(e) => {
         rest.onClick?.(e);
-        if (touchToggle && pointerTypeRef.current === 'touch') setOpen((o) => !o);
+        if (!clickOpens) return;
+        if (pointerTypeRef.current === 'touch') setOpen((o) => !o);
+        else {
+          clearTimer();
+          setOpen(true);
+        }
       }}
       onFocus={(e) => {
         rest.onFocus?.(e);
@@ -218,7 +223,7 @@ export function Tooltip({ content, side = 'top', touchToggle = false, className,
 export function InfoHint({ hint, className }: { hint: HintContent; className?: string }) {
   const t = useT();
   return (
-    <Tooltip content={hint} touchToggle>
+    <Tooltip content={hint} clickOpens>
       <span
         role="img"
         tabIndex={0}
