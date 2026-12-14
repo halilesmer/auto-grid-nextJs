@@ -8,8 +8,9 @@ import { useFormationBackwardScan } from '@/hooks/useFormationBackwardScan';
 import { useFormat } from '@/i18n';
 import { BACKWARD_MAX_DAYS } from '@/lib/formation/backwardScan';
 import { applyPlan, BACKWARD_LOAD_MS, durationParts, estimateMs, FRESH_SEC, remainingMs, stripState, type BackwardPlan } from '@/lib/formation/backwardStrip';
-import { HISTORY_FORMS } from '@/lib/formation/history';
+import { HISTORY_FORMS, type HistoryRecord } from '@/lib/formation/history';
 import type { HistorySettings } from '@/lib/formation/historyView';
+import { openToCheck } from '@/lib/formation/openOutcomes';
 import { DAY_SEC, dayOf, formatDayInput } from '@/lib/serverTime';
 import type { ApiCursor } from '@/services/formationHistoryApi';
 import { useBtText } from './btText';
@@ -35,6 +36,8 @@ interface Props {
   settings: HistorySettings;
   setKey: string;
   cursors: readonly ApiCursor[];
+  /** Kümenin kayıtları: sonucu bilinmeyenler "Uygula" ile hesaplanır (1213-A1.4.4); okunmadan null */
+  records: ReadonlyMap<string, HistoryRecord> | null;
   /** Kayıt okundu, favoriler ve kişisel ayarlar hazır, adres uygulanan aralığı taşıyor */
   ready: boolean;
   /** Uygulanan aralık [from, to) (MT5 saniyesi); from null = tarih süzgeci "Tümü": 12 ay sınırına kadar */
@@ -55,7 +58,7 @@ interface Props {
  * Tarama şeridi (1208-B1 adım 4, BKT-37; 1213-A1.3, BKT-39): süzgeç kartının altında, görünüm çubuğunun üstünde. "Uygula" ile eksik kalan kısım taranır;
  * eksik yoksa bilgi notu görünür. Durumlar: taranıyor (dönen gösterge), durduruldu, bitti, zaten taranmış; 12 aydan eski aralık için ayrıca uyarı.
  */
-export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, ready, rangeFrom, rangeTo, now, offsetSec, request, tradeCount, onWritten }: Props) {
+export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, records, ready, rangeFrom, rangeTo, now, offsetSec, request, tradeCount, onWritten }: Props) {
   const { t } = useBtText();
   const fmt = useFormat();
   const scan = useFormationBackwardScan();
@@ -64,22 +67,27 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
   // Çalışmanın kimliği: seçim değişince (hesap, kural, ürünler, aralık) eski çalışmanın sonucu yeni seçime ait sayılmaz ve çalışan tarama durur
   const key = `${accountId}|${setKey}|${symbols.join(',')}|${rangeFrom}|${rangeTo}`;
   const plan = useMemo(() => applyPlan(cursors, symbols, HISTORY_FORMS, start, rangeTo, now), [cursors, symbols, start, rangeTo, now]);
-  /** Başlatılan çalışma: seçimin kimliği, parça sayısı ve taranan ürünler */
-  const [run, setRun] = useState<{ key: string; total: number; symbols: string[] } | null>(null);
+  /** Başlatılan çalışma: seçimin kimliği, parça sayısı, taranan ürünler ve sonucu hesaplanan kayıtlar */
+  const [run, setRun] = useState<{ key: string; total: number; symbols: string[]; open: string[] } | null>(null);
   /** Sonucu "bitti" şeridi artık gösterilmeyen çalışma */
   const [hidden, setHidden] = useState<object | null>(null);
   /** "Uygula" taranacak bir şey bulmadı: hangi seçim için */
   const [cached, setCached] = useState<{ key: string; filterOnly: boolean } | null>(null);
   const handled = useRef(0);
+  /** Sonucu hesaplanacak kayıtlar; bu oturumda az önce hesaplananlar hariç */
+  const openKeys = () => {
+    const fresh = Date.now() - FRESH_SEC * 1000;
+    return openToCheck(records?.values() ?? [], symbols, rangeTo, now, (k) => (checkedAt.get(`${accountId}|${setKey}|#${k}`) ?? 0) > fresh).map((r) => r.key);
+  };
 
   useEffect(() => {
     if (scan.running && run !== null && run.key !== key) scan.cancel();
   }, [key, run, scan]);
 
-  const begin = (todo: BackwardPlan) => {
-    setRun({ key, total: todo.chunks, symbols: todo.needed });
+  const begin = (todo: BackwardPlan, open: string[] = openKeys()) => {
+    setRun({ key, total: todo.chunks, symbols: todo.needed, open });
     setCached(null);
-    scan.start({ accountId, symbols: todo.needed, settings, rangeStart: start, offsetSec, onWritten });
+    scan.start({ accountId, symbols: todo.needed, settings, rangeStart: start, offsetSec, open, onWritten });
   };
 
   // "Uygula": veri hazır olunca bir kez. Aynı seçim taranıyorsa (yalnız formasyon / zaman dilimi değişti) tarama sürer.
@@ -93,10 +101,11 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
     queueMicrotask(() => {
       const fresh = Date.now() - FRESH_SEC * 1000;
       const todo = applyPlan(cursors, symbols, HISTORY_FORMS, start, rangeTo, now, (s) => (checkedAt.get(`${accountId}|${setKey}|${s}`) ?? 0) > fresh);
-      if (todo.needed.length === 0) {
+      const open = openKeys();
+      if (todo.needed.length === 0 && open.length === 0) {
         setRun(null);
         setCached({ key, filterOnly });
-      } else begin(todo);
+      } else begin(todo, open);
     });
   });
 
@@ -106,6 +115,7 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
   useEffect(() => {
     if (!finished || !completed || !run) return;
     for (const s of run.symbols) checkedAt.set(`${accountId}|${setKey}|${s}`, Date.now());
+    for (const k of run.open) checkedAt.set(`${accountId}|${setKey}|#${k}`, Date.now());
     const id = setTimeout(() => setHidden(finished), DONE_MS);
     return () => clearTimeout(id);
   }, [finished, completed, run, accountId, setKey]);
@@ -125,7 +135,9 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
   const remaining = total > 0 ? remainingMs(total, scan.chunksDone, scan.chunkMsTotal) : (run?.symbols.length ?? 0) * BACKWARD_LOAD_MS;
   const failed = finished ? finished.failed.map((f) => f.symbol) : [];
   let runningText = t('btf.back.starting');
-  if (prog) {
+  if (prog?.phase === 'outcome') {
+    runningText = t('btf.back.outcome', { i: prog.symbolIndex, n: prog.symbolCount, symbol: prog.symbol });
+  } else if (prog) {
     runningText = prog.chunkIndex > 0
       ? t('btf.back.running', { i: prog.symbolIndex, n: prog.symbolCount, symbol: prog.symbol, j: prog.chunkIndex, m: prog.chunkCount })
       : t('btf.back.preparing', { i: prog.symbolIndex, n: prog.symbolCount, symbol: prog.symbol });

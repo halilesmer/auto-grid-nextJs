@@ -318,6 +318,7 @@ export function FormationBacktest() {
         settings={settings}
         setKey={setKey}
         cursors={copy?.cursors ?? NO_CURSORS}
+        records={full?.key === fullKey ? full.records : null}
         ready={scanReady}
         rangeFrom={bounds.from}
         rangeTo={to}

@@ -137,7 +137,8 @@ export interface BackwardProgress {
   /** 1 tabanlı: ürün i / N */
   symbolIndex: number;
   symbolCount: number;
-  phase: 'forward' | 'load' | 'chunk' | 'symbol-done';
+  /** `outcome`: yalnız sonucu bilinmeyen kayıtlar hesaplanıyor (1213-A1.4.4, `runOutcomeCheck`) */
+  phase: 'forward' | 'load' | 'chunk' | 'outcome' | 'symbol-done';
   /** 1 tabanlı: parça j / M (`chunk` aşamasında; öbür aşamalarda 0) */
   chunkIndex: number;
   chunkCount: number;

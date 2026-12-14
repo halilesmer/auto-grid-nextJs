@@ -6,6 +6,7 @@ import { ratesWindow, TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import { runBackwardScan, type BackwardDeps, type BackwardProgress, type BackwardResult } from '@/lib/formation/backwardScan';
 import { HISTORY_FORMS } from '@/lib/formation/history';
 import { setKeyOf, type HistorySettings } from '@/lib/formation/historyView';
+import { openToCheck, runOutcomeCheck } from '@/lib/formation/openOutcomes';
 import { brokerNow, brokerToday, DAY_SEC, dayStart } from '@/lib/serverTime';
 import { formationHistoryApi } from '@/services/formationHistoryApi';
 import { loadAll } from '@/hooks/useMarketRates';
@@ -19,6 +20,8 @@ export interface BackwardScanStart {
   /** Aralık başı (MT5 saniyesi) */
   rangeStart: number;
   offsetSec: number | null;
+  /** Sonucu hesaplanacak kayıtların anahtarları (1213-A1.4.4): ürün taramasından sonra, hâlâ açık olanlar */
+  open?: readonly string[];
   /** Her biten parçadan ve ürün sonundan sonra (kayıtlar yazıldı): görünümler yeni satırları okuyabilir */
   onWritten?: () => void;
 }
@@ -93,7 +96,7 @@ export function useFormationBackwardScan(): BackwardScanState & { start: (p: Bac
               offsetSec: p.offsetSec, signal: sig, worker, id: -(++id),
             }),
         };
-        const result = await runBackwardScan({
+        const scanned = await runBackwardScan({
           symbols: p.symbols, settings: p.settings, setKey, cursors: got.cursors, rangeStart: p.rangeStart, now, end, forms: HISTORY_FORMS, signal, deps,
           onProgress: (progress) => {
             update((s) => ({
@@ -105,6 +108,24 @@ export function useFormationBackwardScan(): BackwardScanState & { start: (p: Bac
             if (progress.phase === 'chunk' || progress.phase === 'symbol-done') p.onWritten?.();
           },
         });
+        let result = scanned;
+        const keys = new Set(p.open);
+        if (keys.size > 0 && !scanned.cancelled) {
+          // Ürün taraması bir kısmını hesaplamış olabilir: güncel kayıttan yalnız hâlâ eskimiş olanlar
+          const fresh = await readHistorySet(accountId, setKey, signal);
+          const records = openToCheck(fresh.trades.filter((t) => keys.has(t.key)), fresh.trades.map((t) => t.symbol), Infinity, now);
+          const checked = await runOutcomeCheck({
+            records, settings: p.settings, setKey, cursors: fresh.cursors, now, end, signal, deps,
+            onSymbol: (symbol, symbolIndex, symbolCount, done) => {
+              update((s) => ({ ...s, progress: { symbol, symbolIndex, symbolCount, phase: done ? 'symbol-done' : 'outcome', chunkIndex: 0, chunkCount: 0, chunkMs: null } }));
+              if (done) p.onWritten?.();
+            },
+          });
+          result = {
+            ...scanned, cancelled: checked.cancelled, cursors: checked.cursors,
+            failed: [...scanned.failed, ...checked.failed.map((symbol) => ({ symbol, reason: 'error' as const }))],
+          };
+        }
         // Tarayıcı kopyasını ve öteki sekmeleri yenile (iptalde de: yazılan parçalar görünsün)
         await readHistorySet(accountId, setKey, new AbortController().signal).catch(() => undefined);
         if (typeof BroadcastChannel !== 'undefined') {

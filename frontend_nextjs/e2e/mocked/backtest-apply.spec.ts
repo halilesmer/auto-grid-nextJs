@@ -37,6 +37,26 @@ function seed(worker: MockWorker, to = NOW) {
   };
 }
 
+/** Offener Handel mit festem Ziel 1,11 (ein Ziel); `openBars`: die Kerze 5 Tage nach dem Einstieg erreicht es */
+function openTrade(key: string, tf: 'H4' | 'M15', daysAgo: number) {
+  const entryTime = NOW - daysAgo * DAY;
+  const sec = tf === 'H4' ? 14400 : 900;
+  return trade(key, {
+    form: 'BAT', tf, status: 'open', ended: false, end_time: null, stop_by: null, result_r: null, tp2: null,
+    entry_time: entryTime, valid_at: entryTime + sec, checked_to: entryTime + 2 * DAY,
+    run: { entryTime, side: 'buy', entry: 1.1, stop: 1.09, emergencyStop: null, fixed: { tp1: 1.11 } },
+  });
+}
+
+const openBars = (daysAgo: number, hit = true): number[][] => [
+  [NOW - daysAgo * DAY, 1.1, 1.101, 1.099, 1.1],
+  [NOW - (daysAgo - 5) * DAY, 1.1, hit ? 1.12 : 1.101, 1.099, 1.1],
+  [NOW - 14400, 1.1, 1.101, 1.099, 1.1],
+];
+
+const records = (worker: MockWorker) => worker.state.formationHistory[DEMO_ID][SET].trades as unknown as Record<string, { status: string; result_r: number | null }>;
+const custom = (from: number, to: number) => `${PLAIN}&from=${dayOf(from)}&to=${dayOf(to)}`;
+
 async function chooseAccount(page: Page, id: string) {
   const select = page.getByRole('combobox', { name: msg('account.select.aria') });
   await select.click();
@@ -175,5 +195,49 @@ test.describe('BKT Backtest „Uygula“', () => {
     await expect(page.getByTestId('bt-pie-empty')).toBeVisible();
     await chooseAccount(page, LIVE_ID);
     await expect(page.getByTestId('range-trigger')).toContainText(msg('analysis.range.preset.last90'));
+  });
+
+  test('Zeitraum in der Vergangenheit: „Uygula“ rechnet den Stand offener Handel nach, ohne Formationen zu suchen und ohne die Kursoren zu bewegen', TAG, async ({ page, worker }) => {
+    seed(worker);
+    records(worker).o = openTrade('o', 'H4', 30) as never;
+    worker.state.ratesSeries!.H4 = openBars(30);
+    await page.goto(custom(NOW - 40 * DAY, NOW - 20 * DAY));
+    await expect(page.getByTestId('bt-pie-empty')).toBeVisible();
+    await apply(page);
+    await expect(page.getByTestId('bt-pie-row-BAT')).toBeVisible({ timeout: 20_000 });
+    expect(records(worker).o).toMatchObject({ status: 'target', result_r: 1 });
+    // ein Schreiben, am Anfang des gemerkten Bereichs: nichts gesucht, kein Kursor rückt
+    expect(worker.formationHistorySyncs).toEqual([{ symbol: 'EURUSD', scanned_from: NOW - 120 * DAY, scanned_to: NOW - 120 * DAY, trades: 1 }]);
+    await apply(page);
+    await expect(page.getByTestId('bt-back-cached')).toBeVisible();
+    expect(worker.formationHistorySyncs).toHaveLength(1);
+  });
+
+  test('Einstieg älter als der Vorlauf der Suche: der Stand wird trotzdem nachgerechnet', TAG, async ({ page, worker }) => {
+    seed(worker, NOW - 3 * DAY);
+    records(worker).o = openTrade('o', 'M15', 60) as never;
+    worker.state.ratesSeries!.M15 = openBars(60);
+    // wie der Worker nur den angefragten Zeitraum: die Vorwärtssuche lädt die Einstiegskerze nicht mehr
+    worker.state.ratesSeriesWindowed = true;
+    await page.goto(`${PLAIN}&range=last90`);
+    await expect(page.getByTestId('bt-pie')).toBeVisible();
+    await apply(page);
+    await expect(page.getByTestId('bt-back-done')).toBeVisible({ timeout: 30_000 });
+    expect(records(worker).o).toMatchObject({ status: 'target', result_r: 1 });
+  });
+
+  test('Ein noch offener Handel bleibt offen und wird nicht sofort noch einmal gerechnet', TAG, async ({ page, worker }) => {
+    seed(worker);
+    records(worker).o = openTrade('o', 'H4', 30) as never;
+    worker.state.ratesSeries!.H4 = openBars(30, false);
+    await page.goto(custom(NOW - 40 * DAY, NOW - 20 * DAY));
+    await expect(page.getByTestId('bt-pie-empty')).toBeVisible();
+    await apply(page);
+    await expect(page.getByTestId('bt-back-done')).toBeVisible({ timeout: 20_000 });
+    expect(records(worker).o.status).toBe('open');
+    const after = worker.formationHistorySyncs.length;
+    await apply(page);
+    await expect(page.getByTestId('bt-back-cached')).toBeVisible();
+    expect(worker.formationHistorySyncs).toHaveLength(after);
   });
 });
