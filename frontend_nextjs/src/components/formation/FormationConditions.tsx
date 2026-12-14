@@ -8,7 +8,7 @@ import { useT } from '@/i18n';
 import type { ScanHit } from '@/lib/formation/scan';
 
 /** Reiter „Bedingungen“ der Seitenleiste: Kandidaten als Umschalter, darunter die Checkliste des gewählten. */
-export function FormationConditions({ list, hit, loading, tf, digits, active, onSelect, onActive }: {
+export function FormationConditions({ list, hit, loading, tf, digits, active, onSelect, onActive, nowSec }: {
   list: readonly ScanHit[];
   hit: ScanHit | null;
   loading: boolean;
@@ -18,6 +18,8 @@ export function FormationConditions({ list, hit, loading, tf, digits, active, on
   active: readonly string[] | null;
   onSelect: (hit: ScanHit) => void;
   onActive: (ids: string[] | null) => void;
+  /** Jetzt in MT5-Sekunden (Grafikzeit), für „vor … “ im Handelsblock (1213-A30) */
+  nowSec?: () => number;
 }) {
   const t = useT();
   return (
@@ -32,7 +34,7 @@ export function FormationConditions({ list, hit, loading, tf, digits, active, on
       {hit ? (
         <>
           <FormationRulesShortcut form={hit.form} />
-          <FormationTrade hit={hit} digits={digits} />
+          <FormationTrade hit={hit} digits={digits} nowSec={nowSec} />
           <FormationChecklist hit={hit} active={active} onActive={onActive} />
         </>
       ) : !loading && (

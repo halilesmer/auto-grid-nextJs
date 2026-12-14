@@ -3,8 +3,10 @@
 import { Fragment } from 'react';
 import { ArrowDown, ArrowUp, Check, Clock, Info, Minus, RotateCcw, TriangleAlert, Undo2, X } from 'lucide-react';
 import { StateIcon, checkRowState } from '@/components/formation/FormationChecklist';
+import { ageText } from '@/components/formation/ageText';
 import { InfoHint, Tooltip } from '@/components/ui/tooltip';
 import { useFormat, useLocale, useT, type MessageKey } from '@/i18n';
+import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import { ruleText } from '@/lib/formation/ruleTexts';
 import type { ScanHit } from '@/lib/formation/scan';
 import { CRV_EPS as EPS, outcomesOf, pipSizeOf, realizedOutcomesOf, tradeMetrics } from '@/lib/formation/trade';
@@ -16,10 +18,10 @@ import { cn } from '@/lib/utils';
  * Reine Anzeige, keine Order. Ein erfülltes Veto (A40.2) legt einen Streifen darüber und blasst die Werte ab; das Urteil bleibt.
  * Fehlende Werte stehen als „—“, darunter der Grund.
  */
-export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number | null }) {
+export function FormationTrade({ hit, digits, nowSec }: { hit: ScanHit; digits: number | null; /** Jetzt in MT5-Sekunden; ohne steht nur die Uhrzeit (1213-A30) */ nowSec?: () => number }) {
   const t = useT();
   const locale = useLocale();
-  const { number, price } = useFormat();
+  const { number, price, locale: fmtLocale } = useFormat();
   const { candidate } = hit;
   const trade = candidate.trade;
   if (!trade) return null;
@@ -176,6 +178,34 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
     return t(buy ? 'formation.trade.big.pending.buy' : 'formation.trade.big.pending.sell', { price: fmt(trade.tpBigActivation) });
   })();
   // Titel und Zusatzzeile der Statuszeile: mit großem Ziel bleibt der Handel nach TP1 und TP2 offen, nach TP2 mit Rest am Einstieg
+  // Zeit des Einstiegs (und des Endes) unter dem Stand (1213-A30): Schluss der Kerze, in Grafikzeit (MT5-Sekunden als UTC)
+  const timeLine = (() => {
+    if (status?.entryTime === undefined) return null;
+    const barSec = TIMEFRAME_SEC[candidate.tf];
+    const at = (sec: number, full: boolean) =>
+      new Date(sec * 1000).toLocaleString(fmtLocale, {
+        timeZone: 'UTC',
+        day: 'numeric',
+        month: full ? 'long' : 'short',
+        ...(full ? { year: 'numeric' as const } : {}),
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+    const entryAt = status.entryTime + barSec;
+    const endAt = status.endTime === undefined ? null : status.endTime + barSec;
+    const entryText = t('formation.trade.time.entry', { time: at(entryAt, false) });
+    let tail: string | null = null;
+    if (endAt !== null) tail = t('formation.trade.time.end', { time: at(endAt, false) });
+    else if (nowSec) tail = ageText(t, nowSec() - entryAt);
+    return {
+      text: tail ? `${entryText} · ${tail}` : entryText,
+      hint:
+        endAt === null
+          ? t('formation.trade.time.hint', { entry: at(entryAt, true) })
+          : t('formation.trade.time.hint.end', { entry: at(entryAt, true), end: at(endAt, true) }),
+    };
+  })();
   const statusKey = (sub: boolean) => {
     if (!status) return '';
     if (single) return (sub ? single.sub : single.status) ?? '';
@@ -195,7 +225,11 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
         {t('formation.trade.entry')}
         <InfoHint hint={t('formation.trade.entry.hint')} />
       </span>
-      <span data-testid="trade-entry" className={cn('text-[13px] font-medium tabular-nums', trade.entry === null && 'text-muted-foreground')}>
+      <span
+        data-testid="trade-entry"
+        data-reached={trade.status ? 'true' : 'false'}
+        className={cn('text-[13px] font-medium tabular-nums', trade.entry === null ? 'text-muted-foreground' : trade.status && 'text-success')}
+      >
         {trade.entry === null ? dash : fmt(trade.entry)}
       </span>
       {sub && (
@@ -305,6 +339,13 @@ export function FormationTrade({ hit, digits }: { hit: ScanHit; digits: number |
               {' · '}
               {t(statusKey(true) as 'formation.trade.status.tp1.sub', level === null ? undefined : { k: level })}
             </span>
+            {timeLine && (
+              <Tooltip content={timeLine.hint} className="flex w-fit">
+                <span data-testid="trade-time" className="mt-0.5 block cursor-help text-[10.5px] tabular-nums text-muted-foreground">
+                  {timeLine.text}
+                </span>
+              </Tooltip>
+            )}
           </span>
           <InfoHint hint={t(single?.statusHint ?? (big ? 'formation.trade.status.big.hint' : 'formation.trade.status.hint'))} />
         </div>
