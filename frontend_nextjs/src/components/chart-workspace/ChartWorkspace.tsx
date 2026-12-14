@@ -17,7 +17,7 @@ import { useChartWorkspaceStore, emptyChartDocument, type ChartDocument } from '
 import { useThemeStore } from '@/store';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { isOpenRequestFresh, useSettingsDialogStore } from '@/store/useSettingsDialogStore';
-import { extendFibHit } from '@/lib/chart-workspace/fibHit';
+import { drawingDistance, extendFibHit } from '@/lib/chart-workspace/fibHit';
 import { ReplayDrawingVisibility } from '@/lib/chart-workspace/replayDrawings';
 import { withAlpha } from '@/lib/chartTheme';
 import type { Appearance, Section } from '@/lib/chart-workspace/settings';
@@ -100,7 +100,7 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
   const iconSize = overlayLayout ? 'icon-xs' : 'icon-sm';
   const root = useRef<HTMLDivElement>(null), manager = useRef<DrawingManager | null>(null), renderer = useRef<IndicatorRenderer | null>(null);
   // Für Teile im Inneren (Trendmenü): ein aktives Werkzeug und eine Zeichnung unter der Maus haben Vorrang vor Linienmenüs
-  const drawingPriority = useCallback(() => ({ toolActive: manager.current?.tool() != null, drawingHovered: manager.current?.hoveredId() != null }), []);
+  const drawingPriority = useCallback(() => ({ toolActive: manager.current?.tool() != null, drawingHovered: manager.current?.hoveredId() != null, drawingDistanceAt: (p: { x: number; y: number }) => drawingDistance(manager.current, p) }), []);
   const toolRecent = useToolGrace(binding?.host ?? null, () => manager.current?.tool() != null);
   const drawingBars = useMemo(() => bars.map(b => ({ ...b, time: b.time as UTCTimestamp })), [bars]);
   const live = useRef({ drawingBars, until, timeframeSec });

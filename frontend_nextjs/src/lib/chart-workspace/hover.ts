@@ -1,6 +1,11 @@
 import type { Value } from './indicators';
 
-export interface DrawingPriority { toolActive: boolean; drawingHovered: boolean }
+export interface DrawingPriority {
+  toolActive: boolean;
+  drawingHovered: boolean;
+  /** Abstand der Zeichnung unter `p` (Pane-Pixel), sonst null */
+  drawingDistanceAt?: (p: { x: number; y: number }) => number | null;
+}
 
 /** Wert der Reihe an `time`; ohne Zeit der letzte Wert. Zwischen zwei Zeitpunkten gilt der Wert der letzten Zeit davor (höhere Indikator-Zeitrahmen tragen die Zeit ihrer letzten Kerze). */
 export function valueAtTime(times: readonly number[], values: readonly Value[], time: number | null): Value {
