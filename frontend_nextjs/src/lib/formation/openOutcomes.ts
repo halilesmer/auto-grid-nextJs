@@ -17,15 +17,15 @@ import { splitDaily } from './weekly';
 export const OUTCOME_FRESH_SEC = 3600;
 
 /**
- * Sonucu hesaplanacak kayıtlar: bitmemiş, seçili üründe, aralık sonundan önce girilmiş ve durumu eskimiş olanlar. Aralıktan önce girilmiş açık işlem de
- * sayılır (aralığın içinde kapanmış olabilir). `checked`: bu oturumda az önce hesaplananlar (kapalı piyasada ya da mum boşluğunda tekrar etmesin).
+ * Sonucu hesaplanacak kayıtlar: bitmemiş, seçili üründe, girişi aralıkta [rangeStart, rangeEnd) olan ve durumu eskimiş olanlar (süzgeç işlemi giriş anına
+ * göre sayar, 1213-A1.4.4.1). `checked`: bu oturumda az önce hesaplananlar (kapalı piyasada ya da mum boşluğunda tekrar etmesin).
  */
 export function openToCheck<T extends HistoryRecord>(
-  records: Iterable<T>, symbols: readonly string[], rangeEnd: number, now: number, checked: (key: string) => boolean = () => false,
+  records: Iterable<T>, symbols: readonly string[], rangeStart: number, rangeEnd: number, now: number, checked: (key: string) => boolean = () => false,
 ): T[] {
   const wanted = new Set(symbols.map((s) => s.toUpperCase()));
   return [...records].filter((r) => r.run && wanted.has(r.symbol.toUpperCase()) && !isEnded(r.status, r.big_open, r.reentry_open)
-    && r.valid_at < rangeEnd && r.checked_to < now - OUTCOME_FRESH_SEC - TIMEFRAME_SEC[r.tf] && !checked(r.key));
+    && r.entry_time >= rangeStart && r.entry_time < rangeEnd && r.checked_to < now - OUTCOME_FRESH_SEC - TIMEFRAME_SEC[r.tf] && !checked(r.key));
 }
 
 export interface OutcomeParams {

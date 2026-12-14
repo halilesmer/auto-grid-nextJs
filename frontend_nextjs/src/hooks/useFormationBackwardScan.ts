@@ -115,7 +115,7 @@ export function useFormationBackwardScan(): BackwardScanState & { start: (p: Bac
         else if (keys.size > 0 && !scanned.cancelled) {
           // Ürün taraması bir kısmını hesaplamış olabilir: güncel kayıttan yalnız hâlâ eskimiş olanlar
           const fresh = await readHistorySet(accountId, setKey, signal);
-          const records = openToCheck(fresh.trades.filter((t) => keys.has(t.key)), fresh.trades.map((t) => t.symbol), Infinity, now);
+          const records = openToCheck(fresh.trades.filter((t) => keys.has(t.key)), fresh.trades.map((t) => t.symbol), -Infinity, Infinity, now);
           const outcome = await runOutcomeCheck({
             records, settings: p.settings, setKey, cursors: fresh.cursors, now, end, signal, deps,
             onSymbol: (symbol, symbolIndex, symbolCount, done) => {

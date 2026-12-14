@@ -3,7 +3,7 @@ date: 2026-12-14
 author: Claude
 type: defect
 status: done
-features: [BKT-39]
+features: [BKT-35, BKT-39]
 areas: [frontend]
 ---
 
@@ -26,16 +26,20 @@ Decision 1213-A1.4.4, Halil: repair it. "Uygula" now runs `runOutcomeCheck` (`li
 
 | Rule | Detail |
 |---|---|
-| Records | Not ended, selected product, entry before the range end, state older than one hour plus one candle. |
+| Records | Not ended, selected product, entry inside the date range, state older than one hour plus one candle. |
 | Candles | From the entry candle minus `LOAD_DAYS` to now. |
 | Holes | No verdict after a missing candle range. A stop in a hole must not become a target result. |
 | Write | One packet per formation at the recorded start of its cursor. The cursor does not move. No worker change. |
 | Repeat | A record that stays open is not computed again for one hour in the same page session. |
 
+## Date filter
+
+Decision 1213-A1.4.4.1 = C, Halil, 2026-12-14: a trade counts in the range in which it was opened. The result can come after the range end. A trade without a result does not count. Before this change the filter used the close of the end candle (BKT-35). All views and option counts read `filterBacktestRows`.
+
 ## Open
 
-The date filter counts a trade by the close of its end candle (BKT-35). A trade that ends after the range end stays outside that range. Halil decides this (1213-A1.4.4.1).
+The month columns, the equity curves and "last winner" still order by the close time. A trade that was opened in the range and ended after it shows in the later month.
 
 ## Evidence
 
-Three new tests in `e2e/mocked/backtest-apply.spec.ts` were red before the change. The mock worker got `ratesSeriesWindowed`: fixed candle series then obey the requested window.
+The new tests were red before the change: five tests for the missing results in `e2e/mocked/backtest-apply.spec.ts` (two of them from the review), one for the date filter in the same file and one in `backtest-formation-filter-lib.spec.ts`. The mock worker got `ratesSeriesWindowed`: fixed candle series then obey the requested window.

@@ -80,7 +80,7 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
   /** Sonucu hesaplanacak kayıtlar; bu oturumda az önce hesaplananlar hariç */
   const openKeys = () => {
     const fresh = Date.now() - FRESH_SEC * 1000;
-    return openToCheck(records?.values() ?? [], symbols, rangeTo, now, (k) => (checkedAt.get(`${accountId}|${setKey}|#${k}`) ?? 0) > fresh).map((r) => r.key);
+    return openToCheck(records?.values() ?? [], symbols, rangeFrom ?? -Infinity, rangeTo, now, (k) => (checkedAt.get(`${accountId}|${setKey}|#${k}`) ?? 0) > fresh).map((r) => r.key);
   };
 
   useEffect(() => {

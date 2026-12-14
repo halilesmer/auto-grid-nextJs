@@ -213,6 +213,20 @@ test.describe('BKT Backtest „Uygula“', () => {
     expect(worker.formationHistorySyncs).toHaveLength(1);
   });
 
+  test('Gezählt wird nach dem Einstieg: ein Handel zählt in seinem Zeitraum, auch wenn er erst danach endet, und in keinem späteren', TAG, async ({ page, worker }) => {
+    seed(worker);
+    records(worker).o = openTrade('o', 'H4', 30) as never;
+    worker.state.ratesSeries!.H4 = openBars(30);
+    // Einstieg vor 30 Tagen, Ziel 5 Tage später: der Zeitraum endet dazwischen
+    await page.goto(custom(NOW - 40 * DAY, NOW - 28 * DAY));
+    await apply(page);
+    await expect(page.getByTestId('bt-pie-row-BAT')).toBeVisible({ timeout: 20_000 });
+    expect(records(worker).o).toMatchObject({ status: 'target', result_r: 1 });
+    // der Ausstieg liegt in diesem Zeitraum, der Einstieg davor
+    await page.goto(custom(NOW - 27 * DAY, NOW - 20 * DAY));
+    await expect(page.getByTestId('bt-pie-empty')).toHaveText(msg('btf.empty'));
+  });
+
   test('Einstieg älter als der Vorlauf der Suche: der Stand wird trotzdem nachgerechnet', TAG, async ({ page, worker }) => {
     seed(worker, NOW - 3 * DAY);
     records(worker).o = openTrade('o', 'M15', 60) as never;
