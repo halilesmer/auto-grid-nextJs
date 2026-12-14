@@ -135,7 +135,7 @@ export function shiftC(bars: Bars, c: XPoint, b: XPoint, cSide: ZoneSide, bSide:
 }
 
 /**
- * C-Bruch der Harmoniken (GAR-24, BAT-20, BUT-17, CRB-17; Annahme, Halil 2026-12-13, 1213-A3): wie ABCD-26 dreht der Trendzug nach C gegen das D-Bein
+ * C-Bruch der Harmoniken (GAR-24, BAT-20, BUT-17, CRB-17, CYP-17; Annahme, Halil 2026-12-13, 1213-A3): wie ABCD-26 dreht der Trendzug nach C gegen das D-Bein
  * und die Bezugszone des Wechsels liegt an C oder jenseits davon. Grenze ist die Einstiegskerze des Handels (`entryIdx`): ein Wechsel ab dem Einstieg
  * ist der Weg zum Ziel. Ohne Einstieg (D noch nicht berührt, Einstieg gesperrt oder abgelehnt) zählt jeder Wechsel nach C: sonst bliebe die Formation
  * mit einem D stehen, das erst nach einem neuen Hoch bzw. Tief jenseits von C kam.

@@ -18,7 +18,7 @@ const DIV_D: Text = ['D noktasında Wave sapması', 'Wave divergence at D', 'Wav
 const ZONE_D_IN: Text = ['D bir bölgenin içinde', 'D lies inside a zone', 'D liegt in einer Zone'];
 const PRZ: Text = ['PRZ seviyesi D’ye yakın', 'The PRZ level is near D', 'PRZ-Level liegt nahe D'];
 const CLOSE_X: Text = ['Formasyonun zaman diliminde kapanış X’in ötesinde', 'A close beyond X in the timeframe of the formation', 'Schluss jenseits von X in der Zeiteinheit der Formation'];
-/** GAR-24, BAT-20, BUT-17, CRB-17 (1213-A3): wie ABCD-26, Grenze ist der Einstieg */
+/** GAR-24, BAT-20, BUT-17, CRB-17 (1213-A3), CYP-17 (1214-A1): wie ABCD-26, Grenze ist der Einstieg */
 const BREAK_C: Text = ['Trend girişten önce döndü, C kırıldı', 'The trend turned before the entry and broke C', 'Trend dreht vor dem Einstieg und bricht C'];
 
 export const RULE_TEXTS: Record<string, Text> = {
@@ -148,6 +148,7 @@ export const RULE_TEXTS: Record<string, Text> = {
   'CYP-13': HIGH_TF,
   'CYP-15': ['Kapanış B sınırının ötesinde', 'A close beyond the B limit', 'Schluss jenseits der B-Grenze'],
   'CYP-16': ['D’den sonra alt zaman diliminde dönüş mumu', 'A reversal candle in the lower timeframe after D', 'Umkehrkerze in der tieferen Zeiteinheit nach D'],
+  'CYP-17': BREAK_C,
 
   'LIB-01': ['P1 ve P2 tamamlanmış fraktal, P2 P1’in ötesinde', 'P1 and P2 are finished fractals, P2 beyond P1', 'P1 und P2 sind fertige Fraktale, P2 jenseits von P1'],
   'LIB-02': ['Düzeltmenin ötesinde kapanış, trend döner', 'A close beyond the correction, the trend turns', 'Schluss jenseits der Korrektur, der Trend dreht'],
