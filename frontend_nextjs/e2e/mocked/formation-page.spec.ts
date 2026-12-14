@@ -1380,6 +1380,10 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
     const rail = (await page.getByTestId('chart-rail').boundingBox())!;
     expect(card.x + card.width).toBeLessThanOrEqual(favorites.x + 0.5);
     expect(favorites.x + favorites.width).toBeLessThanOrEqual(rail.x + 0.5);
+    // Rail: the favorites button is above the card button
+    const favButton = (await page.getByTestId('chart-rail-favorites').boundingBox())!;
+    const cardButton = (await page.getByTestId('chart-rail-card').boundingBox())!;
+    expect(favButton.y + favButton.height).toBeLessThanOrEqual(cardButton.y + 0.5);
     await expect(favPick(page, 'GBPUSD')).toHaveAttribute('aria-expanded', 'true');
     await expect(favPick(page, 'EURUSD')).toHaveAttribute('aria-expanded', 'false');
     await expect(favRow(page, 'GBPUSD')).toHaveAttribute('data-card-open', 'true');

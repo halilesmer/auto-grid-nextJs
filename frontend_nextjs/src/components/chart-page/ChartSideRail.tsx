@@ -14,7 +14,7 @@ export const RAIL_CARD_TABS = CARD_TABS.filter((x): x is Exclude<CardTab, 'favor
 
 /**
  * Rechte Leiste und Seitenpanel der Chartseite ab lg (Halils Entwurf vom 2026-11-09, ersetzt die schwebende Karte, 1107-A21.22):
- * eine 40 px breite Leiste ganz rechts mit zwei Knöpfen („Karte“ und „Favoriten“), daneben das Panel (288 px), wenn es offen ist.
+ * eine 40 px breite Leiste ganz rechts mit zwei Knöpfen (oben „Favoriten“, darunter „Karte“), daneben das Panel (288 px), wenn es offen ist.
  * Karte und Favoriten sind getrennte Panels (1201-A1): von links nach rechts Chart | Karte | Favoriten | Leiste; schließen die Favoriten, rückt die Karte an die Leiste.
  * Die Panels schieben den Chart zur Seite (`panelCount` in `ChartPage`: `right-10`, ein Panel `lg:right-82`, zwei `lg:right-154`), sie liegen nie über dem Chart
  * und nie über der Preisachse. Die Breiten w-10 und w-72 stehen in `ChartPage` als right-10, lg:right-82 und lg:right-154.
@@ -66,8 +66,8 @@ export function ChartSideRail({ title, form, cardOpen, favoritesOpen, tab, onTog
   return (
     <>
       <div className="absolute inset-y-0 right-0 z-[60] flex w-10 flex-col items-center gap-1 border-l border-border bg-background pt-2" data-testid="chart-rail" role="toolbar" aria-orientation="vertical" aria-label={t('chart.rail.label')}>
-        {railButton('card', cardOpen, t('chart.rail.card'), t('chart.rail.card.hint'), <LayoutList size={16} aria-hidden="true" />)}
         {railButton('favorites', favoritesOpen, t('chart.rail.favorites'), t('chart.rail.favorites.hint'), <Bookmark size={16} aria-hidden="true" className={cn(favoritesOpen && 'fill-primary')} />)}
+        {railButton('card', cardOpen, t('chart.rail.card'), t('chart.rail.card.hint'), <LayoutList size={16} aria-hidden="true" />)}
       </div>
       {favoritesOpen && (
         <div className="absolute inset-y-0 right-10 z-[60] flex w-72 flex-col border-l border-border bg-background" data-testid="chart-panel" data-panel="favorites">
