@@ -1404,6 +1404,26 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
     await expect(page.locator('[data-panel="card"]')).toHaveCount(1);
   });
 
+  test('Mit gewähltem Zeitraum wechselt der Klick auf das offene Produkt den Chart dorthin, statt die Karte zu schließen (1214-A1)', { tag: '@FRM-29' }, async ({ page, worker }) => {
+    await storeSidebar(page, { open: true, tab: 'favorites' });
+    await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);
+    await page.getByTestId('fav-tf-H4').click();
+    await favPick(page, 'GBPUSD').click();
+    await expect(page).toHaveURL(/symbol=GBPUSD/);
+    await expect(page.getByTestId('timeframe-H4')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('[data-panel="card"]')).toHaveCount(1);
+    await page.getByTestId('timeframe-H1').click();
+    await expect(page).toHaveURL(/tf=H1/);
+    // The chart shows another timeframe than the filter: the click brings it back, the card stays
+    await favPick(page, 'GBPUSD').click();
+    await expect(page.getByTestId('timeframe-H4')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('[data-panel="card"]')).toHaveCount(1);
+    // Chart and filter agree now: the next click closes the card as before
+    await favPick(page, 'GBPUSD').click();
+    await expect(page.locator('[data-panel="card"]')).toHaveCount(0);
+    await expect(page.getByTestId('timeframe-H4')).toHaveAttribute('aria-checked', 'true');
+  });
+
   test('Schließen die Favoriten, rückt die offene Karte an die Leiste; zwei Panels machen den Chart um 616 px schmaler (1201-A1.6, .7)', { tag: '@FRM-29' }, async ({ page, worker }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await storeSidebar(page, { open: true, tab: 'favorites' });

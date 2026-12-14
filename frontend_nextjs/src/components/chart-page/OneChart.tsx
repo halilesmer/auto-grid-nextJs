@@ -444,8 +444,10 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     else setView({ form: next });
   };
   const openFavorite = (next: string) => {
-    // 1201-A1.2: from lg a second click on the product whose card is open closes the card; the chart and the selected row stay
-    if (wide && sidebar.cardOpen && urlSymbol?.toUpperCase() === next.toUpperCase()) {
+    // 1201-A1.2: from lg a second click on the product whose card is open closes the card; the chart and the selected row stay.
+    // 1214-A1: a chosen timeframe that the chart does not show is a request to change the chart, not to close the card
+    const tfDiffers = favPickedTf !== null && favPickedTf !== timeframe;
+    if (wide && sidebar.cardOpen && !tfDiffers && urlSymbol?.toUpperCase() === next.toUpperCase()) {
       sidebar.setCard(false);
       return;
     }
