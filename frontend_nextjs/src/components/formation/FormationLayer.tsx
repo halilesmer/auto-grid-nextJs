@@ -144,7 +144,7 @@ function LevelPath({ level, ...props }: { level: NonNullable<DArrowModel['level'
 
 /** D-Pfeil (1124-F2, D oku 1201-A1): Giriş çizgisi, uzaklık oku, durum etiketi (ya da bugünkü kutu), Grund bei Ungültig; der Hover nennt Bedingungen und Rest */
 function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: DArrowModel; aria: string; opts: EntrySettings; style: FormationStyle; onMenu: OpenLineMenu; toolActive: boolean }) {
-  const { level, arrow, arrowLabel, ring, reason, pill, hit, tip, tag, dRing, marker } = model;
+  const { level, arrow, arrowLabel, ring, reason, pill, hit, tip, tag, dRing, marker, goal } = model;
   const pillW = pillWidth(pill);
   const pillX = Math.max(2, pill.x - pillW);
   const halo = { stroke: 'var(--card)', strokeWidth: 3, strokeLinejoin: 'round' as const, paintOrder: 'stroke' as const };
@@ -165,7 +165,7 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: D
   const showTag = tag && opts.status !== 'none';
   const showPill = opts.status === 'pill' && model.state !== 'open';
   return (
-    <g data-testid="formation-d-arrow" data-state={model.state} data-side={model.side}>
+    <g data-testid="formation-d-arrow" data-state={model.state} data-side={model.side} data-goal={goal ? '' : undefined}>
       {/* Hover-Fläche liegt unten: die Treffer von Linie, Pfeil und Etikett (Menü) darüber */}
       {model.state !== 'open' && (
         <g data-testid="formation-d-arrow-hit" data-tooltip-scope style={{ pointerEvents: 'all' }} onWheel={forwardWheel}>
@@ -228,6 +228,23 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: D
           </g>
         );
       })()}
+      {/* 1213-A1.3: Zielring und Abzeichen der Trendfortsetzung mit offenem Handel; sichtbar wie der Pfeil */}
+      {goal && dist.visible && (
+        <g data-testid="formation-goal" data-x={Math.round(goal.x)} data-y={Math.round(goal.y)}>
+          <circle cx={goal.x} cy={goal.y} r={6} fill="none" stroke="var(--warning)" strokeWidth={2} />
+          {goal.badge && (
+            <g data-testid="formation-goal-badge">
+              <rect x={goal.badge.x} y={goal.badge.y} width={goal.badge.w} height={goal.badge.h} rx={goal.badge.h / 2} fill="var(--card)" stroke={arrowColor} />
+              <text x={goal.badge.x + goal.badge.w / 2} y={goal.badge.y + 14} textAnchor="middle" fontSize={11} fontWeight={700} fill="var(--foreground)">{goal.badge.text}</text>
+            </g>
+          )}
+          {[{ x: goal.x - 10, y: goal.y - 10, w: 20, h: 20 }, ...(goal.badge ? [goal.badge] : [])].map((r, i) => (
+            <foreignObject key={i} x={r.x} y={r.y} width={r.w} height={r.h} style={{ pointerEvents: toolActive ? 'none' : 'all' }} data-tooltip-scope onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'distance')} onDoubleClick={e => onMenu('double', e, 'distance')}>
+              <Tooltip content={tipContent} side="bottom" className="block size-full"><span className="block size-full rounded-full" aria-label={aria} /></Tooltip>
+            </foreignObject>
+          ))}
+        </g>
+      )}
       {ring && <circle data-testid="formation-d-ring-near" cx={ring.x} cy={ring.y} r={8} fill="none" stroke="var(--info)" strokeWidth={2} className={opts.pulse ? 'motion-safe:animate-pulse' : undefined} />}
       {showTag && (() => {
         const top = tag.y + (tag.below ? 8 : -8 - tag.h) + tag.dy;
@@ -335,12 +352,14 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
   }, [lineMenuMode]);
   const clipId = `formation-price-clip-${useId().replace(/:/g, '')}`;
   const overlayRef = useRef<SVGSVGElement>(null);
+  const badgesRef = useRef<SVGSVGElement>(null);
   const redrawRef = useRef<(() => void) | null>(null);
   const [overlay, setOverlay] = useState<{ width: number; height: number; left: number; priceHeight: number; groups: DrawingGroup[]; asOfX: number | null; d: DLayout; dArrow: DArrowModel | null }>({ width: 0, height: 0, left: 0, priceHeight: 0, groups: [], asOfX: null, d: NO_D, dArrow: null });
 
   useEffect(() => {
     const { chart, host } = binding;
-    onCapture(() => captureChart({ chart, host, overlay: overlayRef.current }));
+    // Der Zielpfeil (1213-A1.3) liegt in der Ebene der Abzeichen, ersetzt aber die Messlinie der Zeichnung: er gehört ins Bild
+    onCapture(() => captureChart({ chart, host, overlay: overlayRef.current, extra: badgesRef.current?.querySelector('[data-goal]') }));
     return () => onCapture(null);
   }, [binding, onCapture]);
 
@@ -558,6 +577,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
       ))}
     </svg>
     <svg
+      ref={badgesRef}
       data-testid="formation-d-badges"
       className="absolute left-0 top-0 z-10 overflow-hidden"
       width={overlay.width}

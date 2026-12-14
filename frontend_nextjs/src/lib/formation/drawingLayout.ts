@@ -84,6 +84,20 @@ export function expectedD(c: Candidate, form: ScanFormation, after?: { time: num
   return { time: after ? Math.max(time, after.time + after.step) : time, price };
 }
 
+/**
+ * Trendfortsetzung mit offenem Handel (1213-A1.3): LOW (dritter Punkt von Z-TDF-03) und das Ziel (Z-TDF-09); null sonst.
+ * Eine Quelle für den Zielpfeil und für die Messlinie, die er ersetzt.
+ */
+export function openTargetOf(c: Candidate, form: ScanFormation): { low: Anchor; target: number } | null {
+  const trade = c.trade;
+  if (form !== 'TDF' || c.verdict !== 'valid' || trade?.entry === null || trade?.entry === undefined) return null;
+  // Flagge: nach TP1 läuft der Handel weiter zur Masthöhe
+  if (trade.status && trade.status.kind !== 'open' && trade.status.kind !== 'tp1') return null;
+  const low = c.drawings.find((d) => d.id === 'Z-TDF-03')?.anchors[2];
+  const target = c.drawings.find((d) => d.id === 'Z-TDF-09')?.anchors[0]?.price;
+  return low && target !== undefined ? { low, target } : null;
+}
+
 /** Neigung des Abstandspfeils (1208-A3.4): waagerechter Weg = 30 % des senkrechten */
 export const ARROW_SLANT = 0.3;
 
@@ -175,6 +189,8 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
   const reached = final !== undefined && zigzag !== undefined && zigzag.anchors.some((a) => a.time === final.time && a.price === final.price);
   const forming = candidate.verdict === 'forming' && !reached;
   const out: DrawingGroup[] = [];
+  // 1213-A1.3: bei offenem TDF-Handel ersetzt der Zielpfeil (`layoutDArrow`) die Messlinie vom LOW, den 4. Punkt des Zickzacks
+  const goalShown = opts !== undefined && openTargetOf(candidate, form) !== null;
 
   for (const d of candidate.drawings) {
     const prims = primsOf(d);
@@ -251,7 +267,8 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
     const prims: Prim[] = [];
     switch (d.tool) {
       case 'zigzag': {
-        const ok = pts.filter((p): p is typeof p & { px: number; py: number } => p.px !== null && p.py !== null);
+        const path = goalShown && d.id === 'Z-TDF-03' ? pts.slice(0, 3) : pts;
+        const ok = path.filter((p): p is typeof p & { px: number; py: number } => p.px !== null && p.py !== null);
         for (let i = 1; i < ok.length; i++) prims.push({ kind: 'line', x1: ok[i - 1].px, y1: ok[i - 1].py, x2: ok[i].px, y2: ok[i].py, tone: 'side', role: 'zigzag', width: 2.2 });
         const high = (i: number) => (i > 0 ? ok[i].py < ok[i - 1].py : ok.length > 1 && ok[0].py < ok[1].py);
         ok.forEach((p, i) => {
