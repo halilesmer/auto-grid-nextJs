@@ -1,5 +1,5 @@
 /**
- * C-Bruch der Harmoniken (1213-A3, Annahme, Halil 2026-12-13): GAR-24, BAT-20, BUT-17, CRB-17 wie ABCD-26. Der Trendzug dreht nach C gegen das D-Bein,
+ * C-Bruch der Harmoniken (1213-A3, Annahme, Halil 2026-12-13): GAR-24, BAT-20, BUT-17, CRB-17 und CYP-17 (1214-A1) wie ABCD-26. Der Trendzug dreht nach C gegen das D-Bein,
  * die Bezugszone des Wechsels liegt an C oder jenseits davon, und das vor dem Einstieg (ohne Einstieg: jederzeit nach C). Dann ist die Formation ungültig.
  * Anlass: USOUSD M15, Butterfly „gültig“, obwohl der Kurs nach C unter X fiel, über C stieg und erst danach das D bildete.
  * Reihen von Hand (e2e/fixtures/formation-rows.ts): nach C ein Tief L jenseits von X (Trend dreht in Richtung D), ein Hoch H über C (Trend dreht zurück,
@@ -10,6 +10,7 @@ import { analyzeBut, checkButCandidate } from '../../src/lib/formation/butChecks
 import { checkCrbCandidate } from '../../src/lib/formation/crbChecks';
 import { checkGarCandidate } from '../../src/lib/formation/garChecks';
 import { checkBatCandidate } from '../../src/lib/formation/batChecks';
+import { checkCypCandidate } from '../../src/lib/formation/cypChecks';
 import type { Candidate } from '../../src/lib/formation/types';
 import { M, N, atOf, ctxOf, harmonic, makeRun, state, type At } from '../fixtures/formation-harmonic';
 import { END, mirror } from '../fixtures/formation-rows';
@@ -17,6 +18,7 @@ import { END, mirror } from '../fixtures/formation-rows';
 const but = (name: string, fn: () => void) => test(name, { tag: '@FRM-13' }, fn);
 const crb = (name: string, fn: () => void) => test(name, { tag: '@FRM-14' }, fn);
 const garBat = (name: string, fn: () => void) => test(name, { tag: '@FRM-07' }, fn);
+const cyp = (name: string, fn: () => void) => test(name, { tag: '@FRM-12' }, fn);
 
 /** Punkte X, A, B, C mit eigenem D: D liegt `dLegs` Kerzen nach C */
 const atFor = (legs: number[], dLegs: number): At => ({ ...atOf(legs), d: atOf(legs).c + dLegs });
@@ -40,6 +42,11 @@ const GAR_BREAK = harmonic([100, 130, 111.46, 120.73, 108, 125, 106.4], GB_LEGS)
 const GAR_PLAIN = harmonic([100, 130, 111.46, 120.73, 106.4]);
 const BAT_BREAK = harmonic([100, 130, 115, 122.5, 108, 125, 103.4], GB_LEGS);
 const BAT_PLAIN = harmonic([100, 130, 115, 122.5, 103.4]);
+// Cypher: X 100, A 130, B 115, C 139 (1.3); L 110 jenseits von B, H 148 über C (Trend dreht mit Bezug C), D 108,35 (0.786 von X → C)
+const CYP_LEGS = [10, 4, 14, 10, 10, 6];
+const CYP_BREAK = harmonic([100, 130, 115, 139, 110, 148, 108.35], CYP_LEGS);
+const CYP_PLAIN_LEGS = [10, 4, 14, 8];
+const CYP_PLAIN = harmonic([100, 130, 115, 139, 108.35], CYP_PLAIN_LEGS);
 
 const verdictOf = (c: Candidate) => [c.verdict, c.invalidBy];
 
@@ -87,5 +94,11 @@ test.describe('Harmoniken: Trend bricht C vor dem Einstieg (1213-A3)', () => {
     const broken = makeRun(checkBatCandidate)({ H4: BAT_BREAK }, atFor(GB_LEGS, 26));
     expect([state(broken, 'BAT-20'), broken.invalidBy?.includes('BAT-20')]).toEqual([M, true]);
     expect(state(makeRun(checkBatCandidate)({ H4: BAT_PLAIN }), 'BAT-20')).toBe(N);
+  });
+
+  cyp('CYP-17 ☑ nach Trendwechsel über C vor dem Einstieg, ☐ ohne Wechsel', () => {
+    const broken = makeRun(checkCypCandidate)({ H4: CYP_BREAK }, atFor(CYP_LEGS, 26));
+    expect([state(broken, 'CYP-17'), broken.invalidBy?.includes('CYP-17'), broken.verdict]).toEqual([M, true, 'invalid']);
+    expect(state(makeRun(checkCypCandidate)({ H4: CYP_PLAIN }, atOf(CYP_PLAIN_LEGS)), 'CYP-17')).toBe(N);
   });
 });
