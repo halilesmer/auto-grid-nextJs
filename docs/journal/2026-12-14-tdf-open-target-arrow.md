@@ -25,3 +25,7 @@
 - The formation arrow layer is a second SVG (`formation-d-badges`). `captureChart` took only the drawing SVG. Because the arrow replaces a line of the drawing, the camera image lost the target.
 - `captureChart` now also takes the group with `data-goal`. It removes `foreignObject` from the copy (a `foreignObject` can lock the canvas).
 - Other formation arrows are still not in the camera image. This is the old behaviour.
+
+## Scan list (SYS-22)
+
+`formation-tdf-goal.spec.ts` waits for the formation search, so it is in `SCAN_LIGHT_SPECS`. Measured on the Mac with one worker: `data-scan-ms` 111 and 132.
