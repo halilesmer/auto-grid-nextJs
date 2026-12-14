@@ -76,7 +76,8 @@ function maxDrawdownOf(rows: readonly Traded[]): number {
 function monthsOf(rows: readonly Traded[]): MonthStat[] {
   const map = new Map<string, number[]>();
   for (const r of rows) {
-    const month = monthOf(closeOf(r));
+    // Ay, işlemin açıldığı aydır (süzgeç de giriş anına göre sayar, 1213-A1.4.4.2); eğri ve düşüş kapanış sırasıyla
+    const month = monthOf(r.entry_time);
     map.set(month, [...(map.get(month) ?? []), r.result_r]);
   }
   return [...map].map(([month, rs]) => ({ month, totalR: sum(rs), n: rs.length })).sort((a, b) => a.month.localeCompare(b.month));

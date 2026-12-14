@@ -320,6 +320,14 @@ test('applyPlan: imleç aralık sonunun gerisindeyse ileri kısım taranır; az 
   expect(applyPlan(cursorsOf('EURUSD', NOW - 100 * DAY, NOW - FRESH_SEC), ['EURUSD'], HISTORY_FORMS, start, NOW + DAY, NOW).needed).toEqual([]);
 });
 
+test('applyPlan: aralığın son gününde açılan işlem de kayda girsin: imleç aralık sonundan bir gün ileri gitmeden güncel sayılmaz (1213-A1.4.4.1)', { tag: '@BKT-39' }, () => {
+  // Giriş mumu (en uzun: D1) aralık sonundan sonra kapanabilir; ileri tarama işlemi ancak mum kapanınca kaydeder
+  const start = NOW - 90 * DAY;
+  const end = NOW - 10 * DAY;
+  expect(applyPlan(cursorsOf('EURUSD', NOW - 100 * DAY, end), ['EURUSD'], HISTORY_FORMS, start, end, NOW).needed).toEqual(['EURUSD']);
+  expect(applyPlan(cursorsOf('EURUSD', NOW - 100 * DAY, end + DAY), ['EURUSD'], HISTORY_FORMS, start, end, NOW).needed).toEqual([]);
+});
+
 test('stripState: "henüz taranmadı" durumu yok; taranıyor > bitti > durduruldu > zaten taranmış', { tag: '@BKT-39' }, () => {
   const none = { running: false, cancelled: false, justDone: false, cached: false };
   expect(stripState(none)).toBe('none');

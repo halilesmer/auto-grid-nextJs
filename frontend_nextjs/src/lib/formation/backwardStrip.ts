@@ -90,7 +90,8 @@ export function applyPlan(
   checked: (symbol: string) => boolean = () => false,
 ): BackwardPlan {
   const base = backwardPlan(cursors, symbols, forms, rangeStart, now);
-  const until = Math.min(rangeEnd, now) - FRESH_SEC;
+  // Aralığın son mumunda açılan işlem (en uzun D1) mum kapanınca kaydedilir: geçmiş aralıkta imleç bir gün ileride olmalı (1213-A1.4.4.1)
+  const until = Math.min(rangeEnd + DAY_SEC, now - FRESH_SEC);
   const stale = symbols.filter((symbol) => !base.needed.includes(symbol) && !checked(symbol)
     && forms.some((form) => (cursors.find((c) => c.symbol === symbol && c.form === form)?.scanned_to ?? -Infinity) < until));
   if (stale.length === 0) return base;

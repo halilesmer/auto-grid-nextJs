@@ -18,11 +18,11 @@ const row = (over: Partial<HistoryRow>): HistoryRow => ({
 const ALL: BtFilter = { symbol: { kind: 'all' }, form: null, tf: null, from: null, to: null };
 const FAV = new Set(['EURUSD']);
 const DATA = [
-  row({ symbol: 'EURUSD', form: 'BUT', tf: 'H4', end_time: at(1, 5) }),
-  row({ symbol: 'EURUSD', form: 'GAR', tf: 'D1', end_time: at(1, 9) }),
-  row({ symbol: 'XAUUSD', form: 'BUT', tf: 'H1', end_time: at(2, 3), result_r: -1 }),
-  row({ symbol: 'XAUUSD', form: 'BAT', tf: 'H4', end_time: at(2, 10), result_r: null }),
-  row({ symbol: 'GBPUSD', form: 'BAT', tf: 'M15', end_time: at(3, 1) }),
+  row({ symbol: 'EURUSD', form: 'BUT', tf: 'H4', entry_time: at(1, 3), end_time: at(1, 5) }),
+  row({ symbol: 'EURUSD', form: 'GAR', tf: 'D1', entry_time: at(1, 7), end_time: at(1, 9) }),
+  row({ symbol: 'XAUUSD', form: 'BUT', tf: 'H1', entry_time: at(2, 1), end_time: at(2, 3), result_r: -1 }),
+  row({ symbol: 'XAUUSD', form: 'BAT', tf: 'H4', entry_time: at(2, 8), end_time: at(2, 10), result_r: null }),
+  row({ symbol: 'GBPUSD', form: 'BAT', tf: 'M15', entry_time: at(2, 27), end_time: at(3, 1) }),
 ];
 
 test('filterBacktestRows: sembol (Favoriler, Hepsi, tek ürün, büyük/küçük harf), formasyon ve zaman dilimi', TAG, () => {
@@ -35,12 +35,15 @@ test('filterBacktestRows: sembol (Favoriler, Hepsi, tek ürün, büyük/küçük
   expect(filterBacktestRows(DATA, { ...ALL, form: 'GAR', tf: 'H1' }, FAV)).toHaveLength(0);
 });
 
-test('filterBacktestRows: tarih aralığı kapanış anına göre, başlangıç dahil bitiş hariç', TAG, () => {
+test('filterBacktestRows: tarih aralığı giriş anına göre, başlangıç dahil bitiş hariç', TAG, () => {
   const inRange = (from: number | null, to: number | null) => filterBacktestRows(DATA, { ...ALL, from, to }, FAV).length;
-  expect(inRange(at(1, 9), at(2, 3))).toBe(1);
-  expect(inRange(at(1, 9), at(2, 3) + 14400 * 3)).toBe(2);
-  expect(inRange(at(3, 1), null)).toBe(1);
-  expect(inRange(null, at(1, 5))).toBe(0);
+  expect(inRange(at(1, 7), at(2, 1))).toBe(1);
+  expect(inRange(at(1, 7), at(2, 1) + 1)).toBe(2);
+  // Aralıkta açılıp sonrasında kapanan sayılır; aralıktan önce açılıp aralıkta kapanan sayılmaz (1213-A1.4.4.1)
+  expect(inRange(at(2, 27), at(2, 28))).toBe(1);
+  expect(inRange(at(3, 1), null)).toBe(0);
+  expect(inRange(null, at(1, 3))).toBe(0);
+  expect(inRange(null, at(1, 3) + 1)).toBe(1);
 });
 
 test('optionCount: sayı öteki süzgeçleri izler, kendi boyutunu izlemez; R değeri olmayan satır sayılmaz', TAG, () => {

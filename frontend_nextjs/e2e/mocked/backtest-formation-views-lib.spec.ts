@@ -12,7 +12,7 @@ const at = (month: number, day: number) => Date.UTC(2026, month - 1, day) / 1000
 let seq = 0;
 const row = (over: Partial<HistoryRow>): HistoryRow => ({
   key: `k${String((seq += 1)).padStart(4, '0')}`, symbol: 'EURUSD', form: 'BUT', tf: 'H4', side: 'buy', rule_version: 1, status: 'target', big_open: false, reentry_open: false,
-  end_time: at(1, 5), result_r: 1, entry_time: at(1, 1), valid_at: at(1, 2), partial: false, checked_to: at(4, 1), ...over,
+  end_time: at(1, 5), result_r: 1, entry_time: over.end_time ?? at(1, 5), valid_at: at(1, 2), partial: false, checked_to: at(4, 1), ...over,
 });
 /** Her satır ayrı günde kapanır */
 const rows = (rs: (number | null)[], over: Partial<HistoryRow> = {}, month = 1): HistoryRow[] => rs.map((r, i) => row({ result_r: r, end_time: at(month, i + 1), ...over }));

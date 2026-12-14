@@ -13,7 +13,7 @@ const at = (month: number, day: number, hour = 0) => Date.UTC(2026, month - 1, d
 let seq = 0;
 const row = (over: Partial<HistoryRow>): HistoryRow => ({
   key: `k${String((seq += 1)).padStart(4, '0')}`, symbol: 'EURUSD', form: 'BUT', tf: 'H4', side: 'buy', rule_version: 1, status: 'target', big_open: false, reentry_open: false,
-  end_time: at(1, 5), result_r: 1, entry_time: at(1, 1), valid_at: at(1, 2), partial: false, checked_to: at(4, 1), ...over,
+  end_time: at(1, 5), result_r: 1, entry_time: over.end_time ?? at(1, 5), valid_at: at(1, 2), partial: false, checked_to: at(4, 1), ...over,
 });
 /** `rs` kadar satır; her biri ayrı günde kapanır */
 const rows = (rs: (number | null)[], over: Partial<HistoryRow> = {}, month = 1): HistoryRow[] => rs.map((r, i) => row({ result_r: r, end_time: at(month, i + 1), ...over }));
@@ -81,9 +81,12 @@ test('düşüş kapanış zamanına göre hesaplanır: girdi sırası ya da mumu
   expect(backtestStats(mixed).maxDrawdown).toBe(2);
 });
 
-test('ay: kapanış zamanının (bitiş mumunun kapanışı) UTC ayı', TAG, () => {
-  expect(backtestStats([row({ tf: 'H4', end_time: at(1, 31, 20) })]).months[0].month).toBe('2026-02');
-  expect(backtestStats([row({ tf: 'H1', end_time: at(1, 31, 20) })]).months[0].month).toBe('2026-01');
+test('ay: işlemin açıldığı UTC ayı; düşüş yine kapanış sırasıyla (1213-A1.4.4.2)', TAG, () => {
+  expect(backtestStats([row({ entry_time: at(1, 31, 20), end_time: at(3, 1) })]).months[0].month).toBe('2026-01');
+  expect(backtestStats([row({ entry_time: at(2, 1), end_time: at(2, 2) })]).months[0].month).toBe('2026-02');
+  // açılış sırası +1, −1; kapanış sırası −1, +1 → tepe 0'dan düşüş 1
+  const crossed = [row({ result_r: 1, entry_time: at(1, 1), end_time: at(3, 1) }), row({ result_r: -1, entry_time: at(1, 2), end_time: at(2, 1) })];
+  expect(backtestStats(crossed).maxDrawdown).toBe(1);
 });
 
 test('yuvarlama artığı artı ay ya da kâr sayılmaz', TAG, () => {

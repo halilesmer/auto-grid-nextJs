@@ -117,7 +117,8 @@ export function recheckOpen(records: readonly HistoryRecord[], barsByTf: Record<
 
 export interface LoadedCandles {
   bars: FormationBar[];
-  missing: { from: number; to: number }[];
+  /** `reason`: eksik mumun nedeni (`syncing`, `unavailable`, ...) */
+  missing: { from: number; to: number; reason?: string }[];
   liveFrom: number | null;
 }
 
@@ -137,7 +138,8 @@ export interface BackwardProgress {
   /** 1 tabanlı: ürün i / N */
   symbolIndex: number;
   symbolCount: number;
-  phase: 'forward' | 'load' | 'chunk' | 'symbol-done';
+  /** `outcome`: yalnız sonucu bilinmeyen kayıtlar hesaplanıyor (1213-A1.4.4, `runOutcomeCheck`) */
+  phase: 'forward' | 'load' | 'chunk' | 'outcome' | 'symbol-done';
   /** 1 tabanlı: parça j / M (`chunk` aşamasında; öbür aşamalarda 0) */
   chunkIndex: number;
   chunkCount: number;
@@ -152,6 +154,8 @@ export interface BackwardResult {
   failed: { symbol: string; reason: BackwardFailReason }[];
   chunksDone: number;
   cursors: ApiCursor[];
+  /** Sonucu hesaplanan kayıtların anahtarları (1213-A1.4.4) */
+  checked?: string[];
 }
 
 export interface BackwardParams {

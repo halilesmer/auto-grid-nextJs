@@ -14,7 +14,7 @@ export interface BtFilter {
   symbol: SymbolSel;
   form: HistoryForm | null;
   tf: ContextTimeframe | null;
-  /** Bitiş mumunun kapanışı [from, to) saniye; null = sınırsız */
+  /** İşlemin giriş anı [from, to) saniye; null = sınırsız. İşlem açıldığı aralıkta sayılır, sonucu sonradan gelse de (1213-A1.4.4.1) */
   from: number | null;
   to: number | null;
 }
@@ -30,9 +30,8 @@ const symbolHit = (r: HistoryRow, sel: SymbolSel, favorites: ReadonlySet<string>
 /** `skip`: o boyutun süzgeci uygulanmaz (seçeneğin yanındaki sayı, öteki süzgeçlerin sonucunu izler) */
 export function filterBacktestRows(rows: readonly HistoryRow[], f: BtFilter, favorites: ReadonlySet<string>, skip?: FilterDim): HistoryRow[] {
   return rows.filter((r) => {
-    const close = closeOf(r);
-    if (f.from !== null && close < f.from) return false;
-    if (f.to !== null && close >= f.to) return false;
+    if (f.from !== null && r.entry_time < f.from) return false;
+    if (f.to !== null && r.entry_time >= f.to) return false;
     if (skip !== 'symbol' && !symbolHit(r, f.symbol, favorites)) return false;
     if (skip !== 'form' && f.form !== null && r.form !== f.form) return false;
     if (skip !== 'tf' && f.tf !== null && r.tf !== f.tf) return false;

@@ -654,8 +654,9 @@ export class MockWorker {
     const scanWindow = Math.abs(Number(q.get('to')) - Number(q.get('from')) - LOAD_DAYS.M5 * 86400) <= 86400;
     const noLower = !series && timeframe === 'M5' && scanWindow && Object.keys(this.state.ratesSeries ?? {}).length > 0;
     if (series) {
-      // Feste Kerzen: der Zeitraum der Anfrage zählt nicht, die Reihe endet, wo der Test es will
+      // Feste Kerzen: ohne `ratesSeriesWindowed` zählt der Zeitraum der Anfrage nicht, die Reihe endet, wo der Test es will
       for (const [t, o, h, l, c] of series) {
+        if (this.state.ratesSeriesWindowed && (t < a || t >= b)) continue;
         cols.t.push(t);
         cols.o.push(o);
         cols.h.push(h);
