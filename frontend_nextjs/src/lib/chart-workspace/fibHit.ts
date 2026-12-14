@@ -29,6 +29,29 @@ export function isFibHitPatchable(m: unknown): boolean {
   return internalsOf(m) !== null;
 }
 
+const HORIZONTAL_KINDS = new Set(['horizontal-line', 'horizontal-ray']);
+const SLOPED_KINDS = new Set(['trend-line', 'ray', 'extended-line', 'info-line', 'arrow']);
+
+/**
+ * Zeichnung unter `p` (Pane-Pixel): Abstand in px zur getroffenen Linie, sonst null. Fib zählt nur auf einer Niveaulinie
+ * (nicht in der Fläche zwischen den Griffen), eine
+ * gerade Linie mit ihrem Abstand, jede andere getroffene Zeichnung mit Abstand 0.
+ */
+export function drawingDistance(manager: unknown, p: Pt): number | null {
+  const m = internalsOf(manager);
+  if (!m || !m.coords) return null;
+  const { w } = m.paneSize();
+  const hit = m.hitTopmost(p) as HitResult | null;
+  if (!hit) return null;
+  const kind = hit.drawing.kind, [a, b] = hit.pts;
+  if (HORIZONTAL_KINDS.has(kind)) return Math.abs(p.y - a.y);
+  if (kind === 'vertical-line') return Math.abs(p.x - a.x);
+  if (SLOPED_KINDS.has(kind) && b) return Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
+  if (!FIB_KINDS.has(kind)) return 0;
+  const level = fibLevelAt(hit.drawing, hit.pts, p, w, m.coords);
+  return level ? Math.abs(level.y - p.y) : null;
+}
+
 export function extendFibHit(manager: DrawingManager): boolean {
   const m = internalsOf(manager);
   if (!m) {

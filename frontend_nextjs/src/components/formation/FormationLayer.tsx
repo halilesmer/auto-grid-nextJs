@@ -135,6 +135,22 @@ function PrimView({ prim, side, style, onMenu, toolActive }: { prim: Prim; side:
 }
 
 
+/** Abstand von `p` zur nächsten klickbaren Formationslinie (Overlay-Koordinaten = Pane-Pixel) */
+function lineDistance(root: Element, p: { x: number; y: number }): number {
+  let best = Infinity;
+  for (const el of root.querySelectorAll('[data-testid="line-hit"], [data-testid="entry-hit"], [data-testid="distance-hit"]')) {
+    const points = el.getAttribute('points')?.split(' ').map((q) => q.split(',').map(Number))
+      ?? [['x1', 'y1'], ['x2', 'y2']].map((names) => names.map((n) => Number(el.getAttribute(n))));
+    for (let i = 1; i < points.length; i++) {
+      const [ax, ay] = points[i - 1], [bx, by] = points[i];
+      const dx = bx - ax, dy = by - ay;
+      const t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / (dx * dx + dy * dy || 1)));
+      best = Math.min(best, Math.hypot(p.x - ax - t * dx, p.y - ay - t * dy));
+    }
+  }
+  return best;
+}
+
 /** Giriş çizgisi: waagerecht eine Linie; entlang Nacken- oder Flaggenlinie in zwei Stücken mit Knick an der letzten Kerze */
 function LevelPath({ level, ...props }: { level: NonNullable<DArrowModel['level']> } & React.SVGProps<SVGElement>) {
   const attrs = props as React.SVGProps<SVGPolylineElement> & React.SVGProps<SVGLineElement>;
@@ -143,7 +159,7 @@ function LevelPath({ level, ...props }: { level: NonNullable<DArrowModel['level'
 }
 
 /** D-Pfeil (1124-F2, D oku 1201-A1): Giriş çizgisi, uzaklık oku, durum etiketi (ya da bugünkü kutu), Grund bei Ungültig; der Hover nennt Bedingungen und Rest */
-function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: DArrowModel; aria: string; opts: EntrySettings; style: FormationStyle; onMenu: OpenLineMenu; toolActive: boolean }) {
+function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing }: { model: DArrowModel; aria: string; opts: EntrySettings; style: FormationStyle; onMenu: OpenLineMenu; toolActive: boolean; onDrawing: boolean }) {
   const { level, arrow, arrowLabel, ring, reason, pill, hit, tip, tag, dRing, marker } = model;
   const pillW = pillWidth(pill);
   const pillX = Math.max(2, pill.x - pillW);
@@ -152,7 +168,7 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: D
   const invalid = model.state === 'invalid';
   const entry = style.entry;
   const dist = style.distance;
-  const hitStyle = { pointerEvents: toolActive ? ('none' as const) : ('stroke' as const) };
+  const hitStyle = { pointerEvents: toolActive || onDrawing ? ('none' as const) : ('stroke' as const) };
   const tipContent = <span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{tip.title}</b>{tip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{tip.meta}</span></span>;
   // A1.1: giriş çizgisi: Farbe, Dicke und Typ aus der Rolle; fiyat gelmeden kesikli (Ayar „Fiyat gelmeden kesikli“)
   const levelColor = invalid ? 'var(--muted-foreground)' : entry.color || 'var(--info)';
@@ -168,7 +184,7 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: D
     <g data-testid="formation-d-arrow" data-state={model.state} data-side={model.side}>
       {/* Hover-Fläche liegt unten: die Treffer von Linie, Pfeil und Etikett (Menü) darüber */}
       {model.state !== 'open' && (
-        <g data-testid="formation-d-arrow-hit" data-tooltip-scope style={{ pointerEvents: 'all' }} onWheel={forwardWheel}>
+        <g data-testid="formation-d-arrow-hit" data-tooltip-scope style={{ pointerEvents: onDrawing ? 'none' : 'all' }} onWheel={forwardWheel}>
           <foreignObject x={hit.x} y={hit.y} width={hit.w} height={hit.h}>
             <Tooltip content={tipContent} side="bottom" className="block size-full">
               <span className="block size-full" aria-label={aria} />
@@ -333,6 +349,21 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
     event.preventDefault();
     setLineMenu({ x: event.clientX, y: event.clientY, target: role });
   }, [lineMenuMode]);
+  // Liegen Formationslinie und Zeichnung nah beieinander, gewinnt die Linie, auf der der Zeiger steht (näher; Gleichstand: Zeichnung).
+  // Dann geben die Trefferflächen der Formation den Zeiger an das Chart frei.
+  const [onDrawing, setOnDrawing] = useState(false);
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const svg = overlayRef.current;
+      if (!svg || e.buttons !== 0) return;
+      const box = svg.getBoundingClientRect();
+      const p = { x: e.clientX - box.left, y: e.clientY - box.top };
+      const drawing = priority().drawingDistanceAt?.(p) ?? null;
+      setOnDrawing(drawing !== null && drawing <= lineDistance(svg.parentElement!, p));
+    };
+    window.addEventListener('pointermove', onMove, true);
+    return () => window.removeEventListener('pointermove', onMove, true);
+  }, [priority]);
   const clipId = `formation-price-clip-${useId().replace(/:/g, '')}`;
   const overlayRef = useRef<SVGSVGElement>(null);
   const redrawRef = useRef<(() => void) | null>(null);
@@ -552,7 +583,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
           onWheel={forwardWheel}
         >
           {g.prims.map((p, i) => (
-            <PrimView key={i} prim={p} side={hit.candidate.side} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} />
+            <PrimView key={i} prim={p} side={hit.candidate.side} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive || onDrawing} />
           ))}
         </g>
       ))}
@@ -564,7 +595,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
       height={overlay.priceHeight}
       style={{ pointerEvents: 'none', left: overlay.left, display: visible ? undefined : 'none' }}
     >
-      {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} opts={entry} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} />}
+      {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} opts={entry} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} onDrawing={onDrawing} />}
       {overlay.d.bands.map((b, i) => (
         <g key={`band-${i}`} data-testid="formation-d-band">
           <rect x={b.x} y={b.top} width={Math.max(0, overlay.width - b.x)} height={Math.max(2, b.bottom - b.top)} fill="var(--info)" fillOpacity={0.14} stroke="var(--info)" strokeDasharray="6 5" />

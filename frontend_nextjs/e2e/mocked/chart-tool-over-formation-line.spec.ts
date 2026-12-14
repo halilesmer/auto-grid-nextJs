@@ -94,3 +94,55 @@ test('ANA-25: araç seçili değilken formasyon çizgisi basışı alır', { tag
   await page.mouse.move(at!.x, at!.y);
   await expect.poll(() => topIsLineHit(page, at!)).toBe(true);
 });
+
+test('ANA-25: formasyon çizgisiyle Fib seviyesi yan yana ise imlecin üstünde olduğu çizgi basışı alır', { tag: ['@ANA-25', '@FRM-20'] }, async ({ page, worker }) => {
+  void worker;
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.goto(URL);
+  await chartReady(page);
+  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  const at = await pointOnLine(page);
+  expect(at, 'no formation line with a free pixel').not.toBeNull();
+  const magnet = page.getByRole('button', { name: msg('cw.magnet'), exact: true });
+  if ((await magnet.getAttribute('aria-pressed')) === 'true') await magnet.click();
+  // Level 0 of the Fib (the second handle) runs 4 px below the formation line
+  const fibY = at!.y + 4;
+  await pickFib(page);
+  await page.mouse.click(at!.x - 90, fibY - 90);
+  await page.mouse.move(at!.x + 90, fibY, { steps: 5 });
+  await page.mouse.click(at!.x + 90, fibY);
+  await expect.poll(async () => (await stored(page)).length).toBe(1);
+  await page.keyboard.press('Escape');
+  // On the formation line: the line keeps the press
+  await page.mouse.move(at!.x, at!.y, { steps: 3 });
+  await expect.poll(() => topIsLineHit(page, at!)).toBe(true);
+  // On the Fib level: the press goes to the chart and selects the Fib
+  const onFib = { x: at!.x, y: fibY };
+  await page.mouse.move(onFib.x, onFib.y, { steps: 3 });
+  await expect.poll(() => topIsLineHit(page, onFib)).toBe(false);
+  await page.mouse.click(onFib.x, onFib.y);
+  await page.keyboard.press('Delete');
+  await expect.poll(async () => (await stored(page)).length).toBe(0);
+});
+
+test('ANA-25: formasyon çizgisinin 4 px altındaki yatay çizgi, imleç formasyon çizgisindeyken basışı almaz', { tag: ['@ANA-25', '@FRM-20'] }, async ({ page, worker }) => {
+  void worker;
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.goto(URL);
+  await chartReady(page);
+  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  const at = await pointOnLine(page);
+  expect(at, 'no formation line with a free pixel').not.toBeNull();
+  const magnet = page.getByRole('button', { name: msg('cw.magnet'), exact: true });
+  if ((await magnet.getAttribute('aria-pressed')) === 'true') await magnet.click();
+  const under = { x: at!.x, y: at!.y + 4 };
+  await page.getByTestId('chart-workspace').getByRole('button', { name: msg('cw.rail.linesMenu'), exact: true }).click();
+  await page.getByTestId('tool-horizontal-line').click();
+  await page.mouse.move(under.x, under.y);
+  await page.mouse.click(under.x, under.y);
+  await page.keyboard.press('Escape');
+  await page.mouse.move(at!.x, at!.y, { steps: 3 });
+  await expect.poll(() => topIsLineHit(page, at!)).toBe(true);
+  await page.mouse.move(under.x, under.y, { steps: 3 });
+  await expect.poll(() => topIsLineHit(page, under)).toBe(false);
+});
