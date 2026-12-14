@@ -52,6 +52,10 @@ export interface TradeStatus {
   bigFill?: number;
   /** Nur mit großem Ziel: eine Kerze hat jenseits von A geschlossen, das Ziel ist aktiv */
   bigActive?: boolean;
+  /** Öffnungszeit der Einstiegskerze (MT5-Sekunden, 1213-A30); fehlt bei einem Stand, der nicht aus `tradeStatusOf` kommt */
+  entryTime?: number;
+  /** Öffnungszeit der Kerze `endIdx` (MT5-Sekunden, 1213-A30); nur bei beendetem Handel */
+  endTime?: number;
 }
 
 /** Stop-Ausnahme als Daten (1203-P1.7): `kind` nennt die mit `defineStopException` gebundene Regel, `params` ihre Zahlen; so rechnet `recheck` sie nach */
@@ -118,7 +122,10 @@ export const runOf = (status: TradeStatus): TradeRun | undefined => runs.get(sta
 type StatusInput = Parameters<typeof statusOf>[0];
 
 export function tradeStatusOf(o: StatusInput): TradeStatus {
-  const status = statusOf(o);
+  const raw = statusOf(o);
+  // Zeiten für die Anzeige im Handelsblock (1213-A30): wann der Einstieg kam und wann der Handel endete
+  const endTime = raw.endIdx === undefined ? undefined : o.bars[raw.endIdx]?.time;
+  const status: TradeStatus = { ...raw, entryTime: o.bars[o.entryIdx].time, ...(endTime === undefined ? {} : { endTime }) };
   runs.set(status, {
     entryTime: o.bars[o.entryIdx].time,
     side: o.side,

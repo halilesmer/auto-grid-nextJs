@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import type { Quote } from '@/services/marketApi';
 import { useFavoritesScanStore } from '@/store/useFavoritesScanStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { ageText } from '@/components/formation/ageText';
 
 function Change({ quote }: { quote: Quote | null | undefined }) {
   const format = useFormat();
@@ -35,14 +36,6 @@ export function FavoritesAddButton({ onAdd }: { onAdd: () => void }) {
       <Plus size={15} />
     </Button>
   );
-}
-
-/** Alter seit dem Moment „gültig“ (1207-A2): Minuten, Stunden oder Tage */
-function ageText(t: ReturnType<typeof useT>, sec: number): string {
-  const min = Math.max(0, Math.round(sec / 60));
-  if (min < 60) return t('formation.fav.age.min', { n: min });
-  if (min < 1440) return t('formation.fav.age.hour', { n: Math.round(min / 60) });
-  return t('formation.fav.age.day', { n: Math.round(min / 1440) });
 }
 
 /**

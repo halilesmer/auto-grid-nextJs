@@ -839,3 +839,52 @@ test.describe('FRM-39 Handelsblock: Hinweis „harmonisches D gebrochen“ (1120
     await expect(block.getByTestId('trade-tpBig-broken-note')).toHaveText(msg('formation.trade.big.harmonicBroken'));
   });
 });
+
+// 1213-A30: unter dem Stand steht, wann der Einstieg kam (Schluss der Einstiegskerze, Grafikzeit) und wie lange das her ist; bei beendetem Handel das Ende.
+// Der Einstiegspreis ist grün, sobald der Einstieg erreicht ist. Fixture wie oben: abcd-buy-h4-02 (offen um 1751904000, TP1 und TP2 um 1751961600), tdf-bad-h4-02 vor dem Einstieg.
+test.describe('FRM-72 Zeit des Einstiegs im Handelsblock', () => {
+  const entryPrefix = msg('formation.trade.time.entry', { time: '' }).trim();
+  const endPrefix = msg('formation.trade.time.end', { time: '' }).trim();
+  // „önce“: gemeinsames letztes Wort von dk/sa/gün önce
+  const ago = msg('formation.fav.age.min', { n: 0 }).split(' ').pop()!;
+
+  test('Status açık: Zeile „giriş <Tag Monat Uhrzeit> · vor …“, Einstieg grün', { tag: '@FRM-72' }, async ({ page, worker }) => {
+    await openPage(page, worker, 'abcd-buy-h4-02', 1751904000, 'ABCD');
+    const block = page.getByTestId('trade-block');
+    await expect(block.getByTestId('trade-status')).toHaveAttribute('data-status', 'open');
+    const time = block.getByTestId('trade-status').getByTestId('trade-time');
+    await expect(time).toHaveText(new RegExp(`^${entryPrefix} \\d{1,2} \\S+ \\d{2}:\\d{2} · .*${ago}`));
+    await expect(time).not.toContainText(endPrefix);
+    const entry = block.getByTestId('trade-entry');
+    await expect(entry).toHaveAttribute('data-reached', 'true');
+    await expect(entry).toHaveClass(/text-success/);
+  });
+
+  test('Beendeter Handel (TP1 und TP2): Zeile nennt Einstieg und Ende, kein „vor …“', { tag: '@FRM-72' }, async ({ page, worker }) => {
+    await openPage(page, worker, 'abcd-buy-h4-02', 1751961600, 'ABCD');
+    const block = page.getByTestId('trade-block');
+    await expect(block.getByTestId('trade-status')).toHaveAttribute('data-status', 'tp12');
+    const time = block.getByTestId('trade-time');
+    await expect(time).toHaveText(new RegExp(`^${entryPrefix} \\d{1,2} \\S+ \\d{2}:\\d{2} · ${endPrefix} \\d{1,2} \\S+ \\d{2}:\\d{2}$`));
+    await expect(block.getByTestId('trade-entry')).toHaveClass(/text-success/);
+  });
+
+  test('Vor dem Einstieg: keine Zeitzeile, Einstieg nicht grün', { tag: '@FRM-72' }, async ({ page, worker }) => {
+    await openPage(page, worker, 'tdf-bad-h4-02', 1761940800, 'TDF');
+    const block = page.getByTestId('trade-block');
+    await expect(block.getByTestId('trade-entry')).toContainText('—');
+    await expect(block.getByTestId('trade-time')).toHaveCount(0);
+    await expect(block.getByTestId('trade-entry')).toHaveAttribute('data-reached', 'false');
+    await expect(block.getByTestId('trade-entry')).not.toHaveClass(/text-success/);
+  });
+
+  test('Die Uhrzeit ist der Schluss der Einstiegskerze in Grafikzeit (UTC der MT5-Sekunden)', { tag: '@FRM-72' }, async ({ page, worker }) => {
+    await openPage(page, worker, 'abcd-buy-h4-02', 1751961600, 'ABCD');
+    const text = await page.getByTestId('trade-time').innerText();
+    const hhmm = text.match(/(\d{2}):(\d{2})/);
+    expect(hhmm, text).not.toBeNull();
+    // H4-Kerzen öffnen zu vollen 4 Stunden (UTC); ihr Schluss liegt ebenso auf einer vollen 4-Stunden-Marke
+    expect(Number(hhmm![1]) % 4, text).toBe(0);
+    expect(hhmm![2]).toBe('00');
+  });
+});
