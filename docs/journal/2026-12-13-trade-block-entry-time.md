@@ -33,6 +33,7 @@ areas: [frontend, tests, docs]
 
 ## Lessons
 - A field added to `TradeStatus` changes the golden hashes of all formations. Run `formation-scan-golden-lib.spec.ts` before the push, not only the spec of the feature.
+- `GOLDEN_UPDATE=1` writes `__keyBuildsMax` and `__evaluatedMax` from `KEY_MAX` and `EVALUATED_MAX`; without them both become 0 and the three page runs fail. Set them to the values on `main` (here 75000 and 6600).
 
 ## Open
 - Eye check on /chart (13–26 inch, light and dark).
