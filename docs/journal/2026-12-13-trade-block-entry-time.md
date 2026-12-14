@@ -22,11 +22,17 @@ areas: [frontend, tests, docs]
 | `FormationConditions.tsx`, `chart-page/OneChart.tsx` | `nowSec` (broker clock of the page) goes to the card. Without it, the line shows the time only. |
 | `i18n/messages/formation.ts`, `hints.ts` | Texts and tooltips in tr, en, de. |
 | `docs/features/features.yaml`, `e2e/mocked/formation-trade.spec.ts` | FRM-72 with four tests. |
+| `e2e/fixtures/formation-*-golden.json`, `lib/formation/ruleVersion.ts` | The golden spec hashes the full scan result, so the two new status fields changed every hash. The goldens are written again, and `RULE_VERSION` of all 11 formations goes up by 1 (SYS-19). Detection does not change. |
 
 ## Decisions
 - 1213-A30.1 (Halil): option C.
 - 1213-A30.2 (Claude, recommended and not refused): the time is the close of the entry candle, the moment "geçerli". The favorites age uses the same moment.
 - 1213-A30.3/A30.4 (Claude, not answered): the entry uses the same green as the target; an ended trade shows the end time.
+
+- 1213-A30.5 (Claude): the times travel in the scan result, because the scan runs in a web worker and the `runs` WeakMap does not cross `postMessage`. Effect of the version raise: the history window scans each formation once again for the last 10 days of each product; the stored entries get the same result.
+
+## Lessons
+- A field added to `TradeStatus` changes the golden hashes of all formations. Run `formation-scan-golden-lib.spec.ts` before the push, not only the spec of the feature.
 
 ## Open
 - Eye check on /chart (13–26 inch, light and dark).
