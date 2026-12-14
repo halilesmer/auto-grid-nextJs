@@ -21,6 +21,7 @@ import {
   atrDistance,
   checkXabcd,
   closedBeyondX,
+  harmonicBreaksC,
   enoughSpace,
   fractalDone,
   higherAgainst,
@@ -68,6 +69,7 @@ const RULES: Record<string, [RuleKind, RuleStatus]> = {
   'GAR-21': ['bonus', 'secondary'],
   'GAR-22': ['bonus', 'secondary'],
   'GAR-23': ['bonus', 'secondary'],
+  'GAR-24': ['exclusion', 'assumption'],
 };
 
 /** Bedingungen mit Prüfung, in der Reihenfolge des Regelwerks */
@@ -160,6 +162,8 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   // Entscheidung nur zum Schluss der Berührungskerze (wie ABCD-27): ein eingegangener Handel verschwindet später nicht; ein am Einstieg verhinderter bleibt nach Regel B (1122-A3.2) verborgen.
   const blocked = sig38BlocksAtTouch(env, tf, s, touch, d && reached ? d.price : dTarget, reached, stateOfId(checks, 'GAR-08'), stateOfId(checks, 'GAR-10'));
   const freeze = blocked ? null : touch;
+  // C-Bruch vor dem Einstieg (1213-A3); ohne Einstieg (gesperrt oder D nicht berührt) zählt jeder Wechsel nach C
+  add('GAR-24', flag(harmonicBreaksC(trend, s, freeze?.idx)));
   const drawings = drawingsOf(env, tf, s, dTarget, reached, freeze);
   const withDrawings = checks.map((k) => ({
     ...k,
@@ -169,7 +173,7 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   const stateOf = (id: string) => checks.find((k) => k.id === id)!.state;
   // GAR-05 (Endpunkt) wartet nur: im Aufbau
   const causesInvalid = (k: Check) =>
-    (['GAR-15', 'GAR-16', 'GAR-17', 'GAR-18', 'GAR-19'].includes(k.id) && k.state === 'met') ||
+    (['GAR-15', 'GAR-16', 'GAR-17', 'GAR-18', 'GAR-19', 'GAR-24'].includes(k.id) && k.state === 'met') ||
     (k.kind === 'required' && k.state === 'unmet' && k.id !== 'GAR-05');
   const invalidBy = checks.filter(causesInvalid).map((k) => k.id);
   let verdict: Verdict = 'valid';

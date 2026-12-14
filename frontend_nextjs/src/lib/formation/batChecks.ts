@@ -24,6 +24,7 @@ import {
   atrDistance,
   checkXabcd,
   closedBeyondX,
+  harmonicBreaksC,
   enoughSpace,
   fractalDone,
   ids,
@@ -66,6 +67,7 @@ const RULES: Record<string, [RuleKind, RuleStatus]> = {
   'BAT-17': ['exclusion', 'confirmed'],
   'BAT-18': ['bonus', 'secondary'],
   'BAT-19': ['bonus', 'secondary'],
+  'BAT-20': ['exclusion', 'assumption'],
 };
 
 /** Bedingungen mit Prüfung, in der Reihenfolge des Regelwerks */
@@ -162,6 +164,8 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   const stateAt = (id: string) => checks.find((k) => k.id === id)!.state;
   const blocked = sig38BlocksAtTouch(env, tf, s, touch, d && reached ? d.price : dLevel, reached, stateAt('BAT-08'), stateAt('BAT-11'));
   const freeze = blocked ? null : touch;
+  // C-Bruch vor dem Einstieg (1213-A3); ohne Einstieg (gesperrt oder D nicht berührt) zählt jeder Wechsel nach C
+  add('BAT-20', flag(harmonicBreaksC(trend, s, freeze?.idx)));
   const drawings = drawingsOf(env, tf, s, dLevel, reached, freeze);
   const withDrawings = checks.map((k) => ({
     ...k,
@@ -172,7 +176,7 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   // BAT-01 ist durch BAT-02 ersetzbar; D (BAT-07) fehlt nur noch
   const excused = (k: Check) => k.id === 'BAT-07' || (k.id === 'BAT-01' && stateOf('BAT-02') === 'met');
   const causesInvalid = (k: Check) =>
-    (['BAT-14', 'BAT-15', 'BAT-17'].includes(k.id) && k.state === 'met') || (k.kind === 'required' && k.state === 'unmet' && !excused(k));
+    (['BAT-14', 'BAT-15', 'BAT-17', 'BAT-20'].includes(k.id) && k.state === 'met') || (k.kind === 'required' && k.state === 'unmet' && !excused(k));
   const invalidBy = checks.filter(causesInvalid).map((k) => k.id);
   let verdict: Verdict = 'valid';
   if (invalidBy.length > 0) verdict = 'invalid';

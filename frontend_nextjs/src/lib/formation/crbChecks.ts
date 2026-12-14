@@ -28,6 +28,7 @@ import {
   checkXabcd,
   closedBeyondB,
   fractalDone,
+  harmonicBreaksC,
   ids,
   lowerReversal,
   retraceXA,
@@ -59,6 +60,7 @@ const RULES: Record<string, [RuleKind, RuleStatus]> = {
   'CRB-14': ['bonus', 'secondary'],
   'CRB-15': ['bonus', 'secondary'],
   'CRB-16': ['bonus', 'secondary'],
+  'CRB-17': ['exclusion', 'assumption'],
 };
 
 /** Bedingungen mit Prüfung, in der Reihenfolge des Regelwerks */
@@ -148,6 +150,8 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: number): C
   const entry = harmonicEntry(env, tf, s, { dTarget, tol: HARMONIC_PARAMS.touchPips * pip, reached, targets: P.targets, reachedRule: 'CRB-04', reversalRule: 'CRB-16', rsiRule: 'CRB-13' });
   // die RSI-Zeile zeigt den Wert an der Berührung
   if (entry.rsi) checks[checks.findIndex((k) => k.id === 'CRB-13')] = mk('CRB-13', entry.rsi.state, entry.rsi.value);
+  // C-Bruch vor dem Einstieg (1213-A3)
+  add('CRB-17', flag(harmonicBreaksC(trend, s, entry.run?.entryIdx ?? entry.turnIdx)));
   const drawings = drawingsOf(env, tf, s, reached, entry);
   const inactiveIds = otherVariantIds(stateOf);
   const withDrawings: Check[] = checks.map((k) => ({
@@ -162,7 +166,7 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: number): C
   // Passt keine Variante, nennt der Hinweis die verfehlten Variantenregeln (☐ bei den Pflichten, ☑ bei den Ausschlüssen)
   const variantMissed = (k: Check) => variantIds.includes(k.id) && (k.kind === 'exclusion' ? k.state === 'met' : k.state === 'unmet');
   const causesInvalid = (k: Check) =>
-    (k.id === 'CRB-03' && k.state === 'met') ||
+    ((k.id === 'CRB-03' || k.id === 'CRB-17') && k.state === 'met') ||
     (!variantOk(stateOf) && variantMissed(k)) ||
     (k.kind === 'required' && k.state === 'unmet' && !pending(k.id) && !variantIds.includes(k.id));
   const invalidBy = checks.filter(causesInvalid).map((k) => k.id);

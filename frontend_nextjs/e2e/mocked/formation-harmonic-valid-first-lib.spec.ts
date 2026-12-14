@@ -121,7 +121,7 @@ for (const load of SERIES) {
             // 1209-A36: in dieser Reihe zeigt C ab Kerze 709 den Kauf, der beim Einstieg (705) gültig war; der H4-Schluss unter X in 709 ändert sein Urteil nicht mehr
             // (vorher GAR-18 und „ungültig“). Ohne C steht der ungültige Verkauf davor.
             if (s.name === 'abcd-breakc-h4-01' && form === 'GAR' && i >= 709 && i <= 718) {
-              expect(pin(a), `GAR Kerze ${i}: ohne C`).toBe('["sell","invalid",["GAR-01","GAR-15","GAR-18"],null,1792656000]');
+              expect(pin(a), `GAR Kerze ${i}: ohne C`).toBe('["sell","invalid",["GAR-01","GAR-15","GAR-18","GAR-24"],null,1792656000]');
               expect(pin(b), `GAR Kerze ${i}: mit C`).toBe('["buy","valid",[],705,1793174400]');
               continue;
             }

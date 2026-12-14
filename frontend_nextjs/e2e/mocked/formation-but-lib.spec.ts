@@ -206,8 +206,11 @@ test.describe('BUT: Abgrenzung, Urteil und Zeichnungen', () => {
     expect(c.checks.map((k) => k.kind)).toEqual([
       'required', 'required', 'exclusion', 'required', 'exclusion', 'required', 'required',
       'bonus', 'bonus', 'bonus', 'bonus', 'bonus', 'bonus', 'bonus', 'bonus', 'bonus',
+      // BUT-17: C-Bruch vor dem Einstieg (1213-A3, Annahme)
+      'exclusion',
     ]);
-    expect(c.checks.every((k) => k.status === 'secondary')).toBe(true);
+    expect(c.checks.filter((k) => k.id !== 'BUT-17').every((k) => k.status === 'secondary')).toBe(true);
+    expect(find(c, 'BUT-17').status).toBe('assumption');
   });
 
   frm('Automatische Auswahl: Butterfly und Spiegelbild liefern X, A, B, C, D aus den Wendepunkten', () => {

@@ -5,7 +5,7 @@
  * Preise laufen über `outward(Seite, Preis)`; eine Kauf-Formation (X, B, D sind Tiefs) und ihr Spiegelbild sind derselbe Code.
  * Level der Fib X → A und der Fib A → B stehen in der Notation Start = 1, Ende = 0 (Ausdehnungen negativ).
  */
-import { shapeOf, extremeAfter, gapToRect, type AbcdShape } from './abcd';
+import { shapeOf, extremeAfter, gapToRect, trendBreaksC, type AbcdShape } from './abcd';
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import type { FormationContext } from './context';
 import { closesBeyond, outward, probeFractal, wickEnd, type Rect, type ZoneSide } from './frz';
@@ -133,6 +133,14 @@ export function shiftC(bars: Bars, c: XPoint, b: XPoint, cSide: ZoneSide, bSide:
   const moved = extremeWick(bars, c, cSide, b.idx + 1, c.idx + 1);
   return moved.idx === c.idx ? c : { ...moved, pivotIdx: c.idx };
 }
+
+/**
+ * C-Bruch der Harmoniken (GAR-24, BAT-20, BUT-17, CRB-17; Annahme, Halil 2026-12-13, 1213-A3): wie ABCD-26 dreht der Trendzug nach C gegen das D-Bein
+ * und die Bezugszone des Wechsels liegt an C oder jenseits davon. Grenze ist die Einstiegskerze des Handels (`entryIdx`): ein Wechsel ab dem Einstieg
+ * ist der Weg zum Ziel. Ohne Einstieg (D noch nicht berührt, Einstieg gesperrt oder abgelehnt) zählt jeder Wechsel nach C: sonst bliebe die Formation
+ * mit einem D stehen, das erst nach einem neuen Hoch bzw. Tief jenseits von C kam.
+ */
+export const harmonicBreaksC = (trend: TrendModel, s: XabcdShape, entryIdx: number | null | undefined): boolean => trendBreaksC(trend, s.abcd, entryIdx ?? null);
 
 /** Ein Pip des Symbols (Annahme: Paare 0.0001, JPY-Paare 0.01, Gold 0.1, Silber 0.01, übrige Symbole 0.01) */
 export function pipOf(symbol: string): number {

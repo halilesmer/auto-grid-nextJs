@@ -18,6 +18,8 @@ const DIV_D: Text = ['D noktasında Wave sapması', 'Wave divergence at D', 'Wav
 const ZONE_D_IN: Text = ['D bir bölgenin içinde', 'D lies inside a zone', 'D liegt in einer Zone'];
 const PRZ: Text = ['PRZ seviyesi D’ye yakın', 'The PRZ level is near D', 'PRZ-Level liegt nahe D'];
 const CLOSE_X: Text = ['Formasyonun zaman diliminde kapanış X’in ötesinde', 'A close beyond X in the timeframe of the formation', 'Schluss jenseits von X in der Zeiteinheit der Formation'];
+/** GAR-24, BAT-20, BUT-17, CRB-17 (1213-A3): wie ABCD-26, Grenze ist der Einstieg */
+const BREAK_C: Text = ['Trend girişten önce döndü, C kırıldı', 'The trend turned before the entry and broke C', 'Trend dreht vor dem Einstieg und bricht C'];
 
 export const RULE_TEXTS: Record<string, Text> = {
   'ABCD-01': ['A, B, C sırayla fitil uçlarında; AB trend yönünde bir itki', 'A, B, C follow in order on wick ends; AB is an impulse in the trend direction', 'A, B, C folgen der Reihe nach an Dochtspitzen; AB ist ein Impuls in Trendrichtung'],
@@ -73,6 +75,7 @@ export const RULE_TEXTS: Record<string, Text> = {
   'GAR-21': ['Tek adımda oluşmuş temiz yapı', 'A clean structure formed in one step', 'Saubere Struktur in einem Zug'],
   'GAR-22': ['Bir üst zaman dilimindeki trend işlem yönünde', 'The trend of the next higher timeframe runs with the trade', 'Trend der nächsthöheren Zeiteinheit in Handelsrichtung'],
   'GAR-23': ['D’den sonra alt zaman diliminde dönüş mumu', 'A reversal candle in the lower timeframe after D', 'Umkehrkerze in der tieferen Zeiteinheit nach D'],
+  'GAR-24': BREAK_C,
 
   'BAT-01': ['X ve A tamamlanmış fraktal, X→A bir itki', 'X and A are finished fractals, X→A is an impulse', 'X und A sind fertige Fraktale, X→A ist ein Impuls'],
   'BAT-02': ['X→A’da güçlü mumların payı yüksek', 'A high share of strong candles on X→A', 'Hoher Anteil volumenstarker Kerzen auf X→A'],
@@ -92,6 +95,7 @@ export const RULE_TEXTS: Record<string, Text> = {
   'BAT-17': CLOSE_X,
   'BAT-18': ['Bir üst zaman dilimindeki trend işlem yönünde', 'The trend of the next higher timeframe runs with the trade', 'Trend der nächsthöheren Zeiteinheit in Handelsrichtung'],
   'BAT-19': ['D’den sonra alt zaman diliminde dönüş mumu', 'A reversal candle in the lower timeframe after D', 'Umkehrkerze in der tieferen Zeiteinheit nach D'],
+  'BAT-20': BREAK_C,
 
   'BUT-01': FRACTAL_AB,
   'BUT-02': ['B, XA’nın Fib 0,786’sına ulaşır', 'B reaches Fib 0.786 of XA', 'B erreicht Fib 0,786 von XA'],
@@ -109,6 +113,7 @@ export const RULE_TEXTS: Record<string, Text> = {
   'BUT-14': DIV_D,
   'BUT-15': ['Üst zaman diliminin trendi işlem yönünde', 'The higher timeframe trend runs with the trade', 'Trend der höheren Zeiteinheit läuft in Trade-Richtung'],
   'BUT-16': ['Alt zaman diliminde dönüş', 'Reversal on the lower timeframe', 'Umkehr auf der tieferen Zeiteinheit'],
+  'BUT-17': BREAK_C,
 
   'CRB-01': FRACTAL_AB,
   'CRB-02': ['C, AB’nin en az düzeltmesine ulaşır', 'C reaches the minimum correction of AB', 'C erreicht die Mindestkorrektur von AB'],
@@ -126,6 +131,7 @@ export const RULE_TEXTS: Record<string, Text> = {
   'CRB-14': DIV_D,
   'CRB-15': ['Zaman dilimi H4 ya da üstü', 'Timeframe is H4 or higher', 'Zeiteinheit H4 oder höher'],
   'CRB-16': ['Alt zaman diliminde dönüş', 'Reversal on the lower timeframe', 'Umkehr auf der tieferen Zeiteinheit'],
+  'CRB-17': BREAK_C,
 
   'CYP-01': ['X→A itkisi, C A’nın ötesinde, dört tamamlanmış fraktal', 'Impulse X→A, C beyond A, four finished fractals', 'Impuls X→A, C jenseits von A, vier fertige Fraktale'],
   'CYP-02': ['Üst zaman diliminin trendi işlem yönünde', 'The higher timeframe trend runs with the trade', 'Trend der höheren Zeiteinheit läuft in Trade-Richtung'],

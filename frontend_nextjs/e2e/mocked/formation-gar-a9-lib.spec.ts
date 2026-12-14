@@ -30,9 +30,9 @@ const BASE = harmonic(GAR_PTS);
 // ---- A9.1: GAR-20 entfällt ---------------------------------------------------------------------------------------
 
 test.describe('A9.1: M15 ohne Ausschluss', () => {
-  frm('GAR-20 gibt es nicht mehr, GAR-21 bis GAR-23 bleiben', () => {
+  frm('GAR-20 gibt es nicht mehr, GAR-21 bis GAR-23 bleiben (danach GAR-24, 1213-A3)', () => {
     expect(GAR_CHECK_IDS).not.toContain('GAR-20');
-    expect(GAR_CHECK_IDS.slice(-3)).toEqual(['GAR-21', 'GAR-22', 'GAR-23']);
+    expect(GAR_CHECK_IDS.slice(-4)).toEqual(['GAR-21', 'GAR-22', 'GAR-23', 'GAR-24']);
   });
   frm('Gartley in M15 ist gültig wie in H4; Bat in M15 ist nicht mehr ausgeschlossen', () => {
     const gar = runGar({ M15: BASE }, AT, { tf: 'M15' });

@@ -27,6 +27,7 @@ import {
   checkXabcd,
   closedBeyondB,
   fractalDone,
+  harmonicBreaksC,
   ids,
   levelAB,
   lowerReversal,
@@ -60,6 +61,7 @@ const RULES: Record<string, [RuleKind, RuleStatus]> = {
   'BUT-14': ['bonus', 'secondary'],
   'BUT-15': ['bonus', 'secondary'],
   'BUT-16': ['bonus', 'secondary'],
+  'BUT-17': ['exclusion', 'assumption'],
 };
 
 /** Bedingungen mit Prüfung, in der Reihenfolge des Regelwerks */
@@ -68,6 +70,8 @@ export const BUT_CHECK_IDS: readonly string[] = Object.keys(RULES);
 /** Bedingungen, an denen die Auswahl der Punkte misst: Form (X → A, B, C) und die Ausschlüsse der Punkte */
 const FORM_IDS = ['BUT-01', 'BUT-02', 'BUT-04'];
 const POINT_EXCLUSIONS = ['BUT-03', 'BUT-05'];
+/** Ausschlüsse nach C: machen ungültig, zählen aber nicht für die Auswahl der Punkte */
+const LEG_EXCLUSIONS = ['BUT-17'];
 
 export type ButPointsInput = XabcdInput;
 export type ButAnalysis = XabcdAnalysis;
@@ -135,6 +139,8 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: number): C
   const entry = harmonicEntry(env, tf, s, { dTarget, tol: HARMONIC_PARAMS.touchPips * pip, reached, targets: P.targets, reachedRule: 'BUT-07', reversalRule: 'BUT-16', rsiRule: 'BUT-13' });
   // die RSI-Zeile zeigt den Wert an der Berührung
   if (entry.rsi) checks[checks.findIndex((k) => k.id === 'BUT-13')] = mk('BUT-13', entry.rsi.state, entry.rsi.value);
+  // C-Bruch vor dem Einstieg (1213-A3)
+  add('BUT-17', flag(harmonicBreaksC(trend, s, entry.run?.entryIdx ?? entry.turnIdx)));
   const drawings = drawingsOf(env, tf, s, reached, entry);
   const withDrawings = checks.map((k) => ({
     ...k,
@@ -143,7 +149,7 @@ function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: number): C
 
   // Bruch von B (BUT-06) und D (BUT-07) fehlen nur noch: im Aufbau
   const pending = (k: Check) => k.id === 'BUT-06' || k.id === 'BUT-07';
-  const causesInvalid = (k: Check) => (POINT_EXCLUSIONS.includes(k.id) && k.state === 'met') || (k.kind === 'required' && k.state === 'unmet' && !pending(k));
+  const causesInvalid = (k: Check) => ([...POINT_EXCLUSIONS, ...LEG_EXCLUSIONS].includes(k.id) && k.state === 'met') || (k.kind === 'required' && k.state === 'unmet' && !pending(k));
   const invalidBy = checks.filter(causesInvalid).map((k) => k.id);
   let verdict: Verdict = 'valid';
   if (invalidBy.length > 0) verdict = 'invalid';
