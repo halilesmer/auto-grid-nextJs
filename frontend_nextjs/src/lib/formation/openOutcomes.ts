@@ -53,17 +53,30 @@ const asRecord = (t: ApiTrade): HistoryRecord => {
   return rec as HistoryRecord;
 };
 
-export async function runOutcomeCheck(p: OutcomeParams): Promise<{ cancelled: boolean; failed: string[]; cursors: ApiCursor[] }> {
+export interface OutcomeResult {
+  cancelled: boolean;
+  /** Hata alan ya da mumları henüz hazır olmayan ürünler */
+  failed: string[];
+  /** Sonuna kadar hesaplanıp yazılan kayıtlar: yalnız bunlar bir süre tekrar hesaplanmaz */
+  checked: string[];
+  cursors: ApiCursor[];
+}
+
+export async function runOutcomeCheck(p: OutcomeParams): Promise<OutcomeResult> {
   const { signal, deps } = p;
   let cursors = p.cursors;
   const failed: string[] = [];
+  const checked: string[] = [];
   const symbols = [...new Set(p.records.map((r) => r.symbol))];
   for (const [i, symbol] of symbols.entries()) {
-    if (signal.aborted) return { cancelled: true, failed, cursors };
+    if (signal.aborted) return { cancelled: true, failed, checked, cursors };
     p.onSymbol?.(symbol, i + 1, symbols.length, false);
     try {
       const own = p.records.filter((r) => r.symbol === symbol);
       const updated: HistoryRecord[] = [];
+      const done: string[] = [];
+      /** Mumları hâlâ yüklenen (syncing / busy / error) bir boşluk yüzünden karar verilemeyen kayıt var */
+      let waiting = false;
       for (const tf of new Set(own.map((r) => r.tf))) {
         const group = own.filter((r) => r.tf === tf);
         const first = Math.min(...group.map((r) => r.entry_time));
@@ -72,9 +85,14 @@ export async function runOutcomeCheck(p: OutcomeParams): Promise<{ cancelled: bo
         const bars = closedBars(res.liveFrom === null ? all : all.filter((b) => b.time < res.liveFrom!), tf, p.now);
         for (const rec of group) {
           // Eksik mumun ötesine bakılmaz: boşlukta kalmış bir stop, sonradan "hedef" diye kalıcı yazılmasın
-          const hole = Math.min(...res.missing.filter((m) => m.to > rec.entry_time).map((m) => m.from));
+          const holes = res.missing.filter((m) => m.to > rec.entry_time);
+          const hole = Math.min(...holes.map((m) => m.from));
           const next = recheck(asRecord(rec), Number.isFinite(hole) ? bars.filter((b) => b.time < hole) : bars);
           if (next && next.checked_to > rec.checked_to) updated.push(next);
+          // `unavailable` / `invalid` kalıcıdır; öteki boşluklar dolunca yeniden bakılır
+          const ended = next !== null && isEnded(next.status, next.big_open, next.reentry_open);
+          if (!ended && holes.some((m) => m.reason !== 'unavailable' && m.reason !== 'invalid')) waiting = true;
+          else done.push(rec.key);
         }
       }
       // Worker her kaydın formasyonunu `versions` içinde ister; paket kayıtlı aralığın başındadır: imleç ne ilerler ne geriler
@@ -90,12 +108,14 @@ export async function runOutcomeCheck(p: OutcomeParams): Promise<{ cancelled: bo
           }, WRITE_SIGNAL);
         }
       }
+      checked.push(...done);
+      if (waiting) failed.push(symbol);
     } catch (err) {
-      if (isAbortError(err) || signal.aborted) return { cancelled: true, failed, cursors };
+      if (isAbortError(err) || signal.aborted) return { cancelled: true, failed, checked, cursors };
       console.error(`Formation outcome check failed for ${symbol}`, err);
       failed.push(symbol);
     }
     p.onSymbol?.(symbol, i + 1, symbols.length, true);
   }
-  return { cancelled: false, failed, cursors };
+  return { cancelled: false, failed, checked, cursors };
 }

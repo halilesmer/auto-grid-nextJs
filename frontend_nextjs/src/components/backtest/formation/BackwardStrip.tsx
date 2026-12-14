@@ -74,6 +74,9 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
   /** "Uygula" taranacak bir şey bulmadı: hangi seçim için */
   const [cached, setCached] = useState<{ key: string; filterOnly: boolean } | null>(null);
   const handled = useRef(0);
+  /** Bu kayıtların ürünleri (ürün taraması gerekmeyenler de süre ve "tamam" sayısına girer) */
+  const symbolsOf = (keys: readonly string[]) => new Set(keys.map((k) => records?.get(k)?.symbol.toUpperCase()).filter((s): s is string => s !== undefined));
+  const pending = (todo: BackwardPlan, open: readonly string[]) => new Set([...todo.needed.map((s) => s.toUpperCase()), ...symbolsOf(open)]);
   /** Sonucu hesaplanacak kayıtlar; bu oturumda az önce hesaplananlar hariç */
   const openKeys = () => {
     const fresh = Date.now() - FRESH_SEC * 1000;
@@ -112,15 +115,19 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
   // Çalışma bitti: iptal ise "Devam et"; hatasız bittiyse "bitti" birkaç saniye görünür
   const finished = scan.running || run?.key !== key ? null : scan.result;
   const completed = finished !== null && !finished.cancelled && finished.failed.length === 0;
+  // Sonucu hesaplanan kayıtlar, öteki ürünlerin hatasından bağımsız olarak işaretlenir
+  useEffect(() => {
+    for (const k of finished?.checked ?? []) checkedAt.set(`${accountId}|${setKey}|#${k}`, Date.now());
+  }, [finished, accountId, setKey]);
   useEffect(() => {
     if (!finished || !completed || !run) return;
     for (const s of run.symbols) checkedAt.set(`${accountId}|${setKey}|${s}`, Date.now());
-    for (const k of run.open) checkedAt.set(`${accountId}|${setKey}|#${k}`, Date.now());
     const id = setTimeout(() => setHidden(finished), DONE_MS);
     return () => clearTimeout(id);
   }, [finished, completed, run, accountId, setKey]);
 
   const state = stripState({ running: scan.running, cancelled: finished?.cancelled === true, justDone: completed && hidden !== finished, cached: cached?.key === key });
+  const left = state === 'stopped' ? pending(plan, openKeys()).size : 0;
   const limitDate = plan.limit === null ? null : formatDayInput(dayOf(plan.limit));
   const time = (ms: number) => {
     const p = durationParts(ms);
@@ -132,7 +139,8 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
   // Parçasız (yalnız ileri) tarama: ilerleme ürün sayısıyla
   const bySymbol = prog ? (prog.symbolIndex - 1) / prog.symbolCount : 0;
   const fraction = total > 0 ? Math.min(1, scan.chunksDone / total) : bySymbol;
-  const remaining = total > 0 ? remainingMs(total, scan.chunksDone, scan.chunkMsTotal) : (run?.symbols.length ?? 0) * BACKWARD_LOAD_MS;
+  const waiting = run ? pending({ ...plan, needed: run.symbols }, run.open).size : 0;
+  const remaining = total > 0 ? remainingMs(total, scan.chunksDone, scan.chunkMsTotal) : waiting * BACKWARD_LOAD_MS;
   const failed = finished ? finished.failed.map((f) => f.symbol) : [];
   let runningText = t('btf.back.starting');
   if (prog?.phase === 'outcome') {
@@ -162,7 +170,10 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
       )}
       {state === 'stopped' && (
         <div className={`${box} flex-row items-center gap-3 border-border bg-card`} data-testid="bt-back-stopped" role="status">
-          <span className="min-w-0 flex-1">{t('btf.back.stopped', { done: plan.done, products: products(plan.done + plan.needed.length), time: time(estimateMs(plan)) })}</span>
+          <span className="min-w-0 flex-1">{t('btf.back.stopped', {
+            done: Math.max(0, symbols.length - left), products: products(symbols.length),
+            time: time(estimateMs(plan) + (left - plan.needed.length > 0 ? (left - plan.needed.length) * BACKWARD_LOAD_MS : 0)),
+          })}</span>
           <Button variant="primary" hint={t('btf.back.resume.hint')} onClick={() => begin(plan)} data-testid="bt-back-resume">{t('btf.back.resume')}</Button>
         </div>
       )}

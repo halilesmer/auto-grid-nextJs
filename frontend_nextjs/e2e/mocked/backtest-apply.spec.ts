@@ -240,4 +240,35 @@ test.describe('BKT Backtest „Uygula“', () => {
     await expect(page.getByTestId('bt-back-cached')).toBeVisible();
     expect(worker.formationHistorySyncs).toHaveLength(after);
   });
+
+  test('Kerzen werden noch geladen („syncing“): kein Urteil, Warnung, und die nächste „Uygula“ rechnet noch einmal', TAG, async ({ page, worker }) => {
+    seed(worker);
+    records(worker).o = openTrade('o', 'H4', 30) as never;
+    worker.state.ratesSeries!.H4 = openBars(30);
+    worker.state.ratesMissing = [{ from: NOW - 29 * DAY, to: NOW - 28 * DAY, reason: 'syncing', checked_at: null }];
+    await page.goto(custom(NOW - 40 * DAY, NOW - 20 * DAY));
+    await expect(page.getByTestId('bt-pie-empty')).toBeVisible();
+    await apply(page);
+    await expect(page.getByText(msg('btf.back.failed', { symbols: 'EURUSD' }))).toBeVisible({ timeout: 20_000 });
+    expect(records(worker).o.status).toBe('open');
+    expect(worker.formationHistorySyncs).toHaveLength(0);
+    worker.state.ratesMissing = [];
+    await apply(page);
+    await expect(page.getByTestId('bt-pie-row-BAT')).toBeVisible({ timeout: 20_000 });
+  });
+
+  test('„Durdur“ beim Nachrechnen: „Durduruldu“ bleibt stehen, „Devam et“ rechnet zu Ende', TAG, async ({ page, worker }) => {
+    seed(worker);
+    records(worker).o = openTrade('o', 'H4', 30) as never;
+    worker.state.ratesSeries!.H4 = openBars(30);
+    await page.goto(custom(NOW - 40 * DAY, NOW - 20 * DAY));
+    await expect(page.getByTestId('bt-pie-empty')).toBeVisible();
+    worker.formationHistoryGetDelayMs = 1500;
+    await apply(page);
+    await page.getByTestId('bt-back-stop').click();
+    await expect(page.getByTestId('bt-back-stopped')).toContainText(msg('btf.back.products', { count: 2 }).replace('2', '1 / 2'));
+    worker.formationHistoryGetDelayMs = 0;
+    await page.getByTestId('bt-back-resume').click();
+    await expect(page.getByTestId('bt-pie-row-BAT')).toBeVisible({ timeout: 20_000 });
+  });
 });

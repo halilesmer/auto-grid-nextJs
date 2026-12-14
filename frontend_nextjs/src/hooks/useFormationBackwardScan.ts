@@ -110,21 +110,22 @@ export function useFormationBackwardScan(): BackwardScanState & { start: (p: Bac
         });
         let result = scanned;
         const keys = new Set(p.open);
-        if (keys.size > 0 && !scanned.cancelled) {
+        // "Durdur" son parçada basılmışsa motor iptal demez: sonuç hesabı başlamaz, "Durduruldu" görünür
+        if (keys.size > 0 && signal.aborted) result = { ...scanned, cancelled: true };
+        else if (keys.size > 0 && !scanned.cancelled) {
           // Ürün taraması bir kısmını hesaplamış olabilir: güncel kayıttan yalnız hâlâ eskimiş olanlar
           const fresh = await readHistorySet(accountId, setKey, signal);
           const records = openToCheck(fresh.trades.filter((t) => keys.has(t.key)), fresh.trades.map((t) => t.symbol), Infinity, now);
-          const checked = await runOutcomeCheck({
+          const outcome = await runOutcomeCheck({
             records, settings: p.settings, setKey, cursors: fresh.cursors, now, end, signal, deps,
             onSymbol: (symbol, symbolIndex, symbolCount, done) => {
               update((s) => ({ ...s, progress: { symbol, symbolIndex, symbolCount, phase: done ? 'symbol-done' : 'outcome', chunkIndex: 0, chunkCount: 0, chunkMs: null } }));
               if (done) p.onWritten?.();
             },
           });
-          result = {
-            ...scanned, cancelled: checked.cancelled, cursors: checked.cursors,
-            failed: [...scanned.failed, ...checked.failed.map((symbol) => ({ symbol, reason: 'error' as const }))],
-          };
+          const failed = new Map(scanned.failed.map((f) => [f.symbol, f]));
+          for (const symbol of outcome.failed) if (!failed.has(symbol)) failed.set(symbol, { symbol, reason: 'error' });
+          result = { ...scanned, cancelled: outcome.cancelled, cursors: outcome.cursors, checked: outcome.checked, failed: [...failed.values()] };
         }
         // Tarayıcı kopyasını ve öteki sekmeleri yenile (iptalde de: yazılan parçalar görünsün)
         await readHistorySet(accountId, setKey, new AbortController().signal).catch(() => undefined);
@@ -135,8 +136,10 @@ export function useFormationBackwardScan(): BackwardScanState & { start: (p: Bac
         }
         update((s) => ({ ...s, running: false, progress: null, result, error: false }));
       } catch (err) {
-        if (!isAbortError(err) && !signal.aborted) console.error('Formation backward scan unreachable', err);
-        update((s) => ({ ...s, running: false, progress: null, result: null, error: !isAbortError(err) && !signal.aborted }));
+        const stopped = isAbortError(err) || signal.aborted;
+        if (!stopped) console.error('Formation backward scan unreachable', err);
+        // Kayıt okunurken "Durdur": sessizce kaybolmasın
+        update((s) => ({ ...s, running: false, progress: null, result: stopped ? { cancelled: true, failed: [], chunksDone: s.chunksDone, cursors: [] } : null, error: !stopped }));
       } finally {
         worker?.terminate();
       }
