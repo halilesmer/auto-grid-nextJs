@@ -144,7 +144,7 @@ function LevelPath({ level, ...props }: { level: NonNullable<DArrowModel['level'
 
 /** D-Pfeil (1124-F2, D oku 1201-A1): Giriş çizgisi, uzaklık oku, durum etiketi (ya da bugünkü kutu), Grund bei Ungültig; der Hover nennt Bedingungen und Rest */
 function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: DArrowModel; aria: string; opts: EntrySettings; style: FormationStyle; onMenu: OpenLineMenu; toolActive: boolean }) {
-  const { level, arrow, arrowLabel, ring, reason, pill, hit, tip, tag, dRing, marker } = model;
+  const { level, arrow, arrowLabel, ring, reason, pill, hit, tip, tag, dRing, marker, goal } = model;
   const pillW = pillWidth(pill);
   const pillX = Math.max(2, pill.x - pillW);
   const halo = { stroke: 'var(--card)', strokeWidth: 3, strokeLinejoin: 'round' as const, paintOrder: 'stroke' as const };
@@ -228,6 +228,23 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive }: { model: D
           </g>
         );
       })()}
+      {/* 1213-A1.3: Zielring und Abzeichen der Trendfortsetzung mit offenem Handel; sichtbar wie der Pfeil */}
+      {goal && dist.visible && (
+        <g data-testid="formation-goal" data-x={Math.round(goal.x)} data-y={Math.round(goal.y)}>
+          <circle cx={goal.x} cy={goal.y} r={6} fill="none" stroke="var(--warning)" strokeWidth={2} />
+          {goal.badge && (
+            <g data-testid="formation-goal-badge">
+              <rect x={goal.badge.x} y={goal.badge.y} width={goal.badge.w} height={goal.badge.h} rx={goal.badge.h / 2} fill="var(--card)" stroke={arrowColor} />
+              <text x={goal.badge.x + goal.badge.w / 2} y={goal.badge.y + 14} textAnchor="middle" fontSize={11} fontWeight={700} fill="var(--foreground)">{goal.badge.text}</text>
+            </g>
+          )}
+          {[{ x: goal.x - 10, y: goal.y - 10, w: 20, h: 20 }, ...(goal.badge ? [goal.badge] : [])].map((r, i) => (
+            <foreignObject key={i} x={r.x} y={r.y} width={r.w} height={r.h} style={{ pointerEvents: toolActive ? 'none' : 'all' }} data-tooltip-scope onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'distance')} onDoubleClick={e => onMenu('double', e, 'distance')}>
+              <Tooltip content={tipContent} side="bottom" className="block size-full"><span className="block size-full rounded-full" aria-label={aria} /></Tooltip>
+            </foreignObject>
+          ))}
+        </g>
+      )}
       {ring && <circle data-testid="formation-d-ring-near" cx={ring.x} cy={ring.y} r={8} fill="none" stroke="var(--info)" strokeWidth={2} className={opts.pulse ? 'motion-safe:animate-pulse' : undefined} />}
       {showTag && (() => {
         const top = tag.y + (tag.below ? 8 : -8 - tag.h) + tag.dy;
