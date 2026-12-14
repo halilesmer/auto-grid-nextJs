@@ -36,10 +36,10 @@ Decision 1213-A1.4.4, Halil: repair it. "Uygula" now runs `runOutcomeCheck` (`li
 
 Decision 1213-A1.4.4.1 = C, Halil, 2026-12-14: a trade counts in the range in which it was opened. The result can come after the range end. A trade without a result does not count. Before this change the filter used the close of the end candle (BKT-35). All views and option counts read `filterBacktestRows`.
 
-## Open
+Decision 1213-A1.4.4.2, coordinator, follows from C: the month columns and the positive-month counts use the opening month. The equity curve, the drawdown and "last winner" keep the close time, because the result occurs then.
 
-The month columns, the equity curves and "last winner" still order by the close time. A trade that was opened in the range and ended after it shows in the later month.
+The entry filter needs one more scan rule. A trade that was opened in the last candle of a past range is recorded only when that candle is closed. `applyPlan` now wants the cursor one day after the end of a past range.
 
 ## Evidence
 
-The new tests were red before the change: five tests for the missing results in `e2e/mocked/backtest-apply.spec.ts` (two of them from the review), one for the date filter in the same file and one in `backtest-formation-filter-lib.spec.ts`. The mock worker got `ratesSeriesWindowed`: fixed candle series then obey the requested window.
+The new tests were red before the change: five tests for the missing results in `e2e/mocked/backtest-apply.spec.ts` (two of them from the review), one for the date filter in the same file and one in `backtest-formation-filter-lib.spec.ts`. The mock worker got `ratesSeriesWindowed`: fixed candle series then obey the requested window. Two more tests were red for the month column and the scan plan. The month test of BKT-32 asserted the close month; it now asserts the opening month.
