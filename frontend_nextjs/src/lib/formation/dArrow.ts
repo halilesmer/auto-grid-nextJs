@@ -10,7 +10,7 @@
  * Bei einem gebildeten D (gültig mit Punkt D) und bei allen anderen Urteilen gibt es kein Modell.
  *
  * Formationen, deren Endpunkt nicht D ist (CDT, LIB, OBO, TDF, 2618; `pendingEntryOf`), kennen nur `wait`, `near` und `signal` (CDT: Zone berührt, Einstieg wartet; kein Pfeil).
- * Ihren Ring mit Namen und Notiz (`marker`) zeichnet dieses Modell, bei den Harmoniken zeichnet ihn `drawingLayout.ts`. Ungültig und offener Handel bleiben den Harmoniken.
+ * Ihren Ring mit Namen und Notiz (`marker`) zeichnet dieses Modell, bei den Harmoniken zeichnet ihn `drawingLayout.ts`. Ungültig bleibt den Harmoniken, der offene Handel auch (außer TDF, unten).
  * Trendfortsetzung mit offenem Handel (1213-A1.3): Zustand `open` mit Pfeil vom LOW zum Ziel an der letzten Kerze (`goal`), ohne Etikett.
  * Der Pfeil geht schräg (waagerecht 30 % des senkrechten Wegs) vom Kurs zum Ring (1208-A3.4).
  */
@@ -255,7 +255,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
       tip: {
         title: text('formation.dArrow.tip.goal.title', { side: sideWord }),
         body: text('formation.dArrow.tip.goal.body', { price: fmt(open.target) }),
-        meta: text('formation.dArrow.tip.meta', { close: fmt(fromPrice), pips: pips(left), missing: '—' }),
+        meta: text('formation.dArrow.goal', { pips: pips(left) }),
       },
     };
   }

@@ -19,3 +19,9 @@
 ![Open bowl trade](images/2026-12-14-tdf-goal-bowl.png)
 
 - The price axis reaches the target only after the user chose the formation (1206-A16 C). Before that, a far target and the arrow head can be outside the view.
+
+## Review fix: camera image
+
+- The formation arrow layer is a second SVG (`formation-d-badges`). `captureChart` took only the drawing SVG. Because the arrow replaces a line of the drawing, the camera image lost the target.
+- `captureChart` now also takes the group with `data-goal`. It removes `foreignObject` from the copy (a `foreignObject` can lock the canvas).
+- Other formation arrows are still not in the camera image. This is the old behaviour.

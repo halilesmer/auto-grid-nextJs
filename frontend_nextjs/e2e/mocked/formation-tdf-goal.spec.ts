@@ -36,6 +36,8 @@ for (const c of [
     const prefix = msg('formation.dArrow.goal', { pips: '#' }).split('#')[0];
     await expect(page.getByTestId('formation-goal-badge')).toContainText(prefix);
     await page.mouse.move(5, 5);
+    // Das Kamera-Bild enthält den Zielpfeil: die Gruppe, die in die Aufnahme kommt, ist markiert
+    await expect(page.locator('[data-testid="formation-d-badges"] [data-goal]')).toHaveCount(1);
     await page.screenshot({ path: test.info().outputPath(`tdf-goal-${c.name}.png`) });
   });
 }

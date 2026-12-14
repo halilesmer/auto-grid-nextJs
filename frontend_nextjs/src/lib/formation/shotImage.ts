@@ -48,10 +48,16 @@ const stateColor = (state: ShotState, colors: Colors): string => {
 };
 
 /** Das Overlay malt mit var(--…); als eigenständiges Bild gäbe es dafür keine Werte. */
-async function overlayImage(overlay: SVGSVGElement): Promise<HTMLImageElement> {
+async function overlayImage(overlay: SVGSVGElement, extra?: Element | null): Promise<HTMLImageElement> {
   const style = getComputedStyle(document.documentElement);
   const resolve = (value: string) => value.replace(/var\((--[\w-]+)\)/g, (_, name: string) => style.getPropertyValue(name).trim());
   const clone = overlay.cloneNode(true) as SVGSVGElement;
+  // Gleiches Koordinatensystem wie das Overlay. Hinweise (foreignObject) gehören nicht ins Bild und würden das Canvas sperren
+  if (extra) {
+    const added = extra.cloneNode(true) as Element;
+    for (const el of added.querySelectorAll('foreignObject')) el.remove();
+    clone.appendChild(added);
+  }
   for (const el of clone.querySelectorAll('*')) {
     for (const attr of ['fill', 'stroke']) {
       const value = el.getAttribute(attr);
@@ -84,8 +90,8 @@ export interface ChartPicture {
  * Kerzen, RSI und Achsen kommen aus takeScreenshot(); die Formationszeichnungen sind ein SVG-Overlay über dem Chart
  * und fehlen dort, deshalb werden sie im selben Koordinatensystem darübergelegt.
  */
-export async function captureChart(input: { chart: IChartApi; host: HTMLElement; overlay: SVGSVGElement | null }): Promise<ChartPicture> {
-  const { chart, host, overlay } = input;
+export async function captureChart(input: { chart: IChartApi; host: HTMLElement; overlay: SVGSVGElement | null; /** Weitere Gruppe im Koordinatensystem des Overlays (Zielpfeil, 1213-A1.3) */ extra?: Element | null }): Promise<ChartPicture> {
+  const { chart, host, overlay, extra } = input;
   const shot = chart.takeScreenshot();
   const ratio = shot.width / host.clientWidth;
   const canvas = document.createElement('canvas');
@@ -98,7 +104,7 @@ export async function captureChart(input: { chart: IChartApi; host: HTMLElement;
   const at = overlay?.getBoundingClientRect();
   // Ohne Größe (Chart noch nicht gezeichnet) lässt sich das Overlay nicht als Bild laden
   if (overlay && at && overlay.style.display !== 'none' && at.width > 0 && at.height > 0) {
-    ctx.drawImage(await overlayImage(overlay), (at.left - host.getBoundingClientRect().left) * ratio, 0, at.width * ratio, at.height * ratio);
+    ctx.drawImage(await overlayImage(overlay, extra), (at.left - host.getBoundingClientRect().left) * ratio, 0, at.width * ratio, at.height * ratio);
   }
   return { canvas, cssWidth: host.clientWidth };
 }

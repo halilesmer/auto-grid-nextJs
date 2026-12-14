@@ -9,6 +9,7 @@ import { layoutDrawings } from '../../src/lib/formation/drawingLayout';
 import { DEFAULT_ENTRY_SETTINGS, type EntrySettings } from '../../src/lib/formation/entrySettings';
 import { ruleText } from '../../src/lib/formation/ruleTexts';
 import { pipOf } from '../../src/lib/formation/xabcd';
+import type { TradeStatusKind } from '../../src/lib/formation/tradeStatus';
 import type { Candidate } from '../../src/lib/formation/types';
 import { translate } from '../../src/i18n/translate';
 import type { Lang } from '../fixtures/i18n';
@@ -103,6 +104,15 @@ test.describe('FRM-71 Zielpfeil der Trendfortsetzung', () => {
     expect(l.candidate.trade!.status!.kind).toBe('target');
     expect(l.model).toBeNull();
     expect(zigzagLines(l)).toBe(3);
+  });
+
+  frm('Stand des Handels: nach TP1 bleibt der Pfeil, nach Stop, Einstieg-Ausstieg und beiden Zielen nicht', () => {
+    const as = (kind: TradeStatusKind) => layout(OPEN[0], { patch: (c) => ({ ...c, trade: { ...c.trade!, status: { ...c.trade!.status!, kind } } }) });
+    expect(as('tp1').model!.goal).toBeTruthy();
+    for (const kind of ['stopped', 'breakeven', 'tp12'] as const) {
+      expect(as(kind).model, kind).toBeNull();
+      expect(zigzagLines(as(kind)), kind).toBe(3);
+    }
   });
 
   frm('im Aufbau: kein Zielpfeil, die Messlinie bleibt', () => {
