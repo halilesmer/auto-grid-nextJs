@@ -483,8 +483,8 @@ const changeTimesOf = (bars: readonly FormationBar[], trend: TrendModel | undefi
 /** Index der früheren Basen je Kontext */
 const indexOf = new WeakMap<FormationContext, Map<ContextTimeframe, { index: ReturnType<typeof earlierIndexOf<Sided>>; holder: { trend: TrendModel | undefined } }>>();
 
-/** Zu einem leichten Kandidaten: Umgebung, Basis und der volle Kandidat (erst bei Bedarf gerechnet) */
-const lazy = new WeakMap<Candidate, { env: Env; tf: ContextTimeframe; base: Sided; main: boolean; full?: Candidate; misses?: number }>();
+/** Zu einem leichten Kandidaten: Umgebung, Basis und der volle Kandidat (erst bei Bedarf gerechnet); nur für den Test von `compare` (1214-A14.6) dazu exportiert */
+export const lazy = new WeakMap<Candidate, { env: Env; tf: ContextTimeframe; base: Sided; main: boolean; full?: Candidate; misses?: number }>();
 
 const trendAtOf = (env: Env, tf: ContextTimeframe) => (idx: number) => formationTrendDir(env.views.get(tf)!, idx);
 
@@ -565,10 +565,10 @@ function fullOf(c: Candidate, harmonics: Harmonics, cyphers: Cyphers): Candidate
  * 1214-A2.3.4 (wie TDF, 1214-A2.1): eine berührte Basis ohne Ziel auf der Gewinnseite (kein Handel) steht bei gleicher Zahl verletzter Bedingungen hinter den übrigen.
  * Sonst könnte zum Schluss ihrer Berührung sie gezeigt werden statt eines Handels, der in derselben Kerze eingeht, und die Regel B verbärge diesen Handel für immer.
  */
-const noTradeOf = (c: Candidate): number => (c.trade?.reason.tp1 === 'targetBehind' && c.points.K ? 1 : 0);
+export const noTradeOf = (c: Candidate): number => (c.trade?.reason.tp1 === 'targetBehind' && c.points.K ? 1 : 0);
 
-/** Reihenfolge unter den heutigen Basen: die wenigsten verletzten Form-Bedingungen, bei Gleichstand die mit Handel (`noTradeOf`), dann das jüngste Ende (P3, sonst P2); bei völligem Gleichstand die zuerst gemessene */
-const compare = (a: Candidate, b: Candidate): number => {
+/** Nur für den Test dazu exportiert (1214-A14.6), das Verhalten ist unverändert. Reihenfolge unter den heutigen Basen: die wenigsten verletzten Form-Bedingungen, bei Gleichstand die mit Handel (`noTradeOf`), dann das jüngste Ende (P3, sonst P2); bei völligem Gleichstand die zuerst gemessene */
+export const compare = (a: Candidate, b: Candidate): number => {
   const recent = (c: Candidate) => lazy.get(c)!.base.p3?.idx ?? lazy.get(c)!.base.pair.p2.idx;
   return missesOf(a) - missesOf(b) || noTradeOf(a) - noTradeOf(b) || recent(b) - recent(a);
 };
