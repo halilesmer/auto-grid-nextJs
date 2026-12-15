@@ -13,6 +13,9 @@ import { cn } from '@/lib/utils';
 /** Reiter der Karte hinter dem Knopf „Karte“; Favoriten haben einen eigenen Knopf */
 export const RAIL_CARD_TABS = CARD_TABS.filter((x): x is Exclude<CardTab, 'favorites'> => x !== 'favorites');
 
+/** Header row of the card panel and of the favorites panel: the same height, so the two X are on one line (1215-A1.2) */
+const PANEL_HEAD = 'flex shrink-0 items-center gap-1 border-b border-border pl-3 pr-1';
+
 /**
  * Rechte Leiste und Seitenpanel der Chartseite ab lg (Halils Entwurf vom 2026-11-09, ersetzt die schwebende Karte, 1107-A21.22):
  * eine 40 px breite Leiste ganz rechts mit zwei Knöpfen (oben „Favoriten“, darunter „Karte“), daneben das Panel (288 px), wenn es offen ist.
@@ -72,9 +75,9 @@ export function ChartSideRail({ title, form, cardOpen, favoritesOpen, tab, onTog
       </div>
       {favoritesOpen && (
         <div className="absolute inset-y-0 right-10 z-[60] flex w-72 flex-col border-l border-border bg-background" data-testid="chart-panel" data-panel="favorites">
-          {/* The X on the far right closes only the favorites, like the button „Favoriten“ in the rail (1215-A1.1) */}
-          <div className="flex h-[38px] shrink-0 items-center gap-1 border-b border-border pl-3 pr-1">
-            <strong className="flex-1 text-xs">{t('chart.card.favorites')}</strong>
+          {/* The X on the far right closes only the favorites, like the button „Favoriten“ in the rail (1215-A1.1); the header is as high as the title row of the card, so both X are on one line (1215-A1.2) */}
+          <div className={PANEL_HEAD}>
+            <strong className="flex-1 py-1.5 text-xs">{t('chart.card.favorites')}</strong>
             {favoritesAction}
             <Button size="icon-xs" variant="ghost" className="rounded-md" hint={t('chart.favorites.close.hint')} aria-label={t('chart.favorites.close')} data-testid="favorites-panel-close" onClick={() => onToggle('favorites')}>
               <X size={14} aria-hidden="true" />
@@ -86,7 +89,7 @@ export function ChartSideRail({ title, form, cardOpen, favoritesOpen, tab, onTog
       {cardOpen && (
         <div className={cn('absolute inset-y-0 z-[60] flex w-72 flex-col border-l border-border bg-background', favoritesOpen ? 'right-82' : 'right-10')} data-testid="chart-panel" data-panel="card">
           {/* The title of the setup stays visible, as in the header of the old floating card; the X on its right closes the card like the button „Karte“ in the rail (1215-A1) */}
-          <div className="flex shrink-0 items-center gap-1 border-b border-border pl-3 pr-1">
+          <div className={PANEL_HEAD}>
             <CardTitle title={title} form={form} className="flex-1 py-1.5 text-xs" testId="chart-panel-title" />
             <Button size="icon-xs" variant="ghost" className="rounded-md" hint={t('chart.card.close.hint')} aria-label={t('chart.card.close')} data-testid="chart-panel-close" onClick={() => onToggle('card')}>
               <X size={14} aria-hidden="true" />

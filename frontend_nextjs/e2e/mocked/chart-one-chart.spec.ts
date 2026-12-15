@@ -302,6 +302,28 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await expect(page.getByTestId('chart-rail-card')).toHaveAttribute('aria-pressed', 'true');
   });
 
+  test('Die Kopfzeilen von Karte und Favoriten sind gleich hoch, beide X stehen auf einer Linie (1215-A1.2)', { tag: '@UI-22' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, worker, '&symbol=EURUSD');
+    await page.getByTestId('chart-rail-favorites').click();
+    await expect(page.getByTestId('chart-panel')).toHaveCount(2);
+    const cardClose = page.getByTestId('chart-panel-close');
+    const favoritesClose = page.getByTestId('favorites-panel-close');
+    const cardHead = (await cardClose.locator('..').boundingBox())!;
+    const favoritesHead = (await favoritesClose.locator('..').boundingBox())!;
+    expect(Math.abs(cardHead.y - favoritesHead.y)).toBeLessThan(1);
+    expect(Math.abs(cardHead.height - favoritesHead.height)).toBeLessThan(1);
+    const cardBox = (await cardClose.boundingBox())!;
+    const favoritesBox = (await favoritesClose.boundingBox())!;
+    expect(Math.abs(cardBox.y - favoritesBox.y)).toBeLessThan(1);
+    expect(Math.abs(cardBox.height - favoritesBox.height)).toBeLessThan(1);
+    // The add button fits into the low header: not higher than the X beside it
+    const addBox = (await page.getByTestId('favorites-add').boundingBox())!;
+    expect(addBox.height).toBeLessThanOrEqual(favoritesBox.height + 0.5);
+    expect(addBox.y).toBeGreaterThanOrEqual(favoritesHead.y);
+    expect(addBox.y + addBox.height).toBeLessThanOrEqual(favoritesHead.y + favoritesHead.height);
+  });
+
   test('Die Karte ist beim ersten Besuch ab 1024 px offen, darunter zu', { tag: '@UI-22' }, async ({ page, worker }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
     await open(page, worker, '&symbol=EURUSD');
