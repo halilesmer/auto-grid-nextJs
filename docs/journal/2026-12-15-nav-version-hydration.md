@@ -3,7 +3,7 @@ date: 2026-12-15
 author: Claude
 type: fix
 status: done
-pr: []
+pr: [838]
 features: [UI-33]
 areas: [frontend, tests]
 ---
