@@ -14,3 +14,13 @@ Halil approved each option with a design Artifact, one decision at a time (2026-
 ## Test
 
 `formation-tdf-draw-lib.spec.ts`: label `mast`; line end at the breakout candle with candles after it; line end at the last candle without a breakout. Buy and mirrored sell.
+
+## Open item: unstable test `chart-running-candle-gap.spec.ts:68` (FRM-31)
+
+The test failed twice in the CI run of this PR (shard 1/4) and once in an isolated local run. It is not caused by this change:
+
+- 30 runs per side, same spec file, `--repeat-each=10 --retries=0`, own port, load average about 19 to 23 on both halves: this branch 2 failed, `origin/main` source 1 failed.
+- With the TDF rule version at 10 and at 11, and with `origin/main` source, single runs passed.
+- The failure: after `page.clock.fastForward('03:00')` the last bar of the chart stays at the candle two hours before the expected one (`latest - H` instead of `latest + H`) and the 7 s poll times out.
+
+The cause is not found. The test depends on the page clock and on the order of stream and search; it needs its own fix. Not done in this change.
