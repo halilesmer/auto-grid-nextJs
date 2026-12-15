@@ -1,6 +1,6 @@
 # 1214-A2.2: four misleading drawings and texts of trend continuation
 
-Features: FRM-11, FRM-54. Follows 1214-A2.1 (`2026-12-14-tdf-target-behind-entry.md`). The target calculation is unchanged.
+Features: FRM-11, FRM-54. Rule version TDF 10 → 11. Golden hashes changed only for TDF (186 keys). Follows 1214-A2.1 (`2026-12-14-tdf-target-behind-entry.md`). The target calculation is unchanged.
 
 Halil approved each option with a design Artifact, one decision at a time (2026-12-15).
 

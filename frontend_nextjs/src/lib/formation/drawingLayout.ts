@@ -393,7 +393,8 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
         const x1 = Math.max(0, p0.px);
         prims.push({ kind: 'rect', x: x1, y: Math.min(ya, yb), w: Math.max(0, x2 - x1), h: Math.max(2, Math.abs(ya - yb)), tone: rsi || mast ? 'mark' : 'zone', ...(rsi || mast ? {} : { role: 'zone' as const }), dashed: true });
         if (!rsi) {
-          const label = text(mast ? 'formation.draw.mast' : forming ? 'formation.draw.zonePossible' : 'formation.draw.zone');
+          const zoneKey = forming ? 'formation.draw.zonePossible' : 'formation.draw.zone';
+          const label = text(mast ? 'formation.draw.mast' : zoneKey);
           const place = zoneLabelSpot(label, { x1, x2, top: Math.min(ya, yb), bottom: Math.max(ya, yb) });
           prims.push({ kind: 'text', x: place.x, y: place.y, text: label, tone: mast ? 'mark' : 'zone', anchor: place.anchor });
         }
