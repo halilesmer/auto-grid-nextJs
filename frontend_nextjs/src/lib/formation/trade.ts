@@ -4,10 +4,33 @@
  */
 import type { Side, Trade } from './types';
 
-/** CRV = Abstand Einstieg → Ziel durch Abstand Einstieg → Stop; null bei Risiko 0 */
+/**
+ * Zwei Preise sind gleich, wenn sie sich nur in der Rechengenauigkeit unterscheiden (1214-A2.8): Kurse liegen auf ganzen Punkten, ein Abstand unter 1e-9 des Preises ist
+ * nur der Fehler der Dezimalzahl (1,41979 gegen 1,4197899999999999). Ein Punkt ist bei jedem Symbol viel größer (5 Stellen bei 1,4: 7e-6 des Preises; Index 24000 mit 0,01: 4e-7).
+ */
+export const PRICE_EPS = 1e-9;
+export const samePrice = (a: number, b: number): boolean => Math.abs(a - b) <= PRICE_EPS * Math.max(1, Math.abs(a), Math.abs(b));
+
+/** CRV = Abstand Einstieg → Ziel durch Abstand Einstieg → Stop; null bei Risiko 0 (auch bei gleichem Preis nur in der Rechengenauigkeit, 1214-A2.8) */
 export function crvOf(entry: number, stop: number, target: number): number | null {
   const risk = Math.abs(stop - entry);
-  return risk > 0 ? Math.abs(entry - target) / risk : null;
+  return risk > 0 && !samePrice(entry, stop) ? Math.abs(entry - target) / risk : null;
+}
+
+/** Grund, warum `entryGate` einen Handel nicht eröffnet */
+export type EntryGateReason = 'noRisk';
+
+/**
+ * Einstiegs-Tor (1214-A2.8): die eine Stelle, die entscheidet, ob ein Handel mit diesen Werten eröffnet wird; `null` = ja, sonst der Grund.
+ * `noRisk`: der Stop liegt nicht auf der Verlustseite des Einstiegs, oder Stop und Einstieg sind derselbe Preis (`samePrice`). Kurse liegen auf ganzen Punkten,
+ * ein Risiko unter einem Punkt ist darum 0 (nur der Fehler der Dezimalzahl). Aufrufer: `withTrade` (tradeApply.ts) und jede Stelle, die einen Handel ohne `withTrade`
+ * baut: die leichten Kandidaten früherer Basen (cdtChecks.ts, f2618Checks.ts, tdfChecks.ts, libChecks.ts, oboChecks.ts) und der leichte AB=CD-Handel (abcdChecks.ts,
+ * Umkehrweg und Level-Weg). Sonst sähe das Handelsbuch andere Handel als die Suche. Weitere Sperren (CRV, 1214-A2.2.1) gehören hierher, nicht an die Aufrufer.
+ */
+export function entryGate(trade: { entry: number; stop: number; tp1: number | null }, side: Side): EntryGateReason | null {
+  const risk = side === 'buy' ? trade.entry - trade.stop : trade.stop - trade.entry;
+  if (!(risk > 0) || samePrice(trade.entry, trade.stop)) return 'noRisk';
+  return null;
 }
 
 /** Rundung bei Dezimalpreisen: 1:1 soll nicht durch 1,0000000000000002 als „über 1“ gelten */
@@ -23,8 +46,8 @@ export interface TradeMetrics {
 }
 
 /**
- * Risiko, Gewinn und CRV bis TP1 in Richtung der Seite; null, wenn ein Wert fehlt oder Stop oder Ziel nicht auf ihrer Seite des Einstiegs liegen
- * (`!(x > 0)` fängt auch NaN ab).
+ * Risiko, Gewinn und CRV bis TP1 in Richtung der Seite; null, wenn ein Wert fehlt, Stop oder Ziel nicht auf ihrer Seite des Einstiegs liegen
+ * (`!(x > 0)` fängt auch NaN ab) oder Stop und Einstieg derselbe Preis sind (`samePrice`).
  */
 export function tradeMetrics(trade: Pick<Trade, 'entry' | 'stop' | 'tp1'> & Partial<Pick<Trade, 'tp1AtEntry'>>, side: Side): TradeMetrics | null {
   // AB=CD: das Verhältnis gilt am Einstieg (TP1 am Einstieg), nicht am mitlaufenden TP1
@@ -33,7 +56,8 @@ export function tradeMetrics(trade: Pick<Trade, 'entry' | 'stop' | 'tp1'> & Part
   if (entry === null || stop === null || tp1 === null) return null;
   const risk = side === 'buy' ? entry - stop : stop - entry;
   const reward = side === 'buy' ? tp1 - entry : entry - tp1;
-  if (!(risk > 0) || !(reward > 0)) return null;
+  // Einstieg = Stop bis auf die Rechengenauigkeit ist kein Risiko (1214-A2.8: sonst CRV 3,8e13)
+  if (!(risk > 0) || !(reward > 0) || samePrice(entry, stop)) return null;
   const crv = reward / risk;
   return Number.isFinite(crv) ? { risk, reward, crv } : null;
 }

@@ -4,7 +4,7 @@
  */
 import { outward, wickEnd, type ZoneSide } from './frz';
 import { tradeSigChecks } from './sigChecks';
-import { emergencyStopOf, fibPrice, targetEnd } from './trade';
+import { emergencyStopOf, entryGate, fibPrice, targetEnd } from './trade';
 import { tradeStatusOf, type StopException, type StopTighten } from './tradeStatus';
 import type { Env } from './reasons';
 import type { ContextTimeframe } from './params';
@@ -45,6 +45,11 @@ const isFixed = (run: FibRun | FixedRun): run is FixedRun => 'fixed' in run;
  */
 export function withTrade(candidate: Candidate, env: Env, tf: ContextTimeframe, input: TradeInput, veto: boolean, run?: FibRun | FixedRun): Candidate {
   const view = env.views.get(tf);
+  // Einstiegs-Tor (1214-A2.8): ohne Risiko kein Einstieg und kein Stand; Stop und Ziel bleiben zur Anzeige
+  const gate = input.entry !== null && input.stop !== null ? entryGate({ entry: input.entry, stop: input.stop, tp1: input.tp1 }, candidate.side) : null;
+  if (gate) {
+    input = { ...input, entry: null, status: undefined, reason: { ...input.reason, entry: gate } };
+  }
   const fixed = run && isFixed(run) ? run : null;
   // Not-SL: nach dem Einstieg mit der ATR, die beim Einstieg bekannt war (Berührung in der Kerze: die Kerze davor; Einstieg am Schluss: die Einstiegskerze;
   // die Vergangenheit ändert sich nicht), davor mit der ATR der letzten Kerze

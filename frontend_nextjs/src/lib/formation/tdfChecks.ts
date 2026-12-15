@@ -17,7 +17,7 @@ import { closesInRowBeyond, type ObPoint } from './obo';
 import { FRZ_PARAMS, TDF_PARAMS, type ContextTimeframe } from './params';
 import { withTrade, type TradeInput } from './tradeApply';
 import { enteredTrade, finishedBefore, hiddenOf, historyStart } from './shownTrade';
-import { emergencyStopOf } from './trade';
+import { emergencyStopOf, entryGate } from './trade';
 import { tradeStatusOf, type TradeStatus } from './tradeStatus';
 import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
 import { buildEnv, envFor, type Env } from './reasons';
@@ -969,7 +969,8 @@ function lightOf(
   const points = pointsOf(bars, base, imp);
   const side = sideOf(es);
   const c: Candidate = { code: 'TDF', side, tf, points, checks: [], drawings: [], verdict: 'invalid' };
-  if (parts.entryIdx !== null && parts.entry !== null && parts.stop !== null && parts.tp1 !== null) {
+  // Einstiegs-Tor wie in `withTrade` (1214-A2.8): ohne Risiko kein Handel
+  if (parts.entryIdx !== null && parts.entry !== null && parts.stop !== null && parts.tp1 !== null && !entryGate({ entry: parts.entry, stop: parts.stop, tp1: parts.tp1 }, side)) {
     const entryIdx = parts.entryIdx;
     const emergencyStop = emergencyStopOf(parts.stop, side, view.atr[entryIdx] ?? null);
     const fixed = parts.tp2 === null ? { tp1: parts.tp1 } : { tp1: parts.tp1, tp2: parts.tp2 };

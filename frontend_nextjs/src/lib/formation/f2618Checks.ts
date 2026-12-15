@@ -17,7 +17,7 @@ import { legLength, levelPrice, type FibLeg } from './fib';
 import { otherSide, outward, wickEnd, zoneGeometry, type ZoneSide } from './frz';
 import { CONTEXT_TIMEFRAMES, F2618_PARAMS, FRZ_PARAMS, type ContextTimeframe } from './params';
 import { historyStart } from './shownTrade';
-import { emergencyStopOf } from './trade';
+import { emergencyStopOf, entryGate } from './trade';
 import { withTrade, type TradeInput } from './tradeApply';
 import { tradeStatusOf } from './tradeStatus';
 import type { TrendModel } from './trd';
@@ -463,6 +463,8 @@ function lightOf(ctx: FormationContext, env: Env, tf: ContextTimeframe, pair: Cd
   }
   const edge = stopEdge(shape, zoneGeometry(bars, h2.idx, shape.es));
   const side = tradeSideOf(shape.es);
+  // Einstiegs-Tor wie in `withTrade` (1214-A2.8): ohne Risiko kein Handel
+  if (entryGate({ entry, stop: edge, tp1 }, side)) return null;
   const emergencyStop = emergencyStopOf(edge, side, view.atr[s.touch.idx - 1] ?? null);
   const status = tradeStatusOf({ bars, entryIdx: s.touch.idx, side, entry, stop: edge, emergencyStop, fixed: { tp1 } });
   const points: Candidate['points'] = {

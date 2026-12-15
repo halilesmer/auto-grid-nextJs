@@ -15,7 +15,7 @@ import { entryOfCypher } from './cyp';
 import { withTrade } from './tradeApply';
 import { historyStart } from './shownTrade';
 import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
-import { emergencyStopOf } from './trade';
+import { emergencyStopOf, entryGate } from './trade';
 import { tradeStatusOf } from './tradeStatus';
 import type { Pivot, TrendModel } from './trd';
 import { formationTrendDir } from './trdFormation';
@@ -523,7 +523,8 @@ function lightOf(env: Env, tf: ContextTimeframe, base: Sided, main: boolean, win
   if (touch) points.K = anchorAt(bars, touch.idx, touch.level);
   const c: Candidate = { code: 'LIB', side, tf, points, checks: [], drawings: [], verdict: 'invalid' };
   if (m.behind && touch) c.trade = { entry: null, stop: pair.p2.price, emergencyStop: null, tp1: null, reason: { tp1: 'targetBehind' }, single: true };
-  if (enter && m.target !== null) {
+  // Einstiegs-Tor wie in `withTrade` (1214-A2.8): ohne Risiko kein Handel
+  if (enter && m.target !== null && !entryGate({ entry: enter.price, stop: pair.p2.price, tp1: m.target }, side)) {
     const emergencyStop = emergencyStopOf(pair.p2.price, side, view.atr[enter.idx - (enter.by === 'close' ? 0 : 1)] ?? null);
     const status = tradeStatusOf({ bars, entryIdx: enter.idx, side, entry: enter.price, stop: pair.p2.price, emergencyStop, fixed: { tp1: m.target } });
     c.trade = { entry: enter.price, stop: pair.p2.price, emergencyStop, tp1: m.target, reason: {}, status, entryIdx: enter.idx, single: true };
