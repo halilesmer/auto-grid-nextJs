@@ -145,13 +145,13 @@ export function separateLabels(model: DArrowModel, badges: readonly DBadge[], he
   // Der Zielpfeil hat weder Etikett noch Kasten
   if (goal) return { model, badges: out };
 
-  // Durum etiketi (A1.2) pill'in yerini alır; seine Stelle bestimmt `placeTag` (1215-A6), auch beim Ziehen mit denselben Hindernissen
+  // Durum etiketi (A1.2) pill'in yerini alır; seine Stelle bestimmt `placeTag` (1215-A6), auch beim Ziehen mit denselben Hindernissen.
+  // Die Niveau-Schrift hat keinen Bağ und bleibt darum zuerst nah an ihrer Linie; die Pille weicht der gezeichneten Schrift aus.
   if (model.tag) {
     const levelRect0: Rect | null = level ? textRect(level.x1 + 6, (level.y1 ?? level.y) - 6, level.label, 'start') : null;
-    const tag = { ...model.tag, avoid: [...fixed, ...out.map(rectOf), ...(levelRect0 ? [levelRect0] : [])] };
-    const at = placeTag(tag, 0, height);
-    const moved: Rect = { x: at.x, y: at.top, w: tag.w, h: tag.h };
-    const levelDy0 = levelRect0 ? freeShift(levelRect0, [...fixed, ...out.map(rectOf), moved], height, 14) : 0;
+    const levelDy0 = levelRect0 ? freeShift(levelRect0, [...fixed, ...badgeRects], height, 14) : 0;
+    const levelAt = levelRect0 ? [{ ...levelRect0, y: levelRect0.y + levelDy0 }] : [];
+    const tag = { ...model.tag, avoid: [...fixed, ...badgeRects, ...levelAt] };
     return { model: { ...model, tag, level: level ? { ...level, labelDy: levelDy0 } : null }, badges: out };
   }
 

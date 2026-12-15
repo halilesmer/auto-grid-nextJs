@@ -160,6 +160,31 @@ test.describe('FRM-49 Durum etiketi als Pille (1215-A6)', () => {
     expect(clearance(base, other)).toBeGreaterThanOrEqual(TAG_GAP);
   });
 
+  frm('separateLabels: die Niveau-Schrift bleibt an ihrer Linie, die Pille weicht der gezeichneten Schrift aus (10 + 12k)', () => {
+    const r = setup('BUT', 'but-buy-h4-02', '2025-11-19T04:00');
+    const m = r.arrow()!;
+    const p0 = placeTag(m.tag!, 0, HEIGHT);
+    // schmale Formation auf dem Schirm: die Linie beginnt (X) unter der Vorgabestelle der Pille, ihre Schrift steht dort über der Linie
+    const lineY = m.level!.y;
+    const narrow = { ...m, level: { ...m.level!, x1: p0.x + 40 }, tag: { ...m.tag!, line: [{ x: p0.x + 40, y: lineY }, { x: WIDTH - 6, y: lineY }] } };
+    const fitted = separateLabels(narrow, [], HEIGHT);
+    // ohne anderes Hindernis bleibt die Schrift, wo sie ist (6 px über der Linie)
+    expect(fitted.model.level!.labelDy).toBe(0);
+    const p = placeTag(fitted.model.tag!, 0, HEIGHT);
+    const gap = p.below ? p.top - lineY : lineY - (p.top + TAG_H);
+    expect(gap).toBeGreaterThan(TAG_GAP);
+    expect(((gap - TAG_GAP) / 12) % 1).toBeCloseTo(0, 5);
+    const label = narrow.level.label;
+    const labelRect = { x: narrow.level.x1 + 6, y: lineY - 6 - 11, w: label.length * CHAR_PX, h: 14 };
+    const pillRect = { x: p.x, y: p.top, w: m.tag!.w, h: TAG_H };
+    const hit = pillRect.x < labelRect.x + labelRect.w && labelRect.x < pillRect.x + pillRect.w && pillRect.y < labelRect.y + labelRect.h && labelRect.y < pillRect.y + pillRect.h;
+    expect(hit).toBe(false);
+    // weit genug rechts ist die Schrift nicht mehr im Weg: wieder 10 px
+    const right = placeTag(fitted.model.tag!, 400, HEIGHT);
+    expect(right.x).toBeGreaterThan(labelRect.x + labelRect.w + 3);
+    expect(right.below ? right.top - lineY : lineY - (right.top + TAG_H)).toBeCloseTo(TAG_GAP, 5);
+  });
+
   frm('Linie außerhalb des Bildes: die Pille bleibt im Zeichenbereich', () => {
     const above = placeTag(flatTag({ line: [{ x: 0, y: -80 }, { x: WIDTH - 6, y: -80 }], below: true }), 0, HEIGHT);
     expect(above.top).toBeGreaterThanOrEqual(2);

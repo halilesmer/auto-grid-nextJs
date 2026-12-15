@@ -78,7 +78,8 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
     await page.screenshot({ path: test.info().outputPath('entry-default.png') });
   });
 
-  // 1215-A6: das Schild ist eine Pille neben der Giriş çizgisi (nicht am rechten Rand), 10 px Abstand, gestrichelter Bağ mit Punkt; waagerecht ziehen und ← → schieben
+  // 1215-A6: das Schild ist eine Pille neben der Giriş çizgisi (nicht am rechten Rand), 10 px Abstand, gestrichelter Bağ mit Punkt; waagerecht ziehen und ← → schieben.
+  // Liegt eine Schrift im Weg, rückt die Pille in 12-px-Schritten von der Linie weg (10 + 12k); hier steht sie anfangs über der Niveau-Schrift am Linienanfang (X)
   test('Statusschild: Pille an der Linie mit Bağ, ziehen und Pfeiltasten verschieben waagerecht, die Linie bleibt frei', { tag: '@FRM-49' }, async ({ page, worker }) => {
     await openPage(page, worker);
     await chartReady(page);
@@ -90,30 +91,71 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
     const pane = (await page.getByTestId('formation-d-badges').boundingBox())!;
     const before = (await rect.boundingBox())!;
     // Maße aus den SVG-Attributen: der Rahmen (1,3 px) zählt nicht mit
-    const top = Number(await rect.getAttribute('y'));
     expect(Number(await rect.getAttribute('height'))).toBe(24);
     // nicht mehr an der Preisachse
     expect(pane.x + pane.width - (before.x + before.width)).toBeGreaterThan(40);
-    // der Punkt des Bağ sitzt auf der Giriş çizgisi (data-y gerundet); zwischen Pille und Linie 10 px Luft
-    const lineY = Number(await leader.getAttribute('data-y'));
-    const gap = Math.min(Math.abs(top - lineY), Math.abs(top + 24 - lineY));
-    expect(Math.abs(gap - 10)).toBeLessThanOrEqual(0.5);
-    const x0 = Number(await leader.getAttribute('data-x'));
+    // der Punkt des Bağ sitzt auf der Giriş çizgisi (data-y gerundet); Luft zwischen Pille und Linie 10 + 12k px
+    const steps = async () => {
+      const top = Number(await rect.getAttribute('y'));
+      const lineY = Number(await leader.getAttribute('data-y'));
+      return (Math.min(Math.abs(top - lineY), Math.abs(top + 24 - lineY)) - 10) / 12;
+    };
+    const k0 = await steps();
+    expect(k0).toBeGreaterThan(-0.05);
+    expect(Math.abs(k0 - Math.round(k0))).toBeLessThan(0.05);
+    // keine andere Schrift liegt unter der Pille
+    const covered = () => page.getByTestId('formation-d-badges').evaluate((svg) => {
+      const p = svg.querySelector('[data-testid="formation-d-tag-pill"] rect')!.getBoundingClientRect();
+      return [...svg.querySelectorAll('text')].filter((t) => !t.closest('[data-testid="formation-d-tag"]')).filter((t) => {
+        const b = t.getBoundingClientRect();
+        return b.width > 0 && b.left < p.right && p.left < b.right && b.top < p.bottom && p.top < b.bottom;
+      }).map((t) => t.textContent);
+    });
+    expect(await covered()).toEqual([]);
+    // Der Bağ steht im geraden Teil der Pille und endet auf der Linie. Die Linie beginnt hier bei X, kurz links der Pille (schmale Formation im 1280-px-Bild)
+    const xAttr = async () => Number(await rect.getAttribute('x'));
+    const w = Number(await rect.getAttribute('width'));
+    const lineY0 = Number(await leader.getAttribute('data-y'));
+    const bagInPill = async () => {
+      const lx = Number(await leader.getAttribute('data-x'));
+      const x = await xAttr();
+      expect(lx).toBeGreaterThanOrEqual(Math.floor(x + 12));
+      expect(lx).toBeLessThanOrEqual(Math.ceil(x + w - 12));
+      expect(Number(await leader.getAttribute('data-y'))).toBe(lineY0);
+    };
+    await bagInPill();
+    const xStart = await xAttr();
+    // ziehen: 30 px nach links, der Zeiger geht dabei 40 px nach unten; die Pille folgt nur waagerecht
     const grab = { x: before.x + before.width / 2, y: before.y + before.height / 2 };
     await page.mouse.move(grab.x, grab.y);
     await page.mouse.down();
-    await page.mouse.move(grab.x - 200, grab.y + 40, { steps: 8 });
+    await page.mouse.move(grab.x - 30, grab.y + 40, { steps: 6 });
     await page.mouse.up();
-    await expect(tag(page)).toHaveAttribute('data-shift', '-200');
-    const after = (await rect.boundingBox())!;
-    expect(after.x).toBeCloseTo(before.x - 200, 0);
-    expect(after.y).toBeCloseTo(before.y, 0);
-    expect(Number(await leader.getAttribute('data-x'))).toBeCloseTo(x0 - 200, 0);
+    await expect(tag(page)).toHaveAttribute('data-shift', '-30');
+    expect(await xAttr()).toBeCloseTo(xStart - 30, 5);
+    // der Abstand bleibt 10 + 12k und wächst nicht; keine Schrift unter der Pille
+    const k1 = await steps();
+    expect(Math.abs(k1 - Math.round(k1))).toBeLessThan(0.05);
+    expect(k1).toBeLessThanOrEqual(k0 + 0.05);
+    expect(await covered()).toEqual([]);
+    await bagInPill();
+    // Tasten: ← → 10 px, mit Umschalt 40 px
     await pill.focus();
     await page.keyboard.press('ArrowRight');
-    await expect(tag(page)).toHaveAttribute('data-shift', '-190');
-    await page.keyboard.press('Shift+ArrowLeft');
-    await expect(tag(page)).toHaveAttribute('data-shift', '-230');
+    await expect(tag(page)).toHaveAttribute('data-shift', '-20');
+    await page.keyboard.press('ArrowLeft');
+    await expect(tag(page)).toHaveAttribute('data-shift', '-30');
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect(tag(page)).toHaveAttribute('data-shift', '10');
+    // ganz nach links: die Pille hält dort, wo der Bağ am rechten geraden Ende gerade noch über dem Linienanfang steht
+    for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowLeft');
+    const limit = await tag(page).getAttribute('data-shift');
+    await page.keyboard.press('ArrowLeft');
+    await expect(tag(page)).toHaveAttribute('data-shift', limit!);
+    expect(Number(limit)).toBeLessThan(-30);
+    expect(Math.abs(Number(await leader.getAttribute('data-x')) - (await xAttr() + w - 12))).toBeLessThanOrEqual(0.5);
+    await bagInPill();
+    expect(await covered()).toEqual([]);
     // Doppelklick öffnet weiter das Menü der Marke
     const now = (await rect.boundingBox())!;
     await page.mouse.dblclick(now.x + now.width / 2, now.y + now.height / 2);

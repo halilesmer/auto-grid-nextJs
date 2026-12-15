@@ -404,7 +404,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
   const dragRef = useRef<{ key: string; startX: number; shift: number; moved: boolean } | null>(null);
   // 1215-A6: waagerechte Verschiebung des Durum etiketi je Symbol und Formation, nur solange der Chart steht (wie die Abzeichen)
   const [tagShift, setTagShift] = useState<Record<string, number>>({});
-  const tagKey = `${symbol ?? ''}-${hit.form}-${hit.tf}`;
+  const tagKey = `${symbol ?? ''}-${hit?.form ?? ''}-${tf}`;
   const onTagShift = useCallback((v: number) => setTagShift((s) => ({ ...s, [tagKey]: v })), [tagKey]);
   const lineMenuMode = appearance.lineMenu;
   const [lineMenu, setLineMenu] = useState<{ x: number; y: number; target: FormationLineRole | EntryMark } | null>(null);
