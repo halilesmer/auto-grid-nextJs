@@ -175,6 +175,19 @@ test.describe('UI-34 Formationsauge', () => {
     await expect(added(page)).toHaveCount(0);
   });
 
+  test('Zahl-Abzeichen trägt die Zustandsfarbe: gültig grün, im Aufbau Bernstein (1215-A1)', { tag: '@UI-34' }, async ({ page, worker }) => {
+    await open(page, worker, GAR, VALID_NOW);
+    const badge = (form: string) => name(page, form).getByTestId('hit-badge');
+    await expect(badge('GAR')).toHaveAttribute('data-tone', 'success');
+    await expect(badge('GAR')).toHaveClass(/text-success/);
+    // ABCD, Bat and Crab are forming here
+    for (const form of ['ABCD', 'BAT', 'CRB']) {
+      await expect(badge(form), form).toHaveAttribute('data-tone', 'warning');
+      await expect(badge(form), form).toHaveClass(/text-warning/);
+      await expect(badge(form), form).not.toHaveClass(/text-success/);
+    }
+  });
+
   test('Link mit form und hide behält die Formation, ausgeblendet', { tag: '@UI-34' }, async ({ page, worker }) => {
     await open(page, worker, GAR, VALID_NOW, `${URL}&form=CRB&hide=1`);
     await expect(name(page, 'CRB')).toHaveAttribute('aria-pressed', 'true');

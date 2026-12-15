@@ -9,14 +9,18 @@ import { checkScore } from '@/lib/formation/score';
 import { formState, hitsCount, reasonOf, SCAN_FORMATIONS, type HitState, type ScanFormation, type ScanHit } from '@/lib/formation/scan';
 import { cn } from '@/lib/utils';
 
-export function CountBadge({ count, active }: { count: number; active: boolean }) {
+const BADGE_TONE = { success: 'bg-success/15 text-success', warning: 'bg-warning/15 text-warning' } as const;
+
+/** `tone` (1215-A1): the badge takes the colour of the state of its formation; the default stays green (favorites bar, timeframe row) */
+export function CountBadge({ count, active, tone = 'success' }: { count: number; active: boolean; tone?: keyof typeof BADGE_TONE }) {
   if (count === 0) return null;
   return (
     <span
       data-testid="hit-badge"
+      data-tone={tone}
       className={cn(
         'ml-1 inline-block min-w-[14px] rounded-full px-1 text-center text-[10px] font-semibold leading-[14px]',
-        active ? 'bg-black/15 text-current' : 'bg-success/15 text-success',
+        active ? 'bg-black/15 text-current' : BADGE_TONE[tone],
       )}
     >
       {count}
@@ -226,7 +230,7 @@ function FormButtons({
                 {StateIcon && <StateIcon size={12} className={cn('shrink-0', STATE_TEXT[tone])} aria-hidden="true" />}
                 {name}
                 {state === 'near' && score && <span className="text-[10px] tabular-nums opacity-85">{score.requiredMet}/{score.requiredTotal}</span>}
-                <CountBadge count={count} active={false} />
+                <CountBadge count={count} active={false} tone={state === 'forming' || state === 'near' ? 'warning' : 'success'} />
               </button>
             </Tooltip>
             {/* Gemeinsame Unterlinie von Auge und Name: gewählt = Zustandsfarbe, im Chart = grau, ausgeblendet = fein */}
