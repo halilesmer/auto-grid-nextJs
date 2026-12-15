@@ -598,11 +598,14 @@ def rollover_flags(times: list[int], spreads: list) -> set[int]:
     return out
 
 
-def clean_columns(t: list[int], o: list, c: list, tf_sec: int, m5: dict[int, dict], flags: set[int], point,
-                  digits) -> dict:
-    """Pro Kerze saubere Werte (co/ch/cl) und Ask-Schaetzung (al/ah). null = wie roh / unbekannt.
+def clean_columns(t: list[int], o: list, h: list, l: list, c: list, tf_sec: int, m5: dict[int, dict], flags: set[int],
+                  point, digits) -> dict:
+    """Pro Kerze saubere Werte (co/cl) und Ask-Schaetzung (al/ah). null = wie roh / unbekannt.
 
-    `m5`: M5-Kerzen nach Zeit. Schlussrate bleibt immer roh."""
+    `m5`: M5-Kerzen nach Zeit; `o/h/l/c`: die rohen Werte der Kerze. Regeln (1214-A2.1, Praezisierung 1215):
+    - Eine Kerze ohne markierte M5 bleibt roh (null): die M5-Summe stimmt nicht immer mit der Kerze ueberein.
+    - Das Hoch bleibt immer roh (`ch` immer null): der Rollover druckt nur den Bid nach unten; der Ask-Sprung steht in `ah`.
+    - l <= cl <= min(co, close) und cl <= co <= h. Der Schluss bleibt roh."""
     co, ch, cl, al, ah = [], [], [], [], []
     rnd = (lambda x: round(x, digits)) if digits is not None else (lambda x: x)
     for i, bt in enumerate(t):
@@ -612,15 +615,20 @@ def clean_columns(t: list[int], o: list, c: list, tf_sec: int, m5: dict[int, dic
             continue
         ok = [p for p in parts if p["time"] not in flags]
         close = c[i]
-        if ok:
-            op = o[i] if parts[0]["time"] not in flags else ok[0]["open"]
-            hi = max(max(p["high"] for p in ok), op, close)
-            lo = min(min(p["low"] for p in ok), op, close)
+        if len(ok) == len(parts):
+            co.append(None); cl.append(None)
         else:
-            op = c[i - 1] if i else o[i]
-            hi, lo = max(close, op), min(close, op)
-        hi, lo, op = rnd(hi), rnd(lo), rnd(op)
-        co.append(op); ch.append(hi); cl.append(lo)
+            if ok:
+                op = o[i] if parts[0]["time"] not in flags else ok[0]["open"]
+                lo = min(min(p["low"] for p in ok), op, close)
+            else:
+                op = min(c[i - 1], h[i]) if i else o[i]
+                lo = min(close, op)
+            lo = max(lo, l[i])
+            op = min(max(op, lo), h[i])
+            lo = min(lo, op, close)
+            co.append(rnd(op)); cl.append(rnd(lo))
+        ch.append(None)
         sp = [p for p in parts if p.get("spread") is not None]
         if point and sp:
             al.append(rnd(min(p["low"] + p["spread"] * point for p in sp)))
@@ -663,7 +671,8 @@ def add_clean_columns(account: dict, result: dict, timeframe: str, busy: bool) -
         pos = page["next_from"]
     times = sorted(bars)
     flags = rollover_flags(times, [bars[x]["spread"] for x in times])
-    cols = clean_columns(t, result["o"], result["c"], tf_sec, bars, flags, result.get("point"), result.get("digits"))
+    cols = clean_columns(t, result["o"], result["h"], result["l"], result["c"], tf_sec, bars, flags, result.get("point"),
+                         result.get("digits"))
     # null, wenn gleich roh
     cols["co"] = [None if v == r else v for v, r in zip(cols["co"], result["o"])]
     cols["ch"] = [None if v == r else v for v, r in zip(cols["ch"], result["h"])]

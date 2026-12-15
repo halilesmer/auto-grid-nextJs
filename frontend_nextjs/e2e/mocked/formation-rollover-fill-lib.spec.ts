@@ -13,14 +13,14 @@ import type { FormationBar } from '../../src/lib/formation/types';
 
 const tag = { tag: '@FRM-73' };
 const ROWS = [
-  { time: 1796238000, open: 0.83311, high: 0.83318, low: 0.83286, close: 0.83288, co: 0.83311, ch: 0.83318, cl: 0.83286, al: 0.83296, ah: 0.83328 },
-  { time: 1796241600, open: 0.83288, high: 0.83295, low: 0.83271, close: 0.83279, co: 0.83288, ch: 0.83295, cl: 0.83271, al: 0.83281, ah: 0.83305 },
-  { time: 1796245200, open: 0.83279, high: 0.83282, low: 0.83266, close: 0.83275, co: 0.83279, ch: 0.83282, cl: 0.83266, al: 0.83276, ah: 0.83292 },
-  { time: 1796248800, open: 0.83275, high: 0.83281, low: 0.83262, close: 0.83272, co: 0.83275, ch: 0.83281, cl: 0.83262, al: 0.83272, ah: 0.83291 },
-  { time: 1796252400, open: 0.83273, high: 0.83285, low: 0.83271, close: 0.83282, co: 0.83273, ch: 0.83285, cl: 0.83271, al: 0.83281, ah: 0.83297 },
-  { time: 1796256000, open: 0.83184, high: 0.83306, low: 0.83184, close: 0.83259, co: 0.83287, ch: 0.83291, cl: 0.83259, al: 0.83254, ah: 0.83376 },
-  { time: 1796259600, open: 0.83273, high: 0.83301, low: 0.83271, close: 0.833, co: 0.83273, ch: 0.83301, cl: 0.83271, al: 0.83282, ah: 0.83311 },
-  { time: 1796263200, open: 0.833, high: 0.83308, low: 0.83287, close: 0.83298, co: 0.833, ch: 0.83308, cl: 0.83287, al: 0.83297, ah: 0.83318 },
+  { time: 1796238000, open: 0.83311, high: 0.83318, low: 0.83286, close: 0.83288, co: null, ch: null, cl: null, al: 0.83296, ah: 0.83328 },
+  { time: 1796241600, open: 0.83288, high: 0.83295, low: 0.83271, close: 0.83279, co: null, ch: null, cl: null, al: 0.83281, ah: 0.83305 },
+  { time: 1796245200, open: 0.83279, high: 0.83282, low: 0.83266, close: 0.83275, co: null, ch: null, cl: null, al: 0.83276, ah: 0.83292 },
+  { time: 1796248800, open: 0.83275, high: 0.83281, low: 0.83262, close: 0.83272, co: null, ch: null, cl: null, al: 0.83272, ah: 0.83291 },
+  { time: 1796252400, open: 0.83273, high: 0.83285, low: 0.83271, close: 0.83282, co: null, ch: null, cl: null, al: 0.83281, ah: 0.83297 },
+  { time: 1796256000, open: 0.83184, high: 0.83306, low: 0.83184, close: 0.83259, co: 0.83287, ch: null, cl: 0.83259, al: 0.83254, ah: 0.83376 },
+  { time: 1796259600, open: 0.83273, high: 0.83301, low: 0.83271, close: 0.833, co: null, ch: null, cl: null, al: 0.83282, ah: 0.83311 },
+  { time: 1796263200, open: 0.833, high: 0.83308, low: 0.83287, close: 0.83298, co: null, ch: null, cl: null, al: 0.83297, ah: 0.83318 },
 ];
 const cols = (clean: boolean) => ({
   t: ROWS.map((r) => r.time), o: ROWS.map((r) => r.open), h: ROWS.map((r) => r.high), l: ROWS.map((r) => r.low), c: ROWS.map((r) => r.close),
@@ -31,9 +31,9 @@ const rawBars = (): FormationBar[] => barsOf(cols(false), 3600).bars;
 const ROLL = 5; // 03.12. 00:00
 const SELL = { side: 'sell' as const, entry: 0.83288, stop: 0.83342, emergencyStop: 0.8345, fixed: { tp1: 0.83229 } };
 
-test('barsOf: Struktur sauber, Bid/Ask-Felder gesetzt; ohne clean-Spalten wie bisher', tag, () => {
+test('barsOf: Tief sauber, Hoch roh, Bid/Ask-Felder gesetzt; ohne clean-Spalten wie bisher', tag, () => {
   const b = cleanBars()[ROLL];
-  expect(b).toMatchObject({ open: 0.83287, high: 0.83291, low: 0.83259, bidLow: 0.83184, bidHigh: 0.83306, askLow: 0.83254, askHigh: 0.83376 });
+  expect(b).toMatchObject({ open: 0.83287, high: 0.83306, low: 0.83259, bidLow: 0.83184, bidHigh: 0.83306, askLow: 0.83254, askHigh: 0.83376 });
   const raw = rawBars()[ROLL];
   expect(raw).toEqual({ time: 1796256000, open: 0.83184, high: 0.83306, low: 0.83184, close: 0.83259 });
 });
