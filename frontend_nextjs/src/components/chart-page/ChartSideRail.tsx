@@ -72,9 +72,13 @@ export function ChartSideRail({ title, form, cardOpen, favoritesOpen, tab, onTog
       </div>
       {favoritesOpen && (
         <div className="absolute inset-y-0 right-10 z-[60] flex w-72 flex-col border-l border-border bg-background" data-testid="chart-panel" data-panel="favorites">
-          <div className="flex h-[38px] shrink-0 items-center justify-between border-b border-border pl-3 pr-1.5">
-            <strong className="text-xs">{t('chart.card.favorites')}</strong>
+          {/* The X on the far right closes only the favorites, like the button „Favoriten“ in the rail (1215-A1.1) */}
+          <div className="flex h-[38px] shrink-0 items-center gap-1 border-b border-border pl-3 pr-1">
+            <strong className="flex-1 text-xs">{t('chart.card.favorites')}</strong>
             {favoritesAction}
+            <Button size="icon-xs" variant="ghost" className="rounded-md" hint={t('chart.favorites.close.hint')} aria-label={t('chart.favorites.close')} data-testid="favorites-panel-close" onClick={() => onToggle('favorites')}>
+              <X size={14} aria-hidden="true" />
+            </Button>
           </div>
           <div className="flex min-h-0 flex-1 flex-col" data-testid="favorites-panel">{favorites}</div>
         </div>

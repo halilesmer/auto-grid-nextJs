@@ -280,6 +280,28 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await expect(cardTab(page, 'trades')).toHaveAttribute('aria-selected', 'true');
   });
 
+  test('Das X oben rechts im Favoritenpanel schließt nur die Favoriten (1215-A1.1)', { tag: '@UI-22' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, worker, '&symbol=EURUSD');
+    await page.getByTestId('chart-rail-favorites').click();
+    await expect(page.getByTestId('chart-panel')).toHaveCount(2);
+    const favorites = page.locator('[data-testid="chart-panel"][data-panel="favorites"]');
+    const close = page.getByTestId('favorites-panel-close');
+    await expect(close).toHaveAccessibleName(msg('chart.favorites.close'));
+    // Top right of the favorites panel, right of the add button
+    const panelBox = (await favorites.boundingBox())!;
+    const closeBox = (await close.boundingBox())!;
+    const addBox = (await page.getByTestId('favorites-add').boundingBox())!;
+    expect(panelBox.x + panelBox.width - (closeBox.x + closeBox.width)).toBeLessThan(8);
+    expect(closeBox.y - panelBox.y).toBeLessThan(12);
+    expect(closeBox.x).toBeGreaterThanOrEqual(addBox.x + addBox.width);
+    await close.click();
+    await expect(favorites).toHaveCount(0);
+    await expect(page.getByTestId('chart-panel')).toHaveAttribute('data-panel', 'card');
+    await expect(page.getByTestId('chart-rail-favorites')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('chart-rail-card')).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('Die Karte ist beim ersten Besuch ab 1024 px offen, darunter zu', { tag: '@UI-22' }, async ({ page, worker }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
     await open(page, worker, '&symbol=EURUSD');
