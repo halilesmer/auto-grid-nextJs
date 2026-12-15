@@ -44,44 +44,57 @@ def bars(spec):
     return {x: {"time": x, "open": o, "high": h, "low": l, "close": c, "spread": s} for x, (o, h, l, c, s) in spec.items()}
 
 
+def cc(t, o, h, l, c, tf, m5, flags, point=0.01):
+    return ms.clean_columns(t, o, h, l, c, tf, m5, flags, point, 2)
+
+
 def test_saubere_kerze_ohne_spitze_und_ask_grenzen():
     t0 = D1
     m5 = bars({t0: (1.0, 1.1, 0.5, 0.6, 190), t0 + 300: (0.6, 0.8, 0.55, 0.7, 10), t0 + 600: (0.7, 0.9, 0.65, 0.8, 12)})
-    cols = ms.clean_columns([t0], [1.0], [0.8], 900, m5, {t0}, 0.01, 2)
+    cols = cc([t0], [1.0], [1.1], [0.5], [0.8], 900, m5, {t0})
     assert cols["co"] == [0.6]          # erste saubere M5 öffnet (Kerze begann mit Spitze)
     assert cols["cl"] == [0.55]
-    assert cols["ch"] == [0.9]
+    assert cols["ch"] == [None]         # das Hoch bleibt immer roh
     # Ask-Grenzen laufen über ALLE M5 (auch die markierte): min(low + s·point), max(high + s·point)
     assert cols["al"] == [pytest.approx(0.65)]          # 0.55 + 10·0.01 (0.5 + 1.9 = 2.4 ist größer)
     assert cols["ah"] == [pytest.approx(3.0)]           # 1.1 + 190·0.01
 
 
-def test_dip_nicht_ueber_min_open_close():
+def test_kerze_ohne_markierte_m5_bleibt_roh():
     t0 = D1
-    m5 = bars({t0: (1.0, 1.0, 0.9, 1.0, 10), t0 + 300: (1.0, 1.1, 1.0, 1.1, 10), t0 + 600: (1.1, 1.2, 1.1, 1.2, 10)})
-    # sauberer Dip 0.9 ist ok; mit markierter erster M5 und Open 0.7 (roh) bleibt der Dip bei min(open, close)
-    cols = ms.clean_columns([t0], [0.7], [1.2], 900, m5, set(), 0.01, 2)
-    assert cols["cl"][0] == 0.7
+    m5 = bars({t0: (1.0, 1.0, 0.9, 1.0, 10), t0 + 300: (1.0, 1.1, 1.0, 1.1, 10), t0 + 600: (1.1, 1.2, 1.0, 1.2, 10)})
+    # M5-Summe (Tief 0.9) und rohe Kerze (Tief 0.95) stimmen nicht überein: trotzdem null, kein cl < l
+    cols = cc([t0], [1.0], [1.2], [0.95], [1.2], 900, m5, set())
+    assert cols["co"] == [None] and cols["cl"] == [None] and cols["ch"] == [None]
 
 
-def test_alle_m5_markiert_nimmt_vorschluss():
+def test_dip_nicht_ueber_min_open_close_und_nicht_unter_l():
     t0 = D1
-    m5 = bars({t0: (1.0, 1.0, 0.5, 0.6, 190), t0 + 300: (0.6, 0.6, 0.4, 0.5, 190), t0 + 600: (0.5, 0.7, 0.5, 0.7, 190)})
-    cols = ms.clean_columns([t0, t0 + 900], [1.0, 0.7], [0.7, 0.7], 900,
-                            {**m5, **bars({t0 + 900: (0.7, 0.7, 0.7, 0.7, 10)})}, set(m5), 0.01, 2)
-    assert cols["co"][0] == 1.0 and cols["ch"][0] == 1.0 and cols["cl"][0] == 0.7  # erste Kerze: Vorschluss = eigener Open
+    m5 = bars({t0: (1.0, 1.0, 0.2, 1.0, 190), t0 + 300: (1.0, 1.1, 1.0, 1.1, 10), t0 + 600: (1.1, 1.2, 1.1, 1.2, 10)})
+    cols = cc([t0], [0.7], [1.2], [0.5], [1.2], 900, m5, {t0})
+    assert 0.5 <= cols["cl"][0] <= min(cols["co"][0], 1.2)
 
 
-def test_alle_markiert_mit_vorkerze():
+def test_alle_m5_markiert_oeffnung_nie_ueber_hoch():
     t0 = D1
-    m5 = bars({t0 - 900: (1.0, 1.0, 1.0, 1.0, 10), t0: (0.9, 0.9, 0.5, 0.6, 190)})
-    cols = ms.clean_columns([t0 - 900, t0], [1.0, 0.9], [1.0, 0.6], 900, m5, {t0}, 0.01, 2)
-    assert cols["co"][1] == 1.0
-    assert cols["ch"][1] == 1.0 and cols["cl"][1] == 0.6
+    m5 = bars({t0 - 900: (1.0, 1.0, 1.0, 1.0, 10), t0: (0.9, 0.9, 0.5, 0.6, 190), t0 + 300: (0.6, 0.6, 0.4, 0.5, 190),
+               t0 + 600: (0.5, 0.7, 0.5, 0.7, 190)})
+    flags = {t0, t0 + 300, t0 + 600}
+    cols = cc([t0 - 900, t0], [1.0, 0.9], [1.0, 0.9], [1.0, 0.5], [1.0, 0.7], 900, m5, flags)
+    assert cols["co"][1] == 0.9                     # min(Vorschluss 1.0, h 0.9): nie über dem rohen Hoch
+    assert 0.5 <= cols["cl"][1] <= min(cols["co"][1], 0.7)
+    assert cols["ch"] == [None, None]
+
+
+def test_alle_markiert_erste_kerze_ohne_vorkerze():
+    t0 = D1
+    m5 = bars({t0: (1.0, 1.0, 0.5, 0.6, 190)})
+    cols = cc([t0], [1.0], [1.0], [0.5], [0.6], 300, m5, {t0})
+    assert cols["co"] == [1.0] and cols["cl"] == [0.6]
 
 
 def test_kerze_ohne_m5_liefert_null():
-    cols = ms.clean_columns([D1], [1.0], [1.0], 900, {}, set(), 0.01, 2)
+    cols = cc([D1], [1.0], [1.0], [1.0], [1.0], 900, {}, set())
     assert cols["cl"] == [None] and cols["al"] == [None]
 
 
@@ -126,8 +139,30 @@ def test_echte_daten_h4_kopf_nicht_mehr_am_rollover_tief():
     d, m5 = _real_day()
     flags = ms.rollover_flags(sorted(m5), [m5[x]["spread"] for x in sorted(m5)])
     h4 = calendar.timegm((2026, 12, 3, 0, 0, 0))
-    cols = ms.clean_columns([h4], [0.83184], [0.83327], 14400, m5, flags, d["point"], d["digits"])
+    cols = ms.clean_columns([h4], [0.83184], [0.83335], [0.83184], [0.83327], 14400, m5, flags, d["point"], d["digits"])
     assert cols["cl"][0] > 0.83184       # Rollover-Dip 0.83184 zählt nicht mehr
     assert cols["co"][0] != 0.83184
+    assert cols["ch"][0] is None
     assert cols["al"][0] > 0.83229       # Ask-Grenze: Verkaufsziel 0.83229 wird nicht erreicht
     assert cols["cl"][0] <= min(cols["co"][0], 0.83327)
+
+
+def test_echte_daten_ganze_stunde_markiert_kein_hoch_ueber_roh():
+    """Stunde mit Spread 32–48 (Median 10): alle 12 M5 markiert. Früher: Hoch 2,5 Pips über dem rohen Hoch."""
+    import json
+    from pathlib import Path
+
+    d = json.loads((Path(__file__).parent.parent / "fixtures" / "rollover_wide_spread_hour.json").read_text())
+    m5 = {r[0]: {"time": r[0], "open": r[1], "high": r[2], "low": r[3], "close": r[4], "spread": r[5]} for r in d["m5"]}
+    flags = ms.rollover_flags(sorted(m5), [m5[x]["spread"] for x in sorted(m5)])
+    h1 = d["h1"][:2]  # 28.09. 23:00 und 29.09. 00:00
+    cols = ms.clean_columns([r[0] for r in h1], [r[1] for r in h1], [r[2] for r in h1], [r[3] for r in h1], [r[4] for r in h1],
+                            3600, m5, flags, 0.00001, 5)
+    t = h1[1]
+    day0 = t[0]
+    assert all(day0 + 300 * k in flags for k in range(12))   # alle 12 M5 der Stunde markiert
+    assert cols["ch"][1] is None
+    co, cl = cols["co"][1], cols["cl"][1]
+    assert co is not None and cl is not None
+    assert cl <= co <= t[2]                                  # Öffnung nie über dem rohen Hoch (Beispiel: 0,8576)
+    assert t[3] <= cl <= min(co, t[4])                       # Dip nie unter dem rohen Tief
