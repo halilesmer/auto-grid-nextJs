@@ -52,6 +52,11 @@ The history keeps a record per trade with `checked_to`. Closed records (target, 
 - A2.7: no arrow at the target measure of the head-and-shoulders (Z-OBO-04).
 - Not changed here: the harmonic D touch (structure), the head-and-shoulders and the trend continuation entries at the close (close entries have no wick fill).
 
-## Test change (UI-22)
+## Shared requests (UI-22) and the trend line
 
-`chart-one-chart.spec.ts` "Gleiche Kerzen-Anfragen werden geteilt" expected one H4 query per refresh. The formation search now asks `clean=true`, the chart does not, so there are two queries: one raw (chart, trend line) and one clean (formation search). The test now checks two queries, one of them clean, and no duplicate. The trend line of the chart (`useTrendPath`) still reads raw candles, so its zigzag can still show a rollover point that the formation search does not use.
+1107-A21.19 says: chart, formation search and trend line share one request and one 60-second refresh (`lib/sharedRates.ts`). The formation search now asks `clean=true`. To keep the sharing, without a clean chart:
+
+- `RatesRequest.clean` is `true` (formation search and trend line: candles are clean) or `'tail'` (chart on D1, H4, H1, M15, M5: candles stay raw).
+- The chart sends `clean=true` only for the refresh of the end piece, so this query is the same as the one of the search and they share it. The first load and the older pages of the chart ask no `clean`, so the whole chart view puts no M5 load on the worker. The chart ignores the clean columns (`barsOf(..., useClean=false)`) and draws the raw candles as MT5 does.
+- The trend line (`useTrendPath`) asks `clean: true` and builds the zigzag from the clean candles (decision 1214-A2.1.1 covers the trend zigzag). The chart zigzag and the zigzag of the formation use the same candles now.
+- The UI-22 test is as before: one H4 query per refresh. If the chart shows a range with another end than the search (a past moment, a custom range), the end piece query differs anyway (no sharing, as before) and it costs one small clean query of the last days.

@@ -1371,7 +1371,7 @@
   },
   "FRM-41": {
     "e2e": {
-      "datum": "2026-12-13",
+      "datum": "2026-12-15",
       "status": "passed",
       "tests": 5
     }
@@ -1597,6 +1597,13 @@
   "FRM-71": {
     "e2e": {
       "datum": "2026-12-14",
+      "status": "passed",
+      "tests": 10
+    }
+  },
+  "FRM-73": {
+    "e2e": {
+      "datum": "2026-12-15",
       "status": "passed",
       "tests": 10
     }

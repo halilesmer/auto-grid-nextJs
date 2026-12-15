@@ -388,11 +388,22 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await page.waitForTimeout(500);
     const after = worker.ratesQueries.slice(before);
     const h4 = after.filter((q) => tf(q, 'H4'));
-    // 1214-A2.1: the chart reads the raw candles, the formation search reads the clean ones (`clean=true`):
-    // two queries per range and refresh, one raw and one clean, and no duplicate of either
-    expect(h4.length).toBe(2);
-    expect(h4.filter((q) => new URLSearchParams(q).get('clean') === 'true').length).toBe(1);
+    expect(h4.length).toBe(1);
     // A second request with the same query would be a duplicate
     expect(new Set(after).size).toBe(after.length);
+  });
+  test('clean (1214-A2.1): die Suche fragt clean, das Endstück des Charts auch (geteilt), das erste Laden des Charts nicht', { tag: '@FRM-73' }, async ({ page, worker }) => {
+    await page.clock.install();
+    await open(page, worker, '&symbol=EURUSD&tf=H4');
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+    const h4 = (qs: string[]) => qs.filter((q) => new URLSearchParams(q).get('timeframe') === 'H4');
+    const isClean = (q: string) => new URLSearchParams(q).get('clean') === 'true';
+    const first = h4(worker.ratesQueries);
+    expect(first.some(isClean)).toBe(true); // Formationssuche
+    expect(first.some((q) => !isClean(q))).toBe(true); // erstes Laden des Charts: roh, kein M5-Aufwand
+    const before = worker.ratesQueries.length;
+    await page.clock.runFor(60_000);
+    await expect.poll(() => h4(worker.ratesQueries.slice(before)).length).toBeGreaterThanOrEqual(1);
+    expect(h4(worker.ratesQueries.slice(before)).every(isClean)).toBe(true);
   });
 });

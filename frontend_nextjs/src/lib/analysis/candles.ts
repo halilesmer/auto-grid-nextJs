@@ -117,6 +117,8 @@ export function isBar(p: ChartPoint): p is Bar {
 export function barsOf(
   rates: RateColumns,
   tfSec: number,
+  /** Nein: die `clean`-Spalten ignorieren und die rohen Kerzen liefern (Chart, das `clean` nur zum Teilen der Anfrage mitschickt) */
+  useClean = true,
 ): { bars: Bar[]; spread: (number | null)[]; invalid: MissingRange[] } {
   const bars: Bar[] = [];
   const spread: (number | null)[] = [];
@@ -124,7 +126,7 @@ export function barsOf(
   for (let i = 0; i < rates.t.length; i++) {
     const bar: Bar = { time: rates.t[i], open: rates.o[i], high: rates.h[i], low: rates.l[i], close: rates.c[i] };
     if ([bar.open, bar.high, bar.low, bar.close].every(Number.isFinite)) {
-      if (rates.co) {
+      if (useClean && rates.co) {
         // 1214-A2.1: die Struktur sieht die saubere Kerze, das Füllen die Bid-/Ask-Werte
         bar.bidLow = bar.low;
         bar.bidHigh = bar.high;

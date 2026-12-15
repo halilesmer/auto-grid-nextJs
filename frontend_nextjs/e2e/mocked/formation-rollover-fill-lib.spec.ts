@@ -38,6 +38,10 @@ test('barsOf: Struktur sauber, Bid/Ask-Felder gesetzt; ohne clean-Spalten wie bi
   expect(raw).toEqual({ time: 1796256000, open: 0.83184, high: 0.83306, low: 0.83184, close: 0.83259 });
 });
 
+test('barsOf ohne clean: Chart zeichnet die rohen Kerzen und ignoriert die Spalten', tag, () => {
+  expect(barsOf(cols(true), 3600, false).bars).toEqual(rawBars());
+});
+
 test('Trend devamı Satış: Rollover-Bid-Dip erreicht das Ziel nicht mehr (Ask-Tief 0,83254 > 0,83229)', tag, () => {
   const before = tradeStatusOf({ bars: rawBars(), entryIdx: 0, ...SELL });
   expect(before.kind).toBe('target');
