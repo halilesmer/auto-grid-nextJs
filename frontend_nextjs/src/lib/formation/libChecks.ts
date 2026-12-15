@@ -162,6 +162,8 @@ interface Measure {
   s: LibShape | null;
   target: number | null;
   entry: ReturnType<typeof chooseEntry> | null;
+  /** 1214-A2.3.4: das Ziel liegt von beiden Kanten aus hinter dem Einstieg (`chooseEntry` null), kein Handel */
+  behind: boolean;
   c: LibPoint | null;
   enter: EntryAt | null;
 }
@@ -177,7 +179,7 @@ function measureOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, 
   const touched = shape && entry && entry.price !== shape.first ? { ...shape, ...measureTouch(bars, es, cs, shape.p3, entry.price) } : shape;
   // Solange P3 kein fertiges Fraktal ist, gilt keine Berührung: K, LIB-12 und das Ziel warten (die Wendebewegung kann noch weiterlaufen)
   const s = touched && !fractalDone(bars, touched.p3, cs) ? { ...touched, touch: null } : touched;
-  const m: Measure = { s, target, entry, c: s ? s.c : correctionOf(pivots, cs, base.p1, base.p2), enter: null };
+  const m: Measure = { s, target, entry, behind: shape !== null && target !== null && entry === null, c: s ? s.c : correctionOf(pivots, cs, base.p1, base.p2), enter: null };
   m.enter = enterOf(env, tf, es, base, m, trendAt);
   return m;
 }
@@ -254,7 +256,7 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, p
   const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
   const { p1, p2 } = base;
   const m = measureOf(env, tf, es, base, p3, trendAt);
-  const { s, target, entry, c, enter } = m;
+  const { s, target, entry, behind, c, enter } = m;
   const fs = formStates(env, tf, es, base, m, trendAt);
   const last = bars.length - 1;
   const checks: Check[] = [];
@@ -320,14 +322,19 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: LibBase, p
   // am Schluss der Reife mit der ATR dieser Kerze, oder kein Einstieg (`enterOf`, 1207-A7.1)
   const entryPrice = s?.touch ? (enter?.price ?? null) : (entry?.price ?? null);
   // ohne gewählte Kante fehlt P3 (LIB-04); mit Kante, aber ohne Einstieg nach der Berührung lag der Schluss der Reife nicht jenseits der Kante (LIB-12)
+  // 1214-A2.3.4: liegt das Ziel von beiden Kanten aus hinter dem Einstieg, gibt es weder Einstieg noch Ziel (kein Handel)
   let entryReason: { entry?: string } = {};
-  if (!entry) entryReason = { entry: 'LIB-04' };
+  if (behind) entryReason = {};
+  else if (!entry) entryReason = { entry: 'LIB-04' };
   else if (entryPrice === null) entryReason = { entry: 'LIB-12' };
+  let tp1Reason: { tp1?: string } = {};
+  if (target === null) tp1Reason = { tp1: 'LIB-04' };
+  else if (behind) tp1Reason = { tp1: 'targetBehind' };
   return withTrade(
     candidate,
     env,
     tf,
-    { single: true, entry: entryPrice, stop: p2.price, tp1: target, reason: { ...entryReason, ...(target === null ? { tp1: 'LIB-04' } : {}) } },
+    { single: true, entry: entryPrice, stop: p2.price, tp1: behind ? null : target, reason: { ...entryReason, ...tp1Reason } },
     true,
     enter ? { entryIdx: enter.idx, fixed: true, entryBy: enter.by } : undefined,
   );
@@ -507,12 +514,15 @@ function lightOf(env: Env, tf: ContextTimeframe, base: Sided, main: boolean, win
   const touch = m.s?.touch ?? null;
   const enter = m.enter;
   if (windowStart !== undefined && (enter === null || enter.idx >= bars.length - 1 || bars[enter.idx].time < windowStart)) return null;
+  // 1214-A2.3.4 (wie TDF, 1214-A2.1): ohne Ziel auf der Gewinnseite ist die Basis mit der Berührung verbraucht; sie zeigt sich einmal, zum Schluss dieser Kerze
+  if (m.behind && touch && touch.idx < bars.length - 1) return null;
   libWork.light++;
   const side = tradeSideOf(es);
   const points: Candidate['points'] = { P1: anchorAt(bars, pair.p1.idx, pair.p1.price), P2: anchorAt(bars, pair.p2.idx, pair.p2.price) };
   if (m.s) points.P3 = anchorAt(bars, m.s.p3.idx, m.s.p3.price);
   if (touch) points.K = anchorAt(bars, touch.idx, touch.level);
   const c: Candidate = { code: 'LIB', side, tf, points, checks: [], drawings: [], verdict: 'invalid' };
+  if (m.behind && touch) c.trade = { entry: null, stop: pair.p2.price, emergencyStop: null, tp1: null, reason: { tp1: 'targetBehind' }, single: true };
   if (enter && m.target !== null) {
     const emergencyStop = emergencyStopOf(pair.p2.price, side, view.atr[enter.idx - (enter.by === 'close' ? 0 : 1)] ?? null);
     const status = tradeStatusOf({ bars, entryIdx: enter.idx, side, entry: enter.price, stop: pair.p2.price, emergencyStop, fixed: { tp1: m.target } });
@@ -550,10 +560,16 @@ function fullOf(c: Candidate, harmonics: Harmonics, cyphers: Cyphers): Candidate
   return l.full;
 }
 
-/** Reihenfolge unter den heutigen Basen: die wenigsten verletzten Form-Bedingungen, bei Gleichstand das jüngste Ende (P3, sonst P2); bei völligem Gleichstand die zuerst gemessene */
+/**
+ * 1214-A2.3.4 (wie TDF, 1214-A2.1): eine berührte Basis ohne Ziel auf der Gewinnseite (kein Handel) steht bei gleicher Zahl verletzter Bedingungen hinter den übrigen.
+ * Sonst könnte zum Schluss ihrer Berührung sie gezeigt werden statt eines Handels, der in derselben Kerze eingeht, und die Regel B verbärge diesen Handel für immer.
+ */
+const noTradeOf = (c: Candidate): number => (c.trade?.reason.tp1 === 'targetBehind' && c.points.K ? 1 : 0);
+
+/** Reihenfolge unter den heutigen Basen: die wenigsten verletzten Form-Bedingungen, bei Gleichstand die mit Handel (`noTradeOf`), dann das jüngste Ende (P3, sonst P2); bei völligem Gleichstand die zuerst gemessene */
 const compare = (a: Candidate, b: Candidate): number => {
   const recent = (c: Candidate) => lazy.get(c)!.base.p3?.idx ?? lazy.get(c)!.base.pair.p2.idx;
-  return missesOf(a) - missesOf(b) || recent(b) - recent(a);
+  return missesOf(a) - missesOf(b) || noTradeOf(a) - noTradeOf(b) || recent(b) - recent(a);
 };
 
 /**
@@ -563,7 +579,8 @@ const compare = (a: Candidate, b: Candidate): number => {
 function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, at: number, main: boolean): { recent: Candidate[]; earlier: Candidate[] } {
   const bars = env.views.get(tf)!.bars;
   const bases = sidedBases(bars, env.trends.get(tf)?.pivots ?? []);
-  const recent = bases.map((b) => lightOf(env, tf, b, main)!);
+  // ohne `windowStart` `null` nur für eine berührte Basis, deren Ziel hinter dem Einstieg lag, nach der Berührung (1214-A2.3.4)
+  const recent = bases.flatMap((b) => lightOf(env, tf, b, main) ?? []);
   if (bars.length === 0) return { recent, earlier: [] };
   const windowStart = historyStart(tf, at);
   let byTf = indexOf.get(ctx);

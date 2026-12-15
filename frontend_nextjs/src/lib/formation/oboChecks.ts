@@ -92,6 +92,35 @@ function targetOf(es: ZoneSide, h: number, neckAtBreak: number): number {
   return es === 'resistance' ? neckAtBreak - h : neckAtBreak + h;
 }
 
+/** Punkte einer Basis mit N1, N2 und rechter Schulter */
+type Full = { ls: ObPoint; n1: ObPoint; k: ObPoint; n2: ObPoint; rs: ObPoint };
+
+interface BreakTrade {
+  /** Schluss der Bruchkerze */
+  entry: number;
+  /** Hals − h an der Bruchkerze (Z-OBO-05) */
+  target: number;
+  /** Kopfhöhe h */
+  height: number;
+  /** 1214-A2.3.1: das Ziel liegt nicht auf der Gewinnseite des Einstiegs, es gibt keinen Handel */
+  behind: boolean;
+}
+
+/**
+ * Einstieg und Ziel eines Nackenbruchs (1214-A2.3.1); `evaluate` (gezeigter Kandidat) und `lightOf` (Auswahl) lesen beide diese Werte. Schließt die Bruchkerze
+ * schon jenseits des Ziels (große Bruchkerze oder steile Nackenlinie), liegt das Ziel hinter dem Einstieg. `tradeStatusOf` zählt ein Ziel nur auf der Gewinnseite,
+ * der Handel bliebe bis zum Stop offen. Regelbuch: liegt der Schluss weit jenseits der Linie und passt das CRV nicht, kein Trade.
+ */
+function breakTradeOf(bars: readonly FormationBar[], es: ZoneSide, p: Full, brk: number): BreakTrade {
+  const cs: ZoneSide = es === 'resistance' ? 'support' : 'resistance';
+  const times = { t1: bars[p.n1.idx].time, t2: bars[p.n2.idx].time };
+  const neck = (time: number) => necklineAt(times, p.n1, p.n2, time);
+  const height = Math.abs(p.k.price - neck(bars[p.k.idx].time));
+  const target = targetOf(es, height, neck(bars[brk].time));
+  const entry = bars[brk].close;
+  return { entry, target, height, behind: !(outward(cs, target) > outward(cs, entry)) };
+}
+
 /**
  * Zustände der Bedingungen, an denen die Auswahl misst (`FORM_IDS`, `EXCLUSION_IDS`): Form, Verhältnisse, Vortrend und die Ausschlüsse. `evaluate` und die
  * leichte Messung (`lightOf`) lesen dieselben Werte, also zählt `misses` in beiden gleich.
@@ -131,8 +160,6 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase): 
   const checks: Check[] = [];
   const add = (id: string, state: CheckState, value?: number, kind?: RuleKind) => checks.push(mk(id, state, value, kind));
 
-  const times = n1 && n2 ? { t1: bars[n1.idx].time, t2: bars[n2.idx].time } : null;
-  const neck = (time: number) => necklineAt(times!, n1!, n2!, time);
   const rsPending = rs === null || rs.idx + FRZ_PARAMS.neighbors > last;
   const brk = rs && n1 && n2 ? neckBreak(bars, cs, n1, n2, rs.idx) : null;
   const fs = formStates(view, tf, es, base, env.rules);
@@ -153,12 +180,9 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase): 
   const div = divergenceOf(env.trends.get(tf)!, es, ls.idx, k.idx);
   add('OBO-08', !div || div.a.wave === null || div.b.wave === null ? U : flag(div.strict));
   add('OBO-09', flag(OBO_PARAMS.timeframes.includes(tf)));
-  let target: number | null = null;
-  let height: number | null = null;
-  if (times && n1 && n2 && brk !== null) {
-    height = Math.abs(k.price - neck(bars[k.idx].time));
-    target = targetOf(es, height, neck(bars[brk].time));
-  }
+  const parts = n1 && n2 && rs && brk !== null ? breakTradeOf(bars, es, { ls, n1, k, n2, rs }, brk) : null;
+  const target = parts?.target ?? null;
+  const height = parts?.height ?? null;
   const atr = brk === null ? null : (view.atr[brk] ?? null);
   let meets: boolean | null = null;
   if (target !== null && atr !== null && rs) {
@@ -178,7 +202,7 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase): 
   add('OBO-13', fs['OBO-13']);
   add('OBO-14', fs['OBO-14']);
 
-  const drawings = n1 && n2 && rs ? drawingsOf(bars, es, { ls, n1, k, n2, rs }, brk, target, height) : [];
+  const drawings = n1 && n2 && rs ? drawingsOf(bars, es, { ls, n1, k, n2, rs }, brk, target, height, parts?.behind === true) : [];
   const withDrawings = checks.map((c) => ({
     ...c,
     drawings: [...new Set(drawings.filter((x) => x.rules.includes(c.id)).map((x) => x.id))],
@@ -207,21 +231,24 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase): 
   // B ist der Zielpunkt des Alarms: erst setzen, wenn das Urteil nicht mehr „im Aufbau“ ist
   if (brk !== null && n1 && n2 && verdict !== 'forming') points.B = anchorAt(bars, brk, bars[brk].close);
   const candidate: Candidate = { code: 'OBO', side: tradeSideOf(es), tf, points, checks: withDrawings, drawings, verdict, invalidBy, ...(pointHeld && brk !== null ? { pointHeld, heldPoint: anchorAt(bars, brk, bars[brk].close) } : {}) };
-  // Einstieg = Schluss der Ausbruchskerze (B), Stop = Spitze der rechten Schulter (OBO-13), ein festes Ziel = Hals − h (Z-OBO-05; kein TP2, 1203-P1.1)
+  // Einstieg = Schluss der Ausbruchskerze (B), Stop = Spitze der rechten Schulter (OBO-13), ein festes Ziel = Hals − h (Z-OBO-05; kein TP2, 1203-P1.1).
+  // 1214-A2.3.1: liegt das Ziel hinter dem Einstieg, gibt es kein Ziel und damit keinen Stand (kein Handel)
+  let tp1Reason: { tp1?: string } = {};
+  if (target === null) tp1Reason = { tp1: 'OBO-11' };
+  else if (parts?.behind) tp1Reason = { tp1: 'targetBehind' };
   const trade: TradeInput = {
     single: true,
     entry: brk !== null ? bars[brk].close : null,
     stop: rs ? rs.price : null,
-    tp1: target,
-    reason: { ...(brk === null ? { entry: 'OBO-11' } : {}), ...(rs ? {} : { stop: 'OBO-02' }), ...(target === null ? { tp1: 'OBO-11' } : {}) },
+    tp1: parts?.behind ? null : target,
+    reason: { ...(brk === null ? { entry: 'OBO-11' } : {}), ...(rs ? {} : { stop: 'OBO-02' }), ...tp1Reason },
   };
   // Stand nach dem Einstieg: Einstiegskerze = Bruchkerze, Not-SL mit der ATR dieser Kerze (Einstieg am Schluss, 1203-P1.3)
   return withTrade(candidate, env, tf, trade, true, brk === null ? undefined : { entryIdx: brk, fixed: true, entryBy: 'close' });
 }
 
-type Full = { ls: ObPoint; n1: ObPoint; k: ObPoint; n2: ObPoint; rs: ObPoint };
-
-function drawingsOf(bars: readonly FormationBar[], es: ZoneSide, p: Full, brk: number | null, target: number | null, height: number | null): Drawing[] {
+/** `behind` (1214-A2.3.1): das Ziel liegt hinter dem Einstieg; die Messung der Kopfhöhe (Z-OBO-04) bleibt, Zielmarke und Weg zum Ziel (Z-OBO-05, Z-OBO-08) fehlen */
+function drawingsOf(bars: readonly FormationBar[], es: ZoneSide, p: Full, brk: number | null, target: number | null, height: number | null, behind: boolean): Drawing[] {
   const at = (idx: number, price: number): Anchor => ({ time: bars[idx].time, price });
   const lastTime = bars[bars.length - 1].time;
   const side = tradeSideOf(es);
@@ -250,9 +277,9 @@ function drawingsOf(bars: readonly FormationBar[], es: ZoneSide, p: Full, brk: n
     const neckB = neckAt(bars[brk].time);
     out.push(
       { id: 'Z-OBO-04', tool: 'zigzag', anchors: [at(p.k.idx, p.k.price), at(p.k.idx, neckK), at(brk, neckB), at(brk, target)], rules: TRADE_RULES, side },
-      { id: 'Z-OBO-05', tool: 'label', anchors: [{ time: lastTime, price: target }], rules: TRADE_RULES, side, label: 'target' },
+      ...(behind ? [] : [{ id: 'Z-OBO-05', tool: 'label' as const, anchors: [{ time: lastTime, price: target }], rules: TRADE_RULES, side, label: 'target' as const }]),
       { id: 'Z-OBO-07', tool: 'zone', anchors: [at(brk, Math.min(neckB, bars[brk].close)), at(brk, Math.max(neckB, bars[brk].close))], rules: ids('OBO', [11]), side },
-      { id: 'Z-OBO-08', tool: 'trendline', anchors: [at(p.rs.idx, p.rs.price), at(brk, neckB), { time: lastTime, price: target }], rules: TRADE_RULES, side },
+      ...(behind ? [] : [{ id: 'Z-OBO-08', tool: 'trendline' as const, anchors: [at(p.rs.idx, p.rs.price), at(brk, neckB), { time: lastTime, price: target }], rules: TRADE_RULES, side }]),
     );
   }
   return out;
@@ -336,7 +363,7 @@ function missesOf(c: Candidate): number {
  * Gemerktes je Basis-Objekt (frühere Basen sind in `earlierIndexOf` dieselben Objekte): der Nackenbruch steht fest, sobald er da ist; ein beendeter Stand ändert sich nicht
  * mehr. `noBreakTo`: bis zu dieser Kerzenzahl (dieselbe Reihe) gab es keinen Bruch; eine kürzere Liste hat auch keinen, eine längere sucht erst ab dort (1204-A2.5).
  */
-const lightMemo = new WeakMap<OboBase, { brk?: number; noBreakTo?: { first: FormationBar; n: number }; ended?: ReturnType<typeof tradeStatusOf>; done?: Candidate }>();
+const lightMemo = new WeakMap<OboBase, { brk?: number; noBreakTo?: { first: FormationBar; n: number }; ended?: ReturnType<typeof tradeStatusOf>; done?: Candidate; behind?: boolean }>();
 
 /** Erster Bruch wie `neckBreak`, mit dem Gemerkten der Basis: eine Kerzenliste derselben Reihe, die nicht über `noBreakTo` reicht, hat keinen */
 function breakOf(bars: readonly FormationBar[], cs: ZoneSide, base: OboBase, memo: NonNullable<ReturnType<typeof lightMemo.get>>): number | null {
@@ -362,6 +389,9 @@ function lightOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase, wi
   const brk = breakOf(bars, cs, base, memo);
   if (brk !== null && memo.brk === undefined) memo.brk = brk;
   if (windowStart !== undefined && (brk === null || brk >= bars.length - 1 || bars[brk].time < windowStart)) return null;
+  // 1214-A2.3.1: ohne Ziel auf der Gewinnseite ist die Basis mit der Bruchkerze verbraucht (wie TDF, 1214-A2.1): sie zeigt sich einmal, zum Schluss dieser Kerze; danach ist
+  // sie kein Kandidat mehr (sonst bliebe ein alter Bruch ohne Handel die aktuelle Formation). Die Seite des Ziels hängt nur an Kerzen bis zum Bruch
+  if (memo.behind && brk !== null && brk < bars.length - 1) return null;
   // beendet vor der letzten Kerze: kein Kandidat mehr (`finishedBefore`), er wird nie gezeigt; dasselbe Objekt gilt für jede Messung bis zu ihr hin
   const done = memo.done;
   if (done && done.trade!.status!.endIdx! < bars.length - 1) return done;
@@ -373,11 +403,17 @@ function lightOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase, wi
   if (rs) points.RS = anchorAt(bars, rs.idx, rs.price);
   const c: Candidate = { code: 'OBO', side, tf, points, checks: [], drawings: [], verdict: 'invalid' };
   if (brk !== null && n1 && n2 && rs) {
-    const times = { t1: bars[n1.idx].time, t2: bars[n2.idx].time };
-    const neck = (time: number) => necklineAt(times, n1, n2, time);
-    const target = targetOf(es, Math.abs(k.price - neck(bars[k.idx].time)), neck(bars[brk].time));
-    const entry = bars[brk].close;
+    const { entry, target, behind } = breakTradeOf(bars, es, { ls, n1, k, n2, rs }, brk);
     const emergencyStop = emergencyStopOf(rs.price, side, view.atr[brk] ?? null);
+    if (behind) {
+      memo.behind = true;
+      if (brk < bars.length - 1) return null;
+      // zum Schluss der Bruchkerze: Einstieg ohne Ziel und ohne Stand (kein Handel), wie `evaluate`; `compare` reiht die Basis hinter die mit Handel
+      points.B = anchorAt(bars, brk, entry);
+      c.trade = { entry, stop: rs.price, emergencyStop, tp1: null, reason: { tp1: 'targetBehind' }, single: true };
+      lazy.set(c, { env, tf, es, base });
+      return c;
+    }
     // ein beendeter Stand gilt für jede Kerzenliste, die bis zu seiner Endkerze reicht (dieselben Kerzen, fester Einstieg, Stop und Ziel)
     const kept = memo.ended;
     const status =
@@ -394,12 +430,18 @@ function lightOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase, wi
 }
 
 /**
- * Reihenfolge unter den heutigen Basen: die wenigsten verletzten Form-Bedingungen, bei Gleichstand die mit fertiger rechter Schulter, dann die jüngste
+ * 1214-A2.3.1 (wie TDF, 1214-A2.1): eine Basis ohne Ziel auf der Gewinnseite (kein Handel) steht bei gleicher Zahl verletzter Bedingungen hinter den übrigen. Sonst könnte zum
+ * Schluss ihrer Bruchkerze diese Basis gezeigt werden statt eines Handels, der in derselben Kerze eingeht, und die Regel B verbärge diesen Handel für immer.
+ */
+const noTradeOf = (c: Candidate): number => (c.trade?.reason.tp1 === 'targetBehind' ? 1 : 0);
+
+/**
+ * Reihenfolge unter den heutigen Basen: die wenigsten verletzten Form-Bedingungen, bei Gleichstand die mit Handel (`noTradeOf`), dann die mit fertiger rechter Schulter, dann die jüngste
  * (Kerze der rechten Schulter, sonst des Kopfes); bei völligem Gleichstand die zuerst gemessene (Widerstand vor Unterstützung, jüngster Kopf zuerst).
  */
 const compare = (a: Candidate, b: Candidate): number => {
   const timeOf = (c: Candidate) => (c.points.RS ?? c.points.K).time;
-  return missesOf(a) - missesOf(b) || Number(!!b.points.RS) - Number(!!a.points.RS) || timeOf(b) - timeOf(a);
+  return missesOf(a) - missesOf(b) || noTradeOf(a) - noTradeOf(b) || Number(!!b.points.RS) - Number(!!a.points.RS) || timeOf(b) - timeOf(a);
 };
 
 /**
@@ -414,7 +456,9 @@ function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, at: numb
   for (const es of SIDES) {
     for (const base of basesOf(bars, es)) {
       current.add(baseKey({ es, base }));
-      recent.push(lightOf(env, tf, es, base)!);
+      // ohne `windowStart` `null` nur für eine Basis, deren Ziel hinter dem Einstieg lag, nach der Bruchkerze (1214-A2.3.1)
+      const c = lightOf(env, tf, es, base);
+      if (c) recent.push(c);
     }
   }
   if (bars.length === 0) return { recent, earlier: [] };

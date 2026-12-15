@@ -94,7 +94,8 @@ export function pendingEntryOf(c: Candidate, form: ScanFormation): PendingEntry 
     case '2618':
     case 'LIB': {
       const price = c.trade?.entry;
-      if (c.points.K || price === null || price === undefined) return null;
+      // 1214-A2.3: liegt das Ziel hinter dem Einstieg, wird der Handel nie eröffnet: keine wartende Linie
+      if (c.points.K || price === null || price === undefined || c.trade?.reason.tp1 === 'targetBehind') return null;
       // die Linie beginnt am ersten Punkt: so hat ihre Beschriftung links Platz
       return flat(price, (form === 'LIB' ? c.points.P1 : c.points.H1)?.time ?? null, 'touch');
     }
