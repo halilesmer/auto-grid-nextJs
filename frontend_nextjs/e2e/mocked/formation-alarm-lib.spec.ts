@@ -3,9 +3,10 @@
  * FRM-27 Alarm bei gültig und Zielpunkt, ohne Doppelmeldung
  */
 import { test, expect } from '@playwright/test';
-import { evaluateAlarm, hitKey, MEMORY_LIMIT, type AlarmRule, type AlarmSettings } from '../../src/lib/formation/alarm';
-import { parsePersonal } from '../../src/lib/formation/alarmPersonal';
-import { allState, effectiveRule, favoritesRule, getField, setAll, setField } from '../../src/lib/formation/alarmScope';
+import { ALL_TFS, evaluateAlarm, hitKey, MEMORY_LIMIT, type AlarmRule, type AlarmSettings } from '../../src/lib/formation/alarm';
+import { parsePersonal, personalValue } from '../../src/lib/formation/alarmPersonal';
+import { parseRows, rowsValue } from '../../src/lib/formation/alarmRows';
+import { allState, effectiveRule, favoritesRule, getField, reportsNothing, setAll, setField } from '../../src/lib/formation/alarmScope';
 import { parseLocal } from '../../src/lib/formation/alarmStore';
 import type { ScanFormation, ScanHit } from '../../src/lib/formation/scan';
 import type { Verdict } from '../../src/lib/formation/types';
@@ -147,7 +148,7 @@ frm51('Meldung trägt die Kanäle der Zeile', () => {
 
 /* ——— Zeilen der Matrix: Hepsi (drei Zustände) und Vorrang der eigenen Zeile ——— */
 
-const rule = (over: Partial<AlarmRule['events']> = {}, system = false, sound = false): AlarmRule => ({ events: { watch: false, valid: false, target: false, ...over }, system, sound });
+const rule = (over: Partial<AlarmRule['events']> = {}, system = false, sound = false): AlarmRule => ({ events: { watch: false, valid: false, target: false, ...over }, system, sound, tfs: { ...ALL_TFS } });
 const all = rule({ watch: true, valid: true, target: true }, true, true);
 
 frm51('Hepsi: alle, keine oder ein Teil; gesperrte Felder zählen nicht', () => {
@@ -164,7 +165,7 @@ frm51('Hepsi: alle, keine oder ein Teil; gesperrte Felder zählen nicht', () => 
 });
 
 frm51('Eigene Zeile hat Vorrang: auch ein Favorit nutzt dann nur seine Zeile', () => {
-  const prefs = { events: { watch: true, valid: true, target: false }, forms: ['ABCD'] as ScanFormation[], system: true, sound: false };
+  const prefs = { events: { watch: true, valid: true, target: false }, forms: ['ABCD'] as ScanFormation[], system: true, sound: false, tfs: { ...ALL_TFS } };
   const src = { accountId: 'A', own: ['A|GBPJPY'], rules: { 'A|GBPJPY': rule({ target: true }) }, favoritesEnabled: true, favoriteSymbols: new Set(['GBPJPY', 'EURUSD']), prefs };
   // Favorit mit eigener Zeile: nur die eigene
   expect(effectiveRule('GBPJPY', src)).toEqual(rule({ target: true }));
@@ -182,11 +183,61 @@ frm51('Eigene Zeile hat Vorrang: auch ein Favorit nutzt dann nur seine Zeile', (
 frm51('Der Speicher nimmt alte und neue Formen: Takip fehlt = aus, Produktzeilen werden geprüft', () => {
   const legacy = parsePersonal({ active: true, events: { valid: true, target: false }, forms: ['GAR'], system: true, sound: true });
   expect(legacy.prefs.events).toEqual({ watch: false, valid: true, target: false });
-  expect(favoritesRule(legacy.prefs)).toEqual({ events: { watch: false, valid: true, target: false }, system: true, sound: true });
+  expect(favoritesRule(legacy.prefs)).toEqual({ events: { watch: false, valid: true, target: false }, system: true, sound: true, tfs: ALL_TFS });
   expect(parsePersonal({ events: { watch: true } }).prefs.events.watch).toBe(true);
   const local = parseLocal(JSON.stringify({ enabled: ['A|X'], rules: { 'A|X': { events: { watch: true }, system: true }, 'A|Y': 'kaputt' }, memory: { 'A|X': { k1: { valid: true, target: false }, k2: { valid: true, target: false, watch: true }, k3: { valid: 'x', target: false } } } }));
   expect(local.rules).toEqual({ 'A|X': rule({ watch: true }, true, false) });
   expect(Object.keys(local.memory['A|X'])).toEqual(['k1', 'k2']);
   // Ältere Einträge ohne rules bleiben lesbar
   expect(parseLocal(JSON.stringify({ enabled: ['A|X'] })).rules).toEqual({});
+});
+
+/* ——— Zeiteinheiten der Matrix (1215-A1) ——— */
+
+const frm73 = (name: string, body: () => void) => test(name, { tag: '@FRM-74' }, body);
+
+frm73('Maske: alte Werte (0–31) lesen alle vier Zeiteinheiten als an, Bit 5–8 bedeuten aus', () => {
+  const rows = parseRows({ A: { rows: { OLD: 31, NONE: 0, H4OFF: 31 | (1 << 7), ALLOFF: 31 | (0b1111 << 5) } } });
+  expect(rows.rules['A|OLD'].tfs).toEqual(ALL_TFS);
+  expect(rows.rules['A|NONE'].tfs).toEqual(ALL_TFS);
+  expect(rows.rules['A|H4OFF'].tfs).toEqual({ M15: true, H1: true, H4: false, D1: true });
+  expect(reportsNothing(rows.rules['A|ALLOFF'])).toBe(true);
+  expect(reportsNothing(rows.rules['A|OLD'])).toBe(false);
+  // Hin und zurück; eine Zeile mit allen vier an behält die alte Zahl (kein Schreiben nach dem Update)
+  expect(rowsValue(rows)).toEqual({ A: { rows: { OLD: 31, NONE: 0, H4OFF: 31 | (1 << 7), ALLOFF: 31 | (0b1111 << 5) } } });
+});
+
+frm73('Zeile „Alle Favoriten“: fehlt das Feld, sind alle vier an; es wird gespeichert und gelesen', () => {
+  expect(parsePersonal({ events: { valid: true } }).prefs.tfs).toEqual(ALL_TFS);
+  const prefs = parsePersonal({ tfs: { M15: false, D1: false } }).prefs;
+  expect(prefs.tfs).toEqual({ M15: false, H1: true, H4: true, D1: false });
+  expect(parsePersonal(personalValue({ active: true, prefs })).prefs.tfs).toEqual(prefs.tfs);
+  expect(favoritesRule(prefs).tfs).toEqual(prefs.tfs);
+});
+
+frm73('evaluateAlarm: kein Treffer in einer abgewählten Zeiteinheit meldet; der Stand wird trotzdem gemerkt', () => {
+  const off: AlarmSettings = { ...settings, tfs: { M15: true, H1: true, H4: false, D1: true } };
+  const base = run([hit({ verdict: 'forming', target: false })], {}, true, off);
+  const next = run([hit({ verdict: 'valid', target: true })], base.memory, false, off);
+  expect(next.notices).toEqual([]);
+  // Später eingeschaltet: nichts wird nachgemeldet (der Stand ist gemerkt)
+  expect(run([hit({ verdict: 'valid', target: true })], next.memory, false, settings).notices).toEqual([]);
+  // Eine andere Zeiteinheit meldet weiter
+  const h1 = run([hit({ tf: 'H1', verdict: 'valid', target: true })], {}, false, off);
+  expect(h1.notices).toHaveLength(1);
+  // Ohne Angabe (alte Aufrufer) sind alle vier an
+  expect(run([hit({ verdict: 'valid', target: true })], {}, false, settings).notices).toHaveLength(1);
+});
+
+frm73('Hepsi berührt die Zeiteinheiten nicht; ein Zeiteinheit-Feld ändert nur sich', () => {
+  const closed = { ...all, tfs: { M15: false, H1: false, H4: false, D1: false } };
+  expect(setAll(rule(), true).tfs).toEqual(ALL_TFS);
+  expect(setAll(closed, true).tfs).toEqual(closed.tfs);
+  expect(setAll(closed, false).tfs).toEqual(closed.tfs);
+  expect(allState([closed])).toBe('all');
+  expect(allState([{ ...all, tfs: closed.tfs }, all])).toBe('all');
+  const one = setField(rule(), 'H1', false);
+  expect(one.tfs).toEqual({ M15: true, H1: false, H4: true, D1: true });
+  expect(getField(one, 'H1')).toBe(false);
+  expect(one.events).toEqual(rule().events);
 });

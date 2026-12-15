@@ -7,7 +7,7 @@ import { useAlarmAccount } from '@/hooks/useAlarmAccount';
 import { useFavorites } from '@/hooks/useFavorites';
 import { t } from '@/i18n';
 import type { AlarmEvent, AlarmRule } from '@/lib/formation/alarm';
-import { allState, FAVORITES_ROW, favoritesRule, setAll, setField, type RuleField } from '@/lib/formation/alarmScope';
+import { allState, FAVORITES_ROW, favoritesRule, setAll, setField, type AlarmField, type RuleField } from '@/lib/formation/alarmScope';
 import { withoutHistory, type HistoryEntry } from '@/lib/formation/alarmHistory';
 import { formationUrl, notificationPermission } from '@/lib/formation/alarmNotify';
 import { save, serverSnapshot, snapshot, subscribe, type Stored } from '@/lib/formation/alarmStore';
@@ -25,7 +25,7 @@ function changeRow(current: Stored, accountId: string, row: string, change: (rul
   const inherited = favoritesRule(current.prefs);
   if (row === FAVORITES_ROW) {
     const next = change(inherited);
-    return { ...current, prefs: { ...current.prefs, events: next.events, system: next.system, sound: next.sound } };
+    return { ...current, prefs: { ...current.prefs, events: next.events, system: next.system, sound: next.sound, tfs: next.tfs } };
   }
   const scope = `${accountId}|${row}`;
   return { ...current, rules: { ...current.rules, [scope]: change(current.rules[scope] ?? inherited) } };
@@ -53,7 +53,7 @@ export function useAlarmRules(accountId: string | null) {
     if (notificationPermission() === 'default') await Notification.requestPermission();
   }, []);
   const setRuleField = useCallback(
-    (row: string, field: RuleField, on: boolean) => {
+    (row: string, field: AlarmField, on: boolean) => {
       if (accountId === null) return;
       update((current) => changeRow(current, accountId, row, (rule) => setField(rule, field, on)));
       // Der Schalter speichert sofort; die Abfrage des Browsers kann offen bleiben

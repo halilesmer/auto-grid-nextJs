@@ -3,6 +3,7 @@
 import { useBarLoading } from '@/components/chart-page/ChartTopBarLoading';
 import { useRef, useState, type UIEvent } from 'react';
 import { Bell, BellOff, TrendingDown, TrendingUp } from 'lucide-react';
+import { WindowGrip } from '@/components/ui/window-move';
 import { AlarmMatrix } from '@/components/formation/AlarmMatrix';
 import AnimatedTabs from '@/components/ui/animated-tabs';
 import { Button } from '@/components/ui/button';
@@ -63,7 +64,7 @@ function HistoryList({ alarm }: { alarm: Alarm }) {
     );
   }
   return (
-    <ul aria-label={t('formation.alarm.history.list')} className="-mx-3 alarm-scroll flex max-h-80 flex-col overflow-y-auto border-y border-border" data-testid="formation-alarm-history">
+    <ul aria-label={t('formation.alarm.history.list')} className="-mx-3 alarm-scroll flex max-lg:max-h-80 flex-col overflow-y-auto border-y border-border lg:min-h-0 lg:flex-1" data-testid="formation-alarm-history">
       {history.map((entry, i) => {
         const form = t(`formation.form.${entry.form}` as MessageKey);
         const buy = entry.side === 'buy';
@@ -164,13 +165,17 @@ export function FormationAlarmMenu({ alarm, pastView = false, loading = false }:
       size="icon-sm"
       align="left"
       className="max-lg:mr-1"
-      panelClassName="w-[520px] max-w-[calc(100vw-1rem)]"
+      panelClassName="w-[760px] max-w-[calc(100vw-1rem)]"
+      movableId="formation-alarm"
       triggerProps={{ 'data-testid': 'formation-alarm', 'data-enabled': String(active), 'data-keep': '', disabled: pastView || barLoading, ...(barLoading ? { 'aria-busy': true } : {}) }}
     >
-      <div className="flex flex-col gap-3 p-3" data-testid="formation-alarm-panel" onScrollCapture={revealScrollbar}>
+      <div className={cn('flex flex-col gap-3 p-3', rest === null && 'lg:h-[min(720px,calc(100dvh-11rem))]')} data-testid="formation-alarm-panel" onScrollCapture={revealScrollbar}>
         <div className="flex flex-col gap-0.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold">{t('formation.alarm.menu')}</span>
+          <div data-window-header className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1">
+              <WindowGrip className="-ml-1" hint={t('formation.alarm.move.hint')} />
+              <span className="text-sm font-semibold">{t('formation.alarm.menu')}</span>
+            </span>
             <Switch id="formation-alarm-active" checked={on} onChange={alarm.setActive} label={t(on ? 'formation.alarm.active' : 'formation.alarm.inactive')} hint={t('formation.alarm.active.hint')} />
           </div>
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums" data-testid="formation-alarm-status">
@@ -206,7 +211,7 @@ export function FormationAlarmMenu({ alarm, pastView = false, loading = false }:
               </div>
             </>
           ) : (
-            <div className={cn('alarm-scroll -mx-1 flex max-h-[calc(100dvh-22rem)] min-h-40 flex-col gap-3 overflow-y-auto px-1', !on && 'opacity-60')} data-testid="formation-alarm-settings" data-dimmed={String(!on)}>
+            <div className={cn('alarm-scroll -mx-1 flex max-lg:max-h-[calc(100dvh-22rem)] min-h-40 flex-col gap-3 overflow-y-auto px-1 lg:min-h-0 lg:flex-1', !on && 'opacity-60')} data-testid="formation-alarm-settings" data-dimmed={String(!on)}>
           <AlarmMatrix alarm={alarm} />
           <p className="rounded-md border border-info/30 bg-info/10 px-2 py-1.5 text-xs text-foreground" data-testid="formation-alarm-banner">
             {t('formation.alarm.pageOnly')}

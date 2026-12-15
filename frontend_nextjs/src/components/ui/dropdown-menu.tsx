@@ -1,9 +1,10 @@
 'use client';
 
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { cn } from '@/lib/utils';
 import { Button, type ButtonProps } from './button';
+import { WindowControlsProvider, useMovableWindow } from './window-move';
 import { Tooltip, type HintContent } from './tooltip';
 
 const CloseContext = createContext<() => void>(() => {});
@@ -16,10 +17,10 @@ const inOtherDialog = (target: EventTarget | null, own: Element | null) => {
 };
 
 /** Das Panel selbst. Beim Schließen läuft die Ausblend-Animation (~320 ms); in dieser Zeit nimmt es keine Zeigerereignisse mehr an, sonst fängt ein schon geschlossenes Panel Klicks auf darunterliegende Bedienelemente ab (plan 1106-A4.16.2). */
-function MenuPanel({ panelRef, popover, className, children }: { panelRef: React.RefObject<HTMLDivElement | null>; popover: boolean; className: string; children: ReactNode }) {
+function MenuPanel({ panelRef, popover, className, children, ...rest }: { panelRef: React.RefObject<HTMLDivElement | null>; popover: boolean; className: string; children: ReactNode } & Pick<HTMLAttributes<HTMLDivElement>, 'role' | 'aria-label' | 'onPointerDown' | 'onDoubleClick'>) {
   const present = useIsPresent();
   return (
-    <motion.div ref={panelRef} data-dropdown-panel popover={popover ? 'manual' : undefined} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className={cn(className, !present && 'pointer-events-none')}>
+    <motion.div {...rest} ref={panelRef} data-dropdown-panel popover={popover ? 'manual' : undefined} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className={cn(className, !present && 'pointer-events-none')}>
       {children}
     </motion.div>
   );
@@ -42,6 +43,8 @@ interface DropdownMenuProps {
   fitHeight?: boolean;
   /** Panel in der obersten Ebene (popover) unter dem Auslöser: für Auslöser in einem Scroll-Container, der ein absolutes Panel abschneiden würde (UI-25). */
   floating?: boolean;
+  /** Panel verschiebbar (1215-A1): Kennung für die gemerkte Position (`window-move`); Panel wird ein `dialog`. Pos1 und Doppelklick bringen es unter den Auslöser zurück. */
+  movableId?: string;
   /** Zusätzliche Attribute des Auslöser-Buttons (z. B. data-testid, Klassen). */
   triggerProps?: Omit<ButtonProps, 'hint' | 'variant' | 'size' | 'onClick' | 'aria-label' | 'aria-expanded' | 'children'> &
     Record<`data-${string}`, string>;
@@ -64,6 +67,7 @@ export function DropdownMenu({
   panelClassName,
   fitHeight = false,
   floating = false,
+  movableId,
   triggerProps,
   children,
 }: DropdownMenuProps) {
@@ -72,12 +76,30 @@ export function DropdownMenu({
   const [placementRevision, setPlacementRevision] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  // Verschieben nur auf breiten Bildschirmen (13–26 Zoll); schmal bleibt die Randkorrektur unten wie bisher
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    if (!movableId) return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const sync = () => setWide(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, [movableId]);
+  const movable = movableId !== undefined && wide;
+  const move = useMovableWindow({ elRef: panelRef, windowId: movableId, kind: 'window', active: open && movable, anchored: true });
+  const movedTo = move.style.translate;
+  // Position des verschiebbaren Panels: `translate` imperativ, wie die Randkorrektur unten (die Einblend-Animation setzt `transform`)
+  useLayoutEffect(() => {
+    if (movable && panelRef.current) panelRef.current.style.translate = movedTo === 'none' ? '' : movedTo;
+  }, [movable, movedTo, open]);
 
   // Panel seitlich in den Bildschirm schieben (schmale Ansicht, Auslöser nah am Rand). `translate`
   // statt `transform`: die Einblend-Animation setzt transform.
   useLayoutEffect(() => {
     const panel = panelRef.current;
     if (!open || !panel) return;
+    if (movable) return; // verschiebbar: die Position gehört `useMovableWindow`
     panel.style.translate = '';
     if (side === 'right') {
       const trigger = ref.current?.getBoundingClientRect();
@@ -111,7 +133,7 @@ export function DropdownMenu({
     if (right > window.innerWidth - margin) dx = window.innerWidth - margin - right;
     if (left + dx < margin) dx = margin - left;
     if (dx) panel.style.translate = `${Math.round(dx)}px 0`;
-  }, [open, side, align, floating, fitHeight, placementRevision]);
+  }, [open, side, align, floating, fitHeight, placementRevision, movable]);
 
   useEffect(() => {
     if (!open) return;
@@ -122,7 +144,8 @@ export function DropdownMenu({
     const onKey = (e: KeyboardEvent) => {
       if (inOtherDialog(e.target, ref.current)) return;
       // Im Textfeld und in der Auswahlliste des Panels bleiben Pos1/Ende und Pfeile beim Cursor
-      if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) && (ref.current?.contains(document.activeElement) || panelRef.current?.contains(document.activeElement))) {
+      // Der Tutamak des verschiebbaren Panels hat eigene Pfeil- und Pos1-Tasten
+      if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) && !(e.target instanceof Element && e.target.closest('[data-window-grip]')) && (ref.current?.contains(document.activeElement) || panelRef.current?.contains(document.activeElement))) {
         const buttons = Array.from(panelRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
         const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
         let next = (current + (e.key === 'ArrowUp' ? -1 : 1) + buttons.length) % buttons.length;
@@ -153,8 +176,19 @@ export function DropdownMenu({
 
   const panel = <AnimatePresence>
         {open && (
-          <MenuPanel panelRef={panelRef} popover={popover} className={cn('absolute z-50 w-56 overflow-hidden rounded-xl border border-border bg-popover shadow-2xl', side === 'top' ? 'bottom-full mb-2' : 'top-full mt-2', align === 'right' ? 'right-0' : 'left-0', panelClassName)}>
-            <CloseContext.Provider value={() => setOpen(false)}>{children}</CloseContext.Provider>
+          <MenuPanel
+            panelRef={panelRef}
+            popover={popover}
+            className={cn('absolute z-50 w-56 overflow-hidden rounded-xl border border-border bg-popover shadow-2xl', side === 'top' ? 'bottom-full mb-2' : 'top-full mt-2', align === 'right' ? 'right-0' : 'left-0', panelClassName)}
+            {...(movable ? { role: 'dialog', 'aria-label': label, onPointerDown: move.handlers.onPointerDown, onDoubleClick: move.handlers.onDoubleClick } : {})}
+          >
+            {movable ? (
+              <WindowControlsProvider value={move.controls}>
+                <CloseContext.Provider value={() => setOpen(false)}>{children}</CloseContext.Provider>
+              </WindowControlsProvider>
+            ) : (
+              <CloseContext.Provider value={() => setOpen(false)}>{children}</CloseContext.Provider>
+            )}
           </MenuPanel>
         )}
       </AnimatePresence>;

@@ -27,14 +27,14 @@ async function open(page: Page, worker: MockWorker, local: Record<string, unknow
 }
 
 test.describe('FRM-52 Alarm-Matrix', () => {
-  test('Geschichte links, Einstellungen rechts; das Menü öffnet auf dem Verlauf und ist 520 px breit', { tag: '@FRM-52' }, async ({ page, worker }) => {
+  test('Geschichte links, Einstellungen rechts; das Menü öffnet auf dem Verlauf und ist 760 px breit', { tag: '@FRM-52' }, async ({ page, worker }) => {
     await open(page, worker, {}, 'history');
     const tabs = page.getByTestId('formation-alarm-panel').getByRole('tab');
     await expect(tabs.first()).toContainText(msg('formation.alarm.tab.history'));
     await expect(tabs.last()).toContainText(msg('formation.alarm.tab.settings'));
     await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
     const width = (await page.getByTestId('formation-alarm-panel').evaluate((el) => (el.parentElement ?? el).getBoundingClientRect().width));
-    expect(Math.round(width)).toBe(520);
+    expect(Math.round(width)).toBe(760);
   });
 
   test('Spalten, Gruppenköpfe und Zeilen: Alle Favoriten und jedes Produkt mit eigenem Alarm', { tag: '@FRM-52' }, async ({ page, worker }) => {
@@ -161,7 +161,7 @@ test.describe('FRM-52 Alarm-Matrix', () => {
     await page.getByTestId('alarm-all-header').click();
     for (const row of ['favorites', 'US30']) await expect(page.getByTestId(`alarm-all-${row}`)).toHaveAttribute('aria-checked', 'false');
     await expect.poll(() => worker.userPrefs.admin.formation_alarm).toMatchObject({ events: { watch: false, valid: false, target: false }, system: false, sound: false });
-    await expect.poll(() => stored(worker).rules[`${DEMO_ID}|US30`]).toEqual({ events: { watch: false, valid: false, target: false }, system: false, sound: false });
+    await expect.poll(() => stored(worker).rules[`${DEMO_ID}|US30`]).toEqual({ events: { watch: false, valid: false, target: false }, system: false, sound: false, tfs: { M15: true, H1: true, H4: true, D1: true } });
     // Eine einzelne Zelle macht die Zeile wieder „mixed“
     await page.getByTestId('alarm-cell-US30-sound').click();
     await expect(page.getByTestId('alarm-all-US30')).toHaveAttribute('aria-checked', 'mixed');

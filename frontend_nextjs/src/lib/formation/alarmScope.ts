@@ -2,7 +2,7 @@
  * Zeilen der Alarm-Matrix (1202-A3): „Alle Favoriten“ und je Produkt eine eigene Zeile. Reine Funktionen ohne React und Speicher.
  * Die Zeile „Alle Favoriten“ ist `prefs` (Ereignisse, Systemmeldung, Ton; Worker). Die Produktzeilen liegen je Konto im Worker (`rules`, alarmRows.ts).
  */
-import { ALARM_EVENTS, type AlarmEvent, type AlarmRule } from './alarm';
+import { ALARM_EVENTS, ALARM_TFS, ALL_TFS, type AlarmEvent, type AlarmRule, type AlarmTf } from './alarm';
 import type { AlarmPrefs } from './alarmPersonal';
 
 export const FAVORITES_ROW = 'favorites';
@@ -11,13 +11,23 @@ export const FAVORITES_ROW = 'favorites';
 export const RULE_FIELDS = ['watch', 'valid', 'target', 'system', 'sound'] as const;
 export type RuleField = (typeof RULE_FIELDS)[number];
 
-export const favoritesRule = (prefs: AlarmPrefs): AlarmRule => ({ events: { ...prefs.events }, system: prefs.system, sound: prefs.sound });
+/** Die Zeiteinheiten-Spalten (1215-A1): hinter den Kanälen; „Hepsi“ (`RULE_FIELDS`) berührt sie nie */
+export const TF_FIELDS = ALARM_TFS;
+export type AlarmField = RuleField | AlarmTf;
+export const isTfField = (field: AlarmField): field is AlarmTf => (ALARM_TFS as readonly string[]).includes(field);
 
-export function getField(rule: AlarmRule, field: RuleField): boolean {
+export const favoritesRule = (prefs: AlarmPrefs): AlarmRule => ({ events: { ...prefs.events }, system: prefs.system, sound: prefs.sound, tfs: { ...prefs.tfs } });
+
+/** Keine Zeiteinheit gewählt: die Zeile meldet nichts (Hinweis „· bildirmez“) */
+export const reportsNothing = (rule: AlarmRule): boolean => ALARM_TFS.every((tf) => !rule.tfs[tf]);
+
+export function getField(rule: AlarmRule, field: AlarmField): boolean {
+  if (isTfField(field)) return rule.tfs[field];
   return field === 'system' || field === 'sound' ? rule[field] : rule.events[field];
 }
 
-export function setField(rule: AlarmRule, field: RuleField, on: boolean): AlarmRule {
+export function setField(rule: AlarmRule, field: AlarmField, on: boolean): AlarmRule {
+  if (isTfField(field)) return { ...rule, tfs: { ...rule.tfs, [field]: on } };
   return field === 'system' || field === 'sound' ? { ...rule, [field]: on } : { ...rule, events: { ...rule.events, [field]: on } };
 }
 
@@ -42,7 +52,8 @@ export function parseRule(value: unknown): AlarmRule | null {
   if (typeof value !== 'object' || value === null) return null;
   const v = value as { events?: Record<string, unknown>; system?: unknown; sound?: unknown };
   const events = typeof v.events === 'object' && v.events !== null ? v.events : {};
-  return { events: { watch: events.watch === true, valid: events.valid === true, target: events.target === true }, system: v.system === true, sound: v.sound === true };
+  // Alte Einträge kennen keine Zeiteinheiten: alle vier an (1215-A1)
+  return { events: { watch: events.watch === true, valid: events.valid === true, target: events.target === true }, system: v.system === true, sound: v.sound === true, tfs: { ...ALL_TFS } };
 }
 
 export interface RuleSources {

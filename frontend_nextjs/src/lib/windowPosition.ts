@@ -44,12 +44,14 @@ export interface ClampInput {
   headerBottom: number;
   /** `header`: yalnız başlık ekranda kalmalı (A2.5); `full`: pencerenin tamamı ekranda kalmalı (soru pencereleri, A2.7) */
   mode: 'header' | 'full';
+  /** Sol üst köşe kayma sıfırken (verilmezse ekranın ortası). Zile bağlı açılır paneller kendi yerini verir (1215-A1). */
+  baseLeft?: number; baseTop?: number;
 }
 
 /** Kaymayı kuralın içine çeker. Pencere ortalanmışken sol üst köşe ((vw − w) / 2, (vh − h) / 2) noktasındadır. */
 export function clampOffset(o: WindowOffset, c: ClampInput): WindowOffset {
-  const baseLeft = (c.vw - c.w) / 2;
-  const baseTop = (c.vh - c.h) / 2;
+  const baseLeft = c.baseLeft ?? (c.vw - c.w) / 2;
+  const baseTop = c.baseTop ?? (c.vh - c.h) / 2;
   let minX: number, maxX: number, minY: number, maxY: number;
   if (c.mode === 'full') {
     minX = -baseLeft;

@@ -57,7 +57,7 @@ const WindowControls = createContext<Controls | null>(null);
 export const WindowControlsProvider = WindowControls.Provider;
 
 /** Başlığın solundaki altı noktalı tutamak: taşıma ipucu, çift tık ve ok tuşları. `chrome={false}` pencereler kendi başlıklarına koyar. */
-export function WindowGrip({ className }: { className?: string }) {
+export function WindowGrip({ className, hint }: { className?: string; /** Kendi ipucu metni (varsayılan: ortalar); zile bağlı pencere "geri getirir" der */ hint?: string }) {
   const t = useT();
   const controls = useContext(WindowControls);
   if (!controls) return null;
@@ -71,7 +71,7 @@ export function WindowGrip({ className }: { className?: string }) {
     e.stopPropagation();
   };
   return (
-    <Tooltip content={t('ui.window.move.hint')}>
+    <Tooltip content={hint ?? t('ui.window.move.hint')}>
       <button
         type="button"
         data-window-grip
@@ -95,9 +95,11 @@ interface Options {
   active: boolean;
   /** Açan (üstteki) pencerenin öğesi */
   getParent?: () => HTMLElement | null;
+  /** Pencere ekranın ortasında değil, bir düğmeye bağlı açılır (zilin altı): sıfır kaymadaki yer öğenin kendi doğal yeridir; geri getirmek ortalamaz (1215-A1.7) */
+  anchored?: boolean;
 }
 
-export function useMovableWindow({ elRef, windowId, kind, active, getParent }: Options) {
+export function useMovableWindow({ elRef, windowId, kind, active, getParent, anchored = false }: Options) {
   const [offset, setOffset] = useState<WindowOffset>({ dx: 0, dy: 0 });
   const offsetRef = useRef(offset);
   const rawRef = useRef<WindowOffset | null>(null);
@@ -119,8 +121,9 @@ export function useMovableWindow({ elRef, windowId, kind, active, getParent }: O
     const h = el.offsetHeight;
     // Animasyon sırasında ölçek 1 değildir; başlığın alt kenarı pencere yüksekliğiyle sınırlı alınır
     const headerBottom = hr ? Math.min(h, hr.bottom - er.top + el.scrollTop) : Math.min(h, 56);
-    return clampOffset(want, { vw, vh, w: el.offsetWidth, h, headerBottom, mode: kind === 'question' ? 'full' : 'header' });
-  }, [elRef, kind]);
+    const base = anchored ? { baseLeft: er.left - offsetRef.current.dx, baseTop: er.top - offsetRef.current.dy } : {};
+    return clampOffset(want, { vw, vh, w: el.offsetWidth, h, headerBottom, mode: kind === 'question' ? 'full' : 'header', ...base });
+  }, [elRef, kind, anchored]);
 
   const apply = useCallback((next: WindowOffset) => {
     offsetRef.current = next;
