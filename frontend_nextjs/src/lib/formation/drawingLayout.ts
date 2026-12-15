@@ -384,17 +384,18 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
         const [p0, p1] = pts;
         if (!p0 || !p1) return prims;
         const rsi = RSI_ZONES.has(d.id);
+        const mast = d.label === 'mast';
         const py = (price: number) => (rsi ? yRsi(price) : y(price));
         const ya = py(p0.a.price);
         const yb = py(p1.a.price);
         if (p0.px === null || ya === null || yb === null) return prims;
         const x2 = p1.px === null || p1.a.time >= lastBar.time ? width : p1.px;
         const x1 = Math.max(0, p0.px);
-        prims.push({ kind: 'rect', x: x1, y: Math.min(ya, yb), w: Math.max(0, x2 - x1), h: Math.max(2, Math.abs(ya - yb)), tone: rsi ? 'mark' : 'zone', ...(rsi ? {} : { role: 'zone' as const }), dashed: true });
+        prims.push({ kind: 'rect', x: x1, y: Math.min(ya, yb), w: Math.max(0, x2 - x1), h: Math.max(2, Math.abs(ya - yb)), tone: rsi || mast ? 'mark' : 'zone', ...(rsi || mast ? {} : { role: 'zone' as const }), dashed: true });
         if (!rsi) {
-          const label = text(forming ? 'formation.draw.zonePossible' : 'formation.draw.zone');
+          const label = text(mast ? 'formation.draw.mast' : forming ? 'formation.draw.zonePossible' : 'formation.draw.zone');
           const place = zoneLabelSpot(label, { x1, x2, top: Math.min(ya, yb), bottom: Math.max(ya, yb) });
-          prims.push({ kind: 'text', x: place.x, y: place.y, text: label, tone: 'zone', anchor: place.anchor });
+          prims.push({ kind: 'text', x: place.x, y: place.y, text: label, tone: mast ? 'mark' : 'zone', anchor: place.anchor });
         }
         return prims;
       }

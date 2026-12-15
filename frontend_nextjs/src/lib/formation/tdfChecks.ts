@@ -568,6 +568,8 @@ function drawingsOf(d: DrawInput): Drawing[] {
   const { bars, es, base, imp, zoneH, floor, brk, pl, target, goal, last } = d;
   const at = (p: ObPoint): Anchor => ({ time: bars[p.idx].time, price: p.price });
   const lastTime = bars[last].time;
+  // Flaggenlinien enden mit dem Ausbruch (1214-A2.2.2); ohne Ausbruch laufen sie bis zur letzten Kerze
+  const lineEnd = brk === null ? lastTime : bars[brk].time;
   const side = sideOf(es);
   const out: Drawing[] = [];
   const h1 = base.h1;
@@ -575,11 +577,11 @@ function drawingsOf(d: DrawInput): Drawing[] {
 
   if (base.form === 'flag') {
     const line = (time: number) => lineAt(bars, h1, base.f1, time);
-    out.push({ id: 'Z-TDF-01a', tool: 'trendline', anchors: [at(h1), at(base.f1), { time: lastTime, price: line(lastTime) }], rules: n2([11, 13]), side });
-    const copyLast = base.c1.price + line(lastTime) - line(bars[base.c1.idx].time);
-    out.push({ id: 'Z-TDF-01b', tool: 'trendline', anchors: [at(base.c1), { time: lastTime, price: copyLast }], rules: n2([12, 15]), side });
+    out.push({ id: 'Z-TDF-01a', tool: 'trendline', anchors: [at(h1), at(base.f1), { time: lineEnd, price: line(lineEnd) }], rules: n2([11, 13]), side });
+    const copyLast = base.c1.price + line(lineEnd) - line(bars[base.c1.idx].time);
+    out.push({ id: 'Z-TDF-01b', tool: 'trendline', anchors: [at(base.c1), { time: lineEnd, price: copyLast }], rules: n2([12, 15]), side });
   }
-  if (base.form === 'flag' && imp.s) out.push({ id: 'Z-TDF-02', tool: 'zone', anchors: [at(imp.s), at(h1)], rules: n2([10]), side });
+  if (base.form === 'flag' && imp.s) out.push({ id: 'Z-TDF-02', tool: 'zone', anchors: [at(imp.s), at(h1)], rules: n2([10]), side, label: 'mast' });
   if (base.form !== 'flag') {
     const rules = n2([ZONE_RULE[base.form]]);
     out.push({ id: 'Z-TDF-04', tool: 'zone', anchors: [{ time: bars[h1.idx].time, price: zoneH.bottom }, { time: lastTime, price: zoneH.top }], rules, side });

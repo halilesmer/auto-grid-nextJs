@@ -216,6 +216,8 @@ export function FormationTrade({ hit, digits, nowSec }: { hit: ScanHit; digits: 
     if (status.kind === 'breakeven' && status.tp2Fill !== undefined) return sub ? 'formation.trade.status.breakeven.sub' : 'formation.trade.status.breakeven12';
     if (open) return sub ? `formation.trade.status.${status.kind}.big.sub` : `formation.trade.status.${status.kind === 'tp12' ? 'tp12.big' : 'tp1'}`;
     // „Seviye 1“ ist ein Begriff von AB=CD; bei Harmoniken liegt der Einstieg am D-Level
+    // Flagge mit zwei Zielen (TDF): kein D-Level; Einstieg ist der Ausbruchsschluss (1214-A2.2.3)
+    if (status.kind === 'open' && sub && candidate.code === 'TDF') return 'formation.trade.status.open.sub.tdf';
     if (status.kind === 'open' && sub && candidate.code !== 'ABCD') return 'formation.trade.status.open.sub.harmonic';
     if (status.kind === 'open' && sub && level !== null) return 'formation.trade.status.open.sub.ext';
     return `formation.trade.status.${status.kind}${sub ? '.sub' : ''}`;
