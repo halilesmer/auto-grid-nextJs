@@ -43,7 +43,7 @@ export function useTrendPath(
     if (!enabled || !tf || !symbol || !clockReady) return null;
     // Anfang des Chart-Fensters wie im Chart selbst (auch bei „alles“ und gekürztem Zeitraum)
     const chartFrom = ratesWindow(rangeFrom, rangeTo, TIMEFRAME_SEC[tf]).from;
-    return { accountId, symbol, timeframe: tf, from: chartFrom - HISTORY_DAYS[tf] * DAY_SEC, to: rangeTo };
+    return { accountId, symbol, timeframe: tf, from: chartFrom - HISTORY_DAYS[tf] * DAY_SEC, to: rangeTo, clean: true };
   }, [enabled, tf, symbol, clockReady, accountId, rangeFrom, rangeTo]);
   const rates = useMarketRates(request, nowSec);
   const bars = rates.data?.bars;

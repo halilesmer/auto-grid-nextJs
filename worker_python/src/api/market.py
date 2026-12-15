@@ -205,6 +205,7 @@ async def rates(
     source: Optional[str] = None,
     tick_spread: bool = False,
     tick_replay: bool = False,
+    clean: bool = False,
 ):
     """Mumlar [from, to) MT5 zamanında, sütun sütun. Eksik/alınamayan parçalar `missing`'de.
 
@@ -212,6 +213,8 @@ async def rates(
     `tick_spread=1` (BKT-19, yalnız M1, MT5 kaynağı): ek sütunlar `sa`/`sx` (dakikanın zaman ağırlıklı ve en büyük
     tick spread'i, puan; tick yoksa null) ve `tick_missing`. Eksik dakikalar ihtiyaç anında hesaplanıp saklanır.
     BKT-22: ayrıca `ahi`/`alo` (dakikanın en yüksek/en düşük Ask'ı, tam puan) ve `g` (fiyat ızgarası, puan; 1 = yok).
+    `clean=1` (1214-A2.1, M5…D1, yalnız MT5 kaynağı): ek sütunlar `co`/`ch`/`cl` (gün dönümü fitilleri atılmış açılış/
+    tepe/dip; ham değere eşitse null), `al`/`ah` (Ask tahmini alt sınırı) ve `clean_missing` (M5'i henüz yüklenmemiş mumlar).
     `tick_replay=1` (BKT-20, yalnız `tick_spread=1` ile): ek `replay` sütunları, rollover/sıçrama dakikalarının tick'leri.
     """
     if timeframe not in market_sync.TIMEFRAMES:
@@ -220,6 +223,8 @@ async def rates(
         raise HTTPException(status_code=400, detail="'to', 'from'dan büyük olmalı")
     if tick_spread and timeframe != "M1":
         raise HTTPException(status_code=400, detail="tick_spread yalnız M1 için")
+    if clean and (timeframe == "M1" or tick_spread or source):
+        raise HTTPException(status_code=400, detail="clean yalnız M5…D1, MT5 kaynağı, tick_spread olmadan")
     if tick_replay and not tick_spread:
         raise HTTPException(status_code=400, detail="tick_replay tick_spread ister")
     if source:
@@ -236,7 +241,7 @@ async def rates(
     try:
         result = await asyncio.to_thread(
             market_sync.get_rates, account, symbol, timeframe, from_, to, is_account_busy(account_id), tick_spread,
-            tick_replay
+            tick_replay, clean
         )
     except market_db.MarketDbUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc))

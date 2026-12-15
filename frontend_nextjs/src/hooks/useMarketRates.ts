@@ -31,6 +31,12 @@ export interface RatesRequest {
   /** MT5-Sekunden, halb offen; from null = „alles“ (die letzten OPEN_RANGE_BARS Kerzen) */
   from: number | null;
   to: number;
+  /**
+   * Formationssuche (1214-A2.1): `true` = Kerzen ohne Rollover-Spitzen plus Bid-/Ask-Felder (`Bar.bidLow` …).
+   * `'tail'` (Chart): die Kerzen bleiben roh; nur das Nachladen des Endstücks schickt `clean` mit, damit es dieselbe Anfrage ist wie das der Suche
+   * und beide sie teilen (1107-A21.19, sharedRates.ts). Das erste Laden und ältere Seiten des Charts fragen kein `clean` (kein M5-Aufwand für den ganzen Chart).
+   */
+  clean?: boolean | 'tail';
 }
 
 export interface MarketRates {
@@ -72,7 +78,7 @@ const NO_OLDER = () => {};
 const OLDER_RETRY_MS = 15_000;
 
 function requestKey(r: RatesRequest | null): string | null {
-  return r ? `${r.accountId}|${r.symbol}|${r.timeframe}|${r.from ?? ''}|${r.to}` : null;
+  return r ? `${r.accountId}|${r.symbol}|${r.timeframe}|${r.from ?? ''}|${r.to}${r.clean ? `|clean${r.clean === 'tail' ? 'Tail' : ''}` : ''}` : null;
 }
 
 /** Wie es nach einer Seite mit Kerzen links weitergeht: Zeitraumbeginn vor Gesamtgrenze (der Beginn der Historie zeigt sich erst an einer leeren Seite) */
@@ -81,14 +87,18 @@ function olderAfter(rangeStart: boolean, total: number): MarketRates['older'] {
   return total >= MAX_TOTAL_BARS ? 'limit' : 'more';
 }
 
-function columns(page: RatesResponse, tfSec: number) {
-  const { bars, invalid } = barsOf(page, tfSec);
-  return { bars, missing: [...page.missing, ...invalid] };
+function columns(page: RatesResponse, tfSec: number, useClean = true) {
+  const { bars, invalid } = barsOf(page, tfSec, useClean);
+  // 1214-A2.1: Kerzen, deren M5 noch nicht geladen ist (syncing/busy), fehlen (die Suche wiederholt sich); "unavailable" bleibt roh und zählt nicht
+  const cleanMissing = (useClean ? (page.clean_missing ?? []) : [])
+    .filter((m) => m.reason !== 'unavailable')
+    .map((m) => ({ ...m, checked_at: null }));
+  return { bars, missing: [...page.missing, ...invalid, ...cleanMissing] };
 }
 
 export async function loadAll(
   accountId: string,
-  q: { symbol: string; timeframe: Timeframe; from: number; to: number },
+  q: { symbol: string; timeframe: Timeframe; from: number; to: number; clean?: boolean },
   signal: AbortSignal,
 ) {
   const tfSec = TIMEFRAME_SEC[q.timeframe];
@@ -147,7 +157,7 @@ export function useMarketRates(request: RatesRequest | null, nowSec: () => numbe
     const controller = new AbortController();
     const tfSec = TIMEFRAME_SEC[request.timeframe];
     const win = ratesWindow(request.from, request.to, tfSec);
-    const q = { symbol: request.symbol, timeframe: request.timeframe, from: win.from, to: win.to };
+    const q = { symbol: request.symbol, timeframe: request.timeframe, from: win.from, to: win.to, ...(request.clean === true ? { clean: true } : {}) };
     let busy = false;
     let retryAt = 0;
     // Linker Rand der Daten, für den die ältere Seite schon geladen, aber noch nicht im Stand ist. Zwischen Antwort (busy wird frei)
@@ -191,14 +201,14 @@ export function useMarketRates(request: RatesRequest | null, nowSec: () => numbe
     const refreshTail = (cur: MarketRates) => {
       const from = cur.bars[cur.bars.length - 1].time;
       busy = true;
-      sharedFetchRates(request.accountId, { ...q, from }, controller.signal)
+      sharedFetchRates(request.accountId, { ...q, from, ...(request.clean ? { clean: true } : {}) }, controller.signal)
         .then((page) => {
           if (controller.signal.aborted) return;
           // Ohne Kerzen (Konto beschäftigt, MT5-Fehler) bleibt der bisherige Stand: nie eine echte Kerze verwerfen
           if (page.t.length === 0) return;
           setState((s) => {
             if (s.key !== key || !s.data) return s;
-            const merged = mergeTail(s.data, columns(page, tfSec), from);
+            const merged = mergeTail(s.data, columns(page, tfSec, request.clean !== 'tail'), from);
             return {
               ...s,
               data: {

@@ -21,7 +21,7 @@ export const LOAD_DAYS: Record<CandleTimeframe, number> = {
 
 /** Die fünf Kerzen-Anfragen eines Produkts (Kontext plus M5); `to` = Ende des laufenden Brokertags (MT5-Sekunden). */
 export function formationRequests(accountId: string, symbol: string, to: number): Record<CandleTimeframe, RatesRequest> {
-  const one = (timeframe: Timeframe & CandleTimeframe): RatesRequest => ({ accountId, symbol, timeframe, from: to - LOAD_DAYS[timeframe] * DAY_SEC, to });
+  const one = (timeframe: Timeframe & CandleTimeframe): RatesRequest => ({ accountId, symbol, timeframe, from: to - LOAD_DAYS[timeframe] * DAY_SEC, to, clean: true });
   return { D1: one('D1'), H4: one('H4'), H1: one('H1'), M15: one('M15'), M5: one('M5') };
 }
 

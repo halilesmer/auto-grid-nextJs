@@ -189,4 +189,13 @@ export interface FormationBar {
   close: number;
   /** Zwischen dieser und der vorigen Kerze fehlt ein Datenbereich (MissingRange): Fraktal-Nachbarn zählen nicht darüber hinweg */
   gapBefore?: boolean;
+  /**
+   * 1214-A2.1: `open`/`high`/`low` sind die Struktur-Kerze (ohne Rollover-Spitzen). Das Füllen von Ziel, Stop und Einstieg
+   * prüft die Bid- bzw. Ask-Werte: `bidLow`/`bidHigh` = Roh-Bid der Kerze, `askLow`/`askHigh` = Ask-Schätzung (Bid + Spread, untere Grenze).
+   * Fehlen sie (alter Worker, Testdaten), gelten `low`/`high`.
+   */
+  bidLow?: number;
+  bidHigh?: number;
+  askLow?: number;
+  askHigh?: number;
 }

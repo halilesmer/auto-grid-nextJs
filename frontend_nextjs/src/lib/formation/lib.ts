@@ -7,7 +7,7 @@
  */
 import { nearEdge } from './cdt';
 import { levelPrice, legDirOf, type FibLeg } from './fib';
-import { closesBeyond, fractalIndices, outward, wickEnd, type ZoneSide } from './frz';
+import { closesBeyond, fillEnd, fractalIndices, outward, wickEnd, type ZoneSide } from './frz';
 import { FRZ_PARAMS, LIB_PARAMS } from './params';
 import { crvOf } from './trade';
 import type { Pivot, PivotSpan, TrendModel } from './trd';
@@ -187,7 +187,8 @@ export function measureTouch(bars: Bars, es: ZoneSide, cs: ZoneSide, p3: LibPoin
       windowEnd = k - 1;
       break;
     }
-    if (outward(es, wickEnd(bars[k], es)) >= outward(es, edge)) return { touch: { idx: k, level: edge }, windowEnd: k };
+    // 1214-A2.1.6: Berührung am Bid (Verkauf) bzw. Ask (Kauf); die Struktur bleibt die saubere Kerze
+    if (outward(es, wickEnd(bars[k], es)) >= outward(es, edge) && outward(es, fillEnd(bars[k], es)) >= outward(es, edge)) return { touch: { idx: k, level: edge }, windowEnd: k };
   }
   return { touch: null, windowEnd };
 }
@@ -271,6 +272,6 @@ export function innerLevels(swings: readonly Swing[], p3: LibPoint, es: ZoneSide
 /** Kerze, in der der Kurs nach der Berührung das Ziel erreicht (Docht), bis zum Ende der Reihe; null ohne Berührung oder Ziel */
 export function targetReachedAt(bars: Bars, s: LibShape, target: number): number | null {
   if (!s.touch) return null;
-  for (let k = s.touch.idx + 1; k < bars.length; k++) if (outward(s.cs, wickEnd(bars[k], s.cs)) >= outward(s.cs, target)) return k;
+  for (let k = s.touch.idx + 1; k < bars.length; k++) if (outward(s.cs, wickEnd(bars[k], s.cs)) >= outward(s.cs, target) && outward(s.cs, fillEnd(bars[k], s.cs)) >= outward(s.cs, target)) return k;
   return null;
 }
