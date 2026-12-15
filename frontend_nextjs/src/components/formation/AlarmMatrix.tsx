@@ -9,13 +9,13 @@ import { useSymbolDetails } from '@/hooks/useSymbolDetails';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useT, type MessageKey } from '@/i18n';
 import type { AlarmRule } from '@/lib/formation/alarm';
-import { allState, FAVORITES_ROW, getField, RULE_FIELDS, setAll, setField, type AllState, type RuleField } from '@/lib/formation/alarmScope';
+import { allState, FAVORITES_ROW, getField, reportsNothing, RULE_FIELDS, setAll, setField, TF_FIELDS, type AllState, type AlarmField } from '@/lib/formation/alarmScope';
 import { cn } from '@/lib/utils';
 
 type Alarm = ReturnType<typeof useFormationAlarm>;
 
-/** Spalten: Kapsam | Hepsi | Takip | Zorunlu şartlar | Hedef | Bildirim | Ses (Entwurf V05) */
-const COLUMNS = 'grid-cols-[minmax(7rem,1fr)_3.4rem_3.6rem_3.6rem_3.6rem_3.6rem_3.6rem]';
+/** Spalten: Kapsam | Hepsi | Takip | Zorunlu şartlar | Hedef | Bildirim | Ses | M15 | H1 | H4 | D1 (Entwurf V05, 1215-A1) */
+const COLUMNS = 'grid-cols-[minmax(7rem,1fr)_3.4rem_3.6rem_3.6rem_3.6rem_3.6rem_3.6rem_3.2rem_3.2rem_3.2rem_3.2rem]';
 
 /** Kontrollkästchen der Matrix: drei Zustände (an, teils als Strich, aus); `hint` ist Pflicht (hooks/RULES.md §5) */
 function MatrixCheck({
@@ -85,7 +85,27 @@ const FIELD_KEY = {
   target: 'target',
   system: 'system',
   sound: 'sound',
-} as const satisfies Record<RuleField, string>;
+  M15: 'M15',
+  H1: 'H1',
+  H4: 'H4',
+  D1: 'D1',
+} as const satisfies Record<AlarmField, string>;
+
+/** Spalten mit senkrechter Linie links: erste Spalte jeder Gruppe */
+const GROUP_START: readonly AlarmField[] = ['system', 'M15'];
+
+/** „· bildirmez“: keine Zeiteinheit gewählt (1215-A1.5) */
+function DeadNote({ rule, rowKey }: { rule: AlarmRule; rowKey: string }) {
+  const t = useT();
+  if (!reportsNothing(rule)) return null;
+  return (
+    <Tooltip content={t('formation.alarm.row.dead.hint')} role="presentation">
+      <span className="shrink-0 whitespace-nowrap text-[11px] text-warning" data-testid={`alarm-dead-${rowKey}`}>
+        · {t('formation.alarm.row.dead')}
+      </span>
+    </Tooltip>
+  );
+}
 
 type Section = 'favorites' | 'extras';
 const SECTIONS_KEY = 'grid-robot-alarm-sections';
@@ -206,7 +226,7 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
   const [closed, toggleSection] = useClosedSections();
   const [menu, setMenu] = useState(false);
   const [picker, setPicker] = useState<Section | null>(null);
-  const column = (field: RuleField) => t(`formation.alarm.col.${FIELD_KEY[field]}` as MessageKey);
+  const column = (field: AlarmField) => t(`formation.alarm.col.${FIELD_KEY[field]}` as MessageKey);
   const extras = alarm.rows.filter((symbol) => !favorites.isFavorite(symbol));
   const excludeFavorites = useMemo(() => new Set(favorites.symbols.map((x) => x.toUpperCase())), [favorites.symbols]);
   const excludeExtras = useMemo(() => new Set([...favorites.symbols, ...alarm.rows].map((x) => x.toUpperCase())), [favorites.symbols, alarm.rows]);
@@ -225,7 +245,7 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
 
   /** Kästchen einer Zeile; `inherited` = Favorit ohne eigene Zeile, ein Klick legt sie mit dem geänderten Wert an; `own` = Favorit mit eigener Zeile (Hinweis nennt, dass die Zeile Favoriten nicht mehr wirkt) */
   const withOwnNote = (hint: string, scope: string, own: boolean) => (own ? `${hint} ${t('formation.alarm.cell.own.note', { scope })}` : hint);
-  const cellHint = (field: RuleField, scope: string, blocked: boolean, inherited: boolean, own: boolean) => {
+  const cellHint = (field: AlarmField, scope: string, blocked: boolean, inherited: boolean, own: boolean) => {
     if (blocked) return t('formation.alarm.cell.system.blocked.hint');
     if (inherited)
       return t('formation.alarm.cell.inherited.hint', {
@@ -261,11 +281,11 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
             testId={`alarm-all-${key}`}
           />
         </span>
-        {RULE_FIELDS.map((field) => {
+        {[...RULE_FIELDS, ...TF_FIELDS].map((field) => {
           const blocked = field === 'system' && systemLocked;
           const value = getField(rule, field);
           return (
-            <span key={field} className={cn('flex items-center justify-center border-t border-border py-2', field === 'system' && 'border-l')}>
+            <span key={field} className={cn('flex items-center justify-center border-t border-border py-2', GROUP_START.includes(field) && 'border-l')}>
               <MatrixCheck
                 state={value && !blocked}
                 inherited={inherited}
@@ -340,11 +360,14 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
         )}
       </div>
       <div className="alarm-scroll overflow-x-auto rounded-lg border border-border" role="group" aria-label={t('formation.alarm.matrix.list')}>
-        <div className={cn('grid min-w-[30rem] items-stretch', COLUMNS)}>
+        <div className={cn('grid min-w-[42rem] items-stretch', COLUMNS)}>
           <span />
           <span />
           <span className="col-span-3 px-1 pt-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('formation.alarm.group.stages')}</span>
           <span className="col-span-2 border-l border-border px-1 pt-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('formation.alarm.group.channels')}</span>
+          <Tooltip content={t('formation.alarm.group.tfs.hint')} role="presentation" className="col-span-4 border-l border-border px-1 pt-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-primary">
+            <span>{t('formation.alarm.group.tfs')}</span>
+          </Tooltip>
           <Head hint={t('formation.alarm.col.scope.hint')} className="justify-start">
             {t('formation.alarm.col.scope')}
           </Head>
@@ -360,8 +383,8 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
               testId="alarm-all-header"
             />
           </div>
-          {RULE_FIELDS.map((field) => (
-            <Head key={field} hint={t(`formation.alarm.col.${FIELD_KEY[field]}.hint` as MessageKey)} className={field === 'system' ? 'border-l border-border' : undefined}>
+          {[...RULE_FIELDS, ...TF_FIELDS].map((field) => (
+            <Head key={field} hint={t(`formation.alarm.col.${FIELD_KEY[field]}.hint` as MessageKey)} className={GROUP_START.includes(field) ? 'border-l border-border' : undefined}>
               {column(field)}
             </Head>
           ))}
@@ -392,7 +415,8 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
                 return (
                   <div key={symbol} className="contents" data-testid={`alarm-row-${symbol}`} data-own={own ? 'true' : 'false'} role="presentation">
                     <span className="flex min-w-0 items-center gap-1 border-t border-border py-2 pl-6 pr-2 text-sm">
-                      <span className="min-w-0 truncate">{symbol}</span>
+                      <span className={cn('min-w-0 truncate', reportsNothing(own ?? favoritesRow) && 'text-muted-foreground')}>{symbol}</span>
+                      <DeadNote rule={own ?? favoritesRow} rowKey={symbol} />
                       {/* Platz für ↺ bleibt immer frei: ein Klick auf ein Kästchen verschiebt keine Spalte */}
                       <Tooltip content={t('formation.alarm.row.reset.hint', { symbol })} role="presentation" className={own ? undefined : 'invisible'}>
                         <button
@@ -430,7 +454,8 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
               extras.map((symbol) => (
                 <div key={symbol} className="contents" data-testid={`alarm-row-${symbol}`} role="presentation">
                   <span className="flex min-w-0 items-center gap-1.5 border-t border-border px-2 py-2 text-sm">
-                    <span className="min-w-0 truncate">{symbol}</span>
+                    <span className={cn('min-w-0 truncate', reportsNothing(alarm.ownRule(symbol) ?? favoritesRow) && 'text-muted-foreground')}>{symbol}</span>
+                    <DeadNote rule={alarm.ownRule(symbol) ?? favoritesRow} rowKey={symbol} />
                     <Tooltip content={t('formation.alarm.extra.remove.hint')} role="presentation">
                       <button
                         type="button"

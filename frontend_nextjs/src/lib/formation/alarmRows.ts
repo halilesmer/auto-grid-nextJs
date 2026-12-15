@@ -6,8 +6,8 @@
  * Wert im Worker je Konto: `{ fav?: true, rows?: { <Produkt>: <Bitmaske> } }`. Eine Zeile als Zahl statt als Objekt braucht
  * etwa 14 statt 140 Byte: die allgemeine Grenze von 8 KB je Wert reicht so für mehrere hundert Zeilen.
  */
-import type { AlarmRule } from './alarm';
-import { getField, parseRule, setField, type RuleField } from './alarmScope';
+import { ALARM_TFS, ALL_TFS, type AlarmRule } from './alarm';
+import { getField, parseRule, setField, type AlarmField } from './alarmScope';
 import { ALARM_STORAGE_KEY } from './alarmPersonal';
 
 export const ALARM_ROWS_BACKUP_KEY = 'grid-robot-formation-alarm-rows-backup';
@@ -40,12 +40,23 @@ export interface AlarmRows {
 
 export const DEFAULT_ROWS: AlarmRows = { enabled: [], rules: {}, favoritesEnabled: [] };
 
-/** Bit n der Maske = Feld n. Gespeichertes Format: die Reihenfolge bleibt, auch wenn die Matrix ihre Spalten umstellt. */
-const BITS: readonly RuleField[] = ['watch', 'valid', 'target', 'system', 'sound'];
-const NO_RULE: AlarmRule = { events: { watch: false, valid: false, target: false }, system: false, sound: false };
+/**
+ * Bit n der Maske = Feld n. Gespeichertes Format: die Reihenfolge bleibt, auch wenn die Matrix ihre Spalten umstellt.
+ * Bit 0–4: Stufen und Kanäle, gesetzt = an. Bit 5–8 (1215-A1): M15, H1, H4, D1, gesetzt = AUS. So lesen alte Werte (0–31)
+ * alle vier Zeiteinheiten als an.
+ */
+const BITS: readonly AlarmField[] = ['watch', 'valid', 'target', 'system', 'sound'];
+const TF_BIT_OFFSET = BITS.length;
+const NO_RULE: AlarmRule = { events: { watch: false, valid: false, target: false }, system: false, sound: false, tfs: { ...ALL_TFS } };
 
-const toMask = (rule: AlarmRule) => BITS.reduce((mask, field, i) => (getField(rule, field) ? mask | (1 << i) : mask), 0);
-const fromMask = (mask: number) => BITS.reduce((rule, field, i) => setField(rule, field, (mask & (1 << i)) !== 0), NO_RULE);
+const toMask = (rule: AlarmRule) => {
+  const stages = BITS.reduce((mask, field, i) => (getField(rule, field) ? mask | (1 << i) : mask), 0);
+  return ALARM_TFS.reduce((mask, tf, i) => (rule.tfs[tf] ? mask : mask | (1 << (TF_BIT_OFFSET + i))), stages);
+};
+const fromMask = (mask: number) => {
+  const stages = BITS.reduce((rule, field, i) => setField(rule, field, (mask & (1 << i)) !== 0), NO_RULE);
+  return ALARM_TFS.reduce((rule, tf, i) => setField(rule, tf, (mask & (1 << (TF_BIT_OFFSET + i))) === 0), stages);
+};
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);

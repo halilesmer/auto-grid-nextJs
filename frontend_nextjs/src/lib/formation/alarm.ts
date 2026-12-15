@@ -21,10 +21,19 @@ export const NO_CHANNELS: AlarmChannels = { system: false, sound: false };
 /** Eine Zeile der Alarm-Matrix: Stufen und Kanäle eines Kapitels („Alle Favoriten“ oder ein Produkt) */
 export interface AlarmRule extends AlarmChannels {
   events: Record<AlarmEvent, boolean>;
+  /** Zeiteinheiten (1215-A1) */
+  tfs: Record<AlarmTf, boolean>;
 }
+
+/** Zeiteinheiten der Matrix (1215-A1), in der Reihenfolge der Spalten; dieselben vier, die der Suchlauf liest (`CONTEXT_TIMEFRAMES`) */
+export const ALARM_TFS = ['M15', 'H1', 'H4', 'D1'] as const;
+export type AlarmTf = (typeof ALARM_TFS)[number];
+export const ALL_TFS: Record<AlarmTf, boolean> = { M15: true, H1: true, H4: true, D1: true };
 
 export interface AlarmSettings {
   events: Record<AlarmEvent, boolean>;
+  /** Zeiteinheiten, deren Treffer gemeldet werden; fehlt = alle vier. Ein Treffer in einer abgewählten wird gemerkt, aber nicht gemeldet. */
+  tfs?: Record<AlarmTf, boolean>;
   forms: readonly ScanFormation[];
   /** Kanäle der Meldungen dieses Aufrufs; fehlt = keine Zusatzkanäle */
   channels?: AlarmChannels;
@@ -97,7 +106,8 @@ export function evaluateAlarm(
       watch: beforeWatch || watching,
     };
     touched[key] = now;
-    if (baseline || !settings.forms.includes(hit.form)) continue;
+    // Abgewählte Formation oder Zeiteinheit: der Treffer ist gemerkt (oben), wird aber nicht gemeldet; spätere Auswahl meldet nichts nach
+    if (baseline || !settings.forms.includes(hit.form) || settings.tfs?.[hit.tf] === false) continue;
     const events: AlarmEvent[] = [];
     if (watching && !beforeWatch && !before.valid && settings.events.watch) events.push('watch');
     if (now.valid && !before.valid && settings.events.valid) events.push('valid');

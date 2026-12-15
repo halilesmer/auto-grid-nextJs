@@ -4,7 +4,7 @@
  * Ohne Store-Import, damit `useUserPrefsStore` und `alarmStore` ohne Kreis darauf zugreifen.
  */
 import { SCAN_FORMATIONS } from './scan';
-import type { AlarmEvent, AlarmSettings } from './alarm';
+import { ALARM_TFS, ALL_TFS, type AlarmEvent, type AlarmSettings, type AlarmTf } from './alarm';
 
 export const ALARM_STORAGE_KEY = 'grid-robot-formation-alarm';
 
@@ -13,6 +13,8 @@ export interface AlarmPrefs extends AlarmSettings {
   /** Browser-Meldung zusätzlich zur Karte im Fenster */
   system: boolean;
   sound: boolean;
+  /** Zeiteinheiten der Zeile „Alle Favoriten“ (1215-A1) */
+  tfs: Record<AlarmTf, boolean>;
 }
 
 export interface AlarmPersonal {
@@ -23,7 +25,7 @@ export interface AlarmPersonal {
 
 export const DEFAULT_PERSONAL: AlarmPersonal = {
   active: true,
-  prefs: { events: { watch: false, valid: true, target: true }, forms: SCAN_FORMATIONS, system: false, sound: false },
+  prefs: { events: { watch: false, valid: true, target: true }, forms: SCAN_FORMATIONS, system: false, sound: false, tfs: { ...ALL_TFS } },
 };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -40,6 +42,8 @@ export function parsePersonal(v: unknown): AlarmPersonal {
       forms: Array.isArray(v.forms) ? SCAN_FORMATIONS.filter((form) => (v.forms as unknown[]).includes(form)) : SCAN_FORMATIONS,
       system: v.system === true,
       sound: v.sound === true,
+      // Fehlt das Feld (Wert von vor 1215-A1), sind alle vier Zeiteinheiten an: das Update ändert nichts
+      tfs: Object.fromEntries(ALARM_TFS.map((tf) => [tf, !isRecord(v.tfs) || v.tfs[tf] !== false])) as Record<AlarmTf, boolean>,
     },
   };
 }
@@ -51,6 +55,7 @@ export const personalValue = (p: AlarmPersonal): Record<string, unknown> => ({
   forms: [...p.prefs.forms],
   system: p.prefs.system,
   sound: p.prefs.sound,
+  tfs: { ...p.prefs.tfs },
 });
 
 export const samePersonal = (a: AlarmPersonal, b: AlarmPersonal) => JSON.stringify(personalValue(a)) === JSON.stringify(personalValue(b));
