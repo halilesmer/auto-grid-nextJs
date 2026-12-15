@@ -89,13 +89,15 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
     await expect(leader).toHaveCount(1);
     const pane = (await page.getByTestId('formation-d-badges').boundingBox())!;
     const before = (await rect.boundingBox())!;
-    expect(before.height).toBeCloseTo(24, 0);
+    // Maße aus den SVG-Attributen: der Rahmen (1,3 px) zählt nicht mit
+    const top = Number(await rect.getAttribute('y'));
+    expect(Number(await rect.getAttribute('height'))).toBe(24);
     // nicht mehr an der Preisachse
     expect(pane.x + pane.width - (before.x + before.width)).toBeGreaterThan(40);
-    // der Punkt des Bağ sitzt auf der Giriş çizgisi; zwischen Pille und Linie 10 px Luft
-    const lineY = pane.y + Number(await leader.getAttribute('data-y'));
-    const gap = Math.min(Math.abs(before.y - lineY), Math.abs(before.y + before.height - lineY));
-    expect(gap).toBeCloseTo(10, 0);
+    // der Punkt des Bağ sitzt auf der Giriş çizgisi (data-y gerundet); zwischen Pille und Linie 10 px Luft
+    const lineY = Number(await leader.getAttribute('data-y'));
+    const gap = Math.min(Math.abs(top - lineY), Math.abs(top + 24 - lineY));
+    expect(Math.abs(gap - 10)).toBeLessThanOrEqual(0.5);
     const x0 = Number(await leader.getAttribute('data-x'));
     const grab = { x: before.x + before.width / 2, y: before.y + before.height / 2 };
     await page.mouse.move(grab.x, grab.y);
