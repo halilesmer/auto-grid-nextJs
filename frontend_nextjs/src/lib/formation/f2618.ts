@@ -5,7 +5,7 @@
  * geschlossene Kerzen bis t. Preise laufen über `outward(Seite, Preis)`; Verkauf (Doppeltop) und Kauf (Doppelboden) sind derselbe Code.
  */
 import { nearEdge, type CdtBase, type CdtPoint, type CdtShape } from './cdt';
-import { closesBeyond, outward, wickEnd, zoneGeometry, type ZoneSide } from './frz';
+import { closesBeyond, fillEnd, outward, wickEnd, zoneGeometry, type ZoneSide } from './frz';
 import { legDirOf, levelPrice, type FibLeg } from './fib';
 import { F2618_PARAMS } from './params';
 import type { Env } from './reasons';
@@ -107,7 +107,7 @@ export function measureTouch(bars: Bars, s: CdtShape, i: CdtPoint, start: CdtPoi
       break;
     }
     if (len > 0) depth = Math.max(depth, (outward(s.es, wickEnd(bars[k], s.es)) - outward(s.es, i.price)) / len);
-    if (outward(s.es, wickEnd(bars[k], s.es)) >= outward(s.es, level)) return { touch: { idx: k, level }, depth, windowEnd: k };
+    if (outward(s.es, wickEnd(bars[k], s.es)) >= outward(s.es, level) && outward(s.es, fillEnd(bars[k], s.es)) >= outward(s.es, level)) return { touch: { idx: k, level }, depth, windowEnd: k };
   }
   return { touch: null, depth, windowEnd };
 }

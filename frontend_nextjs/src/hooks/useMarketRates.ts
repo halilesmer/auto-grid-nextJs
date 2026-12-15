@@ -31,6 +31,8 @@ export interface RatesRequest {
   /** MT5-Sekunden, halb offen; from null = „alles“ (die letzten OPEN_RANGE_BARS Kerzen) */
   from: number | null;
   to: number;
+  /** Formationssuche (1214-A2.1): Kerzen ohne Rollover-Spitzen plus Bid-/Ask-Felder (`Bar.bidLow` …) */
+  clean?: boolean;
 }
 
 export interface MarketRates {
@@ -72,7 +74,7 @@ const NO_OLDER = () => {};
 const OLDER_RETRY_MS = 15_000;
 
 function requestKey(r: RatesRequest | null): string | null {
-  return r ? `${r.accountId}|${r.symbol}|${r.timeframe}|${r.from ?? ''}|${r.to}` : null;
+  return r ? `${r.accountId}|${r.symbol}|${r.timeframe}|${r.from ?? ''}|${r.to}${r.clean ? '|clean' : ''}` : null;
 }
 
 /** Wie es nach einer Seite mit Kerzen links weitergeht: Zeitraumbeginn vor Gesamtgrenze (der Beginn der Historie zeigt sich erst an einer leeren Seite) */
@@ -83,12 +85,16 @@ function olderAfter(rangeStart: boolean, total: number): MarketRates['older'] {
 
 function columns(page: RatesResponse, tfSec: number) {
   const { bars, invalid } = barsOf(page, tfSec);
-  return { bars, missing: [...page.missing, ...invalid] };
+  // 1214-A2.1: Kerzen, deren M5 noch nicht geladen ist (syncing/busy), fehlen (die Suche wiederholt sich); "unavailable" bleibt roh und zählt nicht
+  const cleanMissing = (page.clean_missing ?? [])
+    .filter((m) => m.reason !== 'unavailable')
+    .map((m) => ({ ...m, checked_at: null }));
+  return { bars, missing: [...page.missing, ...invalid, ...cleanMissing] };
 }
 
 export async function loadAll(
   accountId: string,
-  q: { symbol: string; timeframe: Timeframe; from: number; to: number },
+  q: { symbol: string; timeframe: Timeframe; from: number; to: number; clean?: boolean },
   signal: AbortSignal,
 ) {
   const tfSec = TIMEFRAME_SEC[q.timeframe];
@@ -147,7 +153,7 @@ export function useMarketRates(request: RatesRequest | null, nowSec: () => numbe
     const controller = new AbortController();
     const tfSec = TIMEFRAME_SEC[request.timeframe];
     const win = ratesWindow(request.from, request.to, tfSec);
-    const q = { symbol: request.symbol, timeframe: request.timeframe, from: win.from, to: win.to };
+    const q = { symbol: request.symbol, timeframe: request.timeframe, from: win.from, to: win.to, ...(request.clean ? { clean: true } : {}) };
     let busy = false;
     let retryAt = 0;
     // Linker Rand der Daten, für den die ältere Seite schon geladen, aber noch nicht im Stand ist. Zwischen Antwort (busy wird frei)

@@ -56,6 +56,12 @@ export interface RateColumns {
   c: number[];
   /** Spread je Kerze in Punkten (MT5), fehlt in reinen Kerzen-Testdaten */
   s?: (number | null)[];
+  /** `clean=1` (1214-A2.1): saubere Werte (null = wie roh) und Ask-Schätzung (null = unbekannt) */
+  co?: (number | null)[];
+  ch?: (number | null)[];
+  cl?: (number | null)[];
+  al?: (number | null)[];
+  ah?: (number | null)[];
 }
 
 export interface Bar {
@@ -64,6 +70,14 @@ export interface Bar {
   high: number;
   low: number;
   close: number;
+  /**
+   * Nur Antworten mit `clean=1` (1214-A2.1): `open`/`high`/`low` sind dann ohne Rollover-Spitzen (Gün dönümü), diese vier Felder die
+   * Rohwerte der Bid-Kerze (`bidLow`/`bidHigh`) und die Ask-Schätzung (`askLow`/`askHigh`, untere Grenze). Fehlen sie, gelten die Rohwerte.
+   */
+  bidLow?: number;
+  bidHigh?: number;
+  askLow?: number;
+  askHigh?: number;
 }
 
 /** Leerstelle: nur ein Zeitstempel (lightweight-charts zeichnet dort nichts). */
@@ -108,8 +122,20 @@ export function barsOf(
   const spread: (number | null)[] = [];
   const invalid: MissingRange[] = [];
   for (let i = 0; i < rates.t.length; i++) {
-    const bar = { time: rates.t[i], open: rates.o[i], high: rates.h[i], low: rates.l[i], close: rates.c[i] };
+    const bar: Bar = { time: rates.t[i], open: rates.o[i], high: rates.h[i], low: rates.l[i], close: rates.c[i] };
     if ([bar.open, bar.high, bar.low, bar.close].every(Number.isFinite)) {
+      if (rates.co) {
+        // 1214-A2.1: die Struktur sieht die saubere Kerze, das Füllen die Bid-/Ask-Werte
+        bar.bidLow = bar.low;
+        bar.bidHigh = bar.high;
+        const ask = (v: number | null | undefined) => (v !== null && v !== undefined && Number.isFinite(v) ? v : undefined);
+        const [al, ah] = [ask(rates.al?.[i]), ask(rates.ah?.[i])];
+        if (al !== undefined) bar.askLow = al;
+        if (ah !== undefined) bar.askHigh = ah;
+        bar.open = ask(rates.co[i]) ?? bar.open;
+        bar.high = ask(rates.ch?.[i]) ?? bar.high;
+        bar.low = ask(rates.cl?.[i]) ?? bar.low;
+      }
       bars.push(bar);
       spread.push(rates.s?.[i] ?? null);
     } else invalid.push({ from: bar.time, to: bar.time + tfSec, reason: 'invalid', checked_at: null });
