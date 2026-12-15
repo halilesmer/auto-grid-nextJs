@@ -637,7 +637,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   ) : (
     <p className="px-3 py-2 text-xs text-muted-foreground" data-testid="conditions-off-tf">{t('chart.formation.offTf')}</p>
   );
-  const favoritesAdd = <FavoritesAddButton onAdd={() => document.querySelector<HTMLInputElement>('[data-testid="formation-symbol"] input')?.focus()} />;
+  const focusSymbol = () => document.querySelector<HTMLInputElement>('[data-testid="formation-symbol"] input')?.focus();
+  const favoritesAdd = <FavoritesAddButton onAdd={focusSymbol} />;
   const favoritesNode = (
     <FavoritesSidebar
       accountId={accountId}
@@ -786,7 +787,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
             onTab={sidebar.selectCardTab}
             conditions={conditionsNode}
             favorites={favoritesNode}
-            favoritesAction={favoritesAdd}
+            favoritesAction={<FavoritesAddButton compact onAdd={focusSymbol} />}
             overview={overviewNode}
             trades={tradesNode}
           />

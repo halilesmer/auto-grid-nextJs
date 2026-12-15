@@ -1,9 +1,10 @@
 'use client';
 
 import { useId, type KeyboardEvent, type ReactNode } from 'react';
-import { Bookmark, LayoutList } from 'lucide-react';
+import { Bookmark, LayoutList, X } from 'lucide-react';
 
 import { CardTitle } from '@/components/chart-page/CardTitle';
+import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
 import { CARD_TABS, type CardTab } from '@/hooks/useFormationSidebar';
@@ -11,6 +12,9 @@ import { cn } from '@/lib/utils';
 
 /** Reiter der Karte hinter dem Knopf „Karte“; Favoriten haben einen eigenen Knopf */
 export const RAIL_CARD_TABS = CARD_TABS.filter((x): x is Exclude<CardTab, 'favorites'> => x !== 'favorites');
+
+/** Header row of the card panel and of the favorites panel: the same height, so the two X are on one line (1215-A1.2) */
+const PANEL_HEAD = 'flex shrink-0 items-center gap-1 border-b border-border pl-3 pr-1';
 
 /**
  * Rechte Leiste und Seitenpanel der Chartseite ab lg (Halils Entwurf vom 2026-11-09, ersetzt die schwebende Karte, 1107-A21.22):
@@ -71,17 +75,26 @@ export function ChartSideRail({ title, form, cardOpen, favoritesOpen, tab, onTog
       </div>
       {favoritesOpen && (
         <div className="absolute inset-y-0 right-10 z-[60] flex w-72 flex-col border-l border-border bg-background" data-testid="chart-panel" data-panel="favorites">
-          <div className="flex h-[38px] shrink-0 items-center justify-between border-b border-border pl-3 pr-1.5">
-            <strong className="text-xs">{t('chart.card.favorites')}</strong>
+          {/* The X on the far right closes only the favorites, like the button „Favoriten“ in the rail (1215-A1.1); the header is as high as the title row of the card, so both X are on one line (1215-A1.2) */}
+          <div className={PANEL_HEAD}>
+            <strong className="flex-1 py-1.5 text-xs">{t('chart.card.favorites')}</strong>
             {favoritesAction}
+            <Button size="icon-xs" variant="ghost" className="rounded-md" hint={t('chart.favorites.close.hint')} aria-label={t('chart.favorites.close')} data-testid="favorites-panel-close" onClick={() => onToggle('favorites')}>
+              <X size={14} aria-hidden="true" />
+            </Button>
           </div>
           <div className="flex min-h-0 flex-1 flex-col" data-testid="favorites-panel">{favorites}</div>
         </div>
       )}
       {cardOpen && (
         <div className={cn('absolute inset-y-0 z-[60] flex w-72 flex-col border-l border-border bg-background', favoritesOpen ? 'right-82' : 'right-10')} data-testid="chart-panel" data-panel="card">
-          {/* The title of the setup stays visible, as in the header of the old floating card */}
-          <CardTitle title={title} form={form} className="shrink-0 border-b border-border px-3 py-1.5 text-xs" testId="chart-panel-title" />
+          {/* The title of the setup stays visible, as in the header of the old floating card; the X on its right closes the card like the button „Karte“ in the rail (1215-A1) */}
+          <div className={PANEL_HEAD}>
+            <CardTitle title={title} form={form} className="flex-1 py-1.5 text-xs" testId="chart-panel-title" />
+            <Button size="icon-xs" variant="ghost" className="rounded-md" hint={t('chart.card.close.hint')} aria-label={t('chart.card.close')} data-testid="chart-panel-close" onClick={() => onToggle('card')}>
+              <X size={14} aria-hidden="true" />
+            </Button>
+          </div>
           <div className="flex h-[38px] shrink-0 items-center border-b border-border px-1.5">
             <div role="tablist" aria-label={title} className="flex h-full items-center gap-0.5">
               {RAIL_CARD_TABS.map((id, index) => (

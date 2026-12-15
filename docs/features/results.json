@@ -2176,7 +2176,7 @@
     "e2e": {
       "datum": "2026-12-15",
       "status": "passed",
-      "tests": 57
+      "tests": 60
     }
   },
   "UI-23": {

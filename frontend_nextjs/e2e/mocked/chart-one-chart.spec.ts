@@ -257,6 +257,75 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await expect(cardTab(page, 'trades')).toHaveAttribute('aria-selected', 'true');
   });
 
+  test('Das X oben rechts im Kartenpanel schließt nur die Karte (1215-A1)', { tag: '@UI-22' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, worker, '&symbol=EURUSD');
+    await page.getByTestId('chart-rail-favorites').click();
+    await expect(page.getByTestId('chart-panel')).toHaveCount(2);
+    await cardTab(page, 'trades').click();
+    const card = page.locator('[data-testid="chart-panel"][data-panel="card"]');
+    const close = page.getByTestId('chart-panel-close');
+    await expect(close).toHaveAccessibleName(msg('chart.card.close'));
+    // Top right of the card panel, in the title row
+    const panelBox = (await card.boundingBox())!;
+    const closeBox = (await close.boundingBox())!;
+    expect(panelBox.x + panelBox.width - (closeBox.x + closeBox.width)).toBeLessThan(8);
+    expect(closeBox.y - panelBox.y).toBeLessThan(8);
+    await close.click();
+    await expect(card).toHaveCount(0);
+    await expect(page.getByTestId('chart-panel')).toHaveAttribute('data-panel', 'favorites');
+    await expect(page.getByTestId('chart-rail-card')).toHaveAttribute('aria-pressed', 'false');
+    // The button „Karte“ opens the card again on the last tab
+    await page.getByTestId('chart-rail-card').click();
+    await expect(cardTab(page, 'trades')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('Das X oben rechts im Favoritenpanel schließt nur die Favoriten (1215-A1.1)', { tag: '@UI-22' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, worker, '&symbol=EURUSD');
+    await page.getByTestId('chart-rail-favorites').click();
+    await expect(page.getByTestId('chart-panel')).toHaveCount(2);
+    const favorites = page.locator('[data-testid="chart-panel"][data-panel="favorites"]');
+    const close = page.getByTestId('favorites-panel-close');
+    await expect(close).toHaveAccessibleName(msg('chart.favorites.close'));
+    // Top right of the favorites panel, right of the add button
+    const panelBox = (await favorites.boundingBox())!;
+    const closeBox = (await close.boundingBox())!;
+    const addBox = (await page.getByTestId('favorites-add').boundingBox())!;
+    expect(panelBox.x + panelBox.width - (closeBox.x + closeBox.width)).toBeLessThan(8);
+    expect(closeBox.y - panelBox.y).toBeLessThan(12);
+    expect(closeBox.x).toBeGreaterThanOrEqual(addBox.x + addBox.width);
+    await close.click();
+    await expect(favorites).toHaveCount(0);
+    await expect(page.getByTestId('chart-panel')).toHaveAttribute('data-panel', 'card');
+    await expect(page.getByTestId('chart-rail-favorites')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('chart-rail-card')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('Die Kopfzeilen von Karte und Favoriten sind gleich hoch, beide X stehen auf einer Linie (1215-A1.2)', { tag: '@UI-22' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, worker, '&symbol=EURUSD');
+    await page.getByTestId('chart-rail-favorites').click();
+    await expect(page.getByTestId('chart-panel')).toHaveCount(2);
+    const cardClose = page.getByTestId('chart-panel-close');
+    const favoritesClose = page.getByTestId('favorites-panel-close');
+    // The header row is the first row of each panel (the parent of the X is the wrapper of its tooltip)
+    const cardHead = (await page.locator('[data-testid="chart-panel"][data-panel="card"] > div').first().boundingBox())!;
+    const favoritesHead = (await page.locator('[data-testid="chart-panel"][data-panel="favorites"] > div').first().boundingBox())!;
+    expect(cardHead.height).toBeLessThan(32);
+    expect(Math.abs(cardHead.y - favoritesHead.y)).toBeLessThan(1);
+    expect(Math.abs(cardHead.height - favoritesHead.height)).toBeLessThan(1);
+    const cardBox = (await cardClose.boundingBox())!;
+    const favoritesBox = (await favoritesClose.boundingBox())!;
+    expect(Math.abs(cardBox.y - favoritesBox.y)).toBeLessThan(1);
+    expect(Math.abs(cardBox.height - favoritesBox.height)).toBeLessThan(1);
+    // The add button fits into the low header: not higher than the X beside it
+    const addBox = (await page.getByTestId('favorites-add').boundingBox())!;
+    expect(addBox.height).toBeLessThanOrEqual(favoritesBox.height + 0.5);
+    expect(addBox.y).toBeGreaterThanOrEqual(favoritesHead.y);
+    expect(addBox.y + addBox.height).toBeLessThanOrEqual(favoritesHead.y + favoritesHead.height);
+  });
+
   test('Die Karte ist beim ersten Besuch ab 1024 px offen, darunter zu', { tag: '@UI-22' }, async ({ page, worker }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
     await open(page, worker, '&symbol=EURUSD');

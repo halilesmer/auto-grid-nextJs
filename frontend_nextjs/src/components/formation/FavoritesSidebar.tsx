@@ -28,12 +28,15 @@ function Change({ quote }: { quote: Quote | null | undefined }) {
   );
 }
 
-/** „Produkt hinzufügen“ steht in der Reiterleiste der Seitenleiste, solange der Reiter Favoriten offen ist */
-export function FavoritesAddButton({ onAdd }: { onAdd: () => void }) {
+/**
+ * „Produkt hinzufügen“ steht in der Reiterleiste der Seitenleiste, solange der Reiter Favoriten offen ist.
+ * compact: in der Kopfzeile des Favoritenpanels ab 1024 px so groß wie das X daneben, damit die Kopfzeile so niedrig ist wie die Titelzeile der Karte (1215-A1.2)
+ */
+export function FavoritesAddButton({ onAdd, compact = false }: { onAdd: () => void; compact?: boolean }) {
   const t = useT();
   return (
-    <Button size="icon-sm" variant="ghost" hint={t('formation.fav.add.hint')} aria-label={t('formation.fav.add')} data-testid="favorites-add" onClick={onAdd}>
-      <Plus size={15} />
+    <Button size={compact ? 'icon-xs' : 'icon-sm'} variant="ghost" className={cn(compact && 'rounded-md')} hint={t('formation.fav.add.hint')} aria-label={t('formation.fav.add')} data-testid="favorites-add" onClick={onAdd}>
+      <Plus size={compact ? 14 : 15} />
     </Button>
   );
 }

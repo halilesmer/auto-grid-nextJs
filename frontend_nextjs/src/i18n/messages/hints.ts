@@ -114,6 +114,8 @@ const existingHints = defineArea(
     'chart.rail.favorites.hint': 'Favoriler panelini açar veya kapatır: favori semboller ve hangi zaman diliminde formasyon oluştuğu. Panel grafiği sıkıştırır.',
     'chart.card.trades.hint': 'Seçili dönemdeki işlemler; satıra tıklamak grafikte işleme gider.',
     'chart.card.collapse.hint': 'Kartı daraltır; grafik tamamen görünür.',
+    'chart.card.close.hint': 'Kart panelini kapatır; grafik genişler. Sağdaki şeritte „Kart“ düğmesi kartı son açık sekmesiyle yeniden açar.',
+    'chart.favorites.close.hint': 'Favoriler panelini kapatır; grafik genişler, kart açıksa sağa kayar. Sağdaki şeritte „Favoriler“ düğmesi paneli yeniden açar.',
     'chart.card.expand.hint': 'Kartı açar: setup ayarları, canlı değerler ve işlemler.',
     'chart.stat.rsi.hint':
       'RSI (Relative Strength Index): 0–100 arası momentum göstergesi. 70 üstü genelde aşırı alım, 30 altı aşırı satım sayılır. Grafikte ayrı bir çizgi olarak gösterilir.',
@@ -865,6 +867,8 @@ const existingHints = defineArea(
     'chart.rail.favorites.hint': 'Opens or closes the favourites panel: favourite products and the timeframe where a formation formed. The panel narrows the chart.',
     'chart.card.trades.hint': 'Trades in the chosen range; a click on a row jumps to the trade in the chart.',
     'chart.card.collapse.hint': 'Collapses the card so the chart is fully visible.',
+    'chart.card.close.hint': 'Closes the card panel; the chart gets wider. The “Card” button in the rail on the right opens the card again on its last tab.',
+    'chart.favorites.close.hint': 'Closes the favourites panel; the chart gets wider, and an open card moves to the right. The “Favourites” button in the rail on the right opens the panel again.',
     'chart.card.expand.hint': 'Opens the card with the setup settings, live values and trades.',
     'chart.stat.rsi.hint':
       'RSI (Relative Strength Index): a 0–100 momentum indicator. Above 70 is usually considered overbought, below 30 oversold. Drawn as a separate line in the chart.',
@@ -1616,6 +1620,8 @@ const existingHints = defineArea(
     'chart.rail.favorites.hint': 'Öffnet oder schließt das Favoritenpanel: Favoriten und die Zeiteinheit, in der eine Formation entstand. Das Panel macht den Chart schmaler.',
     'chart.card.trades.hint': 'Trades im gewählten Zeitraum; ein Klick auf eine Zeile springt im Chart zum Trade.',
     'chart.card.collapse.hint': 'Klappt die Karte ein, damit der Chart ganz sichtbar ist.',
+    'chart.card.close.hint': 'Schließt das Kartenpanel; der Chart wird breiter. Der Knopf „Karte“ in der Leiste rechts öffnet die Karte wieder auf ihrem letzten Reiter.',
+    'chart.favorites.close.hint': 'Schließt das Favoritenpanel; der Chart wird breiter, eine offene Karte rückt nach rechts. Der Knopf „Favoriten“ in der Leiste rechts öffnet das Panel wieder.',
     'chart.card.expand.hint': 'Öffnet die Karte mit Setup-Einstellungen, Live-Werten und Trades.',
     'chart.stat.rsi.hint':
       'RSI (Relative Strength Index): Momentum-Indikator von 0 bis 100. Über 70 gilt meist als überkauft, unter 30 als überverkauft. Wird im Chart als eigene Linie gezeichnet.',
