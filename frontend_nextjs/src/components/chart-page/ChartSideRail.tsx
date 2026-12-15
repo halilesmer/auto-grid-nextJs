@@ -1,9 +1,10 @@
 'use client';
 
 import { useId, type KeyboardEvent, type ReactNode } from 'react';
-import { Bookmark, LayoutList } from 'lucide-react';
+import { Bookmark, LayoutList, X } from 'lucide-react';
 
 import { CardTitle } from '@/components/chart-page/CardTitle';
+import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
 import { CARD_TABS, type CardTab } from '@/hooks/useFormationSidebar';
@@ -80,8 +81,13 @@ export function ChartSideRail({ title, form, cardOpen, favoritesOpen, tab, onTog
       )}
       {cardOpen && (
         <div className={cn('absolute inset-y-0 z-[60] flex w-72 flex-col border-l border-border bg-background', favoritesOpen ? 'right-82' : 'right-10')} data-testid="chart-panel" data-panel="card">
-          {/* The title of the setup stays visible, as in the header of the old floating card */}
-          <CardTitle title={title} form={form} className="shrink-0 border-b border-border px-3 py-1.5 text-xs" testId="chart-panel-title" />
+          {/* The title of the setup stays visible, as in the header of the old floating card; the X on its right closes the card like the button „Karte“ in the rail (1215-A1) */}
+          <div className="flex shrink-0 items-center gap-1 border-b border-border pl-3 pr-1">
+            <CardTitle title={title} form={form} className="flex-1 py-1.5 text-xs" testId="chart-panel-title" />
+            <Button size="icon-xs" variant="ghost" className="rounded-md" hint={t('chart.card.close.hint')} aria-label={t('chart.card.close')} data-testid="chart-panel-close" onClick={() => onToggle('card')}>
+              <X size={14} aria-hidden="true" />
+            </Button>
+          </div>
           <div className="flex h-[38px] shrink-0 items-center border-b border-border px-1.5">
             <div role="tablist" aria-label={title} className="flex h-full items-center gap-0.5">
               {RAIL_CARD_TABS.map((id, index) => (

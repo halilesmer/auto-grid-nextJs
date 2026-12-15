@@ -257,6 +257,29 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await expect(cardTab(page, 'trades')).toHaveAttribute('aria-selected', 'true');
   });
 
+  test('Das X oben rechts im Kartenpanel schließt nur die Karte (1215-A1)', { tag: '@UI-22' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, worker, '&symbol=EURUSD');
+    await page.getByTestId('chart-rail-favorites').click();
+    await expect(page.getByTestId('chart-panel')).toHaveCount(2);
+    await cardTab(page, 'trades').click();
+    const card = page.locator('[data-testid="chart-panel"][data-panel="card"]');
+    const close = page.getByTestId('chart-panel-close');
+    await expect(close).toHaveAccessibleName(msg('chart.card.close'));
+    // Top right of the card panel, in the title row
+    const panelBox = (await card.boundingBox())!;
+    const closeBox = (await close.boundingBox())!;
+    expect(panelBox.x + panelBox.width - (closeBox.x + closeBox.width)).toBeLessThan(8);
+    expect(closeBox.y - panelBox.y).toBeLessThan(8);
+    await close.click();
+    await expect(card).toHaveCount(0);
+    await expect(page.getByTestId('chart-panel')).toHaveAttribute('data-panel', 'favorites');
+    await expect(page.getByTestId('chart-rail-card')).toHaveAttribute('aria-pressed', 'false');
+    // The button „Karte“ opens the card again on the last tab
+    await page.getByTestId('chart-rail-card').click();
+    await expect(cardTab(page, 'trades')).toHaveAttribute('aria-selected', 'true');
+  });
+
   test('Die Karte ist beim ersten Besuch ab 1024 px offen, darunter zu', { tag: '@UI-22' }, async ({ page, worker }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
     await open(page, worker, '&symbol=EURUSD');

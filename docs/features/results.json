@@ -2167,16 +2167,16 @@
   },
   "UI-22": {
     "e2e": {
-      "datum": "2026-12-01",
+      "datum": "2026-12-15",
       "status": "passed",
-      "tests": 55
+      "tests": 58
     }
   },
   "UI-23": {
     "e2e": {
-      "datum": "2026-12-03",
+      "datum": "2026-12-15",
       "status": "passed",
-      "tests": 1
+      "tests": 4
     }
   },
   "UI-24": {
@@ -2403,7 +2403,7 @@
   },
   "USR-12": {
     "e2e": {
-      "datum": "2026-12-01",
+      "datum": "2026-12-15",
       "status": "passed",
       "tests": 1
     }
