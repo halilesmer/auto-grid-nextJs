@@ -19,6 +19,8 @@ Two new UI-22 tests in `e2e/mocked/chart-one-chart.spec.ts`:
 - The X is at the top right of the favorites panel, right of the add button. It closes only the favorites, and the card stays open.
 - 1215-A1.2: the two headers have the same top and the same height, the two X have the same top, and the add button is not higher than the X and stays inside the header.
 
+The test of 1215-A1.2 failed on the build before the change (the header heights differed by 9 px) and passed after it. All 60 UI-22 tests passed on the final build. The FRM-37 test that shows the add button also passed. `precheck.sh` passed on the state before 1215-A1.2 (6372 of 6373 tests; one flaky USR-13 focus test passed on the retry).
+
 One run of `chart-one-chart.spec.ts` had one failure: "Panel und Leiste überdecken Chart und Preisachse nicht (1100 px, open)" (timeout of the price scale poll). The test opens only the card. The load average of the Mac was 49 at that time. The same test passed in 3 of 3 repeats.
 
-![X in the card panel and in the favorites panel](images/2026-12-15-card-panel-close-x.png)
+![The two X on one line, the tooltip of the favorites X](images/2026-12-15-card-panel-close-x.png)

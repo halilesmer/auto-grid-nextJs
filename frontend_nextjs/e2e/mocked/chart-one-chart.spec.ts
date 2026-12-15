@@ -309,8 +309,10 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await expect(page.getByTestId('chart-panel')).toHaveCount(2);
     const cardClose = page.getByTestId('chart-panel-close');
     const favoritesClose = page.getByTestId('favorites-panel-close');
-    const cardHead = (await cardClose.locator('..').boundingBox())!;
-    const favoritesHead = (await favoritesClose.locator('..').boundingBox())!;
+    // The header row is the first row of each panel (the parent of the X is the wrapper of its tooltip)
+    const cardHead = (await page.locator('[data-testid="chart-panel"][data-panel="card"] > div').first().boundingBox())!;
+    const favoritesHead = (await page.locator('[data-testid="chart-panel"][data-panel="favorites"] > div').first().boundingBox())!;
+    expect(cardHead.height).toBeLessThan(32);
     expect(Math.abs(cardHead.y - favoritesHead.y)).toBeLessThan(1);
     expect(Math.abs(cardHead.height - favoritesHead.height)).toBeLessThan(1);
     const cardBox = (await cardClose.boundingBox())!;
