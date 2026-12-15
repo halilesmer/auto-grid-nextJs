@@ -388,7 +388,10 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await page.waitForTimeout(500);
     const after = worker.ratesQueries.slice(before);
     const h4 = after.filter((q) => tf(q, 'H4'));
-    expect(h4.length).toBe(1);
+    // 1214-A2.1: the chart reads the raw candles, the formation search reads the clean ones (`clean=true`):
+    // two queries per range and refresh, one raw and one clean, and no duplicate of either
+    expect(h4.length).toBe(2);
+    expect(h4.filter((q) => new URLSearchParams(q).get('clean') === 'true').length).toBe(1);
     // A second request with the same query would be a duplicate
     expect(new Set(after).size).toBe(after.length);
   });

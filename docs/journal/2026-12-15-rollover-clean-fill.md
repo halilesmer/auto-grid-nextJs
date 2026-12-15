@@ -51,3 +51,7 @@ The history keeps a record per trade with `checked_to`. Closed records (target, 
 - A2.6: the label "Bölge D1/W1" collides with RS.
 - A2.7: no arrow at the target measure of the head-and-shoulders (Z-OBO-04).
 - Not changed here: the harmonic D touch (structure), the head-and-shoulders and the trend continuation entries at the close (close entries have no wick fill).
+
+## Test change (UI-22)
+
+`chart-one-chart.spec.ts` "Gleiche Kerzen-Anfragen werden geteilt" expected one H4 query per refresh. The formation search now asks `clean=true`, the chart does not, so there are two queries: one raw (chart, trend line) and one clean (formation search). The test now checks two queries, one of them clean, and no duplicate. The trend line of the chart (`useTrendPath`) still reads raw candles, so its zigzag can still show a rollover point that the formation search does not use.
