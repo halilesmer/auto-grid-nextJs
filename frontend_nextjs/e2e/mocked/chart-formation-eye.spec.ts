@@ -125,6 +125,56 @@ test.describe('UI-34 Formationsauge', () => {
     await expect(added(page)).toHaveCount(0);
   });
 
+  test('Produktwechsel: form und hide fallen weg, die linkeste gültige Formation ist wieder gewählt (1215-A1.1)', { tag: '@UI-34' }, async ({ page, worker }) => {
+    await open(page, worker, GAR, VALID_NOW, `${URL}&form=CRB&hide=1`);
+    await expect(name(page, 'CRB')).toHaveAttribute('data-hidden', '');
+    const symbol = page.getByTestId('formation-symbol').getByRole('combobox');
+    await symbol.fill('gold');
+    await page.getByRole('option', { name: /XAUUSD/ }).click();
+    await expect(page).toHaveURL(/symbol=XAUUSD/);
+    await expect(page).not.toHaveURL(/form=/);
+    await expect(page).not.toHaveURL(/hide=/);
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+    // The trend of the user belongs to EURUSD: the new product has no formation, so nothing from the old product stays selected or hidden
+    await expect(bar(page).locator('[data-hidden]')).toHaveCount(0);
+    await expect(bar(page).locator('button[data-testid^="formation-form-"][aria-pressed="true"]')).toHaveCount(0);
+    await symbol.fill('eur');
+    await page.getByRole('option', { name: /EURUSD/ }).click();
+    await expect(page).toHaveURL(/symbol=EURUSD/);
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+    // back on the first product the entry rule picks the leftmost valid formation again, not the old CRB
+    await expect(name(page, 'GAR')).toHaveAttribute('aria-pressed', 'true');
+    await expect(name(page, 'CRB')).toHaveAttribute('aria-pressed', 'false');
+    expect(await selectedDrawings(page).count()).toBeGreaterThan(0);
+  });
+
+  test('D-Abzeichen einer hinzugefügten Formation wählt sie, die bisherige bleibt im Chart (1215-A1.8)', { tag: '@UI-34' }, async ({ page, worker }) => {
+    await open(page, worker, GAR, VALID_NOW);
+    await eye(page, 'CRB').click();
+    await expect(added(page)).toHaveCount(1);
+    const badge = page.locator('[data-testid="formation-d-badge"][data-selected="false"]').first();
+    await expect(badge).toBeVisible();
+    await badge.click();
+    await expect(name(page, 'CRB')).toHaveAttribute('aria-pressed', 'true');
+    await expect(name(page, 'GAR')).toHaveAttribute('aria-pressed', 'false');
+    await expect(eye(page, 'GAR')).toHaveAttribute('aria-pressed', 'true'); // the old selection stays on the chart as an added one
+    await expect(added(page)).toHaveCount(1);
+    expect(await selectedDrawings(page).count()).toBeGreaterThan(0);
+  });
+
+  test('Zeiteinheitwechsel setzt die hinzugefügten zurück, auch beim Zurückkehren (1215-A1.9)', { tag: '@UI-34' }, async ({ page, worker }) => {
+    await open(page, worker, GAR, VALID_NOW);
+    await eye(page, 'CRB').click();
+    await expect(eye(page, 'CRB')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('radio', { name: /^H1/ }).click();
+    await expect(page).toHaveURL(/tf=H1/);
+    await page.getByRole('radio', { name: /^H4/ }).click();
+    await expect(page).not.toHaveURL(/tf=H1/); // H4 is the default and leaves the address
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+    await expect(eye(page, 'CRB')).toHaveAttribute('aria-pressed', 'false');
+    await expect(added(page)).toHaveCount(0);
+  });
+
   test('Link mit form und hide behält die Formation, ausgeblendet', { tag: '@UI-34' }, async ({ page, worker }) => {
     await open(page, worker, GAR, VALID_NOW, `${URL}&form=CRB&hide=1`);
     await expect(name(page, 'CRB')).toHaveAttribute('aria-pressed', 'true');

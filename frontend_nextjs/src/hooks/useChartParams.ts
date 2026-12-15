@@ -46,8 +46,8 @@ export function useChartParams() {
     if (hasTab) write({});
   }, [hasTab, write]);
 
-  // Symbol names are per broker (XAUUSD, XAUUSD.m): a new account starts again with its own first setup
-  const setAccount = useCallback((account: string) => write({ account, zone: null, symbol: null, at: null }), [write]);
+  // Symbol names are per broker (XAUUSD, XAUUSD.m): a new account starts again with its own first setup (1215-A1.1: also without `form` and `hide`)
+  const setAccount = useCallback((account: string) => write({ account, zone: null, symbol: null, at: null, form: null, hide: false }), [write]);
   // The account from the store goes into the address (page opened without ?account=); everything else stays
   const adoptAccount = useCallback((account: string) => write({ account }), [write]);
   const setSymbol = useCallback((symbol: string) => write({ symbol, zone: null, form: null, hide: false }), [write]);

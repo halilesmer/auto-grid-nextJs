@@ -349,6 +349,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   // 1215-A1: formations added to the chart with the eye (page state, not in the address); they reset with the symbol, the timeframe and a click on a name
   const addedKey = `${accountId}|${accepted ?? urlSymbol ?? ''}|${timeframe}`;
   const [addedState, setAddedState] = useState<{ key: string; forms: ScanFormation[] }>({ key: '', forms: [] });
+  // 1215-A1.9: a change of account, symbol or timeframe drops the added formations for good (going back does not bring them back)
+  if (addedState.key !== addedKey) setAddedState({ key: addedKey, forms: [] });
   const added = useMemo<ScanFormation[]>(() => (addedState.key === addedKey ? addedState.forms : []), [addedState, addedKey]);
   const setAdded = (next: ScanFormation[]) => setAddedState({ key: addedKey, forms: next });
   const others = useMemo(
