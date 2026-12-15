@@ -95,6 +95,17 @@ function legsUpTo(env: Env, tf: ContextTimeframe): FibLeg[] {
 
 const nearTarget = (top: boolean, zone: { top: number; bottom: number }): number => (top ? zone.top : zone.bottom);
 
+/**
+ * Einstieg (0.618 der Fib Beginn → I) und das eine Ziel (nahe Kante der Fraktalzone von I, Z-2618-04) eines Handels (1214-A2.3.2); `evaluate` (gezeigter Kandidat) und
+ * `lightOf` (Auswahl) lesen beide diese Werte. Reicht die Zone von I weiter als bis 0.618 zurück (meist durch die Manipulationsregel: die Zone reicht bis zu den
+ * Körperkanten der Nachbarkerzen), liegt das Ziel hinter dem Einstieg: `behind`, kein Handel. Regelbuch: TP1 = Fraktalzone unter dem Einstieg; −0.272 nicht als Ersatz.
+ */
+function tradeLevelsOf(bars: readonly FormationBar[], shape: Pick<CdtShape, 'es' | 'cs'>, s: Pick<F2618Shape, 'leg' | 'i'>): { entry: number; tp1: number; behind: boolean } {
+  const entry = levelPrice(s.leg, F2618_PARAMS.entryLevel);
+  const tp1 = nearTarget(shape.es === 'resistance', zoneGeometry(bars, s.i.idx, shape.cs));
+  return { entry, tp1, behind: !(outward(shape.cs, tp1) > outward(shape.cs, entry)) };
+}
+
 /** `start`: der Beginn des Impulses, den die Suche zum Schluss der Berührung hatte (frühere Basis); ohne Angabe der Beginn aus den Pivots der Umgebung */
 function evaluate(env: Env, tf: ContextTimeframe, c: CdtShape, cdtStates: CheckState[], i: CdtPoint | null, start?: CdtPoint): Candidate {
   const view = env.views.get(tf)!;
@@ -125,7 +136,8 @@ function evaluate(env: Env, tf: ContextTimeframe, c: CdtShape, cdtStates: CheckS
   add('2618-09', s && edge !== null ? flag(closedBeyondStop(bars, s, edge)) : U);
   add('2618-10', s && s.touch ? tri(wideAgainst(env, tf, c, s.touch.idx)) : U);
 
-  const drawings = s && edge !== null ? drawingsOf(env, tf, s, edge) : [];
+  const levels = s ? tradeLevelsOf(bars, c, s) : null;
+  const drawings = s && edge !== null ? drawingsOf(env, tf, s, edge, levels!.behind) : [];
   const withDrawings = checks.map((k) => ({
     ...k,
     drawings: [...new Set(drawings.filter((z) => z.rules.includes(k.id)).map((z) => z.id))],
@@ -158,19 +170,20 @@ function evaluate(env: Env, tf: ContextTimeframe, c: CdtShape, cdtStates: CheckS
     if (s.touch) points.K = anchorAt(bars, s.touch.idx, s.touch.level);
   }
   const candidate: Candidate = { code: '2618', side: c.side, tf, points, checks: withDrawings, drawings, verdict, invalidBy };
-  // Einstieg am Level 0.618 der Fib, Stop an der Kante (2618-09), das eine Ziel an der nahen Kante der Zone von I (Z-2618-04); TP2 (−0.272) bleibt eine Zeichnung (1203-P1.9 a)
-  const iZone = s ? zoneGeometry(bars, s.i.idx, c.cs) : null;
+  // Einstieg am Level 0.618 der Fib, Stop an der Kante (2618-09), das eine Ziel an der nahen Kante der Zone von I (Z-2618-04); TP2 (−0.272) bleibt eine Zeichnung (1203-P1.9 a).
+  // 1214-A2.3.2: liegt das Ziel hinter dem Einstieg, gibt es kein Ziel und damit keinen Stand (kein Handel)
   const trade: TradeInput = {
-    entry: s ? levelPrice(s.leg, F2618_PARAMS.entryLevel) : null,
+    entry: levels?.entry ?? null,
     stop: edge,
-    tp1: iZone === null ? null : nearTarget(c.es === 'resistance', iZone),
-    reason: { ...(s ? {} : { entry: '2618-05', tp1: '2618-03' }), ...(edge === null ? { stop: '2618-02' } : {}) },
+    tp1: levels && !levels.behind ? levels.tp1 : null,
+    reason: { ...(s ? {} : { entry: '2618-05', tp1: '2618-03' }), ...(edge === null ? { stop: '2618-02' } : {}), ...(levels?.behind ? { tp1: 'targetBehind' } : {}) },
   };
   // Stand nach dem Einstieg: Einstiegskerze = Berührung von 0.618, Not-SL mit der ATR der Kerze davor (1203-P1.3), ein festes Ziel (1203-P1.1, P1.2)
   return withTrade(candidate, env, tf, trade, false, s?.touch ? { entryIdx: s.touch.idx, fixed: true, entryBy: 'touch' } : undefined);
 }
 
-function drawingsOf(env: Env, tf: ContextTimeframe, s: F2618Shape, edge: number): Drawing[] {
+/** `behind` (1214-A2.3.2): das Ziel liegt hinter dem Einstieg; Z-2618-04 nennt nur den Stop, der Weg zum Ziel (Z-2618-05) fehlt */
+function drawingsOf(env: Env, tf: ContextTimeframe, s: F2618Shape, edge: number, behind: boolean): Drawing[] {
   const bars = env.views.get(tf)!.bars;
   const lastTime = bars[bars.length - 1].time;
   const { cdt, start, i, leg } = s;
@@ -181,7 +194,7 @@ function drawingsOf(env: Env, tf: ContextTimeframe, s: F2618Shape, edge: number)
   const iZone = zoneGeometry(bars, i.idx, cdt.cs);
   const tp1Edge = cdt.es === 'resistance' ? iZone.top : iZone.bottom;
   const from = s.touch ? bars[s.touch.idx].time : lastTime;
-  return [
+  const out: Drawing[] = [
     {
       id: 'Z-2618-01',
       tool: 'fib',
@@ -205,9 +218,16 @@ function drawingsOf(env: Env, tf: ContextTimeframe, s: F2618Shape, edge: number)
       side,
     },
     { id: 'Z-2618-03b', tool: 'hline', anchors: [anchorAt(bars, i.idx, target2)], levels: [-F2618_PARAMS.targetExtension], rules: TRADE_RULES, side },
+  ];
+  if (behind) {
+    out.push({ id: 'Z-2618-04', tool: 'label', anchors: [{ time: lastTime, price: edge }], rules: ids('2618', [9]), side, label: 'stop' });
+    return out;
+  }
+  out.push(
     { id: 'Z-2618-04', tool: 'label', anchors: [{ time: lastTime, price: edge }, { time: lastTime, price: tp1Edge }], rules: ids('2618', [9]), side },
     { id: 'Z-2618-05', tool: 'trendline', anchors: [{ time: from, price: entry }, { time: lastTime, price: tp1Edge }], rules: TRADE_RULES, side },
-  ];
+  );
+  return out;
 }
 
 const empty = (tf: ContextTimeframe): Candidate => unmeasurable('2618', tf, F2618_CHECK_IDS, RULES);
@@ -342,6 +362,13 @@ function fullOf(c: Candidate): Candidate {
   return l.full;
 }
 
+/**
+ * 1214-A2.3.2 (wie TDF, 1214-A2.1): ein Kandidat, der 0.618 berührt hat, dessen Ziel aber hinter dem Einstieg liegt (kein Handel). Bei gleicher Zahl verletzter Bedingungen
+ * steht er hinter den übrigen: sonst könnte zum Schluss seiner Berührung er gezeigt werden statt eines Handels, der in derselben Kerze eingeht, und die Regel B verbärge
+ * diesen Handel für immer. Vor der Berührung zählt er wie bisher.
+ */
+const noTradeOf = (c: Candidate): number => (c.trade?.reason.tp1 === 'targetBehind' && c.points.K ? 1 : 0);
+
 /** Wie `misses`, auch für einen leichten Kandidaten */
 function missesOf(c: Candidate): number {
   const l = lazy.get(c);
@@ -427,10 +454,14 @@ function lightOf(ctx: FormationContext, env: Env, tf: ContextTimeframe, pair: Cd
   const h2 = shape.h2!;
   const s = shapeWithStart(bars, shape, i, hit.start);
   if (!s.touch) return null;
+  // 1214-A2.3.2: ohne Ziel auf der Gewinnseite kein Handel; die Basis ist mit der Berührung verbraucht (hier liegt sie schon vor der letzten Kerze)
+  const { entry, tp1, behind } = tradeLevelsOf(bars, shape, s);
+  if (behind) {
+    // die Seite des Ziels hängt nur an Kerzen bis zur Berührung (Beginn eingefroren, Zone von I mit ihrer rechten Nachbarkerze): auf jeder Kerzenliste kein Kandidat
+    lightMemoSet(ctx, memo, key, null);
+    return null;
+  }
   const edge = stopEdge(shape, zoneGeometry(bars, h2.idx, shape.es));
-  const iZone = zoneGeometry(bars, i.idx, shape.cs);
-  const entry = levelPrice(s.leg, F2618_PARAMS.entryLevel);
-  const tp1 = nearTarget(shape.es === 'resistance', iZone);
   const side = tradeSideOf(shape.es);
   const emergencyStop = emergencyStopOf(edge, side, view.atr[s.touch.idx - 1] ?? null);
   const status = tradeStatusOf({ bars, entryIdx: s.touch.idx, side, entry, stop: edge, emergencyStop, fixed: { tp1 } });
@@ -481,9 +512,12 @@ function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, now: num
     if (!coveredOfPair) covered.set(pairKey(p), (coveredOfPair = new Set()));
     for (const i of ends.length > 0 ? ends : [null]) {
       const c = evaluate(env, tf, shape, cdt, i);
+      if (i) coveredOfPair.add(i.idx);
+      // 1214-A2.3.2 (wie TDF, 1214-A2.1): ohne Ziel auf der Gewinnseite ist die Basis mit der Berührung verbraucht. Sie zeigt sich einmal, zum Schluss dieser Kerze;
+      // danach ist sie kein Kandidat mehr (sonst bliebe eine alte Berührung ohne Handel die aktuelle Formation)
+      if (noTradeOf(c) && c.points.K && c.points.K.time < bars[bars.length - 1].time) continue;
       basisOf.set(c, { shape, i });
       recent.push(c);
-      if (i) coveredOfPair.add(i.idx);
     }
   }
   if (bars.length === 0) return { recent, earlier: [] };
@@ -616,7 +650,7 @@ export function analyze2618(ctx: FormationContext, t: number): F2618Analysis[] {
   const search = tradeSearchOf(ctx, {
     form: '2618',
     points: F2618_IDENTITY,
-    compare: (a, b) => missesOf(a) - missesOf(b),
+    compare: (a, b) => missesOf(a) - missesOf(b) || noTradeOf(a) - noTradeOf(b),
     misses: missesOf,
     measure: (env, tf, now) => measure(ctx, env, tf, now),
     finalize: fullOf,

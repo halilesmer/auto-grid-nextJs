@@ -211,15 +211,19 @@ export const targetEdge = (cs: ZoneSide, zone: { top: number; bottom: number }):
 /**
  * Einstiegswahl (E-2 a): die zuerst erreichte Kante, wenn dort das CRV bis TP1 mindestens `floorCrv` ist; sonst die andere
  * Kante unter derselben Bedingung; sonst kein Trade (dann das bessere CRV der beiden, zur Anzeige).
+ * 1214-A2.3.4: eine Kante zählt nur, wenn das Ziel von ihr aus auf der Gewinnseite liegt (`crvOf` misst Beträge: ein Ziel hinter dem Einstieg hätte auch ein
+ * positives CRV, und `tradeStatusOf` zählt es nie, der Handel bliebe bis zum Stop offen). Liegt es von beiden Kanten aus dahinter: null, kein Handel.
  */
-export function chooseEntry(s: LibShape, target: number): LibEntry {
+export function chooseEntry(s: LibShape, target: number): LibEntry | null {
   const other = s.first === s.zoneEdge ? s.level786 : s.zoneEdge;
-  const a = crvOf(s.first, s.p2.price, target);
-  const b = crvOf(other, s.p2.price, target);
+  const ahead = (price: number) => outward(s.cs, target) > outward(s.cs, price);
+  const edges = [s.first, other].filter(ahead).map((price) => ({ price, crv: crvOf(price, s.p2.price, target) }));
+  if (edges.length === 0) return null;
   const reachesFloor = (v: number | null) => v !== null && v >= LIB_PARAMS.floorCrv;
-  if (reachesFloor(a)) return { price: s.first, crv: a };
-  if (reachesFloor(b)) return { price: other, crv: b };
-  return (b ?? 0) > (a ?? 0) ? { price: other, crv: b } : { price: s.first, crv: a };
+  const hit = edges.find((e) => reachesFloor(e.crv));
+  if (hit) return hit;
+  const [a, b] = edges;
+  return b && (b.crv ?? 0) > (a.crv ?? 0) ? b : a;
 }
 
 /** Schwungpunkt: ein fertiges Fraktal (Seite, Kerze, Dochtpreis) */
