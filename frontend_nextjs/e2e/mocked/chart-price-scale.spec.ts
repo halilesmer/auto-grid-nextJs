@@ -53,7 +53,7 @@ async function drag(page: Page, x: number, y: number, dy: number) {
 
 async function open(page: Page) {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(`/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=last7`);
+  await page.goto(`/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=last7&form=ABCD`);
   const chart = page.getByTestId('analysis-chart');
   await expect(chart).toBeVisible();
   // Until 1206-A16 the end of the formation search (about 2 s on a CI runner) changed the scale, so `before` had to come after it (journal

@@ -1,7 +1,7 @@
 /**
- * UI-31 Formation buttons of /chart toggle the drawing (1112-A1): a click on the selected button hides the drawing
- * (the button stays selected, outline instead of fill, badge stays), a click on it again shows it, the hidden state
- * lives in the address (`hide=1`) and survives a reload, another button shows its own drawing again.
+ * UI-31 The eye of the selected formation on /chart hides and shows its drawing (1112-A1, changed by 1215-A1): the selection
+ * and the card stay, the badge stays, the hidden state lives in the address (`hide=1`) and survives a reload,
+ * a click on a name shows the formation again. A click on the name of the selected formation no longer hides it.
  */
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
@@ -10,8 +10,9 @@ import { groupZones, makeZone } from '../fixtures/data';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
 import { named, seedFixtureTrend, trendOf } from '../fixtures/formation-trend';
 
-const bars = named('e2e/fixtures/formation/abcd-double-h4-01.json', parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/abcd-double-h4-01.json', 'utf-8')))).bars;
-const NOW = bars[bars.length - 1].time + 14400;
+const bars = named('e2e/fixtures/formation/gar-buy-h4-01.json', parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/gar-buy-h4-01.json', 'utf-8')))).bars;
+// Gartley is valid at this time (the leftmost valid formation: it is selected at entry, 1215-A1.1)
+const NOW = Date.UTC(2025, 10, 17, 12) / 1000;
 const URL = `/chart?account=${DEMO_ID}&zone=${ZONE_ID}&tf=H4`;
 
 function serve(worker: MockWorker) {
@@ -30,9 +31,10 @@ async function open(page: Page, worker: MockWorker, url = URL) {
 }
 
 const btn = (page: Page, form: string) => page.getByTestId('chart-topbar').getByTestId(`formation-form-${form}`);
+const eye = (page: Page, form: string) => page.getByTestId('chart-topbar').getByTestId(`formation-eye-${form}`);
 
-test.describe('UI-31 Formasyon düğmesi aç/kapa', () => {
-  test('ikinci tık çizimi kaldırır, rozet kalır, adres taşır, başka düğme açar', { tag: '@UI-31' }, async ({ page, worker }) => {
+test.describe('UI-31 Auge der gewählten Formation blendet die Zeichnung ein und aus', () => {
+  test('Auge entfernt die Zeichnung, Auswahl und Badge bleiben, Adresse trägt, Name zeigt wieder', { tag: '@UI-31' }, async ({ page, worker }) => {
     await open(page, worker);
     const selected = page.getByTestId('chart-topbar').locator('button[data-testid^="formation-form-"][aria-pressed="true"]');
     await expect(selected).toHaveCount(1);
@@ -40,12 +42,15 @@ test.describe('UI-31 Formasyon düğmesi aç/kapa', () => {
     const badge = await btn(page, id).getByTestId('hit-badge').textContent();
     await expect(page.getByTestId('formation-overlay')).toBeVisible();
     await expect(page.getByTestId('formation-legend')).toBeAttached();
+    await expect(eye(page, id)).toHaveAttribute('aria-pressed', 'true');
 
-    await btn(page, id).click();
+    await eye(page, id).click();
     await expect(page).toHaveURL(/hide=1/);
     await expect(page.getByTestId('formation-overlay')).toBeHidden();
     await expect(page.getByTestId('formation-legend')).toHaveCount(0);
-    await expect(btn(page, id)).toHaveAttribute('aria-pressed', 'false');
+    await expect(eye(page, id)).toHaveAttribute('aria-pressed', 'false');
+    // the selection and the card stay (1215-A1.3)
+    await expect(btn(page, id)).toHaveAttribute('aria-pressed', 'true');
     await expect(btn(page, id)).toHaveAttribute('data-hidden', '');
     await expect(btn(page, id).getByTestId('hit-badge')).toHaveText(badge!);
 
@@ -55,13 +60,23 @@ test.describe('UI-31 Formasyon düğmesi aç/kapa', () => {
     await expect(btn(page, id)).toHaveAttribute('data-hidden', '');
     await expect(page.getByTestId('formation-overlay')).toBeHidden();
 
+    await eye(page, id).click();
+    await expect(page).not.toHaveURL(/hide=1/);
+    await expect(page.getByTestId('formation-overlay')).toBeVisible();
+    await expect(eye(page, id)).toHaveAttribute('aria-pressed', 'true');
+
+    // a click on the name of the selected formation does not hide it any more; on a hidden one it shows it again
     await btn(page, id).click();
     await expect(page).not.toHaveURL(/hide=1/);
     await expect(page.getByTestId('formation-overlay')).toBeVisible();
-    await expect(btn(page, id)).toHaveAttribute('aria-pressed', 'true');
-
-    await btn(page, id).click();
+    await eye(page, id).click();
     await expect(page).toHaveURL(/hide=1/);
+    await btn(page, id).click();
+    await expect(page).not.toHaveURL(/hide=1/);
+    await expect(page.getByTestId('formation-overlay')).toBeVisible();
+
+    // another name selects its formation and drops `hide`
+    await eye(page, id).click();
     const other = page.getByTestId('chart-topbar').locator(`button[data-testid^="formation-form-"]:not([data-testid="formation-form-${id}"])`).first();
     await other.click();
     await expect(page).not.toHaveURL(/hide=1/);

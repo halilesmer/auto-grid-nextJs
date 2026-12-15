@@ -11,6 +11,7 @@ import { pipOf } from '@/lib/formation/xabcd';
 import { Tooltip } from '@/components/ui/tooltip';
 import { layoutDrawings, layoutExpectedD, type DLayout, type DrawingGroup, type Prim, type Tone } from '@/lib/formation/drawingLayout';
 import { FINAL_POINT, UPPER_TIMEFRAME, type ScanHit } from '@/lib/formation/scan';
+import type { ContextTimeframe } from '@/lib/formation/params';
 import { captureChart, type ChartPicture } from '@/lib/formation/shotImage';
 import type { ChartScene } from '@/components/analysis/chart/ChartCore';
 import { useChartWorkspaceStore } from '@/store/useChartWorkspaceStore';
@@ -292,7 +293,12 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing }:
 
 /** Eingabe der Formationsschicht: der Treffer, die Kerzen und Punkte des Charts und die Szene von `ChartView.renderOverlay` */
 export interface FormationLayerProps {
-  hit: ScanHit;
+  /** Gewählter Treffer; null: keine Formation gewählt (1215-A1.2), nur die per Auge hinzugefügten stehen im Chart */
+  hit: ScanHit | null;
+  /** Zeitrahmen der Ansicht (auch ohne gewählten Treffer) */
+  tf: ContextTimeframe;
+  /** Die Zeichnung des gewählten Treffers ist ausgeblendet (Auge zu, `hide=1`); Hinzugefügte bleiben */
+  selectedHidden?: boolean;
   scene: ChartScene;
   /** Geschlossene Kerzen des Charts; die Zeichnung endet an der letzten. Die Reihe darf viel länger sein als die Spanne des Treffers */
   bars: readonly Bar[];
@@ -313,7 +319,7 @@ export interface FormationLayerProps {
   onCapture: (capture: (() => Promise<ChartPicture>) | null) => void;
   /** Unterkante des Kerzen-Bereichs in px ab Oberkante des Charts; die Legende bleibt darüber */
   onPriceBottom: (px: number) => void;
-  /** Alle Treffer des Zeitrahmens: ihr erwartetes D erscheint als Abzeichen (A5.6.1); der gewählte Treffer wird voll gezeichnet */
+  /** Per Auge hinzugefügte Treffer (1215-A1): voll gezeichnet ohne Bedienung, mit Abzeichen für das erwartete D; der gewählte Treffer hat zusätzlich D-Pfeil, Preisachse und Linienmenü */
   others?: readonly ScanHit[];
   /** Klick auf ein Abzeichen wählt die Formation */
   onSelectHit?: (hit: ScanHit) => void;
@@ -330,7 +336,7 @@ const NO_D: DLayout = { badges: [], rings: [], bands: [] };
 const NO_HITS: readonly ScanHit[] = [];
 
 /** Zeichnungen der Erkennung als SVG über dem Chart (für `renderOverlay` jedes `ChartView`); das Overlay endet vor der Preisachse. */
-export function FormationLayer({ scene, hit, bars, points, running, asOf, active, onActive, onCapture, onPriceBottom, visible, rsiVisible, others = NO_HITS, onSelectHit, atr, symbol }: FormationLayerProps) {
+export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, points, running, asOf, active, onActive, onCapture, onPriceBottom, visible, rsiVisible, others = NO_HITS, onSelectHit, atr, symbol }: FormationLayerProps) {
   const t = useT();
   const locale = useLocale();
   const { number } = useFormat();
@@ -385,7 +391,8 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
   const overlayRef = useRef<SVGSVGElement>(null);
   const badgesRef = useRef<SVGSVGElement>(null);
   const redrawRef = useRef<(() => void) | null>(null);
-  const [overlay, setOverlay] = useState<{ width: number; height: number; left: number; priceHeight: number; groups: DrawingGroup[]; asOfX: number | null; d: DLayout; dArrow: DArrowModel | null }>({ width: 0, height: 0, left: 0, priceHeight: 0, groups: [], asOfX: null, d: NO_D, dArrow: null });
+  const shown = selectedHidden ? null : hit;
+  const [overlay, setOverlay] = useState<{ width: number; height: number; left: number; priceHeight: number; groups: DrawingGroup[]; extras: { id: string; side: 'buy' | 'sell'; groups: DrawingGroup[] }[]; asOfX: number | null; d: DLayout; dArrow: DArrowModel | null }>({ width: 0, height: 0, left: 0, priceHeight: 0, groups: [], extras: [], asOfX: null, d: NO_D, dArrow: null });
 
   useEffect(() => {
     const { chart, host } = binding;
@@ -418,20 +425,20 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
       const x = (time: number) => {
         const i = indexOf.get(time);
         if (i !== undefined) return chart.timeScale().logicalToCoordinate(i as never);
-        if (lastPoint && time > lastPoint.time) return chart.timeScale().logicalToCoordinate((points.length - 1 + (time - lastPoint.time) / TIMEFRAME_SEC[hit.tf]) as never);
+        if (lastPoint && time > lastPoint.time) return chart.timeScale().logicalToCoordinate((points.length - 1 + (time - lastPoint.time) / TIMEFRAME_SEC[tf]) as never);
         return null;
       };
       const y = (price: number) => candles.priceToCoordinate(price);
-      const label = (key: string, params?: Record<string, string | number>) => t(key as never, { tf: hit.tf, up: UPPER_TIMEFRAME[hit.tf], ...params });
+      const label = (key: string, params?: Record<string, string | number>) => t(key as never, { tf: tf, up: UPPER_TIMEFRAME[tf], ...params });
       const fmtN = (n: number) => number(n, { maximumFractionDigits: 5 });
-      const selectedId = `${hit.form}-${hit.tf}`;
+      const selectedId = shown ? `${shown.form}-${tf}` : '';
       const d = layoutExpectedD({
-        items: [{ id: selectedId, form: hit.form, candidate: hit.candidate }, ...others.filter((o) => o.tf === hit.tf && o.candidate !== hit.candidate).map((o) => ({ id: `${o.form}-${o.tf}`, form: o.form, candidate: o.candidate }))],
+        items: [...(shown ? [{ id: selectedId, form: shown.form, candidate: shown.candidate }] : []), ...others.filter((o) => o.tf === tf && o.candidate !== shown?.candidate).map((o) => ({ id: `${o.form}-${o.tf}`, form: o.form, candidate: o.candidate }))],
         selectedId,
         width,
         height: top,
         lastTime: lastBar.time,
-        barSec: TIMEFRAME_SEC[hit.tf],
+        barSec: TIMEFRAME_SEC[tf],
         close: lastBar.close,
         atr,
         x,
@@ -441,30 +448,35 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
         opts: entry,
         live: liveRef.current,
       });
-      const groups = layoutDrawings({
-        candidate: hit.candidate,
-        form: hit.form,
+      const stack = d.badges.length > 1 ? { left: Math.min(...d.badges.map((b) => b.bx)), top: Math.min(...d.badges.map((b) => b.by)), bottom: Math.max(...d.badges.map((b) => b.by + b.h)) } : null;
+      const drawingsOf = (h: ScanHit) => layoutDrawings({
+        candidate: h.candidate,
+        form: h.form,
         width,
         lastBar: { time: lastBar.time, close: lastBar.close },
-        barSec: TIMEFRAME_SEC[hit.tf],
-        stack: d.badges.length > 1 ? { left: Math.min(...d.badges.map((b) => b.bx)), top: Math.min(...d.badges.map((b) => b.by)), bottom: Math.max(...d.badges.map((b) => b.by + b.h)) } : null,
+        barSec: TIMEFRAME_SEC[tf],
+        stack,
         x,
         y,
         yRsi: (value) => {
           const y = rsiSeries?.priceToCoordinate(value) ?? null;
           return y === null || rsiTop === null ? null : rsiTop + y;
         },
-        text: (key, params) => t(key as never, { tf: hit.tf, up: UPPER_TIMEFRAME[hit.tf], ...params }),
+        text: (key, params) => t(key as never, { tf: tf, up: UPPER_TIMEFRAME[tf], ...params }),
         fmt: (n) => number(n, { maximumFractionDigits: 3 }),
         opts: entry,
         live: liveRef.current,
       });
-      const dArrow = layoutDArrow({
-        candidate: hit.candidate,
-        form: hit.form,
+      const groups = shown ? drawingsOf(shown) : [];
+      const extras = others
+        .filter((o) => o.tf === tf && o.candidate !== shown?.candidate)
+        .map((o) => ({ id: `${o.form}-${o.tf}`, side: o.candidate.side, groups: drawingsOf(o) }));
+      const dArrow = !shown ? null : layoutDArrow({
+        candidate: shown.candidate,
+        form: shown.form,
         width,
         lastBar: { time: lastBar.time, close: lastBar.close },
-        barSec: TIMEFRAME_SEC[hit.tf],
+        barSec: TIMEFRAME_SEC[tf],
         pip: pipOf(symbol ?? ''),
         x,
         y,
@@ -482,7 +494,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
       const asOfX = lastX === null ? null : lastX + chart.timeScale().options().barSpacing / 2;
       // 1124-F11.1: Abzeichen, D?-Abzeichen und Niveau-Schrift weichen den festen Schriften und einander aus
       const fitted = dArrow ? separateLabels(dArrow, d.badges, top) : null;
-      setOverlay({ width, left, height: top + subHeight, priceHeight: top, groups, asOfX, d: fitted ? { ...d, badges: fitted.badges } : d, dArrow: fitted ? fitted.model : null });
+      setOverlay({ width, left, height: top + subHeight, priceHeight: top, groups, extras, asOfX, d: fitted ? { ...d, badges: fitted.badges } : d, dArrow: fitted ? fitted.model : null });
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
     chart.timeScale().subscribeSizeChange(redraw);
@@ -533,7 +545,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
     // ChartCore baut den Chart beim Unmount vor diesem Effekt ab
     const unregister = binding.onDispose(dispose);
     return () => { unregister(); dispose(); };
-  }, [binding, rsi, bars, points, hit, others, atr, symbol, locale, t, number, onPriceBottom, entry, rules]);
+  }, [binding, rsi, bars, points, shown, tf, others, atr, symbol, locale, t, number, onPriceBottom, entry, rules]);
 
   // Die Preisachse kann sich mit der laufenden Kerze oder den Einstellungen ändern: Zeichnungen folgen im nächsten Frame
   useEffect(() => {
@@ -543,7 +555,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
 
   // A1.1: Giriş fiyatı (bBreak: B de; işlem açıkken: stop ve hedefler) fiyat ekseninde etiket; Farbe wird für Canvas aufgelöst, beim Abbau entfernt
   const dArrowModel = overlay.dArrow;
-  const trade = hit.candidate.trade;
+  const trade = shown?.candidate.trade;
   const axisKey = entry.axis ? [dArrowModel?.entryPrice ?? null, dArrowModel?.bPrice ?? null, trade?.entry ?? null, trade?.stop ?? null, trade?.tp1 ?? null, trade?.tp2 ?? null, dArrowModel?.state].join('|') : '';
   useEffect(() => {
     if (!axisKey || !visible) return;
@@ -554,7 +566,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
     const entryOn = formationStyle.entry.visible;
     if (m && m.state !== 'invalid' && m.state !== 'open' && m.entryPrice != null && entryOn) specs.push({ price: m.entryPrice, color: formationStyle.entry.color || 'var(--info)' });
     if (m?.bPrice != null) specs.push({ price: m.bPrice, color: 'var(--warning)' });
-    const open = FINAL_POINT[hit.form] === 'D' && trade?.entry != null && hit.candidate.verdict === 'valid';
+    const open = !!shown && FINAL_POINT[shown.form] === 'D' && trade?.entry != null && shown.candidate.verdict === 'valid';
     if (open && trade) {
       if (entryOn) specs.push({ price: trade.entry!, color: formationStyle.entry.color || 'var(--info)' });
       if (trade.stop != null && formationStyle.stop.visible) specs.push({ price: trade.stop, color: formationStyle.stop.color || 'var(--danger)' });
@@ -563,7 +575,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
     const lines = specs.map(sp => candles.createPriceLine({ price: sp.price, color: canvasColor(sp.color, read), lineVisible: false, axisLabelVisible: true, title: '' }));
     return () => { for (const l of lines) { try { candles.removePriceLine(l); } catch { /* Chart wurde schon abgebaut */ } } };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [binding, axisKey, visible, formationStyle.entry.color, formationStyle.entry.visible, formationStyle.stop.color, formationStyle.stop.visible, formationStyle.takeProfit.color, formationStyle.takeProfit.visible, hit]);
+  }, [binding, axisKey, visible, formationStyle.entry.color, formationStyle.entry.visible, formationStyle.stop.color, formationStyle.stop.visible, formationStyle.takeProfit.color, formationStyle.takeProfit.visible, shown]);
 
   const activeSet = active ? new Set(active) : null;
   return (
@@ -580,7 +592,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
       className="absolute left-0 top-0 z-10 overflow-hidden"
       width={overlay.width}
       height={overlay.height}
-      style={{ pointerEvents: 'none', left: overlay.left, display: visible ? undefined : 'none' }}
+      style={{ pointerEvents: 'none', left: overlay.left, display: visible && (overlay.groups.length > 0 || overlay.extras.length > 0) ? undefined : 'none' }}
       aria-hidden="true"
     >
       <defs>
@@ -589,6 +601,17 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
           <rect x={0} y={0} width={overlay.width} height={overlay.priceHeight} />
         </clipPath>
       </defs>
+      {overlay.extras.map((e) => (
+        <g key={e.id} data-added-drawing={e.id} style={{ pointerEvents: 'none' }}>
+          {e.groups.filter((g) => g.pane !== 'rsi' || rsiVisible).map((g) => (
+            <g key={g.id} clipPath={g.pane === 'price' ? `url(#${clipId})` : undefined}>
+              {g.prims.map((p, i) => (
+                <PrimView key={i} prim={p} side={e.side} style={formationStyle} onMenu={openLineMenu} toolActive />
+              ))}
+            </g>
+          ))}
+        </g>
+      ))}
       {overlay.groups.filter((g) => g.pane !== 'rsi' || rsiVisible).map((g) => (
         <g
           key={g.id}
@@ -602,7 +625,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
           onWheel={forwardWheel}
         >
           {g.prims.map((p, i) => (
-            <PrimView key={i} prim={p} side={hit.candidate.side} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive || onDrawing} />
+            <PrimView key={i} prim={p} side={shown?.candidate.side ?? 'buy'} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive || onDrawing} />
           ))}
         </g>
       ))}
@@ -627,7 +650,7 @@ export function FormationLayer({ scene, hit, bars, points, running, asOf, active
       ))}
       {overlay.d.badges.map((b) => {
         const color = b.status === 'valid' ? 'var(--success)' : 'var(--warning)';
-        const pick = () => { const h = [hit, ...others].find((o) => `${o.form}-${o.tf}` === b.id); if (h && !b.selected) onSelectHit?.(h); };
+        const pick = () => { const h = [hit, ...others].filter((o): o is ScanHit => !!o).find((o) => `${o.form}-${o.tf}` === b.id); if (h && !b.selected) onSelectHit?.(h); };
         // Jedes Abzeichen lässt sich ziehen, „oluşuyor“ wie „✓“ (1208-A3.5, 1208-A4.1); die Verschiebung bleibt im Zeichenbereich
         const key = `${symbol ?? ''}-${b.id}`;
         const clampShift = (v: number) => Math.max(2 - b.bx, Math.min(overlay.width - b.w - 2 - b.bx, v));

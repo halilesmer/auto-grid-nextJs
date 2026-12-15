@@ -8,7 +8,7 @@ import { useT } from '@/i18n';
 import type { ScanHit } from '@/lib/formation/scan';
 
 /** Reiter „Bedingungen“ der Seitenleiste: Kandidaten als Umschalter, darunter die Checkliste des gewählten. */
-export function FormationConditions({ list, hit, loading, tf, digits, active, onSelect, onActive, nowSec }: {
+export function FormationConditions({ list, hit, loading, tf, digits, active, onSelect, onActive, nowSec, noneSelected = false }: {
   list: readonly ScanHit[];
   hit: ScanHit | null;
   loading: boolean;
@@ -20,13 +20,14 @@ export function FormationConditions({ list, hit, loading, tf, digits, active, on
   onActive: (ids: string[] | null) => void;
   /** Jetzt in MT5-Sekunden (Grafikzeit), für „vor … “ im Handelsblock (1213-A30) */
   nowSec?: () => number;
+  /** Candidates exist, but none is selected because none is valid (1215-A1.2) */
+  noneSelected?: boolean;
 }) {
   const t = useT();
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-testid="conditions-panel" id="formation-conditions">
-      {list.length > 0 ? (
-        <CandidateList hits={list} selected={hit} onSelect={onSelect} />
-      ) : (
+      {list.length > 0 && <CandidateList hits={list} selected={hit} onSelect={onSelect} />}
+      {list.length === 0 && !noneSelected && (
         <p className="px-3 py-2 text-xs text-muted-foreground" data-testid="candidate-empty">
           {loading ? t('formation.scan.loading') : t('formation.empty.list', { tf })}
         </p>
@@ -38,7 +39,7 @@ export function FormationConditions({ list, hit, loading, tf, digits, active, on
           <FormationChecklist hit={hit} active={active} onActive={onActive} />
         </>
       ) : !loading && (
-        <p className="p-3 text-xs text-muted-foreground">{t('formation.empty.text', { tf })}</p>
+        <p className="p-3 text-xs text-muted-foreground" data-testid={noneSelected ? 'conditions-none-valid' : undefined}>{noneSelected ? t('formation.empty.noneValid') : t('formation.empty.text', { tf })}</p>
       )}
     </div>
   );

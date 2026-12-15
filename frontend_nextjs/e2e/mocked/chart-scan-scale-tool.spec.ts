@@ -10,7 +10,8 @@ import { hideFormationDrawings } from '../fixtures/chart-ready';
 // Measurement without chart internals: both points of a trend line go on the same pixel row. With the same scale for
 // both clicks (magnet off), both points have the same price. A scale change between the clicks gives two prices.
 // Exception to `chartReady(page)` (.claude/rules/tests.md): this test clicks before the search ends on purpose.
-const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
+const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d&form=CRB`;
+// 1215-A1: the page selects only a valid formation by itself; the Crab of this clock is not valid yet, so the address names it
 const storageKey = 'grid-robot-chart-workspaces-v1';
 test.setTimeout(60_000);
 // The mock computes its candles from the clock (sine curve). The scale widens only when the levels of the found formation lie
@@ -29,14 +30,15 @@ async function drawLine(page: Page, x1: number, x2: number, y: number) {
   await page.mouse.move(x2, y); await page.mouse.click(x2, y);
   await page.keyboard.press('Escape');
 }
-/** Shows the formation drawings: the toolbar switch on, then the selected form button hides them on the first click and shows them on the second. Showing them widens the axis (1206-A16 C) */
+/** Shows the formation drawings: the toolbar switch on, then the eye of the selected formation hides them on the first click and shows them on the second. Showing them widens the axis (1206-A16 C) */
 async function showFormationAgain(page: Page) {
   const toggle = page.getByTestId('formation-drawings-toggle'); // the tests hide the drawings of the chart first (they would take the pointer)
   if ((await toggle.getAttribute('aria-pressed')) === 'false') await toggle.click();
   const selected = page.locator('[data-testid^="formation-form-"][data-keep]');
-  await selected.click();
+  const eye = page.locator('[data-testid^="formation-chip-"][data-selected="true"] [data-testid^="formation-eye-"]');
+  await eye.click();
   await expect(selected).toHaveAttribute('data-hidden', '');
-  await selected.click();
+  await eye.click();
   await expect(selected).not.toHaveAttribute('data-hidden');
 }
 
@@ -155,11 +157,12 @@ test('1206-A16 C: tarama bitince fiyat ekseni yerinde kalır; formasyonu yeniden
   await page.waitForTimeout(500); // the chart would draw a new scale on the next frames
   // Measured before the change: the axis went from 93.7–101.8 to 91.5–117.4 here (×3.2); the same row then held another price
   expect(await priceAt()).toBeCloseTo(before, 1);
-  // The user shows the formation again (the selected form button hides it, the next click shows it): now the axis reaches its levels
+  // The user shows the formation again (the eye of the selected formation hides it, the next click shows it): now the axis reaches its levels
   const selected = page.locator('[data-testid^="formation-form-"][data-keep]');
-  await selected.click();
+  const eye = page.locator('[data-testid^="formation-chip-"][data-selected="true"] [data-testid^="formation-eye-"]');
+  await eye.click();
   await expect(selected).toHaveAttribute('data-hidden', '');
-  await selected.click();
+  await eye.click();
   await expect(selected).not.toHaveAttribute('data-hidden');
   await expect.poll(async () => Math.abs((await priceAt()) - before) > 1, { timeout: 15_000 }).toBe(true);
 });
