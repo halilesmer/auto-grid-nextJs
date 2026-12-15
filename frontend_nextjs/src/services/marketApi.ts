@@ -48,6 +48,13 @@ export interface RatesResponse {
   c: number[];
   v: (number | null)[];
   s: (number | null)[];
+  /** `clean=1` (1214-A2.1): ohne Rollover-Spitzen, Ask-Schätzung, Kerzen mit noch nicht geladenem M5 */
+  co?: (number | null)[];
+  ch?: (number | null)[];
+  cl?: (number | null)[];
+  al?: (number | null)[];
+  ah?: (number | null)[];
+  clean_missing?: { from: number; to: number; reason: string }[];
   /** Zeit der laufenden (nie gespeicherten) Kerze, falls sie in der Antwort ist */
   live_from: number | null;
   digits: number | null;
@@ -65,6 +72,8 @@ export interface RatesQuery {
   timeframe: Timeframe;
   from: number;
   to: number;
+  /** Formationssuche (1214-A2.1): Rollover-Spitzen entfernt, Ask-Schätzung; nur M5 bis D1 */
+  clean?: boolean;
 }
 
 export async function fetchRates(accountId: string, query: RatesQuery, signal?: AbortSignal): Promise<RatesResponse> {

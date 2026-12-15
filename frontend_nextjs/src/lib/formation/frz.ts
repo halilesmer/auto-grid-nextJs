@@ -14,6 +14,13 @@ const N = FRZ_PARAMS.neighbors;
 export const otherSide = (side: ZoneSide): ZoneSide => (side === 'resistance' ? 'support' : 'resistance');
 /** Dochtende (FRZ-01): Widerstand = High, Unterstützung = Low */
 export const wickEnd = (b: FormationBar, side: ZoneSide): number => (side === 'resistance' ? b.high : b.low);
+
+/**
+ * Preis, den ein Limit-Einstieg an dieser Seite erreichen muss (1214-A2.1.6, wie MT5): am Widerstand füllt ein Verkauf-Limit am Bid (Roh-Hoch),
+ * an der Unterstützung ein Kauf-Limit am Ask (Ask-Schätzung, sonst Roh-Bid, sonst Tief). Ohne Bid-/Ask-Felder ist es `wickEnd`.
+ * Die Struktur (äußerster Docht, H2) bleibt bei `wickEnd` der sauberen Kerze.
+ */
+export const fillEnd = (b: FormationBar, side: ZoneSide): number => (side === 'resistance' ? (b.bidHigh ?? b.high) : (b.askLow ?? b.bidLow ?? b.low));
 /** Körperkante auf der Seite des Dochts (FRZ-11) */
 const bodyEdge = (b: FormationBar, side: ZoneSide): number =>
   side === 'resistance' ? Math.max(b.open, b.close) : Math.min(b.open, b.close);

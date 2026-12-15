@@ -62,7 +62,7 @@ import { entryRuleOn } from '@/lib/formation/entryRuleSwitch';
 import { useFormationHistorySync } from '@/hooks/useFormationHistorySync';
 import { useFormationHistoryStore } from '@/store/useFormationHistoryStore';
 import { drawingPriceRange, drawsZigzag } from '@/lib/formation/drawingLayout';
-import { CONTEXT_TIMEFRAMES, RSI_PARAMS, type ContextTimeframe } from '@/lib/formation/params';
+import { CANDLE_TIMEFRAMES, CONTEXT_TIMEFRAMES, RSI_PARAMS, type ContextTimeframe } from '@/lib/formation/params';
 import { favoriteSymbols, favoriteTarget, FINAL_POINT, formedSummary, hitsCount, newestValidAt, SCAN_FORMATIONS, withOpenTrades, type FavoritesScope, type OpenTrade, type ScanFormation, type ScanHit } from '@/lib/formation/scan';
 import { buildShotData, shotFileName } from '@/lib/formation/shotData';
 import { composeShot, shotBlob, type ChartPicture } from '@/lib/formation/shotImage';
@@ -194,7 +194,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     return { from, to: pastAt !== null ? Math.min(range.to, pastAt) : range.to };
   }, [calendar, range.from, range.to, pastAt]);
   const request = useMemo(
-    () => (accepted && clockReady ? { accountId, symbol: accepted, timeframe: dataTimeframeOf(timeframe), ...askRange } : null),
+    () => (accepted && clockReady ? { accountId, symbol: accepted, timeframe: dataTimeframeOf(timeframe), ...askRange, ...((CANDLE_TIMEFRAMES as readonly string[]).includes(timeframe) ? { clean: 'tail' as const } : {}) } : null),
     [accepted, clockReady, accountId, timeframe, askRange],
   );
   const d1 = useMarketRates(request, now);

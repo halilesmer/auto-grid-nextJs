@@ -6,7 +6,7 @@
  * also „ausgeschlossen“. Ohne die nötigen Daten ist der Zustand „nicht messbar“. Die Art von CDT-13 hängt von CDT-12 ab.
  */
 import type { FormationContext } from './context';
-import { outward, probeFractal, wickEnd, zoneGeometry, type ZoneSide } from './frz';
+import { fillEnd, outward, probeFractal, wickEnd, zoneGeometry, type ZoneSide } from './frz';
 import { gapToRect } from './abcd';
 import {
   correctionLow,
@@ -290,7 +290,8 @@ function tradeGeometry(bars: readonly FormationBar[], tf: ContextTimeframe, firs
   for (let k = first.idx + 1; k < bars.length; k++) {
     const price = wickEnd(bars[k], es);
     if (h2 === null || outward(es, price) > outward(es, h2.price)) h2 = { idx: k, price };
-    if (outward(es, price) < outward(es, entry)) continue;
+    // Berührung des Limit-Einstiegs: Bid (Verkauf) bzw. Ask (Kauf), 1214-A2.1.6; H2 bleibt der saubere Docht
+    if (outward(es, price) < outward(es, entry) || outward(es, fillEnd(bars[k], es)) < outward(es, entry)) continue;
     const n = correctionLow(bars, first, h2, cs);
     const nZone = zoneGeometry(bars, n.idx, cs);
     return { touchIdx: k, h2, n, entry, tp1: es === 'resistance' ? nZone.top : nZone.bottom };

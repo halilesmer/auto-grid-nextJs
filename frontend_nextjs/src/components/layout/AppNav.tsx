@@ -6,7 +6,6 @@ import { motion } from 'motion/react';
 import { BarChart3, CandlestickChart, FlaskConical, Grid3x3, LayoutDashboard, Menu, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Tooltip } from '@/components/ui/tooltip';
-import { VERSION } from '@/app/version';
 import { useT, type MessageKey } from '@/i18n';
 import { DropdownMenu, DropdownMenuGroup, useDropdownClose } from '@/components/ui/dropdown-menu';
 import NewsButton from '@/components/news/NewsButton';
@@ -73,8 +72,12 @@ function NavLinks({ layout }: { layout: 'row' | 'panel' }) {
   });
 }
 
-/** Auf /chart schwebt die Navigation nur unter lg; ab lg gilt überall die Desktop-Kopfzeile. */
-export default function AppNav() {
+/**
+ * Auf /chart schwebt die Navigation nur unter lg; ab lg gilt überall die Desktop-Kopfzeile.
+ * `version` kommt vom Root-Layout (Server), nicht aus dem JS-Paket: läuft im Browser älteres oder neueres JS als auf dem
+ * Server (Dev-Server, während main vorgespult wird), stimmt die Hydration trotzdem (1215-A1.1, UI-33).
+ */
+export default function AppNav({ version }: { version: string }) {
   const t = useT();
   const chartWorkspace = usePathname() === '/chart';
 
@@ -84,14 +87,14 @@ export default function AppNav() {
       chartWorkspace && 'max-lg:fixed max-lg:left-3 max-lg:right-3 max-lg:top-3 max-lg:h-12 max-lg:rounded-xl max-lg:border max-lg:bg-background/90 max-lg:shadow-lg sm:max-lg:left-1/2 sm:max-lg:right-auto sm:max-lg:w-max sm:max-lg:max-w-[calc(100%-6rem)] sm:max-lg:-translate-x-1/2',
     )}>
       <div className={cn('mx-auto flex h-full max-w-[1400px] items-center gap-4', chartWorkspace ? 'px-3 lg:px-8' : 'px-4 md:px-8')}>
-        <Tooltip content={t('nav.home.hint', { version: VERSION })}>
+        <Tooltip content={t('nav.home.hint', { version })}>
           <Link href="/" className="flex shrink-0 items-center gap-2 sm:gap-2.5">
             <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-[0_0_24px_-6px_var(--primary)]">
               <Grid3x3 size={16} strokeWidth={2.5} />
             </span>
             <span className="flex flex-col leading-none">
               <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground">Grid Robot</span>
-              <span className="mt-0.5 font-mono text-[10px] text-muted-foreground">{VERSION}</span>
+              <span data-testid="app-nav-version" className="mt-0.5 font-mono text-[10px] text-muted-foreground">{version}</span>
             </span>
           </Link>
         </Tooltip>

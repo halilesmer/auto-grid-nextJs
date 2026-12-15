@@ -91,7 +91,7 @@ async function scanSymbol(accountId: string, symbol: string, to: number, nowSec:
       const win = ratesWindow(r.from, r.to, TIMEFRAME_SEC[tf]);
       // M5 im Takt von M15: die Suche läuft zum Schluss der M15-Kerze und liest nur M5-Kerzen bis dahin (1208-A6.3.3)
       const cadence = tf === LOWER_ONLY_TF ? 'M15' : tf;
-      return [tf, await readTf(tfReads, `${accountId}|${symbol}|${tf}`, cadence, nowSec, () => loadAll(accountId, { symbol, timeframe: tf, from: win.from, to: win.to }, signal))] as const;
+      return [tf, await readTf(tfReads, `${accountId}|${symbol}|${tf}`, cadence, nowSec, () => loadAll(accountId, { symbol, timeframe: tf, from: win.from, to: win.to, clean: true }, signal))] as const;
     }),
   );
   const started = performance.now();

@@ -461,4 +461,18 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     // A second request with the same query would be a duplicate
     expect(new Set(after).size).toBe(after.length);
   });
+  test('clean (1214-A2.1): die Suche fragt clean, das Endstück des Charts auch (geteilt), das erste Laden des Charts nicht', { tag: '@FRM-73' }, async ({ page, worker }) => {
+    await page.clock.install();
+    await open(page, worker, '&symbol=EURUSD&tf=H4');
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+    const h4 = (qs: string[]) => qs.filter((q) => new URLSearchParams(q).get('timeframe') === 'H4');
+    const isClean = (q: string) => new URLSearchParams(q).get('clean') === 'true';
+    const first = h4(worker.ratesQueries);
+    expect(first.some(isClean)).toBe(true); // Formationssuche
+    expect(first.some((q) => !isClean(q))).toBe(true); // erstes Laden des Charts: roh, kein M5-Aufwand
+    const before = worker.ratesQueries.length;
+    await page.clock.runFor(60_000);
+    await expect.poll(() => h4(worker.ratesQueries.slice(before)).length).toBeGreaterThanOrEqual(1);
+    expect(h4(worker.ratesQueries.slice(before)).every(isClean)).toBe(true);
+  });
 });

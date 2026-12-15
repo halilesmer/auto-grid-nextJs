@@ -14,6 +14,7 @@ import NewsAlertRunner from "@/components/news/NewsAlertRunner";
 import { LOCALE_INIT_SCRIPT } from "@/i18n/config";
 import { Toaster } from "@/components/ui/animated-toast";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
+import { VERSION } from "@/app/version";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -82,7 +83,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Suspense fallback={null}>
           <NewsAlertRunner />
         </Suspense>
-        <AppNav />
+        {/* Sürüm sunucudan: tarayıcıdaki JS paketi farklı sürümde olsa da hydration tutar (1215-A1.1, UI-33) */}
+        <AppNav version={VERSION} />
         <main className="flex-1">
           <ConnectionGate>{children}</ConnectionGate>
         </main>

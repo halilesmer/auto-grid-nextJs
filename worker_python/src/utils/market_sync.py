@@ -529,7 +529,7 @@ def _chunks(pieces, step):
 
 
 def get_rates(account: dict, symbol: str, timeframe: str, a: int, b: int, busy: bool = False,
-              tick_spread: bool = False, tick_replay: bool = False) -> dict:
+              tick_spread: bool = False, tick_replay: bool = False, clean: bool = False) -> dict:
     """Mumlar [a, b): eksik parçalar MT5'ten çekilir, veritabanından verilir.
 
     MT5'e ulaşılamaz veya hesap meşgulse veritabanındakiler + `missing` döner.
@@ -538,13 +538,15 @@ def get_rates(account: dict, symbol: str, timeframe: str, a: int, b: int, busy: 
     tf_sec = TIMEFRAMES[timeframe][1]
     source = str(account.get("server") or "")
     a, b = _align(a, b, tf_sec)
-    key = (source, symbol, timeframe, a, b, tick_spread, tick_replay)
+    key = (source, symbol, timeframe, a, b, tick_spread, tick_replay, clean)
     with _tail_lock:
         hit = _tail_cache.get(key)
         if hit and time.monotonic() - hit[0] < TAIL_CACHE_SEC:
             return hit[1]
     t_req = time.monotonic()
     result = _get_rates(account, source, symbol, timeframe, a, b, busy, tick_spread, tick_replay)
+    if clean:
+        add_clean_columns(account, result, timeframe, busy)
     obs_log.info("[rates-timing] get_rates %s %s bars=%d total=%.2fs", symbol, timeframe, len(result["t"]),
                  time.monotonic() - t_req)
     with _tail_lock:
@@ -554,10 +556,130 @@ def get_rates(account: dict, symbol: str, timeframe: str, a: int, b: int, busy: 
             del _tail_cache[k]
         # Geçici sorun (meşgul, MT5 hatası) önbellekte kalmasın: bir dahaki istek yeniden denesin
         transient = "partial" in result or any(m["reason"] in ("busy", "error", "syncing") for m in result["missing"]) or any(
+            m["reason"] in ("busy", "syncing") for m in result.get("clean_missing", [])) or any(
             m["reason"] in ("busy", "error", "budget", "syncing") for m in result.get("tick_missing", []))
         if result["live_from"] is not None and not transient:
             _tail_cache[key] = (now, result)
     return result
+
+
+# 1214-A2.1: Rollover-Kerzen (Tageswechsel). Eine M5-Kerze gilt als Rollover-Spitze, wenn ihr Spread >= 3 x Median der
+# M5-Spreads desselben Brokertags ist (mind. 30 M5-Kerzen am Tag) UND sie in [Tagesbeginn - 15 min, Tagesbeginn + 60 min)
+# liegt. Das Fenster schuetzt echte Nachrichtendochte. Brokertag = MT5-Zeit, Tagesbeginn 00:00.
+ROLLOVER_RATIO = 3.0
+ROLLOVER_MIN_BARS = 30
+ROLLOVER_BEFORE_SEC = 900
+ROLLOVER_AFTER_SEC = 3600
+CLEAN_BUDGET_SEC = 12  # Gesamtzeit fuer M5-Seiten einer sauberen Antwort; Rest = clean_missing "syncing"
+DAY_SEC = 86400
+
+
+def _median(v: list[float]) -> float:
+    v = sorted(v)
+    n = len(v)
+    return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2
+
+
+def rollover_flags(times: list[int], spreads: list) -> set[int]:
+    """Zeiten der M5-Kerzen, die als Rollover-Spitze gelten (siehe ROLLOVER_RATIO)."""
+    by_day: dict[int, list[float]] = {}
+    for t, s in zip(times, spreads):
+        if s is not None:
+            by_day.setdefault(t - t % DAY_SEC, []).append(s)
+    med = {d: _median(v) for d, v in by_day.items() if len(v) >= ROLLOVER_MIN_BARS}
+    out = set()
+    for t, s in zip(times, spreads):
+        m = med.get(t - t % DAY_SEC)
+        if s is None or not m or s < ROLLOVER_RATIO * m:
+            continue
+        to_next = DAY_SEC - t % DAY_SEC  # Sekunden bis zum naechsten Tagesbeginn
+        if to_next <= ROLLOVER_BEFORE_SEC or t % DAY_SEC < ROLLOVER_AFTER_SEC:
+            out.add(t)
+    return out
+
+
+def clean_columns(t: list[int], o: list, c: list, tf_sec: int, m5: dict[int, dict], flags: set[int], point,
+                  digits) -> dict:
+    """Pro Kerze saubere Werte (co/ch/cl) und Ask-Schaetzung (al/ah). null = wie roh / unbekannt.
+
+    `m5`: M5-Kerzen nach Zeit. Schlussrate bleibt immer roh."""
+    co, ch, cl, al, ah = [], [], [], [], []
+    rnd = (lambda x: round(x, digits)) if digits is not None else (lambda x: x)
+    for i, bt in enumerate(t):
+        parts = [m5[x] for x in range(bt, bt + tf_sec, 300) if x in m5]
+        if not parts:
+            co.append(None); ch.append(None); cl.append(None); al.append(None); ah.append(None)
+            continue
+        ok = [p for p in parts if p["time"] not in flags]
+        close = c[i]
+        if ok:
+            op = o[i] if parts[0]["time"] not in flags else ok[0]["open"]
+            hi = max(max(p["high"] for p in ok), op, close)
+            lo = min(min(p["low"] for p in ok), op, close)
+        else:
+            op = c[i - 1] if i else o[i]
+            hi, lo = max(close, op), min(close, op)
+        hi, lo, op = rnd(hi), rnd(lo), rnd(op)
+        co.append(op); ch.append(hi); cl.append(lo)
+        sp = [p for p in parts if p.get("spread") is not None]
+        if point and sp:
+            al.append(rnd(min(p["low"] + p["spread"] * point for p in sp)))
+            ah.append(rnd(max(p["high"] + p["spread"] * point for p in sp)))
+        else:
+            al.append(None); ah.append(None)
+    return {"co": co, "ch": ch, "cl": cl, "al": al, "ah": ah}
+
+
+def add_clean_columns(account: dict, result: dict, timeframe: str, busy: bool) -> None:
+    """1214-A2.1: `co/ch/cl` (ohne Rollover-Spitzen), `al/ah` (Ask-Schaetzung) und `clean_missing` ergaenzen."""
+    tf_sec = TIMEFRAMES[timeframe][1]
+    t = result["t"]
+    result["clean_missing"] = []
+    if not t:
+        result.update({"co": [], "ch": [], "cl": [], "al": [], "ah": []})
+        return
+    end = result["next_from"] if result["next_from"] is not None else t[-1] + tf_sec
+    end = max(end, t[-1] + tf_sec)
+    a5 = t[0] - t[0] % DAY_SEC  # ganze Brokertage: stabiler Median
+    e5 = end + (-end) % DAY_SEC
+    bars: dict[int, dict] = {}
+    holes: list[dict] = []
+    pos = a5
+    t0 = time.monotonic()
+    while pos < e5:
+        if time.monotonic() - t0 >= CLEAN_BUDGET_SEC:
+            holes.append({"from": pos, "to": e5, "reason": "syncing"})
+            break
+        page = get_rates(account, result["symbol"], "M5", pos, e5, busy)
+        for k, tt in enumerate(page["t"]):
+            bars[tt] = {"time": tt, "open": page["o"][k], "high": page["h"][k], "low": page["l"][k],
+                        "close": page["c"][k], "spread": page["s"][k]}
+        for m in page["missing"]:
+            holes.append({"from": m["from"], "to": m["to"],
+                          "reason": "unavailable" if m["reason"] == "unavailable" else
+                          "busy" if m["reason"] == "busy" else "syncing"})
+        if page["next_from"] is None or page["next_from"] <= pos:
+            break
+        pos = page["next_from"]
+    times = sorted(bars)
+    flags = rollover_flags(times, [bars[x]["spread"] for x in times])
+    cols = clean_columns(t, result["o"], result["c"], tf_sec, bars, flags, result.get("point"), result.get("digits"))
+    # null, wenn gleich roh
+    cols["co"] = [None if v == r else v for v, r in zip(cols["co"], result["o"])]
+    cols["ch"] = [None if v == r else v for v, r in zip(cols["ch"], result["h"])]
+    cols["cl"] = [None if v == r else v for v, r in zip(cols["cl"], result["l"])]
+    result.update(cols)
+    # clean_missing: Kerzen, deren M5 nicht (voll) geladen sind; verschmelzen
+    out: list[dict] = []
+    for bt in t:
+        for h in holes:
+            if h["from"] < bt + tf_sec and h["to"] > bt:
+                if out and out[-1]["reason"] == h["reason"] and out[-1]["to"] == bt:
+                    out[-1]["to"] = bt + tf_sec
+                else:
+                    out.append({"from": bt, "to": bt + tf_sec, "reason": h["reason"]})
+                break
+    result["clean_missing"] = out
 
 
 def _get_rates(account: dict, source: str, symbol: str, timeframe: str, a: int, b: int, busy: bool,

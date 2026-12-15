@@ -43,6 +43,18 @@ export function barEnd(tf: ChartTimeframe, time: number): number {
   return time + TIMEFRAME_SEC[tf];
 }
 
+/** Bid-/Ask-Felder (1214-A2.1) in eine Sammelkerze übernehmen: tiefster Tiefstwert, höchster Höchstwert; fehlt ein Feld überall, bleibt es leer */
+function mergeFill(into: FormationBar, b: FormationBar): void {
+  const pick = (pickFn: (a: number, b: number) => number) => (x: number | undefined, y: number | undefined): number | undefined => {
+    if (x === undefined) return y;
+    return y === undefined ? x : pickFn(x, y);
+  };
+  const lo = pick(Math.min);
+  const hi = pick(Math.max);
+  const fields = { bidLow: lo(into.bidLow, b.bidLow), bidHigh: hi(into.bidHigh, b.bidHigh), askLow: lo(into.askLow, b.askLow), askHigh: hi(into.askHigh, b.askHigh) };
+  for (const [k, v] of Object.entries(fields)) if (v !== undefined) (into as unknown as Record<string, number>)[k] = v;
+}
+
 function groupDaily(bars: readonly FormationBar[], missing: readonly GapRange[], startOf: (t: number) => number): FormationBar[] {
   const out: FormationBar[] = [];
   let lastDay = 0;
@@ -53,9 +65,11 @@ function groupDaily(bars: readonly FormationBar[], missing: readonly GapRange[],
       cur.high = Math.max(cur.high, b.high);
       cur.low = Math.min(cur.low, b.low);
       cur.close = b.close;
+      mergeFill(cur, b);
       if (gapBetween(missing, lastDay, b.time)) cur.gapBefore = true;
     } else {
       const next: FormationBar = { time: start, open: b.open, high: b.high, low: b.low, close: b.close };
+      mergeFill(next, b);
       if (cur && gapBetween(missing, lastDay, b.time)) next.gapBefore = true;
       out.push(next);
     }

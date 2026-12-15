@@ -185,14 +185,18 @@ function statusOf(
   // Gegen die Position: Verkauf nach oben, Kauf nach unten
   const sell = side === 'sell';
   const against = (b: FormationBar) => (sell ? b.high : b.low);
-  const toward = (b: FormationBar) => (sell ? b.low : b.high);
+  // 1214-A2.1 (Entscheidung A2.1.2 = 1): das Füllen folgt der Order wie in MT5. Ein Kauf schließt am Bid (Stop und Ziel),
+  // ein Verkauf am Ask (Bid + Spread); die Struktur (`against`/`toward`, neues Extrem) bleibt bei der sauberen Kerze.
+  // Ohne die Bid-/Ask-Felder (alter Worker, Testdaten) gelten Hoch und Tief wie bisher.
+  const fillAgainst = (b: FormationBar) => (sell ? (b.askHigh ?? b.bidHigh ?? b.high) : (b.bidLow ?? b.low));
+  const fillToward = (b: FormationBar) => (sell ? (b.askLow ?? b.bidLow ?? b.low) : (b.bidHigh ?? b.high));
   const beyond = (price: number, level: number) => (sell ? price > level : price < level);
   /** Docht berührt den Not-SL (Verkauf: Hoch ≥ Not-SL) */
   const touchesEmergency = (price: number, level: number) => (sell ? price >= level : price <= level);
   // Decision 1120-A35.1 (Schutz): ein Ziel zählt nur auf der Gewinnseite des Einstiegs. Ein mitlaufendes Ziel, das ein sehr tiefer Docht
   // hinter den Einstieg zieht (ohne Schluss jenseits des Stops, ohne Not-SL), zählt in dieser Kerze nicht
   const onProfitSide = (level: number) => (sell ? level < entry : level > entry);
-  const touchesTarget = (b: FormationBar, level: number) => onProfitSide(level) && (sell ? toward(b) <= level : toward(b) >= level);
+  const touchesTarget = (b: FormationBar, level: number) => onProfitSide(level) && (sell ? fillToward(b) <= level : fillToward(b) >= level);
 
   let ext = o.extreme ?? against(bars[o.entryIdx]);
   let kind: TradeStatusKind = 'open';
@@ -249,11 +253,11 @@ function statusOf(
     let justTp1 = false;
     if (kind === 'open') {
       // Nach dem Nachziehen liegt der Not-SL weit hinter dem Schluss-Stop: er greift im Kerzenverlauf, also vor dem Schluss
-      if (stopMovedBy && emergencyStop !== null && touchesEmergency(against(b), emergencyStop)) {
+      if (stopMovedBy && emergencyStop !== null && touchesEmergency(fillAgainst(b), emergencyStop)) {
         return status({ kind: 'stopped', stopBy: 'wick', endIdx: k });
       }
       if (beyond(b.close, stopNow) && !exempt(k)) return status({ kind: 'stopped', stopBy: 'close', endIdx: k });
-      if (emergencyStop !== null && touchesEmergency(against(b), emergencyStop)) {
+      if (emergencyStop !== null && touchesEmergency(fillAgainst(b), emergencyStop)) {
         return status({ kind: 'stopped', stopBy: 'wick', endIdx: k });
       }
       if (!newExtreme && touchesTarget(b, tp1)) {

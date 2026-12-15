@@ -86,7 +86,7 @@ export function useFormationBackwardScan(): BackwardScanState & { start: (p: Bac
         const deps: BackwardDeps = {
           loadCandles: async (symbol, tf, from, to, sig) => {
             const win = ratesWindow(from, to, TIMEFRAME_SEC[tf]);
-            return loadAll(accountId, { symbol, timeframe: tf, from: win.from, to: win.to }, sig);
+            return loadAll(accountId, { symbol, timeframe: tf, from: win.from, to: win.to, clean: true }, sig);
           },
           scan: (request) => scanInWorker(worker, request),
           sync: (body, sig) => formationHistoryApi.sync(accountId, body, sig),

@@ -65,7 +65,7 @@ export async function scanSymbol(p: {
   const loaded = await Promise.all(
     CANDLE_TIMEFRAMES.map(async (tf) => {
       const win = ratesWindow(from - LOAD_DAYS[tf] * DAY_SEC, end, TIMEFRAME_SEC[tf]);
-      return [tf, await loadAll(accountId, { symbol, timeframe: tf, from: win.from, to: win.to }, signal)] as const;
+      return [tf, await loadAll(accountId, { symbol, timeframe: tf, from: win.from, to: win.to, clean: true }, signal)] as const;
     }),
   );
   const m15 = loaded.find(([tf]) => tf === 'M15')?.[1];
