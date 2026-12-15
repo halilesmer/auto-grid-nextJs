@@ -10,6 +10,7 @@ import { parseFixture } from '../../src/lib/formation/fixture';
 import { groupZones, makeZone } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
 import { noPriceClock } from '../fixtures/no-price-clock';
+import { chartReady } from '../fixtures/chart-ready';
 import { named, seedFixtureTrend, trendOf } from '../fixtures/formation-trend';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
 
@@ -75,6 +76,49 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
     await expect(page.getByTestId('formation-d-arrow-pips')).toContainText(/^\d+,\d pip$/);
     await page.mouse.move(5, 5);
     await page.screenshot({ path: test.info().outputPath('entry-default.png') });
+  });
+
+  // 1215-A6: das Schild ist eine Pille neben der Giriş çizgisi (nicht am rechten Rand), 10 px Abstand, gestrichelter Bağ mit Punkt; waagerecht ziehen und ← → schieben
+  test('Statusschild: Pille an der Linie mit Bağ, ziehen und Pfeiltasten verschieben waagerecht, die Linie bleibt frei', { tag: '@FRM-49' }, async ({ page, worker }) => {
+    await openPage(page, worker);
+    await chartReady(page);
+    const pill = page.getByTestId('formation-d-tag-pill');
+    const leader = page.getByTestId('formation-d-tag-leader');
+    const rect = pill.locator('rect');
+    await expect(tag(page)).toHaveAttribute('data-shift', '0');
+    await expect(leader).toHaveCount(1);
+    const pane = (await page.getByTestId('formation-d-badges').boundingBox())!;
+    const before = (await rect.boundingBox())!;
+    expect(before.height).toBeCloseTo(24, 0);
+    // nicht mehr an der Preisachse
+    expect(pane.x + pane.width - (before.x + before.width)).toBeGreaterThan(40);
+    // der Punkt des Bağ sitzt auf der Giriş çizgisi; zwischen Pille und Linie 10 px Luft
+    const lineY = pane.y + Number(await leader.getAttribute('data-y'));
+    const gap = Math.min(Math.abs(before.y - lineY), Math.abs(before.y + before.height - lineY));
+    expect(gap).toBeCloseTo(10, 0);
+    const x0 = Number(await leader.getAttribute('data-x'));
+    const grab = { x: before.x + before.width / 2, y: before.y + before.height / 2 };
+    await page.mouse.move(grab.x, grab.y);
+    await page.mouse.down();
+    await page.mouse.move(grab.x - 200, grab.y + 40, { steps: 8 });
+    await page.mouse.up();
+    await expect(tag(page)).toHaveAttribute('data-shift', '-200');
+    const after = (await rect.boundingBox())!;
+    expect(after.x).toBeCloseTo(before.x - 200, 0);
+    expect(after.y).toBeCloseTo(before.y, 0);
+    expect(Number(await leader.getAttribute('data-x'))).toBeCloseTo(x0 - 200, 0);
+    await pill.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(tag(page)).toHaveAttribute('data-shift', '-190');
+    await page.keyboard.press('Shift+ArrowLeft');
+    await expect(tag(page)).toHaveAttribute('data-shift', '-230');
+    // Doppelklick öffnet weiter das Menü der Marke
+    const now = (await rect.boundingBox())!;
+    await page.mouse.dblclick(now.x + now.width / 2, now.y + now.height / 2);
+    await expect(menu(page)).toContainText(msg('formation.entry.mark.status'));
+    await page.keyboard.press('Escape');
+    await page.mouse.move(5, 5);
+    await page.screenshot({ path: test.info().outputPath('entry-tag-dragged.png') });
   });
 
   test('Gartley: das Schild am Bildschirm zeigt die Uzantı mit Minuszeichen („AB -0,272“), nicht „AB 0,272“', { tag: '@FRM-49' }, async ({ page, worker }) => {

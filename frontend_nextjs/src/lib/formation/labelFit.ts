@@ -4,7 +4,7 @@
  * Reine Funktion: die Breiten der Schriften sind Schätzungen (Zeichenzahl × Breite), bewusst großzügig.
  */
 import type { DBadge } from './drawingLayout';
-import type { DArrowModel } from './dArrow';
+import type { DArrowModel, EntryTag } from './dArrow';
 
 export interface Rect {
   x: number;
@@ -39,6 +39,71 @@ export function freeShift(r: Rect, obstacles: readonly Rect[], height: number, s
     if (ok(-k * step)) return -k * step;
   }
   return 0;
+}
+
+/** Pille des Durum etiketi (1215-A6): Höhe und Abstand zur Linie (px) */
+export const TAG_H = 24;
+export const TAG_GAP = 10;
+/** Halbe Rundung der Pille: der Bağ steht im geraden Teil */
+const TAG_END = 12;
+/** Senkrechter Schritt beim Ausweichen (px) */
+const TAG_STEP = 12;
+
+/** Höhe der Linie bei `x`; Punkte von links nach rechts, außerhalb gilt der Endpunkt */
+export function lineYAt(line: readonly { x: number; y: number }[], x: number): number {
+  if (line.length === 0) return 0;
+  if (x <= line[0].x) return line[0].y;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], b = line[i];
+    if (x <= b.x) return b.x === a.x ? b.y : a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
+  }
+  return line[line.length - 1].y;
+}
+
+export interface TagPlace {
+  x: number;
+  top: number;
+  below: boolean;
+  /** Verschiebung nach dem Begrenzen (px, links negativ) */
+  shift: number;
+  /** Bağ: senkrecht von der Pille (`y1`) zur Linie (`y2`), dort ein Punkt */
+  leader: { x: number; y1: number; y2: number } | null;
+}
+
+/**
+ * Ort der Pille bei waagerechter Verschiebung `shift` (1215-A6). Sie bleibt im Zeichenbereich, links von `maxX2` und mit dem Bağ über der Linie.
+ * Über ihre ganze Breite hält sie 10 px Abstand zur Linie, die Linie bleibt also sichtbar. Hindernissen (`avoid`) weicht sie in 12-px-Schritten
+ * weg von der Linie aus; ist auf ihrer Seite kein Platz, auf der anderen Seite. Reine Funktion.
+ */
+export function placeTag(tag: EntryTag, shift: number, height: number): TagPlace {
+  const { w, h, line } = tag;
+  const x0 = tag.x2 - w;
+  const hasLine = tag.leader && line.length > 1;
+  const lo = Math.max(2, hasLine ? line[0].x + 4 + TAG_END - w : 2);
+  const hi = Math.max(lo, Math.min(tag.maxX2 - w, hasLine ? line[line.length - 1].x - TAG_END : Infinity));
+  const x = Math.min(hi, Math.max(lo, x0 + shift));
+  const ys = [lineYAt(line, x), lineYAt(line, x + w), ...line.filter((p) => p.x > x && p.x < x + w).map((p) => p.y)];
+  const upper = Math.min(...ys), lower = Math.max(...ys);
+  const topAt = (below: boolean, k: number) => (below ? lower + TAG_GAP + k * TAG_STEP : upper - TAG_GAP - h - k * TAG_STEP);
+  const fits = (top: number) => top >= 2 && top + h <= height - 2 && !tag.avoid.some((o) => overlaps({ x, y: top, w, h }, o));
+  let below = tag.below;
+  let top = topAt(below, 0);
+  search: for (const side of [tag.below, !tag.below]) {
+    // Liegt die Linie außerhalb des Bildes, beginnt die Suche beim ersten Schritt, der ins Bild reicht; danach höchstens eine Bildhöhe
+    const first = Math.max(0, Math.ceil(side ? (2 - lower - TAG_GAP) / TAG_STEP : (upper - TAG_GAP - height + 2) / TAG_STEP));
+    for (let k = first; (k - first) * TAG_STEP <= height; k++) {
+      const t = topAt(side, k);
+      // weiter weg geht es nur aus dem Bild hinaus
+      if (side ? t + h > height - 2 : t < 2) break;
+      if (fits(t)) { below = side; top = t; break search; }
+    }
+  }
+  let leader: TagPlace['leader'] = null;
+  if (hasLine) {
+    const lx = Math.max(x + TAG_END, line[0].x + 4, Math.min(x + w - TAG_END, line[line.length - 1].x, x + w / 2));
+    leader = { x: lx, y1: below ? top : top + h, y2: lineYAt(line, lx) };
+  }
+  return { x, top, below, shift: x - x0, leader };
 }
 
 export interface Separated {
@@ -80,16 +145,14 @@ export function separateLabels(model: DArrowModel, badges: readonly DBadge[], he
   // Der Zielpfeil hat weder Etikett noch Kasten
   if (goal) return { model, badges: out };
 
-  // Durum etiketi (A1.2) pill'in yerini alır: aynı kuralla dikey kayar
+  // Durum etiketi (A1.2) pill'in yerini alır; seine Stelle bestimmt `placeTag` (1215-A6), auch beim Ziehen mit denselben Hindernissen
   if (model.tag) {
-    const tg = model.tag;
-    const top = tg.y + (tg.below ? 8 : -8 - tg.h);
-    const tagRect: Rect = { x: tg.x2 - tg.w, y: top, w: tg.w, h: tg.h };
     const levelRect0: Rect | null = level ? textRect(level.x1 + 6, (level.y1 ?? level.y) - 6, level.label, 'start') : null;
-    const dy = freeShift(tagRect, [...fixed, ...out.map(rectOf), ...(levelRect0 ? [levelRect0] : [])], height, 12);
-    const moved = { ...tagRect, y: tagRect.y + dy };
+    const tag = { ...model.tag, avoid: [...fixed, ...out.map(rectOf), ...(levelRect0 ? [levelRect0] : [])] };
+    const at = placeTag(tag, 0, height);
+    const moved: Rect = { x: at.x, y: at.top, w: tag.w, h: tag.h };
     const levelDy0 = levelRect0 ? freeShift(levelRect0, [...fixed, ...out.map(rectOf), moved], height, 14) : 0;
-    return { model: { ...model, tag: { ...tg, dy }, level: level ? { ...level, labelDy: levelDy0 } : null }, badges: out };
+    return { model: { ...model, tag, level: level ? { ...level, labelDy: levelDy0 } : null }, badges: out };
   }
 
   const w = pillWidth(model.pill);
