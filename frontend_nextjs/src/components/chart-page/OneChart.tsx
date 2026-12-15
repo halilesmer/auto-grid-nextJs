@@ -63,7 +63,7 @@ import { useFormationHistorySync } from '@/hooks/useFormationHistorySync';
 import { useFormationHistoryStore } from '@/store/useFormationHistoryStore';
 import { drawingPriceRange, drawsZigzag } from '@/lib/formation/drawingLayout';
 import { CANDLE_TIMEFRAMES, CONTEXT_TIMEFRAMES, RSI_PARAMS, type ContextTimeframe } from '@/lib/formation/params';
-import { favoriteSymbols, favoriteTarget, FINAL_POINT, formedSummary, hitsCount, newestValidAt, SCAN_FORMATIONS, withOpenTrades, type FavoritesScope, type OpenTrade, type ScanFormation, type ScanHit } from '@/lib/formation/scan';
+import { favoriteSymbols, favoriteTarget, FINAL_POINT, formedSummary, formState, hitsCount, newestValidAt, SCAN_FORMATIONS, withOpenTrades, type FavoritesScope, type OpenTrade, type ScanFormation, type ScanHit } from '@/lib/formation/scan';
 import { buildShotData, shotFileName } from '@/lib/formation/shotData';
 import { composeShot, shotBlob, type ChartPicture } from '@/lib/formation/shotImage';
 import { buildTrendPath, usableTrendSettings } from '@/lib/formation/trdPath';
@@ -76,7 +76,6 @@ import { useConnectionStore } from '@/store/useConnectionStore';
 import { useFavoritesScanStore } from '@/store/useFavoritesScanStore';
 import type { ZoneSettings } from '@/store/types';
 
-const DEFAULT_FORMATION: ScanFormation = 'ABCD';
 const NO_BARS: Bar[] = [];
 
 /**
@@ -254,9 +253,10 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const emptyState = emptyNoteState(scan, ask, phone);
   const formsWithHits = useMemo(() => (contextTf ? SCAN_FORMATIONS.filter((x) => scan.hits.some((h) => h.form === x && h.tf === contextTf)) : []), [scan.hits, contextTf]);
   // A formation without a candidate on this timeframe has no button: the first one with a badge (else with any candidate) is shown instead
-  const badged = contextTf ? formsWithHits.find((x) => hitsCount(scan.hits, { form: x, tf: contextTf }) > 0) : undefined;
-  const form: ScanFormation = urlForm && formsWithHits.includes(urlForm) ? urlForm : (badged ?? formsWithHits[0] ?? urlForm ?? DEFAULT_FORMATION);
-  const list = useMemo(() => (contextTf ? scan.hits.filter((h) => h.form === form && h.tf === contextTf) : []), [scan.hits, form, contextTf]);
+  // 1215-A1.1: without a `form` in the address the leftmost formation with a valid match is selected; none valid: nothing is selected (1215-A1.2)
+  const entryForm = contextTf ? (SCAN_FORMATIONS.find((x) => formState(scan.hits, x, contextTf)?.state === 'valid') ?? null) : null;
+  const form: ScanFormation | null = urlForm && formsWithHits.includes(urlForm) ? urlForm : entryForm;
+  const list = useMemo(() => (contextTf && form ? scan.hits.filter((h) => h.form === form && h.tf === contextTf) : []), [scan.hits, form, contextTf]);
   const [pickedId, setPicked] = useState<string | null>(null);
   const hit = list.find((h) => `${h.form}-${h.tf}` === pickedId) ?? list[0] ?? null;
   const [active, setActive] = useState<string[] | null>(null);
@@ -346,7 +346,17 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     const config = systemRsiOf(s, contextKey);
     return !config || matchesFormationRsi(config, tfSec, RSI_PARAMS.period);
   });
-  const others = useMemo(() => (hit ? scan.hits.filter((h) => h.tf === hit.tf) : []), [scan.hits, hit]);
+  // 1215-A1: formations added to the chart with the eye (page state, not in the address); they reset with the symbol, the timeframe and a click on a name
+  const addedKey = `${accountId}|${accepted ?? urlSymbol ?? ''}|${timeframe}`;
+  const [addedState, setAddedState] = useState<{ key: string; forms: ScanFormation[] }>({ key: '', forms: [] });
+  // 1215-A1.9: a change of account, symbol or timeframe drops the added formations for good (going back does not bring them back)
+  if (addedState.key !== addedKey) setAddedState({ key: addedKey, forms: [] });
+  const added = useMemo<ScanFormation[]>(() => (addedState.key === addedKey ? addedState.forms : []), [addedState, addedKey]);
+  const setAdded = (next: ScanFormation[]) => setAddedState({ key: addedKey, forms: next });
+  const others = useMemo(
+    () => (contextTf ? added.filter((x) => x !== form).flatMap((x) => { const best = formState(scan.hits, x, contextTf); return best ? [best.hit] : []; }) : []),
+    [added, form, scan.hits, contextTf],
+  );
   const atr = useMemo(() => {
     return hit ? (scan.atr[hit.tf] ?? null) : null;
   }, [hit, scan.atr]);
@@ -355,6 +365,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   // before, the axis widened up to ×3.2 some seconds after the chart opened, also with hidden drawings (journal 2026-12-06-price-axis-not-tied-to-scan)
   const [scaleFocus, setScaleFocus] = useState<string | null>(null);
   const formationVisible = overlays.formations && !formHidden;
+  const eyeOn = (x: ScanFormation) => (x === form ? !formHidden : added.includes(x));
   const priceRange = useMemo(() => (hit && formationVisible && scaleFocus === viewKey ? drawingPriceRange(hit.candidate) : null), [hit, formationVisible, scaleFocus, viewKey]);
 
   // Favorites (FRM-29): the search runs in the layout (FormationScanRunner), the page reads the store
@@ -539,17 +550,21 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
         tf={contextTf}
         form={form}
         onForm={(next) => {
+          // 1215-A1.3: a name shows only this formation (also the selected one: it shows again and the added ones leave)
           setActive(null);
           setPicked(null);
           setScaleFocus(viewKey);
+          setAdded([]);
           setView({ form: next });
+          if (next === form && formHidden) setHide(false);
         }}
-        hidden={formHidden}
-        onToggle={() => {
-          if (formHidden) setScaleFocus(viewKey);
-          setHide(!formHidden);
+        eyeOn={eyeOn}
+        onEye={(x) => {
+          if (x === form) {
+            if (formHidden) setScaleFocus(viewKey);
+            setHide(!formHidden);
+          } else setAdded(added.includes(x) ? added.filter((y) => y !== x) : [...added, x]);
         }}
-        toggleHint={({ form: name, count, hidden }) => t(hidden ? 'formation.form.hidden.hint' : 'formation.form.shown.hint', { form: name, count })}
         onlyWithHits
         emptyNote={emptyState ? { state: emptyState, text: t(EMPTY_NOTE[emptyState]) } : undefined}
         optionHint={({ form: name, count }) => t('formation.form.optionTf.hint', { form: name, count })}
@@ -630,10 +645,10 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
 
   // Card title: the symbol only, the formation shown on the chart beside it (1112-A1); with several setups the overview tab picks one
   const cardTitle = zone ? zone.symbol || '—' : (symbolKey ?? t('nav.chart'));
-  const cardForm = list.length > 0 ? t(`formation.form.${form}` as MessageKey) : undefined;
+  const cardForm = list.length > 0 && form ? t(`formation.form.${form}` as MessageKey) : undefined;
   const noSetup = symbolKey && zones ? <NoSetupNote symbol={symbolKey} /> : null;
   const conditionsNode = formationTf ? (
-    <FormationConditions list={list} hit={hit} loading={scan.loading} tf={favTf} digits={scan.digits} active={active} onSelect={(h) => { setScaleFocus(viewKeyOf(h.tf)); setPicked(`${h.form}-${h.tf}`); }} onActive={setActive} nowSec={now} />
+    <FormationConditions list={list} hit={hit} loading={scan.loading} tf={favTf} digits={scan.digits} active={active} onSelect={(h) => { setScaleFocus(viewKeyOf(h.tf)); setPicked(`${h.form}-${h.tf}`); }} onActive={setActive} nowSec={now} noneSelected={form === null && formsWithHits.length > 0} />
   ) : (
     <p className="px-3 py-2 text-xs text-muted-foreground" data-testid="conditions-off-tf">{t('chart.formation.offTf')}</p>
   );
@@ -736,9 +751,16 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
               priceRange={priceRange}
               surfaceProps={{ 'data-testid': 'formation-chart', 'data-final-point': finalPoint }}
               renderOverlay={
-                formationTf && hit
+                formationTf && contextTf && (hit || others.length > 0)
                   ? (scene) => (
-                      <FormationLayer scene={scene} hit={hit} bars={signalBars.length > 0 ? signalBars : NO_BARS} points={shownData.points} running={scan.running[hit.tf]} asOf={pastAt !== null} active={active} onActive={setActive} onCapture={registerCapture} onPriceBottom={setPriceBottom} visible={overlays.formations && !formHidden} rsiVisible={overlays.rsi && rsiMatches} others={others} workspaceKey={contextKey} onSelectHit={(h: ScanHit) => { setScaleFocus(viewKeyOf(h.tf)); setView({ form: h.form, tf: h.tf }); setPicked(`${h.form}-${h.tf}`); }} atr={atr} symbol={accepted ?? urlSymbol} />
+                      <FormationLayer scene={scene} hit={hit} tf={contextTf} selectedHidden={formHidden} bars={signalBars.length > 0 ? signalBars : NO_BARS} points={shownData.points} running={scan.running[contextTf]} asOf={pastAt !== null} active={active} onActive={setActive} onCapture={registerCapture} onPriceBottom={setPriceBottom} visible={overlays.formations} rsiVisible={overlays.rsi && rsiMatches} others={others} workspaceKey={contextKey} onSelectHit={(h: ScanHit) => {
+                        // 1215-A1.8: a click on the badge of an added formation selects it; what is on the chart stays
+                        const keep = added.filter((x) => x !== h.form);
+                        setAdded(hit && form && !formHidden && form !== h.form ? [...keep, form] : keep);
+                        setScaleFocus(viewKeyOf(h.tf));
+                        setView({ form: h.form, tf: h.tf });
+                        setPicked(`${h.form}-${h.tf}`);
+                      }} atr={atr} symbol={accepted ?? urlSymbol} />
                     )
                   : undefined
               }

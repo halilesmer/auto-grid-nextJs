@@ -49,10 +49,15 @@ test.describe('UI-25 Formationsreihe: Treffer sichtbar, Kandidaten im Menü', ()
         // 1113-A4: a near candidate (data-state=near) is in the row without badge
         if ((await b.getAttribute('aria-pressed')) !== 'true' && (await b.getAttribute('data-state')) !== 'near') await expect(b.getByTestId('hit-badge')).toBeVisible();
       }
-      // 1113-A4: colour is not the only signal; every state button has an icon and a label with state and score
+      // 1113-A4: colour is not the only signal; every state button has a label with state and score, a forming or near one also an icon.
+      // 1215-A1: a valid one has no check mark; its green count badge says the state. Every formation has its own eye.
       for (const b of await row(page).locator('button[data-state]').all()) {
         await expect(b).toHaveAttribute('aria-label', /\d+\/\d+/);
-        await expect(b.locator('svg').last()).toBeVisible();
+        const state = await b.getAttribute('data-state');
+        if (state === 'valid') await expect(b.locator('svg')).toHaveCount(0);
+        else await expect(b.locator('svg').last()).toBeVisible();
+        const x = (await b.getAttribute('data-testid'))!.replace('formation-form-', '');
+        await expect(row(page).getByTestId(`formation-eye-${x}`)).toBeVisible();
       }
       await expect(row(page).locator('button[data-testid="formation-form-OBO"]')).toHaveCount(0);
       await page.getByTestId('formation-forms-more').click();

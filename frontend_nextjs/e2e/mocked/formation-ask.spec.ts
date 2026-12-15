@@ -107,7 +107,8 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
     await expect(formsNote(page)).toHaveText(msg('chart.formation.searching'));
     release();
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
-    await expect(page.locator('[data-testid^="formation-form-"]').first()).toBeVisible();
+    // Ohne gültige Formation wählt die Seite keine; die Reihe zeigt dann die Knöpfe der gezählten Formationen oder das Menü „Diğer N aday“ (1215-A1)
+    await expect(page.locator('[data-testid^="formation-form-"], [data-testid="formation-forms-more"]').first()).toBeVisible();
     const notes = await page.evaluate(() => (window as unknown as { __notes: string[] }).__notes);
     expect(notes.filter((n) => n.includes(msg('chart.formation.noneTf')))).toEqual([]);
   });

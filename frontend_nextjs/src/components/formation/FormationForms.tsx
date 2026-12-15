@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, ChevronDown, CircleDashed, Clock, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { ChevronDown, CircleDashed, Clock, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT, type MessageKey } from '@/i18n';
@@ -28,7 +28,7 @@ export const segment = 'inline-flex h-7 shrink-0 cursor-pointer items-center rou
 export const idle = 'text-muted-foreground hover:bg-accent hover:text-foreground';
 
 /**
- * Die Formationsknöpfe. Mit `onlyWithHits` zeigt die Reihe nur Formationen mit gezähltem Treffer auf `tf`
+ * Die Formationsknöpfe (1215-A1): je Formation ein Auge (im Chart zeigen/ausblenden) und ein Name (nur diese wählen). Mit `onlyWithHits` zeigt die Reihe nur Formationen mit gezähltem Treffer auf `tf`
  * (Badge) und die gewählte; Formationen mit nur ungültigen oder frühen Kandidaten stehen im Menü dahinter (UI-25).
  * Ohne Kandidat steht `emptyNote` statt der Knöpfe. Ohne `onlyWithHits` gelten alle Formationen wie bisher.
  */
@@ -43,30 +43,30 @@ export function FormationForms({
   tf,
   form,
   onForm,
+  eyeOn,
+  onEye,
   onlyWithHits = false,
   emptyNote,
   optionHint,
-  hidden,
-  onToggle,
-  toggleHint,
 }: {
   hits: readonly ScanHit[];
   tf: ContextTimeframe;
-  form: ScanFormation;
+  /** Gewählte Formation; null: keine gültige Formation (1215-A1.2) */
+  form: ScanFormation | null;
+  /** Name geklickt: nur diese Formation wählen und zeigen */
   onForm: (form: ScanFormation) => void;
+  /** Steht die Zeichnung der Formation im Chart? */
+  eyeOn: (form: ScanFormation) => boolean;
+  /** Auge geklickt: Formation im Chart zeigen oder ausblenden (Auswahl und Karte bleiben) */
+  onEye: (form: ScanFormation) => void;
   onlyWithHits?: boolean;
   /** Kurzer Hinweis, wenn auf `tf` kein Treffer steht (nur mit `onlyWithHits`); der Aufrufer übersetzt ihn */
   emptyNote?: EmptyNote;
-  /** Eigener Hinweistext je Knopf (der Standard sagt „über alle Zeiteinheiten“, was mit `onlyWithHits` nicht gilt) */
+  /** Eigener Hinweistext je Namensknopf (der Standard sagt „über alle Zeiteinheiten“, was mit `onlyWithHits` nicht gilt) */
   optionHint?: (params: { form: string; count: number }) => string;
-  /** Aç/kapa (1112-A1): verilirse seçili düğmeye yeniden tık `onToggle` çağırır; `hidden` çizimin gizli olduğunu gösterir */
-  hidden?: boolean;
-  onToggle?: () => void;
-  /** Gizli/açık durumuna göre ayrı ipucu (yalnız `onToggle` ile) */
-  toggleHint?: (params: { form: string; count: number; hidden: boolean }) => string;
 }) {
   const t = useT();
-  if (!onlyWithHits) return <FormButtons names={SCAN_FORMATIONS} hits={hits} form={form} onForm={onForm} optionHint={optionHint} hidden={hidden} onToggle={onToggle} toggleHint={toggleHint} />;
+  if (!onlyWithHits) return <FormButtons names={SCAN_FORMATIONS} hits={hits} form={form} onForm={onForm} eyeOn={eyeOn} onEye={onEye} optionHint={optionHint} />;
   // A candidate is any analysis of the formation on `tf`, also an invalid or a forming one without badge: the conditions explain why it fails
   const candidates = SCAN_FORMATIONS.filter((x) => hits.some((h) => h.form === x && h.tf === tf));
   if (candidates.length === 0) {
@@ -81,9 +81,10 @@ export function FormationForms({
   // Die Reihe zeigt gültige, im Aufbau befindliche und nahe Kandidaten (1113-A4) und die gewählte; die übrigen stehen im Menü dahinter (UI-25)
   const counted = candidates.filter((x) => x === form || formState(hits, x, tf)?.state !== 'other');
   const rest = candidates.filter((x) => !counted.includes(x));
+  const restEyes = rest.filter((x) => eyeOn(x)).length;
   return (
     <>
-      <FormButtons names={counted} hits={hits} tf={tf} form={form} onForm={onForm} optionHint={optionHint} hidden={hidden} onToggle={onToggle} toggleHint={toggleHint} />
+      <FormButtons names={counted} hits={hits} tf={tf} form={form} onForm={onForm} eyeOn={eyeOn} onEye={onEye} optionHint={optionHint} />
       {rest.length > 0 && (
         <DropdownMenu
           label={t('formation.forms.more', { count: rest.length })}
@@ -91,12 +92,18 @@ export function FormationForms({
           variant="ghost"
           size="xs"
           align="left"
-          panelClassName="w-60 p-1.5"
+          panelClassName="w-64 p-1.5"
           floating
           triggerProps={{ 'data-testid': 'formation-forms-more', className: cn(segment, idle, 'h-6 gap-0.5 rounded-[5px] px-1.5 text-xs') }}
           icon={
             <>
               {counted.length === 0 && <span>{t('formation.forms.candidates')}</span>}
+              {restEyes > 0 && (
+                <span className="mr-0.5 inline-flex items-center gap-0.5 text-primary" data-testid="formation-more-eyes">
+                  <Eye size={12} aria-hidden="true" />
+                  <span className="tabular-nums text-[11px]">{restEyes}</span>
+                </span>
+              )}
               <span className="tabular-nums text-[11px]">{rest.length}</span>
               <ChevronDown size={13} aria-hidden="true" />
             </>
@@ -108,16 +115,33 @@ export function FormationForms({
             const best = formState(hits, x, tf);
             const score = best ? checkScore(best.hit.candidate) : null;
             const reason = best ? reasonOf(best.hit) : null;
+            const on = eyeOn(x);
             return (
-              <DropdownMenuItem key={x} icon={null} hint={t('formation.forms.item.hint', { form: name })} data-testid={`formation-more-${x}`} onSelect={() => onForm(x)}>
-                <span className="flex w-full items-center justify-between gap-3">
-                  <span>{name}</span>
-                  <span className="text-[11px] tabular-nums text-muted-foreground" data-testid={`formation-more-why-${x}`}>
-                    {score && `${score.requiredMet}/${score.requiredTotal}`}
-                    {reason && ` · ${t(reason.kind === 'exclusion' ? 'formation.forms.reason.exclusion' : 'formation.forms.reason.missing', { id: reason.id })}`}
-                  </span>
-                </span>
-              </DropdownMenuItem>
+              <div key={x} className="flex items-center gap-0.5">
+                <Tooltip content={t(on ? 'formation.forms.item.eye.hide.hint' : 'formation.forms.item.eye.show.hint', { form: name })} role="presentation">
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={t(on ? 'formation.forms.eye.hide' : 'formation.forms.eye.show', { form: name })}
+                    data-testid={`formation-more-eye-${x}`}
+                    onClick={() => onEye(x)}
+                    className={cn('inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-accent', on ? 'text-primary' : 'text-muted-foreground')}
+                  >
+                    {on ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}
+                  </button>
+                </Tooltip>
+                <div className="min-w-0 flex-1">
+                  <DropdownMenuItem icon={null} hint={t('formation.forms.item.hint', { form: name })} data-testid={`formation-more-${x}`} onSelect={() => onForm(x)}>
+                    <span className="flex w-full items-center justify-between gap-3">
+                      <span>{name}</span>
+                      <span className="text-[11px] tabular-nums text-muted-foreground" data-testid={`formation-more-why-${x}`}>
+                        {score && `${score.requiredMet}/${score.requiredTotal}`}
+                        {reason && ` · ${t(reason.kind === 'exclusion' ? 'formation.forms.reason.exclusion' : 'formation.forms.reason.missing', { id: reason.id })}`}
+                      </span>
+                    </span>
+                  </DropdownMenuItem>
+                </div>
+              </div>
             );
           })}
         </DropdownMenu>
@@ -126,18 +150,10 @@ export function FormationForms({
   );
 }
 
-/** Look je Zustand (1113-A4): Farbe = Zustand, Füllung = Auswahl; „nah dran“ behält den gestrichelten Rahmen */
-const STATE_ICON = { valid: Check, forming: Clock, near: CircleDashed, other: null } as const;
-
-function stateLook(state: HitState | null, selected: boolean, off: boolean): string {
-  if (!state) {
-    if (!selected) return idle;
-    return off ? 'border border-primary text-primary hover:bg-accent' : 'bg-primary text-primary-foreground';
-  }
-  if (state === 'valid') return selected && !off ? 'bg-success text-success-foreground' : cn('text-success hover:bg-accent', selected && 'border border-success');
-  if (state === 'forming') return selected && !off ? 'bg-warning text-warning-foreground' : cn('text-warning hover:bg-accent', selected && 'border border-warning');
-  return cn('border border-dashed border-warning/60 text-warning', selected && !off ? 'bg-warning/15' : 'hover:bg-accent');
-}
+/** Zustandsfarbe (1113-A4): grün gültig, amber im Aufbau/nah dran, sonst primär */
+const STATE_ICON = { forming: Clock, near: CircleDashed } as const;
+const STATE_TEXT = { valid: 'text-success', forming: 'text-warning', near: 'text-warning', none: 'text-primary' } as const;
+const STATE_LINE = { valid: 'bg-success', forming: 'bg-warning', near: 'bg-warning', none: 'bg-primary' } as const;
 
 function FormButtons({
   names,
@@ -145,21 +161,19 @@ function FormButtons({
   tf,
   form,
   onForm,
+  eyeOn,
+  onEye,
   optionHint,
-  hidden = false,
-  onToggle,
-  toggleHint,
 }: {
   names: readonly ScanFormation[];
   hits: readonly ScanHit[];
   /** Mit `tf` zählt das Badge nur diese Zeiteinheit, sonst alle */
   tf?: ContextTimeframe;
-  form: ScanFormation;
+  form: ScanFormation | null;
   onForm: (form: ScanFormation) => void;
+  eyeOn: (form: ScanFormation) => boolean;
+  onEye: (form: ScanFormation) => void;
   optionHint?: (params: { form: string; count: number }) => string;
-  hidden?: boolean;
-  onToggle?: () => void;
-  toggleHint?: (params: { form: string; count: number; hidden: boolean }) => string;
 }) {
   const t = useT();
   return (
@@ -168,40 +182,60 @@ function FormButtons({
         const count = hitsCount(hits, tf ? { form: x, tf } : { form: x });
         const name = t(`formation.form.${x}` as MessageKey);
         const selected = x === form;
-        const toggling = !!onToggle && selected;
-        const off = toggling && hidden;
+        const on = eyeOn(x);
         const best = tf ? formState(hits, x, tf) : null;
         const state: HitState | null = best && best.state !== 'other' ? best.state : null;
         const score = best ? checkScore(best.hit.candidate) : null;
-        const look = stateLook(state, selected, off);
-        const StateIcon = state ? STATE_ICON[state] : null;
-        const Icon = off ? EyeOff : Eye;
+        const tone = state ?? 'none';
+        const StateIcon = state === 'forming' || state === 'near' ? STATE_ICON[state] : null;
         const countHint = optionHint ? optionHint({ form: name, count }) : t('formation.form.option.hint', { form: name, count });
-        const plainHint =
+        const nameHint =
           state && score
             ? t('formation.forms.stateBtn.hint', { form: name, state: t(`formation.forms.state.${state}` as MessageKey), met: score.requiredMet, total: score.requiredTotal })
             : countHint;
-        const hint = toggling && toggleHint ? toggleHint({ form: name, count, hidden }) : plainHint;
+        const EyeIcon = on ? Eye : EyeOff;
+        let underline = 'h-px bg-border';
+        if (selected) underline = cn('h-0.5', STATE_LINE[tone]);
+        else if (on) underline = 'h-0.5 bg-muted-foreground';
         return (
-          <Tooltip key={x} content={hint} role="presentation">
-            <button
-              type="button"
-              aria-pressed={selected && !off}
-              aria-label={state && score ? t('formation.forms.aria', { form: name, state: t(`formation.forms.state.${state}` as MessageKey), met: score.requiredMet, total: score.requiredTotal }) : undefined}
-              data-state={state ?? undefined}
-              data-keep={selected ? '' : undefined}
-              data-hidden={off ? '' : undefined}
-              data-testid={`formation-form-${x}`}
-              onClick={() => (toggling && onToggle ? onToggle() : onForm(x))}
-              className={cn(segment, 'h-6', look)}
-            >
-              {toggling && <Icon size={12} className="mr-1" aria-hidden="true" />}
-              {StateIcon && <StateIcon size={12} className="mr-1 shrink-0" aria-hidden="true" />}
-              {name}
-              {state === 'near' && score && <span className="ml-1 text-[10px] tabular-nums opacity-85">{score.requiredMet}/{score.requiredTotal}</span>}
-              <CountBadge count={count} active={selected && !off && state !== 'near'} />
-            </button>
-          </Tooltip>
+          <span key={x} className="relative inline-flex h-6 shrink-0 items-center" data-testid={`formation-chip-${x}`} data-eye={on ? 'on' : 'off'} data-selected={selected ? 'true' : 'false'}>
+            <Tooltip content={t(on ? 'formation.forms.eye.hide.hint' : 'formation.forms.eye.show.hint', { form: name })} role="presentation">
+              <button
+                type="button"
+                aria-pressed={on}
+                aria-label={t(on ? 'formation.forms.eye.hide' : 'formation.forms.eye.show', { form: name })}
+                data-testid={`formation-eye-${x}`}
+                onClick={() => onEye(x)}
+                className={cn('inline-flex size-[22px] cursor-pointer items-center justify-center rounded-[5px] transition-colors hover:bg-accent', on ? STATE_TEXT[tone] : 'text-muted-foreground')}
+              >
+                <EyeIcon size={13} aria-hidden="true" />
+              </button>
+            </Tooltip>
+            <Tooltip content={nameHint} role="presentation">
+              <button
+                type="button"
+                aria-pressed={selected}
+                aria-label={state && score ? t('formation.forms.aria', { form: name, state: t(`formation.forms.state.${state}` as MessageKey), met: score.requiredMet, total: score.requiredTotal }) : undefined}
+                data-state={state ?? undefined}
+                data-keep={selected ? '' : undefined}
+                data-hidden={selected && !on ? '' : undefined}
+                data-testid={`formation-form-${x}`}
+                onClick={() => onForm(x)}
+                className={cn('inline-flex h-6 cursor-pointer items-center gap-1 rounded-[5px] px-1.5 text-xs transition-colors hover:bg-accent hover:text-foreground', selected ? 'font-semibold text-foreground' : 'text-muted-foreground')}
+              >
+                {StateIcon && <StateIcon size={12} className={cn('shrink-0', STATE_TEXT[tone])} aria-hidden="true" />}
+                {name}
+                {state === 'near' && score && <span className="text-[10px] tabular-nums opacity-85">{score.requiredMet}/{score.requiredTotal}</span>}
+                <CountBadge count={count} active={false} />
+              </button>
+            </Tooltip>
+            {/* Gemeinsame Unterlinie von Auge und Name: gewählt = Zustandsfarbe, im Chart = grau, ausgeblendet = fein */}
+            <span
+              aria-hidden="true"
+              data-testid={`formation-underline-${x}`}
+              className={cn('pointer-events-none absolute inset-x-0.5 bottom-0 rounded-full', underline)}
+            />
+          </span>
         );
       })}
     </>

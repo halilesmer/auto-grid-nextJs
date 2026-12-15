@@ -84,7 +84,8 @@ test.describe('FRM-38 Stand in der Vergangenheit', () => {
   test('Hinweis, Schalter, Linie, Glocke und Favoriten zeigen den Vergangenheits-Stand', { tag: '@FRM-38' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD', 'GBPUSD'];
     await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'favorites' })));
-    await open(page, worker);
+    // Der Stand hat nur einen ABCD im Aufbau; ohne gültige Formation wählt die Seite nichts, also steht form= in der Adresse (1215-A1)
+    await open(page, worker, `&at=${AT_PARAM}&form=ABCD`);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-favorites-scan-ms', /^\d+$/);
     await expect(page.getByTestId('formation-asof-notice')).toBeVisible();
     await expect(page.getByTestId('formation-asof')).toHaveAttribute('data-state', 'past');
