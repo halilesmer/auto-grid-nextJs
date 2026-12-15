@@ -217,6 +217,15 @@ function entryAfter(bars: readonly FormationBar[], es: ZoneSide, base: TdfBase, 
 /** Gemerkter Bruch je Basis-Schlüssel (je Kontext und Zeiteinheit): der erste Schluss jenseits der Kante steht fest, sobald er da ist; ohne Bruch bis zu `n` Kerzen sucht die nächste Messung ab dort */
 type BrkMemo = Map<string, { brk?: number; noBreakTo?: { first: FormationBar; n: number } }>;
 
+/** Masthöhe ab dem Ende der Pause (AB=CD: A = Mastbeginn, B = H1, C = Ende der Pause; E-5, Z-TDF-03); null ohne Mast */
+const mastTargetOf = (es: ZoneSide, imp: Impulse, pl: ObPoint | null): number | null => (pl && imp.s !== null && imp.mast > 0 ? pl.price + signOf(es) * imp.mast : null);
+
+/** Dreieck (E-7): Höhe H = Oberkante der Zone von H1 − tiefstes Tief der Pause, ab der Oberkante abgetragen */
+function triangleHeightTargetOf(es: ZoneSide, zoneH: Rect, pl: ObPoint): number {
+  const edge = farEdge(es, zoneH);
+  return edge + signOf(es) * (outward(es, edge) - outward(es, pl.price));
+}
+
 function measureBase(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase, brkMemo?: BrkMemo, impulse?: Impulse): Measured {
   const view = env.views.get(tf)!;
   const { bars } = view;
@@ -278,11 +287,10 @@ function measureBase(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase
 
   // Ziel (Anzeige, E-5, E-6, E-7, E-12): Mastprojektion D ab dem Ende der Pause, bei Dreieck und Box die Höhe H ab der Oberkante
   let target: number | null = null;
-  const mastTarget = pl && hasS ? pl.price + sign * imp.mast : null;
+  const mastTarget = mastTargetOf(es, imp, pl);
   if (base.form === 'flag' || base.form === 'bowl') target = mastTarget;
   if (base.form === 'triangle' && pl) {
-    const height = outward(es, flatEdge) - outward(es, pl.price);
-    const heightTarget = flatEdge + sign * height;
+    const heightTarget = triangleHeightTargetOf(es, zoneH, pl);
     target = mastTarget !== null && Math.abs(mastTarget - flatEdge) < Math.abs(heightTarget - flatEdge) ? mastTarget : heightTarget;
   }
   if (base.form === 'box' && floor) {
@@ -372,15 +380,22 @@ function measureBase(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase
 }
 
 /** Prüfungen, Zeichnungen, Gründe und Urteil einer gemessenen Basis (ohne Handel) */
-function judge(m: Omit<Measured, 'enter'>, es: ZoneSide, base: TdfBase) {
+function judge(m: Omit<Measured, 'enter'> & { enter?: number | null }, es: ZoneSide, base: TdfBase) {
   const { bars, last, imp, zoneH, floor, brk, pl, target, res } = m;
+  // Ziel des Etiketts Z-TDF-09 und des Zielpfeils (1214-A2.1): das Ziel des Handels; ohne Einstieg (und in der Messung vor dem Einstieg) das Ziel der Form
+  let goal = target;
+  if (m.enter !== undefined && m.enter !== null) {
+    const parts = tradePartsOf({ ...m, enter: m.enter }, es, base);
+    if (parts.behind) goal = null;
+    else if (parts.firstBehind || parts.secondBehind) goal = parts.tp1;
+  }
   const checks: Check[] = TDF_CHECK_IDS.map((id) => {
     const [defaultKind, status] = RULES[id];
     const own = OWN[base.form].includes(id);
     const r = own ? res.get(id) : undefined;
     return { id, kind: r?.kind ?? defaultKind, status, state: r?.state ?? U, ...(r?.value === undefined ? {} : { value: r.value }), ...(own ? {} : { inactive: true as const }), drawings: [] };
   });
-  const drawings = drawingsOf({ bars, es, base, imp, zoneH, floor, brk, pl, target, last });
+  const drawings = drawingsOf({ bars, es, base, imp, zoneH, floor, brk, pl, target, goal, last });
   const withDrawings = checks.map((c) => ({ ...c, drawings: [...new Set(drawings.filter((x) => x.rules.includes(c.id)).map((x) => x.id))] }));
 
   const stateOf = (id: string) => checks.find((c) => c.id === id)!.state;
@@ -411,13 +426,18 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase, m
   const parts = tradePartsOf(m, es, base);
   // Flagge: zwei Ziele (TP1 = Zone von H1, TP2 = Masthöhe, 1203-P1.11); die übrigen Formen ein Ziel (1203-P1.11.1 a, P1.11.2, P1.11.3)
   let targets: Pick<TradeInput, 'tp2' | 'single'> = { single: true };
-  if (base.form === 'flag') targets = parts.tp2 === null ? {} : { tp2: parts.tp2 };
+  // 1214-A2.1: lag ein Ziel der Flagge hinter dem Einstieg, hat sie nur das andere (ein Ziel)
+  if (!parts.single) targets = parts.tp2 === null ? {} : { tp2: parts.tp2 };
+  let tp1Reason: { tp1?: string } = {};
+  if (parts.behind) tp1Reason = { tp1: 'behindEntry' };
+  else if (target === null) tp1Reason = { tp1: 'TDF-09' };
   const trade: TradeInput = {
     entry: parts.entry,
     stop: parts.stop,
     tp1: parts.tp1,
     ...targets,
-    reason: { ...(m.enter === null ? { entry: 'TDF-04' } : {}), ...(parts.stop === null ? { stop: 'TDF-24' } : {}), ...(target === null ? { tp1: 'TDF-09' } : {}) },
+    ...(parts.firstBehind ? { firstBehind: true as const } : {}),
+    reason: { ...(m.enter === null ? { entry: 'TDF-04' } : {}), ...(parts.stop === null ? { stop: 'TDF-24' } : {}), ...tp1Reason },
   };
   // Stand nach dem Einstieg: Einstiegskerze = Bruchkerze, Not-SL mit der ATR dieser Kerze (Einstieg am Schluss, 1203-P1.3)
   return withTrade(candidate, env, tf, trade, true, parts.entryIdx === null ? undefined : { entryIdx: parts.entryIdx, fixed: true, entryBy: 'close' });
@@ -456,12 +476,38 @@ interface Parts {
   /** nur die Flagge (Masthöhe, E-5) */
   tp2: number | null;
   entryIdx: number | null;
+  /** Einstiegskerze (`Measured.enter`), auch ohne vollständigen Handel */
+  enter: number | null;
   /** Bruchkerze (B) */
   brk: number | null;
+  /** 1214-A2.1: das erste Ziel lag hinter dem Einstieg, `tp1` ist das zweite Ziel der Form (ein Ziel) */
+  firstBehind: boolean;
+  /** 1214-A2.1: auch das zweite Ziel liegt hinter dem Einstieg (oder es fehlt): kein Handel */
+  behind: boolean;
+  /** 1214-A2.1: TP2 der Flagge liegt hinter dem Einstieg (Pause tiefer als der Mast, ungültige Basis): TP1 ist das eine Ziel */
+  secondBehind: boolean;
+  /** ein Ziel (alle Formen außer der Flagge mit zwei Zielen auf der Gewinnseite) */
+  single: boolean;
 }
 
-function tradePartsOf(m: Measured, es: ZoneSide, base: TdfBase): Parts {
-  const { bars, cs, floor, enter, target, zoneH } = m;
+/**
+ * Erstes und zweites Ziel der Form (1214-A2.1). Flagge: TP1 = Widerstandszone der Flagge (nahe Kante der Zone von H1), TP2 = Masthöhe (E-5). Dreieck: das nähere
+ * von Höhe H und Masthöhe, dann das fernere (Handel Dreieck). Box: die kleinste Höhe H, dann AB=CD = Masthöhe ab dem Tief der Pause (Handel Konsolidierung TP2).
+ * Schale: nur die Masthöhe (ABCD).
+ */
+function formGoalsOf(m: Pick<Measured, 'zoneH' | 'pl' | 'imp' | 'target'>, es: ZoneSide, base: TdfBase): { first: number | null; second: number | null } {
+  if (base.form === 'flag') return { first: nearEdge(es, m.zoneH), second: m.target };
+  if (base.form === 'bowl' || m.target === null) return { first: m.target, second: null };
+  const mast = mastTargetOf(es, m.imp, m.pl);
+  if (base.form === 'triangle') {
+    const height = m.pl ? triangleHeightTargetOf(es, m.zoneH, m.pl) : null;
+    return { first: m.target, second: m.target === mast ? height : mast };
+  }
+  return { first: m.target, second: mast };
+}
+
+function tradePartsOf(m: Omit<Measured, 'enter'> & { enter: number | null }, es: ZoneSide, base: TdfBase): Parts {
+  const { bars, cs, floor, enter } = m;
   // Einstieg = Schluss der Ausbruchskerze (TDF-04), Stop = jenseits der letzten Fraktalzone der Gegenseite je Form, TP1 = Ziel der Form (Z-TDF-09)
   let lastLow: ObPoint | null = null;
   if (base.form === 'flag') lastLow = base.c2 ?? base.c1;
@@ -471,11 +517,36 @@ function tradePartsOf(m: Measured, es: ZoneSide, base: TdfBase): Parts {
   const stopZone = lastLow ? zoneAt(bars, lastLow.idx, cs) : floor;
   const entry = enter !== null ? bars[enter].close : null;
   const stop = stopZone ? farEdge(cs, stopZone) : null;
-  // Flagge: TP1 ist die Widerstandszone der Flagge (nahe Kante der Zone von H1), die Masthöhe ist TP2 (E-5)
-  const tp1 = base.form === 'flag' ? nearEdge(es, zoneH) : target;
-  const tp2 = base.form === 'flag' ? target : null;
-  const ready = enter !== null && entry !== null && stop !== null && tp1 !== null && (base.form !== 'flag' || tp2 !== null);
-  return { entry, stop, tp1, tp2, entryIdx: ready ? enter : null, brk: m.brk };
+  // Flagge: TP1 ist die Widerstandszone der Flagge (nahe Kante der Zone von H1), die Masthöhe ist TP2 (E-5); die übrigen Formen ein Ziel
+  const { first, second } = formGoalsOf(m, es, base);
+  let tp1 = first;
+  let tp2 = base.form === 'flag' ? second : null;
+  // 1214-A2.1: ein Ziel zählt nur auf der Gewinnseite des Einstiegs (tradeStatus, 1120-A35.1), TP2 erst nach TP1. Schließt die Bruchkerze schon jenseits des ersten
+  // Ziels, bliebe der Handel bis zum Stop offen. Regelbuch (Handel): deckt Ziel 1 den Stop nicht, muss Ziel 2 angestrebt werden; das zweite Ziel ist das eine Ziel.
+  // Liegt auch es dahinter, gibt es keinen Handel.
+  const ahead = (p: number | null): p is number => p !== null && entry !== null && outward(es, p) > outward(es, entry);
+  let firstBehind = false;
+  let behind = false;
+  let secondBehind = false;
+  // Flagge ohne Masthöhe (kein Mast, TDF-02): ohne TP2 gibt es keinen Handel, wie vorher (Grund TDF-09); das ist keine Frage der Seite des Ziels
+  const noSecondFlag = base.form === 'flag' && second === null;
+  if (entry !== null && first !== null && !ahead(first) && !noSecondFlag) {
+    tp2 = null;
+    if (ahead(second)) {
+      tp1 = second;
+      firstBehind = true;
+    } else {
+      tp1 = null;
+      behind = true;
+    }
+  } else if (entry !== null && tp2 !== null && !ahead(tp2)) {
+    // TP2 der Flagge hinter dem Einstieg: nach TP1 bliebe der Rest offen, bis ein Schluss jenseits des Einstiegs ihn beendet; TP1 schließt die ganze Position
+    tp2 = null;
+    secondBehind = true;
+  }
+  const single = base.form !== 'flag' || firstBehind || secondBehind;
+  const ready = enter !== null && entry !== null && stop !== null && tp1 !== null && (single || tp2 !== null);
+  return { entry, stop, tp1, tp2, entryIdx: ready ? enter : null, enter, brk: m.brk, firstBehind, behind, secondBehind, single };
 }
 
 interface DrawInput {
@@ -488,11 +559,13 @@ interface DrawInput {
   brk: number | null;
   pl: ObPoint | null;
   target: number | null;
+  /** Ziel des Handels (Z-TDF-09, 1214-A2.1): das Ziel der Form oder, lag es hinter dem Einstieg, das zweite; null ohne Ziel auf der Gewinnseite */
+  goal: number | null;
   last: number;
 }
 
 function drawingsOf(d: DrawInput): Drawing[] {
-  const { bars, es, base, imp, zoneH, floor, brk, pl, target, last } = d;
+  const { bars, es, base, imp, zoneH, floor, brk, pl, target, goal, last } = d;
   const at = (p: ObPoint): Anchor => ({ time: bars[p.idx].time, price: p.price });
   const lastTime = bars[last].time;
   const side = sideOf(es);
@@ -529,12 +602,10 @@ function drawingsOf(d: DrawInput): Drawing[] {
   if (imp.s && pl && imp.mast > 0) {
     out.push({ id: 'Z-TDF-03', tool: 'zigzag', anchors: [at(imp.s), at(h1), at(pl), { time: bars[pl.idx].time, price: pl.price + signOf(es) * imp.mast }], rules: TRADE_RULES, side });
   }
-  if (brk !== null && target !== null) {
-    if (base.form === 'triangle' || base.form === 'box') {
-      out.push({ id: 'Z-TDF-10', tool: 'zone', anchors: [{ time: bars[brk].time, price: Math.min(edge, target) }, { time: bars[brk].time, price: Math.max(edge, target) }], rules: TRADE_RULES, side });
-    }
-    out.push({ id: 'Z-TDF-09', tool: 'label', anchors: [{ time: lastTime, price: target }], rules: TRADE_RULES, side, label: 'target' });
+  if (brk !== null && target !== null && (base.form === 'triangle' || base.form === 'box')) {
+    out.push({ id: 'Z-TDF-10', tool: 'zone', anchors: [{ time: bars[brk].time, price: Math.min(edge, target) }, { time: bars[brk].time, price: Math.max(edge, target) }], rules: TRADE_RULES, side });
   }
+  if (brk !== null && goal !== null) out.push({ id: 'Z-TDF-09', tool: 'label', anchors: [{ time: lastTime, price: goal }], rules: TRADE_RULES, side, label: 'target' });
   return out;
 }
 
@@ -738,7 +809,16 @@ function shownOf(c: Candidate): Candidate {
  * Basen steht nach Unterformen geordnet (Flagge, Dreieck, Schale, Box; darin in der Reihenfolge der Messung), die Sortierung ist stabil: bei völligem Gleichstand gilt die erste.
  * So gleicht die eine Reihenfolge der alten in zwei Schichten (beste Basis je Unterform, dann beste Unterform).
  */
-const compare = (a: Candidate, b: Candidate): number => missesOf(a) - missesOf(b) || rankOf(a) - rankOf(b) || formOf.get(b)!.recent - formOf.get(a)!.recent;
+/**
+ * 1214-A2.1: Basen ohne Ziel auf der Gewinnseite (kein Handel), als leichte Kandidaten in `lightOf` vermerkt. Bei gleicher Zahl verletzter Bedingungen stehen sie hinter den übrigen
+ * Basen: sonst könnte zum Schluss ihrer Einstiegskerze eine solche Basis gezeigt werden statt eines Handels einer anderen Unterform, der in derselben Kerze eingeht, und die Regel B
+ * verbärge diesen Handel für immer (die Basis selbst fällt eine Kerze später weg).
+ */
+const noTrade = new WeakSet<Candidate>();
+const noTradeOf = (c: Candidate): number => (noTrade.has(c) || c.trade?.reason.tp1 === 'behindEntry' ? 1 : 0);
+
+const compare = (a: Candidate, b: Candidate): number =>
+  missesOf(a) - missesOf(b) || noTradeOf(a) - noTradeOf(b) || rankOf(a) - rankOf(b) || formOf.get(b)!.recent - formOf.get(a)!.recent;
 
 /** Gemerktes je früherer Basis (`Sided.memo`; die Basen in `earlierIndexOf` sind dieselben Objekte): der Bruch steht fest, sobald er da ist, und mit ihm Einstieg, Stop und Ziele; ein beendeter Kandidat ändert sich nicht mehr */
 interface LightMemo {
@@ -822,7 +902,8 @@ function breakOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: TdfBase, me
 /**
  * Leichter Kandidat einer Basis: Punkte, Einstieg (Schluss der Bruchkerze), Stop, Ziele und der Stand, so wie `evaluate` sie rechnet; ohne Prüfungen, Zeichnungen und SIG-Zeilen.
  * Mit `windowStart` (frühere Basis, 1203-P1.5 b): `null`, wenn der Einstieg nicht im Verlaufsfenster oder nicht vor der letzten Kerze liegt (dann kann die Basis weder Vorrang
- * haben noch im Verlauf stehen). Ohne `windowStart` (heutige Basis): auch ohne Einstieg und mit Einstieg in der letzten Kerze.
+ * haben noch im Verlauf stehen). Ohne `windowStart` (heutige Basis): auch ohne Einstieg und mit Einstieg in der letzten Kerze; `null` nur, wenn kein Ziel auf der Gewinnseite
+ * lag und die Einstiegskerze vor der letzten Kerze liegt (1214-A2.1).
  */
 function lightOf(
   env: Env,
@@ -880,6 +961,9 @@ function lightOf(
     imp = m.imp;
     parts = tradePartsOf(m, es, base);
   }
+  // 1214-A2.1: ohne Ziel auf der Gewinnseite gibt es keinen Handel, die Basis ist mit ihrer Einstiegskerze verbraucht. Wie ein beendeter Handel (`finishedBefore`) zeigt sie sich
+  // einmal, zum Schluss dieser Kerze; danach ist sie kein Kandidat mehr (sonst bliebe ein alter Ausbruch ohne Handel die aktuelle Formation)
+  if (!early && parts.behind && parts.enter !== null && parts.enter < bars.length - 1) return null;
   const points = pointsOf(bars, base, imp);
   const side = sideOf(es);
   const c: Candidate = { code: 'TDF', side, tf, points, checks: [], drawings: [], verdict: 'invalid' };
@@ -898,10 +982,12 @@ function lightOf(
       reason: {},
       status,
       entryIdx,
-      ...(parts.tp2 === null ? { single: true as const } : {}),
+      ...(parts.single ? { single: true as const } : {}),
+      ...(parts.firstBehind ? { firstBehind: true as const } : {}),
     };
     if (early && status.endIdx !== undefined && status.endIdx < bars.length - 1) memo.done = c;
   }
+  if (parts.behind) noTrade.add(c);
   lazy.set(c, lazyOf());
   formOf.set(c, { form: base.form, recent: base.h1.idx });
   return c;
@@ -979,7 +1065,8 @@ function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, at: numb
   const byForm = new Map<TdfForm, Candidate[]>();
   for (const [i, s] of now.list.entries()) {
     // heutige Basis: nichts Gemerktes außer der Messung, die gleich bleibt (`measureShared`)
-    const c = lightOf(env, view, tf, s.es, s.base, brkMemo, trades, {}, undefined, undefined, { cores, key: now.keys[i] })!;
+    const c = lightOf(env, view, tf, s.es, s.base, brkMemo, trades, {}, undefined, undefined, { cores, key: now.keys[i] });
+    if (!c) continue;
     const list = byForm.get(s.base.form);
     if (list) list.push(c);
     else byForm.set(s.base.form, [c]);

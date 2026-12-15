@@ -19,7 +19,7 @@ export const RULE_VERSION: Record<ScanFormation, number> = {
   CDT: 8,
   LIB: 13,
   OBO: 10,
-  TDF: 9,
+  TDF: 10,
 };
 
 /**
