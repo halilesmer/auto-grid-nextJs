@@ -1887,6 +1887,15 @@ kategorien:
           - "Fenster verschieben, Seite neu laden, Einstellungen wieder öffnen: gleiche Stelle; Doppelklick auf den Titel zentriert."
         erwartet: "Fenster bleiben mit dem Titel im Bild und merken ihre Stelle pro Browser; Rückfragen erscheinen beim öffnenden Fenster; jedes Zurücksetzen auf Standard fragt vorher."
 
+      - id: UI-33
+        titel: "Versionsetikett der Navigation kommt vom Server"
+        beschreibung: "1215-A1.1 (Halil 2026-12-15): Das Root-Layout (Server-Komponente) gibt VERSION als Prop an AppNav; Etikett und Tooltip zeigen diesen Wert, nicht die Konstante im JS-Paket des Browsers. Anlass: Der Dev-Server auf localhost:3000 läuft weiter, während grid-main-sync main vorspult; danach lief im Browser JS mit v0.7.874, der Server renderte v0.7.876. React meldete einen Hydration-Fehler, baute den ganzen Baum im Client neu und meldete dabei für das Theme-Skript im <head> „Encountered a script tag while rendering React component“ (diese Warnung kommt nur, wenn React ein script-Element im Client neu anlegt). Mit dem Server-Wert stimmen HTML und erstes Client-Rendern überein; alter Client-Code läuft bis zum Neuladen weiter wie vorher."
+        code: [frontend_nextjs/src/app/layout.tsx, frontend_nextjs/src/components/layout/AppNav.tsx]
+        tiers: [e2e]
+        pruefung:
+          - "Playwright-Test e2e/mocked/app-nav-version.spec.ts (@UI-33) ausführen: er ersetzt die Version im HTML (Text und RSC-Daten) durch eine andere, wie ein Server, der neuer ist als das JS im Browser."
+        erwartet: "Kein Hydration-Fehler und keine Script-Tag-Warnung in der Konsole; das Etikett zeigt die Version des Servers."
+
   # ---------------------------------------------------------------------------
   - id: ANA
     titel: Analyse (Chart, Statistik, Backtest)
