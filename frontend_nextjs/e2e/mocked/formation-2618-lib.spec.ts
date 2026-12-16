@@ -263,8 +263,9 @@ const loadReal = (file: string) => named(`e2e/fixtures/formation/${file}.json`, 
 const ALL = { '01': M, '02': M, '03': M, '04': M, '05': M, '06': M, '08': M, '09': N, '10': N } as const;
 const REAL: Real[] = [
   // Verkauf nach Doppeltop; Fib-Beginn = H2
-  // t ist der Schluss der Kerze 60, in der das eine Ziel fällt (Einstieg Kerze 58): der beendete Handel zeigt sich einmal; eine Kerze später ist er kein Kandidat mehr (1202-A3.1)
-  { file: 'f2618-sell-h4-01', t: 1759723200, side: 'sell', verdict: 'valid', expect: { ...ALL, '07': N } },
+  // t ist der Schluss der Kerze 59 (Berührung Kerze 58). 1214-A2.2.1: das CRV am Einstieg ist 0,55, es gibt keinen Handel, die Basis wartet auf die Umkehrkerze der tieferen ZE.
+  // Vorher stand t auf Kerze 60, in der das Ziel fällt: der beendete Handel zeigte sich dort einmal; ohne Handel schließt das Ziel dort das Fenster und die Basis steht hinter der Kauf-Basis
+  { file: 'f2618-sell-h4-01', t: 1759708800, side: 'sell', verdict: 'valid', expect: { ...ALL, '07': N } },
   // Verkauf; Fib-Beginn ist ein Hoch knapp unter H2 (E-8), zweiter Verkauf am selben Doppeltop
   { file: 'f2618-sell-h4-02', t: 1761811200, side: 'sell', verdict: 'valid', expect: { ...ALL, '07': N } },
   // Verkauf; Berührung nach 3 Tagen; 0.618 nahe einem Level einer größeren Bewegung

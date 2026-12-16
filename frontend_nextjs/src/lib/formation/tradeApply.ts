@@ -3,12 +3,13 @@
  * bleiben unberührt: die Veto-Zeile kommt erst nach `settle` in die Liste.
  */
 import { outward, wickEnd, type ZoneSide } from './frz';
+import { openEntry, SECOND_ENTRY_FORMS } from './entryOpen';
 import { tradeSigChecks } from './sigChecks';
 import { emergencyStopOf, entryGate, fibPrice, targetEnd } from './trade';
 import { tradeStatusOf, type StopException, type StopTighten } from './tradeStatus';
-import type { Env } from './reasons';
+import { lowerTfOf, type Env } from './reasons';
 import type { ContextTimeframe } from './params';
-import { TRADE_RULES, type Candidate, type Drawing, type FormationBar, type Side, type Trade } from './types';
+import { TRADE_RULES, type Candidate, type Drawing, type FormationBar, type Side, type Trade, type TradeBlock } from './types';
 
 /** Werte, die der Prüfer kennt; der Not-SL und SIG-29 kommen hier dazu */
 export type TradeInput = Pick<Trade, 'entry' | 'stop' | 'tp1' | 'reason'> & Partial<Pick<Trade, 'tp1AtEntry' | 'missed' | 'tp2' | 'tp2AtEntry' | 'tp3' | 'tpBig' | 'tpBigAtEntry' | 'tpBigActivation' | 'tpBigHarmonicBroken' | 'tp1StrongZone' | 'status' | 'earlyReversal' | 'reentry' | 'reentryTp1Only' | 'cLeg' | 'single' | 'firstBehind'>> & {
@@ -35,6 +36,8 @@ export interface FixedRun {
   fixed: true;
   entryBy: 'close' | 'touch';
   stopException?: StopException;
+  /** false: kein zweiter Einstieg mit der Umkehrkerze (1214-A2.3.1), z. B. CDT mit Bestätigungskerze: dieser Einstieg ist schon eine Umkehrkerze */
+  second?: false;
 }
 
 const isFixed = (run: FibRun | FixedRun): run is FixedRun => 'fixed' in run;
@@ -45,21 +48,47 @@ const isFixed = (run: FibRun | FixedRun): run is FixedRun => 'fixed' in run;
  */
 export function withTrade(candidate: Candidate, env: Env, tf: ContextTimeframe, input: TradeInput, veto: boolean, run?: FibRun | FixedRun): Candidate {
   const view = env.views.get(tf);
-  // Einstiegs-Tor (1214-A2.8): ohne Risiko kein Einstieg und kein Stand; Stop und Ziel bleiben zur Anzeige
-  const gate = input.entry !== null && input.stop !== null ? entryGate({ entry: input.entry, stop: input.stop, tp1: input.tp1 }, candidate.side) : null;
-  if (gate) {
-    input = { ...input, entry: null, status: undefined, reason: { ...input.reason, entry: gate } };
+  // CRV und SIG-29 laufen über TP1 am Einstieg, wenn der Handel einen hat (AB=CD, Harmoniken aus `harmonicTrade`). Sonst mit Fib-Zielen (Cypher) ebenso über TP1 am Einstieg:
+  // im Augenblick des Einstiegs liegt D am Einstieg (Ziel-Fib `from → Einstieg`), wie `tp1AtEntry` bei Gartley und Bat; das mitlaufende TP1 (äußerster Docht, auch der
+  // Rest der Einstiegskerze) ist spätere Information und änderte die Entscheidung nachträglich
+  const gateTp1 = input.tp1AtEntry ?? (run && !isFixed(run) && input.entry !== null ? fibPrice(run.from, input.entry, run.targets.tp1) : input.tp1);
+  // SIG-29 misst den direkten Einstieg, auch wenn die Umkehrkerze ihn ersetzt
+  const direct = { entry: input.entry, stop: input.stop, tp1: gateTp1 };
+  // Einstiegs-Tor (1214-A2.8, A2.2.1, A2.8.1) und zweiter Einstieg (1214-A2.3.1): `openEntry` wie die leichten Kandidaten der Formationen
+  let block: TradeBlock | undefined;
+  let reversal: Trade['reversal'];
+  if (input.entry !== null && input.stop !== null) {
+    const fixedRun = run && isFixed(run) ? run : null;
+    const second = fixedRun !== null && fixedRun.second !== false && SECOND_ENTRY_FORMS.includes(candidate.code);
+    if (run) {
+      const o = openEntry(env, tf, candidate.side, { idx: run.entryIdx, by: fixedRun?.entryBy ?? 'touch', entry: input.entry, stop: input.stop, tp1: gateTp1, second });
+      if (!o.open) block = o.block;
+      else if (o.reversal) {
+        // Einstieg mit der Umkehrkerze: Einstieg und Stop der Umkehrkerze, Einstiegskerze = die Formationskerze ihres Schlusses (ATR der Kerze davor), Ziele unverändert
+        reversal = o.reversal;
+        input = { ...input, entry: o.entry, stop: o.stop };
+        run = { entryIdx: o.idx, fixed: true, entryBy: 'touch' };
+      }
+    } else {
+      // vor dem Einstieg: das Tor ohne Spread (der gilt an der Einstiegskerze); mit CRV unter 1 wartet eine Formation mit zweitem Einstieg auf die Umkehrkerze
+      const gate = entryGate({ entry: input.entry, stop: input.stop, tp1: gateTp1 }, candidate.side);
+      const lowerTf = lowerTfOf(env, tf);
+      const waits = gate === 'crv' && SECOND_ENTRY_FORMS.includes(candidate.code);
+      if (gate) block = { by: gate, ...(waits ? { wait: true as const, ...(lowerTf ? { tf: lowerTf } : {}) } : {}) };
+    }
   }
+  // ohne Risiko (1214-A2.8): kein Einstieg; Stop und Ziel bleiben zur Anzeige. Sonst ohne Einstieg: alle Werte bleiben, es gibt keinen Stand
+  if (block?.by === 'noRisk') input = { ...input, entry: null, status: undefined, reason: { ...input.reason, entry: 'noRisk' } };
+  else if (block) input = { ...input, status: undefined };
   const fixed = run && isFixed(run) ? run : null;
   // Not-SL: nach dem Einstieg mit der ATR, die beim Einstieg bekannt war (Berührung in der Kerze: die Kerze davor; Einstieg am Schluss: die Einstiegskerze;
   // die Vergangenheit ändert sich nicht), davor mit der ATR der letzten Kerze
   const atrIdx = run && input.entry !== null ? run.entryIdx - (fixed?.entryBy === 'close' ? 0 : 1) : (input.entryAtrIdx ?? (view ? view.bars.length - 1 : -1));
   const atr = view && view.bars.length > 0 && atrIdx >= 0 ? (view.atr[atrIdx] ?? null) : null;
-  // CRV und SIG-29 laufen über TP1 am Einstieg, wenn der Handel einen hat (AB=CD)
-  const sigs = tradeSigChecks(env, tf, candidate.side, { ...input, tp1: input.tp1AtEntry ?? input.tp1 });
+  const sigs = tradeSigChecks(env, tf, candidate.side, direct, reversal !== undefined);
   // Ein Ziel: aus dem Lauf mit festen Zielen ohne TP2, oder vor dem Einstieg von der Formation gemeldet (`input.single`)
   const single = (fixed !== null && input.tp2 === undefined) || input.single === true;
-  if (run && input.entry !== null && input.stop !== null && view && (!fixed || input.tp1 !== null)) {
+  if (!block && run && input.entry !== null && input.stop !== null && view && (!fixed || input.tp1 !== null)) {
     const common = {
       bars: view.bars,
       entryIdx: run.entryIdx,
@@ -104,6 +133,8 @@ export function withTrade(candidate: Candidate, env: Env, tf: ContextTimeframe, 
     ...(input.reentryTp1Only === undefined ? {} : { reentryTp1Only: input.reentryTp1Only }),
     ...(input.cLeg === undefined ? {} : { cLeg: input.cLeg }),
     sig29: sigs.sig29,
+    ...(block ? { blocked: block } : {}),
+    ...(reversal ? { reversal } : {}),
   };
   return { ...candidate, checks: veto ? [...candidate.checks, sigs.veto] : candidate.checks, trade };
 }

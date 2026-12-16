@@ -22,7 +22,7 @@ import { FormationContext, type ContextInput } from '../../src/lib/formation/con
 import { parseFixture } from '../../src/lib/formation/fixture';
 import { buildEnv, shareEnv } from '../../src/lib/formation/reasons';
 import { clearShownMemo } from '../../src/lib/formation/shownTrade';
-import { ANALYZERS, SCAN_FORMATIONS, scanFormations, type ScanFormation, type ScanHit } from '../../src/lib/formation/scan';
+import { ANALYZERS, SCAN_FORMATIONS, scanFormations, type ScanFormation, type ScanHit, invalidAtEntry } from '../../src/lib/formation/scan';
 import { weeklyFromDaily } from '../../src/lib/formation/weekly';
 import type { Candidate, FormationBar } from '../../src/lib/formation/types';
 import { END as SERIES_END, H4 as H4_SEC, barsOf as rowsToBars, plain, zig, type Row } from '../fixtures/formation-rows';
@@ -56,7 +56,8 @@ function aloneHits(make: () => FormationContext, t: number): ScanHit[] {
   for (const form of SCAN_FORMATIONS) {
     done[form] = ALONE[form](make(), t, done);
     for (const { tf, candidate, displaced } of done[form]!) {
-      if (Object.keys(candidate.points).length > 0) hits.push({ form, tf, candidate, ...(displaced ? { displaced } : {}) } as ScanHit);
+      // wie `scanFormations`: ein Handel, dessen Formation am Einstieg ungültig war, trägt den Grund (1214-A2.5.1)
+      if (Object.keys(candidate.points).length > 0) hits.push({ form, tf, candidate: invalidAtEntry(candidate), ...(displaced ? { displaced } : {}) } as ScanHit);
     }
   }
   return hits;

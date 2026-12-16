@@ -62,6 +62,8 @@ export interface RateColumns {
   cl?: (number | null)[];
   al?: (number | null)[];
   ah?: (number | null)[];
+  /** Punktgröße des Symbols (MT5); mit ihr wird `s` zum Preis (`Bar.spread`). Fehlt in reinen Kerzen-Testdaten */
+  point?: number | null;
 }
 
 export interface Bar {
@@ -78,6 +80,11 @@ export interface Bar {
   bidHigh?: number;
   askLow?: number;
   askHigh?: number;
+  /**
+   * 1214-A2.8.1: Spread der Kerze als Preis (`s` × Punkt; MT5 speichert je Kerze den kleinsten Spread, BKT-19). Fehlt ohne Spalte `s` oder ohne Punktgröße; dann gilt
+   * die Spread-Sperre des Einstiegs nicht.
+   */
+  spread?: number;
 }
 
 /** Leerstelle: nur ein Zeitstempel (lightweight-charts zeichnet dort nichts). */
@@ -138,8 +145,11 @@ export function barsOf(
         bar.high = ask(rates.ch?.[i]) ?? bar.high;
         bar.low = ask(rates.cl?.[i]) ?? bar.low;
       }
+      const s = rates.s?.[i];
+      // 1214-A2.8.1: der Spread als Preis an der Kerze (die Formationssuche liest ihn am Einstieg)
+      if (s !== null && s !== undefined && Number.isFinite(s) && rates.point && Number.isFinite(rates.point)) bar.spread = s * rates.point;
       bars.push(bar);
-      spread.push(rates.s?.[i] ?? null);
+      spread.push(s ?? null);
     } else invalid.push({ from: bar.time, to: bar.time + tfSec, reason: 'invalid', checked_at: null });
   }
   return { bars, spread, invalid };

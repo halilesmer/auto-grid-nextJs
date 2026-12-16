@@ -447,8 +447,8 @@ export function tradeOnlyOf(env: Env, p: AbcdPoints, pip: number, atEntry: AtEnt
   const { freezeIdx, frozenFrom, entryBig } = frozenFactsOf(env, p, s, undefined, pip, atEntry, current);
   const big = entryBig !== undefined ? entryBig : bigTargetOf(env, p, s, current().harmonic);
   const input = abcdTrade({ from: frozenFrom, frozenFrom, d, level1: s.level1, reached: true, missed: 0, targets: ABCD_PARAMS.targets, divergence: false, big, strongZone: false, reachedRule: 'ABCD-08' });
-  // Einstiegs-Tor wie in `withTrade` (1214-A2.8)
-  if (input.entry === null || input.stop === null || !frozenFrom || entryGate({ entry: input.entry, stop: input.stop, tp1: input.tp1 }, s.side)) return bare;
+  // Einstiegs-Tor wie in `withTrade` (1214-A2.8, A2.2.1: CRV an TP1 am Einstieg; ohne Lauf dort auch ohne Spread)
+  if (input.entry === null || input.stop === null || !frozenFrom || entryGate({ entry: input.entry, stop: input.stop, tp1: input.tp1AtEntry ?? input.tp1 }, s.side)) return bare;
   const status = tradeStatusOf({
     bars,
     entryIdx: freezeIdx,

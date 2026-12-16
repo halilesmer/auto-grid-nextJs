@@ -23,6 +23,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { crvGate } from '../../src/lib/formation/trade';
 import { FormationContext } from '../../src/lib/formation/context';
 import { parseFixture } from '../../src/lib/formation/fixture';
 import { openTargetOf } from '../../src/lib/formation/drawingLayout';
@@ -34,6 +35,14 @@ import { H4, barsOf, mirror, patched, plain, walk, zig, type Row } from '../fixt
 import { FIXTURE_TREND, named, trendOf } from '../fixtures/formation-trend';
 
 const tdf = (title: string, fn: () => void) => test(title, { tag: ['@FRM-11', '@FRM-54'] }, fn);
+
+// Ohne CRV-Sperre (1214-A2.2.1, wie die Mechanik-Tests in formation-ended-trade-drop-lib.spec.ts): die Reihen dieser Datei haben ein CRV unter 1; geprüft wird die Wahl des Ziels (1214-A2.1), nicht das Einstiegs-Tor (formation-entry-gate-lib.spec.ts)
+test.beforeEach(() => {
+  crvGate.on = false;
+});
+test.afterEach(() => {
+  crvGate.on = true;
+});
 
 const LEAD: Row[] = Array.from({ length: 40 }, () => plain(100, 100));
 const legs = (count: number, slow: Record<number, number> = {}): number[] => Array.from({ length: count }, (_, i) => slow[i] ?? 4);

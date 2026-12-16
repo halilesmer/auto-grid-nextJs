@@ -59,13 +59,27 @@ export function FormationTrade({ hit, digits, nowSec }: { hit: ScanHit; digits: 
     trade.missed === undefined
       ? reasonText(trade.reason.entry)
       : t(`formation.trade.missed.${pipSize === null ? 'price' : 'pips'}${level === null ? '' : '.ext'}` as MessageKey, { n: pipSize === null ? fmt(trade.missed) : dist(trade.missed), ...(level === null ? {} : { k: level }) });
-  const entrySub = early ? t('formation.trade.early.entry') : missedSub;
-  const sig29 = trade.sig29 && metrics !== null && metrics.crv <= 1 + EPS ? trade.sig29 : null;
+  // 1214-A2.3.1: Einstieg mit der Umkehrkerze der tieferen Zeiteinheit; der Hinweis unter dem Einstieg nennt sie
+  const reversal = trade.reversal;
+  const reversalSub = reversal ? t(`formation.trade.reversal.${reversal.tf}` as MessageKey) : missedSub;
+  const entrySub = early ? t('formation.trade.early.entry') : reversalSub;
+  // SIG-29 misst den direkten Einstieg (Wert = sein CRV): die Zeile steht bei CRV bis 1, auch nach dem Einstieg mit der Umkehrkerze
+  const sig29 = trade.sig29 && trade.sig29.value !== undefined && trade.sig29.value <= 1 + EPS ? trade.sig29 : null;
   const hdl02 = metrics !== null && metrics.crv < 1 - EPS;
+  // Kein Einstieg trotz Werten (1214-A2.2.1, A2.5.1, A2.8.1): Statuszeile „İşlem yok“ mit Grund, beim Warten auf die Umkehrkerze „Dönüş mumu bekleniyor“; ohne Risiko (`noRisk`) bleibt der Grund am Einstieg
+  const blocked = trade.blocked && trade.blocked.by !== 'noRisk' ? trade.blocked : null;
+  const blockedSub = (() => {
+    if (!blocked) return '';
+    if (blocked.wait) return t('formation.trade.status.wait.sub');
+    if (blocked.by === 'spread') return t('formation.trade.status.none.spread');
+    if (blocked.by === 'invalid') return t('formation.trade.status.none.invalid', { rule: blocked.rule ? (ruleText(locale, blocked.rule) ?? blocked.rule) : '—' });
+    return t('formation.trade.status.none.crv');
+  })();
   const outcomes = outcomesOf(trade, candidate.side);
-  const status = trade.status;
+  // Ohne Einstieg (1214-A2.5.1: Formation am Einstieg ungültig) zeigt der Block keinen Stand, auch wenn der Treffer einen trägt
+  const status = trade.blocked ? undefined : trade.status;
   // Ein Ziel (1203-P1.1, Entwurf 1203-D1.1–D1.3): „Hedef“ statt TP1, zwei Ergebnis-Kästen, keine Texte für TP2 oder Aufteilung
-  const single = trade.single ? singleTargetView(trade, candidate.side, candidate.code, candidate.points) : null;
+  const single = trade.single ? singleTargetView(trade.blocked ? { ...trade, status: undefined } : trade, candidate.side, candidate.code, candidate.points) : null;
   // TDF-Flagge (zwei feste Ziele): Hinweis unter TP1 und TP2, woher sie kommen
   const tdfNote = (which: 'tp1' | 'tp2'): { note?: string } => {
     const key = candidate.code === 'TDF' && !trade.single ? tdfTargetNote(candidate.points, which) : null;
@@ -196,7 +210,8 @@ export function FormationTrade({ hit, digits, nowSec }: { hit: ScanHit; digits: 
         minute: '2-digit',
         hour12: false,
       });
-    const entryAt = status.entryTime + barSec;
+    // Einstieg mit der Umkehrkerze: Schluss dieser Kerze (tiefere Zeiteinheit), nicht der Formationskerze
+    const entryAt = reversal ? reversal.time + TIMEFRAME_SEC[reversal.tf] : status.entryTime + barSec;
     const endAt = status.endTime === undefined ? null : status.endTime + barSec;
     const entryText = t('formation.trade.time.entry', { time: at(entryAt, false) });
     let tail: string | null = null;
@@ -233,14 +248,15 @@ export function FormationTrade({ hit, digits, nowSec }: { hit: ScanHit; digits: 
       </span>
       <span
         data-testid="trade-entry"
-        data-reached={trade.status ? 'true' : 'false'}
-        className={cn('text-[13px] font-medium tabular-nums', trade.entry === null ? 'text-muted-foreground' : trade.status && 'text-success')}
+        data-reached={status ? 'true' : 'false'}
+        className={cn('text-[13px] font-medium tabular-nums', trade.entry === null ? 'text-muted-foreground' : status && 'text-success')}
       >
         {trade.entry === null ? dash : fmt(trade.entry)}
       </span>
       {sub && (
-        <span data-testid="trade-entry-reason" className="text-[10.5px] tabular-nums text-muted-foreground">
+        <span data-testid="trade-entry-reason" className="flex items-center gap-1 text-[10.5px] tabular-nums text-muted-foreground">
           {sub}
+          {reversal && !early && <InfoHint hint={t('formation.trade.reversal.hint')} />}
         </span>
       )}
     </div>
@@ -303,7 +319,29 @@ export function FormationTrade({ hit, digits, nowSec }: { hit: ScanHit; digits: 
           <InfoHint hint={t('formation.trade.veto.hint')} className="text-danger" />
         </div>
       )}
-      {early && (
+      {blocked && (
+        <div
+          data-testid="trade-status"
+          data-status={blocked.wait ? 'wait' : 'none'}
+          data-block={blocked.by}
+          className={cn('flex flex-wrap items-center gap-1.5 border-b px-2.5 py-2', blocked.wait ? 'border-border bg-muted/40' : 'border-warning/35 bg-warning/10')}
+        >
+          {blocked.wait ? (
+            <Clock size={13} aria-hidden="true" className="shrink-0 text-info" />
+          ) : (
+            <TriangleAlert size={13} aria-hidden="true" className="shrink-0 text-warning" />
+          )}
+          <span className="min-w-0 flex-1">
+            <span className={cn('text-xs font-semibold', !blocked.wait && 'text-warning')}>{t(blocked.wait ? 'formation.trade.status.wait' : 'formation.trade.status.none')}</span>
+            <span data-testid="trade-status-sub" className="text-[11.5px] text-muted-foreground">
+              {' · '}
+              {blockedSub}
+            </span>
+          </span>
+          <InfoHint hint={t(blocked.wait ? 'formation.trade.status.wait.hint' : 'formation.trade.status.none.hint')} />
+        </div>
+      )}
+      {early && !blocked && (
         <div data-testid="trade-status" data-status="early" className="flex flex-wrap items-center gap-1.5 border-b border-info/35 bg-info/10 px-2.5 py-2">
           <Undo2 size={13} strokeWidth={2.5} aria-hidden="true" className="shrink-0 text-info" />
           <span className="min-w-0 flex-1">
@@ -807,15 +845,6 @@ export function FormationTrade({ hit, digits, nowSec }: { hit: ScanHit; digits: 
           <TriangleAlert size={13} aria-hidden="true" className="mt-px shrink-0" />
           <span className="flex-1">{t('formation.trade.strongZone')}</span>
           <InfoHint hint={t('formation.trade.strongZone.hint')} className="text-warning" />
-        </div>
-      )}
-      {hdl02 && (
-        <div
-          data-testid="trade-hdl02"
-          className="mx-2.5 mb-2 flex items-start gap-1.5 rounded-lg border border-warning/35 bg-warning/10 px-2 py-1.5 text-[11.5px] text-warning"
-        >
-          <TriangleAlert size={13} aria-hidden="true" className="mt-px shrink-0" />
-          <span>{t(single?.hdl02 ?? 'formation.trade.hdl02')}</span>
         </div>
       )}
       {sig29 && (

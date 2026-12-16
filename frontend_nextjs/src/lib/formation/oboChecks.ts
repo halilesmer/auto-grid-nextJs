@@ -32,6 +32,7 @@ import { earlierIndexOf, tradeSearchOf, type Measured } from './tradeSelect';
 import { withTrade, type TradeInput } from './tradeApply';
 import { buildEnv, envFor, type Env } from './reasons';
 import { emergencyStopOf, entryGate } from './trade';
+import { openEntry } from './entryOpen';
 import { tradeStatusOf } from './tradeStatus';
 import { exemptFor, settle } from './settle';
 import { divergenceOf, tradeSideOf } from './sig';
@@ -412,13 +413,14 @@ function lightOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase, wi
   const c: Candidate = { code: 'OBO', side, tf, points, checks: [], drawings: [], verdict: 'invalid' };
   if (brk !== null && n1 && n2 && rs) {
     const { entry, target, behind, noTrade } = breakTradeOf(bars, es, { ls, n1, k, n2, rs }, brk);
-    // Einstiegs-Tor wie in `withTrade` (1214-A2.8): ohne Risiko kein Handel
-    if (entryGate({ entry, stop: rs.price, tp1: behind ? null : target }, side)) {
-      lazy.set(c, { env, tf, es, base });
-      return c;
-    }
     const emergencyStop = emergencyStopOf(rs.price, side, view.atr[brk] ?? null);
     if (behind) {
+      // Einstiegs-Tor wie in `withTrade` (1214-A2.8): ohne Risiko kein Handel
+      if (entryGate({ entry, stop: rs.price, tp1: null }, side)) {
+        if (windowStart !== undefined || brk < bars.length - 1) return null;
+        lazy.set(c, { env, tf, es, base });
+        return c;
+      }
       memo.behind = true;
       if (brk < bars.length - 1) return null;
       // zum Schluss der Bruchkerze: Einstieg ohne Ziel und ohne Stand (kein Handel), wie `evaluate`; `compare` reiht die Basis hinter die mit Handel
@@ -427,15 +429,28 @@ function lightOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase, wi
       lazy.set(c, { env, tf, es, base });
       return c;
     }
+    // Einstieg wie in `withTrade` (1214-A2.2.1, A2.3.1, A2.8): Tor mit Spread, bei CRV unter 1 die Umkehrkerze der tieferen Zeiteinheit
+    const o = openEntry(env, tf, side, { idx: brk, by: 'close', entry, stop: rs.price, tp1: target, second: true });
+    if (!o.open) {
+      // ohne Handel: eine frühere Basis zählt nicht; eine heutige zeigt sich bis zu der Kerze, mit der sie verbraucht ist (Bruchkerze, bei CRV unter 1 das Ende des Fensters)
+      if (windowStart !== undefined || (o.block.endIdx !== undefined && o.block.endIdx < bars.length - 1)) return null;
+      points.B = anchorAt(bars, brk, entry);
+      c.trade = { entry: o.block.by === 'noRisk' ? null : entry, stop: rs.price, emergencyStop, tp1: target, reason: o.block.by === 'noRisk' ? { entry: 'noRisk' } : {}, single: true, blocked: o.block };
+      lazy.set(c, { env, tf, es, base });
+      return c;
+    }
+    // zweiter Einstieg in der letzten Kerze: eine frühere Basis zählt erst mit einem Einstieg davor
+    if (windowStart !== undefined && o.idx >= bars.length - 1) return null;
+    const openStop = o.reversal ? emergencyStopOf(o.stop, side, view.atr[o.idx - 1] ?? null) : emergencyStop;
     // ein beendeter Stand gilt für jede Kerzenliste, die bis zu seiner Endkerze reicht (dieselben Kerzen, fester Einstieg, Stop und Ziel)
     const kept = memo.ended;
     const status =
       kept && kept.endIdx !== undefined && kept.endIdx <= bars.length - 1
         ? kept
-        : tradeStatusOf({ bars, entryIdx: brk, side, entry, stop: rs.price, emergencyStop, fixed: { tp1: target } });
+        : tradeStatusOf({ bars, entryIdx: o.idx, side, entry: o.entry, stop: o.stop, emergencyStop: openStop, fixed: { tp1: target } });
     if (status.endIdx !== undefined) memo.ended = status;
     points.B = anchorAt(bars, brk, entry);
-    c.trade = { entry, stop: rs.price, emergencyStop, tp1: target, reason: {}, status, entryIdx: brk, single: true };
+    c.trade = { entry: o.entry, stop: o.stop, emergencyStop: openStop, tp1: target, reason: {}, status, entryIdx: o.idx, single: true, ...(o.reversal ? { reversal: o.reversal } : {}) };
     if (status.endIdx !== undefined && status.endIdx < bars.length - 1) memo.done = c;
   }
   lazy.set(c, { env, tf, es, base });
@@ -446,7 +461,7 @@ function lightOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase, wi
  * 1214-A2.3.1 (wie TDF, 1214-A2.1): eine Basis ohne Ziel auf der Gewinnseite (kein Handel) steht bei gleicher Zahl verletzter Bedingungen hinter den übrigen. Sonst könnte zum
  * Schluss ihrer Bruchkerze diese Basis gezeigt werden statt eines Handels, der in derselben Kerze eingeht, und die Regel B verbärge diesen Handel für immer.
  */
-const noTradeOf = (c: Candidate): number => (c.trade?.reason.tp1 === 'targetBehind' || c.trade?.reason.tp1 === 'headShort' ? 1 : 0);
+const noTradeOf = (c: Candidate): number => (c.trade?.reason.tp1 === 'targetBehind' || c.trade?.reason.tp1 === 'headShort' || (c.trade?.blocked && !c.trade.blocked.wait) ? 1 : 0);
 
 /**
  * Reihenfolge unter den heutigen Basen: die wenigsten verletzten Form-Bedingungen, bei Gleichstand die mit Handel (`noTradeOf`), dann die mit fertiger rechter Schulter, dann die jüngste

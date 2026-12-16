@@ -8,6 +8,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { crvGate } from '../../src/lib/formation/trade';
 import { FormationContext } from '../../src/lib/formation/context';
 import { parseFixture } from '../../src/lib/formation/fixture';
 import { scanFormations } from '../../src/lib/formation/scan';
@@ -15,6 +16,14 @@ import type { FormationBar } from '../../src/lib/formation/types';
 import { FIXTURE_TREND, named } from '../fixtures/formation-trend';
 
 const frm = (name: string, fn: () => void) => test(name, { tag: ['@FRM-54', '@FRM-11'] }, fn);
+
+// Ohne CRV-Sperre (1214-A2.2.1, wie die Mechanik-Tests in formation-ended-trade-drop-lib.spec.ts): der laufende ungültige Handel dieser Reihe hat ein CRV unter 1; geprüft wird „gültig geht vor“ (1205-A1.3), nicht das Einstiegs-Tor (formation-entry-gate-lib.spec.ts)
+test.beforeEach(() => {
+  crvGate.on = false;
+});
+test.afterEach(() => {
+  crvGate.on = true;
+});
 
 const PATH = 'e2e/fixtures/formation/tdf-tri-h4-02.json';
 const bars: FormationBar[] = named(PATH, parseFixture(JSON.parse(readFileSync(PATH, 'utf-8')))).bars;

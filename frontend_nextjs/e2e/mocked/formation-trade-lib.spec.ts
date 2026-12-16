@@ -185,18 +185,21 @@ const DIVERGENT = [...LEAD, ...zig([100, 130, 112, 140, 105, 131], [8, 8, 14, 4,
 t40('SIG-15 (Kauf) ist ☑ bei Wave-Abweichung an den letzten zwei Hochs; SIG-16 (Verkauf) prüft die Tiefs und bleibt davon unberührt', () => {
   const env = buildEnv(new FormationContext('TEST', { H4: barsOf(DIVERGENT, H4) }, { trend: FIXTURE_TREND }), END, 'H4')!;
   const any = { entry: 100, stop: 90, tp1: 130 };
-  const buy = tradeSigChecks(env, 'H4', 'buy', any).veto;
+  const buy = tradeSigChecks(env, 'H4', 'buy', any, false).veto;
   expect(buy).toMatchObject({ id: 'SIG-15', kind: 'exclusion', status: 'confirmed', state: 'met', veto: true });
-  const sell = tradeSigChecks(env, 'H4', 'sell', any).veto;
+  const sell = tradeSigChecks(env, 'H4', 'sell', any, false).veto;
   expect(sell).toMatchObject({ id: 'SIG-16', kind: 'exclusion', status: 'assumption', veto: true });
   expect(sell.state).not.toBe('met');
 });
 
-t39('SIG-29: CRV über 1 ☑ mit Wert; CRV ≤ 1 ohne tiefere ZE nicht messbar mit Wert; fehlender Wert nicht messbar ohne Wert', () => {
+// 1214-A2.3.1: SIG-29 liest nicht mehr die letzte Kerze der tieferen ZE (vorher: CRV ≤ 1 ohne tiefere ZE „nicht messbar“), sondern den Einstieg über die Umkehrkerze
+t39('SIG-29: CRV ab 1 ☑ mit Wert (genau 1 auch); CRV unter 1 ☐, mit Einstieg über die Umkehrkerze ☑; fehlender Wert nicht messbar ohne Wert', () => {
   const env = buildEnv(new FormationContext('TEST', { H4: barsOf(DIVERGENT, H4) }, { trend: FIXTURE_TREND }), END, 'H4')!;
-  expect(tradeSigChecks(env, 'H4', 'buy', { entry: 100, stop: 90, tp1: 130 }).sig29).toMatchObject({ id: 'SIG-29', state: 'met', value: 3 });
-  expect(tradeSigChecks(env, 'H4', 'buy', { entry: 100, stop: 90, tp1: 105 }).sig29).toMatchObject({ state: 'unmeasurable', value: 0.5 });
-  const missing = tradeSigChecks(env, 'H4', 'buy', { entry: 100, stop: null, tp1: 130 }).sig29;
+  expect(tradeSigChecks(env, 'H4', 'buy', { entry: 100, stop: 90, tp1: 130 }, false).sig29).toMatchObject({ id: 'SIG-29', state: 'met', value: 3 });
+  expect(tradeSigChecks(env, 'H4', 'buy', { entry: 100, stop: 90, tp1: 110 }, false).sig29).toMatchObject({ state: 'met', value: 1 });
+  expect(tradeSigChecks(env, 'H4', 'buy', { entry: 100, stop: 90, tp1: 105 }, false).sig29).toMatchObject({ state: 'unmet', value: 0.5 });
+  expect(tradeSigChecks(env, 'H4', 'buy', { entry: 100, stop: 90, tp1: 105 }, true).sig29).toMatchObject({ state: 'met', value: 0.5 });
+  const missing = tradeSigChecks(env, 'H4', 'buy', { entry: 100, stop: null, tp1: 130 }, false).sig29;
   expect(missing.state).toBe('unmeasurable');
   expect(missing.value).toBeUndefined();
 });

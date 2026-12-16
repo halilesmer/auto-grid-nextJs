@@ -377,21 +377,22 @@ export interface TradeSigChecks {
 }
 
 /**
- * Veto- und SIG-29-Zeile für den Handelsblock einer Formation (A40.2, A40.3). Rechnet nur Divergenz und tiefere Engulf-Prüfung der Zeiteinheit `tf`,
- * nicht die ganze Signalprüfung. Fehlt ein Wert des Trades, ist SIG-29 nicht messbar.
+ * Veto- und SIG-29-Zeile für den Handelsblock einer Formation (A40.2, A40.3). Rechnet nur die Divergenz der Zeiteinheit `tf`, nicht die ganze Signalprüfung.
+ * SIG-29 (1214-A2.3.1): ☑ mit CRV ab 1 am direkten Einstieg (`trade`, genau 1 eröffnet direkt, 1214-A2.2.1) oder mit dem Einstieg über die Umkehrkerze der tieferen
+ * Zeiteinheit nach dem direkten Einstieg (`reversal`); sonst ☐. Die Kerzen beim Schluss der Suche zählen nicht mehr (vorher `engulfOf` der letzten tieferen Kerze).
+ * Fehlt ein Wert des Trades, ist SIG-29 nicht messbar.
  */
-export function tradeSigChecks(env: Env, tf: ContextTimeframe, side: Side, trade: Pick<Trade, 'entry' | 'stop' | 'tp1'>): TradeSigChecks {
+export function tradeSigChecks(env: Env, tf: ContextTimeframe, side: Side, trade: Pick<Trade, 'entry' | 'stop' | 'tp1'>, reversal: boolean): TradeSigChecks {
   // Kauf: Hochs (Widerstand) prüfen, Verkauf: Tiefs (Unterstützung)
   const zs: ZoneSide = side === 'buy' ? 'resistance' : 'support';
   const trend = env.trends.get(tf);
   const div = trend ? divergenceOf(trend, zs) : null;
   const vetoState: CheckState = div && div.a.wave !== null && div.b.wave !== null ? flag(div.tie) : U;
   const veto: Check = { ...mk(side === 'buy' ? 'SIG-15' : 'SIG-16', vetoState), veto: true };
-  const lowerTf = lowerTfOf(env, tf);
-  const lowerEngulf = lowerTf ? engulfOf(env, lowerTf, side, 2) !== null : null;
   const full = trade.entry !== null && trade.stop !== null && trade.tp1 !== null;
-  const [state, value] = crvCheck(full ? { entry: trade.entry!, stop: trade.stop!, tp1: trade.tp1! } : undefined, side, lowerEngulf);
-  return { veto, sig29: mk('SIG-29', state, value) };
+  const m = full ? tradeMetrics({ entry: trade.entry!, stop: trade.stop!, tp1: trade.tp1! }, side) : null;
+  if (!m) return { veto, sig29: mk('SIG-29', U) };
+  return { veto, sig29: mk('SIG-29', m.crv >= 1 - CRV_EPS || reversal ? 'met' : 'unmet', m.crv) };
 }
 
 /** SIG-46: die aus der tieferen Zeiteinheit zusammengefassten Kerzen stimmen mit der geladenen höheren überein */

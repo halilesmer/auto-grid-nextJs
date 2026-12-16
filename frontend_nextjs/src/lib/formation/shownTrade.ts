@@ -28,6 +28,8 @@ export interface Shown {
    * Suche kein Urteil rechnete (AB=CD zu einem früheren Schluss: nur der Handel)
    */
   verdict: Verdict | null;
+  /** 1214-A2.2: gezeigte Basis ohne Handel mit direktem Einstieg (`blockedKey`); null sonst. Regel B der wartenden Basis liest ihn (tradeSelect.ts) */
+  blocked?: string | null;
 }
 /** `${tf}|${Schlusszeit}` → gezeigter Handel und Punkte */
 export type ShownKeys = Map<string, Shown>;
@@ -43,6 +45,17 @@ export const enteredTrade = (c: Candidate): boolean => c.trade?.entry != null &&
 export const finishedBefore = (c: Candidate, last: number): boolean => {
   const endIdx = c.trade?.status?.endIdx;
   return enteredTrade(c) && endIdx !== undefined && endIdx < last;
+};
+
+/**
+ * 1214-A2.2: Basis ohne Handel, deren direkter Einstieg am Tor scheiterte (CRV unter 1, wartet auf die Umkehrkerze), als Schlüssel wie `tradeKey`: Seite, Kerze des direkten
+ * Einstiegs, Einstieg. Sonst `null` (auch ohne Einstiegspreis, `noRisk`).
+ */
+export const blockedKey = (c: Candidate, bars: Bars): string | null => {
+  const t = c.trade;
+  const b = t?.blocked;
+  if (!t || !b || b.by === 'invalid' || b.idx === undefined || t.status !== undefined || t.entry == null || b.idx >= bars.length) return null;
+  return `${c.side}|${bars[b.idx].time}|${t.entry}`;
 };
 
 /** Eingegangener Handel als Schlüssel: Seite, Einstiegskerze, Einstieg; der Preis trennt Basen mit einem Einstieg in derselben Kerze. Sonst `null`. */
@@ -217,7 +230,7 @@ export function shownKeysOf(ctx: FormationContext, scope: object): ShownKeys {
 export function recordShown(keys: ShownKeys, tf: ContextTimeframe, bars: Bars, shown: Candidate | null, verdict?: Verdict | null, names: readonly string[] = XABC): void {
   if (bars.length === 0) return;
   const id = `${tf}|${bars[bars.length - 1].time + TIMEFRAME_SEC[tf]}`;
-  keys.set(id, shown ? { key: tradeKey(shown, bars), points: pointsKey(shown, names), verdict: verdict === undefined ? shown.verdict : verdict } : NONE);
+  keys.set(id, shown ? { key: tradeKey(shown, bars), points: pointsKey(shown, names), verdict: verdict === undefined ? shown.verdict : verdict, blocked: blockedKey(shown, bars) } : NONE);
 }
 
 /**
