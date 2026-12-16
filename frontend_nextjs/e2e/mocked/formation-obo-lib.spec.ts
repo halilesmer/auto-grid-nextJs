@@ -313,7 +313,7 @@ frm('Zeichnungen: Nackenlinie, Bögen, Ziel und Stop mit Ankern; Ziel und Maß e
   expect(ids).toEqual(['Z-OBO-01', 'Z-OBO-02', 'Z-OBO-03', 'Z-OBO-06', 'Z-OBO-04', 'Z-OBO-05', 'Z-OBO-07', 'Z-OBO-08']);
   const byId = (id: string) => full.drawings.find((d) => d.id === id)!;
   expect(byId('Z-OBO-01').anchors).toHaveLength(3);
-  expect(byId('Z-OBO-02').anchors).toHaveLength(3);
+  expect(byId('Z-OBO-02').anchors).toHaveLength(2); // 1214-A14.5.2.1: Nackenlinie endet am Bruch, zwei Anker
   expect(byId('Z-OBO-05').anchors[0].price).toBeCloseTo(92.375, 2);
   expect(byId('Z-OBO-06').anchors[0].price).toBe(barsOf(BASE, H4)[70].high);
   for (const c of full.checks) for (const d of c.drawings) expect(ids).toContain(d);
