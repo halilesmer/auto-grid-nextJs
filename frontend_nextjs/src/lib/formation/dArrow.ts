@@ -17,7 +17,7 @@
 import { ARROW_SLANT, openTargetOf, ringSpot } from './drawingLayout';
 import { ENTRY_FIB, entryLevelOf, fibLevel, pendingEntryOf, type PendingEntry } from './entryLevel';
 import type { EntrySettings } from './entrySettings';
-import { CHAR_PX, TAG_H, lineYAt } from './labelFit';
+import { CHAR_PX, TAG_H } from './labelFit';
 import { FINAL_POINT, type ScanFormation } from './scan';
 import type { Candidate, Side } from './types';
 
@@ -100,7 +100,7 @@ export interface EntryTag {
   line: { x: number; y: number }[];
   /** Bağ zur Linie: nur, wenn die Linie gezeichnet wird (B-Bruch: kein Niveau an B) */
   leader: boolean;
-  /** Etikett unter der Linie (Preis darunter) */
+  /** Karte unter der Linie: Vorgabeseite ist die des D (Verkauf: darüber, Kauf: darunter; 1216-A6) */
   below: boolean;
   w: number;
   h: number;
@@ -112,6 +112,8 @@ export interface EntryTag {
   faint: boolean;
   /** Schriften, denen das Etikett senkrecht ausweicht, weg von der Linie (`separateLabels`) */
   avoid: { x: number; y: number; w: number; h: number }[];
+  /** Kopfzeile der Karte (1216-A6): Name und Stand der gewählten Formation; sie setzt `separateLabels` (null: nur die Zeile mit der Richtung) */
+  head?: { id: string; label: string; status: 'forming' | 'valid' } | null;
 }
 
 export interface DArrowModel {
@@ -204,10 +206,11 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
   const o = input.opts ?? null;
   const live = o && o.from === 'live' && input.live !== undefined && input.live !== null ? input.live : null;
   const fromPrice = live ?? lastBar.close;
-  // 1215-A6: Pille 24 px hoch; die Breite schätzt beide Texte mit 7 px Abstand, der Text steht mittig
-  const tagOf = (line: { x: number; y: number }[], fromY: number | null, main: string, sub: string, color: string, extra: Partial<EntryTag> & { reserveRight?: number } = {}): EntryTag => {
+  // 1215-A6, 1216-A6: Karte 24 px hoch (mit Kopf 46); die Breite hier ist eine Schätzung, `separateLabels` setzt Größe und Kopf mit der gemessenen Schrift
+  const tagOf = (line: { x: number; y: number }[], main: string, sub: string, color: string, extra: Partial<EntryTag> & { reserveRight?: number } = {}): EntryTag => {
     const { reserveRight = 0, ...rest } = extra;
-    const below = fromY !== null && fromY > lineYAt(line, lx0);
+    // 1216-A6: die Karte steht auf der Seite des D (Verkauf: über der Linie, Kauf: darunter), nicht mehr auf der Preisseite
+    const below = side === 'buy';
     const maxX2 = width - 6 - (!below && reserveRight > 0 ? reserveRight + 10 : 0);
     return {
       x2: Math.min(maxX2, lx0 + 10),
@@ -215,7 +218,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
       line,
       leader: true,
       below,
-      w: Math.round((main.length + sub.length) * CHAR_PX + 25),
+      w: Math.round((main.length + sub.length) * CHAR_PX + 27),
       h: TAG_H,
       main,
       sub,
@@ -303,7 +306,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
       arrow: null,
       ring: null,
       pill: { x: Math.max(2, lx + 4), y: pillY, main: text('formation.dArrow.invalid'), badge: depthBadge ?? shortName, color: COLOR.bad },
-      tag: o && o.status === 'tag' && level ? tagOf(flat(level.y, level.x1, level.x2), ly, tagSide, text('formation.dArrow.tag.none'), 'var(--muted-foreground)', { border: 'var(--muted-foreground)', faint: true }) : null,
+      tag: o && o.status === 'tag' && level ? tagOf(flat(level.y, level.x1, level.x2), tagSide, text('formation.dArrow.tag.none'), 'var(--muted-foreground)', { border: 'var(--muted-foreground)', faint: true }) : null,
     };
     if (need && depth && B && bx !== null && by !== null && ay !== null && ny !== null && missing !== null) {
       const x1 = Math.max(0, ay);
@@ -363,7 +366,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
       pill: { x: Math.max(2, lx), y: ey, main: tagSide, badge: '', color: COLOR[side] },
       hit: { x: 0, y: 0, w: 0, h: 0 },
       tip: { title: text('formation.dArrow.tip.open.title', { side: sideWord }), body: text('formation.dArrow.tip.open.body', { price: fmt(c.trade.entry) }), meta: text('formation.dArrow.tip.meta', { close: fmt(lastBar.close), pips: pips(Math.abs(pnl)), missing: '—' }) },
-      tag: o.status === 'none' ? null : tagOf(flat(ey, entryX1), y(fromPrice), tagSide, text('formation.dArrow.tag.open', { pips: `${sign}${pips(Math.abs(pnl))}` }), COLOR[side], { reserveRight: text('formation.draw.entry').length * CHAR_PX }),
+      tag: o.status === 'none' ? null : tagOf(flat(ey, entryX1), tagSide, text('formation.dArrow.tag.open', { pips: `${sign}${pips(Math.abs(pnl))}` }), COLOR[side], { reserveRight: text('formation.draw.entry').length * CHAR_PX }),
       entryPrice: c.trade.entry,
     };
   }
@@ -408,7 +411,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
         ring: null,
         reason: null,
         pill: { x: Math.max(2, dx - 12), y: by + (above ? -26 : 26), main: text('formation.dArrow.bPill', { price: fmt(B.price) }), badge: text('formation.dArrow.bBadge'), color: COLOR.warn },
-        tag: o?.status === 'tag' ? tagOf(flat(by), fromY, text('formation.dArrow.bPill', { price: fmt(B.price) }), text('formation.dArrow.tag.bFirst'), COLOR.warn, { border: 'var(--warning)', leader: false }) : null,
+        tag: o?.status === 'tag' ? tagOf(flat(by), text('formation.dArrow.bPill', { price: fmt(B.price) }), text('formation.dArrow.tag.bFirst'), COLOR.warn, { border: 'var(--warning)', leader: false }) : null,
         entryPrice: price,
         bPrice: B.price,
         dRing: { x: dx, y: dy },
@@ -469,7 +472,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
     ring: near ? { x: dx, y: dy } : null,
     reason: null,
     pill: { x: Math.max(2, dx - 14), y: dy + (ly < dy ? 26 : -26), main: `${sideWord} ${fmt(price)}`, badge: waiting ? note! : text('formation.dArrow.badge', { pips: pips(remaining), point: FINAL_POINT[form] }), color },
-    tag: o?.status === 'tag' ? tagOf(tagLine, fromY, tagSide, waitingText, color, { pulse: near && o.pulse, leader: level !== null }) : null,
+    tag: o?.status === 'tag' ? tagOf(tagLine, tagSide, waitingText, color, { pulse: near && o.pulse, leader: level !== null }) : null,
     entryPrice: price,
     dRing: { x: dx, y: dy },
     hit: { x: Math.max(0, Math.min(lx, dx) - 150), y: Math.min(ly, dy) - 44, w: Math.abs(dx - lx) + 170, h: Math.abs(dy - ly) + (marker ? 96 : 70) },

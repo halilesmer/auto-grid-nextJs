@@ -162,6 +162,28 @@ test.describe('UI-34 Formationsauge', () => {
     expect(await selectedDrawings(page).count()).toBeGreaterThan(0);
   });
 
+  // 1216-A6.4: das Abzeichen einer hinzugefügten Formation (kein Giriş-Schild, keine Karte) bleibt einzeln und lässt sich nach allen Seiten ziehen; eine gestrichelte Linie führt zum Ring
+  test('Abzeichen einer hinzugefügten Formation: nach allen Seiten ziehen, gestrichelte Linie zum Ring (1216-A6.4)', { tag: '@UI-34' }, async ({ page, worker }) => {
+    await open(page, worker, GAR, VALID_NOW);
+    await eye(page, 'CRB').click();
+    await expect(added(page)).toHaveCount(1);
+    const badge = page.locator('[data-testid="formation-d-badge"][data-selected="false"]').first();
+    await expect(badge).toBeVisible();
+    const rect = badge.locator('rect').first();
+    const before = (await rect.boundingBox())!;
+    await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(before.x + before.width / 2 - 70, before.y + before.height / 2 + 45, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => Number(await badge.getAttribute('data-shift'))).toBe(-70);
+    await expect(badge).toHaveAttribute('data-dy', '45');
+    const after = (await rect.boundingBox())!;
+    expect(after.x).toBeCloseTo(before.x - 70, 0);
+    expect(after.y).toBeCloseTo(before.y + 45, 0);
+    await expect(page.getByTestId('formation-d-badge-link')).toHaveCount(1);
+    await expect(badge).not.toBeFocused();
+  });
+
   test('Zeiteinheitwechsel setzt die hinzugefügten zurück, auch beim Zurückkehren (1215-A1.9)', { tag: '@UI-34' }, async ({ page, worker }) => {
     await open(page, worker, GAR, VALID_NOW);
     await eye(page, 'CRB').click();

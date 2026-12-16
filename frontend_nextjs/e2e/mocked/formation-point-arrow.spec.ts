@@ -79,36 +79,42 @@ test.describe('FRM-49 Abstandspfeil ohne D auf der Seite', () => {
     await expect(page.getByTestId('line-menu')).toContainText(msg('formation.entry.mark.distance'));
   });
 
-  test('Abzeichen ziehen: nur waagerecht, gestrichelte Verbindung zum Ring; ein kurzer Ruck bleibt ein Klick', { tag: '@FRM-49' }, async ({ page, worker }) => {
+  // 1216-A6: das Abzeichen der gewählten Formation steht in der Karte des Durum etiketi; die Karte lässt sich nach allen Seiten ziehen,
+  // ihr Bağ geht zur Linie (nicht mehr eine Verbindung vom Abzeichen zum Ring); ein kurzer Ruck bleibt ein Klick
+  test('Karte mit Abzeichen ziehen: nach allen Seiten, Bağ zur Linie; ein kurzer Ruck bleibt ein Klick', { tag: '@FRM-49' }, async ({ page, worker }) => {
     await open(page, worker, POINT_CASES.f2618);
-    const badge = page.getByTestId('formation-d-badge').and(page.locator('[data-selected="true"]'));
-    const rect = badge.locator('rect').first();
-    const link = page.getByTestId('formation-d-badge-link');
+    const card = page.getByTestId('formation-d-tag-pill');
+    const head = card.getByTestId('formation-d-badge');
+    await expect(head).toHaveAttribute('data-selected', 'true');
+    await expect(head).toContainText(msg('formation.verdict.forming'));
+    const tag = page.getByTestId('formation-d-tag');
+    const rect = card.locator('rect');
     const before = (await rect.boundingBox())!;
     const grab = { x: before.x + before.width / 2, y: before.y + before.height / 2 };
-    await expect(link).toHaveCount(0);
+    await expect(page.getByTestId('formation-d-badge-link')).toHaveCount(0);
 
     // unter der Schwelle (4 px): nichts bewegt sich
     await page.mouse.move(grab.x, grab.y);
     await page.mouse.down();
-    await page.mouse.move(grab.x - 3, grab.y);
+    await page.mouse.move(grab.x - 3, grab.y + 1);
     await page.mouse.up();
-    await expect(badge).toHaveAttribute('data-shift', '0');
+    await expect(tag).toHaveAttribute('data-shift', '0');
+    const dy0 = Number(await tag.getAttribute('data-dy'));
 
+    // weg von der Linie (Karte unten: nach unten, oben: nach oben) und nach links
+    const away = (await tag.getAttribute('data-below')) === 'true' ? 1 : -1;
     await page.mouse.move(grab.x, grab.y);
     await page.mouse.down();
-    await page.mouse.move(grab.x - 100, grab.y + 60, { steps: 5 });
-    await expect(link).toHaveCount(1);
-    await page.mouse.move(grab.x - 200, grab.y + 60, { steps: 5 });
+    await page.mouse.move(grab.x - 15, grab.y + away * 25, { steps: 5 });
     await page.mouse.up();
-    await expect(badge).toHaveAttribute('data-shift', '-200');
+    // links hält der Bağ die Karte an der Linie: waagerecht höchstens bis zur Grenze, senkrecht frei
+    expect(Number(await tag.getAttribute('data-shift'))).toBeLessThanOrEqual(0);
+    expect(Math.abs(Number(await tag.getAttribute('data-dy')) - dy0 - away * 25)).toBeLessThanOrEqual(1);
     const after = (await rect.boundingBox())!;
-    expect(after.x).toBeCloseTo(before.x - 200, 0);
-    expect(after.y).toBeCloseTo(before.y, 0);
-    await expect(link).toHaveAttribute('stroke-dasharray', '3 3');
-    await expect(link).toHaveAttribute('stroke-width', '1');
+    expect(after.y - before.y).toBeCloseTo(away * 25, 0);
+    await expect(page.getByTestId('formation-d-tag-leader')).toHaveCount(1);
     // kein Fokusrahmen nach dem Ziehen mit der Maus
-    await expect(badge).not.toBeFocused();
+    await expect(card).not.toBeFocused();
     await page.mouse.move(5, 5);
     await page.screenshot({ path: test.info().outputPath('point-arrow-badge-dragged.png') });
   });

@@ -5,7 +5,7 @@ import type { ISeriesPrimitive, Time } from 'lightweight-charts';
 import { TIMEFRAME_SEC, type Bar } from '@/lib/analysis/candles';
 import { useFormat, useLocale, useT } from '@/i18n';
 import { layoutDArrow, type DArrowModel } from '@/lib/formation/dArrow';
-import { CHAR_PX, pillWidth, placeTag, separateLabels } from '@/lib/formation/labelFit';
+import { CARD_HEAD_H, CARD_R, CHAR_PX, TAG_AUTO, nudgeTag, pillWidth, placeTag, separateLabels, type TagOffset, type TextWidth } from '@/lib/formation/labelFit';
 import { ruleText } from '@/lib/formation/ruleTexts';
 import { pipOf } from '@/lib/formation/xabcd';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -160,9 +160,9 @@ function LevelPath({ level, ...props }: { level: NonNullable<DArrowModel['level'
 }
 
 /** D-Pfeil (1124-F2, D oku 1201-A1): Giriş çizgisi, uzaklık oku, durum etiketi (ya da bugünkü kutu), Grund bei Ungültig; der Hover nennt Bedingungen und Rest */
-function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, height, tagShift, onTagShift }: { model: DArrowModel; aria: string; opts: EntrySettings; style: FormationStyle; onMenu: OpenLineMenu; toolActive: boolean; onDrawing: boolean; /** Höhe des Kerzen-Panes */ height: number; /** 1215-A6: waagerechte Verschiebung des Durum etiketi */ tagShift: number; onTagShift: (shift: number) => void }) {
+function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, height, tagOffset, onTagOffset }: { model: DArrowModel; aria: string; opts: EntrySettings; style: FormationStyle; onMenu: OpenLineMenu; toolActive: boolean; onDrawing: boolean; /** Höhe des Kerzen-Panes */ height: number; /** 1216-A6: Verschiebung der Karte (Durum etiketi mit Kopfzeile) gegenüber der Vorgabestelle */ tagOffset: TagOffset; onTagOffset: (offset: TagOffset) => void }) {
   const t = useT();
-  const tagDrag = useRef<{ startX: number; shift: number; moved: boolean } | null>(null);
+  const tagDrag = useRef<{ startX: number; startY: number; dx: number; dy: number; moved: boolean } | null>(null);
   const { level, arrow, arrowLabel, ring, reason, pill, hit, tip, tag, dRing, marker, goal } = model;
   const pillW = pillWidth(pill);
   const pillX = Math.max(2, pill.x - pillW);
@@ -267,13 +267,16 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, h
       )}
       {ring && <circle data-testid="formation-d-ring-near" cx={ring.x} cy={ring.y} r={8} fill="none" stroke="var(--info)" strokeWidth={2} className={opts.pulse ? 'motion-safe:animate-pulse' : undefined} />}
       {showTag && (() => {
-        // 1215-A6: Pille neben der Linie, 10 px Abstand, Bağ mit Punkt zur Linie; waagerecht ziehen (ab 4 px) oder ← → (Umschalt: 40 px)
-        const at = placeTag(tag, tagShift, height);
+        // 1216-A6: eine Karte aus Kopfzeile (Name und Stand der Formation) und Richtungszeile, auf der Seite des D, Bağ mit Punkt zur Linie;
+        // nach allen Seiten ziehen (ab 4 px) oder mit ← → ↑ ↓ (Umschalt: 40 px)
+        const at = placeTag(tag, tagOffset, height);
         const leader = at.leader && (invalid || entry.visible) ? at.leader : null;
-        const label = `${tag.main} ${tag.sub}`;
+        const head = tag.head ?? null;
+        const label = `${head ? `${head.label}. ` : ''}${tag.main} ${tag.sub}`;
+        const rowTop = at.top + (head ? CARD_HEAD_H + 1 : 0);
         const endDrag = () => { tagDrag.current = null; };
         return (
-          <g data-testid="formation-d-tag" data-main={tag.main} data-sub={tag.sub} data-pulse={tag.pulse ? 'true' : 'false'} data-shift={Math.round(at.shift)} data-below={at.below ? 'true' : 'false'} opacity={tag.faint ? 0.7 : 1} className={tag.pulse ? 'motion-safe:animate-pulse' : undefined}>
+          <g data-testid="formation-d-tag" data-main={tag.main} data-sub={tag.sub} data-pulse={tag.pulse ? 'true' : 'false'} data-shift={Math.round(at.shift)} data-dy={Math.round(at.offset.dy)} data-below={at.below ? 'true' : 'false'} opacity={tag.faint ? 0.7 : 1} className={tag.pulse ? 'motion-safe:animate-pulse' : undefined}>
             {leader && (
               <g data-testid="formation-d-tag-leader" data-x={Math.round(leader.x)} data-y={Math.round(leader.y2)} style={{ pointerEvents: 'none' }}>
                 <line x1={leader.x} x2={leader.x} y1={leader.y1} y2={leader.y2} stroke={tag.border} strokeWidth={1.2} strokeDasharray="3 3" />
@@ -286,42 +289,49 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, h
               tabIndex={0}
               aria-label={`${label}. ${t('formation.dArrow.tag.move.hint')}`}
               data-tooltip-scope
-              style={{ pointerEvents: toolActive ? 'none' : 'all', cursor: 'ew-resize', touchAction: 'none' }}
-              // Maus gibt der Pille keinen Fokus: der Fokusrahmen bleibt der Tastatur
+              style={{ pointerEvents: toolActive ? 'none' : 'all', cursor: 'move', touchAction: 'none' }}
+              // Maus gibt der Karte keinen Fokus: der Fokusrahmen bleibt der Tastatur
               onMouseDown={(e) => e.preventDefault()}
               onPointerDown={(e) => {
                 if (e.button !== 0) return;
-                tagDrag.current = { startX: e.clientX, shift: at.shift, moved: false };
+                tagDrag.current = { startX: e.clientX, startY: e.clientY, dx: at.offset.dx, dy: at.offset.dy, moved: false };
                 e.currentTarget.setPointerCapture(e.pointerId);
               }}
               onPointerMove={(e) => {
                 const d = tagDrag.current;
                 if (!d || e.buttons === 0) return;
-                const delta = e.clientX - d.startX;
+                const dx = e.clientX - d.startX, dy = e.clientY - d.startY;
                 // unter der Schwelle bleibt es ein Klick
-                if (!d.moved && Math.abs(delta) < DRAG_THRESHOLD_PX) return;
+                if (!d.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
                 d.moved = true;
-                onTagShift(d.shift + delta);
+                onTagOffset({ dx: d.dx + dx, dy: d.dy + dy });
               }}
               onPointerUp={endDrag}
               onPointerCancel={endDrag}
               onKeyDown={(e) => {
-                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                const key = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const)[e.key as 'ArrowLeft'];
+                if (!key) return;
                 e.preventDefault();
-                const step = e.shiftKey ? 40 : 10;
-                onTagShift(at.shift + (e.key === 'ArrowLeft' ? -step : step));
+                onTagOffset(nudgeTag(tag, tagOffset, key, e.shiftKey ? 40 : 10, height));
               }}
               onWheel={forwardWheel}
               onContextMenu={e => onMenu('context', e, 'status')}
               onDoubleClick={e => onMenu('double', e, 'status')}
             >
-              <rect x={at.x} y={at.top} width={tag.w} height={tag.h} rx={tag.h / 2} fill="var(--card)" stroke={tag.border} strokeWidth={1.3} />
-              <text x={at.x + tag.w / 2} y={at.top + 16} textAnchor="middle" fontSize={11}>
+              <rect x={at.x} y={at.top} width={tag.w} height={tag.h} rx={CARD_R} fill="var(--card)" stroke={tag.border} strokeWidth={1.3} />
+              {head && (
+                <g data-testid="formation-d-badge" data-id={head.id} data-status={head.status} data-selected="true" data-in-card="true">
+                  <circle cx={at.x + 10 + 3.5} cy={at.top + CARD_HEAD_H / 2} r={3.5} fill={head.status === 'valid' ? 'var(--success)' : 'var(--warning)'} />
+                  <text x={at.x + 10 + 7 + 6} y={at.top + 14.5} fontSize={11} fontWeight={600} fill="var(--foreground)">{head.label}</text>
+                  <line x1={at.x} x2={at.x + tag.w} y1={at.top + CARD_HEAD_H + 0.5} y2={at.top + CARD_HEAD_H + 0.5} stroke="var(--border)" strokeWidth={1} />
+                </g>
+              )}
+              <text x={at.x + 10} y={rowTop + 16} fontSize={11}>
                 <tspan fontWeight={700} fill={tag.color}>{tag.main}</tspan>
                 <tspan dx={7} fontWeight={500} fill="var(--muted-foreground)">{tag.sub}</tspan>
               </text>
               <foreignObject x={at.x} y={at.top} width={tag.w} height={tag.h}>
-                <Tooltip content={tagTip} side="bottom" className="block size-full"><span className="block size-full rounded-full" aria-label={aria} /></Tooltip>
+                <Tooltip content={tagTip} side="bottom" className="block size-full"><span className="block size-full rounded-lg" aria-label={aria} /></Tooltip>
               </foreignObject>
             </g>
           </g>
@@ -382,19 +392,19 @@ export interface FormationLayerProps {
 /** Ab diesem Weg ist ein Druck auf das Abzeichen ein Ziehen und kein Klick (1208-A3.5) */
 const DRAG_THRESHOLD_PX = 4;
 
-const NO_D: DLayout = { badges: [], rings: [], bands: [] };
+const NO_D: DLayout = { badges: [], head: null, rings: [], bands: [] };
 const NO_HITS: readonly ScanHit[] = [];
 
-/** 1216-A2.1: echte Breite einer 11-px-Schrift für `separateLabels`; die Zeichenschätzung ist bewusst großzügig und ließe die Niveau-Schrift rechts der Pille zu selten passen */
+/** 1216-A2.1, 1216-A6.5: echte Breite einer 11-px-Schrift für `separateLabels`, die Karte und die Abzeichen; die Zeichenschätzung ist bewusst großzügig und ließe die Niveau-Schrift rechts der Pille zu selten passen */
 let measureCtx: CanvasRenderingContext2D | null | undefined;
-function textWidthOf(el: Element): ((text: string, weight: 600 | 700) => number) | undefined {
+function textWidthOf(el: Element): TextWidth | undefined {
   if (measureCtx === undefined) measureCtx = document.createElement('canvas').getContext('2d');
   const ctx = measureCtx;
   if (!ctx) return undefined;
   const family = getComputedStyle(el).fontFamily;
   return (text, weight) => {
     ctx.font = `${weight} 11px ${family}`;
-    return Math.ceil(ctx.measureText(text).width) + 2;
+    return Math.ceil(ctx.measureText(text).width);
   };
 }
 
@@ -412,13 +422,15 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
   const liveRef = useRef<number | null>(null);
   useEffect(() => { liveRef.current = asOf ? null : (running?.close ?? null); }, [asOf, running]);
   // 1208-A3.5: waagerechte Verschiebung der Abzeichen je Formation, nur solange der Chart steht
-  const [badgeShift, setBadgeShift] = useState<Record<string, number>>({});
+  const [badgeShift, setBadgeShift] = useState<Record<string, { dx: number; dy: number }>>({});
   const [dragging, setDragging] = useState<string | null>(null);
-  const dragRef = useRef<{ key: string; startX: number; shift: number; moved: boolean } | null>(null);
-  // 1215-A6: waagerechte Verschiebung des Durum etiketi je Symbol und Formation, nur solange der Chart steht (wie die Abzeichen)
-  const [tagShift, setTagShift] = useState<Record<string, number>>({});
+  const dragRef = useRef<{ key: string; startX: number; startY: number; dx: number; dy: number; moved: boolean } | null>(null);
+  // 1216-A6: Verschiebung der Karte (Durum etiketi) je Symbol, Formation und Zeitrahmen, nur solange der Chart steht (wie die Abzeichen)
+  const [tagShift, setTagShift] = useState<Record<string, TagOffset>>({});
   const tagKey = `${symbol ?? ''}-${hit?.form ?? ''}-${tf}`;
-  const onTagShift = useCallback((v: number) => setTagShift((s) => ({ ...s, [tagKey]: v })), [tagKey]);
+  const onTagOffset = useCallback((v: TagOffset) => setTagShift((s) => ({ ...s, [tagKey]: v })), [tagKey]);
+  // „Etiketi yerine al“: die Karte kehrt an die Vorgabestelle zurück
+  const onTagRestore = useCallback(() => setTagShift((s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== tagKey))), [tagKey]);
   const lineMenuMode = appearance.lineMenu;
   const [lineMenu, setLineMenu] = useState<{ x: number; y: number; target: FormationLineRole | EntryMark } | null>(null);
   const closeLineMenu = useCallback(() => setLineMenu(null), []);
@@ -499,6 +511,24 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       const label = (key: string, params?: Record<string, string | number>) => t(key as never, { tf: tf, up: UPPER_TIMEFRAME[tf], ...params });
       const fmtN = (n: number) => number(n, { maximumFractionDigits: 5 });
       const selectedId = shown ? `${shown.form}-${tf}` : '';
+      const measure = textWidthOf(overlayRef.current ?? host);
+      const dArrow = !shown ? null : layoutDArrow({
+        candidate: shown.candidate,
+        form: shown.form,
+        width,
+        lastBar: { time: lastBar.time, close: lastBar.close },
+        barSec: TIMEFRAME_SEC[tf],
+        pip: pipOf(symbol ?? ''),
+        x,
+        y,
+        text: label,
+        fmt: fmtN,
+        ratio: (n) => number(n, { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+        pips: (n) => number(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+        ruleName: (id) => ruleText(locale, id, rules) ?? id,
+        opts: entry,
+        live: liveRef.current,
+      });
       const d = layoutExpectedD({
         items: [...(shown ? [{ id: selectedId, form: shown.form, candidate: shown.candidate }] : []), ...others.filter((o) => o.tf === tf && o.candidate !== shown?.candidate).map((o) => ({ id: `${o.form}-${o.tf}`, form: o.form, candidate: o.candidate }))],
         selectedId,
@@ -514,6 +544,8 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
         fmt: fmtN,
         opts: entry,
         live: liveRef.current,
+        cardId: dArrow?.tag && entry.status !== 'none' ? selectedId : null,
+        textW: measure,
       });
       const stack = d.badges.length > 1 ? { left: Math.min(...d.badges.map((b) => b.bx)), top: Math.min(...d.badges.map((b) => b.by)), bottom: Math.max(...d.badges.map((b) => b.by + b.h)) } : null;
       const drawingsOf = (h: ScanHit) => layoutDrawings({
@@ -538,29 +570,12 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       const extras = others
         .filter((o) => o.tf === tf && o.candidate !== shown?.candidate)
         .map((o) => ({ id: `${o.form}-${o.tf}`, side: o.candidate.side, groups: drawingsOf(o) }));
-      const dArrow = !shown ? null : layoutDArrow({
-        candidate: shown.candidate,
-        form: shown.form,
-        width,
-        lastBar: { time: lastBar.time, close: lastBar.close },
-        barSec: TIMEFRAME_SEC[tf],
-        pip: pipOf(symbol ?? ''),
-        x,
-        y,
-        text: label,
-        fmt: fmtN,
-        ratio: (n) => number(n, { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
-        pips: (n) => number(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
-        ruleName: (id) => ruleText(locale, id, rules) ?? id,
-        opts: entry,
-        live: liveRef.current,
-      });
       onPriceBottom(top);
       // Ende der letzten Kerze: halbe Kerzenbreite hinter ihrer Mitte (der logische Index zählt Kerzen und Leerstellen)
       const lastX = chart.timeScale().logicalToCoordinate((points.length - 1) as never);
       const asOfX = lastX === null ? null : lastX + chart.timeScale().options().barSpacing / 2;
       // 1124-F11.1: Abzeichen, D?-Abzeichen und Niveau-Schrift weichen den festen Schriften und einander aus
-      const fitted = dArrow ? separateLabels(dArrow, d.badges, top, textWidthOf(overlayRef.current ?? host)) : null;
+      const fitted = dArrow ? separateLabels(dArrow, d.badges, top, measure, d.head ? { id: d.head.id, label: d.head.label, status: d.head.status } : null) : null;
       setOverlay({ width, left, height: top + subHeight, priceHeight: top, groups, extras, asOfX, d: fitted ? { ...d, badges: fitted.badges } : d, dArrow: fitted ? fitted.model : null });
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
@@ -705,7 +720,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       height={overlay.priceHeight}
       style={{ pointerEvents: 'none', left: overlay.left, display: visible ? undefined : 'none' }}
     >
-      {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} opts={entry} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} onDrawing={onDrawing} height={overlay.priceHeight} tagShift={tagShift[tagKey] ?? 0} onTagShift={onTagShift} />}
+      {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} opts={entry} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} onDrawing={onDrawing} height={overlay.priceHeight} tagOffset={tagShift[tagKey] ?? TAG_AUTO} onTagOffset={onTagOffset} />}
       {overlay.d.bands.map((b, i) => (
         <g key={`band-${i}`} data-testid="formation-d-band">
           <rect x={b.x} y={b.top} width={Math.max(0, overlay.width - b.x)} height={Math.max(2, b.bottom - b.top)} fill="var(--info)" fillOpacity={0.14} stroke="var(--info)" strokeDasharray="6 5" />
@@ -718,16 +733,17 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       {overlay.d.badges.map((b) => {
         const color = b.status === 'valid' ? 'var(--success)' : 'var(--warning)';
         const pick = () => { const h = [hit, ...others].filter((o): o is ScanHit => !!o).find((o) => `${o.form}-${o.tf}` === b.id); if (h && !b.selected) onSelectHit?.(h); };
-        // Jedes Abzeichen lässt sich ziehen, „oluşuyor“ wie „✓“ (1208-A3.5, 1208-A4.1); die Verschiebung bleibt im Zeichenbereich
+        // Jedes Abzeichen lässt sich nach allen Seiten ziehen, „oluşuyor“ wie „✓“ (1208-A3.5, 1208-A4.1, 1216-A6.4); die Verschiebung bleibt im Zeichenbereich
         const key = `${symbol ?? ''}-${b.id}`;
-        const clampShift = (v: number) => Math.max(2 - b.bx, Math.min(overlay.width - b.w - 2 - b.bx, v));
-        const shift = badgeShift[key] ? clampShift(badgeShift[key]) : 0;
-        const bx = b.bx + shift;
-        const centre = bx + b.w / 2;
-        // Verbindung zum Ring, sobald das gezogene Abzeichen nicht mehr über ihm steht (auch während des Ziehens)
-        const linked = (shift !== 0 || dragging === key) && Math.abs(centre - b.x) > b.w / 2;
-        const from = b.by > b.y ? b.by : b.by + b.h;
-        const len = Math.hypot(b.x - centre, b.y - from) || 1;
+        const clampOf = (v: { dx: number; dy: number }) => ({ dx: Math.max(2 - b.bx, Math.min(overlay.width - b.w - 2 - b.bx, v.dx)), dy: Math.max(2 - b.by, Math.min(overlay.priceHeight - b.h - 2 - b.by, v.dy)) });
+        const moved = badgeShift[key] ? clampOf(badgeShift[key]) : { dx: 0, dy: 0 };
+        const bx = b.bx + moved.dx;
+        const by = b.by + moved.dy;
+        // Verbindung zum Ring, sobald das gezogene Abzeichen nicht mehr an seinem Platz steht und den Ring nicht deckt (auch während des Ziehens)
+        const covers = b.x >= bx - 9 && b.x <= bx + b.w + 9 && b.y >= by - 9 && b.y <= by + b.h + 9;
+        const linked = (moved.dx !== 0 || moved.dy !== 0 || dragging === key) && !covers;
+        const edgeX = Math.max(bx, Math.min(bx + b.w, b.x)), edgeY = Math.max(by, Math.min(by + b.h, b.y));
+        const len = Math.hypot(b.x - edgeX, b.y - edgeY) || 1;
         const endDrag = () => { setDragging(null); };
         return (
           <g
@@ -736,41 +752,49 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
             data-id={b.id}
             data-status={b.status}
             data-selected={b.selected ? 'true' : 'false'}
-            data-shift={Math.round(shift)}
+            data-shift={Math.round(moved.dx)}
+            data-dy={Math.round(moved.dy)}
             role="button"
             tabIndex={0}
             data-tooltip-scope
             aria-label={t('formation.expectedD.select', { name: b.label })}
             aria-pressed={b.selected}
             opacity={b.selected ? 1 : 0.55}
-            style={{ pointerEvents: 'all', cursor: 'ew-resize', touchAction: 'none' }}
+            style={{ pointerEvents: 'all', cursor: 'move', touchAction: 'none' }}
             // Maus gibt dem Abzeichen keinen Fokus: der Fokusrahmen läge sonst um Abzeichen samt Verbindungslinie
             onMouseDown={(e) => e.preventDefault()}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
-              dragRef.current = { key, startX: e.clientX, shift, moved: false };
+              dragRef.current = { key, startX: e.clientX, startY: e.clientY, dx: moved.dx, dy: moved.dy, moved: false };
               e.currentTarget.setPointerCapture(e.pointerId);
             }}
             onPointerMove={(e) => {
               const d = dragRef.current;
               if (!d || d.key !== key || e.buttons === 0) return;
-              const delta = e.clientX - d.startX;
+              const dx = e.clientX - d.startX, dy = e.clientY - d.startY;
               // unter der Schwelle bleibt es ein Klick
-              if (!d.moved && Math.abs(delta) < DRAG_THRESHOLD_PX) return;
+              if (!d.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
               d.moved = true;
               setDragging(key);
-              setBadgeShift((s) => ({ ...s, [key]: clampShift(d.shift + delta) }));
+              setBadgeShift((s) => ({ ...s, [key]: clampOf({ dx: d.dx + dx, dy: d.dy + dy }) }));
             }}
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
-            onClick={() => { const moved = dragRef.current?.moved; dragRef.current = null; if (!moved) pick(); }}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }}
+            onClick={() => { const wasDragged = dragRef.current?.moved; dragRef.current = null; if (!wasDragged) pick(); }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); return; }
+              const step = e.shiftKey ? 40 : 10;
+              const arrow = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+              if (!arrow) return;
+              e.preventDefault();
+              setBadgeShift((s) => ({ ...s, [key]: clampOf({ dx: moved.dx + arrow[0], dy: moved.dy + arrow[1] }) }));
+            }}
           >
-            {linked && <line data-testid="formation-d-badge-link" x1={centre} y1={from} x2={b.x - ((b.x - centre) / len) * 9} y2={b.y - ((b.y - from) / len) * 9} stroke={color} strokeWidth={1} strokeDasharray="3 3" style={{ pointerEvents: 'none' }} />}
-            <rect x={bx} y={b.by} width={b.w} height={b.h} rx={4} fill="var(--card)" stroke={color} strokeWidth={b.selected ? 2 : 1.2} />
-            <text x={bx + 8} y={b.by + b.h / 2 + 4} fill="var(--foreground)" fontSize={11} fontWeight={600}>{b.label}</text>
+            {linked && <line data-testid="formation-d-badge-link" x1={edgeX} y1={edgeY} x2={b.x - ((b.x - edgeX) / len) * 9} y2={b.y - ((b.y - edgeY) / len) * 9} stroke={color} strokeWidth={1} strokeDasharray="3 3" style={{ pointerEvents: 'none' }} />}
+            <rect x={bx} y={by} width={b.w} height={b.h} rx={4} fill="var(--card)" stroke={color} strokeWidth={b.selected ? 2 : 1.2} />
+            <text x={bx + 8} y={by + b.h / 2 + 4} fill="var(--foreground)" fontSize={11} fontWeight={600}>{b.label}</text>
             {/* Tooltip ist HTML: in SVG über ein foreignObject mit durchsichtiger Fläche auf dem Abzeichen */}
-            <foreignObject x={bx} y={b.by} width={b.w} height={b.h}>
+            <foreignObject x={bx} y={by} width={b.w} height={b.h}>
               <Tooltip content={t('formation.expectedD.select.hint')} side="bottom" className="block size-full"><span className="block size-full" /></Tooltip>
             </foreignObject>
           </g>
@@ -779,7 +803,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
     </svg>
     {lineMenu && (() => {
       const mark = (MARK_OF_ROLE as Record<string, EntryMark | undefined>)[lineMenu.target] ?? (['entry', 'status', 'distance', 'ring', 'stops'].includes(lineMenu.target) ? (lineMenu.target as EntryMark) : null);
-      return mark ? <FormationEntryMenu x={lineMenu.x} y={lineMenu.y} mark={mark} onClose={closeLineMenu} /> : <FormationLineMenu x={lineMenu.x} y={lineMenu.y} role={lineMenu.target as FormationLineRole} onClose={closeLineMenu} />;
+      return mark ? <FormationEntryMenu x={lineMenu.x} y={lineMenu.y} mark={mark} onClose={closeLineMenu} onRestoreTag={onTagRestore} tagMoved={!!tagShift[tagKey] && (tagShift[tagKey].dx !== 0 || tagShift[tagKey].dy !== null)} /> : <FormationLineMenu x={lineMenu.x} y={lineMenu.y} role={lineMenu.target as FormationLineRole} onClose={closeLineMenu} />;
     })()}
     </>
   );

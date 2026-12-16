@@ -136,25 +136,27 @@ test.describe('FRM-49 D-Pfeil auf der Seite', () => {
     });
   }
 
-  // 1208-A4.1: auch das Abzeichen einer gültigen Formation („Butterfly ✓“) lässt sich waagerecht ziehen, nicht nur „oluşuyor“
-  test('Abzeichen „✓“ ziehen: waagerecht, gestrichelte Verbindung zum D', { tag: '@FRM-49' }, async ({ page, worker }) => {
+  // 1208-A4.1, 1216-A6: das Abzeichen einer gültigen Formation („Butterfly ✓“) steht in der Karte des Giriş-Schilds und lässt sich mit ihr nach allen Seiten ziehen
+  test('Abzeichen „✓“ in der Karte: nach allen Seiten ziehen, gestrichelter Bağ zur Linie', { tag: '@FRM-49' }, async ({ page, worker }) => {
     await open(page, worker, CASES.find((c) => c.state === 'done')!);
     await chartReady(page);
-    const badge = page.locator('[data-testid="formation-d-badge"][data-id="BUT-H4"]');
-    await expect(badge).toHaveAttribute('data-status', 'valid');
-    await expect(badge).toContainText('✓');
-    const rect = badge.locator('rect').first();
+    const card = page.getByTestId('formation-d-tag-pill');
+    const head = card.getByTestId('formation-d-badge');
+    await expect(head).toHaveAttribute('data-status', 'valid');
+    await expect(head).toContainText('✓');
+    const tag = page.getByTestId('formation-d-tag');
+    const rect = card.locator('rect');
     const before = (await rect.boundingBox())!;
-    const grab = { x: before.x + before.width / 2, y: before.y + before.height / 2 };
-    await page.mouse.move(grab.x, grab.y);
+    const dy0 = Number(await tag.getAttribute('data-dy'));
+    const away = (await tag.getAttribute('data-below')) === 'true' ? 1 : -1;
+    await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
     await page.mouse.down();
-    await page.mouse.move(grab.x - 200, grab.y + 40, { steps: 8 });
+    await page.mouse.move(before.x + before.width / 2 - 20, before.y + before.height / 2 + away * 30, { steps: 8 });
     await page.mouse.up();
-    await expect(badge).toHaveAttribute('data-shift', '-200');
+    expect(Math.abs(Number(await tag.getAttribute('data-dy')) - dy0 - away * 30)).toBeLessThanOrEqual(1);
     const after = (await rect.boundingBox())!;
-    expect(after.x).toBeCloseTo(before.x - 200, 0);
-    expect(after.y).toBeCloseTo(before.y, 0);
-    await expect(page.getByTestId('formation-d-badge-link')).toHaveCount(1);
+    expect(after.y - before.y).toBeCloseTo(away * 30, 0);
+    await expect(page.getByTestId('formation-d-tag-leader')).toHaveCount(1);
     await page.mouse.move(5, 5);
     await page.screenshot({ path: test.info().outputPath('formation-d-arrow-valid-badge-dragged.png') });
   });

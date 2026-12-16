@@ -38,7 +38,7 @@ export function FormationLineMenu({ x, y, role, onClose }: { x: number; y: numbe
 }
 
 /** Menü eines Giriş- oder D-oku-İşareti (D oku 1201-A1.8): dieselbe Menü-Bauweise wie die Linienmenüs, dazu die Schalter der Marke */
-export function FormationEntryMenu({ x, y, mark, onClose }: { x: number; y: number; mark: EntryMark; onClose: () => void }) {
+export function FormationEntryMenu({ x, y, mark, onClose, onRestoreTag, tagMoved = true }: { x: number; y: number; mark: EntryMark; onClose: () => void; /** 1216-A6.3: nur beim Durum etiketi */ onRestoreTag?: () => void; /** Die Karte steht nicht an der Vorgabestelle; sonst ist der Eintrag nicht wählbar */ tagMoved?: boolean }) {
   const t = useT();
   const style = useAnalysisPrefsStore(s => s.formationStyle);
   const setStyle = useAnalysisPrefsStore(s => s.setFormationStyle);
@@ -62,6 +62,7 @@ export function FormationEntryMenu({ x, y, mark, onClose }: { x: number; y: numb
       <ContextMenuSeparator />
       <EntryOptionRows keys={MARK_OPTIONS[mark]} variant="menu" />
       <ContextMenuSeparator />
+      {mark === 'status' && onRestoreTag && <ContextMenuItem hint={t(tagMoved ? 'formation.tag.restore.hint' : 'formation.tag.restore.disabled.hint')} disabled={!tagMoved} onSelect={onRestoreTag}>{t('formation.tag.restore')}</ContextMenuItem>}
       {canHide && <ContextMenuItem hint={t('formation.entry.hide.hint')} onSelect={hide}>{t('formation.entry.hide')}</ContextMenuItem>}
       <ContextMenuItem hint={t('formation.entry.reset.mark.hint')} keepOpen onSelect={() => confirmReset('entryMark', 'now', () => reset(MARK_OPTIONS[mark], roles))}>{t('formation.entry.reset.mark')}</ContextMenuItem>
       <ContextMenuItem hint={t('formation.entry.all.hint')} onSelect={() => requestChartSettings('overlays')}>{t('formation.entry.all')}</ContextMenuItem>

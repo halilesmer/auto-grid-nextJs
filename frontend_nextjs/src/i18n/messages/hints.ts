@@ -466,8 +466,8 @@ const existingHints = defineArea(
       'Kararı kaydeder; emirler MT5\'te kalır, bot onlara dokunmaz ve bu pencere bir daha açılmaz.',
     'vps.online.restart.hint': 'Worker’ı worker API’si üzerinden yeniden başlatır (run_uvicorn_watchdog.bat açar). Botlar çalışmaya devam eder; yalnızca yönetici anahtarıyla, watchdog altında kullanılabilir.',
     // --- Analiz ---
-    'formation.expectedD.select.hint': 'Bu formasyonu seçer: grafikteki beklenen D yolu, çizgiler ve koşullar ona geçer. Seçili rozet zaten etkindir. “Oluşuyor” rozeti fareyle sağa sola sürüklenir; kesikli çizgi onu halkaya bağlar.',
-    'formation.dArrow.tag.move.hint': 'Etiket fareyle sürüklenerek ya da ← → tuşlarıyla sağa sola taşınır (Shift ile 40 px). Kesikli bağ onu çizgiye bağlar; yeri, grafik açık kaldıkça durur.',
+    'formation.expectedD.select.hint': 'Bu formasyonu seçer: grafikteki beklenen D yolu, çizgiler ve koşullar ona geçer. Seçili rozet zaten etkindir. Rozet fareyle ya da ok tuşlarıyla her yöne sürüklenir (Shift ile 40 px); kesikli çizgi onu halkaya bağlar. Seçili formasyonun rozeti, giriş etiketi varken onun kartında durur.',
+    'formation.dArrow.tag.move.hint': 'Kart fareyle sürüklenerek ya da ← → ↑ ↓ tuşlarıyla her yöne taşınır (Shift ile 40 px). Çizgiyi örtmez: çizgiyle arasında 10 px kalır. Kesikli bağ onu çizgiye bağlar; yeri, grafik açık kaldıkça durur. Sağ tıkta “Etiketi yerine al” onu ilk yerine döndürür.',
     'formation.group.help.hint': 'Pencereyi „Genel › Kural türleri“ bölümünde açar: zorunlu, takviye ve dışlama kuralları.',
     'formation.note.why.hint': 'Pencereyi „Genel › Sonuç“ bölümünde açar: geçerli, oluşuyor ve geçersiz ne zaman verilir.',
     'formation.group.toggle.hint': '{group} grubunu daraltır veya genişletir.',
@@ -1224,8 +1224,8 @@ const existingHints = defineArea(
       'Saves the decision; the orders stay in MT5, the bot leaves them alone and this window does not open again.',
     'vps.online.restart.hint': 'Restarts the worker through the worker API (run_uvicorn_watchdog.bat brings it back). Bots keep running; admin key only, and only under the restart loop.',
     // --- Analysis ---
-    'formation.expectedD.select.hint': 'Selects this formation: the expected D path, the lines and the conditions on the chart switch to it. The selected badge is already active. A “forming” badge can be dragged left or right with the mouse; a dashed line joins it to the ring.',
-    'formation.dArrow.tag.move.hint': 'Drag the tag with the mouse or press ← → to move it left or right (Shift: 40 px). A dashed link joins it to the line; it keeps its place while the chart stays open.',
+    'formation.expectedD.select.hint': 'Selects this formation: the expected D path, the lines and the conditions on the chart switch to it. The selected badge is already active. The badge can be dragged in any direction with the mouse or the arrow keys (Shift: 40 px); a dashed line joins it to the ring. When the entry tag is shown, the badge of the selected formation sits in its card.',
+    'formation.dArrow.tag.move.hint': 'Drag the card with the mouse or press ← → ↑ ↓ to move it in any direction (Shift: 40 px). It never covers the line: 10 px stay between them. A dashed link joins it to the line; it keeps its place while the chart stays open. “Put label back” in the right-click menu returns it to its first place.',
     'formation.group.help.hint': 'Opens the window at “General › Kinds of rules”: required, reinforcement and exclusion rules.',
     'formation.note.why.hint': 'Opens the window at “General › Result”: when a hit is valid, forming or invalid.',
     'formation.group.toggle.hint': 'Collapses or expands the group {group}.',
@@ -1982,8 +1982,8 @@ const existingHints = defineArea(
       'Speichert die Entscheidung; die Orders bleiben in MT5, der Bot fasst sie nicht an und dieses Fenster erscheint nicht wieder.',
     'vps.online.restart.hint': 'Startet den Worker über die Worker-API neu (run_uvicorn_watchdog.bat startet ihn wieder). Bots laufen weiter; nur mit Admin-Schlüssel und nur unter der Neustart-Schleife.',
     // --- Analyse ---
-    'formation.expectedD.select.hint': 'Wählt diese Formation: erwarteter D-Weg, Linien und Bedingungen im Chart wechseln zu ihr. Das gewählte Abzeichen ist bereits aktiv. Ein Abzeichen „im Aufbau“ lässt sich mit der Maus waagerecht ziehen; eine gestrichelte Linie verbindet es mit dem Ring.',
-    'formation.dArrow.tag.move.hint': 'Das Schild mit der Maus ziehen oder mit ← → nach links oder rechts schieben (Umschalt: 40 px). Eine gestrichelte Verbindung führt zur Linie; die Stelle bleibt, solange der Chart offen ist.',
+    'formation.expectedD.select.hint': 'Wählt diese Formation: erwarteter D-Weg, Linien und Bedingungen im Chart wechseln zu ihr. Das gewählte Abzeichen ist bereits aktiv. Das Abzeichen lässt sich mit der Maus oder den Pfeiltasten in jede Richtung ziehen (Umschalt: 40 px); eine gestrichelte Linie verbindet es mit dem Ring. Steht das Einstiegsschild, sitzt das Abzeichen der gewählten Formation in dessen Karte.',
+    'formation.dArrow.tag.move.hint': 'Die Karte mit der Maus ziehen oder mit ← → ↑ ↓ in jede Richtung schieben (Umschalt: 40 px). Sie deckt die Linie nie ab: 10 px bleiben dazwischen. Eine gestrichelte Verbindung führt zur Linie; die Stelle bleibt, solange der Chart offen ist. Im Rechtsklick-Menü bringt „Schild zurücksetzen“ sie an ihren ersten Platz zurück.',
     'formation.group.help.hint': 'Öffnet das Fenster bei „Allgemein › Regelarten“: Pflicht, Verstärkung und Ausschluss.',
     'formation.note.why.hint': 'Öffnet das Fenster bei „Allgemein › Ergebnis“: wann ein Treffer gültig, im Aufbau oder ungültig ist.',
     'formation.group.toggle.hint': 'Klappt die Gruppe {group} ein oder aus.',

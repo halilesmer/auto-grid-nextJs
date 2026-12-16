@@ -524,7 +524,8 @@ test.describe('FRM-20 Chart-Overlay und Hover', () => {
       await expect(badge).toHaveAttribute('data-status', 'forming');
       // Der Stand steht als Text im Abzeichen, nicht nur in der Farbe
       await expect(badge).toContainText(`${msg('formation.form.ABCD')} · ${msg('formation.verdict.forming')}`);
-      await expect(badge).toHaveAttribute('aria-pressed', 'true');
+      // 1216-A6: das Abzeichen der gewählten Formation steht in der Karte des Giriş-Schilds (Kopfzeile), ohne eigene Schaltfläche
+      await expect(badge).toHaveAttribute('data-selected', 'true');
       // Das D liegt rechts der letzten Kerze: der gestrichelte Weg endet nicht an ihr
       const dashed = overlay.locator('line[data-expected-path]');
       const x2 = Number(await dashed.getAttribute('x2'));
