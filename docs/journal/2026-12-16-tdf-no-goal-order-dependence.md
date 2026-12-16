@@ -26,7 +26,7 @@ Failing test: `Echte Reihe tdf-flag-h4-02, Kerze 174: die Schale ohne Ziel steht
 ## Change (root fix, decision of the coordinator session)
 
 - `shownTrade.ts` (`linkOf`): the memo signature is `settingsKey` while the gate is on and `settingsKey|crvGate:off` while it is off. A context with the gate on never takes over readings made without it, and the other way round. The comment of the memo (`shownTrade.ts`, above `store`) names the gate.
-- No test change: expectations unchanged, no `clearShownMemo()` added. All five specs that switch the gate (`tdf-goal`, `tdf-record`, `valid-first`, `ended-trade-drop`, `tdf-target-side`) are covered.
+- New guard test in `formation-tdf-no-goal-lib.spec.ts` (one file, independent of the file order): clear the memo, read candle 174 of `tdf-flag-h4-02` with the gate off, set the gate on, read it with a new context and compare with a fresh read (`sell`). The gate and the memo are reset in `finally`. Existing expectations unchanged. All five specs that switch the gate (`tdf-goal`, `tdf-record`, `valid-first`, `ended-trade-drop`, `tdf-target-side`) are covered.
 
 Why `RULE_VERSION` did not change: in the app the gate is always on, so the signature is the same string as before and the output of every formation is the same. Proof: `formation-scan-golden-lib.spec.ts` runs without `GOLDEN_UPDATE` and passes (118 passed, 4.2 min, `--workers=1`); `formation-scan-golden.json` and `formation-form-golden.json` are not in the diff. `shownTrade.ts` is in `RULE_FILES`, so `scripts/features/rule-version-check.mjs` compares the golden files: no difference, no version needed (hooks/RULES.md §4 item 20).
 
@@ -39,3 +39,5 @@ Why `RULE_VERSION` did not change: in the app the gate is always on, so the sign
 | Root fix | 5 of 5 green (12 passed) |
 | Root fix, order `ended-trade-drop`, `goal`, `no-goal`, `target-side`, `record`, `valid-first` | 88 passed |
 
+
+Guard test (`no-goal` file, 5 tests; `--workers=1`, `--retries=0`, 5 runs each): with the `shownTrade.ts` of `main` 5 of 5 red (1 failed, 4 passed); with the root fix 5 of 5 green (5 passed).
