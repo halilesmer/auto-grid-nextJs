@@ -25,7 +25,7 @@ import { CDT_PARAMS, FIB_PARAMS, FRZ_PARAMS, RSI_PARAMS, type CandleTimeframe, t
 import { cdtFormStates, firstBaseOf, pairsSweep, pivotPairs, type CdtFirstShape } from './cdtBase';
 import { cdtStopException } from './cdtStopException';
 import { historyStart } from './shownTrade';
-import { emergencyStopOf } from './trade';
+import { emergencyStopOf, entryGate } from './trade';
 import { withTrade, type TradeInput } from './tradeApply';
 import { tradeStatusOf } from './tradeStatus';
 import type { TrendModel } from './trd';
@@ -428,6 +428,8 @@ function lightOf(env: Env, tf: ContextTimeframe, base: Sided, windowStart: numbe
   if (!geo || geo.touchIdx >= bars.length - 1 || bars[geo.touchIdx].time < windowStart) return null;
   const zone = zoneGeometry(bars, h1.idx, es);
   const stop = es === 'resistance' ? zone.top : zone.bottom;
+  // Einstiegs-Tor wie in `withTrade` (1214-A2.8): ohne Risiko kein Handel
+  if (entryGate({ entry: geo.entry, stop, tp1: geo.tp1 }, side)) return null;
   const emergencyStop = emergencyStopOf(stop, side, view.atr[geo.touchIdx - (geo.by === 'close' ? 0 : 1)] ?? null);
   const stopException = stopExceptionOf(bars, h1, impulseStart(env, tf, es, h1));
   const status = tradeStatusOf({ bars, entryIdx: geo.touchIdx, side, entry: geo.entry, stop, emergencyStop, fixed: { tp1: geo.tp1 }, stopException });

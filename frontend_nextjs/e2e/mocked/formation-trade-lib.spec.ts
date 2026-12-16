@@ -13,7 +13,10 @@ import { analyzeT618 } from '../../src/lib/formation/t618Checks';
 import { AXIS, ctxOf, lineRows } from '../fixtures/formation-lines';
 import { buildEnv } from '../../src/lib/formation/reasons';
 import { tradeSigChecks } from '../../src/lib/formation/sigChecks';
-import { crvOf, emergencyStopOf, fibPrice, pipSizeOf, tradeMetrics } from '../../src/lib/formation/trade';
+import { crvOf, emergencyStopOf, entryGate, fibPrice, pipSizeOf, tradeMetrics } from '../../src/lib/formation/trade';
+import { withTrade } from '../../src/lib/formation/tradeApply';
+import { resultR } from '../../src/lib/formation/history';
+import type { TradeStatus } from '../../src/lib/formation/tradeStatus';
 import { checkGarCandidate } from '../../src/lib/formation/garChecks';
 import { checkBatCandidate } from '../../src/lib/formation/batChecks';
 import { checkButCandidate } from '../../src/lib/formation/butChecks';
@@ -62,6 +65,18 @@ t39('emergencyStopOf: Stop ± 1 × ATR gegen die Position; ohne ATR null', () =>
 t39('crvOf bleibt unverändert (Betrag): Abstand Einstieg → Ziel durch Abstand Einstieg → Stop', () => {
   expect(crvOf(100, 110, 80)).toBe(2);
   expect(crvOf(100, 100, 80)).toBeNull();
+});
+
+// 1214-A2.8: Einstieg und Stop sind derselbe Preis, nur als Dezimalzahl verschieden (Risiko 2e-16). Das ist kein Risiko: kein CRV, kein Ergebnis in R (vorher 3,8e13 R).
+t39('Risiko unter Rechengenauigkeit gilt als 0: tradeMetrics, crvOf und resultR geben null', () => {
+  const t: Trade = { entry: 1.41979, stop: 1.4197899999999999, emergencyStop: null, tp1: 1.42828, reason: {} };
+  expect(t.entry! - t.stop!).toBeGreaterThan(0);
+  expect(tradeMetrics(t, 'buy')).toBeNull();
+  expect(crvOf(t.entry!, t.stop!, t.tp1!)).toBeNull();
+  const rec = { entry: t.entry!, stop: t.stop!, tp1: t.tp1!, tp2: null, tp_big: null, side: 'buy' as const, run: { fixed: { tp1: t.tp1! } } };
+  expect(resultR(rec, { kind: 'target' } as TradeStatus)).toBeNull();
+  // ein echter kleiner Abstand (1 Punkt) bleibt ein Risiko
+  expect(tradeMetrics({ ...t, stop: 1.41978 }, 'buy')!.risk).toBeCloseTo(0.00001, 12);
 });
 
 t39('LIB (Verkauf): Einstieg, Stop und TP1 der Handrechnung, Not-SL jenseits des Stops, CRV 2,27', () => {
@@ -130,14 +145,21 @@ for (const lc of lineCases) {
       const c = lc.run(buy ? mirror(lc.rows, AXIS) : lc.rows);
       expect(c.side).toBe(side);
       const t = tradeOf(c);
-      expect(t.entry).not.toBeNull();
       expect(t.stop).not.toBeNull();
-      // KEI-Basis: der Ausbruch schließt genau auf der Kante der Zone von H2 (Entry = Stop, Risiko 0): die Zone ist nicht auf der anderen Seite
-      expect(buy ? t.stop! <= t.entry! : t.stop! >= t.entry!).toBe(true);
+      if (lc.name === 'KEI') {
+        // KEI-Basis: der Ausbruch schließt genau auf der Kante der Zone von H2 (Entry = Stop, Risiko 0). Ohne Risiko kein Einstieg (entryGate, 1214-A2.8)
+        expect(t.entry).toBeNull();
+        expect(t.reason.entry).toBe('noRisk');
+      } else {
+        expect(t.entry).not.toBeNull();
+        expect(buy ? t.stop! < t.entry! : t.stop! > t.entry!).toBe(true);
+      }
       expect(buy ? t.emergencyStop! < t.stop! : t.emergencyStop! > t.stop!).toBe(true);
       if (lc.tp1) {
         expect(t.tp1).not.toBeNull();
-        expect(buy ? t.tp1! > t.entry! : t.tp1! < t.entry!).toBe(true);
+        // KEI ohne Einstieg: TP1 liegt auf der Gewinnseite des Stops (= des Einstiegspreises)
+        const ref = t.entry ?? t.stop!;
+        expect(buy ? t.tp1! > ref : t.tp1! < ref).toBe(true);
         if (lc.name !== 'KEI') expect(tradeMetrics(t, c.side)).not.toBeNull();
       } else {
         expect(t.tp1).toBeNull();
@@ -177,6 +199,31 @@ t39('SIG-29: CRV über 1 ☑ mit Wert; CRV ≤ 1 ohne tiefere ZE nicht messbar m
   const missing = tradeSigChecks(env, 'H4', 'buy', { entry: 100, stop: null, tp1: 130 }).sig29;
   expect(missing.state).toBe('unmeasurable');
   expect(missing.value).toBeUndefined();
+});
+
+// 1214-A2.8 (Koordinator 1214-A2.2.1): eine Stelle entscheidet, ob ein Handel mit diesen Werten eröffnet wird
+t39('entryGate: Stop auf der falschen Seite oder auf dem Einstieg (auch nur bis auf die Rechengenauigkeit) → kein Einstieg (noRisk); 1 Punkt Risiko bleibt ein Handel', () => {
+  expect(entryGate({ entry: 1.41979, stop: 1.4197899999999999, tp1: 1.42828 }, 'buy')).toBe('noRisk');
+  expect(entryGate({ entry: 100, stop: 100, tp1: 130 }, 'buy')).toBe('noRisk');
+  expect(entryGate({ entry: 100, stop: 110, tp1: 130 }, 'buy')).toBe('noRisk');
+  expect(entryGate({ entry: 100, stop: 90, tp1: 80 }, 'sell')).toBe('noRisk');
+  expect(entryGate({ entry: 1.41979, stop: 1.41978, tp1: 1.42828 }, 'buy')).toBeNull();
+  expect(entryGate({ entry: 100, stop: 110, tp1: 80 }, 'sell')).toBeNull();
+});
+
+t39('withTrade: ohne Risiko kein Einstieg, kein Stand; Grund noRisk, Stop und Ziel bleiben sichtbar', () => {
+  const env = buildEnv(new FormationContext('TEST', { H4: barsOf(DIVERGENT, H4) }, { trend: FIXTURE_TREND }), END, 'H4')!;
+  const candidate: Candidate = { code: 'CDT', side: 'buy', tf: 'H4', points: {}, checks: [], drawings: [], verdict: 'valid', invalidBy: [] };
+  const run = { entryIdx: 60, fixed: true as const, entryBy: 'touch' as const };
+  const blocked = withTrade(candidate, env, 'H4', { entry: 100, stop: 100, tp1: 130, reason: {}, single: true }, true, run).trade!;
+  expect(blocked.entry).toBeNull();
+  expect(blocked.reason.entry).toBe('noRisk');
+  expect(blocked.status).toBeUndefined();
+  expect(blocked.stop).toBe(100);
+  expect(blocked.tp1).toBe(130);
+  const open = withTrade(candidate, env, 'H4', { entry: 100, stop: 90, tp1: 130, reason: {}, single: true }, true, run).trade!;
+  expect(open.entry).toBe(100);
+  expect(open.status).toBeDefined();
 });
 
 t39('pipSizeOf: 10 × Punkt bei 3 oder 5 Nachkommastellen, sonst null', () => {

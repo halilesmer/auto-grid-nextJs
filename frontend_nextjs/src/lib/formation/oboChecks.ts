@@ -31,7 +31,7 @@ import { historyStart } from './shownTrade';
 import { earlierIndexOf, tradeSearchOf, type Measured } from './tradeSelect';
 import { withTrade, type TradeInput } from './tradeApply';
 import { buildEnv, envFor, type Env } from './reasons';
-import { emergencyStopOf } from './trade';
+import { emergencyStopOf, entryGate } from './trade';
 import { tradeStatusOf } from './tradeStatus';
 import { exemptFor, settle } from './settle';
 import { divergenceOf, tradeSideOf } from './sig';
@@ -404,6 +404,11 @@ function lightOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase, wi
   const c: Candidate = { code: 'OBO', side, tf, points, checks: [], drawings: [], verdict: 'invalid' };
   if (brk !== null && n1 && n2 && rs) {
     const { entry, target, behind } = breakTradeOf(bars, es, { ls, n1, k, n2, rs }, brk);
+    // Einstiegs-Tor wie in `withTrade` (1214-A2.8): ohne Risiko kein Handel
+    if (entryGate({ entry, stop: rs.price, tp1: behind ? null : target }, side)) {
+      lazy.set(c, { env, tf, es, base });
+      return c;
+    }
     const emergencyStop = emergencyStopOf(rs.price, side, view.atr[brk] ?? null);
     if (behind) {
       memo.behind = true;

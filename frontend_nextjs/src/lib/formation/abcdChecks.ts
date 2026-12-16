@@ -30,7 +30,7 @@ import {
 import { levelPrice, legLength, type FibLeg } from './fib';
 import { wideAgainst } from './f2618';
 import { ABCD_PARAMS, BAT_PARAMS, CONTEXT_TIMEFRAMES, FRZ_PARAMS, GAR_PARAMS, HARMONIC_PARAMS, type CandleTimeframe, type ContextTimeframe } from './params';
-import { emergencyStopOf, fibPrice, strongZoneAt, targetEnd } from './trade';
+import { emergencyStopOf, entryGate, fibPrice, strongZoneAt, targetEnd } from './trade';
 import { tradeStatusOf } from './tradeStatus';
 import { abcdTrade, withTrade, type TradeInput } from './tradeApply';
 import type { TradeStatus } from './tradeStatus';
@@ -437,7 +437,8 @@ export function tradeOnlyOf(env: Env, p: AbcdPoints, pip: number, atEntry: AtEnt
   if (atEntry.ctx && (!rule || rule.state !== 'entered')) return bare;
   if (rule?.path === 'turn') {
     const tt = turnTradeOf(env, p, s, rule.idx, pip, atEntry);
-    if (!tt) return bare;
+    // Einstiegs-Tor wie in `withTrade` (1214-A2.8)
+    if (!tt || tt.input.entry === null || tt.input.stop === null || entryGate({ entry: tt.input.entry, stop: tt.input.stop, tp1: null }, s.side)) return bare;
     const trade = { entry: tt.input.entry, stop: tt.input.stop, emergencyStop: null, tp1: null, reason: {}, sig29: null, status: tt.status, entryIdx: rule.idx } as unknown as Trade;
     return { ...bare, trade };
   }
@@ -446,7 +447,8 @@ export function tradeOnlyOf(env: Env, p: AbcdPoints, pip: number, atEntry: AtEnt
   const { freezeIdx, frozenFrom, entryBig } = frozenFactsOf(env, p, s, undefined, pip, atEntry, current);
   const big = entryBig !== undefined ? entryBig : bigTargetOf(env, p, s, current().harmonic);
   const input = abcdTrade({ from: frozenFrom, frozenFrom, d, level1: s.level1, reached: true, missed: 0, targets: ABCD_PARAMS.targets, divergence: false, big, strongZone: false, reachedRule: 'ABCD-08' });
-  if (input.entry === null || input.stop === null || !frozenFrom) return bare;
+  // Einstiegs-Tor wie in `withTrade` (1214-A2.8)
+  if (input.entry === null || input.stop === null || !frozenFrom || entryGate({ entry: input.entry, stop: input.stop, tp1: input.tp1 }, s.side)) return bare;
   const status = tradeStatusOf({
     bars,
     entryIdx: freezeIdx,

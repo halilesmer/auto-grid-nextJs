@@ -43,6 +43,7 @@ export function FormationTrade({ hit, digits, nowSec }: { hit: ScanHit; digits: 
     if (!id) return null;
     if (id === 'noRule') return t('formation.trade.reason.noRule');
     if (id === 'noZone') return t('formation.trade.reason.noZone');
+    if (id === 'noRisk') return t('formation.trade.reason.noRisk');
     if (id === 'SIG-38') return t('formation.trade.reason.wideAgainst');
     if (id === 'behindEntry') return t('formation.trade.reason.behindEntry');
     if (id === 'targetBehind') return t('formation.trade.reason.targetBehind');
