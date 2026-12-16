@@ -160,29 +160,59 @@ test.describe('FRM-49 Durum etiketi als Pille (1215-A6)', () => {
     expect(clearance(base, other)).toBeGreaterThanOrEqual(TAG_GAP);
   });
 
-  frm('separateLabels: die Niveau-Schrift bleibt an ihrer Linie, die Pille weicht der gezeichneten Schrift aus (10 + 12k)', () => {
+  /** Schmale Formation auf dem Schirm: die Linie beginnt (X) 40 px rechts der linken Kante der Pille, ihre Schrift steht dort über der Linie */
+  const narrowOf = (m: NonNullable<ReturnType<ReturnType<typeof setup>['arrow']>>, lineEnd = WIDTH - 6) => {
+    const p0 = placeTag(m.tag!, 0, HEIGHT);
+    const x1 = p0.x + 40;
+    const lineY = m.level!.y;
+    return { x1, lineY, model: { ...m, level: { ...m.level!, x1, x2: lineEnd }, tag: { ...m.tag!, line: [{ x: x1, y: lineY }, { x: lineEnd, y: lineY }] } } };
+  };
+  const hits = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+  frm('separateLabels, schmale Formation (1216-A2.1): die Pille rückt bis zum Anfang der Linie und hält 10 px, die Niveau-Schrift steht auf ihrer Linie rechts der Pille', () => {
     const r = setup('BUT', 'but-buy-h4-02', '2025-11-19T04:00');
     const m = r.arrow()!;
-    const p0 = placeTag(m.tag!, 0, HEIGHT);
-    // schmale Formation auf dem Schirm: die Linie beginnt (X) unter der Vorgabestelle der Pille, ihre Schrift steht dort über der Linie
-    const lineY = m.level!.y;
-    const narrow = { ...m, level: { ...m.level!, x1: p0.x + 40 }, tag: { ...m.tag!, line: [{ x: p0.x + 40, y: lineY }, { x: WIDTH - 6, y: lineY }] } };
+    const { x1, lineY, model: narrow } = narrowOf(m);
     const fitted = separateLabels(narrow, [], HEIGHT);
-    // ohne anderes Hindernis bleibt die Schrift, wo sie ist (6 px über der Linie)
+    const p = placeTag(fitted.model.tag!, 0, HEIGHT);
+    expect(p.steps).toBe(0);
+    expect(p.below ? p.top - lineY : lineY - (p.top + TAG_H)).toBeCloseTo(TAG_GAP, 5);
+    // der Bağ steht am Anfang der Linie, der gerade Teil der Pille endet dort
+    expect(p.leader!.x).toBeCloseTo(x1 + 4, 5);
+    expect(p.x + m.tag!.w).toBeCloseTo(x1 + 16, 5);
+    // die Schrift bleibt auf ihrer Linie (6 px darüber) und beginnt 4 px rechts der Pille
+    const level = fitted.model.level!;
+    expect(level.labelDy).toBe(0);
+    const labelX = level.x1 + 6 + (level.labelDx ?? 0);
+    expect(labelX).toBeCloseTo(p.x + m.tag!.w + 4, 5);
+    const labelRect = { x: labelX, y: lineY - 6 - 11, w: level.label.length * CHAR_PX, h: 14 };
+    expect(hits({ x: p.x, y: p.top, w: m.tag!.w, h: TAG_H }, labelRect)).toBe(false);
+    // weiter nach links geht es nicht: der Bağ bliebe sonst neben der Linie
+    expect(placeTag(fitted.model.tag!, -50, HEIGHT).x).toBeCloseTo(p.x, 5);
+    // nach rechts über die Schrift weicht die Pille wie bisher in 12-px-Schritten aus
+    const over = placeTag(fitted.model.tag!, 40, HEIGHT);
+    const gap = over.below ? over.top - lineY : lineY - (over.top + TAG_H);
+    expect(gap).toBeGreaterThan(TAG_GAP);
+    expect(((gap - TAG_GAP) / 12) % 1).toBeCloseTo(0, 5);
+    expect(hits({ x: over.x, y: over.top, w: m.tag!.w, h: TAG_H }, labelRect)).toBe(false);
+  });
+
+  frm('separateLabels, schmale Formation ohne Platz rechts: die Schrift bleibt am Anfang der Linie, die Pille weicht aus (10 + 12k)', () => {
+    const r = setup('BUT', 'but-buy-h4-02', '2025-11-19T04:00');
+    const m = r.arrow()!;
+    // die Linie endet 100 px hinter X: rechts der Pille ist für die Schrift kein Platz
+    const { x1, lineY, model: narrow } = narrowOf(m, 0);
+    narrow.level.x2 = x1 + 100;
+    narrow.tag.line = [{ x: x1, y: lineY }, { x: x1 + 100, y: lineY }];
+    const fitted = separateLabels(narrow, [], HEIGHT);
+    expect(fitted.model.level!.labelDx).toBeUndefined();
     expect(fitted.model.level!.labelDy).toBe(0);
     const p = placeTag(fitted.model.tag!, 0, HEIGHT);
     const gap = p.below ? p.top - lineY : lineY - (p.top + TAG_H);
     expect(gap).toBeGreaterThan(TAG_GAP);
     expect(((gap - TAG_GAP) / 12) % 1).toBeCloseTo(0, 5);
-    const label = narrow.level.label;
-    const labelRect = { x: narrow.level.x1 + 6, y: lineY - 6 - 11, w: label.length * CHAR_PX, h: 14 };
-    const pillRect = { x: p.x, y: p.top, w: m.tag!.w, h: TAG_H };
-    const hit = pillRect.x < labelRect.x + labelRect.w && labelRect.x < pillRect.x + pillRect.w && pillRect.y < labelRect.y + labelRect.h && labelRect.y < pillRect.y + pillRect.h;
-    expect(hit).toBe(false);
-    // weit genug rechts ist die Schrift nicht mehr im Weg: wieder 10 px
-    const right = placeTag(fitted.model.tag!, 400, HEIGHT);
-    expect(right.x).toBeGreaterThan(labelRect.x + labelRect.w + 3);
-    expect(right.below ? right.top - lineY : lineY - (right.top + TAG_H)).toBeCloseTo(TAG_GAP, 5);
+    const labelRect = { x: x1 + 6, y: lineY - 6 - 11, w: narrow.level.label.length * CHAR_PX, h: 14 };
+    expect(hits({ x: p.x, y: p.top, w: m.tag!.w, h: TAG_H }, labelRect)).toBe(false);
   });
 
   frm('Linie außerhalb des Bildes: die Pille bleibt im Zeichenbereich', () => {

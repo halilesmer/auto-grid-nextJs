@@ -79,13 +79,15 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
   });
 
   // 1215-A6: das Schild ist eine Pille neben der Giriş çizgisi (nicht am rechten Rand), 10 px Abstand, gestrichelter Bağ mit Punkt; waagerecht ziehen und ← → schieben.
-  // Liegt eine Schrift im Weg, rückt die Pille in 12-px-Schritten von der Linie weg (10 + 12k); hier steht sie anfangs über der Niveau-Schrift am Linienanfang (X)
+  // Schmale Formation im 1280-px-Bild (X kurz vor der letzten Kerze): die Pille steht links mit dem Bağ am Linienanfang, 10 px von der Linie,
+  // die Niveau-Schrift rechts daneben auf ihrer Linie (1216-A2.1). Liegt beim Verschieben eine Schrift im Weg, rückt sie 12 px weg (10 + 12k).
   test('Statusschild: Pille an der Linie mit Bağ, ziehen und Pfeiltasten verschieben waagerecht, die Linie bleibt frei', { tag: '@FRM-49' }, async ({ page, worker }) => {
     await openPage(page, worker);
     await chartReady(page);
     const pill = page.getByTestId('formation-d-tag-pill');
     const leader = page.getByTestId('formation-d-tag-leader');
     const rect = pill.locator('rect');
+    const levelText = page.getByTestId('formation-d-level-label');
     await expect(tag(page)).toHaveAttribute('data-shift', '0');
     await expect(leader).toHaveCount(1);
     const pane = (await page.getByTestId('formation-d-badges').boundingBox())!;
@@ -100,9 +102,9 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
       const lineY = Number(await leader.getAttribute('data-y'));
       return (Math.min(Math.abs(top - lineY), Math.abs(top + 24 - lineY)) - 10) / 12;
     };
-    const k0 = await steps();
-    expect(k0).toBeGreaterThan(-0.05);
-    expect(Math.abs(k0 - Math.round(k0))).toBeLessThan(0.05);
+    const whole = (k: number) => expect(Math.abs(k - Math.round(k))).toBeLessThan(0.05);
+    // Vorgabe: genau 10 px
+    expect(Math.abs(await steps())).toBeLessThan(0.05);
     // keine andere Schrift liegt unter der Pille
     const covered = () => page.getByTestId('formation-d-badges').evaluate((svg) => {
       const p = svg.querySelector('[data-testid="formation-d-tag-pill"] rect')!.getBoundingClientRect();
@@ -112,7 +114,7 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
       }).map((t) => t.textContent);
     });
     expect(await covered()).toEqual([]);
-    // Der Bağ steht im geraden Teil der Pille und endet auf der Linie. Die Linie beginnt hier bei X, kurz links der Pille (schmale Formation im 1280-px-Bild)
+    // Der Bağ steht im geraden Teil der Pille und endet auf der Linie
     const xAttr = async () => Number(await rect.getAttribute('x'));
     const w = Number(await rect.getAttribute('width'));
     const lineY0 = Number(await leader.getAttribute('data-y'));
@@ -124,37 +126,47 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
       expect(Number(await leader.getAttribute('data-y'))).toBe(lineY0);
     };
     await bagInPill();
-    const xStart = await xAttr();
-    // ziehen: 30 px nach links, der Zeiger geht dabei 40 px nach unten; die Pille folgt nur waagerecht
-    const grab = { x: before.x + before.width / 2, y: before.y + before.height / 2 };
-    await page.mouse.move(grab.x, grab.y);
-    await page.mouse.down();
-    await page.mouse.move(grab.x - 30, grab.y + 40, { steps: 6 });
-    await page.mouse.up();
-    await expect(tag(page)).toHaveAttribute('data-shift', '-30');
-    expect(await xAttr()).toBeCloseTo(xStart - 30, 5);
-    // der Abstand bleibt 10 + 12k und wächst nicht; keine Schrift unter der Pille
+    // am Linienanfang: der Bağ am rechten geraden Ende der Pille; die Niveau-Schrift beginnt rechts der Pille an ihrer Linie
+    // (6 px darüber; hier liegt dort die Pips-Schrift des Abstandspfeils, darum ein 14-px-Schritt wie vor 1216-A2.1)
+    const atStart = async () => expect(Math.abs(Number(await leader.getAttribute('data-x')) - (await xAttr() + w - 12))).toBeLessThanOrEqual(0.5);
+    await atStart();
+    expect(Number(await levelText.getAttribute('x'))).toBeGreaterThanOrEqual((await xAttr()) + w + 3);
+    expect(Math.abs(Number(await levelText.getAttribute('y')) - (lineY0 - 6))).toBeLessThanOrEqual(14.5);
+    // Tasten: ← → 10 px, mit Umschalt 40 px; links ist an der Vorgabe Schluss, der Bağ bliebe sonst neben der Linie
+    await pill.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(tag(page)).toHaveAttribute('data-shift', '0');
+    await page.keyboard.press('ArrowRight');
+    await expect(tag(page)).toHaveAttribute('data-shift', '10');
+    // jetzt über der Niveau-Schrift: die Pille rückt in 12-px-Schritten weg, keine Schrift liegt unter ihr
     const k1 = await steps();
-    expect(Math.abs(k1 - Math.round(k1))).toBeLessThan(0.05);
-    expect(k1).toBeLessThanOrEqual(k0 + 0.05);
+    whole(k1);
+    expect(k1).toBeGreaterThan(0.95);
     expect(await covered()).toEqual([]);
     await bagInPill();
-    // Tasten: ← → 10 px, mit Umschalt 40 px
-    await pill.focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(tag(page)).toHaveAttribute('data-shift', '-20');
-    await page.keyboard.press('ArrowLeft');
-    await expect(tag(page)).toHaveAttribute('data-shift', '-30');
     await page.keyboard.press('Shift+ArrowRight');
-    await expect(tag(page)).toHaveAttribute('data-shift', '10');
-    // ganz nach links: die Pille hält dort, wo der Bağ am rechten geraden Ende gerade noch über dem Linienanfang steht
-    for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowLeft');
-    const limit = await tag(page).getAttribute('data-shift');
-    await page.keyboard.press('ArrowLeft');
-    await expect(tag(page)).toHaveAttribute('data-shift', limit!);
-    expect(Number(limit)).toBeLessThan(-30);
-    expect(Math.abs(Number(await leader.getAttribute('data-x')) - (await xAttr() + w - 12))).toBeLessThanOrEqual(0.5);
+    await expect(tag(page)).toHaveAttribute('data-shift', '50');
+    const x50 = await xAttr();
+    // ziehen: 30 px nach links, der Zeiger geht dabei 40 px nach unten; die Pille folgt nur waagerecht
+    const drag = async (dx: number) => {
+      const b = (await rect.boundingBox())!;
+      const grab = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+      await page.mouse.move(grab.x, grab.y);
+      await page.mouse.down();
+      await page.mouse.move(grab.x + dx, grab.y + 40, { steps: 6 });
+      await page.mouse.up();
+    };
+    await drag(-30);
+    await expect(tag(page)).toHaveAttribute('data-shift', '20');
+    expect(await xAttr()).toBeCloseTo(x50 - 30, 5);
+    whole(await steps());
+    expect(await covered()).toEqual([]);
     await bagInPill();
+    // weit nach links gezogen hält die Pille wieder an der Vorgabe: 10 px, Bağ am Linienanfang
+    await drag(-200);
+    await expect(tag(page)).toHaveAttribute('data-shift', '0');
+    expect(Math.abs(await steps())).toBeLessThan(0.05);
+    await atStart();
     expect(await covered()).toEqual([]);
     // Doppelklick öffnet weiter das Menü der Marke
     const now = (await rect.boundingBox())!;
