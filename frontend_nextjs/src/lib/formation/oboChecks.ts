@@ -263,12 +263,14 @@ function drawingsOf(bars: readonly FormationBar[], es: ZoneSide, p: Full, brk: n
   const side = tradeSideOf(es);
   const times = { t1: bars[p.n1.idx].time, t2: bars[p.n2.idx].time };
   const neckAt = (time: number) => necklineAt(times, p.n1, p.n2, time);
+  // 1214-A14.5.2.1: die Nackenlinie endet mit der Bruchkerze; ohne Bruch läuft sie bis zur letzten Kerze (wie die Flaggenlinien, 1214-A2.2.2)
+  const lineEnd = brk === null ? lastTime : bars[brk].time;
   const out: Drawing[] = [
     { id: 'Z-OBO-01', tool: 'zigzag', anchors: [at(p.ls.idx, p.ls.price), at(p.k.idx, p.k.price), at(p.rs.idx, p.rs.price)], rules: ids('OBO', [2, 3, 4]), side },
     {
       id: 'Z-OBO-02',
       tool: 'trendline',
-      anchors: [at(p.n1.idx, p.n1.price), at(p.n2.idx, p.n2.price), { time: lastTime, price: neckAt(lastTime) }],
+      anchors: [at(p.n1.idx, p.n1.price), { time: lineEnd, price: neckAt(lineEnd) }],
       rules: ids('OBO', [5, 11]),
       side,
     },
@@ -288,7 +290,7 @@ function drawingsOf(bars: readonly FormationBar[], es: ZoneSide, p: Full, brk: n
       { id: 'Z-OBO-04', tool: 'zigzag', anchors: [at(p.k.idx, p.k.price), at(p.k.idx, neckK), at(brk, neckB), at(brk, target)], rules: TRADE_RULES, side },
       ...(behind ? [] : [{ id: 'Z-OBO-05', tool: 'label' as const, anchors: [{ time: lastTime, price: target }], rules: TRADE_RULES, side, label: 'target' as const }]),
       { id: 'Z-OBO-07', tool: 'zone', anchors: [at(brk, Math.min(neckB, bars[brk].close)), at(brk, Math.max(neckB, bars[brk].close))], rules: ids('OBO', [11]), side },
-      ...(behind ? [] : [{ id: 'Z-OBO-08', tool: 'trendline' as const, anchors: [at(p.rs.idx, p.rs.price), at(brk, neckB), { time: lastTime, price: target }], rules: TRADE_RULES, side }]),
+      ...(behind ? [] : [{ id: 'Z-OBO-08', tool: 'trendline' as const, anchors: [at(p.rs.idx, p.rs.price), at(brk, neckB)], rules: TRADE_RULES, side }]),
     );
   }
   return out;

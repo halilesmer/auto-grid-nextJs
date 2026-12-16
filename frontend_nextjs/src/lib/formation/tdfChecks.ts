@@ -592,7 +592,7 @@ function drawingsOf(d: DrawInput): Drawing[] {
   }
   if (base.form === 'triangle' && base.l2) {
     const slope = (base.l2.price - base.l1.price) / (bars[base.l2.idx].time - bars[base.l1.idx].time);
-    out.push({ id: 'Z-TDF-05', tool: 'trendline', anchors: [at(base.l1), at(base.l2), { time: lastTime, price: base.l2.price + slope * (lastTime - bars[base.l2.idx].time) }], rules: n2([17, 20]), side });
+    out.push({ id: 'Z-TDF-05', tool: 'trendline', anchors: [at(base.l1), { time: lineEnd, price: base.l2.price + slope * (lineEnd - bars[base.l2.idx].time) }], rules: n2([17, 20]), side });
   }
   if (imp.s) {
     const levels = base.form === 'bowl' ? [TDF_PARAMS.bowl.reach, TDF_PARAMS.bowl.spare] : [TDF_PARAMS.flagDepth.min, TDF_PARAMS.flagDepth.max, TDF_PARAMS.maxDepth];
