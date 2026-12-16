@@ -25,6 +25,7 @@ Diagnosis, not a defect in the old decision text. `harmonicEntry` returned `SIG3
 | `frontend_nextjs/src/lib/formation/harmonicEntry.ts` | When SIG-38 blocks the touch entry, the code goes on to the reversal path (`firstTurn`). Without a reversal candle: no entry, reason `SIG38_WAIT`, `waiting: true` (verdict `forming`). With a reversal candle: entry at its close, stop 1:1, as the reversal path. The setting `rsi` has no reversal path and keeps `SIG38_NO_TRADE`. |
 | `frontend_nextjs/src/lib/formation/xabcd.ts` | New reason `SIG38_WAIT = 'SIG-38.wait'`. |
 | `frontend_nextjs/src/components/formation/FormationTrade.tsx` | With the reason `SIG38_WAIT`, the trade block shows the existing wait line "Dönüş mumu bekleniyor" (`data-block="sig38"`) with a new sub text and hint. Display only: `trade.blocked` is not set, so the selection (`tradeSelect.ts`, rule B) does not change. |
+| `frontend_nextjs/src/lib/formation/ruleVersion.ts` | `BUT` 10 → 11, `CRB` 11 → 12: the golden of both formations changed (SYS-19, `hooks/RULES.md` §4.20). The history list checks the entries of these two formations again. |
 | `frontend_nextjs/src/i18n/messages/formation.ts`, `hints.ts` | `formation.trade.status.wait.sig38` and `.hint` in tr, en, de. |
 | `.claude/rules/formation-entry.md` | New rule: a rule that blocks the entry does not make the formation invalid, does not hide it and does not keep it valid without an entry; the formation stays forming and waits for the reversal candle. |
 | `CLAUDE.md` | One line that points to the new rule. |
@@ -53,3 +54,4 @@ Diagnosis, not a defect in the old decision text. `harmonicEntry` returned `SIG3
 
 ## Lessons
 - A check that blocks an entry outside the check list must be visible in the verdict. Else the list says "all required rules met" and the trade block says "no entry".
+- A change that changes the golden of a formation also needs a higher `RULE_VERSION` for it. Run `node scripts/features/rule-version-check.mjs` after the golden update and before the precheck: the precheck does not run it, the pre-push hook does.
