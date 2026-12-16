@@ -303,18 +303,19 @@ test.describe('Suche: ein beendeter Handel hält den Platz der aktuellen Formati
     expect(endedShown, 'gezeigte Enden').toBeGreaterThan(0);
   });
 
-  // OBO auf echten Kerzen (EURUSD H1, Chart-Standard-Trendzug): hier steht gültiger OBO nur in dieser Reihe (Messung 1203-P1). Verkauf mit Einstieg in Kerze 171
-  // (gültig) und dem einen Ziel in Kerze 193; ein Verkauf mit Einstieg in Kerze 216 endet im Stop in Kerze 221
-  obo('OBO auf echten EURUSD-H1-Kerzen: das eine Ziel (Kerze 193) und ein Stop (Kerze 221) zeigen ihr Ende einmal, danach nie wieder', () => {
+  // OBO auf echten Kerzen (EURUSD H1, Chart-Standard-Trendzug). Der Verkauf mit Einstieg in Kerze 171 (Ziel in Kerze 193) ist seit 1214-A14.2.1 kein Trade mehr:
+  // Kopfhöhe 0,00205 < Stop-Abstand 0,00210. Das Ende-einmal-Verhalten bleibt mit Handeln der Kopfhöhe ≥ Stop-Abstand gesichert: Kauf mit Einstieg in Kerze 45
+  // (Kopfhöhe/Stop-Abstand 1,47, Ziel in Kerze 49) und Verkauf mit Einstieg in Kerze 216 (2,42, Stop in Kerze 221)
+  obo('OBO auf echten EURUSD-H1-Kerzen: ein Ziel (Kerze 49) und ein Stop (Kerze 221) zeigen ihr Ende einmal, danach nie wieder; Kopfhöhe unter dem Stop-Abstand gibt keinen Handel', () => {
     const bars = EURUSD_H1_0817_0831.map(([time, open, high, low, close]) => ({ time, open, high, low, close }));
     const ctx = new FormationContext('EURUSD', { H1: { bars, missing: [] } }, { trend: CHART_TREND_HL2 });
     const shown = (i: number) => analyzeObo(ctx, bars[i].time + 3600).find((a) => a.tf === 'H1')!.candidate;
-    expect(tradeOf(shown(192))).toEqual({ entryIdx: 171, status: 'open', end: null });
-    expect(tradeOf(shown(193))).toEqual({ entryIdx: 171, status: 'target', end: 193 });
-    expect(shown(193).verdict).toBe('valid');
+    for (const i of [171, 192, 193]) expect(tradeOf(shown(i)), `Kerze ${i}: kein Handel`).toBeNull();
+    expect(tradeOf(shown(48))).toEqual({ entryIdx: 45, status: 'open', end: null });
+    expect(tradeOf(shown(49))).toEqual({ entryIdx: 45, status: 'target', end: 49 });
     expect(tradeOf(shown(220))).toEqual({ entryIdx: 216, status: 'open', end: null });
     expect(tradeOf(shown(221))).toEqual({ entryIdx: 216, status: 'stopped', end: 221 });
-    for (const i of [194, 200, 222, 230]) {
+    for (const i of [50, 60, 100, 194, 200, 222, 230]) {
       const t = tradeOf(shown(i));
       expect(t === null || t.end === null || t.end >= i, `Kerze ${i}: beendeter Handel gezeigt ${JSON.stringify(t)}`).toBe(true);
     }
