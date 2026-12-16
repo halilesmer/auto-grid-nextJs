@@ -150,8 +150,8 @@ export function zoneGeometry(bars: Bars, i: number, side: ZoneSide): ZoneGeometr
     rule = 'wickless';
     uNear = uExtreme - (left ? FRZ_PARAMS.wicklessDepth * span(left) : 0);
   } else if (manipulation && (left || right)) {
-    // Zone zwischen der Körperkante der Fraktalkerze (innen) und dem äußersten Dochtende der direkten Nachbarn (außen),
-    // höchstens bis zum eigenen Dochtende (1214-A2.8.2)
+    // Außenkante: äußerstes Dochtende der direkten Nachbarn, höchstens das eigene Dochtende (1214-A2.8.2).
+    // Innenkante: die innere der beiden Körperkanten, der eigenen und der äußersten Körperkante der Nachbarn
     rule = 'manipulation';
     const own = outward(side, bodyEdge(b, side));
     const neighbors = [left, right].filter((x): x is FormationBar => x !== undefined);
