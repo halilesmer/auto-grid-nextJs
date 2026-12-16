@@ -420,30 +420,15 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await expect(page.getByTestId('chart-card-open')).toBeHidden();
   });
 
-  for (const [name, size] of [['375 px', { width: 375, height: 812 }], ['1440 px', { width: 1440, height: 900 }]] as const) {
-    test(`Der Datenhinweis ist ein Einzeilen-Chip links oben; Klick öffnet den Text, Escape schließt (${name})`, { tag: '@UI-22' }, async ({ page, worker }) => {
-      await page.setViewportSize(size);
-      await open(page, worker, '&symbol=EURUSD');
-      const chip = page.getByTestId('data-quality-chip');
-      await expect(chip).toBeVisible();
-      await expect(chip).toContainText(msg('analysis.data.scroll.title'));
-      await expect(chip).toHaveAttribute('aria-expanded', 'false');
-      const box = (await chip.boundingBox())!;
-      // One line: a pill of at most 24 px, at the top left of the chart (right of the drawing rail)
-      expect(box.height).toBeLessThanOrEqual(24);
-      expect(box.x).toBeGreaterThanOrEqual(52);
-      await expect(page.getByTestId('data-quality-chip-text')).toHaveCount(0);
-      await chip.click();
-      await expect(chip).toHaveAttribute('aria-expanded', 'true');
-      // The full text follows the date (the date itself depends on the clock)
-      await expect(page.getByTestId('data-quality-chip-text')).toContainText(msg('analysis.data.scroll.textAll', { from: '@@' }).split('@@')[1].trim())
-      await expect(page.getByTestId('data-quality-chip-text')).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(page.getByTestId('data-quality-chip-text')).toHaveCount(0);
-      await expect(chip).toHaveAttribute('aria-expanded', 'false');
-      expect(await noOverflow(page)).toBe(true);
-    });
-  }
+  // 1216-A2.2: the first load of "Tümü" is one page; the chart says nothing about it (the left edge shows the loading and the start)
+  test('Kein Hinweis „ältere Kerzen beim Scrollen“ über dem Chart', { tag: '@UI-22' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, worker, '&symbol=EURUSD');
+    await expect(page.getByTestId('analysis-chart')).toHaveAttribute('data-bars', /^[1-9]/);
+    await expect(page.getByTestId('data-quality-chip')).toHaveCount(0);
+    await expect(page.getByTestId('data-quality-chip-box')).toHaveCount(0);
+    expect(await noOverflow(page)).toBe(true);
+  });
   test('Gleiche Kerzen-Anfragen werden geteilt: nach 60 s ein Nachladen je Zeitrahmen und Ende, nicht eines je Hook', { tag: '@UI-22' }, async ({ page, worker }) => {
     // 1107-A21.19: chart, formation search and trend line read the same H4 range; they share one request and one 60-second refresh
     await page.clock.install();

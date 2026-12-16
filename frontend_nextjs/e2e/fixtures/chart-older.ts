@@ -1,6 +1,5 @@
 import type { Page } from '@playwright/test';
 import { expect } from './test';
-import { msg } from './i18n';
 
 /**
  * Hilfen für die ANA-27-Tests (ältere Kerzen laden beim Scrollen nach links): Ziehen mit der Maus (ein waagerechtes Rad scrollt
@@ -104,8 +103,6 @@ export async function openNearLeftEdge(
   await page.goto(url);
   const chart = page.getByTestId('analysis-chart');
   await expect(chart).toHaveAttribute('data-bars', initialBars);
-  // Zuerst ist der Zeitraum gekürzt: der Hinweis sagt, dass ältere Kerzen beim Scrollen kommen
-  await expect(page.getByTestId('data-quality')).toContainText(msg('analysis.data.scroll.title'));
   const loadedFrom = Math.min(...worker.ratesQueries.map((q) => Number(new URLSearchParams(q).get('from'))));
   if (Object.keys(extra).length > 0) {
     const key = (await page.getByTestId('chart-workspace').getAttribute('data-context'))!;

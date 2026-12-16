@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { t } from '@/i18n';
 import { runningBar, type Bar, type MissingRange } from '@/lib/analysis/candles';
 import type { ContextInput } from '@/lib/formation/context';
@@ -10,9 +10,8 @@ import { splitDaily } from '@/lib/formation/weekly';
 import { scanTime, type ScanHit } from '@/lib/formation/scan';
 import { entryRuleOn } from '@/lib/formation/entryRuleSwitch';
 import { runScan, type ScanAtr, type ScanRequest, type ScanResponse } from '@/lib/formation/scanRun';
+import { recallFreshScan, rememberScan, scanMemoryKey, scanTrendKey, subscribeScanMemory } from '@/lib/formation/scanMemory';
 import { scanSignature } from '@/lib/formation/scanKey';
-import { trendFingerprint } from '@/lib/formation/trdPath';
-import { rulesKeySuffix } from '@/lib/formation/rules';
 import { useUserPrefsStore } from '@/store/useUserPrefsStore';
 import { pastDayEnd, pastRequestEnd } from '@/lib/formation/asOf';
 import { brokerNow, brokerToday, DAY_SEC, dayStart } from '@/lib/serverTime';
@@ -38,6 +37,8 @@ export interface FormationScan {
   running: Record<ContextTimeframe, Bar | null>;
   /** Mindestens eine Zeiteinheit hat fehlende Kerzen im geladenen Bereich (Datenlücke, ANA-04); die Seite zeigt im Vergangenheits-Stand einen Hinweis */
   hasGaps: boolean;
+  /** Treffer, ATR und Zeitpunkt kommen aus dem Gedächtnis des Tabs (1216-A2.3); die eigene Suche läuft noch oder hat noch nicht begonnen */
+  fromMemory: boolean;
 }
 
 interface Settled {
@@ -71,6 +72,8 @@ export function useFormationScan(
   pastAt: number | null = null,
   /** 1114-A1.4: ohne Freigabe (Antwort „Evet“ oder Favorit) und ohne die eigenen Kerzen des Charts gehen keine Suchanfragen los */
   enabled = true,
+  /** 1216-A2.3: die Suche ist für das Produkt freigegeben (auch wenn die Kerzen des Charts noch fehlen): ein gemerktes Ergebnis darf schon stehen */
+  allowed = enabled,
 ): FormationScan {
   const prefsSettled = useUserPrefsStore((st) => st.settled);
   const nowSec = useCallback(() => (offsetSec !== null ? brokerNow(offsetSec) : Date.now() / 1000), [offsetSec]);
@@ -91,7 +94,7 @@ export function useFormationScan(
   // Grundlage der Formationen (Trend-Einstellungen im Chart); ein Wechsel löst eine neue Suche aus
   const trend = useAnalysisPrefsStore((st) => st.trend);
   const rules = useAnalysisPrefsStore((st) => st.formationRules);
-  const trendKey = `${trendFingerprint(trend)}${rulesKeySuffix(rules)}`;
+  const trendKey = scanTrendKey(trend, rules);
   useEffect(() => { useAnalysisPrefsStore.persist.rehydrate(); }, []);
 
   const loadError = d1.error ?? h4.error ?? h1.error ?? m15.error ?? m5.error;
@@ -107,10 +110,19 @@ export function useFormationScan(
   // Ein neuer fehlender Bereich trennt Fraktal-Nachbarn: auch ohne neue Kerze neu suchen
   const gaps = [d1, h4, h1, m15, m5].map((r) => r.data?.missing.map((m) => `${m.from}-${m.to}`).join(';') ?? '').join(',');
   const key = signature !== null ? `${accountId}|${symbol}|${at}|${trendKey}|${signature}|${gaps}` : null;
+  // 1216-A2.3: das letzte Ergebnis dieses Produkts im Tab (eigene Suche oder Favoritensuche); es steht, bis die eigene Suche fertig ist
+  const memoryKey = accountId && symbol ? scanMemoryKey(accountId, symbol, pastAt, trendKey) : null;
+  // Live gilt nur ein Ergebnis, das im laufenden oder vorigen 15-Minuten-Fenster gemerkt wurde (recallFreshScan; die Favoritensuche merkt jedes Fenster
+  // neu): ein Stand von vor Stunden zeigte einige Sekunden lang ein altes Bild. Ein Stand in der Vergangenheit altert nicht
+  const remembered = useSyncExternalStore(subscribeScanMemory, () => (memoryKey ? recallFreshScan(memoryKey) : null), () => null);
+  const memo = allowed && clockReady && prefsSettled ? remembered : null;
 
   // Neuester Stand der Kerzen für die Suche, ohne sie bei jedem Nachladen neu zu starten
   const latest = useRef<ContextInput>({});
+  // Nachkommastellen zum Merken des Ergebnisses (1216-A2.3)
+  const digitsRef = useRef<number | null>(null);
   useEffect(() => {
+    digitsRef.current = m15.data?.digits ?? null;
     const input = (d: { bars: Bar[]; missing: MissingRange[] } | null) => ({ bars: d?.bars ?? [], missing: d?.missing ?? [] });
     const daily = splitDaily(d1.data?.bars ?? [], d1.data?.missing ?? []);
     latest.current = { D1: daily.d1, W1: daily.w1, H4: input(h4.data), H1: input(h1.data), M15: input(m15.data), M5: input(m5.data) };
@@ -130,6 +142,7 @@ export function useFormationScan(
     const settle = (res: ScanResponse) => {
       if (cancelled) return;
       setSettled((prev) => ({ key, hits: res.ok ? res.hits : [], atr: res.ok ? res.atr : {}, failed: !res.ok, scanAt: at, scanMs: res.ms, runs: (prev?.runs ?? 0) + 1 }));
+      if (res.ok && memoryKey) rememberScan(memoryKey, { hits: res.hits, atr: res.atr, scanAt: at, scanMs: res.ms, digits: digitsRef.current, savedAt: Date.now() / 1000 });
     };
     // Die Rechnung läuft im Web Worker (1114-A1.5); ohne Worker (alte Umgebung) nach dem nächsten Anstrich im Hauptthread
     let instance: Worker | null = null;
@@ -154,7 +167,7 @@ export function useFormationScan(
       instance.removeEventListener('message', onMessage);
       instance.removeEventListener('error', onError);
     };
-  }, [key, at, symbol, trend, rules]);
+  }, [key, at, symbol, trend, rules, memoryKey]);
 
   // Gemeinsamer Preis: Schluss der laufenden M15-Kerze, so zeigen alle Zeiteinheiten denselben aktuellen Preis
   const price = pastAt === null && lastM15 && lastM15.time === m15.data?.liveFrom ? lastM15.close : null;
@@ -166,21 +179,24 @@ export function useFormationScan(
   }), [d1.data, h4.data, h1.data, m15.data, price]);
 
   const current = settled && settled.key === key ? settled : null;
+  // Ohne eigenes Ergebnis für diese Kerzen: das gemerkte (gleiches Produkt, gleicher Zeitpunkt, gleicher Trend-/Regelstand)
+  const shown = current ?? memo;
   // Ein Stand vor der ersten M15-Kerze des Verlaufs: nichts zu suchen, die Seite zeigt den Lückenhinweis statt ewig zu laden (A13.6.5)
   const beforeHistory = pastAt !== null && m15.data !== null && m15.data.bars.length === 0;
   // Bei jedem Render übersetzt, damit ein Sprachwechsel die stehende Meldung mitnimmt
   const scanError = current?.failed ? t('formation.scan.badData') : null;
   return {
-    loading: ready && !loadError && !current && !beforeHistory,
+    loading: ready && !loadError && !shown && !beforeHistory,
     error: loadError ?? scanError,
-    hits: current?.hits ?? NO_HITS,
-    atr: current?.atr ?? NO_ATR,
-    scanAt: current?.scanAt ?? null,
-    scanMs: current?.scanMs ?? null,
+    hits: shown?.hits ?? NO_HITS,
+    atr: shown?.atr ?? NO_ATR,
+    scanAt: shown?.scanAt ?? null,
+    scanMs: shown?.scanMs ?? null,
     scanRuns: settled?.runs ?? 0,
     ratesReady: allLoaded,
-    digits: m15.data?.digits ?? null,
+    digits: m15.data?.digits ?? memo?.digits ?? null,
     running,
     hasGaps: beforeHistory || gaps.replace(/[,]/g, '') !== '',
+    fromMemory: current === null && memo !== null,
   };
 }
