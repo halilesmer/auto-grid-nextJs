@@ -2,12 +2,15 @@
  * Butterfly und Crab, Entscheidungen 1209-A16/A20 (Halil, 2026-12-09): Einstieg an der Berührung nur bei RSI-Extrem am D, sonst am Schluss der
  * Umkehrkerze der tieferen Zeiteinheit (SIG-05); BUT-15 liest in D1 die W1; CRB-15 gilt ab H4; Pflicht-Berührungen mit 1 Pip Toleranz; SIG-38.
  * Kauf-Butterfly X 100, A 130, B 106, C 120.16, D 91.8; Kauf-Crab X 100, A 130, B 112, C 123.68, D 81.4; 1 Pip = 0.01 (Symbol TEST).
+ * 1216-A14.1.2 (Halil, 2026-12-16): sperrt SIG-38 den Einstieg an der Berührung, wartet die Formation auf die Umkehrkerze (im Aufbau), auch bei „touch“.
  * FRM-13 Formationserkennung: Butterfly; FRM-14 Crab
  */
 import { expect, test } from '@playwright/test';
 import { TIMEFRAME_SEC } from '../../src/lib/analysis/candles';
 import { checkButCandidate } from '../../src/lib/formation/butChecks';
 import { FormationContext, type ContextInput } from '../../src/lib/formation/context';
+import { DEFAULT_FORMATION_RULES, type FormationRules } from '../../src/lib/formation/rules';
+import { SIG38_WAIT } from '../../src/lib/formation/xabcd';
 import { checkCrbCandidate } from '../../src/lib/formation/crbChecks';
 import { scanFormations } from '../../src/lib/formation/scan';
 import type { Candidate } from '../../src/lib/formation/types';
@@ -31,17 +34,17 @@ type Tf = (typeof LADDER)[number]['tf'];
 type Check = typeof checkButCandidate;
 type Frames = Partial<Record<Frame, Row[]>>;
 
-const contextOf = (tf: Tf, own: Row[], others: Frames) => {
+const contextOf = (tf: Tf, own: Row[], others: Frames, rules?: FormationRules) => {
   const bars: ContextInput = { [tf]: barsOf(own, STEP[tf]) };
   for (const k of Object.keys(others) as Frame[]) bars[k] = barsOf(others[k]!, STEP[k]);
-  return new FormationContext('TEST', bars, { trend: FIXTURE_TREND });
+  return new FormationContext('TEST', bars, { trend: FIXTURE_TREND, ...(rules ? { rules } : {}) });
 };
 
 /** Prüft die Punkte `at` einer Kauf-Formation aus `own` in `tf`; `others` sind die weiteren geladenen Zeiteinheiten */
-function runIn(check: Check, own: Row[], at: At, tf: Tf, others: Frames = {}, buy = true): Candidate {
+function runIn(check: Check, own: Row[], at: At, tf: Tf, others: Frames = {}, buy = true, rules?: FormationRules): Candidate {
   const point = (key: 'x' | 'a' | 'b' | 'c' | 'd', high: boolean) => ({ time: at[key]! * STEP[tf], price: high === buy ? own[at[key]!][1] : own[at[key]!][2] });
   const pts = { tf, x: point('x', false), a: point('a', true), b: point('b', false), c: point('c', true), d: point('d', false) };
-  return check(contextOf(tf, own, others), END, pts);
+  return check(contextOf(tf, own, others, rules), END, pts);
 }
 
 /** Langer Zug C → D: gleichmäßige Kerzen, RSI(7) am D im Extrem, die Berührung ist die Kerze von D */
@@ -159,14 +162,40 @@ for (const f of FORMS) {
   });
 
   test.describe(`${f.code}: SIG-38`, () => {
+    const wait = { entry: SIG38_WAIT, stop: SIG38_WAIT, tp1: SIG38_WAIT };
     for (const { tf } of LADDER) {
-      f.tag(`${f.code} ${tf}: volumenstarke Kerze gegen den Kauf vor der Berührung sperrt den Einstieg an der Berührung`, () => {
-        const c = runIn(f.check, withWide(plainRows(f.points), AT.d! - 1), AT, tf, lowerOf(tf, D, AT.d! + 2, AT).frames);
+      // 1216-A14.1.2: die Sperre an der Berührung macht die Formation nicht ungültig und lässt sie nicht ohne Einstieg gültig: sie wartet auf die Umkehrkerze
+      f.tag(`${f.code} ${tf}: volumenstarke Kerze gegen den Kauf vor der Berührung → kein Einstieg an der Berührung, Einstieg am Schluss der Umkehrkerze`, () => {
+        const rows = withWide(plainRows(f.points), AT.d! - 1);
+        const c = runIn(f.check, rows, AT, tf, lowerOf(tf, D, AT.d! + 2, AT).frames);
         expect(state(c, f.rsi)).toBe(M);
-        expect([c.trade!.entry, c.trade!.stop, c.trade!.tp1, c.trade!.reason]).toEqual([null, null, null, { entry: 'SIG-38', stop: 'SIG-38', tp1: 'SIG-38' }]);
+        expect(trade(c)).toEqual([rows[AT.d! + 2][3], AT.d! + 2]);
+        expect(c.verdict).toBe('valid');
+      });
+
+      f.tag(`${f.code} ${tf}: volumenstarke Kerze gegen den Kauf vor der Berührung, keine Umkehrkerze → im Aufbau, Grund SIG-38`, () => {
+        const c = runIn(f.check, withWide(plainRows(f.points), AT.d! - 1), AT, tf, lowerOf(tf, D, null, AT).frames);
+        expect(state(c, f.rsi)).toBe(M);
+        expect([c.trade!.entry, c.trade!.stop, c.trade!.tp1, c.trade!.reason]).toEqual([null, null, null, wait]);
+        expect(c.verdict).toBe('forming');
         for (const id of f.lines) expect(c.drawings.map((d) => d.id)).not.toContain(id);
       });
     }
+
+    f.tag(`${f.code}: Einstellung „an der Berührung“ wartet nach SIG-38 ebenso auf die Umkehrkerze (1216-A14.1.2.1)`, () => {
+      const rules: FormationRules = { ...DEFAULT_FORMATION_RULES, harmonicEntry: 'touch' };
+      const rows = withWide(plainRows(f.points), AT.d! - 1);
+      const waiting = runIn(f.check, rows, AT, 'H4', lowerOf('H4', D, null, AT).frames, true, rules);
+      expect([waiting.trade!.entry, waiting.trade!.reason, waiting.verdict]).toEqual([null, wait, 'forming']);
+      const entered = runIn(f.check, rows, AT, 'H4', lowerOf('H4', D, AT.d! + 2, AT).frames, true, rules);
+      expect(trade(entered)).toEqual([rows[AT.d! + 2][3], AT.d! + 2]);
+    });
+
+    f.tag(`${f.code}: Einstellung „nur RSI“ kennt keine Umkehrkerze: nach SIG-38 kein Einstieg`, () => {
+      const rules: FormationRules = { ...DEFAULT_FORMATION_RULES, harmonicEntry: 'rsi' };
+      const c = runIn(f.check, withWide(plainRows(f.points), AT.d! - 1), AT, 'H4', lowerOf('H4', D, AT.d! + 2, AT).frames, true, rules);
+      expect([c.trade!.entry, c.trade!.reason]).toEqual([null, { entry: 'SIG-38', stop: 'SIG-38', tp1: 'SIG-38' }]);
+    });
 
     f.tag(`${f.code}: der Umkehrweg liest SIG-38 nicht (wie ABCD-27)`, () => {
       const rows = withWide(noisy(f.points), SHORT.d! - 1);

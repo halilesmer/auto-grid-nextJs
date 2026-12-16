@@ -3,7 +3,9 @@
  * sonst Einstieg am Schluss der ersten Kerze, zu deren Schluss eine Umkehrkerze am D steht, gesucht wie beim Umkehrweg von AB=CD (Formations-Zeiteinheit
  * und nächsttiefere, unter M15 ist das M5), Stop 1:1; ohne beides kein Einstieg (die Formation wartet). BUT-16 und CRB-16 bleiben eigene Zeilen
  * (nur die tiefere Zeiteinheit).
- * SIG-38 sperrt nur den Einstieg an der Berührung (wie ABCD-27); beide Formationen kennen keine Ausnahme.
+ * SIG-38 sperrt nur den Einstieg an der Berührung (wie ABCD-27); beide Formationen kennen keine Ausnahme. Gesperrt wartet die Formation auf die Umkehrkerze
+ * (1216-A14.1.2, Halil 2026-12-16): sie bleibt im Aufbau, bis eine kommt, statt ohne Einstieg gültig zu stehen; der Handelsblock nennt den Grund (`SIG38_WAIT`).
+ * Das gilt auch für die Einstellung „an der Berührung“ (1216-A14.1.2.1); „nur RSI“ kennt keine Umkehrkerze und bleibt ohne Einstieg.
  * Alles hängt nur an Kerzen bis zur Einstiegskerze: spätere Kerzen ändern einen Einstieg nicht.
  */
 import { TIMEFRAME_SEC } from '../analysis/candles';
@@ -17,7 +19,7 @@ import { emergencyStopOf, fibPrice, targetEnd } from './trade';
 import { tradeStatusOf } from './tradeStatus';
 import { harmonicFreeze, harmonicStop, harmonicTrade, type FibRun, type HarmonicFreeze, type TradeInput, withTrade } from './tradeApply';
 import { TRADE_RULES, type Candidate, type CheckState, type FormationBar, type Side } from './types';
-import { SIG38_NO_TRADE, sig38Blocks, type XabcdShape } from './xabcd';
+import { SIG38_NO_TRADE, SIG38_WAIT, sig38Blocks, type XabcdShape } from './xabcd';
 
 export interface HarmonicEntry {
   /** Handelsblock; null: die Umkehrkerze steht, aber das Ziel liegt schon hinter ihrem Schluss (wie AB=CD, Entscheidung 4): kein Handelsblock */
@@ -138,8 +140,11 @@ export function harmonicEntry(
 
   // Einstiegsweg nach Einstellung (1208-A8): an der Berührung bei RSI im Extrem (Regelbuch und „nur RSI“) oder ohne Bedingung; „nur RSI“ kennt keine Umkehrkerze
   const mode = env.rules.harmonicEntry;
-  if (mode === 'touch' || (mode !== 'reversal' && extreme)) {
-    if (sig38Blocks(view, es, freeze.idx)) return { ...none, input: SIG38_NO_TRADE, rsi };
+  const atTouch = mode === 'touch' || (mode !== 'reversal' && extreme);
+  // SIG-38 sperrt den Einstieg an der Berührung: mit Umkehrweg wartet die Formation auf die Umkehrkerze (1216-A14.1.2), „nur RSI“ bleibt ohne Einstieg
+  const vetoed = atTouch && sig38Blocks(view, es, freeze.idx);
+  if (vetoed && mode === 'rsi') return { ...none, input: SIG38_NO_TRADE, rsi };
+  if (atTouch && !vetoed) {
     const stop = harmonicStop(a, freeze, o.targets.stop);
     return {
       ...none,
@@ -159,8 +164,10 @@ export function harmonicEntry(
 
   const turn = firstTurn(env, tf, s, freeze.idx);
   if (!turn) {
-    const wait = { entry: o.reversalRule, stop: o.reversalRule, tp1: o.reversalRule };
-    return { ...none, input: { entry: null, stop: null, tp1: null, reason: wait }, waiting: true };
+    const why = vetoed ? SIG38_WAIT : o.reversalRule;
+    const wait = { entry: why, stop: why, tp1: why };
+    // nach der SIG-38-Sperre zeigt die RSI-Zeile weiter den Wert an der Berührung
+    return { ...none, input: { entry: null, stop: null, tp1: null, reason: wait }, waiting: true, ...(vetoed ? { rsi } : {}) };
   }
   const T = o.targets;
   const entry = bars[turn.idx].close;

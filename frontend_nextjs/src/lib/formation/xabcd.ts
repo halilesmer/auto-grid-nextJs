@@ -979,3 +979,6 @@ export function sig38BlocksAtTouch(
 
 /** Handelsblock bei verbotenem Einstieg (SIG-38): kein Einstieg, kein Stop, kein TP1; das Urteil der Formation bleibt */
 export const SIG38_NO_TRADE = { entry: null, stop: null, tp1: null, reason: { entry: 'SIG-38', stop: 'SIG-38', tp1: 'SIG-38' } };
+
+/** Grund ohne Einstieg (1216-A14.1.2): SIG-38 hat den Einstieg an der Berührung gesperrt, die Formation wartet auf die Umkehrkerze (Butterfly, Crab) */
+export const SIG38_WAIT = 'SIG-38.wait';

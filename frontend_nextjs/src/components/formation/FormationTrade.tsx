@@ -11,6 +11,7 @@ import { ruleText } from '@/lib/formation/ruleTexts';
 import type { ScanHit } from '@/lib/formation/scan';
 import { CRV_EPS as EPS, outcomesOf, pipSizeOf, realizedOutcomesOf, tradeMetrics } from '@/lib/formation/trade';
 import { singleTargetView, tdfTargetNote } from '@/lib/formation/tradeView';
+import { SIG38_WAIT } from '@/lib/formation/xabcd';
 import { cn } from '@/lib/utils';
 
 /**
@@ -74,6 +75,12 @@ export function FormationTrade({ hit, digits, nowSec }: { hit: ScanHit; digits: 
     if (blocked.by === 'spread') return t('formation.trade.status.none.spread');
     if (blocked.by === 'invalid') return t('formation.trade.status.none.invalid', { rule: blocked.rule ? (ruleText(locale, blocked.rule) ?? blocked.rule) : '—' });
     return t('formation.trade.status.none.crv');
+  })();
+  // Statuszeile: „İşlem yok“ bzw. „Dönüş mumu bekleniyor“ (`blocked`); nach der SIG-38-Sperre an der Berührung (1216-A14.1.2) dieselbe Wartezeile, nur Anzeige
+  const statusLine = ((): { wait: boolean; by: string; sub: string; hint: MessageKey } | null => {
+    if (blocked) return { wait: blocked.wait === true, by: blocked.by, sub: blockedSub, hint: blocked.wait ? 'formation.trade.status.wait.hint' : 'formation.trade.status.none.hint' };
+    if (trade.reason.entry === SIG38_WAIT) return { wait: true, by: 'sig38', sub: t('formation.trade.status.wait.sig38'), hint: 'formation.trade.status.wait.sig38.hint' };
+    return null;
   })();
   const outcomes = outcomesOf(trade, candidate.side);
   // Ohne Einstieg (1214-A2.5.1: Formation am Einstieg ungültig) zeigt der Block keinen Stand, auch wenn der Treffer einen trägt
@@ -319,29 +326,29 @@ export function FormationTrade({ hit, digits, nowSec }: { hit: ScanHit; digits: 
           <InfoHint hint={t('formation.trade.veto.hint')} className="text-danger" />
         </div>
       )}
-      {blocked && (
+      {statusLine && (
         <div
           data-testid="trade-status"
-          data-status={blocked.wait ? 'wait' : 'none'}
-          data-block={blocked.by}
-          className={cn('flex flex-wrap items-center gap-1.5 border-b px-2.5 py-2', blocked.wait ? 'border-border bg-muted/40' : 'border-warning/35 bg-warning/10')}
+          data-status={statusLine.wait ? 'wait' : 'none'}
+          data-block={statusLine.by}
+          className={cn('flex flex-wrap items-center gap-1.5 border-b px-2.5 py-2', statusLine.wait ? 'border-border bg-muted/40' : 'border-warning/35 bg-warning/10')}
         >
-          {blocked.wait ? (
+          {statusLine.wait ? (
             <Clock size={13} aria-hidden="true" className="shrink-0 text-info" />
           ) : (
             <TriangleAlert size={13} aria-hidden="true" className="shrink-0 text-warning" />
           )}
           <span className="min-w-0 flex-1">
-            <span className={cn('text-xs font-semibold', !blocked.wait && 'text-warning')}>{t(blocked.wait ? 'formation.trade.status.wait' : 'formation.trade.status.none')}</span>
+            <span className={cn('text-xs font-semibold', !statusLine.wait && 'text-warning')}>{t(statusLine.wait ? 'formation.trade.status.wait' : 'formation.trade.status.none')}</span>
             <span data-testid="trade-status-sub" className="text-[11.5px] text-muted-foreground">
               {' · '}
-              {blockedSub}
+              {statusLine.sub}
             </span>
           </span>
-          <InfoHint hint={t(blocked.wait ? 'formation.trade.status.wait.hint' : 'formation.trade.status.none.hint')} />
+          <InfoHint hint={t(statusLine.hint)} />
         </div>
       )}
-      {early && !blocked && (
+      {early && !statusLine && (
         <div data-testid="trade-status" data-status="early" className="flex flex-wrap items-center gap-1.5 border-b border-info/35 bg-info/10 px-2.5 py-2">
           <Undo2 size={13} strokeWidth={2.5} aria-hidden="true" className="shrink-0 text-info" />
           <span className="min-w-0 flex-1">
