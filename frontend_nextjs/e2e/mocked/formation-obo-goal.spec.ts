@@ -17,8 +17,9 @@ test.beforeEach(({ page }) => noPriceClock(page));
 
 for (const theme of ['light', 'dark']) {
   for (const c of [
-    { name: 'verkauf', file: 'obo-sell-h4-01', iso: '2025-11-21T20:00' },
-    { name: 'kauf', file: 'obo-buy-h4-01', iso: '2025-10-18T00:00' },
+    // Kâr/zarar oranı ≥ 1 (2,91 und 1,21), siehe formation-obo-goal-lib.spec.ts
+    { name: 'verkauf', file: 'obo-gone-h4-01', iso: '2026-01-05T04:00' },
+    { name: 'kauf', file: 'obo-buy-h4-01', iso: '2025-11-18T00:00' },
   ]) {
     test(`offener OBO-Handel (${c.name}, ${theme}): Pfeil zum Ziel, Ring und Abzeichen auf der Seite`, { tag: ['@FRM-71', '@FRM-10'] }, async ({ page, worker }) => {
       const path = `e2e/fixtures/formation/${c.file}.json`;

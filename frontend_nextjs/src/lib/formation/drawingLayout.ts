@@ -195,6 +195,8 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
   const out: DrawingGroup[] = [];
   // 1213-A1.3: bei offenem TDF-/OBO-Handel ersetzt der Zielpfeil (`layoutDArrow`) die Messlinie vom LOW, den 4. Punkt des Zickzacks
   const goalShown = opts !== undefined && openTargetOf(candidate, form) !== null;
+  // 1214-A2.6: schon gesetzte Zonenschriften (Kästen); eine neue Schrift weicht ihnen aus
+  const placedZoneLabels: { left: number; right: number; baseline: number }[] = [];
 
   for (const d of candidate.drawings) {
     const prims = primsOf(d);
@@ -270,6 +272,19 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
           return [{ left: p.px - 4, right: p.px - 4 + name.length * 7, baseline: p.py + (high ? -9 : 17) }];
         });
       });
+    // Zielpfeil (1214-A2.7.1): die Schrift steht nicht auf dem Weg von B zum Ziel (Pfeil: x von B bis zur letzten Kerze, Höhe von B bis zum Ziel, je LABEL_GAP Rand für das Verschieben durch `separateLabels`)
+    const goal = goalShown ? openTargetOf(candidate, form) : null;
+    const gx = [goal ? x(goal.from.time) : null, x(lastBar.time)].filter((v): v is number => v !== null);
+    const gy = goal ? [y(goal.from.price), y(goal.target)].filter((v): v is number => v !== null) : [];
+    // Zielring und Abzeichen „hedefe n pip“ (dArrow.ts: unter dem Ring beim Verkauf, darüber beim Kauf, bis rund 150 px links der letzten Kerze): Fläche am Ziel, 40 px hoch auf der Seite des Abzeichens
+    const gTarget = goal ? y(goal.target) : null;
+    const lastPx = x(lastBar.time);
+    const onBadge = (left: number, baseline: number) => {
+      if (gTarget === null || lastPx === null) return false;
+      const [y1, y2] = candidate.side === 'sell' ? [gTarget - 8, gTarget + 40] : [gTarget - 40, gTarget + 8];
+      return left < lastPx + 30 && lastPx - 160 < left + w && baseline - 10 < y2 && y1 < baseline + 3;
+    };
+    const onArrow = (left: number, baseline: number) => onBadge(left, baseline) || gx.length > 0 && gy.length === 2 && left - 4 < Math.max(...gx) + 4 && Math.min(...gx) - 4 < left + w && baseline - 10 < Math.max(...gy) + LABEL_GAP && Math.min(...gy) - LABEL_GAP < baseline + 3;
     const hitsName = (left: number, baseline: number) => names.some((n) => n.left < left + w + 2 && left < n.right + 2 && n.baseline - 10 < baseline + 3 && baseline - 10 < n.baseline + 3);
     const covers = (left: number, baseline: number) => hitsName(left, baseline) || dots.some((p) => p.px > left - 8 && p.px < left + w + 8 && p.py > baseline - 22 && p.py < baseline + 10);
     const spots = [
@@ -282,15 +297,25 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
       { x: z.x2 - 6, y: z.top - 4, anchor: 'end' as const },
       { x: z.x1 + 6, y: z.bottom - 4, anchor: 'start' as const },
       { x: z.x2 - 6, y: z.bottom - 4, anchor: 'end' as const },
-      // sehr flache Zone im dichten Chart: Schritt für Schritt weiter weg, oben und unten
-      ...Array.from({ length: 8 }, (_, k) => [
+      // sehr flache Zone im dichten Chart: Schritt für Schritt (16 px, höchstens 5 Schritte) weiter weg, oben und unten
+      ...Array.from({ length: 5 }, (_, k) => [
         { x: z.x1 + 6, y: z.top - 20 - 16 * k, anchor: 'start' as const },
         { x: z.x2 - 6, y: z.top - 20 - 16 * k, anchor: 'end' as const },
         { x: z.x1 + 6, y: z.bottom + 30 + 16 * k, anchor: 'start' as const },
         { x: z.x2 - 6, y: z.bottom + 30 + 16 * k, anchor: 'end' as const },
       ]).flat(),
     ];
-    return spots.find((sp) => !covers(sp.anchor === 'start' ? sp.x : sp.x - w, sp.y)) ?? spots[0];
+    // Der Kasten liegt im Zeichenbereich (0 bis Breite, ohne Preisachse) und deckt keine schon gesetzte Zonenschrift (zwei Zeilen brauchen LABEL_GAP: `separateLabels` schiebt rechts ausgerichtete Schriften sonst auseinander)
+    const leftOf = (sp: { x: number; anchor: 'start' | 'end' }) => (sp.anchor === 'start' ? sp.x : sp.x - w);
+    const free = (sp: { x: number; y: number; anchor: 'start' | 'end' }) => {
+      const left = leftOf(sp);
+      return left >= 0 && left + w <= width && !covers(left, sp.y) && !onArrow(left, sp.y) && !placedZoneLabels.some((q) => q.left < left + w + 2 && left < q.right + 2 && Math.abs(sp.y - q.baseline) < LABEL_GAP);
+    };
+    // Ohne freie Stelle: die erste, in den Zeichenbereich geschoben
+    const found = spots.find(free) ?? { ...spots[0], x: Math.max(0, Math.min(width - w, leftOf(spots[0]))) + (spots[0].anchor === 'end' ? w : 0) };
+    const left = leftOf(found);
+    placedZoneLabels.push({ left, right: left + w, baseline: found.y });
+    return found;
   }
 
   function primsOf(d: Drawing): Prim[] {
