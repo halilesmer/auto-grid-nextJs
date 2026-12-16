@@ -85,17 +85,21 @@ export function expectedD(c: Candidate, form: ScanFormation, after?: { time: num
 }
 
 /**
- * Trendfortsetzung mit offenem Handel (1213-A1.3): LOW (dritter Punkt von Z-TDF-03) und das Ziel (Z-TDF-09); null sonst.
- * Eine Quelle für den Zielpfeil und für die Messlinie, die er ersetzt.
+ * Offener Handel mit Zielpfeil: Trendfortsetzung (1213-A1.3) und Kopf-Schulter (1214-A2.7.1). `from` ist der Strukturpunkt, an dem der Pfeil beginnt
+ * (TDF: LOW, dritter Punkt von Z-TDF-03; OBO: B, dritter Punkt von Z-OBO-04), `target` das Ziel (Z-TDF-09 bzw. Z-OBO-05); null sonst.
+ * Eine Quelle für den Zielpfeil und für die Messlinie, die er ersetzt (`breakout`: OBO, für den Hinweistext).
  */
-export function openTargetOf(c: Candidate, form: ScanFormation): { low: Anchor; target: number } | null {
+export function openTargetOf(c: Candidate, form: ScanFormation): { from: Anchor; target: number; breakout: boolean } | null {
   const trade = c.trade;
-  if (form !== 'TDF' || c.verdict !== 'valid' || trade?.entry === null || trade?.entry === undefined) return null;
-  // Flagge: nach TP1 läuft der Handel weiter zur Masthöhe. Ohne Stand kein Handel (1214-A2.1: z. B. beide Ziele hinter dem Einstieg), also kein Zielpfeil
-  if (!trade.status || (trade.status.kind !== 'open' && trade.status.kind !== 'tp1')) return null;
-  const low = c.drawings.find((d) => d.id === 'Z-TDF-03')?.anchors[2];
-  const target = c.drawings.find((d) => d.id === 'Z-TDF-09')?.anchors[0]?.price;
-  return low && target !== undefined ? { low, target } : null;
+  if ((form !== 'TDF' && form !== 'OBO') || c.verdict !== 'valid' || trade?.entry === null || trade?.entry === undefined) return null;
+  // Ohne Stand kein Handel (1214-A2.1/A2.3.1/A14.2.1: Ziel hinter dem Einstieg, Kopf zu kurz), also kein Zielpfeil.
+  // Flagge: nach TP1 läuft der Handel weiter zur Masthöhe; Kopf-Schulter hat nur ein Ziel, also nur `open`
+  const kind = trade.status?.kind;
+  if (kind !== 'open' && !(form === 'TDF' && kind === 'tp1')) return null;
+  const [lineId, targetId] = form === 'TDF' ? ['Z-TDF-03', 'Z-TDF-09'] : ['Z-OBO-04', 'Z-OBO-05'];
+  const from = c.drawings.find((d) => d.id === lineId)?.anchors[2];
+  const target = c.drawings.find((d) => d.id === targetId)?.anchors[0]?.price;
+  return from && target !== undefined ? { from, target, breakout: form === 'OBO' } : null;
 }
 
 /** Neigung des Abstandspfeils (1208-A3.4): waagerechter Weg = 30 % des senkrechten */
@@ -189,8 +193,10 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
   const reached = final !== undefined && zigzag !== undefined && zigzag.anchors.some((a) => a.time === final.time && a.price === final.price);
   const forming = candidate.verdict === 'forming' && !reached;
   const out: DrawingGroup[] = [];
-  // 1213-A1.3: bei offenem TDF-Handel ersetzt der Zielpfeil (`layoutDArrow`) die Messlinie vom LOW, den 4. Punkt des Zickzacks
+  // 1213-A1.3: bei offenem TDF-/OBO-Handel ersetzt der Zielpfeil (`layoutDArrow`) die Messlinie vom LOW, den 4. Punkt des Zickzacks
   const goalShown = opts !== undefined && openTargetOf(candidate, form) !== null;
+  // 1214-A2.6: schon gesetzte Zonenschriften (Kästen); eine neue Schrift weicht ihnen aus
+  const placedZoneLabels: { left: number; right: number; baseline: number }[] = [];
 
   for (const d of candidate.drawings) {
     const prims = primsOf(d);
@@ -250,15 +256,66 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
       const py = y(a.price);
       return px === null || py === null ? [] : [{ px, py }];
     });
-    const covers = (left: number, baseline: number) => dots.some((p) => p.px > left - 8 && p.px < left + w + 8 && p.py > baseline - 22 && p.py < baseline + 10);
+    // 1214-A2.6: auch die Namen der Punkte (K, RS …) belegen Platz: 9 px über dem Punkt, bei einem tieferen Punkt 17 px darunter (wie im Zickzack), fett
+    const names = candidate.drawings
+      .filter((d) => d.tool === 'zigzag')
+      .flatMap((d) => {
+        const ok = d.anchors.flatMap((a) => {
+          const px = x(a.time);
+          const py = y(a.price);
+          return px === null || py === null ? [] : [{ a, px, py }];
+        });
+        return ok.flatMap((p, i) => {
+          const name = pointName(candidate, p.a.time, p.a.price);
+          if (!name) return [];
+          const high = i > 0 ? p.py < ok[i - 1].py : ok.length > 1 && p.py < ok[1].py;
+          return [{ left: p.px - 4, right: p.px - 4 + name.length * 7, baseline: p.py + (high ? -9 : 17) }];
+        });
+      });
+    // Zielpfeil (1214-A2.7.1): die Schrift steht nicht auf dem Weg von B zum Ziel (Pfeil: x von B bis zur letzten Kerze, Höhe von B bis zum Ziel, je LABEL_GAP Rand für das Verschieben durch `separateLabels`)
+    const goal = goalShown ? openTargetOf(candidate, form) : null;
+    const gx = [goal ? x(goal.from.time) : null, x(lastBar.time)].filter((v): v is number => v !== null);
+    const gy = goal ? [y(goal.from.price), y(goal.target)].filter((v): v is number => v !== null) : [];
+    // Zielring und Abzeichen „hedefe n pip“ (dArrow.ts: unter dem Ring beim Verkauf, darüber beim Kauf, bis rund 150 px links der letzten Kerze): Fläche am Ziel, 40 px hoch auf der Seite des Abzeichens
+    const gTarget = goal ? y(goal.target) : null;
+    const lastPx = x(lastBar.time);
+    const onBadge = (left: number, baseline: number) => {
+      if (gTarget === null || lastPx === null) return false;
+      const [y1, y2] = candidate.side === 'sell' ? [gTarget - 8, gTarget + 40] : [gTarget - 40, gTarget + 8];
+      return left < lastPx + 30 && lastPx - 160 < left + w && baseline - 10 < y2 && y1 < baseline + 3;
+    };
+    const onArrow = (left: number, baseline: number) => onBadge(left, baseline) || gx.length > 0 && gy.length === 2 && left - 4 < Math.max(...gx) + 4 && Math.min(...gx) - 4 < left + w && baseline - 10 < Math.max(...gy) + LABEL_GAP && Math.min(...gy) - LABEL_GAP < baseline + 3;
+    const hitsName = (left: number, baseline: number) => names.some((n) => n.left < left + w + 2 && left < n.right + 2 && n.baseline - 10 < baseline + 3 && baseline - 10 < n.baseline + 3);
+    const covers = (left: number, baseline: number) => hitsName(left, baseline) || dots.some((p) => p.px > left - 8 && p.px < left + w + 8 && p.py > baseline - 22 && p.py < baseline + 10);
     const spots = [
       { x: z.x1 + 6, y: z.top + 12, anchor: 'start' as const },
       { x: z.x2 - 6, y: z.top + 12, anchor: 'end' as const },
       { x: z.x1 + 6, y: z.top - 4, anchor: 'start' as const },
       { x: z.x2 - 6, y: z.bottom + 14, anchor: 'end' as const },
       { x: z.x1 + 6, y: z.bottom + 14, anchor: 'start' as const },
+      // 1214-A2.6: sind alle fünf Stellen belegt, die übrigen Ecken der Zone (oberhalb rechts, unten innen)
+      { x: z.x2 - 6, y: z.top - 4, anchor: 'end' as const },
+      { x: z.x1 + 6, y: z.bottom - 4, anchor: 'start' as const },
+      { x: z.x2 - 6, y: z.bottom - 4, anchor: 'end' as const },
+      // sehr flache Zone im dichten Chart: Schritt für Schritt (16 px, höchstens 5 Schritte) weiter weg, oben und unten
+      ...Array.from({ length: 5 }, (_, k) => [
+        { x: z.x1 + 6, y: z.top - 20 - 16 * k, anchor: 'start' as const },
+        { x: z.x2 - 6, y: z.top - 20 - 16 * k, anchor: 'end' as const },
+        { x: z.x1 + 6, y: z.bottom + 30 + 16 * k, anchor: 'start' as const },
+        { x: z.x2 - 6, y: z.bottom + 30 + 16 * k, anchor: 'end' as const },
+      ]).flat(),
     ];
-    return spots.find((sp) => !covers(sp.anchor === 'start' ? sp.x : sp.x - w, sp.y)) ?? spots[0];
+    // Der Kasten liegt im Zeichenbereich (0 bis Breite, ohne Preisachse) und deckt keine schon gesetzte Zonenschrift (zwei Zeilen brauchen LABEL_GAP: `separateLabels` schiebt rechts ausgerichtete Schriften sonst auseinander)
+    const leftOf = (sp: { x: number; anchor: 'start' | 'end' }) => (sp.anchor === 'start' ? sp.x : sp.x - w);
+    const free = (sp: { x: number; y: number; anchor: 'start' | 'end' }) => {
+      const left = leftOf(sp);
+      return left >= 0 && left + w <= width && !covers(left, sp.y) && !onArrow(left, sp.y) && !placedZoneLabels.some((q) => q.left < left + w + 2 && left < q.right + 2 && Math.abs(sp.y - q.baseline) < LABEL_GAP);
+    };
+    // Ohne freie Stelle: die erste, in den Zeichenbereich geschoben
+    const found = spots.find(free) ?? { ...spots[0], x: Math.max(0, Math.min(width - w, leftOf(spots[0]))) + (spots[0].anchor === 'end' ? w : 0) };
+    const left = leftOf(found);
+    placedZoneLabels.push({ left, right: left + w, baseline: found.y });
+    return found;
   }
 
   function primsOf(d: Drawing): Prim[] {
@@ -267,7 +324,7 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
     const prims: Prim[] = [];
     switch (d.tool) {
       case 'zigzag': {
-        const path = goalShown && d.id === 'Z-TDF-03' ? pts.slice(0, 3) : pts;
+        const path = goalShown && (d.id === 'Z-TDF-03' || d.id === 'Z-OBO-04') ? pts.slice(0, 3) : pts;
         const ok = path.filter((p): p is typeof p & { px: number; py: number } => p.px !== null && p.py !== null);
         for (let i = 1; i < ok.length; i++) prims.push({ kind: 'line', x1: ok[i - 1].px, y1: ok[i - 1].py, x2: ok[i].px, y2: ok[i].py, tone: 'side', role: 'zigzag', width: 2.2 });
         const high = (i: number) => (i > 0 ? ok[i].py < ok[i - 1].py : ok.length > 1 && ok[0].py < ok[1].py);
