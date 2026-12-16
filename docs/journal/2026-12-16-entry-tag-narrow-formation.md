@@ -40,12 +40,14 @@ Halil looked at the status tag (PR 847, 1215-A6) on the live chart: on a narrow 
 
 - `formation-entry-tag-lib.spec.ts`: the old narrow test is now two tests: option A (pill at 10 px, link at the start of the line, label 4 px right of the pill on its line, left limit, 12 px step when the pill is dragged over the label) and the fall back (no room right of the pill: 10 + 12k). With the D arrow and entry level lib tests: 27 passed.
 - `formation-entry-ui.spec.ts` (9 passed, `--workers=1`): narrow formation in the 1280 px view: pill exactly 10 px from the line, link at the right end of the straight part above the start of the line, level label right of the pill and at most one 14 px step from its line, no other text under the pill; ← at the default place does not move the pill; → over the label: one or more 12 px steps; Shift+→, drag with the pointer 40 px down (horizontal only), drag back to the default place: 10 px again.
+- CI of PR 855 (Linux) failed in this test: the pill was 34 px from the line (fall back). Cause: on Linux the level label is wider. In the CI screenshot it is about 104 px, on the Mac 95 px. In the 1280 px view the entry line is only 118 px long, so on the Mac the label fit right of the pill with 5 px to spare, and on Linux it did not fit. The code did what it must do (fall back); the fixture was too tight. Fix: the test now zooms in with the mouse wheel at the right end of the line (lightweight-charts keeps the bar under the pointer in place, X moves left) until the line is at least 150 px long. The formation stays narrow (the level label stays at the 10 px place of the pill), and the label fits on both systems with about 28 px to spare. The expected 10 px did not change.
 
 ## Open points
 
 - [ ] Halil checks the narrow formation on the live chart.
-- [ ] Long languages: when the label does not fit right of the pill, the pill stays at 22 or 34 px.
+- [ ] Long languages and other systems: when the label does not fit right of the pill, the pill stays at 22 or 34 px. On Windows and Linux the label can be wider than on the Mac (CI Linux: about 104 px instead of 95 px), so option A applies there less often.
 
 ## Lessons
 
 - An estimate that is safe for overlaps (large) is not safe for a fit test: for "does it fit", measure.
+- A page test that checks "it fits" must not depend on a few pixels: text width is different on the Mac and on Linux (CI). Give the fixture a clear margin (here: zoom), or the test is green on the Mac and red in CI.

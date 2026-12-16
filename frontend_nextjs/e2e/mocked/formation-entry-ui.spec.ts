@@ -79,10 +79,28 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
   });
 
   // 1215-A6: das Schild ist eine Pille neben der Giriş çizgisi (nicht am rechten Rand), 10 px Abstand, gestrichelter Bağ mit Punkt; waagerecht ziehen und ← → schieben.
-  // Schmale Formation im 1280-px-Bild (X kurz vor der letzten Kerze): die Pille steht links mit dem Bağ am Linienanfang, 10 px von der Linie,
+  // Schmale Formation (X kurz vor der letzten Kerze): die Pille steht links mit dem Bağ am Linienanfang, 10 px von der Linie,
   // die Niveau-Schrift rechts daneben auf ihrer Linie (1216-A2.1). Liegt beim Verschieben eine Schrift im Weg, rückt sie 12 px weg (10 + 12k).
   test('Statusschild: Pille an der Linie mit Bağ, ziehen und Pfeiltasten verschieben waagerecht, die Linie bleibt frei', { tag: '@FRM-49' }, async ({ page, worker }) => {
     await openPage(page, worker);
+    await chartReady(page);
+    // Im 1280-px-Bild ist die Linie nur 118 px lang: die Niveau-Schrift (Mac 95 px, Linux-CI 104 px breit) passt dann rechts neben die Pille
+    // nur auf dem Mac. Darum Zoom am rechten Ende der Linie (der Balken unter dem Zeiger bleibt stehen, X rückt nach links), bis die Linie
+    // mindestens 150 px lang ist. Die Formation bleibt schmal: die Niveau-Schrift liegt weiter an der 10-px-Stelle der Pille.
+    const levelLine = level(page).locator('line').first();
+    const span = () => levelLine.evaluate((el) => Number(el.getAttribute('x2')) - Number(el.getAttribute('x1')));
+    for (let i = 0; i < 12 && (await span()) < 150; i++) {
+      const was = await span();
+      const end = await levelLine.evaluate((el) => {
+        const p = new DOMPoint(Number(el.getAttribute('x2')), Number(el.getAttribute('y2'))).matrixTransform((el as SVGGraphicsElement).getScreenCTM()!);
+        return { x: p.x, y: p.y };
+      });
+      await page.mouse.move(end.x - 2, end.y + 60);
+      await page.mouse.wheel(0, -100);
+      await expect.poll(span).not.toBe(was);
+    }
+    expect(await span()).toBeGreaterThanOrEqual(150);
+    await page.mouse.move(5, 5);
     await chartReady(page);
     const pill = page.getByTestId('formation-d-tag-pill');
     const leader = page.getByTestId('formation-d-tag-leader');
@@ -127,7 +145,7 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
     };
     await bagInPill();
     // am Linienanfang: der Bağ am rechten geraden Ende der Pille; die Niveau-Schrift beginnt rechts der Pille an ihrer Linie
-    // (6 px darüber; hier liegt dort die Pips-Schrift des Abstandspfeils, darum ein 14-px-Schritt wie vor 1216-A2.1)
+    // (6 px darüber; liegt dort die Pips-Schrift des Abstandspfeils, ein 14-px-Schritt wie vor 1216-A2.1)
     const atStart = async () => expect(Math.abs(Number(await leader.getAttribute('data-x')) - (await xAttr() + w - 12))).toBeLessThanOrEqual(0.5);
     await atStart();
     expect(Number(await levelText.getAttribute('x'))).toBeGreaterThanOrEqual((await xAttr()) + w + 3);
