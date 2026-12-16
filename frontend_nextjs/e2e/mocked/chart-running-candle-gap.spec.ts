@@ -91,3 +91,46 @@ test('Yayın sonraki saatin mumunu yazıp kesilince aramanın eski koşan mumu g
   await expect(page.getByTestId('chart-page')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('Saat dönümünden sonra gelen kuyruk yenilemesi canlı mumu silmez', { tag: '@FRM-31' }, async ({ page, worker }) => {
+  // 1214-A14.1: `fastForward` fires the 60 s tail refresh of the H1 candles. The worker still names the candle of the previous hour as
+  // running (`live_from` = latest), so the series ends at `latest - H`. When the refresh arrives after the stream wrote the candle of the
+  // next hour, the chart did not draw a live candle again (`data-last-bar` stayed at `latest - H`). Here the refresh is held until then.
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const latest = seriesWithGapInCurrentHour(worker);
+  worker.state.ratesMissing = [];
+  await page.goto(URL);
+  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  await page.route(/\/api\/market\/[^/]+\/rates\?.*timeframe=M15/, () => {});
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  const isTail = (url: string) => /timeframe=H1/.test(url) && new globalThis.URL(url).searchParams.get('from') === String(latest);
+  let held = 0;
+  await page.route(/\/api\/market\/[^/]+\/rates\?.*timeframe=H1/, async (route) => {
+    if (isTail(route.request().url())) { held += 1; await released; }
+    await route.fallback();
+  });
+  const chart = page.getByTestId('analysis-chart');
+  await expect.poll(() => worker.openSockets).toBeGreaterThan(0);
+  const push = (price: number) => worker.pushMetrics({ account_id: DEMO_ID, symbol: 'EURUSD', price, market_open: true });
+  await expect.poll(async () => { push(1.0061); return chart.getAttribute('data-last-bar'); }).toBe(`${latest}:1.0061`);
+  await page.clock.fastForward('03:00');
+  await expect.poll(() => held).toBe(1);
+  await expect.poll(async () => { push(1.0062); return chart.getAttribute('data-last-bar'); }).toBe(`${latest + H}:1.0062`);
+  // The chart sets the series again with the refreshed data and writes its last closed candle to `data-last-bar`, the live price effect
+  // can overwrite it in the same commit: record each value (the old value of each change, then the current one)
+  await chart.evaluate((el) => {
+    const seen: string[] = [];
+    (window as unknown as { lastBars: string[] }).lastBars = seen;
+    new MutationObserver((changes) => {
+      for (const c of changes) seen.push(c.oldValue ?? '');
+      seen.push(el.getAttribute('data-last-bar') ?? '');
+    }).observe(el, { attributeFilter: ['data-last-bar'], attributeOldValue: true });
+  });
+  release();
+  const [lastClosed, , , , lastClose] = candle(latest - H, 49);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { lastBars: string[] }).lastBars)).toContain(`${lastClosed}:${lastClose}`);
+  await expect.poll(async () => { push(1.0063); return chart.getAttribute('data-last-bar'); }).toBe(`${latest + H}:1.0063`);
+  expect(errors).toEqual([]);
+});
