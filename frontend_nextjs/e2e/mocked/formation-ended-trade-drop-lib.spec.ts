@@ -233,8 +233,10 @@ test.describe('Suche: ein beendeter Handel hält den Platz der aktuellen Formati
     const record = (rows: Row[]) => {
       const bars = barsOf(rows, H4);
       const ctx = new FormationContext('TEST', { H4: { bars, missing: [] } }, { trend: FIXTURE_TREND });
+      // nur Handel mit Einstieg bis Kerze 72: die anderen Kerzen danach dürfen eigene, spätere Handel ergeben. In `wild` geht in Kerze 75 ein Verkauf ein; vor 1214-A14.3.1 verbarg ihn
+      // die Regel B, weil eine gebrochene Basis ohne Ziel (TDF-09) über ihren Bruch hinaus gezeigt wurde. Er ist ein gültiger Handel aus den anderen Kerzen, kein Blick in die Zukunft
       return shownTrades(ctx, bars[40].time, bars[bars.length - 1].time + H4)
-        .filter((t) => t.form === 'TDF')
+        .filter((t) => t.form === 'TDF' && t.entryTime <= 72 * H4)
         .map((t) => `${t.key}|${t.points}|${t.verdict}`);
     };
     const plainRecord = record(TDF_BOWL_LATE_BEYOND);
@@ -247,13 +249,21 @@ test.describe('Suche: ein beendeter Handel hält den Platz der aktuellen Formati
   // Reihe: die Flagge aus formation-tdf-lib.spec.ts; die erste Welle (H1 135, H2 160 über der Zone) ergibt ein ungültiges Dreieck mit spätem H2, das in den Kerzen 60 bis 67 nicht gezeigt werden darf.
   tdf('TDF: eine ungültige Basis mit spät reifendem Punkt behält den Einstieg im Bruch, ihr beendeter Handel verdrängt andere Basen nicht (Gegenprobe zu 1205-A1.1)', () => {
     const ctx = ctxOf(TDF_FLAG);
+    // das Dreieck selbst hat im Bruch einen Handel (Einstieg = Bruchkerze), sonst könnte es nie enden
+    const late = shownAfter(analyzeTdf, ctx, 77);
+    expect(tradeOf(late)?.entryIdx).toBe(77);
+    const sameBase = (c: Candidate) => c.points.H1?.time === late.points.H1?.time && c.points.H2?.time === late.points.H2?.time;
     for (let i = 60; i <= 67; i++) {
       const shown = shownAfter(analyzeTdf, ctx, i);
-      expect(Object.keys(shown.points), `Kerze ${i}: gezeigt wird die Schale, nicht das späte ungültige Dreieck`).toContain('LOW');
-      expect(Object.keys(shown.points)).not.toContain('L1');
+      expect(sameBase(shown), `Kerze ${i}: gezeigt wird nicht das späte ungültige Dreieck`).toBe(false);
+      // 1214-A14.3.1: keine gebrochene Basis ohne Ziel (TDF-09) nach ihrer Bruchkerze; bis dahin zeigte die Suche hier eine Schale, die in Kerze 40 brach
+      expect(shown.points.B !== undefined && shown.trade?.reason?.tp1 === 'TDF-09', `Kerze ${i}: keine gebrochene Basis ohne Ziel`).toBe(false);
     }
-    // und das Dreieck selbst hat im Bruch einen Handel (Einstieg = Bruchkerze), sonst könnte es nie enden
-    expect(tradeOf(shownAfter(analyzeTdf, ctx, 77))?.entryIdx).toBe(77);
+    // 1214-A14.3.1: der Kauf mit Einstieg in Kerze 60 (Boden 58, Bruch 60) ist sichtbar; vorher verbarg ihn die Regel B hinter der Basis ohne Ziel
+    const entered = shownAfter(analyzeTdf, ctx, 60);
+    expect(entered.side).toBe('buy');
+    expect(tradeOf(entered)?.entryIdx).toBe(60);
+    expect(entered.points.FLOOR?.time).toBe(58 * H4);
   });
 
   // Schutz auf echten Kerzen (EURUSD H1 und H4, Chart-Standard-Trendzug bis 2026-11-24): Kerze für Kerze trägt kein gezeigter Kandidat einen Handel,
