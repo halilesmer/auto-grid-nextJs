@@ -29,7 +29,7 @@ import { analyze2618, check2618Candidate } from '../../src/lib/formation/f2618Ch
 import { parseFixture } from '../../src/lib/formation/fixture';
 import { pendingEntryOf } from '../../src/lib/formation/entryLevel';
 import { chooseEntry, type LibShape } from '../../src/lib/formation/lib';
-import { analyzeLib, checkLibCandidate } from '../../src/lib/formation/libChecks';
+import { analyzeLib, checkLibCandidate, compare, lazy, noTradeOf } from '../../src/lib/formation/libChecks';
 import { analyzeObo } from '../../src/lib/formation/oboChecks';
 import type { ContextTimeframe } from '../../src/lib/formation/params';
 import type { Candidate } from '../../src/lib/formation/types';
@@ -275,6 +275,27 @@ test.describe('LIB: nur eine Kante mit dem Ziel auf der Gewinnseite ist Einstieg
     });
   }
 
+  for (const sell of [true, false]) {
+    const side = sell ? 'Verkauf' : 'Kauf (Spiegel)';
+    // 1214-A14.6 (a): `lightOf` lässt eine berührte Basis ohne Ziel nach der Berührungskerze fallen. P3 = Kerze 30, Berührung = Kerze 31 (LIB_ROWS)
+    lib(`${side}: die Basis ohne Ziel zeigt sich zum Schluss der Berührungskerze einmal (targetBehind), danach ist sie kein Kandidat mehr`, () => {
+      const rows = sell ? LIB_ROWS : mirror(LIB_ROWS);
+      const c = shownAt(analyzeLib, rows, 31);
+      expect(c.side).toBe(sell ? 'sell' : 'buy');
+      expect(c.points.P3?.time).toBe(30 * H4);
+      expect(c.trade?.entry).toBeNull();
+      expect(c.trade?.tp1).toBeNull();
+      expect(c.trade?.reason.tp1).toBe('targetBehind');
+      expect(c.trade?.status).toBeUndefined();
+      // danach zeigt die Suche eine andere Basis (hier die Gegenseite ab P3 = Kerze 32) und nie mehr die Basis mit P3 = Kerze 30
+      for (const k of [32, 33, 36, 40]) {
+        const n = shownAt(analyzeLib, rows, k);
+        expect(n.points.P3?.time, `Kerze ${k}`).not.toBe(30 * H4);
+        expect(n.trade?.reason.tp1, `Kerze ${k}`).not.toBe('targetBehind');
+      }
+    });
+  }
+
   lib('echte Reihe crb-buy-h4-01 (Kauf, P3 1,15904, Kerzen 199 bis 203, vor der Berührung): keine Kante hat das Ziel auf der Gewinnseite, kein Einstieg und keine wartende Linie', () => {
     const { at } = fixtureOf('crb-buy-h4-01');
     for (const k of [199, 203]) {
@@ -287,6 +308,50 @@ test.describe('LIB: nur eine Kante mit dem Ziel auf der Gewinnseite ist Einstieg
       expect(c.trade?.reason.tp1, `Kerze ${k}`).toBe('targetBehind');
       expect(c.points.E, `Kerze ${k}`).toBeUndefined();
     }
+  });
+});
+
+// 1214-A14.6 (b): Reihenfolge der Basen (`compare`); die Berührung ohne Ziel steht bei gleicher Zahl verletzter Bedingungen hinter einem Handel, auch wenn ihr P3 jünger ist
+const rank = (c: Candidate, misses: number, p3: number) => {
+  lazy.set(c, { base: { es: 'resistance', pair: { p1: { idx: 10, price: 130 }, p2: { idx: 26, price: 140 } }, p3: { idx: p3, price: 105 } }, misses } as never);
+  return c;
+};
+const baseOf = (noTrade: boolean): Candidate => ({
+  code: 'LIB',
+  side: 'sell',
+  tf: 'H4',
+  points: noTrade ? { P3: { time: 0, price: 105 }, K: { time: 0, price: 132.51 } } : { P3: { time: 0, price: 105 } },
+  checks: [],
+  drawings: [],
+  verdict: 'invalid',
+  trade: noTrade
+    ? { entry: null, stop: 140, emergencyStop: null, tp1: null, reason: { tp1: 'targetBehind' }, single: true }
+    : { entry: 129.8, stop: 140, emergencyStop: null, tp1: 106.6, reason: {}, single: true },
+});
+test.describe('LIB: Reihenfolge der Basen, Berührung ohne Ziel (1214-A14.6)', () => {
+  lib('noTradeOf zählt nur eine berührte Basis mit targetBehind', () => {
+    expect(noTradeOf(baseOf(true))).toBe(1);
+    expect(noTradeOf(baseOf(false))).toBe(0);
+    const noK = baseOf(true);
+    delete noK.points.K;
+    expect(noTradeOf(noK)).toBe(0);
+  });
+  lib('gleiche Zahl verletzter Bedingungen: der Handel steht vor der Basis ohne Ziel, auch wenn deren P3 jünger ist', () => {
+    const noTrade = rank(baseOf(true), 2, 30);
+    const trade = rank(baseOf(false), 2, 20);
+    expect(compare(trade, noTrade)).toBeLessThan(0);
+    expect(compare(noTrade, trade)).toBeGreaterThan(0);
+    expect([noTrade, trade].sort(compare)).toEqual([trade, noTrade]);
+  });
+  lib('weniger verletzte Bedingungen gehen vor: die Basis ohne Ziel mit weniger Verstößen steht vor dem Handel', () => {
+    const noTrade = rank(baseOf(true), 1, 20);
+    const trade = rank(baseOf(false), 2, 30);
+    expect(compare(noTrade, trade)).toBeLessThan(0);
+  });
+  lib('gleiche Zahl und beide mit Handel: das jüngere P3 steht vorn (die Regel gilt nur zwischen Handel und Basis ohne Ziel)', () => {
+    const older = rank(baseOf(false), 2, 20);
+    const newer = rank(baseOf(false), 2, 30);
+    expect(compare(newer, older)).toBeLessThan(0);
   });
 });
 
