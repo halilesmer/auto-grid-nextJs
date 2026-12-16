@@ -25,7 +25,8 @@ import { CDT_PARAMS, FIB_PARAMS, FRZ_PARAMS, RSI_PARAMS, type CandleTimeframe, t
 import { cdtFormStates, firstBaseOf, pairsSweep, pivotPairs, type CdtFirstShape } from './cdtBase';
 import { cdtStopException } from './cdtStopException';
 import { historyStart } from './shownTrade';
-import { emergencyStopOf, entryGate } from './trade';
+import { emergencyStopOf } from './trade';
+import { openEntry } from './entryOpen';
 import { withTrade, type TradeInput } from './tradeApply';
 import { tradeStatusOf } from './tradeStatus';
 import type { TrendModel } from './trd';
@@ -207,7 +208,7 @@ function evaluate(env: Env, tf: ContextTimeframe, s: CdtFirstShape, withTradeBlo
     tf,
     trade,
     true,
-    entry !== null && at ? { entryIdx: at.touchIdx, fixed: true, entryBy: at.by ?? 'touch', stopException: stopExceptionOf(bars, h1, impulse) } : undefined,
+    entry !== null && at ? { entryIdx: at.touchIdx, fixed: true, entryBy: at.by ?? 'touch', stopException: stopExceptionOf(bars, h1, impulse), ...(rsiEntry ? {} : { second: false as const }) } : undefined,
   );
 }
 
@@ -229,7 +230,8 @@ interface Geometry {
 /**
  * Einstieg mit der Bestätigungskerze (CDT-13, 1205-B1.1): der Schluss der ersten Engulf-Kerze nach der Berührung, in der Formations-Zeiteinheit oder der nächst tieferen, je
  * nachdem, welche zuerst schließt. Einstiegskerze = die Formationskerze, in der die Engulf-Kerze schließt; H2 (äußerster Docht bis dahin) und N liegen ab ihr fest.
- * `usable` ist falsch, wenn der Schluss das Ziel erreicht oder jenseits des Stops liegt: dann kein Einstieg.
+ * `usable` ist falsch, wenn der Schluss das Ziel erreicht oder jenseits des Stops liegt: dann kein Einstieg. Ein CRV unter 1 sperrt das Einstiegs-Tor (1214-A2.2.1; vorher Einstieg
+ * mit Hinweis HDL-02, 1205-B1.1); einen zweiten Einstieg mit einer weiteren Umkehrkerze gibt es hier nicht, dieser Einstieg ist schon eine Umkehrkerze.
  */
 interface Confirmation {
   geo: Geometry;
@@ -428,11 +430,14 @@ function lightOf(env: Env, tf: ContextTimeframe, base: Sided, windowStart: numbe
   if (!geo || geo.touchIdx >= bars.length - 1 || bars[geo.touchIdx].time < windowStart) return null;
   const zone = zoneGeometry(bars, h1.idx, es);
   const stop = es === 'resistance' ? zone.top : zone.bottom;
-  // Einstiegs-Tor wie in `withTrade` (1214-A2.8): ohne Risiko kein Handel
-  if (entryGate({ entry: geo.entry, stop, tp1: geo.tp1 }, side)) return null;
-  const emergencyStop = emergencyStopOf(stop, side, view.atr[geo.touchIdx - (geo.by === 'close' ? 0 : 1)] ?? null);
-  const stopException = stopExceptionOf(bars, h1, impulseStart(env, tf, es, h1));
-  const status = tradeStatusOf({ bars, entryIdx: geo.touchIdx, side, entry: geo.entry, stop, emergencyStop, fixed: { tp1: geo.tp1 }, stopException });
+  // Einstieg wie in `withTrade` (1214-A2.8, A2.2.1, A2.3.1): Tor mit Spread; bei CRV unter 1 die Umkehrkerze der tieferen Zeiteinheit, nur nach dem Einstieg mit RSI-Extrem
+  // (der Einstieg mit der Bestätigungskerze ist schon eine Umkehrkerze). Ohne Handel zählt die frühere Basis nicht
+  const o = openEntry(env, tf, side, { idx: geo.touchIdx, by: geo.by ?? 'touch', entry: geo.entry, stop, tp1: geo.tp1, second: rsi === true });
+  if (!o.open || o.idx >= bars.length - 1) return null;
+  const emergencyStop = emergencyStopOf(o.stop, side, view.atr[o.idx - (o.by === 'close' ? 0 : 1)] ?? null);
+  // die Stop-Ausnahme CDT-15 gilt für den Stop an der Zone von H1, nicht für den Stop der Umkehrkerze
+  const stopException = o.reversal ? undefined : stopExceptionOf(bars, h1, impulseStart(env, tf, es, h1));
+  const status = tradeStatusOf({ bars, entryIdx: o.idx, side, entry: o.entry, stop: o.stop, emergencyStop, fixed: { tp1: geo.tp1 }, ...(stopException ? { stopException } : {}) });
   const c: Candidate = {
     code: 'CDT',
     side,
@@ -441,7 +446,7 @@ function lightOf(env: Env, tf: ContextTimeframe, base: Sided, windowStart: numbe
     checks: [],
     drawings: [],
     verdict: 'invalid',
-    trade: { entry: geo.entry, stop, emergencyStop, tp1: geo.tp1, reason: {}, status, entryIdx: geo.touchIdx, single: true },
+    trade: { entry: o.entry, stop: o.stop, emergencyStop, tp1: geo.tp1, reason: {}, status, entryIdx: o.idx, single: true, ...(o.reversal ? { reversal: o.reversal } : {}) },
   };
   lazy.set(c, { env, tf, base });
   return c;

@@ -13,6 +13,7 @@ import { parseFixture } from '../../src/lib/formation/fixture';
 import { shownTrades } from '../../src/lib/formation/history';
 import { libWork } from '../../src/lib/formation/libChecks';
 import { LIB_PARAMS, OBO_PARAMS, TDF_PARAMS } from '../../src/lib/formation/params';
+import { crvGate } from '../../src/lib/formation/trade';
 import { scanFormations, type ScanFormation } from '../../src/lib/formation/scan';
 import { clearShownMemo } from '../../src/lib/formation/shownTrade';
 import { analyzeTdf, checkTdfCandidate } from '../../src/lib/formation/tdfChecks';
@@ -89,9 +90,23 @@ const REAL: [string, ScanFormation, number, number, string, string, string][] = 
   ['gar-bad-h4-01', 'TDF', 1761278400, 104, 'forming', 'TDF-05: die Basis wird ungültig', '@FRM-11'],
 ];
 
+/**
+ * Reihen, deren Handel ein CRV unter 1 hat (1214-A2.2.1: kein Handel): crb-buy-h4-01 2618. Diese Tests prüfen das Einfrieren eines eingegangenen Handels, nicht das
+ * Einstiegs-Tor (formation-entry-gate-lib.spec.ts); sie laufen ohne die CRV-Sperre, wie die Mechanik-Tests in formation-ended-trade-drop-lib.spec.ts.
+ */
+const BELOW_ONE = new Set(['crb-buy-h4-01']);
+const gated = (name: string, fn: () => void) => () => {
+  crvGate.on = !BELOW_ONE.has(name);
+  try {
+    fn();
+  } finally {
+    crvGate.on = true;
+  }
+};
+
 test.describe('Echte Reihen: spätere Kerzen ändern Liste, Urteil und invalidBy nicht (1210-A16.1)', () => {
   for (const [name, form, entryTime, later, verdict, what, tag] of REAL) {
-    test(`${name} ${form}, Kerze ${later}: ${what}`, { tag }, () => {
+    test(`${name} ${form}, Kerze ${later}: ${what}`, { tag }, gated(name, () => {
       const { ctx, close, idx } = fixtureContext(name);
       const entry = idx(entryTime);
       const shown = found(ctx, close(entry), form)!;
@@ -106,14 +121,14 @@ test.describe('Echte Reihen: spätere Kerzen ändern Liste, Urteil und invalidBy
         expect(c.points.B?.time, `Kerze ${i}: B`).toBe(shown.points.B?.time);
       }
       expect(seen, 'spätere Suchen mit demselben Handel').toBeGreaterThan(0);
-    });
+    }));
   }
 });
 
 // Suche und Formationsverlauf nennen dasselbe Urteil: der Verlauf nimmt es zum Schluss der Einstiegskerze (1202-A3.17), die Suche friert es dort ein
 test.describe('Suche und Verlauf: gleiches Urteil', () => {
   for (const [name, form, entryTime, later, , , tag] of REAL) {
-    test(`${name} ${form}: jeder gezeigte Handel hat in jeder späteren Suche das Urteil des Verlaufs`, { tag: [tag, '@FRM-54'] }, () => {
+    test(`${name} ${form}: jeder gezeigte Handel hat in jeder späteren Suche das Urteil des Verlaufs`, { tag: [tag, '@FRM-54'] }, gated(name, () => {
       const { ctx, close, fx, idx } = fixtureContext(name);
       const from = Math.max(60, idx(entryTime) - 5);
       const to = Math.min(later + 10, fx.bars.length - 1);
@@ -130,7 +145,7 @@ test.describe('Suche und Verlauf: gleiches Urteil', () => {
         }
       }
       expect(compared, 'spätere Suchen mit demselben Handel').toBeGreaterThan(0);
-    });
+    }));
   }
 });
 

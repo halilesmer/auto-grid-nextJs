@@ -15,7 +15,8 @@ import { entryOfCypher } from './cyp';
 import { withTrade } from './tradeApply';
 import { historyStart } from './shownTrade';
 import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
-import { emergencyStopOf, entryGate } from './trade';
+import { emergencyStopOf } from './trade';
+import { openEntry } from './entryOpen';
 import { tradeStatusOf } from './tradeStatus';
 import type { Pivot, TrendModel } from './trd';
 import { formationTrendDir } from './trdFormation';
@@ -523,11 +524,29 @@ function lightOf(env: Env, tf: ContextTimeframe, base: Sided, main: boolean, win
   if (touch) points.K = anchorAt(bars, touch.idx, touch.level);
   const c: Candidate = { code: 'LIB', side, tf, points, checks: [], drawings: [], verdict: 'invalid' };
   if (m.behind && touch) c.trade = { entry: null, stop: pair.p2.price, emergencyStop: null, tp1: null, reason: { tp1: 'targetBehind' }, single: true };
-  // Einstiegs-Tor wie in `withTrade` (1214-A2.8): ohne Risiko kein Handel
-  if (enter && m.target !== null && !entryGate({ entry: enter.price, stop: pair.p2.price, tp1: m.target }, side)) {
-    const emergencyStop = emergencyStopOf(pair.p2.price, side, view.atr[enter.idx - (enter.by === 'close' ? 0 : 1)] ?? null);
-    const status = tradeStatusOf({ bars, entryIdx: enter.idx, side, entry: enter.price, stop: pair.p2.price, emergencyStop, fixed: { tp1: m.target } });
-    c.trade = { entry: enter.price, stop: pair.p2.price, emergencyStop, tp1: m.target, reason: {}, status, entryIdx: enter.idx, single: true };
+  // Einstieg wie in `withTrade` (1214-A2.8, A2.2.1, A2.3.1): Tor mit Spread, bei CRV unter 1 die Umkehrkerze der tieferen Zeiteinheit
+  if (enter && m.target !== null) {
+    const o = openEntry(env, tf, side, { idx: enter.idx, by: enter.by, entry: enter.price, stop: pair.p2.price, tp1: m.target, second: true });
+    const atrAt = (idx: number, by: 'touch' | 'close') => view.atr[idx - (by === 'close' ? 0 : 1)] ?? null;
+    if (!o.open) {
+      // ohne Handel: eine frühere Basis zählt nicht; eine heutige zeigt sich bis zu der Kerze, mit der sie verbraucht ist (Einstiegskerze, bei CRV unter 1 das Ende des Fensters)
+      if (windowStart !== undefined || (o.block.endIdx !== undefined && o.block.endIdx < bars.length - 1)) return null;
+      c.trade = {
+        entry: o.block.by === 'noRisk' ? null : enter.price,
+        stop: pair.p2.price,
+        emergencyStop: emergencyStopOf(pair.p2.price, side, atrAt(enter.idx, enter.by)),
+        tp1: m.target,
+        reason: o.block.by === 'noRisk' ? { entry: 'noRisk' } : {},
+        single: true,
+        blocked: o.block,
+      };
+    } else {
+      // zweiter Einstieg in der letzten Kerze: eine frühere Basis zählt erst mit einem Einstieg davor
+      if (windowStart !== undefined && o.idx >= bars.length - 1) return null;
+      const emergencyStop = emergencyStopOf(o.stop, side, atrAt(o.idx, o.by));
+      const status = tradeStatusOf({ bars, entryIdx: o.idx, side, entry: o.entry, stop: o.stop, emergencyStop, fixed: { tp1: m.target } });
+      c.trade = { entry: o.entry, stop: o.stop, emergencyStop, tp1: m.target, reason: {}, status, entryIdx: o.idx, single: true, ...(o.reversal ? { reversal: o.reversal } : {}) };
+    }
   }
   lazy.set(c, { env, tf, base, main });
   return c;
@@ -565,7 +584,7 @@ function fullOf(c: Candidate, harmonics: Harmonics, cyphers: Cyphers): Candidate
  * 1214-A2.3.4 (wie TDF, 1214-A2.1): eine berührte Basis ohne Ziel auf der Gewinnseite (kein Handel) steht bei gleicher Zahl verletzter Bedingungen hinter den übrigen.
  * Sonst könnte zum Schluss ihrer Berührung sie gezeigt werden statt eines Handels, der in derselben Kerze eingeht, und die Regel B verbärge diesen Handel für immer.
  */
-export const noTradeOf = (c: Candidate): number => (c.trade?.reason.tp1 === 'targetBehind' && c.points.K ? 1 : 0);
+export const noTradeOf = (c: Candidate): number => ((c.trade?.reason.tp1 === 'targetBehind' && c.points.K) || (c.trade?.blocked && !c.trade.blocked.wait) ? 1 : 0);
 
 /** Nur für den Test dazu exportiert (1214-A14.6), das Verhalten ist unverändert. Reihenfolge unter den heutigen Basen: die wenigsten verletzten Form-Bedingungen, bei Gleichstand die mit Handel (`noTradeOf`), dann das jüngste Ende (P3, sonst P2); bei völligem Gleichstand die zuerst gemessene */
 export const compare = (a: Candidate, b: Candidate): number => {

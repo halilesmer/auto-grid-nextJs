@@ -43,7 +43,7 @@ export function barEnd(tf: ChartTimeframe, time: number): number {
   return time + TIMEFRAME_SEC[tf];
 }
 
-/** Bid-/Ask-Felder (1214-A2.1) in eine Sammelkerze übernehmen: tiefster Tiefstwert, höchster Höchstwert; fehlt ein Feld überall, bleibt es leer */
+/** Bid-/Ask-Felder (1214-A2.1) und Spread (1214-A2.8.1, der kleinste wie bei MT5) in eine Sammelkerze übernehmen: tiefster Tiefstwert, höchster Höchstwert; fehlt ein Feld überall, bleibt es leer */
 function mergeFill(into: FormationBar, b: FormationBar): void {
   const pick = (pickFn: (a: number, b: number) => number) => (x: number | undefined, y: number | undefined): number | undefined => {
     if (x === undefined) return y;
@@ -51,7 +51,7 @@ function mergeFill(into: FormationBar, b: FormationBar): void {
   };
   const lo = pick(Math.min);
   const hi = pick(Math.max);
-  const fields = { bidLow: lo(into.bidLow, b.bidLow), bidHigh: hi(into.bidHigh, b.bidHigh), askLow: lo(into.askLow, b.askLow), askHigh: hi(into.askHigh, b.askHigh) };
+  const fields = { bidLow: lo(into.bidLow, b.bidLow), bidHigh: hi(into.bidHigh, b.bidHigh), askLow: lo(into.askLow, b.askLow), askHigh: hi(into.askHigh, b.askHigh), spread: lo(into.spread, b.spread) };
   for (const [k, v] of Object.entries(fields)) if (v !== undefined) (into as unknown as Record<string, number>)[k] = v;
 }
 

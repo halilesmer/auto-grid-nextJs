@@ -1,6 +1,6 @@
 /**
  * Seite /chart (Modus Formation), Reiter „Bedingungen“: Handelsblock (Einstieg, Stop, Not-SL, TP1, Mesafe, CRV), Veto-Streifen und -Zeile,
- * SIG-29-Zeile und HDL-02-Hinweis (A40.2, A40.3). Die Kerzen sind echte H4-Kerzen aus e2e/fixtures/formation; die Zeitpunkte wurden
+ * SIG-29-Zeile und die Statuszeile „İşlem yok“ bei CRV unter 1 (A40.2, A40.3, 1214-A2.2.1; vorher ein gelber HDL-02-Hinweis unter den Werten). Die Kerzen sind echte H4-Kerzen aus e2e/fixtures/formation; die Zeitpunkte wurden
  * so gewählt, dass die Treffer ein erfülltes Veto (OBO, LIB), ein CRV unter 1 (OBO, 2618) oder fehlende Werte (ABCD im Aufbau) haben.
  * FRM-39 Handelsblock · FRM-40 Veto
  */
@@ -56,9 +56,9 @@ test.describe('FRM-39 Handelsblock', () => {
       await expect(block.getByTestId(`trade-${field}`)).not.toHaveText(/^\s*—\s*$/);
     }
     await expect(block.getByTestId('trade-stop-emergency')).toBeVisible();
-    // CRV über 2: weder SIG-29 noch HDL-02
+    // CRV über 2: weder SIG-29 noch eine Statuszeile ohne Einstieg
     await expect(block.getByTestId('trade-sig29')).toHaveCount(0);
-    await expect(block.getByTestId('trade-hdl02')).toHaveCount(0);
+    await expect(block.locator('[data-testid="trade-status"][data-block]')).toHaveCount(0);
   });
 
   test('Fehlende Werte stehen als „—“ mit Grund; CRV ist dann nicht messbar', { tag: '@FRM-39' }, async ({ page, worker }) => {
@@ -71,25 +71,37 @@ test.describe('FRM-39 Handelsblock', () => {
     await expect(block.getByTestId('trade-sig29')).toHaveCount(0);
   });
 
-  test('CRV unter 1: SIG-29-Zeile mit Zustand und HDL-02-Hinweis (Kauf OBO)', { tag: '@FRM-39' }, async ({ page, worker }) => {
-    await openPage(page, worker, 't618-buy-h4-01', 1767643200, 'OBO');
+  // 1214-A2.2.1 = A: CRV unter 1 eröffnet keinen Handel. Die Werte bleiben, die Statuszeile sagt, warum; der gelbe HDL-02-Hinweis gibt es nicht mehr.
+  // Ohne H1-Kerzen im Mock gibt es keine Umkehrkerze der tieferen ZE (1214-A2.3.1): die Statuszeile wartet, solange weder Ziel noch Stop erreicht sind
+  const expectNoTrade = async (page: Page) => {
     const block = page.getByTestId('trade-block');
-    await expect(block.getByTestId('trade-sig29')).toBeVisible();
-    await expect(block.getByTestId('trade-sig29')).toHaveAttribute('data-state', /^(met|unmet|unmeasurable)$/);
-    await expect(block.getByTestId('trade-hdl02')).toBeVisible();
+    const line = block.getByTestId('trade-status');
+    await expect(line).toHaveAttribute('data-block', 'crv');
+    const wait = (await line.getAttribute('data-status')) === 'wait';
+    await expect(line).toContainText(msg(wait ? 'formation.trade.status.wait' : 'formation.trade.status.none'));
+    await expect(block.getByTestId('trade-status-sub')).toContainText(msg(wait ? 'formation.trade.status.wait.sub' : 'formation.trade.status.none.crv'));
+    for (const field of ['entry', 'stop', 'tp1', 'crv']) await expect(block.getByTestId(`trade-${field}`)).not.toHaveText(/^\s*—\s*$/);
+    await expect(block.getByTestId('trade-entry')).toHaveAttribute('data-reached', 'false');
+    await expect(block.getByTestId('trade-hdl02')).toHaveCount(0);
+    await expect(block.getByTestId('trade-sig29')).toHaveAttribute('data-state', 'unmet');
+  };
+
+  test('CRV unter 1: Statuszeile „İşlem yok“ bzw. „Dönüş mumu bekleniyor“ mit Grund, Werte bleiben, SIG-29 ☐ (Kauf OBO)', { tag: ['@FRM-39', '@FRM-75'] }, async ({ page, worker }) => {
+    await openPage(page, worker, 't618-buy-h4-01', 1767643200, 'OBO');
+    await expectNoTrade(page);
   });
 
-  test('2618 (ohne Veto): CRV unter 1 zeigt HDL-02, aber weder Veto-Streifen noch Veto-Zeile', { tag: ['@FRM-39', '@FRM-40'] }, async ({ page, worker }) => {
+  test('2618 (ohne Veto): CRV unter 1 zeigt die Statuszeile ohne Einstieg, aber weder Veto-Streifen noch Veto-Zeile', { tag: ['@FRM-39', '@FRM-40', '@FRM-75'] }, async ({ page, worker }) => {
     // 1203-P1 Schritt 6: 2618 hat ein festes Ziel (nahe Kante der Zone von I); auf cdt-top-h4-01 liegt das CRV dort bei 1,17, also über 1. Diese Reihe gibt ein CRV unter 1 (0,44).
     await openPage(page, worker, 'abcd-breakc-h4-01', 1781668800, '2618');
-    await expect(page.getByTestId('trade-hdl02')).toBeVisible();
+    await expectNoTrade(page);
     await expect(page.getByTestId('trade-veto')).toHaveCount(0);
     await expect(page.getByTestId('veto-row')).toHaveCount(0);
     await expect(page.getByTestId('veto-badge')).toHaveCount(0);
   });
 
   for (const theme of ['light', 'dark']) {
-    test(`375 px (${theme}): kein Querscroll, der längste Fall (Veto, HDL-02, SIG-29) passt in den Block`, { tag: '@FRM-39' }, async ({ page, worker }) => {
+    test(`375 px (${theme}): kein Querscroll, der längste Fall (Veto, Statuszeile ohne Einstieg, SIG-29) passt in den Block`, { tag: '@FRM-39' }, async ({ page, worker }) => {
       await page.addInitScript((value) => localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
       await page.setViewportSize({ width: 375, height: 812 });
       await openPage(page, worker, 't618-buy-h4-01', 1767643200, 'OBO');
@@ -97,7 +109,7 @@ test.describe('FRM-39 Handelsblock', () => {
       else await expect(page.locator('html')).not.toHaveClass(/dark/);
       const block = page.getByTestId('trade-block');
       await expect(block.getByTestId('trade-veto')).toBeVisible();
-      await expect(block.getByTestId('trade-hdl02')).toBeVisible();
+      await expect(block.getByTestId('trade-status')).toHaveAttribute('data-block', 'crv');
       await expect(block.getByTestId('trade-sig29')).toBeVisible();
       // Der Block schneidet ab (overflow-hidden): sein Inhalt darf nicht breiter sein als er selbst
       expect(await block.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);

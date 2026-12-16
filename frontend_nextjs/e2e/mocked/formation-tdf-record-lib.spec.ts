@@ -4,6 +4,7 @@
  * Reihen: wie formation-ended-trade-drop-lib.spec.ts (synthetisch, Flagge mit Bruch in Kerze 77, Dreieck mit Bruch in Kerze 78) und die echte XAUUSD-M15-Reihe.
  */
 import { expect, test } from '@playwright/test';
+import { crvGate } from '../../src/lib/formation/trade';
 import { FormationContext } from '../../src/lib/formation/context';
 import { historyTrades, recheck } from '../../src/lib/formation/history';
 import { noteIdCheck, noteTrade, tradeLedgerOf } from '../../src/lib/formation/shownTrade';
@@ -14,6 +15,14 @@ import { XAUUSD_M15_0925_1008 } from '../fixtures/formation-ghost-xau-rows';
 import type { Candidate, FormationBar } from '../../src/lib/formation/types';
 
 const rec = (title: string, fn: () => void) => test(title, { tag: ['@FRM-11', '@FRM-54'] }, fn);
+
+// Ohne CRV-Sperre (1214-A2.2.1, wie die Mechanik-Tests in formation-ended-trade-drop-lib.spec.ts): die Flaggen und die XAUUSD-Reihe dieser Datei haben ein CRV unter 1; geprüft wird das Handelsbuch eines eingegangenen Handels, nicht das Einstiegs-Tor (formation-entry-gate-lib.spec.ts)
+test.beforeEach(() => {
+  crvGate.on = false;
+});
+test.afterEach(() => {
+  crvGate.on = true;
+});
 
 const LEAD: Row[] = Array.from({ length: 40 }, () => plain(100, 100));
 const legs = (count: number, slow: Record<number, number> = {}): number[] => Array.from({ length: count }, (_, i) => slow[i] ?? 4);

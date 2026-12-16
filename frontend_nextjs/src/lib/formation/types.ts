@@ -132,8 +132,43 @@ export interface Trade {
    * Die Werte stehen nur, wenn alle Pflichtzeilen erfüllt sind.
    */
   cLeg?: CLeg;
-  /** SIG-29 (CRV bis TP1 über 1, sonst Umkehrkerze der tieferen ZE): ☑ bei CRV > 1; Wert = CRV; die Anzeige zeigt die Zeile nur bei CRV ≤ 1 */
+  /** SIG-29 (CRV bis TP1 ab 1 oder Einstieg mit der Umkehrkerze der tieferen ZE, 1214-A2.3.1): ☑ dann; Wert = CRV am direkten Einstieg; die Anzeige zeigt die Zeile nur bei CRV ≤ 1 */
   sig29?: Check;
+  /**
+   * Kein Einstieg trotz Werten (1214-A2.2.1, A2.3.1, A2.5.1, A2.8.1): Einstieg, Stop und Ziel bleiben zur Anzeige, es gibt keinen Stand. Grund `by`; der Handelsblock zeigt „İşlem yok“
+   * (bei `wait` „dönüş mumu bekleniyor“). `noRisk` (1214-A2.8) nimmt dazu den Einstieg weg und zeigt nur den Grund am Einstieg. Nur `invalid` (Treffer der Suche, `invalidAtEntry`)
+   * steht neben einem Stand: den liest die Auswahl weiter, der Handelsblock zeigt ihn nicht.
+   */
+  blocked?: TradeBlock;
+  /** 1214-A2.3.1: Einstieg mit der Umkehrkerze der tieferen ZE (SIG-29); Zeiteinheit und Öffnungszeit dieser Kerze. Einstieg = ihr Schluss, Stop = jenseits ihrer Engulf-Zone (SIG-27) */
+  reversal?: { tf: Timeframe; time: number };
+}
+
+/** Grund ohne Einstieg (`Trade.blocked`) */
+export type TradeBlockReason = 'noRisk' | 'spread' | 'crv' | 'invalid';
+
+export interface TradeBlock {
+  by: TradeBlockReason;
+  /** `crv`: das Fenster der Umkehrkerze ist offen (1214-A2.3.1); `tf` = die tiefere ZE, in der sie gesucht wird */
+  wait?: true;
+  tf?: Timeframe;
+  /**
+   * Kerze, mit der die Basis ohne Handel verbraucht ist (Einstiegs- bzw. Bruchkerze; bei `crv` die Kerze, die das Fenster schloss: Ziel, Stop oder eine Umkehrkerze mit CRV unter 1).
+   * Wie ein beendeter Handel zeigt sie sich einmal, zum Schluss dieser Kerze, danach ist sie kein Kandidat mehr (`usedUpBefore`). Fehlt vor dem Einstieg und solange das Fenster offen ist.
+   */
+  endIdx?: number;
+  /**
+   * Kerze des direkten Einstiegs (Einstiegs- bzw. Bruchkerze), wenn es einen gab. Regel B (1122-A3.2) gilt auch hier: war die Basis zum Schluss dieser Kerze nicht die gezeigte,
+   * wird sie danach nie gezeigt (sonst überholte eine wartende Basis, deren direkter Handel verborgen gewesen wäre, später einen Handel derselben Kerze)
+   */
+  idx?: number;
+  /**
+   * Die Kerze des direkten Einstiegs ist die letzte Kerze der Messung. Dann weicht eine wartende Basis einem Handel, der in derselben Kerze eingeht, bei gleicher Zahl verletzter
+   * Bedingungen (tradeSelect.ts): sonst verdrängte sie ihn, und Regel B verbärge ihn für immer. Sonst zählt sie wie eine Basis im Aufbau.
+   */
+  now?: true;
+  /** `invalid` (1214-A2.5.1): die erste Regel, die am Einstieg nicht hielt (`invalidBy[0]`) */
+  rule?: string;
 }
 
 /** Zeile der Liste des C-Beins; `value` ist eine Zahl (Tiefe) oder ein Schlüssel (`engulf`, `fractal`) oder die Zeiteinheit der Umkehrkerze */
@@ -198,4 +233,6 @@ export interface FormationBar {
   bidHigh?: number;
   askLow?: number;
   askHigh?: number;
+  /** 1214-A2.8.1: Spread der Kerze als Preis (kleinster Spread der Kerze × Punkt); fehlt er, gilt die Spread-Sperre des Einstiegs nicht */
+  spread?: number;
 }

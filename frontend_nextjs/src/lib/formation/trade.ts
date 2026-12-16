@@ -18,23 +18,41 @@ export function crvOf(entry: number, stop: number, target: number): number | nul
 }
 
 /** Grund, warum `entryGate` einen Handel nicht eröffnet */
-export type EntryGateReason = 'noRisk';
-
-/**
- * Einstiegs-Tor (1214-A2.8): die eine Stelle, die entscheidet, ob ein Handel mit diesen Werten eröffnet wird; `null` = ja, sonst der Grund.
- * `noRisk`: der Stop liegt nicht auf der Verlustseite des Einstiegs, oder Stop und Einstieg sind derselbe Preis (`samePrice`). Kurse liegen auf ganzen Punkten,
- * ein Risiko unter einem Punkt ist darum 0 (nur der Fehler der Dezimalzahl). Aufrufer: `withTrade` (tradeApply.ts) und jede Stelle, die einen Handel ohne `withTrade`
- * baut: die leichten Kandidaten früherer Basen (cdtChecks.ts, f2618Checks.ts, tdfChecks.ts, libChecks.ts, oboChecks.ts) und der leichte AB=CD-Handel (abcdChecks.ts,
- * Umkehrweg und Level-Weg). Sonst sähe das Handelsbuch andere Handel als die Suche. Weitere Sperren (CRV, 1214-A2.2.1) gehören hierher, nicht an die Aufrufer.
- */
-export function entryGate(trade: { entry: number; stop: number; tp1: number | null }, side: Side): EntryGateReason | null {
-  const risk = side === 'buy' ? trade.entry - trade.stop : trade.stop - trade.entry;
-  if (!(risk > 0) || samePrice(trade.entry, trade.stop)) return 'noRisk';
-  return null;
-}
+export type EntryGateReason = 'noRisk' | 'spread' | 'crv';
 
 /** Rundung bei Dezimalpreisen: 1:1 soll nicht durch 1,0000000000000002 als „über 1“ gelten */
 export const CRV_EPS = 1e-9;
+
+/**
+ * Nur für Tests der Suchmechanik (wie `entryRule: false` bei AB=CD): `on = false` lässt die CRV-Sperre (1214-A2.2.1) weg, damit handgebaute Reihen mit CRV unter 1 die Mechanik
+ * eines eingegangenen Handels prüfen können. Die App schaltet sie nie aus.
+ */
+export const crvGate = { on: true };
+
+/**
+ * Einstiegs-Tor (1214-A2.8): die eine Stelle, die entscheidet, ob ein Handel mit diesen Werten eröffnet wird; `null` = ja, sonst der Grund, in dieser Reihenfolge:
+ * - `noRisk`: der Stop liegt nicht auf der Verlustseite des Einstiegs, oder Stop und Einstieg sind derselbe Preis (`samePrice`). Kurse liegen auf ganzen Punkten,
+ *   ein Risiko unter einem Punkt ist darum 0 (nur der Fehler der Dezimalzahl).
+ * - `spread` (1214-A2.8.1 = A, Halil 2026-12-15): das Risiko ist kleiner als der Spread der Einstiegskerze (`spread`, Preis). Ein Kauf öffnet am Ask, sein Stop löst am Bid
+ *   aus (A2.1.2): ein Stop näher als der Spread wäre beim Öffnen schon erreicht. Genau der Spread ist erlaubt. Ohne Spread (keine Spalte) gilt die Sperre nicht.
+ * - `crv` (1214-A2.2.1 = A, Halil 2026-12-15; Regelbuch HDL-02 „CRV ≥ 1 an TP1, sonst kein Trade“): das Verhältnis Gewinn zu Risiko bis zum Ziel ist kleiner als 1
+ *   (`CRV_EPS`: genau 1 ist erlaubt). Gemessen an TP1, ohne TP1 am einen Ziel; AB=CD gibt TP1 am Einstieg (`tp1AtEntry`). Ohne Ziel (`tp1` null) gilt die Sperre nicht.
+ *
+ * Aufrufer: `openEntry` (entryOpen.ts) für `withTrade` (tradeApply.ts) und jede Stelle, die einen Handel ohne `withTrade` baut (die leichten Kandidaten früherer Basen in
+ * cdtChecks.ts, f2618Checks.ts, tdfChecks.ts, libChecks.ts, oboChecks.ts), und der leichte AB=CD-Handel (abcdChecks.ts, Umkehrweg und Level-Weg). Sonst sähe das Handelsbuch
+ * andere Handel als die Suche. Weitere Sperren gehören hierher, nicht an die Aufrufer.
+ */
+export function entryGate(trade: { entry: number; stop: number; tp1: number | null; spread?: number | null }, side: Side): EntryGateReason | null {
+  const risk = side === 'buy' ? trade.entry - trade.stop : trade.stop - trade.entry;
+  if (!(risk > 0) || samePrice(trade.entry, trade.stop)) return 'noRisk';
+  const { spread } = trade;
+  if (spread !== null && spread !== undefined && spread > 0 && risk < spread && !samePrice(risk, spread)) return 'spread';
+  if (crvGate.on && trade.tp1 !== null) {
+    const reward = side === 'buy' ? trade.tp1 - trade.entry : trade.entry - trade.tp1;
+    if (!(reward / risk >= 1 - CRV_EPS)) return 'crv';
+  }
+  return null;
+}
 
 /** Pip-Größe als Preis: 10 × Punkt bei 3 oder 5 Nachkommastellen, sonst null (dann zeigt die Anzeige den Preisabstand) */
 export const pipSizeOf = (digits: number | null): number | null => (digits === 3 || digits === 5 ? 10 ** (1 - digits) : null);

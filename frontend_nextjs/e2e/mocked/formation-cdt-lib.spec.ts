@@ -551,14 +551,17 @@ test.describe('CDT: Einstieg mit der Bestätigungskerze (CDT-13, 1205-B1.1)', ()
   /** Wie CHOP_ENGULF, die Engulf-Kerze schließt aber weit unter dem Ziel (TP1 liegt bei etwa 112): das Ziel liegt hinter dem Schluss */
   const PAST_TARGET = [...CHOP_ENGULF.slice(0, -1), [129.6, 129.7, 105, 106] as Row];
 
-  test('Engulf nach der Berührung: Einstieg am Schluss der Engulf-Kerze, Einstiegskerze 36, Stand offen', { tag: ['@FRM-06', '@FRM-54'] }, () => {
+  // 1214-A2.2.1: das CRV dieses Einstiegs liegt unter 1 (Ziel etwa 112, Stop an der Zone von H1). Vorher: Einstieg mit Stand „offen“ und HDL-02-Hinweis; jetzt bleiben
+  // Einstieg und Ziel stehen, es gibt keinen Handel, und die Basis ist mit der Einstiegskerze 36 verbraucht (kein zweiter Einstieg: dieser Einstieg ist schon eine Umkehrkerze)
+  test('Engulf nach der Berührung: Einstieg am Schluss der Engulf-Kerze, Einstiegskerze 36; mit CRV unter 1 kein Handel', { tag: ['@FRM-06', '@FRM-54', '@FRM-75'] }, () => {
     const c = shown(CHOP_ENGULF, END);
     expect(state(c, 'CDT-12')).toBe(N);
     expect(state(c, 'CDT-13')).toBe(M);
     expect(c.trade?.entry).toBeCloseTo(118.5, 6);
-    expect(c.trade?.entryIdx).toBe(36);
     expect(c.trade?.single).toBe(true);
-    expect(c.trade?.status?.kind).toBe('open');
+    expect(c.trade?.blocked).toEqual({ by: 'crv', endIdx: 36, idx: 36 });
+    expect(c.trade?.status).toBeUndefined();
+    expect(c.trade?.entryIdx).toBeUndefined();
   });
 
   test('vor der Bestätigungskerze: kein Einstieg, Grund CDT-13', { tag: ['@FRM-06', '@FRM-54'] }, () => {

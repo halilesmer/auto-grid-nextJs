@@ -17,7 +17,8 @@ import { legLength, levelPrice, type FibLeg } from './fib';
 import { otherSide, outward, wickEnd, zoneGeometry, type ZoneSide } from './frz';
 import { CONTEXT_TIMEFRAMES, F2618_PARAMS, FRZ_PARAMS, type ContextTimeframe } from './params';
 import { historyStart } from './shownTrade';
-import { emergencyStopOf, entryGate } from './trade';
+import { emergencyStopOf } from './trade';
+import { openEntry } from './entryOpen';
 import { withTrade, type TradeInput } from './tradeApply';
 import { tradeStatusOf } from './tradeStatus';
 import type { TrendModel } from './trd';
@@ -367,7 +368,7 @@ function fullOf(c: Candidate): Candidate {
  * steht er hinter den übrigen: sonst könnte zum Schluss seiner Berührung er gezeigt werden statt eines Handels, der in derselben Kerze eingeht, und die Regel B verbärge
  * diesen Handel für immer. Vor der Berührung zählt er wie bisher.
  */
-const noTradeOf = (c: Candidate): number => (c.trade?.reason.tp1 === 'targetBehind' && c.points.K ? 1 : 0);
+const noTradeOf = (c: Candidate): number => ((c.trade?.reason.tp1 === 'targetBehind' && c.points.K) || (c.trade?.blocked && !c.trade.blocked.wait) ? 1 : 0);
 
 /** Wie `misses`, auch für einen leichten Kandidaten */
 function missesOf(c: Candidate): number {
@@ -463,10 +464,11 @@ function lightOf(ctx: FormationContext, env: Env, tf: ContextTimeframe, pair: Cd
   }
   const edge = stopEdge(shape, zoneGeometry(bars, h2.idx, shape.es));
   const side = tradeSideOf(shape.es);
-  // Einstiegs-Tor wie in `withTrade` (1214-A2.8): ohne Risiko kein Handel
-  if (entryGate({ entry, stop: edge, tp1 }, side)) return null;
-  const emergencyStop = emergencyStopOf(edge, side, view.atr[s.touch.idx - 1] ?? null);
-  const status = tradeStatusOf({ bars, entryIdx: s.touch.idx, side, entry, stop: edge, emergencyStop, fixed: { tp1 } });
+  // Einstieg wie in `withTrade` (1214-A2.8, A2.2.1, A2.3.1): Tor mit Spread, bei CRV unter 1 die Umkehrkerze der tieferen Zeiteinheit; ohne Handel zählt die frühere Basis nicht
+  const o = openEntry(env, tf, side, { idx: s.touch.idx, by: 'touch', entry, stop: edge, tp1, second: true });
+  if (!o.open || o.idx >= bars.length - 1) return null;
+  const emergencyStop = emergencyStopOf(o.stop, side, view.atr[o.idx - 1] ?? null);
+  const status = tradeStatusOf({ bars, entryIdx: o.idx, side, entry: o.entry, stop: o.stop, emergencyStop, fixed: { tp1 } });
   const points: Candidate['points'] = {
     H1: anchorAt(bars, shape.h1.idx, shape.h1.price),
     N: anchorAt(bars, shape.n.idx, shape.n.price),
@@ -483,7 +485,7 @@ function lightOf(ctx: FormationContext, env: Env, tf: ContextTimeframe, pair: Cd
     checks: [],
     drawings: [],
     verdict: 'invalid',
-    trade: { entry, stop: edge, emergencyStop, tp1, reason: {}, status, entryIdx: s.touch.idx, single: true } as Candidate['trade'],
+    trade: { entry: o.entry, stop: o.stop, emergencyStop, tp1, reason: {}, status, entryIdx: o.idx, single: true, ...(o.reversal ? { reversal: o.reversal } : {}) } as Candidate['trade'],
   };
   lazy.set(c, { env, tf, shape, i, start: s.start });
   if (status.endIdx !== undefined && status.endIdx < bars.length - 1 && !known) lightMemoCount(ctx, () => memo.done.set(key, c));
@@ -517,7 +519,7 @@ function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, now: num
       if (i) coveredOfPair.add(i.idx);
       // 1214-A2.3.2 (wie TDF, 1214-A2.1): ohne Ziel auf der Gewinnseite ist die Basis mit der Berührung verbraucht. Sie zeigt sich einmal, zum Schluss dieser Kerze;
       // danach ist sie kein Kandidat mehr (sonst bliebe eine alte Berührung ohne Handel die aktuelle Formation)
-      if (noTradeOf(c) && c.points.K && c.points.K.time < bars[bars.length - 1].time) continue;
+      if (c.trade?.reason.tp1 === 'targetBehind' && c.points.K && c.points.K.time < bars[bars.length - 1].time) continue;
       basisOf.set(c, { shape, i });
       recent.push(c);
     }

@@ -32,7 +32,8 @@ import { analyzeObo } from '../../src/lib/formation/oboChecks';
 import { analyzeLib } from '../../src/lib/formation/libChecks';
 import { analyzeCdt } from '../../src/lib/formation/cdtChecks';
 import { analyze2618 } from '../../src/lib/formation/f2618Checks';
-import { analyzeTdf } from '../../src/lib/formation/tdfChecks';
+import { analyzeTdf as analyzeTdfGated } from '../../src/lib/formation/tdfChecks';
+import { crvGate } from '../../src/lib/formation/trade';
 import { shownTrades } from '../../src/lib/formation/history';
 import { analyzeGar } from '../../src/lib/formation/garChecks';
 import type { Candidate } from '../../src/lib/formation/types';
@@ -54,6 +55,18 @@ const ctxOf = (rows: Row[]) => new FormationContext('TEST', { H4: { bars: barsOf
 /** Gezeigter Kandidat zum Schluss der Kerze `idx` (sie ist dann die letzte) */
 const shownAfter = (analyze: Analyze, ctx: FormationContext, idx: number) => analyze(ctx, (idx + 1) * H4).find((a) => a.tf === 'H4')!.candidate;
 const abcdMechanics: Analyze = (ctx, t) => analyzeAbcd(ctx, t, { entryRule: false });
+/**
+ * Trendfortsetzung ohne die CRV-Sperre (1214-A2.2.1): die handgebauten Flaggen und Dreiecke haben ein CRV unter 1 (Flagge 0,59, Dreieck 0,92; die XAUUSD-Reihe ebenso),
+ * und diese Datei prüft die Mechanik eines eingegangenen Handels, nicht das Einstiegs-Tor (das prüft formation-entry-gate-lib.spec.ts). Wie AB=CD ohne Einstiegsregel.
+ */
+const analyzeTdf: typeof analyzeTdfGated = (ctx, t) => {
+  crvGate.on = false;
+  try {
+    return analyzeTdfGated(ctx, t);
+  } finally {
+    crvGate.on = true;
+  }
+};
 
 /** Handel, wie die Karte ihn zeigt: Einstieg, Einstiegskerze, Stand, Endkerze */
 const tradeOf = (c: Candidate) =>
@@ -235,9 +248,15 @@ test.describe('Suche: ein beendeter Handel hält den Platz der aktuellen Formati
       const ctx = new FormationContext('TEST', { H4: { bars, missing: [] } }, { trend: FIXTURE_TREND });
       // nur Handel mit Einstieg bis Kerze 72: die anderen Kerzen danach dürfen eigene, spätere Handel ergeben. In `wild` geht in Kerze 75 ein Verkauf ein; vor 1214-A14.3.1 verbarg ihn
       // die Regel B, weil eine gebrochene Basis ohne Ziel (TDF-09) über ihren Bruch hinaus gezeigt wurde. Er ist ein gültiger Handel aus den anderen Kerzen, kein Blick in die Zukunft
-      return shownTrades(ctx, bars[40].time, bars[bars.length - 1].time + H4)
-        .filter((t) => t.form === 'TDF' && t.entryTime <= 72 * H4)
-        .map((t) => `${t.key}|${t.points}|${t.verdict}`);
+      // ohne CRV-Sperre wie `analyzeTdf` oben (die Schale hat ein CRV unter 1)
+      crvGate.on = false;
+      try {
+        return shownTrades(ctx, bars[40].time, bars[bars.length - 1].time + H4)
+          .filter((t) => t.form === 'TDF' && t.entryTime <= 72 * H4)
+          .map((t) => `${t.key}|${t.points}|${t.verdict}`);
+      } finally {
+        crvGate.on = true;
+      }
     };
     const plainRecord = record(TDF_BOWL_LATE_BEYOND);
     expect(plainRecord.filter((k) => k.includes(`|${72 * H4}|`) && k.endsWith('|valid')), 'Einstieg in Kerze 72, gültig').toHaveLength(1);

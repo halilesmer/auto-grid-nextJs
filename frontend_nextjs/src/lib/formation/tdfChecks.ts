@@ -17,7 +17,8 @@ import { closesInRowBeyond, type ObPoint } from './obo';
 import { FRZ_PARAMS, TDF_PARAMS, type ContextTimeframe } from './params';
 import { withTrade, type TradeInput } from './tradeApply';
 import { enteredTrade, finishedBefore, hiddenOf, historyStart } from './shownTrade';
-import { emergencyStopOf, entryGate } from './trade';
+import { emergencyStopOf } from './trade';
+import { openEntry } from './entryOpen';
 import { tradeStatusOf, type TradeStatus } from './tradeStatus';
 import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
 import { buildEnv, envFor, type Env } from './reasons';
@@ -973,16 +974,44 @@ function lightOf(
   const points = pointsOf(bars, base, imp);
   const side = sideOf(es);
   const c: Candidate = { code: 'TDF', side, tf, points, checks: [], drawings: [], verdict: 'invalid' };
-  // Einstiegs-Tor wie in `withTrade` (1214-A2.8): ohne Risiko kein Handel
-  if (parts.entryIdx !== null && parts.entry !== null && parts.stop !== null && parts.tp1 !== null && !entryGate({ entry: parts.entry, stop: parts.stop, tp1: parts.tp1 }, side)) {
-    const entryIdx = parts.entryIdx;
-    const emergencyStop = emergencyStopOf(parts.stop, side, view.atr[entryIdx] ?? null);
+  // Einstieg wie in `withTrade` (1214-A2.8, A2.2.1, A2.3.1): Tor mit Spread, bei CRV unter 1 die Umkehrkerze der tieferen Zeiteinheit
+  const o =
+    parts.entryIdx !== null && parts.entry !== null && parts.stop !== null && parts.tp1 !== null
+      ? openEntry(env, tf, side, { idx: parts.entryIdx, by: 'close', entry: parts.entry, stop: parts.stop, tp1: parts.tp1, second: true })
+      : null;
+  if (o && !o.open) {
+    // ohne Handel zählt eine frühere Basis nicht (endgültig, sobald das Fenster zu ist); die heutige ist mit der Bruchkerze (bei CRV unter 1 mit dem Ende des Fensters)
+    // verbraucht, wie ohne Ziel (1214-A2.1)
+    if (early) {
+      if (o.block.endIdx !== undefined) memo.never = true;
+      return null;
+    }
+    if (o.block.endIdx !== undefined && o.block.endIdx < bars.length - 1) return null;
+    // hinter die Basen mit Handel nur ohne Aussicht auf einen (eine wartende Basis zählt wie eine im Aufbau; zum Einstiegsschluss: `TradeBlock.now` in tradeSelect.ts)
+    if (!o.block.wait) noTrade.add(c);
+    {
+      points.B = anchorAt(bars, parts.brk!, bars[parts.brk!].close);
+      c.trade = {
+        entry: o.block.by === 'noRisk' ? null : parts.entry,
+        stop: parts.stop,
+        emergencyStop: emergencyStopOf(parts.stop, side, view.atr[parts.entryIdx!] ?? null),
+        tp1: parts.tp1,
+        ...(parts.tp2 === null ? {} : { tp2: parts.tp2 }),
+        reason: o.block.by === 'noRisk' ? { entry: 'noRisk' } : {},
+        ...(parts.single ? { single: true as const } : {}),
+        blocked: o.block,
+      };
+    }
+  }
+  if (o && o.open && parts.tp1 !== null && !(early && o.idx >= bars.length - 1)) {
+    const entryIdx = o.idx;
+    const emergencyStop = emergencyStopOf(o.stop, side, view.atr[o.reversal ? entryIdx - 1 : entryIdx] ?? null);
     const fixed = parts.tp2 === null ? { tp1: parts.tp1 } : { tp1: parts.tp1, tp2: parts.tp2 };
-    const status = statusOf(trades, { entryIdx, side, entry: parts.entry, stop: parts.stop, emergencyStop, fixed }, bars);
+    const status = statusOf(trades, { entryIdx, side, entry: o.entry, stop: o.stop, emergencyStop, fixed }, bars);
     points.B = anchorAt(bars, parts.brk!, bars[parts.brk!].close);
     c.trade = {
-      entry: parts.entry,
-      stop: parts.stop,
+      entry: o.entry,
+      stop: o.stop,
       emergencyStop,
       tp1: parts.tp1,
       ...(parts.tp2 === null ? {} : { tp2: parts.tp2 }),
@@ -991,6 +1020,7 @@ function lightOf(
       entryIdx,
       ...(parts.single ? { single: true as const } : {}),
       ...(parts.firstBehind ? { firstBehind: true as const } : {}),
+      ...(o.reversal ? { reversal: o.reversal } : {}),
     };
     if (early && status.endIdx !== undefined && status.endIdx < bars.length - 1) memo.done = c;
   }

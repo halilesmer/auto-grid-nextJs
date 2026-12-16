@@ -30,6 +30,7 @@
  */
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import type { FormationContext } from './context';
+import { usedUpBefore } from './entryOpen';
 import type { ContextTimeframe } from './params';
 import { buildEnv, buildEnvWithoutZones, type Env } from './reasons';
 import {
@@ -42,6 +43,7 @@ import {
   hiddenOf,
   isolatedShown,
   pointsKey,
+  blockedKey,
   recordShown,
   shownKeysOf,
   tradeAtOf,
@@ -220,10 +222,16 @@ export function tradeSearchOf(ctx: FormationContext, s: TradeSearch): TradeSearc
     const last = bars.length - 1;
     const ordered = [...measured.recent].sort(s.compare);
     if (last < 0) return ordered[0] ?? null;
-    const gone = (c: Candidate) => finishedBefore(c, last);
+    // 1214-A2.2: eine Basis ohne Handel (Tor, Fenster der Umkehrkerze geschlossen) ist wie ein beendeter Handel mit ihrer Kerze verbraucht (`usedUpBefore`)
+    const gone = (c: Candidate) => finishedBefore(c, last) || usedUpBefore(c, last);
     const hiddenRaw = hiddenOf(tf, bars, tradeAt);
-    // Regel B träge: nur eingegangene Handel vor der letzten Kerze rechnen den früheren Schluss nach (sonst ist `hiddenOf` ohnehin false)
-    const hidden = (c: Candidate) => enteredTrade(c) && c.trade!.entryIdx! < last && hiddenRaw(c);
+    // Regel B träge: nur eingegangene Handel vor der letzten Kerze rechnen den früheren Schluss nach (sonst ist `hiddenOf` ohnehin false). Ebenso eine Basis ohne Handel mit
+    // direktem Einstieg (1214-A2.2: CRV unter 1, wartet auf die Umkehrkerze): war sie zum Schluss der Kerze des direkten Einstiegs nicht die gezeigte, wird sie nie gezeigt
+    const blockedHidden = (c: Candidate) => {
+      const key = blockedKey(c, bars);
+      return key !== null && c.trade!.blocked!.idx! < last && (tradeAt(tf, bars[c.trade!.blocked!.idx!].time + TIMEFRAME_SEC[tf]).blocked ?? null) !== key;
+    };
+    const hidden = (c: Candidate) => (enteredTrade(c) && c.trade!.entryIdx! < last && hiddenRaw(c)) || blockedHidden(c);
     const frozen = frozenOf(tf, bars, tradeAt, s.points);
     // vor der letzten Kerze beendete Handel je Einstiegskerze (Hayalet), erst gebaut, wenn die Regel gefragt wird (1204-A2.5): derselbe Schlüssel heißt dieselbe
     // Seite, dieselbe Einstiegskerze und derselbe Einstieg (`tradeKey`); die Einstiegskerze trennt vorab ohne Zeichenkette. Die früheren Kandidaten nur dieser
@@ -256,7 +264,14 @@ export function tradeSearchOf(ctx: FormationContext, s: TradeSearch): TradeSearc
       return atEntry !== own && list.some((e) => pointsKey(e, s.points) === atEntry && !sameOutcome(e));
     };
     const skip = (c: Candidate) => gone(c) || hidden(c) || ghost(c);
-    const best = ordered.find((c) => !skip(c)) ?? null;
+    let best = ordered.find((c) => !skip(c)) ?? null;
+    // 1214-A2.2: eine wartende Basis in der Kerze ihres direkten Einstiegs (`TradeBlock.now`) weicht einem Handel, der in derselben Kerze eingeht, bei gleicher Zahl verletzter
+    // Bedingungen; sonst verbärge Regel B diesen Handel für immer (wie `noTradeOf` der Formationen für Basen ohne Aussicht auf einen Handel)
+    if (best?.trade?.blocked?.now) {
+      const unmet = s.misses(best);
+      const entering = ordered.find((c) => !skip(c) && enteredTrade(c) && c.trade!.entryIdx === last && s.misses(c) === unmet);
+      if (entering) best = entering;
+    }
     // Vorrang: laufende Handel aus heutigen und früheren Basen. Das Verlaufsfenster ab dem Einstieg (1122-A1.4 a) gilt nur für frühere Basen; eine heutige
     // Basis behält ihren laufenden Handel wie in xabcd. Reihenfolge der heutigen wie `compare`: bei Gleichstand gilt die zuerst gereihte (xabcd: die jüngste)
     const running = (c: Candidate) => {

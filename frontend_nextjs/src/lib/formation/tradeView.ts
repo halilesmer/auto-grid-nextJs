@@ -34,8 +34,6 @@ export interface SingleTargetView {
   outcomeHint: MessageKey;
   /** CRV fehlt (Einstieg, Stop oder Ziel fehlt) */
   crvMissing: MessageKey;
-  /** Hinweis bei CRV unter 1 (HDL-02) */
-  hdl02: MessageKey;
   /** leer, wenn Risiko oder Gewinn fehlen */
   outcomes: SingleOutcomeView[];
 }
@@ -93,7 +91,6 @@ export function singleTargetView(trade: Trade, side: Side, code?: string, points
     crvHint: 'formation.trade.crv.single.hint',
     outcomeHint: 'formation.trade.outcome.single.hint',
     crvMissing: 'formation.trade.crv.missing.single',
-    hdl02: 'formation.trade.hdl02.single',
     outcomes: outcomes
       ? [
           { key: 'stop', r: outcomes.stop, label: 'formation.trade.outcome.stop', active: stopped, dim: ended && !stopped },

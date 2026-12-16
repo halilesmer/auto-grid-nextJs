@@ -192,7 +192,7 @@ core('Tek hedef sonuçları: stop −1, hedef = kâr/zarar oranı', () => {
 test('Kart görünümü (tek hedef): etiket Hedef, ✓ ve gelmedi; iki hedef metinleri yok', { tag: ['@FRM-54', '@FRM-39'] }, () => {
   const view = (rows: Row[]) => singleTargetView(shownOf(run(rows, { tp1: 110 }), rows).candidate.trade!, 'buy');
   const open = view([plain(100, 100), plain(100, 104)]);
-  expect(open).toMatchObject({ label: 'formation.trade.target', state: undefined, status: 'formation.trade.status.open', sub: 'formation.trade.status.open.sub.single', crvLabel: 'formation.trade.crv.single', crvMissing: 'formation.trade.crv.missing.single', hdl02: 'formation.trade.hdl02.single' });
+  expect(open).toMatchObject({ label: 'formation.trade.target', state: undefined, status: 'formation.trade.status.open', sub: 'formation.trade.status.open.sub.single', crvLabel: 'formation.trade.crv.single', crvMissing: 'formation.trade.crv.missing.single' });
   expect(open.outcomes.map((o) => [o.key, o.r, o.active, o.dim])).toEqual([['stop', -1, false, false], ['target', 2, false, false]]);
   const hit = view([plain(100, 100), [100, 110.5, 99, 110]]);
   expect(hit).toMatchObject({ state: 'taken', status: 'formation.trade.status.target', sub: 'formation.trade.status.target.sub' });

@@ -18,6 +18,7 @@ import { DEFAULT_TREND_SETTINGS, type ContextTimeframe, type TrendSettings } fro
 import { LOAD_DAYS } from '../../src/lib/formation/requests';
 import { scanFormations } from '../../src/lib/formation/scan';
 import { clearShownMemo, tradeLedgerOf } from '../../src/lib/formation/shownTrade';
+import { crvGate } from '../../src/lib/formation/trade';
 import { earlierLazy, tradeSelectWork } from '../../src/lib/formation/tradeSelect';
 import type { FormationBar } from '../../src/lib/formation/types';
 import { splitDaily } from '../../src/lib/formation/weekly';
@@ -73,7 +74,14 @@ lazyTest('FRM-59: geçmiş arama başına seçime giden eski aday sınırlı (M1
   const { ctx, at } = m15Page('2026-12-04T12:21:00Z');
   clearShownMemo();
   resetWork();
-  scanFormations(ctx, at);
+  // Ohne CRV-Sperre (1214-A2.2.1): auf den Sinuskerzen haben viele Handel ein CRV unter 1. Mit der Sperre fallen sie weg, mit ihnen die meisten früheren Suchen der Regel B
+  // (2026-12-16: 192 statt 1076 Suchen, 9465 statt 28299 frühere Kandidaten); die übrigen Suchen tragen mehr frühere Kandidaten, das Verhältnis misst dann nicht mehr die Mechanik
+  crvGate.on = false;
+  try {
+    scanFormations(ctx, at);
+  } finally {
+    crvGate.on = true;
+  }
   const { searches, tradeAt, earlier, listed } = tradeSelectWork;
   // Kural B'nin geçmiş aramaları gerçekten koştu ve pencerede eski tabanlar vardı (sayaç boş bir taramayı ölçmüyor)
   expect(tradeAt).toBeGreaterThan(100);

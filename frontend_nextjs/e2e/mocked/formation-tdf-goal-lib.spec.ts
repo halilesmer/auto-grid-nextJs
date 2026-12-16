@@ -4,6 +4,7 @@
  * FRM-71 Zielpfeil der Trendfortsetzung
  */
 import { expect, test } from '@playwright/test';
+import { crvGate } from '../../src/lib/formation/trade';
 import { layoutDArrow } from '../../src/lib/formation/dArrow';
 import { layoutDrawings } from '../../src/lib/formation/drawingLayout';
 import { DEFAULT_ENTRY_SETTINGS, type EntrySettings } from '../../src/lib/formation/entrySettings';
@@ -26,7 +27,14 @@ const OPEN: PointCase[] = [
 const ENDED: PointCase = { name: 'Ziel erreicht', form: 'TDF', fixture: 'tdf-bowl-h4-01', iso: '2026-01-21T16:00' };
 
 function layout(c: PointCase, over: { opts?: EntrySettings; live?: number; lang?: Lang; patch?: (c: Candidate) => Candidate } = {}) {
-  const loaded = loadPointCase(c);
+  // ohne CRV-Sperre (1214-A2.2.1): die offenen Handel dieser echten Reihen haben ein CRV unter 1; geprüft wird die Zeichnung eines offenen Handels, nicht das Einstiegs-Tor
+  crvGate.on = false;
+  let loaded: ReturnType<typeof loadPointCase>;
+  try {
+    loaded = loadPointCase(c);
+  } finally {
+    crvGate.on = true;
+  }
   const candidate = over.patch ? over.patch(loaded.candidate) : loaded.candidate;
   const { last } = loaded;
   const pip = pipOf(loaded.fixture.symbol);
