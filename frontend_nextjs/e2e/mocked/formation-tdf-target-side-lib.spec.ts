@@ -193,7 +193,7 @@ test.describe('TDF: Ziel hinter dem Einstieg (1214-A2.1)', () => {
   tdf('Flagge ohne Mast (kein TP2): auch mit TP1 hinter dem Einstieg bleibt der Grund „kein Ziel“ (TDF-09), wie vorher', () => {
     const base = zig([160, 146, 154, 141, 170, 150], 4, 3);
     const o = base[15][0];
-    const rows = patched(base, 15, [o, 159.1, Math.min(o, 159) - 8, 159]).slice(0, 17);
+    const rows = patched(base, 15, [o, 159.1, Math.min(o, 159) - 8, 159]).slice(0, 16);
     const a = analyzeTdf(ctxOf(rows), rows.length * H4).find((x) => x.tf === 'H4')!;
     const flag = [a.candidate, ...a.forms.map((f) => f.candidate)].find((c) => c.points.C1 && c.trade?.entry === 159)!;
     expect(flag.trade?.tp1).toBeCloseTo(158.25, 9);

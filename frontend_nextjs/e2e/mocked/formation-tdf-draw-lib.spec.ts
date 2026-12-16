@@ -3,11 +3,13 @@
  *
  * - A2.2.1: der Mast (Z-TDF-02) trägt die Beschriftung `mast` („Mast (gemessene Bewegung)“), nicht die der Zone von H1.
  * - A2.2.2: die Flaggenlinien (Z-TDF-01a/01b) enden mit der Bruchkerze; ohne Bruch laufen sie bis zur letzten Kerze.
+ * - A14.5.1: das gilt für die gezeichnete Linie (`layoutDrawings`, eine Trendlinie zeichnet nur ihre ersten zwei Anker), nicht nur für die Anker; vorher endete Z-TDF-01a bei F1.
  * Reihen wie in formation-tdf-target-side-lib.spec.ts (Flagge, Bruchkerze 77 schließt bei 159,5).
  * FRM-11 Formationserkennung: Trendfortsetzung
  */
 import { expect, test } from '@playwright/test';
 import { FormationContext } from '../../src/lib/formation/context';
+import { layoutDrawings } from '../../src/lib/formation/drawingLayout';
 import { analyzeTdf } from '../../src/lib/formation/tdfChecks';
 import type { Candidate } from '../../src/lib/formation/types';
 import { H4, barsOf, mirror, patched, plain, zig, type Row } from '../fixtures/formation-rows';
@@ -33,6 +35,26 @@ function candidateOf(rows: Row[]): Candidate {
 }
 const timeOf = (rows: Row[], idx: number) => barsOf(rows, H4)[idx].time;
 const endOf = (c: Candidate, id: string) => c.drawings.find((d) => d.id === id)!.anchors.at(-1)!.time;
+/** Rechtes Ende der gezeichneten Linie (x = Zeit): wie die Seite sie zeichnet */
+function drawnEndOf(c: Candidate, id: string, rows: Row[]): number {
+  const bars = barsOf(rows, H4);
+  const last = bars[bars.length - 1];
+  const groups = layoutDrawings({
+    candidate: c,
+    form: 'TDF',
+    width: Number.MAX_SAFE_INTEGER,
+    lastBar: { time: last.time, close: last.close },
+    x: (t) => t,
+    y: (p) => p,
+    yRsi: () => null,
+    text: (k) => k,
+    fmt: (n) => String(n),
+  });
+  const lines = groups.find((g) => g.id === id)!.prims.filter((p) => p.kind === 'line');
+  expect(lines.length, `${id}: eine Linie`).toBe(1);
+  const l = lines[0] as Extract<(typeof lines)[number], { kind: 'line' }>;
+  return Math.max(l.x1, l.x2);
+}
 
 for (const sell of [false, true]) {
   const rowsOf = (rows: Row[]) => (sell ? mirror(rows) : rows);
@@ -49,6 +71,8 @@ for (const sell of [false, true]) {
     expect(c.trade?.entryIdx).toBe(77);
     expect(endOf(c, 'Z-TDF-01a')).toBe(timeOf(rows, 77));
     expect(endOf(c, 'Z-TDF-01b')).toBe(timeOf(rows, 77));
+    expect(drawnEndOf(c, 'Z-TDF-01a', rows)).toBe(timeOf(rows, 77));
+    expect(drawnEndOf(c, 'Z-TDF-01b', rows)).toBe(timeOf(rows, 77));
     expect(timeOf(rows, 77)).toBeLessThan(timeOf(rows, rows.length - 1));
   });
 
@@ -56,5 +80,7 @@ for (const sell of [false, true]) {
     const rows = rowsOf(FLAG.slice(0, 77));
     const c = candidateOf(rows);
     expect(endOf(c, 'Z-TDF-01a')).toBe(timeOf(rows, rows.length - 1));
+    expect(drawnEndOf(c, 'Z-TDF-01a', rows)).toBe(timeOf(rows, rows.length - 1));
+    expect(drawnEndOf(c, 'Z-TDF-01b', rows)).toBe(timeOf(rows, rows.length - 1));
   });
 }
