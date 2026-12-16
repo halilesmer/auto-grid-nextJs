@@ -578,6 +578,8 @@ export interface DBand {
 
 export interface DLayout {
   badges: DBadge[];
+  /** Abzeichen der Formation, die in der Karte des Durum etiketi steht (`cardId`, 1216-A6): kein eigenes Abzeichen, nur Name und Stand für die Kopfzeile */
+  head: DBadge | null;
   /** Blasse Ringe der nicht gewählten Formationen */
   rings: { id: string; x: number; y: number }[];
   bands: DBand[];
@@ -603,6 +605,10 @@ export interface DLayoutInput {
   /** Wie bei `ringSpot`: bestimmen mit dem Beginn des Pfeils die Lage des Rings (1208-A3.4) */
   opts?: EntrySettings;
   live?: number | null;
+  /** Formation, deren Abzeichen in die Karte des Durum etiketi aufgeht (1216-A6): sie fehlt in `badges` und im Stapel, hier steht sie als `head` */
+  cardId?: string | null;
+  /** Breite einer 11-px-Schrift (Stärke 600) im Browser; ohne sie gilt die Schätzung nach Zeichenzahl */
+  textW?: (text: string, weight: 600) => number;
 }
 
 const BADGE_H = 20;
@@ -614,7 +620,7 @@ const NOTE_SPACE = 40;
 export const BAND_ATR = 1.5;
 
 export function layoutExpectedD(input: DLayoutInput): DLayout {
-  const { items, selectedId, width, height, lastTime, barSec, close, atr, x, y, text, fmt, opts, live } = input;
+  const { items, selectedId, width, height, lastTime, barSec, close, atr, x, y, text, fmt, opts, live, cardId = null, textW } = input;
   const found = items.flatMap((it) => {
     const c = it.candidate;
     const name = text(`formation.form.${it.form}`);
@@ -636,13 +642,16 @@ export function layoutExpectedD(input: DLayoutInput): DLayout {
     }
     if (!at) return [];
     const label = status === 'valid' ? `${name} ✓` : `${name} · ${text('formation.verdict.forming')}`;
-    return [{ id: it.id, selected: it.id === selectedId, status, ...at, label, w: label.length * 6.6 + 16, hasD: FINAL_POINT[it.form] === 'D' }];
+    return [{ id: it.id, selected: it.id === selectedId, status, ...at, label, w: (textW ? Math.ceil(textW(label, 600)) : label.length * 6.6) + 16, hasD: FINAL_POINT[it.form] === 'D' }];
   });
   found.sort((a, b) => Math.abs(a.price - close) - Math.abs(b.price - close));
+  // 1216-A6: das Abzeichen der Karten-Formation ist nicht mehr eigen; Ringe und Bänder zählen sie weiter
+  const cardFound = cardId ? found.find((f) => f.id === cardId) : undefined;
+  const stacked = cardFound ? found.filter((f) => f !== cardFound) : found;
 
   // Der Stapel beginnt am nächsten D, rutscht aber nach oben, damit der letzte Eintrag noch im Zeichenbereich steht
-  const stackTop = Math.max(2, Math.min(found[0] ? found[0].y - BADGE_H / 2 : 2, height - found.length * (BADGE_H + BADGE_GAP)));
-  const badges: DBadge[] = found.map((f, i) => {
+  const stackTop = Math.max(2, Math.min(stacked[0] ? stacked[0].y - BADGE_H / 2 : 2, height - stacked.length * (BADGE_H + BADGE_GAP)));
+  const badges: DBadge[] = stacked.map((f, i) => {
     let bx: number;
     let by: number;
     if (found.length === 1) {
@@ -684,5 +693,6 @@ export function layoutExpectedD(input: DLayoutInput): DLayout {
     }
     flush();
   }
-  return { badges, rings, bands };
+  const head: DBadge | null = cardFound ? { id: cardFound.id, selected: true, status: cardFound.status, x: cardFound.x, y: cardFound.y, label: cardFound.label, bx: 0, by: 0, w: cardFound.w, h: BADGE_H } : null;
+  return { badges, head, rings, bands };
 }

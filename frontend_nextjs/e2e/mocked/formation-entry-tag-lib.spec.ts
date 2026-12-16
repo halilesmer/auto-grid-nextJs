@@ -1,6 +1,7 @@
 /**
- * Durum etiketi als Pille (1215-A6): Vorgabestelle 10 px rechts der letzten Kerze und 10 px von der Linie, Bağ mit Punkt zur Linie,
- * waagerechte Verschiebung mit Grenzen, Ausweichen weg von der Linie. Reine Funktionen, ohne Browser: dArrow.ts + labelFit.ts.
+ * Durum etiketi als Karte (1215-A6, 1216-A6): Vorgabestelle 10 px rechts der letzten Kerze und 10 px von der Linie auf der Seite des D (Verkauf darüber,
+ * Kauf darunter), Bağ mit Punkt zur Linie, Verschiebung nach allen Seiten mit Grenzen, Ausweichen weg von der Linie, Größe nach der Schrift.
+ * Reine Funktionen, ohne Browser: dArrow.ts + labelFit.ts.
  * FRM-49 D-Pfeil vor dem D
  */
 import { readFileSync } from 'node:fs';
@@ -11,12 +12,14 @@ import { analyzeBut } from '../../src/lib/formation/butChecks';
 import { analyzeGar } from '../../src/lib/formation/garChecks';
 import { layoutDArrow, type EntryTag } from '../../src/lib/formation/dArrow';
 import type { DBadge } from '../../src/lib/formation/drawingLayout';
-import { CHAR_PX, TAG_GAP, TAG_H, lineYAt, placeTag, separateLabels } from '../../src/lib/formation/labelFit';
+import { CARD_HEAD_H, CARD_R, CHAR_PX, TAG_GAP, TAG_H, lineYAt, nudgeTag, pillOverlaps, placeTag, separateLabels, sizeCard } from '../../src/lib/formation/labelFit';
 import { DEFAULT_ENTRY_SETTINGS, type EntrySettings } from '../../src/lib/formation/entrySettings';
 import { ruleText } from '../../src/lib/formation/ruleTexts';
 import { pipOf } from '../../src/lib/formation/xabcd';
 import { translate } from '../../src/i18n/translate';
 import { named, trendOf } from '../fixtures/formation-trend';
+import { POINT_CASES, loadPointCase } from '../fixtures/formation-point-arrow';
+import { layoutExpectedD } from '../../src/lib/formation/drawingLayout';
 
 const frm = (name: string, fn: () => void) => test(name, { tag: '@FRM-49' }, fn);
 const H4 = 14400;
@@ -63,8 +66,8 @@ const clearance = (tag: EntryTag, p: { x: number; top: number }) => {
   return best;
 };
 
-test.describe('FRM-49 Durum etiketi als Pille (1215-A6)', () => {
-  frm('bekliyor: rechte Kante 10 px rechts der letzten Kerze, 10 px von der Linie auf der Preisseite, Bağ endet auf der Linie', () => {
+test.describe('FRM-49 Durum etiketi als Karte (1215-A6, 1216-A6)', () => {
+  frm('bekliyor (Kauf): rechte Kante 10 px rechts der letzten Kerze, 10 px unter der Linie (Seite des D), Bağ endet auf der Linie', () => {
     const r = setup('BUT', 'but-buy-h4-02', '2025-11-19T04:00');
     const m = r.arrow()!;
     expect(m.state).toBe('wait');
@@ -73,8 +76,8 @@ test.describe('FRM-49 Durum etiketi als Pille (1215-A6)', () => {
     expect(tag.h).toBe(24);
     expect(tag.leader).toBe(true);
     const lineY = m.level!.y;
-    // Kauf unter dem Preis: der Kurs kommt von oben, das Etikett steht über der Linie
-    expect(tag.below).toBe(HEIGHT / 2 > lineY);
+    // Kauf: D ist ein Tief, die Karte steht unter der Linie, auch wenn der Kurs darunter liegt (1216-A6)
+    expect(tag.below).toBe(true);
     const p = placeTag(tag, 0, HEIGHT);
     expect(p.x + tag.w).toBe(1510);
     expect(clearance(tag, p)).toBeCloseTo(TAG_GAP, 5);
@@ -86,10 +89,23 @@ test.describe('FRM-49 Durum etiketi als Pille (1215-A6)', () => {
     expect(p.x + tag.w).toBeLessThan(WIDTH - 6 - 100);
   });
 
-  frm('işlem açık: Linie ab der Einstiegskerze; über der Linie bleibt rechts Platz für „Giriş“, ganz nach rechts gezogen hält die Pille davor', () => {
-    const r = setup('GAR', 'gar-buy-h4-01', '2025-11-17T12:00');
+  frm('bekliyor (Verkauf): die Karte steht über der Linie, 10 px Abstand, Bağ nach unten', () => {
+    const r = setup('BUT', 'but-sell-h4-01', '2026-01-09T08:00');
+    const m = r.arrow()!;
+    expect(m.state).toBe('wait');
+    const tag = m.tag!;
+    expect(tag.below).toBe(false);
+    const p = placeTag(tag, 0, HEIGHT);
+    expect(p.below).toBe(false);
+    expect(clearance(tag, p)).toBeCloseTo(TAG_GAP, 5);
+    expect(p.leader!.y1).toBe(p.top + tag.h);
+    expect(p.leader!.y2).toBeCloseTo(m.level!.y, 5);
+  });
+
+  frm('işlem açık (Verkauf): Linie ab der Einstiegskerze; über der Linie bleibt rechts Platz für „Giriş“, ganz nach rechts gezogen hält die Karte davor', () => {
+    const r = setup('GAR', 'gar-sell-h4-01', '2025-11-26T12:00');
     const entry = r.candidate.trade!.entry!;
-    const m = r.arrow({}, entry + 23.1 * r.pip)!;
+    const m = r.arrow({}, entry - 23.1 * r.pip)!;
     expect(m.state).toBe('open');
     const tag = m.tag!;
     expect(tag.below).toBe(false);
@@ -100,8 +116,9 @@ test.describe('FRM-49 Durum etiketi als Pille (1215-A6)', () => {
     const far = placeTag(tag, 5000, HEIGHT);
     expect(far.x + tag.w).toBeCloseTo(WIDTH - 6 - reserve, 6);
     expect(far.shift).toBeCloseTo(WIDTH - 6 - reserve - 1510, 6);
-    // Preis unter dem Einstieg: unter der Linie gibt es keine Schrift am rechten Ende, die Pille darf bis an den Rand
-    const loss = r.arrow({}, entry - 30 * r.pip)!.tag!;
+    // Kauf: die Karte steht unter der Linie, dort gibt es keine Schrift am rechten Ende, sie darf bis an den Rand
+    const buy = setup('GAR', 'gar-buy-h4-01', '2025-11-17T12:00');
+    const loss = buy.arrow({}, buy.candidate.trade!.entry! + 23.1 * buy.pip)!.tag!;
     expect(loss.below).toBe(true);
     expect(loss.maxX2).toBe(WIDTH - 6);
   });
@@ -169,8 +186,8 @@ test.describe('FRM-49 Durum etiketi als Pille (1215-A6)', () => {
   };
   const hits = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-  frm('separateLabels, schmale Formation (1216-A2.1): die Pille rückt bis zum Anfang der Linie und hält 10 px, die Niveau-Schrift steht auf ihrer Linie rechts der Pille', () => {
-    const r = setup('BUT', 'but-buy-h4-02', '2025-11-19T04:00');
+  frm('separateLabels, schmale Formation (1216-A2.1): die Karte rückt bis zum Anfang der Linie und hält 10 px, die Niveau-Schrift steht auf ihrer Linie rechts der Karte (Verkauf: beide über der Linie)', () => {
+    const r = setup('BUT', 'but-sell-h4-01', '2026-01-09T08:00');
     const m = r.arrow()!;
     const { x1, lineY, model: narrow } = narrowOf(m);
     const fitted = separateLabels(narrow, [], HEIGHT);
@@ -197,8 +214,31 @@ test.describe('FRM-49 Durum etiketi als Pille (1215-A6)', () => {
     expect(hits({ x: over.x, y: over.top, w: m.tag!.w, h: TAG_H }, labelRect)).toBe(false);
   });
 
-  frm('separateLabels, schmale Formation ohne Platz rechts: die Schrift bleibt am Anfang der Linie, die Pille weicht aus (10 + 12k)', () => {
-    const r = setup('BUT', 'but-buy-h4-02', '2025-11-19T04:00');
+  frm('separateLabels, schmale Formation, Verkauf mit Kopfzeile (Karte 46 px): Option A gilt sauber, genau 10 px, Bağ am Linienanfang, Schrift rechts der Karte', () => {
+    const r = setup('BUT', 'but-sell-h4-01', '2026-01-09T08:00');
+    const m = r.arrow()!;
+    const { x1, lineY, model: narrow } = narrowOf(m);
+    const head = { id: 'BUT-H4', label: 'Butterfly · oluşuyor', status: 'forming' as const };
+    const fitted = separateLabels(narrow, [], HEIGHT, undefined, head);
+    const card = fitted.model.tag!;
+    expect(card.h).toBe(46);
+    expect(card.below).toBe(false);
+    const p = placeTag(card, 0, HEIGHT);
+    expect(p.steps).toBe(0);
+    expect(p.below).toBe(false);
+    expect(lineY - (p.top + 46)).toBeCloseTo(TAG_GAP, 5);
+    expect(p.leader!.x).toBeCloseTo(x1 + 4, 5);
+    expect(p.x + card.w).toBeCloseTo(x1 + 16, 5);
+    const level = fitted.model.level!;
+    expect(level.labelDy).toBe(0);
+    const labelX = level.x1 + 6 + (level.labelDx ?? 0);
+    expect(labelX).toBeCloseTo(p.x + card.w + 4, 5);
+    const labelRect = { x: labelX, y: lineY - 6 - 11, w: level.label.length * CHAR_PX, h: 14 };
+    expect(hits({ x: p.x, y: p.top, w: card.w, h: 46 }, labelRect)).toBe(false);
+  });
+
+  frm('separateLabels, schmale Formation ohne Platz rechts: die Schrift bleibt am Anfang der Linie, die Karte weicht aus (10 + 12k)', () => {
+    const r = setup('BUT', 'but-sell-h4-01', '2026-01-09T08:00');
     const m = r.arrow()!;
     // die Linie endet 100 px hinter X: rechts der Pille ist für die Schrift kein Platz
     const { x1, lineY, model: narrow } = narrowOf(m, 0);
@@ -239,4 +279,154 @@ test.describe('FRM-49 Durum etiketi als Pille (1215-A6)', () => {
     const lineY = m.level!.y;
     expect(p.below ? p.top - lineY : lineY - (p.top + TAG_H)).toBeGreaterThan(TAG_GAP);
   });
+
+  frm('Größe: die Karte endet mit der Schrift (2 × 10 px Rand), mit Kopf 46 px hoch, ohne Kopf 24 px; gemessene Breite ersetzt die Schätzung', () => {
+    const tag = flatTag({ main: '▼ SAT girişi', sub: 'bekliyor · 286,1 pip' });
+    const measured = (text: string, weight: 500 | 600 | 700) => text.length * (weight === 700 ? 7 : 6);
+    const alone = sizeCard(tag, null, measured);
+    expect(alone.h).toBe(TAG_H);
+    expect(alone.w).toBe(Math.round(tag.main.length * 7 + 7 + tag.sub.length * 6 + 20));
+    const head = { id: 'LIB-H4', label: 'Libra · oluşuyor ve çok uzun bir ad', status: 'forming' as const };
+    const two = sizeCard(tag, head, measured);
+    expect(two.h).toBe(CARD_HEAD_H + 1 + TAG_H);
+    expect(two.h).toBe(46);
+    // die Kopfzeile ist die längere: Punkt 7 + 6 + Schrift
+    expect(two.w).toBe(7 + 6 + head.label.length * 6 + 20);
+    expect(two.head).toEqual(head);
+    // ohne Messung gilt die großzügige Schätzung
+    expect(sizeCard(tag, null).w).toBe(Math.round((tag.main.length + tag.sub.length) * CHAR_PX + 7 + 20 - 7 * 0));
+  });
+
+  frm('2B ziehen: die Karte steht, wo man sie ablegt; Abstand zur Linie ≥ 10 px über die ganze Breite, Bağ steht auf der Linie', () => {
+    const tag = flatTag({ h: 46, below: false });
+    const home = placeTag(tag, { dx: 0, dy: null }, HEIGHT);
+    expect(home.below).toBe(false);
+    expect(home.top + tag.h).toBe(300 - TAG_GAP);
+    // 100 px weiter oben und 60 px nach links
+    const up = placeTag(tag, { dx: -60, dy: home.offset.dy - 100 }, HEIGHT);
+    expect(up.top).toBe(home.top - 100);
+    expect(up.x).toBe(home.x - 60);
+    expect(up.steps).toBeNull();
+    expect(up.leader!.y1).toBe(up.top + tag.h);
+    expect(up.leader!.y2).toBe(300);
+    // ab Anfang der Ablage bleibt die Verschiebung dieselbe (Ausgang für den nächsten Zug)
+    expect(placeTag(tag, up.offset, HEIGHT).top).toBe(up.top);
+    // weit unter der Linie
+    const down = placeTag(tag, { dx: 0, dy: 200 }, HEIGHT);
+    expect(down.below).toBe(true);
+    expect(clearance(tag, down)).toBeGreaterThanOrEqual(TAG_GAP);
+    // Linie wandert um 40 px (Chart verschoben): die Karte wandert mit, der Abstand bleibt
+    const moved = flatTag({ h: 46, below: false, line: [{ x: 0, y: 340 }, { x: WIDTH - 6, y: 340 }] });
+    expect(placeTag(moved, up.offset, HEIGHT).top).toBe(up.top + 40);
+  });
+
+  frm('auf die Linie abgelegt: die Karte geht auf die Seite, auf der ihre Mitte liegt, mit 10 px Abstand', () => {
+    const tag = flatTag({ h: 46, below: false });
+    // Mitte 5 px über der Linie (dy = -5): oben
+    const a = placeTag(tag, { dx: 0, dy: -5 }, HEIGHT);
+    expect(a.below).toBe(false);
+    expect(a.top + tag.h).toBe(300 - TAG_GAP);
+    // Mitte 5 px unter der Linie: unten
+    const b = placeTag(tag, { dx: 0, dy: 5 }, HEIGHT);
+    expect(b.below).toBe(true);
+    expect(b.top).toBe(300 + TAG_GAP);
+    expect(clearance(tag, b)).toBeGreaterThanOrEqual(TAG_GAP);
+    // schräge Linie: die Karte hält den Abstand an der steilsten Stelle
+    const line = [{ x: 0, y: 500 }, { x: 1500, y: 260 }, { x: WIDTH - 6, y: 200 }];
+    for (const dy of [-30, 0, 30]) {
+      const s = flatTag({ h: 46, line, below: false });
+      for (const dx of [-400, 0, 300]) expect(clearance(s, placeTag(s, { dx, dy }, HEIGHT))).toBeGreaterThanOrEqual(TAG_GAP - 1e-6);
+    }
+  });
+
+  frm('Zeichenbereich: von Hand gesetzt bleibt die Karte im Kerzen-Pane (oben, unten, links, rechts)', () => {
+    const tag = flatTag({ h: 46 });
+    const top = placeTag(tag, { dx: 0, dy: -9999 }, HEIGHT);
+    expect(top.top).toBeGreaterThanOrEqual(2);
+    const bottom = placeTag(tag, { dx: 0, dy: 9999 }, HEIGHT);
+    expect(bottom.top + tag.h).toBeLessThanOrEqual(HEIGHT - 2);
+    expect(placeTag(tag, { dx: -99999, dy: 0 }, HEIGHT).x).toBe(2);
+    expect(placeTag(tag, { dx: 99999, dy: 0 }, HEIGHT).x + tag.w).toBe(WIDTH - 6);
+    // die Linie liegt fast am oberen Rand: oben ist kein Platz, die Karte geht nach unten
+    const edge = flatTag({ h: 46, line: [{ x: 0, y: 30 }, { x: WIDTH - 6, y: 30 }] });
+    const p = placeTag(edge, { dx: 0, dy: -20 }, HEIGHT);
+    expect(p.below).toBe(true);
+    expect(p.top).toBe(30 + TAG_GAP);
+  });
+
+  frm('Pfeiltasten: 10 px (Umschalt 40), ↑↓ setzen von Hand; die Karte springt über die Linie', () => {
+    const tag = flatTag({ h: 46, below: false });
+    const home = placeTag(tag, { dx: 0, dy: null }, HEIGHT);
+    // ← → lassen die Karte an der Vorgabestelle (dy bleibt null: sie weicht weiter aus)
+    const left = nudgeTag(tag, { dx: 0, dy: null }, 'left', 10, HEIGHT);
+    expect(left).toEqual({ dx: -10, dy: null });
+    expect(nudgeTag(tag, left, 'right', 40, HEIGHT).dx).toBe(30);
+    // ↑: 10 px nach oben, von Hand
+    const up = nudgeTag(tag, { dx: 0, dy: null }, 'up', 10, HEIGHT);
+    expect(placeTag(tag, up, HEIGHT).top).toBe(home.top - 10);
+    // ↓ aus 10 px Abstand: ein Schritt auf die Linie zu springt auf die andere Seite, 10 px unter der Linie
+    const jump = nudgeTag(tag, { dx: 0, dy: null }, 'down', 10, HEIGHT);
+    const below = placeTag(tag, jump, HEIGHT);
+    expect(below.below).toBe(true);
+    expect(below.top).toBe(300 + TAG_GAP);
+    // und zurück: ↑ springt wieder nach oben
+    const back = placeTag(tag, nudgeTag(tag, jump, 'up', 10, HEIGHT), HEIGHT);
+    expect(back.below).toBe(false);
+    expect(back.top + tag.h).toBe(300 - TAG_GAP);
+    // weiter weg von der Linie bewegt sich nur um den Schritt
+    expect(placeTag(tag, nudgeTag(tag, up, 'up', 40, HEIGHT), HEIGHT).top).toBe(home.top - 50);
+  });
+
+  frm('Hindernisse: die Karte (Ecken 8 px) weicht nur der Schrift aus, die sie trifft; von Hand gesetzt weicht sie nicht', () => {
+    const tag = flatTag({ h: 46, below: false });
+    const free = placeTag(tag, 0, HEIGHT);
+    const block = { x: free.x + 10, y: free.top + 10, w: 40, h: 14 };
+    const avoided = placeTag({ ...tag, avoid: [block] }, 0, HEIGHT);
+    expect(avoided.steps).toBeGreaterThan(0);
+    // von Hand gesetzt: bleibt, wo sie ist (auch über der Schrift)
+    const manual = placeTag({ ...tag, avoid: [block] }, free.offset, HEIGHT);
+    expect(manual.top).toBe(free.top);
+    expect(manual.steps).toBeNull();
+    // eine Schrift schräg an der Ecke trifft die runde Ecke nicht
+    const card = { x: 100, y: 100, w: 150, h: 46 };
+    const corner = { x: 100 - 3 - 8 + 1, y: 100 - 3 - 8 + 1, w: 8, h: 8 };
+    expect(pillOverlaps(card, corner, CARD_R)).toBe(false);
+    expect(pillOverlaps(card, { ...corner, x: 110, y: 110 }, CARD_R)).toBe(true);
+  });
+
+  // 1216-A6: die Regel gilt für alle Formationen: Libra, 2618, CDT, Kopf-Schulter, Trendfortsetzung (Endpunkt nicht D) und die Harmoniken oben
+  for (const [key, c] of Object.entries(POINT_CASES)) {
+    frm(`alle Formationen (${key}): Vorgabeseite = Seite des D, 10 px Abstand, Kopfzeile aus dem Abzeichen, Bağ auf der Linie`, () => {
+      const { fixture, candidate, last } = loadPointCase(c);
+      const pip = pipOf(fixture.symbol);
+      const x = (time: number) => 1500 + ((time - last.time) / H4) * 8;
+      const y = (price: number) => HEIGHT / 2 - ((price - last.close) / pip) * 4;
+      const text = (key2: string, params?: Record<string, string | number>) => translate('tr', key2 as never, params);
+      const m = layoutDArrow({
+        candidate, form: c.form, width: WIDTH, lastBar: { time: last.time, close: last.close }, barSec: H4, pip, x, y, text,
+        fmt: (n) => String(Number(n.toFixed(5))), ratio: (n) => n.toFixed(3), pips: (n) => n.toFixed(1), ruleName: (id) => ruleText('tr', id) ?? id,
+        opts: DEFAULT_ENTRY_SETTINGS, live: null,
+      });
+      expect(m).not.toBeNull();
+      const tag = m!.tag;
+      if (!tag) return; // diese Lage hat keine Karte (z. B. ohne gezeichnetes Niveau)
+      expect(tag.below).toBe(candidate.side === 'buy');
+      const d = layoutExpectedD({ items: [{ id: `${c.form}-H4`, form: c.form as never, candidate }], selectedId: `${c.form}-H4`, width: WIDTH, height: HEIGHT, lastTime: last.time, barSec: H4, close: last.close, atr: null, x, y, text: text as never, fmt: String, opts: DEFAULT_ENTRY_SETTINGS, live: null, cardId: `${c.form}-H4` });
+      // das Abzeichen der gewählten Formation ist in der Karte aufgegangen: kein eigenes Abzeichen, nur die Kopfzeile
+      expect(d.badges).toHaveLength(0);
+      const head = d.head ? { id: d.head.id, label: d.head.label, status: d.head.status } : null;
+      const fitted = separateLabels(m!, d.badges, HEIGHT, undefined, head);
+      const card = fitted.model.tag!;
+      expect(card.h).toBe(head ? 46 : TAG_H);
+      const p = placeTag(card, 0, HEIGHT);
+      if (p.steps === 0) {
+        expect(p.below).toBe(candidate.side === 'buy');
+        expect(clearance(card, p)).toBeCloseTo(TAG_GAP, 5);
+      } else {
+        // Schrift im Weg: sie weicht in 12-px-Schritten aus, der Abstand bleibt ≥ 10 px
+        expect(clearance(card, p)).toBeGreaterThanOrEqual(TAG_GAP - 1e-6);
+      }
+      if (p.leader) expect(p.leader.y2).toBeCloseTo(lineYAt(card.line, p.leader.x), 5);
+    });
+  }
 });

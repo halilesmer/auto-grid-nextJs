@@ -78,52 +78,39 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
     await page.screenshot({ path: test.info().outputPath('entry-default.png') });
   });
 
-  // 1215-A6: das Schild ist eine Pille neben der Giriş çizgisi (nicht am rechten Rand), 10 px Abstand, gestrichelter Bağ mit Punkt; waagerecht ziehen und ← → schieben.
-  // Schmale Formation (X kurz vor der letzten Kerze): die Pille steht links mit dem Bağ am Linienanfang, 10 px von der Linie,
-  // die Niveau-Schrift rechts daneben auf ihrer Linie (1216-A2.1). Liegt beim Verschieben eine Schrift im Weg, rückt sie 12 px weg (10 + 12k).
-  test('Statusschild: Pille an der Linie mit Bağ, ziehen und Pfeiltasten verschieben waagerecht, die Linie bleibt frei', { tag: '@FRM-49' }, async ({ page, worker }) => {
+  // 1216-A6: Karte aus Kopfzeile (Abzeichen der Formation) und Richtungszeile, auf der Seite des D (Kauf: unter der Linie), 10 px Abstand, gestrichelter Bağ
+  // mit Punkt; nach allen Seiten ziehen und mit ← → ↑ ↓ schieben; sie deckt die Linie nie ab; „Etiketi yerine al“ bringt sie zurück.
+  test('Karte: Kopfzeile + Richtungszeile unter der Linie (Kauf), 2B ziehen und Pfeiltasten, springt über die Linie, „Etiketi yerine al“', { tag: '@FRM-49' }, async ({ page, worker }) => {
     await openPage(page, worker);
-    await chartReady(page);
-    // Im 1280-px-Bild ist die Linie nur 118 px lang: die Niveau-Schrift (Mac 95 px, Linux-CI 104 px breit) passt dann rechts neben die Pille
-    // nur auf dem Mac. Darum Zoom am rechten Ende der Linie (der Balken unter dem Zeiger bleibt stehen, X rückt nach links), bis die Linie
-    // mindestens 150 px lang ist. Die Formation bleibt schmal: die Niveau-Schrift liegt weiter an der 10-px-Stelle der Pille.
-    const levelLine = level(page).locator('line').first();
-    const span = () => levelLine.evaluate((el) => Number(el.getAttribute('x2')) - Number(el.getAttribute('x1')));
-    for (let i = 0; i < 12 && (await span()) < 150; i++) {
-      const was = await span();
-      const end = await levelLine.evaluate((el) => {
-        const p = new DOMPoint(Number(el.getAttribute('x2')), Number(el.getAttribute('y2'))).matrixTransform((el as SVGGraphicsElement).getScreenCTM()!);
-        return { x: p.x, y: p.y };
-      });
-      await page.mouse.move(end.x - 2, end.y + 60);
-      await page.mouse.wheel(0, -100);
-      await expect.poll(span).not.toBe(was);
-    }
-    expect(await span()).toBeGreaterThanOrEqual(150);
-    await page.mouse.move(5, 5);
     await chartReady(page);
     const pill = page.getByTestId('formation-d-tag-pill');
     const leader = page.getByTestId('formation-d-tag-leader');
     const rect = pill.locator('rect');
-    const levelText = page.getByTestId('formation-d-level-label');
     await expect(tag(page)).toHaveAttribute('data-shift', '0');
+    await expect(tag(page)).toHaveAttribute('data-below', 'true');
     await expect(leader).toHaveCount(1);
+    // Kopfzeile: das Abzeichen der gewählten Formation steht in der Karte, ein eigenes gibt es nicht
+    await expect(page.getByTestId('formation-d-badge')).toHaveCount(1);
+    await expect(pill.getByTestId('formation-d-badge')).toContainText(msg('formation.verdict.forming'));
+    // Maße aus den SVG-Attributen: der Rahmen (1,3 px) zählt nicht mit; 21 + 1 + 24 px
+    expect(Number(await rect.getAttribute('height'))).toBe(46);
     const pane = (await page.getByTestId('formation-d-badges').boundingBox())!;
-    const before = (await rect.boundingBox())!;
-    // Maße aus den SVG-Attributen: der Rahmen (1,3 px) zählt nicht mit
-    expect(Number(await rect.getAttribute('height'))).toBe(24);
-    // nicht mehr an der Preisachse
-    expect(pane.x + pane.width - (before.x + before.width)).toBeGreaterThan(40);
-    // der Punkt des Bağ sitzt auf der Giriş çizgisi (data-y gerundet); Luft zwischen Pille und Linie 10 + 12k px
-    const steps = async () => {
-      const top = Number(await rect.getAttribute('y'));
-      const lineY = Number(await leader.getAttribute('data-y'));
-      return (Math.min(Math.abs(top - lineY), Math.abs(top + 24 - lineY)) - 10) / 12;
-    };
-    const whole = (k: number) => expect(Math.abs(k - Math.round(k))).toBeLessThan(0.05);
-    // Vorgabe: genau 10 px
-    expect(Math.abs(await steps())).toBeLessThan(0.05);
-    // keine andere Schrift liegt unter der Pille
+    const box = (await rect.boundingBox())!;
+    expect(pane.x + pane.width - (box.x + box.width)).toBeGreaterThan(40);
+    // die Karte endet mit der Schrift: rechts der längsten Zeile bleiben höchstens 10 px (+ Rundung)
+    const rightEdge = await pill.evaluate((g) => {
+      const r = g.querySelector('rect')!.getBoundingClientRect();
+      const texts = [...g.querySelectorAll('text')].map((t) => t.getBoundingClientRect().right);
+      return r.right - Math.max(...texts);
+    });
+    expect(rightEdge).toBeGreaterThan(8);
+    expect(rightEdge).toBeLessThan(13.5);
+    // Abstand zur Linie: Oberkante der Karte − Linie = 10 (Kauf: darunter); über der Karte steht kein anderer Text
+    const lineY = Number(await leader.getAttribute('data-y'));
+    const top = async () => Number(await rect.getAttribute('y'));
+    const gapBelow = async () => (await top()) - lineY;
+    const gapAbove = async () => lineY - ((await top()) + 46);
+    expect(Math.abs((await gapBelow()) - 10)).toBeLessThan(0.6);
     const covered = () => page.getByTestId('formation-d-badges').evaluate((svg) => {
       const p = svg.querySelector('[data-testid="formation-d-tag-pill"] rect')!.getBoundingClientRect();
       return [...svg.querySelectorAll('text')].filter((t) => !t.closest('[data-testid="formation-d-tag"]')).filter((t) => {
@@ -132,67 +119,148 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
       }).map((t) => t.textContent);
     });
     expect(await covered()).toEqual([]);
-    // Der Bağ steht im geraden Teil der Pille und endet auf der Linie
-    const xAttr = async () => Number(await rect.getAttribute('x'));
-    const w = Number(await rect.getAttribute('width'));
-    const lineY0 = Number(await leader.getAttribute('data-y'));
-    const bagInPill = async () => {
+    // Der Bağ geht senkrecht von der Oberkante der Karte zur Linie, im geraden Teil der Karte
+    const bag = async () => {
       const lx = Number(await leader.getAttribute('data-x'));
-      const x = await xAttr();
+      const x = Number(await rect.getAttribute('x'));
+      const w = Number(await rect.getAttribute('width'));
       expect(lx).toBeGreaterThanOrEqual(Math.floor(x + 12));
       expect(lx).toBeLessThanOrEqual(Math.ceil(x + w - 12));
-      expect(Number(await leader.getAttribute('data-y'))).toBe(lineY0);
+      expect(Number(await leader.getAttribute('data-y'))).toBe(lineY);
     };
-    await bagInPill();
-    // am Linienanfang: der Bağ am rechten geraden Ende der Pille; die Niveau-Schrift beginnt rechts der Pille an ihrer Linie
-    // (6 px darüber; liegt dort die Pips-Schrift des Abstandspfeils, ein 14-px-Schritt wie vor 1216-A2.1)
-    const atStart = async () => expect(Math.abs(Number(await leader.getAttribute('data-x')) - (await xAttr() + w - 12))).toBeLessThanOrEqual(0.5);
-    await atStart();
-    expect(Number(await levelText.getAttribute('x'))).toBeGreaterThanOrEqual((await xAttr()) + w + 3);
-    expect(Math.abs(Number(await levelText.getAttribute('y')) - (lineY0 - 6))).toBeLessThanOrEqual(14.5);
-    // Tasten: ← → 10 px, mit Umschalt 40 px; links ist an der Vorgabe Schluss, der Bağ bliebe sonst neben der Linie
+    await bag();
+    // An der Vorgabestelle ist „Etiketi yerine al“ nicht wählbar, und der Hinweis nennt den Grund
+    await tag(page).locator('foreignObject').dispatchEvent('dblclick', { clientX: 400, clientY: 300 });
+    const restore = menu(page).getByRole('menuitem', { name: msg('formation.tag.restore'), exact: true });
+    await expect(restore).toBeDisabled();
+    await menu(page).locator('[data-tooltip-trigger]').filter({ hasText: msg('formation.tag.restore') }).hover();
+    await expect(page.getByRole('tooltip')).toContainText(msg('formation.tag.restore.disabled.hint'));
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toHaveCount(0);
+    // Tasten: ← → ↑ ↓ 10 px, mit Umschalt 40 px
     await pill.focus();
     await page.keyboard.press('ArrowLeft');
-    await expect(tag(page)).toHaveAttribute('data-shift', '0');
+    await expect(tag(page)).toHaveAttribute('data-shift', '-10');
+    await page.keyboard.press('Shift+ArrowLeft');
+    await expect(tag(page)).toHaveAttribute('data-shift', '-50');
     await page.keyboard.press('ArrowRight');
-    await expect(tag(page)).toHaveAttribute('data-shift', '10');
-    // jetzt über der Niveau-Schrift: die Pille rückt in 12-px-Schritten weg, keine Schrift liegt unter ihr
-    const k1 = await steps();
-    whole(k1);
-    expect(k1).toBeGreaterThan(0.95);
-    expect(await covered()).toEqual([]);
-    await bagInPill();
-    await page.keyboard.press('Shift+ArrowRight');
-    await expect(tag(page)).toHaveAttribute('data-shift', '50');
-    const x50 = await xAttr();
-    // ziehen: 30 px nach links, der Zeiger geht dabei 40 px nach unten; die Pille folgt nur waagerecht
-    const drag = async (dx: number) => {
+    await expect(tag(page)).toHaveAttribute('data-shift', '-40');
+    await page.keyboard.press('ArrowDown');
+    expect(Math.abs((await gapBelow()) - 20)).toBeLessThan(0.6);
+    await page.keyboard.press('ArrowUp');
+    expect(Math.abs((await gapBelow()) - 10)).toBeLessThan(0.6);
+    // ↑ aus 10 px Abstand: die Karte springt über die Linie, 10 px darüber; ↓ springt zurück
+    await page.keyboard.press('ArrowUp');
+    await expect(tag(page)).toHaveAttribute('data-below', 'false');
+    expect(Math.abs((await gapAbove()) - 10)).toBeLessThan(0.6);
+    await page.keyboard.press('Shift+ArrowUp');
+    expect(Math.abs((await gapAbove()) - 50)).toBeLessThan(0.6);
+    await page.keyboard.press('Shift+ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(tag(page)).toHaveAttribute('data-below', 'true');
+    expect(Math.abs((await gapBelow()) - 10)).toBeLessThan(0.6);
+    await bag();
+    // ziehen nach allen Seiten: 30 px nach links und 20 px nach unten (darunter ist wenig Platz im Pane)
+    const drag = async (dx: number, dy: number) => {
       const b = (await rect.boundingBox())!;
       const grab = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
       await page.mouse.move(grab.x, grab.y);
       await page.mouse.down();
-      await page.mouse.move(grab.x + dx, grab.y + 40, { steps: 6 });
+      await page.mouse.move(grab.x + dx, grab.y + dy, { steps: 6 });
       await page.mouse.up();
     };
-    await drag(-30);
-    await expect(tag(page)).toHaveAttribute('data-shift', '20');
-    expect(await xAttr()).toBeCloseTo(x50 - 30, 5);
-    whole(await steps());
+    const y0 = await top();
+    await drag(-30, 20);
+    // links hält der Bağ die Karte an der Linie: weiter als −40, höchstens −70
+    await expect.poll(async () => Number(await tag(page).getAttribute('data-shift'))).toBeLessThan(-41);
+    expect(await top()).toBeCloseTo(y0 + 20, 0);
     expect(await covered()).toEqual([]);
-    await bagInPill();
-    // weit nach links gezogen hält die Pille wieder an der Vorgabe: 10 px, Bağ am Linienanfang
-    await drag(-200);
-    await expect(tag(page)).toHaveAttribute('data-shift', '0');
-    expect(Math.abs(await steps())).toBeLessThan(0.05);
-    await atStart();
-    expect(await covered()).toEqual([]);
-    // Doppelklick öffnet weiter das Menü der Marke
-    const now = (await rect.boundingBox())!;
-    await page.mouse.dblclick(now.x + now.width / 2, now.y + now.height / 2);
-    await expect(menu(page)).toContainText(msg('formation.entry.mark.status'));
-    await page.keyboard.press('Escape');
+    await bag();
+    // auf die Linie gezogen: die Mitte liegt darüber → die Karte steht 10 px über der Linie, nie auf ihr
+    await drag(0, -(20 + 10 + 46 / 2 + 3));
+    await expect(tag(page)).toHaveAttribute('data-below', 'false');
+    expect(Math.abs((await gapAbove()) - 10)).toBeLessThan(0.6);
+    // weit nach oben und links gezogen: sie bleibt im Kerzen-Pane
+    await drag(-5000, -5000);
+    expect(await top()).toBeGreaterThanOrEqual(2);
+    expect(Number(await rect.getAttribute('x'))).toBeGreaterThanOrEqual(2);
+    // weniger als 4 px bleibt ein Klick: nichts bewegt sich
+    const at = await top();
+    const b2 = (await rect.boundingBox())!;
+    await page.mouse.move(b2.x + 20, b2.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(b2.x + 22, b2.y + 11);
+    await page.mouse.up();
+    expect(await top()).toBe(at);
+    await expect(pill).not.toBeFocused();
     await page.mouse.move(5, 5);
-    await page.screenshot({ path: test.info().outputPath('entry-tag-dragged.png') });
+    await page.screenshot({ path: test.info().outputPath('entry-card-dragged.png') });
+    // Doppelklick öffnet das Menü der Marke; „Etiketi yerine al“ bringt die Karte an die Vorgabestelle
+    // (an der Vorgabestelle ist der Eintrag nicht wählbar; der Hinweis nennt den Grund: siehe unten)
+    await tag(page).locator('foreignObject').dispatchEvent('dblclick', { clientX: 400, clientY: 300 });
+    await expect(menu(page)).toContainText(msg('formation.entry.mark.status'));
+    await menu(page).getByRole('menuitem', { name: msg('formation.tag.restore'), exact: true }).click();
+    await expect(tag(page)).toHaveAttribute('data-shift', '0');
+    await expect(tag(page)).toHaveAttribute('data-below', 'true');
+    expect(Math.abs((await gapBelow()) - 10)).toBeLessThan(0.6);
+    await page.mouse.move(5, 5);
+    await page.screenshot({ path: test.info().outputPath('entry-card-default.png') });
+  });
+
+  // 1216-A6 + 1216-A2.1: Verkauf: die Karte steht über der Linie, dort, wo auch die Niveau-Schrift steht. Schmale Formation (X kurz vor der letzten Kerze):
+  // die Karte rückt nach links (Bağ am Linienanfang), 10 px über der Linie, die Niveau-Schrift beginnt rechts der Karte auf ihrer Linie.
+  test('Verkauf, schmale Formation (Option A): Karte exakt 10 px über der Linie, Bağ am Linienanfang, Niveau-Schrift rechts der Karte', { tag: '@FRM-49' }, async ({ page, worker }) => {
+    const sell = named('e2e/fixtures/formation/but-sell-h4-01.json', parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/but-sell-h4-01.json', 'utf-8'))));
+    await openPage(page, worker, { fixture: sell, now: Date.parse('2026-01-09T08:00:00Z') / 1000, form: 'BUT' });
+    await chartReady(page);
+    // Wie in PR 855: Zoom am rechten Ende der Linie, bis sie mindestens 150 px lang ist (die Schrift ist auf dem Mac 95 px, unter Linux 104 px breit)
+    const levelLine = level(page).locator('line, polyline').first();
+    const ends = () => levelLine.evaluate((el) => {
+      const pts = el.tagName === 'line' ? [[el.getAttribute('x1'), el.getAttribute('y1')], [el.getAttribute('x2'), el.getAttribute('y2')]] : el.getAttribute('points')!.split(' ').map((q) => q.split(','));
+      const a = pts[0].map(Number), b = pts[pts.length - 1].map(Number);
+      const m = (el as SVGGraphicsElement).getScreenCTM()!;
+      const e = new DOMPoint(b[0], b[1]).matrixTransform(m);
+      return { span: b[0] - a[0], x: e.x, y: e.y };
+    });
+    for (let i = 0; i < 12 && (await ends()).span < 150; i++) {
+      const was = (await ends()).span;
+      const end = await ends();
+      await page.mouse.move(end.x - 2, end.y + 60);
+      await page.mouse.wheel(0, -100);
+      await expect.poll(async () => (await ends()).span).not.toBe(was);
+    }
+    expect((await ends()).span).toBeGreaterThanOrEqual(150);
+    await page.mouse.move(5, 5);
+    await chartReady(page);
+    const pill = page.getByTestId('formation-d-tag-pill');
+    const rect = pill.locator('rect');
+    const leader = page.getByTestId('formation-d-tag-leader');
+    const levelText = page.getByTestId('formation-d-level-label');
+    await expect(tag(page)).toHaveAttribute('data-below', 'false');
+    await expect(tag(page)).toHaveAttribute('data-main', '▼ SAT girişi');
+    await expect(leader).toHaveCount(1);
+    const lineY = Number(await leader.getAttribute('data-y'));
+    const x = Number(await rect.getAttribute('x'));
+    const w = Number(await rect.getAttribute('width'));
+    const top = Number(await rect.getAttribute('y'));
+    expect(Number(await rect.getAttribute('height'))).toBe(46);
+    // genau 10 px über der Linie
+    expect(Math.abs(lineY - (top + 46) - 10)).toBeLessThan(0.6);
+    // Bağ am rechten geraden Ende der Karte, am Anfang der Linie
+    expect(Math.abs(Number(await leader.getAttribute('data-x')) - (x + w - 12))).toBeLessThanOrEqual(0.5);
+    // Niveau-Schrift rechts der Karte, auf ihrer Linie (6 px darüber; ein 14-px-Schritt, wenn dort eine andere Schrift liegt)
+    expect(Number(await levelText.getAttribute('x'))).toBeGreaterThanOrEqual(x + w + 3);
+    expect(Math.abs(Number(await levelText.getAttribute('y')) - (lineY - 6))).toBeLessThanOrEqual(14.5);
+    const covered = await page.getByTestId('formation-d-badges').evaluate((svg) => {
+      const p = svg.querySelector('[data-testid="formation-d-tag-pill"] rect')!.getBoundingClientRect();
+      return [...svg.querySelectorAll('text')].filter((t) => !t.closest('[data-testid="formation-d-tag"]')).filter((t) => {
+        const b = t.getBoundingClientRect();
+        return b.width > 0 && b.left < p.right && p.left < b.right && b.top < p.bottom && p.top < b.bottom;
+      }).map((t) => t.textContent);
+    });
+    expect(covered).toEqual([]);
+    await page.mouse.move(5, 5);
+    await page.screenshot({ path: test.info().outputPath('entry-card-sell.png') });
   });
 
   test('Gartley: das Schild am Bildschirm zeigt die Uzantı mit Minuszeichen („AB -0,272“), nicht „AB 0,272“', { tag: '@FRM-49' }, async ({ page, worker }) => {
