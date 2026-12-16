@@ -308,7 +308,8 @@ export function ChartCore({
   } | null>(null);
   const markersApi = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const priceLines = useRef<IPriceLine[]>([]);
-  const lastBar = useRef<Bar | null>(null);
+  // Kerzen, die der Live-Preis geschrieben hat (Ansicht; die Kerzen der Daten, auf denen sie stehen), Live-Effekt
+  const streamTail = useRef<{ view: string; bars: Bar[]; base: readonly Bar[] } | null>(null);
   const fittedKey = useRef<string | null>(null);
   const checkOlder = useRef<(() => void) | null>(null);
   // Bis wann eine Bewegung des Nutzers zählt (Rad, Wischen) und ob er gerade zieht (für das Laden älterer Kerzen)
@@ -426,7 +427,7 @@ export function ChartCore({
       priceLines.current = [];
       // Ein neu angelegter Chart (z. B. StrictMode im Dev-Modus) muss wieder ausgerichtet werden
       fittedKey.current = null;
-      lastBar.current = null;
+      streamTail.current = null;
       seriesEnd.current = null;
       shownRunning.current = null;
       runningCount.current = 0;
@@ -570,8 +571,8 @@ export function ChartCore({
         scale.setVisibleLogicalRange({ from: logical.from + (wanted - shown), to: logical.to + (wanted - shown) });
       });
     }
-    lastBar.current = data.bars.length > 0 ? data.bars[data.bars.length - 1] : null;
-    if (lastBar.current) containerRef.current?.setAttribute('data-last-bar', `${lastBar.current.time}:${lastBar.current.close}`);
+    const closedLast = data.bars.at(-1);
+    if (closedLast) containerRef.current?.setAttribute('data-last-bar', `${closedLast.time}:${closedLast.close}`);
     if (followTail) {
       const n = data.points.length;
       chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - VISIBLE_BARS), to: n + 3 });
@@ -847,15 +848,31 @@ export function ChartCore({
 
   // Laufende Kerze aus dem Live-Preis (nur die aktuelle oder die direkt folgende Zeitspanne)
   useEffect(() => {
-    if (!live || !candlesRef.current) return;
-    const bar = liveBar(lastBar.current, live.price, live.nowSec, timeframeSec);
+    const candles = candlesRef.current;
+    if (!live || !candles) return;
+    const closed = data.bars.at(-1);
+    // Neue Daten (Nachladen des Endstücks): deren Kerzen gelten, aber was der Stream nach ihrer letzten Kerze geschrieben hat, bleibt.
+    // setData hat diese Kerzen aus der Serie genommen. Liegt die Zeit schon in der Spanne danach, wäre die letzte Kerze der Daten zwei
+    // Spannen zurück (auf den Formations-Zeitrahmen fehlt die Kerze von live_from, solange der Worker sie noch als laufend meldet), und
+    // liveBar() schriebe keine Kerze mehr, bis der Worker die neue Spanne kennt (1214-A14.1)
+    const own = streamTail.current?.view === viewKey ? streamTail.current : null;
+    const fresh = own !== null && own.base !== data.bars;
+    const tail = (own?.bars ?? []).filter((b) => !fresh || !closed || b.time > closed.time);
+    const bar = liveBar(tail.at(-1) ?? closed ?? null, live.price, live.nowSec, timeframeSec);
     // Nie vor dem letzten Punkt (z. B. eine Leerstelle nach der letzten Kerze): update() würde werfen
     const lastPoint = data.points[data.points.length - 1];
     if (!bar || (lastPoint && bar.time < lastPoint.time)) return;
-    const last = data.bars.at(-1), previous = last?.time === bar.time ? data.bars.at(-2) : last;
-    const override = appearance.previous && previous ? previousStyle(bar.close >= previous.close, appearance.body, appearanceColors(appearance)) : {};
-    writeLastBar(candlesRef.current, { ...bar, ...override, time: bar.time as UTCTimestamp }, seriesEnd, data.points, appearance);
-    lastBar.current = bar;
+    const kept = tail.filter((b) => b.time < bar.time);
+    const before = (time: number) => kept.findLast((b) => b.time < time) ?? data.bars.findLast((b) => b.time < time);
+    const colors = appearanceColors(appearance);
+    const styled = (b: Bar) => {
+      const previous = before(b.time);
+      const override = appearance.previous && previous ? previousStyle(b.close >= previous.close, appearance.body, colors) : {};
+      return { ...b, ...override, time: b.time as UTCTimestamp };
+    };
+    for (const b of kept) if (seriesEnd.current === null || b.time > seriesEnd.current) writeLastBar(candles, styled(b), seriesEnd, data.points, appearance);
+    writeLastBar(candles, styled(bar), seriesEnd, data.points, appearance);
+    streamTail.current = { view: viewKey, bars: [...kept, bar], base: data.bars };
     const frame = requestAnimationFrame(() => setWorkspaceTail({ key: viewKey, bar }));
     // Stand der letzten Kerze am Element (Tests und Fehlersuche; der Chart zeichnet in <canvas>)
     containerRef.current?.setAttribute('data-last-bar', `${bar.time}:${bar.close}`);
