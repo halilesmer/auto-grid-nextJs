@@ -3,7 +3,7 @@ date: 2026-12-16
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [857]
 features: [FRM-48, FRM-29, UI-22, ANA-27]
 areas: [frontend, tests]
 ---
