@@ -21,7 +21,8 @@ import { emergencyStopOf } from './trade';
 import { openEntry } from './entryOpen';
 import { tradeStatusOf, type TradeStatus } from './tradeStatus';
 import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
-import { buildEnv, envFor, type Env } from './reasons';
+import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
+import { buildEnv, buildEnvWithoutZones, envFor, type Env } from './reasons';
 import { exemptFor, settle } from './settle';
 import { formationCloses } from './trdFormation';
 import {
@@ -923,6 +924,7 @@ function lightOf(
   windowStart?: number,
   aliveAt?: (brk: number) => ReadonlySet<string>,
   shared?: { cores: Cores; key: string },
+  entryEnv?: (closeTime: number) => Env | null,
 ): Candidate | null {
   const { bars } = view;
   const early = windowStart !== undefined;
@@ -940,6 +942,19 @@ function lightOf(
       memo.parts = tradePartsOf(m, es, base);
       memo.imp = m.imp;
       memo.enter = m.enter;
+      // 1214-A2.8.2: der Impuls (Wendepunkte des Trends) kann sich nach dem Einstieg ändern und mit ihm Masthöhe und Ziel. Der Handel ist der, den die Suche zum Schluss der
+      // Einstiegskerze zeigte (Regel B): Ziele und Impuls aus der Umgebung dieses Schlusses messen, nicht aus der heutigen
+      if (entryEnv && memo.parts.entryIdx !== null && m.enter !== null && m.enter < bars.length - 1) {
+        const at = entryEnv(bars[m.enter].time + TIMEFRAME_SEC[tf]);
+        const short = at?.views.get(tf)?.bars;
+        if (at && short && short.length === m.enter + 1) {
+          const m2 = measureBase(at, tf, es, base, undefined, undefined);
+          if (m2.enter === m.enter) {
+            memo.parts = tradePartsOf(m2, es, base);
+            memo.imp = m2.imp;
+          }
+        }
+      }
       if (memo.parts.entryIdx === null) memo.never = true;
     }
     if (memo.never) return null;
@@ -1115,7 +1130,7 @@ function measure(ctx: FormationContext, env: Env, tf: ContextTimeframe, at: numb
   // ein beendeter Handel bleibt beendet (`LightMemo.done`): der Index gibt die Basis Messungen nach dem Ende nur in der vollen Liste (`frozenEnd`, 1205-A2.5)
   const m = index.measure({ tf, bars, windowStart, current }, (s) => {
     const memo = (s.memo ??= {});
-    const c = memo.never ? null : lightOf(env, view, tf, s.es, s.base, brkMemo, trades, memo, windowStart, aliveAt);
+    const c = memo.never ? null : lightOf(env, view, tf, s.es, s.base, brkMemo, trades, memo, windowStart, aliveAt, undefined, (t) => buildEnvWithoutZones(ctx, t, tf));
     // nie mehr: zum Schluss der Einstiegskerze nicht unter den Basen, oder ohne vollständigen Handel (beides steht fest, gleich zu welchem Schluss gefragt wird); der Index
     // liefert die Basis nicht mehr (`retire`), vorher übersprang sie jede Abfrage hier
     if (memo.never && tdfRetire.on) index.retire({ tf, bars, key: s.key! });
