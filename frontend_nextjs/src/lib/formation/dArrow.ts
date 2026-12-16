@@ -118,7 +118,7 @@ export interface DArrowModel {
   state: DArrowState;
   side: Side;
   /** D-Niveau: Linie über den Chart, Beschriftung links */
-  level: { y: number; /** Nur schräge Linie (Nacken, Flagge): Höhe bei `x1` und `x2`, Knick an der letzten Kerze, `y` gilt am Ring */ y1?: number; y2?: number; mid?: { x: number; y: number }; x1: number; x2: number; label: string; strength: 'strong' | 'faint'; /** Kesikli (fiyat gelmeden) */ dashed?: boolean; /** Senkrechte Verschiebung der Schrift, wenn sie sonst eine andere überdeckt (`separateLabels`) */ labelDy?: number } | null;
+  level: { y: number; /** Nur schräge Linie (Nacken, Flagge): Höhe bei `x1` und `x2`, Knick an der letzten Kerze, `y` gilt am Ring */ y1?: number; y2?: number; mid?: { x: number; y: number }; x1: number; x2: number; label: string; strength: 'strong' | 'faint'; /** Kesikli (fiyat gelmeden) */ dashed?: boolean; /** Senkrechte Verschiebung der Schrift, wenn sie sonst eine andere überdeckt (`separateLabels`) */ labelDy?: number; /** Waagerechte Verschiebung der Schrift entlang der Linie, rechts der Pille (1216-A2.1) */ labelDx?: number } | null;
   /** Ring am Endpunkt mit Name und Notiz; nur Formationen, deren Endpunkt nicht D ist */
   marker?: { x: number; y: number; label: string; labelY: number; note: string | null; noteY: number; anchor: 'middle' | 'end' } | null;
   /** Pfeil vom letzten Schluss zum Ziel (D-Ring oder B) */

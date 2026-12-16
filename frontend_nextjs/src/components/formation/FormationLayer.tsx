@@ -199,7 +199,7 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, h
       {showLevel && (
         <g data-testid="formation-d-level" data-strength={level.strength} opacity={faint ? 0.55 : 1}>
           <LevelPath level={level} stroke={levelColor} strokeWidth={levelWidth} strokeDasharray={levelDash} />
-          <text x={level.x1 + 6} y={(level.y1 ?? level.y) - 6 + (level.labelDy ?? 0)} fontSize={11} fontWeight={600} fill={levelColor} {...halo}>{level.label}</text>
+          <text data-testid="formation-d-level-label" x={level.x1 + 6 + (level.labelDx ?? 0)} y={(level.y1 ?? level.y) - 6 + (level.labelDy ?? 0)} fontSize={11} fontWeight={600} fill={levelColor} {...halo}>{level.label}</text>
           {!invalid && <LevelPath level={level} stroke="transparent" strokeWidth={14} style={hitStyle} data-testid="entry-hit" onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'entry')} onDoubleClick={e => onMenu('double', e, 'entry')} />}
         </g>
       )}
@@ -385,6 +385,19 @@ const DRAG_THRESHOLD_PX = 4;
 const NO_D: DLayout = { badges: [], rings: [], bands: [] };
 const NO_HITS: readonly ScanHit[] = [];
 
+/** 1216-A2.1: echte Breite einer 11-px-Schrift für `separateLabels`; die Zeichenschätzung ist bewusst großzügig und ließe die Niveau-Schrift rechts der Pille zu selten passen */
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+function textWidthOf(el: Element): ((text: string, weight: 600 | 700) => number) | undefined {
+  if (measureCtx === undefined) measureCtx = document.createElement('canvas').getContext('2d');
+  const ctx = measureCtx;
+  if (!ctx) return undefined;
+  const family = getComputedStyle(el).fontFamily;
+  return (text, weight) => {
+    ctx.font = `${weight} 11px ${family}`;
+    return Math.ceil(ctx.measureText(text).width) + 2;
+  };
+}
+
 /** Zeichnungen der Erkennung als SVG über dem Chart (für `renderOverlay` jedes `ChartView`); das Overlay endet vor der Preisachse. */
 export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, points, running, asOf, active, onActive, onCapture, onPriceBottom, visible, rsiVisible, others = NO_HITS, onSelectHit, atr, symbol }: FormationLayerProps) {
   const t = useT();
@@ -547,7 +560,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       const lastX = chart.timeScale().logicalToCoordinate((points.length - 1) as never);
       const asOfX = lastX === null ? null : lastX + chart.timeScale().options().barSpacing / 2;
       // 1124-F11.1: Abzeichen, D?-Abzeichen und Niveau-Schrift weichen den festen Schriften und einander aus
-      const fitted = dArrow ? separateLabels(dArrow, d.badges, top) : null;
+      const fitted = dArrow ? separateLabels(dArrow, d.badges, top, textWidthOf(overlayRef.current ?? host)) : null;
       setOverlay({ width, left, height: top + subHeight, priceHeight: top, groups, extras, asOfX, d: fitted ? { ...d, badges: fitted.badges } : d, dArrow: fitted ? fitted.model : null });
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);

@@ -47,7 +47,7 @@ The status tag of the entry line ("▲ AL girişi / açık · −59,2 pip") sat 
 ## Open points
 
 - [ ] Halil checks the pill on the live chart (open trade, waiting, B first).
-- [ ] A narrow formation on the screen (X near the last candle): the pill stands 22 or 34 px from the line, because the level label at the start of the line is in the way. The 1280 px e2e view shows this case.
+- [x] A narrow formation on the screen (X near the last candle): the pill stands 22 or 34 px from the line, because the level label at the start of the line is in the way. The 1280 px e2e view shows this case. Done in 1216-A2.1 (`2026-12-16-entry-tag-narrow-formation.md`).
 
 ## Lessons
 
