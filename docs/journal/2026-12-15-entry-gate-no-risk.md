@@ -70,7 +70,19 @@ Trend continuation, `tdf-flag-h4-02` at 60 % of the candles: before this change,
 
 ## Verification
 
-(after the merge)
+After the merge (PR #848, 2026-12-16), the history scan ran with the live worker (clean candles, 40 days, window end 2026-12-16 00:00 UTC). The same data ran with the code before the merge and with the code after the merge:
+
+| Symbol | Records before | Records after | Largest result after | Records with a result above 20 R |
+|---|---|---|---|---|
+| USDCAD | 13 | 12 | 2.73 R | 0 |
+| EURGBP | 23 | 22 | 2.79 R | 0 |
+
+Each symbol lost one record, and both records had entry = stop:
+
+- USDCAD: the double bottom buy of the symptom (entry and stop 1.41979, +3.8e13 R).
+- EURGBP: a double top sell on H1, entry 2026-12-15 09:00 UTC, entry and stop 0.83669, status `stopped`, no result.
+
+Each other record is the same as before the merge.
 
 ## Open points
 
