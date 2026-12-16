@@ -122,12 +122,12 @@ test.describe('FRM-71 Zielpfeil der Trendfortsetzung', () => {
     expect(zigzagLines(l)).toBeGreaterThanOrEqual(3);
   });
 
-  frm('andere Formationen mit offenem Handel bekommen keinen Zielpfeil', () => {
+  frm('Formationen ohne eigenen Zielpfeil bekommen keinen (Kopf-Schulter hat ihn seit 1214-A2.7.1: formation-obo-goal-lib.spec.ts)', () => {
     const c = OPEN[1];
     const l = layout(c);
     const other = layoutDArrow({
       candidate: l.candidate,
-      form: 'OBO',
+      form: 'LIB',
       width: 900,
       lastBar: { time: l.last.time, close: l.last.close },
       barSec: H4,

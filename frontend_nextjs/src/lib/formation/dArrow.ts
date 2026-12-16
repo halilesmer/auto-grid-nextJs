@@ -11,7 +11,7 @@
  *
  * Formationen, deren Endpunkt nicht D ist (CDT, LIB, OBO, TDF, 2618; `pendingEntryOf`), kennen nur `wait`, `near` und `signal` (CDT: Zone berührt, Einstieg wartet; kein Pfeil).
  * Ihren Ring mit Namen und Notiz (`marker`) zeichnet dieses Modell, bei den Harmoniken zeichnet ihn `drawingLayout.ts`. Ungültig bleibt den Harmoniken, der offene Handel auch (außer TDF, unten).
- * Trendfortsetzung mit offenem Handel (1213-A1.3): Zustand `open` mit Pfeil vom LOW zum Ziel an der letzten Kerze (`goal`), ohne Etikett.
+ * Trendfortsetzung mit offenem Handel (1213-A1.3): Zustand `open` mit Pfeil vom LOW (Kopf-Schulter: von B) zum Ziel an der letzten Kerze (`goal`), ohne Etikett.
  * Der Pfeil geht schräg (waagerecht 30 % des senkrechten Wegs) vom Kurs zum Ring (1208-A3.4).
  */
 import { ARROW_SLANT, openTargetOf, ringSpot } from './drawingLayout';
@@ -231,8 +231,8 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
   const tagSide = text(side === 'buy' ? 'formation.dArrow.tag.buy' : 'formation.dArrow.tag.sell');
   // ---- Trendfortsetzung mit offenem Handel (1213-A1.3): Pfeil vom LOW zum Ziel an der letzten Kerze ----
   if (open) {
-    const sx = x(open.low.time);
-    const sy = y(open.low.price);
+    const sx = x(open.from.time);
+    const sy = y(open.from.price);
     const gy = y(open.target);
     if (!o || sx === null || sy === null || gy === null) return null;
     const len = Math.hypot(lx0 - sx, gy - sy);
@@ -268,7 +268,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
       hit: { x: 0, y: 0, w: 0, h: 0 },
       tip: {
         title: text('formation.dArrow.tip.goal.title', { side: sideWord }),
-        body: text('formation.dArrow.tip.goal.body', { price: fmt(open.target) }),
+        body: text(open.breakout ? 'formation.dArrow.tip.goalBreak.body' : 'formation.dArrow.tip.goal.body', { price: fmt(open.target) }),
         meta: text('formation.dArrow.goal', { pips: pips(left) }),
       },
     };
