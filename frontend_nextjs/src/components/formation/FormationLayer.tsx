@@ -5,7 +5,7 @@ import type { ISeriesPrimitive, Time } from 'lightweight-charts';
 import { TIMEFRAME_SEC, type Bar } from '@/lib/analysis/candles';
 import { useFormat, useLocale, useT } from '@/i18n';
 import { layoutDArrow, type DArrowModel } from '@/lib/formation/dArrow';
-import { CHAR_PX, pillWidth, separateLabels } from '@/lib/formation/labelFit';
+import { CHAR_PX, pillWidth, placeTag, separateLabels } from '@/lib/formation/labelFit';
 import { ruleText } from '@/lib/formation/ruleTexts';
 import { pipOf } from '@/lib/formation/xabcd';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -160,7 +160,9 @@ function LevelPath({ level, ...props }: { level: NonNullable<DArrowModel['level'
 }
 
 /** D-Pfeil (1124-F2, D oku 1201-A1): Giriş çizgisi, uzaklık oku, durum etiketi (ya da bugünkü kutu), Grund bei Ungültig; der Hover nennt Bedingungen und Rest */
-function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing }: { model: DArrowModel; aria: string; opts: EntrySettings; style: FormationStyle; onMenu: OpenLineMenu; toolActive: boolean; onDrawing: boolean }) {
+function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, height, tagShift, onTagShift }: { model: DArrowModel; aria: string; opts: EntrySettings; style: FormationStyle; onMenu: OpenLineMenu; toolActive: boolean; onDrawing: boolean; /** Höhe des Kerzen-Panes */ height: number; /** 1215-A6: waagerechte Verschiebung des Durum etiketi */ tagShift: number; onTagShift: (shift: number) => void }) {
+  const t = useT();
+  const tagDrag = useRef<{ startX: number; shift: number; moved: boolean } | null>(null);
   const { level, arrow, arrowLabel, ring, reason, pill, hit, tip, tag, dRing, marker, goal } = model;
   const pillW = pillWidth(pill);
   const pillX = Math.max(2, pill.x - pillW);
@@ -171,6 +173,7 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing }:
   const dist = style.distance;
   const hitStyle = { pointerEvents: toolActive || onDrawing ? ('none' as const) : ('stroke' as const) };
   const tipContent = <span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{tip.title}</b>{tip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{tip.meta}</span></span>;
+  const tagTip = <span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{tip.title}</b>{tip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{tip.meta}</span>{'\n\n'}<span className="text-muted-foreground">{t('formation.dArrow.tag.move.hint')}</span></span>;
   // A1.1: giriş çizgisi: Farbe, Dicke und Typ aus der Rolle; fiyat gelmeden kesikli (Ayar „Fiyat gelmeden kesikli“)
   const levelColor = invalid ? 'var(--muted-foreground)' : entry.color || 'var(--info)';
   const planDash = level?.dashed && opts.planDashed ? '6 4' : dashOf(entry.style);
@@ -264,16 +267,63 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing }:
       )}
       {ring && <circle data-testid="formation-d-ring-near" cx={ring.x} cy={ring.y} r={8} fill="none" stroke="var(--info)" strokeWidth={2} className={opts.pulse ? 'motion-safe:animate-pulse' : undefined} />}
       {showTag && (() => {
-        const top = tag.y + (tag.below ? 8 : -8 - tag.h) + tag.dy;
-        const x = tag.x2 - tag.w;
+        // 1215-A6: Pille neben der Linie, 10 px Abstand, Bağ mit Punkt zur Linie; waagerecht ziehen (ab 4 px) oder ← → (Umschalt: 40 px)
+        const at = placeTag(tag, tagShift, height);
+        const leader = at.leader && (invalid || entry.visible) ? at.leader : null;
+        const label = `${tag.main} ${tag.sub}`;
+        const endDrag = () => { tagDrag.current = null; };
         return (
-          <g data-testid="formation-d-tag" data-main={tag.main} data-sub={tag.sub} data-pulse={tag.pulse ? 'true' : 'false'} opacity={tag.faint ? 0.7 : 1} className={tag.pulse ? 'motion-safe:animate-pulse' : undefined}>
-            <rect x={x} y={top} width={tag.w} height={tag.h} rx={4} fill="var(--card)" stroke={tag.border} strokeWidth={1.3} />
-            <text x={x + 9} y={top + 15} fontSize={11} fontWeight={700} fill={tag.color}>{tag.main}</text>
-            <text x={x + 9} y={top + 29} fontSize={11} fontWeight={500} fill="var(--muted-foreground)">{tag.sub}</text>
-            <foreignObject x={x} y={top} width={tag.w} height={tag.h} style={{ pointerEvents: toolActive ? 'none' : 'all' }} onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'status')} onDoubleClick={e => onMenu('double', e, 'status')}>
-              <Tooltip content={tipContent} side="bottom" className="block size-full"><span className="block size-full" aria-label={aria} /></Tooltip>
-            </foreignObject>
+          <g data-testid="formation-d-tag" data-main={tag.main} data-sub={tag.sub} data-pulse={tag.pulse ? 'true' : 'false'} data-shift={Math.round(at.shift)} data-below={at.below ? 'true' : 'false'} opacity={tag.faint ? 0.7 : 1} className={tag.pulse ? 'motion-safe:animate-pulse' : undefined}>
+            {leader && (
+              <g data-testid="formation-d-tag-leader" data-x={Math.round(leader.x)} data-y={Math.round(leader.y2)} style={{ pointerEvents: 'none' }}>
+                <line x1={leader.x} x2={leader.x} y1={leader.y1} y2={leader.y2} stroke={tag.border} strokeWidth={1.2} strokeDasharray="3 3" />
+                <circle cx={leader.x} cy={leader.y2} r={3.5} fill={tag.border} stroke="var(--card)" strokeWidth={1.5} />
+              </g>
+            )}
+            <g
+              data-testid="formation-d-tag-pill"
+              role="group"
+              tabIndex={0}
+              aria-label={`${label}. ${t('formation.dArrow.tag.move.hint')}`}
+              data-tooltip-scope
+              style={{ pointerEvents: toolActive ? 'none' : 'all', cursor: 'ew-resize', touchAction: 'none' }}
+              // Maus gibt der Pille keinen Fokus: der Fokusrahmen bleibt der Tastatur
+              onMouseDown={(e) => e.preventDefault()}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                tagDrag.current = { startX: e.clientX, shift: at.shift, moved: false };
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                const d = tagDrag.current;
+                if (!d || e.buttons === 0) return;
+                const delta = e.clientX - d.startX;
+                // unter der Schwelle bleibt es ein Klick
+                if (!d.moved && Math.abs(delta) < DRAG_THRESHOLD_PX) return;
+                d.moved = true;
+                onTagShift(d.shift + delta);
+              }}
+              onPointerUp={endDrag}
+              onPointerCancel={endDrag}
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                e.preventDefault();
+                const step = e.shiftKey ? 40 : 10;
+                onTagShift(at.shift + (e.key === 'ArrowLeft' ? -step : step));
+              }}
+              onWheel={forwardWheel}
+              onContextMenu={e => onMenu('context', e, 'status')}
+              onDoubleClick={e => onMenu('double', e, 'status')}
+            >
+              <rect x={at.x} y={at.top} width={tag.w} height={tag.h} rx={tag.h / 2} fill="var(--card)" stroke={tag.border} strokeWidth={1.3} />
+              <text x={at.x + tag.w / 2} y={at.top + 16} textAnchor="middle" fontSize={11}>
+                <tspan fontWeight={700} fill={tag.color}>{tag.main}</tspan>
+                <tspan dx={7} fontWeight={500} fill="var(--muted-foreground)">{tag.sub}</tspan>
+              </text>
+              <foreignObject x={at.x} y={at.top} width={tag.w} height={tag.h}>
+                <Tooltip content={tagTip} side="bottom" className="block size-full"><span className="block size-full rounded-full" aria-label={aria} /></Tooltip>
+              </foreignObject>
+            </g>
           </g>
         );
       })()}
@@ -352,6 +402,10 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
   const [badgeShift, setBadgeShift] = useState<Record<string, number>>({});
   const [dragging, setDragging] = useState<string | null>(null);
   const dragRef = useRef<{ key: string; startX: number; shift: number; moved: boolean } | null>(null);
+  // 1215-A6: waagerechte Verschiebung des Durum etiketi je Symbol und Formation, nur solange der Chart steht (wie die Abzeichen)
+  const [tagShift, setTagShift] = useState<Record<string, number>>({});
+  const tagKey = `${symbol ?? ''}-${hit?.form ?? ''}-${tf}`;
+  const onTagShift = useCallback((v: number) => setTagShift((s) => ({ ...s, [tagKey]: v })), [tagKey]);
   const lineMenuMode = appearance.lineMenu;
   const [lineMenu, setLineMenu] = useState<{ x: number; y: number; target: FormationLineRole | EntryMark } | null>(null);
   const closeLineMenu = useCallback(() => setLineMenu(null), []);
@@ -638,7 +692,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       height={overlay.priceHeight}
       style={{ pointerEvents: 'none', left: overlay.left, display: visible ? undefined : 'none' }}
     >
-      {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} opts={entry} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} onDrawing={onDrawing} />}
+      {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} opts={entry} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} onDrawing={onDrawing} height={overlay.priceHeight} tagShift={tagShift[tagKey] ?? 0} onTagShift={onTagShift} />}
       {overlay.d.bands.map((b, i) => (
         <g key={`band-${i}`} data-testid="formation-d-band">
           <rect x={b.x} y={b.top} width={Math.max(0, overlay.width - b.x)} height={Math.max(2, b.bottom - b.top)} fill="var(--info)" fillOpacity={0.14} stroke="var(--info)" strokeDasharray="6 5" />
