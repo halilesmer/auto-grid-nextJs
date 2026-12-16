@@ -18,6 +18,7 @@ import { analyzeGar } from '../../src/lib/formation/garChecks';
 import { analyzeBat } from '../../src/lib/formation/batChecks';
 import { analyzeCyp } from '../../src/lib/formation/cypChecks';
 import type { Candidate, CheckState } from '../../src/lib/formation/types';
+import { SIG38_WAIT } from '../../src/lib/formation/xabcd';
 import { END, H1, H4, mirror, zig, type Row } from '../fixtures/formation-rows';
 import { AT, M, N, U, atOf, chop, ctxOf, find, harmonic, lowerRows, makeRun, state, wick, wickOnlyD } from '../fixtures/formation-harmonic';
 import { expectTradeShape } from '../fixtures/formation-trade';
@@ -28,6 +29,11 @@ const run = makeRun(checkButCandidate);
 const runCrab = makeRun(checkCrbCandidate);
 
 const BASE = harmonic([100, 130, 106, 120.16, 91.8]);
+/**
+ * H1 mit Umkehrkerze in der Kerze von D. BASE hat vor der Berührung eine volumenstarke Kerze gegen den Kauf (SIG-38) bei RSI im Extrem: ohne Umkehrkerze steht
+ * die Butterfly im Aufbau (1216-A14.1.2), mit ihr ist sie gültig und steigt am Schluss der Umkehrkerze ein. Die Tests des Urteils geben sie dazu.
+ */
+const TURN_H1 = lowerRows(AT, 91.8, true);
 /** Wie BASE mit langem, gleichmäßigem Zug C → D: RSI am D im Extrem und keine volumenstarke Kerze davor, der Einstieg liegt an der Berührung (1209-A16.1) */
 const TOUCH_LEGS = [10, 30, 6, 40];
 const TOUCH = harmonic([100, 130, 106, 120.16, 91.8], TOUCH_LEGS);
@@ -154,7 +160,7 @@ test.describe('BUT: Bedingungen auf von Hand gerechneten Reihen', () => {
 test.describe('BUT: Abgrenzung, Urteil und Zeichnungen', () => {
   frm('Abgrenzung Butterfly ↔ Gartley, Bat, Cypher: gleiche X und A, B und D passen nur zur eigenen Form', () => {
     const pick = (fn: typeof analyzeBut, rows: Row[]) => fn(ctxOf({ H4: rows }), END).find((a) => a.tf === 'H4')!.candidate.verdict;
-    expect(run({ H4: BASE }).verdict).toBe('valid');
+    expect(run({ H4: BASE, H1: TURN_H1 }).verdict).toBe('valid');
     expect(pick(analyzeGar, BASE)).toBe('invalid');
     expect(pick(analyzeBat, BASE)).toBe('invalid');
     expect(pick(analyzeCyp, BASE)).toBe('invalid');
@@ -175,7 +181,10 @@ test.describe('BUT: Abgrenzung, Urteil und Zeichnungen', () => {
   });
 
   frm('Urteil: gültig, im Aufbau ohne D oder ohne Schluss unter B, ungültig mit Ausschluss oder fehlender Form', () => {
-    expect(run({ H4: BASE }).verdict).toBe('valid');
+    expect(run({ H4: BASE, H1: TURN_H1 }).verdict).toBe('valid');
+    // 1216-A14.1.2: SIG-38 sperrt die Berührung, ohne Umkehrkerze im Aufbau statt gültig ohne Einstieg
+    const blocked = run({ H4: BASE });
+    expect([blocked.verdict, blocked.trade!.reason.entry]).toEqual(['forming', SIG38_WAIT]);
     expect(run({ H4: D_SHORT }).verdict).toBe('forming');
     expect(run({ H4: NO_CLOSE }).verdict).toBe('forming');
     expect(run({ H4: B_DEEP }).verdict).toBe('invalid');
@@ -183,7 +192,7 @@ test.describe('BUT: Abgrenzung, Urteil und Zeichnungen', () => {
     expect(run({ H4: B_SHALLOW }).verdict).toBe('invalid');
     expect(run({ H4: C_SHALLOW }).verdict).toBe('invalid');
     expect(run({ H4: BASE }, AT, { price: { a: 129.5 } }).verdict).toBe('invalid');
-    expect(run({ H4: BASE, D1: D1_DOWN }).verdict).toBe('valid');
+    expect(run({ H4: BASE, D1: D1_DOWN, H1: TURN_H1 }).verdict).toBe('valid');
   });
 
   frm('Zeichnungen: Z-BUT 01, 02, 03, 04, 06 immer, Z-BUT 05 nur mit erreichtem D', () => {
@@ -214,8 +223,8 @@ test.describe('BUT: Abgrenzung, Urteil und Zeichnungen', () => {
   });
 
   frm('Automatische Auswahl: Butterfly und Spiegelbild liefern X, A, B, C, D aus den Wendepunkten', () => {
-    const pick = (rows: Row[]) => analyzeBut(ctxOf({ H4: rows }), END).find((a) => a.tf === 'H4')!.candidate;
-    const buy = pick(BASE);
+    const pick = (rows: Row[], h1: Row[]) => analyzeBut(ctxOf({ H4: rows, H1: h1 }), END).find((a) => a.tf === 'H4')!.candidate;
+    const buy = pick(BASE, TURN_H1);
     expect(buy.side).toBe('buy');
     expect(buy.verdict).toBe('valid');
     expect(buy.points).toEqual({
@@ -225,7 +234,7 @@ test.describe('BUT: Abgrenzung, Urteil und Zeichnungen', () => {
       C: { time: 88 * H4, price: 120.16 },
       D: { time: 94 * H4, price: 91.8 },
     });
-    const sell = pick(mirror(BASE));
+    const sell = pick(mirror(BASE), mirror(TURN_H1));
     expect(sell.side).toBe('sell');
     expect(sell.checks.map((c) => [c.id, c.state])).toEqual(buy.checks.map((c) => [c.id, c.state]));
   });
@@ -274,7 +283,7 @@ test.describe('BUT: Abgrenzung, Urteil und Zeichnungen', () => {
   }
 
   frm('Suche: C 0.005 unter dem Level 0.382 berührt (1 Pip, 1209-A16.3) → die Butterfly wird gezeigt', () => {
-    const cand = analyzeBut(ctxOf({ H4: C_TOL }), END).find((a) => a.tf === 'H4')!.candidate;
+    const cand = analyzeBut(ctxOf({ H4: C_TOL, H1: TURN_H1 }), END).find((a) => a.tf === 'H4')!.candidate;
     expect([state(cand, 'BUT-04'), cand.verdict, cand.points.X?.price]).toEqual([M, 'valid', 100]);
   });
 
