@@ -16,7 +16,9 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { FormationContext } from '../../src/lib/formation/context';
 import { parseFixture } from '../../src/lib/formation/fixture';
+import { clearShownMemo } from '../../src/lib/formation/shownTrade';
 import { analyzeTdf } from '../../src/lib/formation/tdfChecks';
+import { crvGate } from '../../src/lib/formation/trade';
 import type { Candidate } from '../../src/lib/formation/types';
 import { H4, barsOf, mirror, patched, zig, type Row } from '../fixtures/formation-rows';
 import { FIXTURE_TREND, named, trendOf } from '../fixtures/formation-trend';
@@ -76,5 +78,22 @@ test.describe('TDF: Basis ohne messbares Ziel nach dem Ausbruch (1214-A14.3.1)',
       expect(all(a).some((c) => c.trade?.reason.tp1 === 'TDF-09' && c.trade.entry === fx.bars[174].close), `Kerze ${k}`).toBe(false);
     }
     expect(at(177).candidate?.trade?.status?.kind).toBe('target');
+  });
+
+  tdf('Echte Reihe tdf-flag-h4-02, Kerze 174: Ablesungen ohne CRV-Sperre bleiben nicht im Merkzettel (gleiches Ergebnis wie ein frischer Lauf, unabhängig von der Dateireihenfolge)', () => {
+    const shape = (c: Candidate | null) => ({ side: c?.side, entryIdx: c?.trade?.entryIdx, entry: c?.trade?.entry, hasC1: !!c?.points.C1 });
+    try {
+      clearShownMemo();
+      const fresh = shape(at(174).candidate);
+      expect(fresh.side, 'frischer Lauf mit Sperre').toBe('sell');
+      clearShownMemo();
+      crvGate.on = false;
+      at(174); // schreibt den Merkzettel ohne Sperre (wie formation-tdf-goal-lib.spec.ts)
+      crvGate.on = true;
+      expect(shape(at(174).candidate), 'neuer Kontext mit Sperre nach einem Lauf ohne Sperre').toEqual(fresh);
+    } finally {
+      crvGate.on = true;
+      clearShownMemo();
+    }
   });
 });
