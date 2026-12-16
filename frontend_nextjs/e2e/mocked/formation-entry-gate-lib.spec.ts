@@ -21,6 +21,7 @@ import { DEFAULT_TREND_SETTINGS } from '../../src/lib/formation/params';
 import { named } from '../fixtures/formation-trend';
 import { readFileSync } from 'node:fs';
 import type { Candidate, FormationBar } from '../../src/lib/formation/types';
+import { layoutDrawings } from '../../src/lib/formation/drawingLayout';
 import { H1, H4, barsOf, plain, type Row } from '../fixtures/formation-rows';
 import { FIXTURE_TREND } from '../fixtures/formation-trend';
 
@@ -193,4 +194,19 @@ t75('Regel B gilt auch für eine wartende Basis: ein Dreieck mit CRV unter 1 (di
   const shown = (k: number) => analyzeTdf(ctx, bars[k].time + H4).find((a) => a.tf === 'H4')!.candidate;
   // ohne Regel B für die wartende Basis zeigte Kerze 212 das Ende des alten Handels (176) und die Schale wäre für immer verborgen
   for (const k of [212, 214, bars.length - 1]) expect(shown(k).trade, `Kerze ${k}`).toMatchObject({ entry: 180.482, entryIdx: 212 });
+});
+
+t75('Grafik: beim zweiten Einstieg steht die Stop-Schrift (Z-OBO-06, Z-LIB-05, Z-2618-04) am Stop des Handels, wie im Handelsblock; ohne zweiten Einstieg am Stop der Formation', () => {
+  const T = 40 * H4;
+  const stopLabel = { id: 'Z-OBO-06', tool: 'label', anchors: [{ time: T, price: 110 }], rules: ['OBO-13'], side: 'sell', label: 'stop' } as const;
+  const base = { points: {}, drawings: [stopLabel], verdict: 'valid', side: 'sell', checks: [] } as unknown as Candidate;
+  const trade = { entry: 105, stop: 107, tp1: 100, entryIdx: 39 };
+  const labelY = (c: Candidate) => {
+    const g = layoutDrawings({ candidate: c, form: 'OBO', width: 500, lastBar: { time: T, close: 104 }, x: (t) => t / H4, y: (p) => 300 - p, yRsi: (v) => v, text: (k) => k, fmt: (n) => String(n) }).find((x) => x.id === 'Z-OBO-06')!;
+    const p = g.prims.find((x) => x.kind === 'text')!;
+    return p.kind === 'text' ? p.y : NaN;
+  };
+  // Schrift 4 px über der Linie (y = 300 − Preis)
+  expect(labelY({ ...base, trade: { ...trade, reversal: { tf: 'H1', time: T - 3600 } } } as Candidate)).toBe(300 - 107 - 4);
+  expect(labelY({ ...base, trade } as Candidate)).toBe(300 - 110 - 4);
 });

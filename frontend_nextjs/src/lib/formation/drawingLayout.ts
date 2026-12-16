@@ -473,7 +473,9 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
         else if (isTrade(d)) labelTone = d.label === 'bigTarget' ? 'profit' : 'stop';
         // Überschrittene Stufe (ABCD-30): links vom Anfang der Linie (über B, dort ist frei); am rechten Rand läge sie auf der Fib −0,272 und den Marken
         const before = (d.label === 'passedLevelOne' || d.label === 'passed1382') && p0.px !== null;
-        prims.push({ kind: 'text', x: before ? right(p0.px!) - 6 : width - 6, y: p0.py - 4, text: text(key), tone: labelTone, anchor: 'end' });
+        // 1214-A2.3.1: beim zweiten Einstieg (Umkehrkerze) liegt der Stop des Handels jenseits der Engulf-Zone; die Stop-Schrift steht dort wie im Handelsblock
+        const tradeStop = d.label === 'stop' && !p1 && candidate.trade?.reversal && candidate.trade.stop != null ? y(candidate.trade.stop) : null;
+        prims.push({ kind: 'text', x: before ? right(p0.px!) - 6 : width - 6, y: (tradeStop ?? p0.py) - 4, text: text(key), tone: labelTone, anchor: 'end' });
         if (p1 && p1.py !== null) prims.push({ kind: 'text', x: width - 6, y: p1.py - 4, text: text('formation.draw.target'), tone: isTrade(d) ? 'profit' : 'target', anchor: 'end' });
         return prims;
       }
