@@ -1983,7 +1983,7 @@ const existingHints = defineArea(
     'vps.online.restart.hint': 'Startet den Worker über die Worker-API neu (run_uvicorn_watchdog.bat startet ihn wieder). Bots laufen weiter; nur mit Admin-Schlüssel und nur unter der Neustart-Schleife.',
     // --- Analyse ---
     'formation.expectedD.select.hint': 'Wählt diese Formation: erwarteter D-Weg, Linien und Bedingungen im Chart wechseln zu ihr. Das gewählte Abzeichen ist bereits aktiv. Das Abzeichen lässt sich mit der Maus oder den Pfeiltasten in jede Richtung ziehen (Umschalt: 40 px); eine gestrichelte Linie verbindet es mit dem Ring. Steht das Einstiegsschild, sitzt das Abzeichen der gewählten Formation in dessen Karte.',
-    'formation.dArrow.tag.move.hint': 'Die Karte mit der Maus ziehen oder mit ← → ↑ ↓ in jede Richtung schieben (Umschalt: 40 px). Sie deckt die Linie nie ab: 10 px bleiben dazwischen. Eine gestrichelte Verbindung führt zur Linie; die Stelle bleibt, solange der Chart offen ist.',
+    'formation.dArrow.tag.move.hint': 'Die Karte mit der Maus ziehen oder mit ← → ↑ ↓ in jede Richtung schieben (Umschalt: 40 px). Sie deckt die Linie nie ab: 10 px bleiben dazwischen. Eine gestrichelte Verbindung führt zur Linie; die Stelle bleibt, solange der Chart offen ist. Im Rechtsklick-Menü bringt „Schild zurücksetzen“ sie an ihren ersten Platz zurück.',
     'formation.group.help.hint': 'Öffnet das Fenster bei „Allgemein › Regelarten“: Pflicht, Verstärkung und Ausschluss.',
     'formation.note.why.hint': 'Öffnet das Fenster bei „Allgemein › Ergebnis“: wann ein Treffer gültig, im Aufbau oder ungültig ist.',
     'formation.group.toggle.hint': 'Klappt die Gruppe {group} ein oder aus.',
