@@ -486,6 +486,8 @@ interface Parts {
   behind: boolean;
   /** 1214-A2.1: TP2 der Flagge liegt hinter dem Einstieg (Pause tiefer als der Mast, ungültige Basis): TP1 ist das eine Ziel */
   secondBehind: boolean;
+  /** 1214-A14.3.1: die Form hat kein messbares Ziel (`Measured.target` fehlt, Grund TDF-09): kein Handel, die Basis ist mit ihrer Einstiegskerze verbraucht wie bei `behind` */
+  noGoal: boolean;
   /** ein Ziel (alle Formen außer der Flagge mit zwei Zielen auf der Gewinnseite) */
   single: boolean;
 }
@@ -546,7 +548,7 @@ function tradePartsOf(m: Omit<Measured, 'enter'> & { enter: number | null }, es:
   }
   const single = base.form !== 'flag' || firstBehind || secondBehind;
   const ready = enter !== null && entry !== null && stop !== null && tp1 !== null && (single || tp2 !== null);
-  return { entry, stop, tp1, tp2, entryIdx: ready ? enter : null, enter, brk: m.brk, firstBehind, behind, secondBehind, single };
+  return { entry, stop, tp1, tp2, entryIdx: ready ? enter : null, enter, brk: m.brk, firstBehind, behind, secondBehind, single, noGoal: m.target === null };
 }
 
 interface DrawInput {
@@ -577,7 +579,8 @@ function drawingsOf(d: DrawInput): Drawing[] {
 
   if (base.form === 'flag') {
     const line = (time: number) => lineAt(bars, h1, base.f1, time);
-    out.push({ id: 'Z-TDF-01a', tool: 'trendline', anchors: [at(h1), at(base.f1), { time: lineEnd, price: line(lineEnd) }], rules: n2([11, 13]), side });
+    // 1214-A14.5.1: die Trendlinie zeichnet nur zwei Anker: H1 und das Linienende (F1 liegt auf derselben Geraden); mit F1 als zweitem Anker endete die Linie auf dem Bildschirm bei F1
+    out.push({ id: 'Z-TDF-01a', tool: 'trendline', anchors: [at(h1), { time: lineEnd, price: line(lineEnd) }], rules: n2([11, 13]), side });
     const copyLast = base.c1.price + line(lineEnd) - line(bars[base.c1.idx].time);
     out.push({ id: 'Z-TDF-01b', tool: 'trendline', anchors: [at(base.c1), { time: lineEnd, price: copyLast }], rules: n2([12, 15]), side });
   }
@@ -965,7 +968,8 @@ function lightOf(
   }
   // 1214-A2.1: ohne Ziel auf der Gewinnseite gibt es keinen Handel, die Basis ist mit ihrer Einstiegskerze verbraucht. Wie ein beendeter Handel (`finishedBefore`) zeigt sie sich
   // einmal, zum Schluss dieser Kerze; danach ist sie kein Kandidat mehr (sonst bliebe ein alter Ausbruch ohne Handel die aktuelle Formation)
-  if (!early && parts.behind && parts.enter !== null && parts.enter < bars.length - 1) return null;
+  // 1214-A14.3.1: dasselbe für eine Basis ohne messbares Ziel (TDF-09): sie zeigt sich zum Schluss der Bruchkerze, danach nicht mehr. Frühere Basen ohne Handel zählen ohnehin nicht (`memo.never`)
+  if (!early && (parts.behind || parts.noGoal) && parts.enter !== null && parts.enter < bars.length - 1) return null;
   const points = pointsOf(bars, base, imp);
   const side = sideOf(es);
   const c: Candidate = { code: 'TDF', side, tf, points, checks: [], drawings: [], verdict: 'invalid' };
@@ -990,7 +994,7 @@ function lightOf(
     };
     if (early && status.endIdx !== undefined && status.endIdx < bars.length - 1) memo.done = c;
   }
-  if (parts.behind) noTrade.add(c);
+  if (parts.behind || parts.noGoal) noTrade.add(c);
   lazy.set(c, lazyOf());
   formOf.set(c, { form: base.form, recent: base.h1.idx });
   return c;
