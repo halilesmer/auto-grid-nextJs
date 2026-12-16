@@ -1,6 +1,6 @@
 # 1214-A14.5.2.1 and 1214-A14.5.2.2: line ends of head and shoulders and of the triangle
 
-Features: FRM-10, FRM-11. Rule version OBO 13 → 14, TDF 13 → 14. Follows 1214-A14.5.1 (`2026-12-16-tdf-base-without-target.md`, open item 1214-A14.5.2).
+Features: FRM-10, FRM-11. Rule version OBO 14 → 15, TDF 14 → 15 (on top of PR 856). Follows 1214-A14.5.1 (`2026-12-16-tdf-base-without-target.md`, open item 1214-A14.5.2).
 
 ## Problem
 
@@ -29,3 +29,4 @@ A search for `anchors[1]` and `anchors[2]` finds readers only for Z-OBO-04 (`ope
 ## Tests
 
 New `e2e/mocked/formation-line-ends-lib.spec.ts` (@FRM-10 @FRM-11, real series `obo-sell-h4-01` and `tdf-tri-h4-02`). Against the code of `main` 5 of the first 6 tests failed (the invariant about the entry level passes before and after; the seventh test, on `pendingEntryOf`, was added later and passes both ways). After the change all 7 pass. `formation-obo-lib.spec.ts` locked three anchors for Z-OBO-02; it now expects two (the decision 1214-A14.5.2.1).
+- Golden difference against `main` (regenerated from the code with `KEY_MAX=75000 EVALUATED_MAX=6600`; the limits are unchanged): in `formation-form-golden.json` head and shoulders (OBO) changed in 409 of 936 keys and trend continuation (TDF) in 116 of 936; the other nine formations changed in 0. `formation-scan-golden.json` has one hash per key, so 469 of its 826 keys changed.
