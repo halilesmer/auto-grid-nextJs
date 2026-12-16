@@ -19,6 +19,7 @@ test.beforeEach(({ page }) => seedFixtureTrend(page));
 /**
  * Tests der Darstellung eines AB=CD-Handelsblocks, dessen Handel am Einstieg ungültig war (große Ziele, Yeniden giriş, C-Bein, Hinweise): die Fixtures haben
  * kein gültiges Beispiel mit diesen Merkmalen. Diese Tests laufen mit ausgeschalteter Einstiegsregel (1126-A20.2.1.2; Schalter nur im mocked e2e build, entryRuleSwitch.ts).
+ * Mit dem Schalter sperrt auch das Fehlen der Einstiegsregel (ABCD-10/20/22) den Handel nicht als „girişte geçersiz“ (1214-A2.5.1, `invalidAtEntry`).
  * Offen: ein gültiges Fixture für diese Merkmale finden und den Schalter entfernen.
  */
 const ruleOff = (page: Page) => page.addInitScript(() => localStorage.setItem('grid-e2e-entry-rule', 'off'));
@@ -27,11 +28,16 @@ const URL = `/chart?account=${DEMO_ID}&zone=${ZONE_ID}`;
 const load = (file: string) => named(`e2e/fixtures/formation/${file}.json`, parseFixture(JSON.parse(readFileSync(`e2e/fixtures/formation/${file}.json`, 'utf-8')))).bars;
 
 async function openPage(page: Page, worker: MockWorker, file: string, now: number, form: string, tweak?: (bars: ReturnType<typeof load>) => void, series?: { D1?: number[][]; H1?: number[][] }) {
-  const narrow = (page.viewportSize()?.width ?? 1280) < 640;
   const bars = load(file);
   tweak?.(bars);
-  worker.state.settings[DEMO_ID] = { LOOP_INTERVAL_SECONDS: 2, SYMBOLS: groupZones([makeZone({ symbol: 'EURUSD' })]) };
   const rows = bars.filter((b) => b.time + 14400 <= now).map((b) => [b.time, b.open, b.high, b.low, b.close]);
+  await openRows(page, worker, rows, now, form, series);
+}
+
+/** Wie `openPage`, mit fertigen H4-Kerzen `[Zeit, Eröffnung, Hoch, Tief, Schluss]` (sentetische Reihen) */
+async function openRows(page: Page, worker: MockWorker, rows: number[][], now: number, form: string, series?: { D1?: number[][]; H1?: number[][] }) {
+  const narrow = (page.viewportSize()?.width ?? 1280) < 640;
+  worker.state.settings[DEMO_ID] = { LOOP_INTERVAL_SECONDS: 2, SYMBOLS: groupZones([makeZone({ symbol: 'EURUSD' })]) };
   const last = rows[rows.length - 1];
   worker.state.ratesSeries = { D1: series?.D1 ?? [], H4: rows, H1: series?.H1 ?? [], M15: [[now - 900, last[4], last[4], last[4], last[4]]] };
   await page.goto(`${URL}&form=${form}`);
@@ -364,13 +370,50 @@ const mirror = (bars: ReturnType<typeof load>, prepare: (bars: ReturnType<typeof
   }
 };
 
+/**
+ * Sentetik (1214-A2.2.1): die Reihe des Lib-Tests „Erken dönüş, gerçek mumlar“ (formation-abcd-lib, ER_ROWS: A 100, B 130, C 114, D 140,5 an der Widerstandszone 140),
+ * aber der Engulf schließt bei 135,3 statt 134. Verkauf: Einstieg 135,3, Stop 140, Ziel 1 130 → Verhältnis 5,3 / 4,7 = 1,13; der Kauf ist der Spiegel p → 200 − p.
+ * frz-support-h4-01 hat ein Verhältnis von 0,04 (Einstieg 24442,92, Ziel 1 24450,97, Stop 24249,97): seit 1214-A2.2.1 kein Handel.
+ */
+const ER_SYN: number[][] = (() => {
+  const rows = zig([60, 140, 100, 130, 114, 126, 120, 140.5], [8, 8, 8, 8, 8, 8, 24], 0);
+  rows[rows.length - 1] = [136, 140.5, 135.8, 139];
+  rows.push([139, 139.2, 135.2, 135.3]);
+  return rows;
+})();
+const openEarly = (page: Page, worker: MockWorker, side: 'buy' | 'sell') => {
+  const start = 1767225600;
+  const rows = side === 'sell' ? ER_SYN : ER_SYN.map(([o, h, l, c]) => [200 - o, 200 - l, 200 - h, 200 - c]);
+  return openRows(page, worker, rows.map((r, i) => [start + i * 14400, ...r]), start + rows.length * 14400, 'ABCD');
+};
+
 test.describe('FRM-39 Handelsblock AB=CD (Erken dönüş, 1114-A4.5)', () => {
-  // frz-support-h4-01: Kauf-AB=CD, D dreht in einer Stütze vor Level 1 mit einer Engulf-Kerze; Ziel 1 aus einer Gegenzone, an C keine Zone
-  test('Kauf: Status Erken dönüş, Hinweiskasten, Einstieg/Stop/Ziel 1, kein Ziel 2, keine Ergebnisse', { tag: '@FRM-39' }, async ({ page, worker }) => {
+  for (const side of ['buy', 'sell'] as const) {
+    test(`${side === 'buy' ? 'Kauf' : 'Verkauf'} (sentetik, Verhältnis 1,13): Status Erken dönüş, Hinweiskasten, Einstieg/Stop/Ziel 1, keine Ergebnisse`, { tag: ['@FRM-39', '@FRM-75'] }, async ({ page, worker }) => {
+      await openEarly(page, worker, side);
+      const block = page.getByTestId('trade-block');
+      await expect(block).toHaveAttribute('data-side', side);
+      await expect(block.getByTestId('trade-status')).toHaveAttribute('data-status', 'early');
+      await expect(block.getByTestId('trade-status')).not.toHaveAttribute('data-block');
+      await expect(block.getByTestId('trade-status')).toContainText(msg('formation.trade.early'));
+      await expect(block.getByTestId('trade-early-note')).toContainText(msg('formation.trade.early.note'));
+      await expect(block.getByTestId('trade-entry-reason')).toHaveText(msg('formation.trade.early.entry'));
+      await expect(block.getByTestId('trade-stop-zone')).toContainText(msg(side === 'buy' ? 'formation.trade.early.stop.below' : 'formation.trade.early.stop.above'));
+      for (const field of ['entry', 'stop', 'tp1', 'crv']) await expect(block.getByTestId(`trade-${field}`)).not.toHaveText(/^\s*—\s*$/);
+      await expect(block.getByTestId('trade-tp1-note')).toContainText(msg('formation.trade.early.target1.sub'));
+      await expect(block.getByTestId('trade-outcomes')).toHaveCount(0);
+      await expect(block.getByTestId('trade-early-footer')).toContainText(msg('formation.trade.early.footer'));
+    });
+  }
+
+  // frz-support-h4-01: Kauf-AB=CD, D dreht in einer Stütze vor Level 1 mit einer Engulf-Kerze; Ziel 1 aus einer Gegenzone, an C keine Zone.
+  // Verhältnis 0,04 (1214-A2.2.1): kein Handel; der Erken-dönüş-Block zeigt die Werte, die Statuszeile „İşlem yok“ (AB=CD hat keinen zweiten Einstieg)
+  test('Kauf mit Verhältnis unter 1: İşlem yok, Hinweiskasten, Einstieg/Stop/Ziel 1, kein Ziel 2, keine Ergebnisse', { tag: ['@FRM-39', '@FRM-75'] }, async ({ page, worker }) => {
     await openPage(page, worker, 'frz-support-h4-01', 1759766400, 'ABCD', erTrend);
     const block = page.getByTestId('trade-block');
-    await expect(block.getByTestId('trade-status')).toHaveAttribute('data-status', 'early');
-    await expect(block.getByTestId('trade-status')).toContainText(msg('formation.trade.early'));
+    await expect(block.getByTestId('trade-status')).toHaveAttribute('data-status', 'none');
+    await expect(block.getByTestId('trade-status')).toHaveAttribute('data-block', 'crv');
+    await expect(block.getByTestId('trade-status-sub')).toContainText(msg('formation.trade.status.none.crv'));
     await expect(block.getByTestId('trade-early-note')).toContainText(msg('formation.trade.early.note'));
     await expect(block.getByTestId('trade-entry')).not.toHaveText(/^\s*—\s*$/);
     await expect(block.getByTestId('trade-entry-reason')).toHaveText(msg('formation.trade.early.entry'));
@@ -390,11 +433,12 @@ test.describe('FRM-39 Handelsblock AB=CD (Erken dönüş, 1114-A4.5)', () => {
   // Verkauf mit Erken dönüş auf dem Preisspiegel von frz-support-h4-01 (1127-A1.2/A1.3, Spiegel p → K − p mit K = 48800, Hoch und Tief getauscht, samt `erTrend`).
   // Bis 1126-A13.2 stand hier kei-sell-h4-01 um 1763668800 mit „Ziel 1 — mit Grund noZone, Verhältnis nicht messbar“; dort ist das Verkaufs-AB jetzt eine Korrektur.
   // Von Hand: Ziel 1 des Kaufs 24450.97 (Fraktalzone Kerze 112) → 48800 − 24450.97 = 24349.03.
-  test('Verkauf: Status Erken dönüş, Stop über der Zone, Ziel 1 aus der Gegenzone, kein Ziel 2, keine Ergebnisse', { tag: '@FRM-39' }, async ({ page, worker }) => {
+  test('Verkauf mit Verhältnis unter 1: İşlem yok, Stop über der Zone, Ziel 1 aus der Gegenzone, kein Ziel 2, keine Ergebnisse', { tag: ['@FRM-39', '@FRM-75'] }, async ({ page, worker }) => {
     await openPage(page, worker, 'frz-support-h4-01', 1759766400, 'ABCD', (bars) => mirror(bars, erTrend));
     const block = page.getByTestId('trade-block');
     await expect(block).toHaveAttribute('data-side', 'sell');
-    await expect(block.getByTestId('trade-status')).toHaveAttribute('data-status', 'early');
+    await expect(block.getByTestId('trade-status')).toHaveAttribute('data-status', 'none');
+    await expect(block.getByTestId('trade-status')).toHaveAttribute('data-block', 'crv');
     await expect(block.getByTestId('trade-stop-zone')).toContainText(msg('formation.trade.early.stop.above'));
     await expect(block.getByTestId('trade-tp1')).toHaveText('24.349,030');
     await expect(block.getByTestId('trade-tp2')).toHaveCount(0);

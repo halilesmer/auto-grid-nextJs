@@ -99,12 +99,18 @@ export function scanFormations(ctx: FormationContext, t: number, forms: readonly
     for (const form of SCAN_FORMATIONS) {
       if (!forms.includes(form)) continue;
       for (const { tf, candidate, displaced } of results(form)) {
-        if (Object.keys(candidate.points).length > 0) hits.push({ form, tf, candidate: invalidAtEntry(candidate), ...(displaced ? { displaced } : {}) });
+        if (Object.keys(candidate.points).length > 0) hits.push({ form, tf, candidate: invalidAtEntry(candidate, form === 'ABCD' && !ctx.entryRule ? ABCD_ENTRY_RULE : undefined), ...(displaced ? { displaced } : {}) });
       }
     }
   });
   return hits;
 }
+
+/**
+ * Regeln der AB=CD-Einstiegsregel (1126-A20.2.1.2: ABCD-10, ABCD-20, ABCD-22). Schaltet der Test sie aus (`ctx.entryRule = false`, nur mocked e2e), sperrt ihr Fehlen den Handel
+ * nicht (`invalidAtEntry`): der Schalter zeigt den Handelsblock ohne die Regel.
+ */
+const ABCD_ENTRY_RULE: ReadonlySet<string> = new Set(['ABCD-10', 'ABCD-20', 'ABCD-22']);
 
 /**
  * 1214-A2.5.1 = A (Halil 2026-12-15): ein Handel, dessen Formation am Einstieg ungültig war, ist kein Handel. Das Urteil friert mit dem Einstieg ein (1210-A16.1, Harmoniken
@@ -113,10 +119,12 @@ export function scanFormations(ctx: FormationContext, t: number, forms: readonly
  * am Einstieg speichert (`historyTrades`, 1202-A3.17). Der Stand selbst bleibt am Treffer: Auswahl, Handelsbuch, Alarm und Zeichnung lesen ihn wie bisher.
  * Ein im Aufbau stehender Kandidat und ein später ungültiger (Urteil am Einstieg gültig) bleiben, wie sie sind.
  */
-export function invalidAtEntry(c: Candidate): Candidate {
+export function invalidAtEntry(c: Candidate, ignore?: ReadonlySet<string>): Candidate {
   const trade = c.trade;
   if (c.verdict !== 'invalid' || !trade?.status || trade.blocked) return c;
-  const rule = c.invalidBy?.[0];
+  const by = ignore ? (c.invalidBy ?? []).filter((id) => !ignore.has(id)) : c.invalidBy;
+  if (ignore && by?.length === 0) return c;
+  const rule = by?.[0];
   return { ...c, trade: { ...trade, blocked: { by: 'invalid', ...(rule ? { rule } : {}) } } };
 }
 

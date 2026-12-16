@@ -61,7 +61,8 @@ export function FormationTrade({ hit, digits, nowSec }: { hit: ScanHit; digits: 
       : t(`formation.trade.missed.${pipSize === null ? 'price' : 'pips'}${level === null ? '' : '.ext'}` as MessageKey, { n: pipSize === null ? fmt(trade.missed) : dist(trade.missed), ...(level === null ? {} : { k: level }) });
   // 1214-A2.3.1: Einstieg mit der Umkehrkerze der tieferen Zeiteinheit; der Hinweis unter dem Einstieg nennt sie
   const reversal = trade.reversal;
-  const entrySub = early ? t('formation.trade.early.entry') : reversal ? t(`formation.trade.reversal.${reversal.tf}` as MessageKey) : missedSub;
+  const reversalSub = reversal ? t(`formation.trade.reversal.${reversal.tf}` as MessageKey) : missedSub;
+  const entrySub = early ? t('formation.trade.early.entry') : reversalSub;
   // SIG-29 misst den direkten Einstieg (Wert = sein CRV): die Zeile steht bei CRV bis 1, auch nach dem Einstieg mit der Umkehrkerze
   const sig29 = trade.sig29 && trade.sig29.value !== undefined && trade.sig29.value <= 1 + EPS ? trade.sig29 : null;
   const hdl02 = metrics !== null && metrics.crv < 1 - EPS;

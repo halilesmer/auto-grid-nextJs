@@ -645,7 +645,7 @@ export class MockWorker {
       .map((m) => ({ ...m, from: Math.max(m.from, a), to: Math.min(m.to, end) }));
     // Vor dem Beginn der Historie: keine Kerzen, der Bereich ist „unavailable“ (market_sync: ilk mumdan önce)
     if (since !== null && a < since) missing.push({ from: a, to: Math.min(since, end), reason: 'unavailable', checked_at: Math.floor(nowMs() / 1000) });
-    const cols = { t: [] as number[], o: [] as number[], h: [] as number[], l: [] as number[], c: [] as number[] };
+    const cols = { t: [] as number[], o: [] as number[], h: [] as number[], l: [] as number[], c: [] as number[], s: [] as (number | null)[] };
     const mid = (t: number) => 97 + 2 * Math.sin(t / 43200) + 0.3 * Math.sin(t / 2700);
     const series = this.state.ratesSeries?.[timeframe];
     // M5 ist nur die tiefere Zeiteinheit von M15 (1208-A6.3.3): die M5-Anfrage der Formationssuche (Zeitraum LOAD_DAYS.M5) bekommt in einem Test mit festen
@@ -655,13 +655,15 @@ export class MockWorker {
     const noLower = !series && timeframe === 'M5' && scanWindow && Object.keys(this.state.ratesSeries ?? {}).length > 0;
     if (series) {
       // Feste Kerzen: ohne `ratesSeriesWindowed` zählt der Zeitraum der Anfrage nicht, die Reihe endet, wo der Test es will
-      for (const [t, o, h, l, c] of series) {
+      // Spread nur aus einer sechsten Spalte: Fixtures tragen keinen, wie der Worker bei unbekanntem Spread kommt `null` (1214-A2.8.1, ohne Spread keine Spread-Sperre)
+      for (const [t, o, h, l, c, sp] of series) {
         if (this.state.ratesSeriesWindowed && (t < a || t >= b)) continue;
         cols.t.push(t);
         cols.o.push(o);
         cols.h.push(h);
         cols.l.push(l);
         cols.c.push(c);
+        cols.s.push(sp ?? null);
       }
     }
     for (let t = since === null ? a : Math.max(a, Math.ceil(since / tf) * tf); !series && !noLower && t < end && t <= latest; t += tf) {
@@ -675,6 +677,7 @@ export class MockWorker {
       cols.c.push(Number(close.toFixed(3)));
       cols.h.push(Number((Math.max(open, close) + 0.05).toFixed(3)));
       cols.l.push(Number((Math.min(open, close) - 0.05).toFixed(3)));
+      cols.s.push(3);
     }
     this.ratesDelivered.push(cols.t.length);
     this.ratesQueries.push(q.toString());
@@ -703,7 +706,6 @@ export class MockWorker {
       to: b,
       ...cols,
       v: cols.t.map(() => 10),
-      s: cols.t.map(() => 3),
       live_from: series ? (this.state.ratesLive?.[timeframe] ?? null) : this.liveFrom(cols.t, latest),
       digits: 3,
       point: 0.001,

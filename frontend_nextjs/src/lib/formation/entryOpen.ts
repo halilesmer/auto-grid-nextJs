@@ -202,7 +202,8 @@ export function openEntry(env: Env, tf: ContextTimeframe, side: Side, d: DirectE
   const bar = bars?.[d.idx];
   const gate = entryGate({ entry: d.entry, stop: d.stop, tp1: d.tp1, spread: bar?.spread }, side);
   if (!gate) return { open: true, entry: d.entry, stop: d.stop, idx: d.idx, by: d.by };
-  const reward = d.tp1 === null ? 0 : side === 'buy' ? d.tp1 - d.entry : d.entry - d.tp1;
+  const signedReward = d.tp1 === null ? 0 : d.tp1 - d.entry;
+  const reward = side === 'buy' ? signedReward : -signedReward;
   if (gate !== 'crv' || !d.second || d.tp1 === null || !(reward > 0)) return { open: false, block: { by: gate, endIdx: d.idx, idx: d.idx } };
   const lowerTf = lowerTfOf(env, tf);
   const tfOf = lowerTf ? { tf: lowerTf } : {};
