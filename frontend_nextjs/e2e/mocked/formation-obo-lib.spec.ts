@@ -384,8 +384,8 @@ const REAL: Real[] = [
   { file: 'obo-buy-h4-01', t: 1763424000, side: 'buy', verdict: 'valid', k: 1762977600, rs: 1763337600, b: 1763409600, expect: { ...GOOD, '06': M, '07': N, '08': N } },
   // TOBO mit Divergenz zwischen LS und K
   { file: 'obo-buy-h4-02', t: 1762545600, side: 'buy', verdict: 'valid', k: 1762286400, rs: 1762502400, b: 1762531200, expect: { ...GOOD, '06': N, '07': N, '08': M } },
-  // OBO (Verkauf) mit konsolidierter rechter Schulter
-  { file: 'obo-sell-h4-01', t: 1763755200, side: 'sell', verdict: 'valid', k: 1763596800, rs: 1763712000, b: 1763740800, expect: { ...GOOD, '06': M, '07': M, '08': N } },
+  // OBO (Verkauf) mit konsolidierter rechter Schulter. Die Basis mit der Schulter 1763712000 hat Kopfhöhe < Stop-Abstand (kein Handel, 1214-A14.2.1); die Suche zeigt die mit der früheren Schulter
+  { file: 'obo-sell-h4-01', t: 1763755200, side: 'sell', verdict: 'valid', k: 1763596800, rs: 1763668800, b: 1763740800, expect: { ...GOOD, '06': M, '07': M, '08': N } },
   // gültig, dann verletzt: zwei Kerzen später schließt eine Kerze über der rechten Schulter. In dieser Reihe läuft zugleich ein Kauf-Handel (Einstieg 1766980800,
   // Vorrang), also zeigt die Suche den Verkauf nicht: die Punkte sind vorgegeben
   { file: 'obo-gone-h4-01', t: 1767585600, side: 'sell', verdict: 'valid', k: 1767168000, rs: 1767355200, b: 1767571200, expect: { ...GOOD }, own: { ls: 1767009600, n1: 1767096000, n2: 1767326400 } },

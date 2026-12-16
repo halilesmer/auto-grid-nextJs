@@ -102,8 +102,10 @@ interface BreakTrade {
   target: number;
   /** Kopfhöhe h */
   height: number;
-  /** 1214-A2.3.1: das Ziel liegt nicht auf der Gewinnseite des Einstiegs, es gibt keinen Handel */
+  /** kein Handel: das Ziel liegt nicht auf der Gewinnseite des Einstiegs (1214-A2.3.1) oder die Kopfhöhe ist kürzer als der Stop-Abstand (1214-A14.2.1) */
   behind: boolean;
+  /** Grund des fehlenden Handels (`behind`): sein eigener Schlüssel, damit der zweite Einstieg (1214-A2.3.1) die Kopfhöhen-Sperre nicht für ein CRV < 1 hält */
+  noTrade: 'targetBehind' | 'headShort' | null;
 }
 
 /**
@@ -118,7 +120,13 @@ function breakTradeOf(bars: readonly FormationBar[], es: ZoneSide, p: Full, brk:
   const height = Math.abs(p.k.price - neck(bars[p.k.idx].time));
   const target = targetOf(es, height, neck(bars[brk].time));
   const entry = bars[brk].close;
-  return { entry, target, height, behind: !(outward(cs, target) > outward(cs, entry)) };
+  const targetBehind = !(outward(cs, target) > outward(cs, entry));
+  // 1214-A14.2.1 (Regelbuch, ohne Kennung): ist die Kopfhöhe kürzer als der Stop-Abstand |Einstieg − rechte Schulter|, kein Trade; bei Gleichheit bleibt der Trade
+  const headShort = !targetBehind && height < Math.abs(entry - p.rs.price);
+  let noTrade: 'targetBehind' | 'headShort' | null = null;
+  if (targetBehind) noTrade = 'targetBehind';
+  else if (headShort) noTrade = 'headShort';
+  return { entry, target, height, behind: noTrade !== null, noTrade };
 }
 
 /**
@@ -235,7 +243,7 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase): 
   // 1214-A2.3.1: liegt das Ziel hinter dem Einstieg, gibt es kein Ziel und damit keinen Stand (kein Handel)
   let tp1Reason: { tp1?: string } = {};
   if (target === null) tp1Reason = { tp1: 'OBO-11' };
-  else if (parts?.behind) tp1Reason = { tp1: 'targetBehind' };
+  else if (parts?.noTrade) tp1Reason = { tp1: parts.noTrade };
   const trade: TradeInput = {
     single: true,
     entry: brk !== null ? bars[brk].close : null,
@@ -247,7 +255,7 @@ function evaluate(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase): 
   return withTrade(candidate, env, tf, trade, true, brk === null ? undefined : { entryIdx: brk, fixed: true, entryBy: 'close' });
 }
 
-/** `behind` (1214-A2.3.1): das Ziel liegt hinter dem Einstieg; die Messung der Kopfhöhe (Z-OBO-04) bleibt, Zielmarke und Weg zum Ziel (Z-OBO-05, Z-OBO-08) fehlen */
+/** `behind` (1214-A2.3.1, 1214-A14.2.1): kein Handel; das Ziel liegt hinter dem Einstieg; die Messung der Kopfhöhe (Z-OBO-04) bleibt, Zielmarke und Weg zum Ziel (Z-OBO-05, Z-OBO-08) fehlen */
 function drawingsOf(bars: readonly FormationBar[], es: ZoneSide, p: Full, brk: number | null, target: number | null, height: number | null, behind: boolean): Drawing[] {
   const at = (idx: number, price: number): Anchor => ({ time: bars[idx].time, price });
   const lastTime = bars[bars.length - 1].time;
@@ -403,7 +411,7 @@ function lightOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase, wi
   if (rs) points.RS = anchorAt(bars, rs.idx, rs.price);
   const c: Candidate = { code: 'OBO', side, tf, points, checks: [], drawings: [], verdict: 'invalid' };
   if (brk !== null && n1 && n2 && rs) {
-    const { entry, target, behind } = breakTradeOf(bars, es, { ls, n1, k, n2, rs }, brk);
+    const { entry, target, behind, noTrade } = breakTradeOf(bars, es, { ls, n1, k, n2, rs }, brk);
     // Einstiegs-Tor wie in `withTrade` (1214-A2.8): ohne Risiko kein Handel
     if (entryGate({ entry, stop: rs.price, tp1: behind ? null : target }, side)) {
       lazy.set(c, { env, tf, es, base });
@@ -415,7 +423,7 @@ function lightOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase, wi
       if (brk < bars.length - 1) return null;
       // zum Schluss der Bruchkerze: Einstieg ohne Ziel und ohne Stand (kein Handel), wie `evaluate`; `compare` reiht die Basis hinter die mit Handel
       points.B = anchorAt(bars, brk, entry);
-      c.trade = { entry, stop: rs.price, emergencyStop, tp1: null, reason: { tp1: 'targetBehind' }, single: true };
+      c.trade = { entry, stop: rs.price, emergencyStop, tp1: null, reason: { tp1: noTrade ?? 'targetBehind' }, single: true };
       lazy.set(c, { env, tf, es, base });
       return c;
     }
@@ -438,7 +446,7 @@ function lightOf(env: Env, tf: ContextTimeframe, es: ZoneSide, base: OboBase, wi
  * 1214-A2.3.1 (wie TDF, 1214-A2.1): eine Basis ohne Ziel auf der Gewinnseite (kein Handel) steht bei gleicher Zahl verletzter Bedingungen hinter den übrigen. Sonst könnte zum
  * Schluss ihrer Bruchkerze diese Basis gezeigt werden statt eines Handels, der in derselben Kerze eingeht, und die Regel B verbärge diesen Handel für immer.
  */
-const noTradeOf = (c: Candidate): number => (c.trade?.reason.tp1 === 'targetBehind' ? 1 : 0);
+const noTradeOf = (c: Candidate): number => (c.trade?.reason.tp1 === 'targetBehind' || c.trade?.reason.tp1 === 'headShort' ? 1 : 0);
 
 /**
  * Reihenfolge unter den heutigen Basen: die wenigsten verletzten Form-Bedingungen, bei Gleichstand die mit Handel (`noTradeOf`), dann die mit fertiger rechter Schulter, dann die jüngste
