@@ -852,7 +852,6 @@ test.describe('ANA-27 Ältere Kerzen laden beim Scrollen nach links (leichte Sei
     await page.goto(ALL_URL);
     const chart = page.getByTestId('analysis-chart');
     await expect(chart).toHaveAttribute('data-bars', firstLoad(worker));
-    await expect(page.getByTestId('data-quality')).toContainText(msg('analysis.data.scroll.title'));
     const edge = () => page.evaluate(() => document.querySelector('[data-testid="older-edge"]')?.getAttribute('data-state') ?? null);
     // Bis zur ersten Kerze schieben, bis die Anzeige „Beginn der Historie“ meldet (zwei Seiten mit Kerzen, dann eine leere)
     await panToFirstCandle(page);
@@ -920,7 +919,6 @@ test.describe('ANA-27 Ältere Kerzen laden beim Scrollen nach links (leichte Sei
       await page.goto(ALL_URL);
       const chart = page.getByTestId('analysis-chart');
       await expect(chart).toHaveAttribute('data-bars', firstLoad(worker));
-      await expect(page.getByTestId('data-quality')).toContainText(msg('analysis.data.scroll.title'));
       const loadedFrom = Math.min(...queries.ratesQueries.map((q) => Number(new URLSearchParams(q).get('from'))));
       const older = () => queries.ratesQueries.filter((q) => Number(new URLSearchParams(q).get('to')) <= loadedFrom).length;
       // "Tümü" fits all candles one time: the first candle is at the left edge of the view

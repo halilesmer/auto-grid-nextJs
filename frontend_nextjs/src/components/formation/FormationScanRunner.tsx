@@ -15,14 +15,16 @@ import { effectiveRule } from '@/lib/formation/alarmScope';
 import { appendHistory, historyEntries } from '@/lib/formation/alarmHistory';
 import { announce, batchOf } from '@/lib/formation/alarmNotify';
 import { save, serverSnapshot, snapshot, subscribe } from '@/lib/formation/alarmStore';
-import { FormationContext, type ContextInput } from '@/lib/formation/context';
+import type { ContextInput } from '@/lib/formation/context';
 import { CANDLE_TIMEFRAMES, LOWER_ONLY_TF } from '@/lib/formation/params';
 import { formationRequests, gapInHistory } from '@/lib/formation/requests';
 import { pruneTfCache, readTf, type TfCache } from '@/lib/formation/scanCadence';
 import { trendFingerprint } from '@/lib/formation/trdPath';
 import { rulesKeySuffix } from '@/lib/formation/rules';
 import { splitDaily } from '@/lib/formation/weekly';
-import { formedHits, scanFormations, scanTime, type FormedHit, type ScanHit } from '@/lib/formation/scan';
+import { formedHits, scanTime, type FormedHit, type ScanHit } from '@/lib/formation/scan';
+import { rememberScan, scanMemoryKey, scanTrendKey } from '@/lib/formation/scanMemory';
+import { runScan } from '@/lib/formation/scanRun';
 import { brokerNow, brokerToday, DAY_SEC, dayStart } from '@/lib/serverTime';
 import { useAccountStore } from '@/store/useAccountStore';
 import { ANALYSIS_PREFS_KEY, useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
@@ -112,9 +114,14 @@ async function scanSymbol(accountId: string, symbol: string, to: number, nowSec:
   const last: Bar | undefined = m15?.bars[m15.bars.length - 1];
   if (!m15 || !last) return { formed: [], hits: [], gap: 'missing' };
   const at = scanTime(last.time, m15.liveFrom === last.time);
-  const hits = scanFormations(new FormationContext(symbol, input, { trend: useAnalysisPrefsStore.getState().trend, entryRule: entryRuleOn(), rules: useAnalysisPrefsStore.getState().formationRules }), at);
+  const { trend, formationRules: rules } = useAnalysisPrefsStore.getState();
+  const res = runScan({ id: 0, symbol, input, at, trend, entryRule: entryRuleOn(), rules });
+  // Ungültige Kerzen: wie vorher ein Fehler des Produkts (der alte Stand bleibt, die Zeile gilt als unvollständig)
+  if (!res.ok) throw new Error(`formation scan failed for ${symbol}`);
   spent.ms += performance.now() - started;
-  return { formed: formedHits(hits), hits, gap };
+  // 1216-A2.3: das volle Ergebnis für den Chart dieses Tabs; öffnet er das Produkt, steht es sofort (gleicher Schlüssel wie useFormationScan, live)
+  rememberScan(scanMemoryKey(accountId, symbol, null, scanTrendKey(trend, rules)), { hits: res.hits, atr: res.atr, scanAt: at, scanMs: res.ms, digits: m15.digits, savedAt: Date.now() / 1000 });
+  return { formed: formedHits(res.hits), hits: res.hits, gap };
 }
 
 interface AlarmRun {

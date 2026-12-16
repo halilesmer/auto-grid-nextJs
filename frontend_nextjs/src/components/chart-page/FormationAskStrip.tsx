@@ -1,6 +1,6 @@
 'use client';
 
-import { Loader2, ScanSearch } from 'lucide-react';
+import { ScanSearch } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useT } from '@/i18n';
 import type { AskPhase } from '@/hooks/useFormationAsk';
@@ -14,26 +14,14 @@ interface FormationAskStripProps {
 }
 
 /**
- * Dünne Leiste im Hinweisbereich unter der Kopfleiste (1114-A1.1; wie früher der Ladehinweis, so bleibt die Höhe der Kopfleiste gleich): fragt, ob für das Symbol nach Formationen gesucht wird, zeigt die laufende
- * Suche mit Fortschrittslinie und den Fehler mit „Tekrar dene“. Kein Modal: der Chart bleibt bedienbar.
+ * Dünne Leiste im Hinweisbereich unter der Kopfleiste (1114-A1.1; wie früher der Ladehinweis, so bleibt die Höhe der Kopfleiste gleich): fragt, ob für das Symbol nach Formationen gesucht wird,
+ * und zeigt den Fehler mit „Tekrar dene“. Kein Modal: der Chart bleibt bedienbar. Die laufende Suche zeigt sie nicht (1216-A2.1): das tun die Formationsreihe
+ * („Formasyonlar aranıyor…“) und die Karte; die Leiste kam sonst bei jedem Produktwechsel für einige Sekunden über den Chart.
  */
 export function FormationAskStrip({ phase, symbol, onYes, onNo, onRetry }: FormationAskStripProps) {
   const t = useT();
-  if (phase === 'idle' || phase === 'declined') return null;
+  if (phase === 'idle' || phase === 'declined' || phase === 'running') return null;
   const shell = 'pointer-events-auto w-fit max-w-full overflow-hidden rounded-lg border border-border bg-card/95 text-xs shadow-sm backdrop-blur';
-  if (phase === 'running') {
-    return (
-      <div className={shell} role="status" data-testid="formation-ask-running">
-        <div className="flex items-center gap-2 px-3 py-1.5 text-muted-foreground">
-          <Loader2 size={13} className="shrink-0 animate-spin" aria-hidden="true" />
-          <span className="min-w-0">{t('formation.ask.running')}</span>
-        </div>
-        <div className="relative h-0.5 bg-accent" aria-hidden="true">
-          <div className="absolute inset-y-0 left-0 w-1/3 animate-[ask-slide_1.2s_ease-in-out_infinite] bg-primary motion-reduce:w-full motion-reduce:animate-none motion-reduce:opacity-50" />
-        </div>
-      </div>
-    );
-  }
   const failed = phase === 'failed';
   return (
     <div className={shell} data-testid={failed ? 'formation-ask-failed' : 'formation-ask'}>

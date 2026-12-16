@@ -85,7 +85,7 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
     await expect(found(page)).toBeVisible();
   });
 
-  test('Während der Suche steht „Formasyonlar aranıyor…“, nie „keine Formation“; danach die Knöpfe', { tag: '@FRM-48' }, async ({ page, worker }) => {
+  test('Während der Suche steht „Formasyonlar aranıyor…“ in der Reihe, nie „keine Formation“ und keine Leiste über dem Chart; danach die Knöpfe', { tag: '@FRM-48' }, async ({ page, worker }) => {
     void worker;
     // Die Suchanfrage M15 wird gehalten: die Suche läuft sichtbar lange
     let release = () => {};
@@ -105,12 +105,50 @@ test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
     await page.getByTestId('formation-ask-yes').click();
     await expect(formsNote(page)).toHaveAttribute('data-state', 'searching');
     await expect(formsNote(page)).toHaveText(msg('chart.formation.searching'));
+    // 1216-A2.1: the search shows only in the row (and in the card); the strip over the chart is only for the question and an error
+    await expect(page.getByTestId('formation-ask-running')).toHaveCount(0);
+    await expect(page.getByTestId('formation-ask')).toHaveCount(0);
     release();
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
     // Ohne gültige Formation wählt die Seite keine; die Reihe zeigt dann die Knöpfe der gezählten Formationen oder das Menü „Diğer N aday“ (1215-A1)
     await expect(page.locator('[data-testid^="formation-form-"], [data-testid="formation-forms-more"]').first()).toBeVisible();
     const notes = await page.evaluate(() => (window as unknown as { __notes: string[] }).__notes);
     expect(notes.filter((n) => n.includes(msg('chart.formation.noneTf')))).toEqual([]);
+  });
+
+  // 1216-A2.3: a remembered result shows only with consent; with consent it shows at once, the own search runs behind it
+  test('Gemerktes Ergebnis nur mit Freigabe: ohne Antwort nichts aus dem Speicher, nach „Evet“ sofort', { tag: '@FRM-48' }, async ({ page, worker }) => {
+    void worker;
+    const page$ = page.getByTestId('chart-page');
+    const symbol = page.getByTestId('formation-symbol').getByRole('combobox');
+    await page.goto(URL);
+    await page.getByTestId('formation-ask-yes').click();
+    await expect(page$).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
+    // Another product is searched: the answer for EURUSD is gone (1114-A1.3), its result stays in the memory of the tab. With "Hayır" the chart
+    // would keep the EURUSD candles (no request for XAUUSD) and find the own result again at once, without the memory
+    await symbol.fill('XAUUSD');
+    await page.getByRole('option', { name: /XAUUSD/ }).click();
+    await expect(page.getByTestId('formation-ask')).toContainText(msg('formation.ask.question', { symbol: 'XAUUSD' }));
+    await page.getByTestId('formation-ask-yes').click();
+    await expect(page$).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
+    await expect(page$).toHaveAttribute('data-scan-memory', 'false');
+    // From now on a new search cannot end: what the chart shows comes from the memory
+    let release = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    await page.route(/\/api\/market\/[^/]+\/rates\?.*timeframe=M15/, async (route) => { await gate; await route.fallback(); });
+    await symbol.fill('EURUSD');
+    await page.getByRole('option', { name: /EURUSD/ }).click();
+    await expect(page.getByTestId('formation-ask')).toContainText(msg('formation.ask.question', { symbol: 'EURUSD' }));
+    await expect(page$).toHaveAttribute('data-scan-memory', 'false');
+    await expect(page$).toHaveAttribute('data-scan-ms', '');
+    await expect(formsNote(page)).toHaveCount(0);
+    await page.getByTestId('formation-ask-yes').click();
+    await expect(page$).toHaveAttribute('data-scan-memory', 'true');
+    await expect(page$).toHaveAttribute('data-scan-ms', /^\d+$/);
+    // The remembered candidates stand in the row: no note, neither "searching" nor "none"
+    await expect(formsNote(page)).toHaveCount(0);
+    release();
+    await expect(page$).toHaveAttribute('data-scan-memory', 'false', SCAN_WAIT);
   });
 
   test('Telefon bleibt vorerst wie vorher: Ergebnis als Meldung unten mit „Göster“, kein Abzeichen, alter Hinweis', { tag: '@FRM-48' }, async ({ page, worker }) => {

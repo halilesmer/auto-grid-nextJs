@@ -1651,6 +1651,51 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
     await page.locator('[data-testid="favorites-row"][data-symbol="GBPUSD"] button').nth(1).click();
     await expect(page.getByTestId('favorites-panel')).toHaveCount(0);
   });
+
+  // 1216-A2.3: a product that was searched in this tab shows its formations at once; the new search runs silently behind them
+  /** A full search runs beside the favorites search in a second Web Worker: on the CI runner it needs more than the 7 s of the default expect */
+  const SCAN_WAIT = { timeout: 30_000 };
+  /** Holds every M15 request from now on: a new search cannot end, so what the chart shows comes from the memory */
+  const holdM15 = async (page: Page) => {
+    let release = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    await page.route(/\/api\/market\/[^/]+\/rates\?.*timeframe=M15/, async (route) => { await gate; await route.fallback(); });
+    return release;
+  };
+
+  test('Zurück zu einem schon gesuchten Produkt: die Formationen stehen sofort, die Suche läuft still dahinter', { tag: '@FRM-48' }, async ({ page, worker }) => {
+    // GBPUSD is the only favorite: the favorites search does not know the product of the setup (EURUSD), only the chart searched it
+    await openWithFavorites(page, worker, ['GBPUSD']);
+    await expect(page.getByTestId('formation-form-GAR')).toBeVisible();
+    await favRow(page, 'GBPUSD').locator('button').nth(1).click();
+    await expect(page).toHaveURL(/symbol=GBPUSD/);
+    await expect(page.getByTestId('chart-page')).not.toHaveAttribute('data-scan-memory', 'true', SCAN_WAIT);
+    const release = await holdM15(page);
+    const symbol = page.getByTestId('formation-symbol').getByRole('combobox');
+    await symbol.fill('EURUSD');
+    await page.getByRole('option', { name: /EURUSD/ }).click();
+    await expect(page).toHaveURL(/symbol=EURUSD/);
+    // The search of EURUSD cannot end (M15 is held), but its formations are there and the row does not say "searching"
+    await expect(page.getByTestId('formation-form-GAR')).toBeVisible();
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-memory', 'true');
+    await expect(page.getByTestId('formation-forms-empty')).toHaveCount(0);
+    release();
+    await expect(page.getByTestId('chart-page')).not.toHaveAttribute('data-scan-memory', 'true', SCAN_WAIT);
+    await expect(page.getByTestId('formation-form-GAR')).toBeVisible();
+  });
+
+  test('Klick auf einen Favoriten: das Ergebnis der Favoritensuche steht sofort im Chart', { tag: ['@FRM-48', '@FRM-29'] }, async ({ page, worker }) => {
+    await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);
+    const release = await holdM15(page);
+    await favRow(page, 'GBPUSD').locator('button').nth(1).click();
+    await expect(page).toHaveURL(/symbol=GBPUSD/);
+    // The chart never searched GBPUSD and cannot now (M15 is held): the formations come from the favorites search
+    await expect(page.getByTestId('formation-form-GAR')).toBeVisible();
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-memory', 'true');
+    await expect(page.getByTestId('formation-forms-empty')).toHaveCount(0);
+    release();
+    await expect(page.getByTestId('chart-page')).not.toHaveAttribute('data-scan-memory', 'true', SCAN_WAIT);
+  });
 });
 
 test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', () => {

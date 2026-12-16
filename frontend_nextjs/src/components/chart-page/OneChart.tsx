@@ -227,7 +227,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const favorites = useFavorites(accountId);
   const askKey = scanSymbol ? `${accountId}|${scanSymbol.toUpperCase()}` : null;
   const ask = useFormationAsk({ key: askKey, favoritesReady: favorites.ready, favorite: scanSymbol ? favorites.isFavorite(scanSymbol) : false, linkForm: urlForm !== null, chartReady: d1.data !== null || (ready && !isLoading && request === null && clockReady) });
-  const scan = useFormationScan(accountId, scanSymbol, offsetSec, clockReady, pastAt, ask.enabled);
+  // 1216-A2.3: once the search is allowed for the product, a result of this tab (an earlier visit, the favorites search) shows at once
+  const scan = useFormationScan(accountId, scanSymbol, offsetSec, clockReady, pastAt, ask.enabled, ask.confirmed);
   // 1117-C1.2 A: das Ergebnis der ersten Suche steht 8 s als Abzeichen in der Formationsreihe, keine Meldung über den Bedienelementen
   const [scanResult, setScanResult] = useState<(AskResult & { key: string }) | null>(null);
   // Telefon (Dock-Kap unter 30 rem) bleibt vorerst wie vorher: Meldung unten statt Abzeichen, alter Hinweis (Halil 2026-11-17: „telefonlar icin UI tarafini simdi yapmayalim“).
@@ -633,9 +634,9 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
         </ChartNotice>
       )}
       {ratesData && data && (
-        // The note is a one-line chip (1107-A21.12); the area around it lets clicks through to the chart
+        // Warnings only: the first page of "Tümü" gets no note (1216-A2.2), the left edge shows the loading; the area around lets clicks through to the chart
         <div className="pointer-events-none w-full max-w-md">
-          <DataQualityBanner missing={dailyMissing ?? data.missing} clipped={ratesData.clipped} dbFull={ratesData.dbFull} loadedFrom={ratesData.from} calendar={calendar !== null} scroll chip allHistory={range.from === null} limit={d1.data?.older === 'limit'} />
+          <DataQualityBanner missing={dailyMissing ?? data.missing} dbFull={ratesData.dbFull} loadedFrom={ratesData.from} calendar={calendar !== null} limit={d1.data?.older === 'limit'} />
         </div>
       )}
       <FormationAskStrip phase={askPhase} symbol={urlSymbol ?? ''} onYes={ask.yes} onNo={ask.no} onRetry={ask.retry} />
@@ -703,7 +704,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     <ChartPage
       title={t('nav.chart')}
       testId="chart-page"
-      pageProps={{ 'data-scan-ms': scan.scanMs ?? '', 'data-scan-runs': scan.scanRuns, 'data-rates-ready': scan.ratesReady ? 'true' : 'false', 'data-favorites-scan-ms': favoritesScanMs ?? '' }}
+      pageProps={{ 'data-scan-ms': scan.scanMs ?? '', 'data-scan-runs': scan.scanRuns, 'data-rates-ready': scan.ratesReady ? 'true' : 'false', 'data-scan-memory': scan.fromMemory ? 'true' : 'false', 'data-favorites-scan-ms': favoritesScanMs ?? '' }}
       panelCount={wide ? ((sidebar.cardOpen ? 1 : 0) + (sidebar.favoritesOpen ? 1 : 0)) as 0 | 1 | 2 : 0}
       topBar={
         <ChartTopBar
