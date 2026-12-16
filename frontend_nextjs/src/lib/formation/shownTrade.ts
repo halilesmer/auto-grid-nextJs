@@ -12,6 +12,7 @@
  *   Punkte (`frozenOf`; Basis und Einstieg frieren am Einstieg ein, 1121-A2.1, 1122-A28.1).
  */
 import type { FormationContext } from './context';
+import { crvGate } from './trade';
 import { CONTEXT_TIMEFRAMES, HISTORY_DAYS, LOWER_ONLY_TF, type ContextTimeframe } from './params';
 import { DAY_SEC } from '@/lib/serverTime';
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
@@ -76,7 +77,7 @@ const store = new WeakMap<FormationContext, WeakMap<object, ShownKeys>>();
 /**
  * Gezeigte Handel früherer Schlüsse über Kontexte hinweg (1204-A3.2): die Seite baut zu jeder neuen Kerze einen neuen Kontext, und die Regel B rechnete dann alle
  * früheren Schlüsse neu. Ein früherer Schluss `e` hängt nur von den Kerzen bis `e` (alle Zeiteinheiten, ohne Zonen) und den Einstellungen des Kontexts ab (`settingsKey`: Symbol,
- * Trend, Einstiegsregel und abweichende Formationsregeln; die Suche liest keine anderen Einstellungen) (`tradeAtOf`; Indikatoren kausal ab der ersten Kerze, Trend als Präfix, `prefixTrend`). Je Reihe merkt sich darum `SeriesMemo` die Schlüsse,
+ * Trend, Einstiegsregel und abweichende Formationsregeln, dazu die CRV-Sperre `crvGate`; die Suche liest keine anderen Einstellungen) (`tradeAtOf`; Indikatoren kausal ab der ersten Kerze, Trend als Präfix, `prefixTrend`). Je Reihe merkt sich darum `SeriesMemo` die Schlüsse,
  * die `tradeAtOf` ohne Zonen rechnete; ein neuer Kontext mit derselben Reihe bis vor eine Kerze übernimmt die Schlüsse davor, eine neue Kerze rechnet nur den Rest.
  * Nicht gemerkt: der Schluss der Suche selbst (mit Zonen, `recordShown` nach `shownAt`): ein neuer Kontext rechnet ihn ohne Zonen, wie ohne Merkzettel.
  */
@@ -139,7 +140,8 @@ function linkOf(ctx: FormationContext): MemoLink | null {
     const view = ctx.series(tf);
     if (view) series.set(tf, view.bars);
   }
-  const sig = ctx.settingsKey;
+  // Die CRV-Sperre (`crvGate`, nur Tests schalten sie aus) ändert die gezeigten Handel: Ablesungen ohne Sperre gehören nicht zu Kontexten mit Sperre
+  const sig = crvGate.on ? ctx.settingsKey : `${ctx.settingsKey}|crvGate:off`;
   let seed: SeriesMemo | null = null;
   let limit = -Infinity;
   for (const m of memos) {
