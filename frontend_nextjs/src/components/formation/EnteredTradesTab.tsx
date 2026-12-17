@@ -13,7 +13,7 @@ import { useEnteredPrefsStore } from '@/store/useEnteredPrefsStore';
 import { useEnteredTradesStore } from '@/store/useEnteredTradesStore';
 import { useSettingsDialogStore } from '@/store/useSettingsDialogStore';
 
-const cell = 'px-2.5 py-2 align-top text-xs';
+const cell = 'min-w-0 px-2.5 py-2 align-top text-xs';
 
 function Section({ title, action, testId }: { title: string; action?: React.ReactNode; testId: string }) {
   return (
@@ -134,7 +134,7 @@ function FormlessRow({ item, account, onBind }: { item: Mt5Item; account: Mt5Acc
         <span className="mt-1 flex flex-wrap items-center gap-1">
           <span className="rounded-full border border-border bg-card px-1.5 text-[11px] leading-4 text-muted-foreground" data-testid="entered-source">{t('entered.source.mt5')}</span>
           {account && <span className="rounded-full border border-border bg-card px-1.5 text-[11px] leading-4 text-muted-foreground" data-testid="entered-account">{account.name}</span>}
-          <Button size="sm" variant="outline" className="h-5 px-2 text-[11px]" hint={t('entered.list.bind.hint')} data-testid="entered-bind-open" onClick={() => onBind(item)}>{t('entered.list.bind')}</Button>
+          <Button size="sm" variant="outline" className="h-auto max-w-full whitespace-normal px-2 py-0.5 text-left text-[11px] leading-tight" hint={t('entered.list.bind.hint')} data-testid="entered-bind-open" onClick={() => onBind(item)}>{t('entered.list.bind')}</Button>
         </span>
       </span>
     </div>
@@ -173,7 +173,7 @@ export function EnteredTradesTab({ onPick, onBind, digits, price }: { onPick: (m
     return <p className="px-3 py-2 text-xs text-muted-foreground" data-testid="entered-empty">{t('entered.list.empty')}</p>;
   }
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-testid="entered-list">
+    <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain" data-testid="entered-list">
       <div className="flex items-center justify-between gap-2 px-2.5 py-1">
         <p className="text-xs text-muted-foreground" data-testid="entered-header">{t('entered.list.all', { orders: count.orders, open: count.open, ended: count.ended })}</p>
         <Button size="icon-sm" variant="ghost" className="size-6" hint={t('entered.list.gear.hint')} aria-label={t('entered.list.gear')} data-testid="entered-gear" onClick={() => useSettingsDialogStore.getState().showEntered()}><Settings2 size={13} aria-hidden="true" /></Button>
