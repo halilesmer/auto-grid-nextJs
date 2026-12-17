@@ -47,7 +47,7 @@ import { stripRows } from '@/lib/formation/stripRows';
 import { FormationLayer } from '@/components/formation/FormationLayer';
 import { FormationLineTable } from '@/components/formation/FormationLineTable';
 import { FormationSymbolSelect } from '@/components/formation/FormationSelectors';
-import { Alert } from '@/components/ui/alert';
+import { DismissibleAlert, DismissButton } from '@/components/ui/alert';
 import { toast } from '@/components/ui/animated-toast';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -128,6 +128,18 @@ interface OneChartProps {
 }
 
 /** Liest den Telefon-Modus des Docks (nur unter dem DockProvider bekannt) und gibt ihn im Layout-Effekt, also vor dem Anstrich, an OneChart weiter */
+/** Hinweis „Formationssuche nur auf D1/H4/H1/M15“: Karte mit X; wechselt man den Zeitrahmen und kommt zurück, ist sie wieder da (neu eingehängt) */
+function OffTfNotice({ text }: { text: string }) {
+  const [hidden, setHidden] = useState(false);
+  if (hidden) return null;
+  return (
+    <div className="flex items-start gap-2 rounded-lg bg-background/95 p-2 text-xs text-muted-foreground" data-testid="formation-off-tf">
+      <p className="min-w-0 flex-1">{text}</p>
+      <DismissButton onClick={() => setHidden(true)} />
+    </div>
+  );
+}
+
 function DockPhone({ onChange }: { onChange: (phone: boolean) => void }) {
   const phone = useDock()?.phone ?? false;
   useLayoutEffect(() => onChange(phone), [phone, onChange]);
@@ -656,42 +668,42 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       )}
       {!formationTf && (
         <ChartNotice>
-          <p className="rounded-lg bg-background/95 p-2 text-xs text-muted-foreground" data-testid="formation-off-tf">{t('chart.formation.offTf')}</p>
+          <OffTfNotice text={t('chart.formation.offTf')} />
         </ChartNotice>
       )}
       {!urlSymbol && zones && (
         <ChartNotice>
-          <Alert tone="info" title={t('formation.noSymbol.title')}>{t('formation.noSymbol.text')}</Alert>
+          <DismissibleAlert tone="info" title={t('formation.noSymbol.title')}>{t('formation.noSymbol.text')}</DismissibleAlert>
         </ChartNotice>
       )}
       {symbolsError && (
         <ChartNotice>
-          <div data-testid="formation-symbols-error"><Alert tone="warning" title={t('formation.symbols.failed')}>{symbolsError}</Alert></div>
+          <div data-testid="formation-symbols-error"><DismissibleAlert tone="warning" dismissKey={symbolsError} title={t('formation.symbols.failed')}>{symbolsError}</DismissibleAlert></div>
         </ChartNotice>
       )}
       {urlSymbol && ready && !isLoading && !accepted && (
         <ChartNotice>
-          <Alert tone="warning" title={t('cw.invalidSymbol')} />
+          <DismissibleAlert tone="warning" dismissKey={urlSymbol} title={t('cw.invalidSymbol')} />
         </ChartNotice>
       )}
       {d1.error && (
         <ChartNotice>
-          <Alert tone="danger" title={t('analysis.chart.loadFailed')}>{d1.error}</Alert>
+          <DismissibleAlert tone="danger" dismissKey={d1.error} title={t('analysis.chart.loadFailed')}>{d1.error}</DismissibleAlert>
         </ChartNotice>
       )}
       {zoneId && zones && !zones.some((z) => z.id === zoneId) && (
         <ChartNotice>
-          <Alert tone="info" title={t('chart.zone.notFound')}>{t('chart.zone.notFound.withAccount')}</Alert>
+          <DismissibleAlert tone="info" dismissKey={zoneId} title={t('chart.zone.notFound')}>{t('chart.zone.notFound.withAccount')}</DismissibleAlert>
         </ChartNotice>
       )}
       {scan.error && formationTf && (
         <ChartNotice>
-          <Alert tone="danger" title={t('formation.scan.failed')}>{scan.error}</Alert>
+          <DismissibleAlert tone="danger" dismissKey={scan.error} title={t('formation.scan.failed')}>{scan.error}</DismissibleAlert>
         </ChartNotice>
       )}
       {trend.error && (
         <ChartNotice>
-          <Alert tone="danger" title={t('analysis.chart.loadFailed')}>{trend.error}</Alert>
+          <DismissibleAlert tone="danger" dismissKey={trend.error} title={t('analysis.chart.loadFailed')}>{trend.error}</DismissibleAlert>
         </ChartNotice>
       )}
       {ratesData && data && (

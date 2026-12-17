@@ -75,6 +75,14 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await expect(page.getByTestId('formation-forms-empty')).toBeVisible();
   });
 
+  test('Der Hinweis auf M5 lässt sich mit dem X schließen', { tag: '@UI-22' }, async ({ page, worker }) => {
+    await open(page, worker, '&symbol=EURUSD&tf=M5');
+    const note = page.getByTestId('formation-off-tf');
+    await expect(note).toBeVisible();
+    await note.getByTestId('notice-dismiss').click();
+    await expect(note).toHaveCount(0);
+  });
+
   test('Auf H4 stehen die Formationszeichnung und die Setup-Ebenen auf demselben Chart', { tag: '@UI-22' }, async ({ page, worker }) => {
     await open(page, worker, '&symbol=EURUSD&form=GAR');
     await expect(page.getByTestId('formation-overlay')).toBeAttached();
