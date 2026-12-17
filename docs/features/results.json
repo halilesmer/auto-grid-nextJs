@@ -1627,6 +1627,13 @@
       "tests": 21
     }
   },
+  "FRM-78": {
+    "e2e": {
+      "datum": "2026-12-17",
+      "status": "passed",
+      "tests": 8
+    }
+  },
   "LOG-01": {
     "api": {
       "datum": "2026-11-15",
@@ -2034,12 +2041,12 @@
   },
   "TLS-01": {
     "api": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-17",
       "status": "passed",
       "tests": 4
     },
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-17",
       "status": "passed",
       "tests": 12
     }

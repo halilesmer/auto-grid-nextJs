@@ -3457,6 +3457,16 @@ kategorien:
           - "Am Mac /chart öffnen (13 bis 26 Zoll, hell und dunkel): Ballons an der Pille, Reiter Girdiklerim mit Zähler, Liste. Mit DEMO-Konto A in zwei Browserprofilen mit demselben Benutzerschlüssel (nach dem Worker-Update auf dem VPS): ein Kennzeichen aus Profil 1 erscheint in Profil 2."
         erwartet: "Ein Handel, in den der Nutzer eingegangen ist, trägt auf der Karte ein Kennzeichen, steht im Reiter Girdiklerim (offen, wartend oder beendet) und im Geçmiş-Filter; das Kennzeichen liegt beim Worker und ist auf jedem Gerät desselben Benutzers gleich. Die Pille, das Urteil, die Badges und die Checkliste der übrigen Kandidaten bleiben wie vorher."
 
+      - id: FRM-78
+        titel: "„İşleme girdim“: Kennzeichnen aus der Karte des Eintrittsetiketts im Chart (Stufe 2)"
+        beschreibung: "Plan 1216-A9, Stufe 2 (Halil 2026-12-17). Die Karte des Eintrittsetiketts (Rozet + Giriş etiketi, 1216-A6) des gewählten Kandidaten ist klickbar (Zeiger „pointer“, Ziehen ab 4 px bleibt Ziehen). Ein Klick öffnet ein Menü mit den Wahlmöglichkeiten des Ballons der Karte: vor dem Einstieg „Emir verdim“, nach dem Einstieg „İşleme girdim“, dazu „Koşulları göster“ (öffnet die Karte beim Reiter Koşullar). Bei einem gekennzeichneten Kandidaten zeigt es dieselben Ausstiege wie der Ballon (İşlemden çıktım, Yanlış işaretledim und Emri iptal ettim mit Bestätigung, Emrim dolmadı, Taşıdım). Das Menü schreibt über denselben Speicher und dieselben Routen wie die Karte (source chart), ein Kennzeichen aus dem Chart und eines aus der Karte sind dieselbe Zeile (ein Schlüssel). Ein gekennzeichneter Handel hat im Chart eine dicke (3 px), dunkle, durchgezogene Eingangslinie und trägt auf der Karte „işlemdesiniz“; das gilt nur, solange das Kennzeichen besteht, die Linienstil-Einstellungen des Nutzers bleiben unverändert. Der Tooltip der Karte nennt den Hinweis der Pille. Im Chart ohne Auswahl, bei einem ungültigen, im Aufbau befindlichen oder beendeten Kandidaten ist die Karte nicht klickbar (wie die Pille)."
+        code: [frontend_nextjs/src/components/formation/FormationLayer.tsx, frontend_nextjs/src/components/formation/EnteredTradeAsk.tsx, frontend_nextjs/src/hooks/useEnteredCard.ts, frontend_nextjs/src/components/chart-page/OneChart.tsx, frontend_nextjs/src/i18n/messages/entered.ts, frontend_nextjs/e2e/mocked/formation-entered-chart.spec.ts]
+        tiers: [e2e, manuell]
+        pruefung:
+          - "Playwright-Test e2e/mocked/formation-entered-chart.spec.ts (@FRM-78) ausführen (Klick auf die Karte öffnet das Menü, İşleme girdim schreibt source chart, Linie dick und dunkel, Karte „işlemdesiniz“; Chart und Karte schreiben dieselbe Zeile; Ziehen öffnet kein Menü; Koşulları göster; Trefferfläche und Menü im Fenster bei 1440 und 2560 px)."
+          - "Am Mac /chart öffnen (13 und 26 Zoll, hell und dunkel): Menü an der Karte, dicke dunkle Linie und „işlemdesiniz“ nach dem Kennzeichnen; die Trefferfläche deckt die ganze Karte."
+        erwartet: "Der Nutzer kennzeichnet einen Handel mit einem Klick auf die Karte im Chart; Karte, Liste und Chart zeigen dasselbe Kennzeichen. Ziehen, Rechtsklick-Menü, Linienstil-Einstellungen und alle übrigen Kandidaten bleiben wie vorher."
+
   # ---------------------------------------------------------------------------
   - id: NWS
     titel: Nachrichten (Wirtschaftskalender)
