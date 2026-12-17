@@ -30,7 +30,7 @@ test.use({ fakeNow: CLOCK });
 const day = (ago: number, now = NOW) => dayOf(now - ago * DAY);
 
 const trade = (key: string, over: Record<string, unknown> = {}, NOW_ = NOW) => ({
-  key, symbol: 'EURUSD', form: 'BUT', tf: 'H4', side: 'buy', rule_version: 1, points: {}, entry: 1.1, stop: 1.09, tp1: 1.11, tp2: 1.12, tp_big: null, run: null,
+  key, symbol: 'EURUSD', form: 'BUT', tf: 'H4', side: 'buy', rule_version: 99, points: {}, entry: 1.1, stop: 1.09, tp1: 1.11, tp2: 1.12, tp_big: null, run: null,
   entry_time: NOW_ - 9 * DAY, valid_at: NOW_ - 9 * DAY + 14400, status: 'tp12', big_open: false, reentry_open: false, end_time: NOW_ - 8 * DAY, stop_by: 'close', result_r: 1.5, partial: false, checked_to: NOW_, ended: true, updated_at: 1, ...over,
 });
 

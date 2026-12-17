@@ -3,7 +3,7 @@
  */
 import { expect, test } from '@playwright/test';
 import { HISTORY_FORMS } from '../../src/lib/formation/history';
-import { endedLabelOf, endedRows, filterRows, formCounts, parseSettings, partialSymbols, scanForms, scanFrom, scanPlan, setKeyOf, tfCounts, type HistoryRow } from '../../src/lib/formation/historyView';
+import { endedLabelOf, endedRows, filterRows, formCounts, isStaleRow, liveRows, openRows, parseSettings, partialSymbols, scanForms, scanFrom, scanPlan, setKeyOf, tfCounts, type HistoryRow } from '../../src/lib/formation/historyView';
 import { DEFAULT_TREND_SETTINGS } from '../../src/lib/formation/params';
 import { RULE_VERSION } from '../../src/lib/formation/ruleVersion';
 import type { Candidate } from '../../src/lib/formation/types';
@@ -78,4 +78,39 @@ test('endedLabelOf: Stop −1, TP1+TP2, offene Stände sind nicht beendet', { ta
   expect(endedLabelOf(make({ kind: 'tp12' }))).toBeNull();
   expect(endedLabelOf(make({ kind: 'open' }))).toBeNull();
   expect(endedLabelOf(make({ kind: 'tp1' }))).toBeNull();
+});
+
+// 1214-A2.2.2 = A: yeni kuralın açmadığı eski işlem (bayat kayıt) sayılmaz
+const cur = (over: Partial<{ symbol: string; form: string; rule_version: number; scanned_from: number; scanned_to: number; partial_from: number | null }> = {}) =>
+  ({ symbol: 'EURUSD', form: 'BUT', rule_version: RULE_VERSION.BUT, scanned_from: 10, scanned_to: 100, partial_from: null, ...over });
+const oldRow = (over: Partial<HistoryRow> = {}) => row({ rule_version: RULE_VERSION.BUT - 1, valid_at: 50, ...over });
+
+test('Bayat kayıt: eski sürüm, güncel imlecin aralığında → bayat (a)', { tag: '@FRM-55' }, () => {
+  expect(isStaleRow(oldRow(), [cur()])).toBe(true);
+  expect(liveRows([oldRow({ key: 'a' }), oldRow({ key: 'b', valid_at: 5 })], [cur()]).map((r) => r.key)).toEqual(['b']);
+  // aralık (scanned_from, scanned_to]: alt sınır hariç, üst sınır dahil
+  expect(isStaleRow(oldRow({ valid_at: 10 }), [cur()])).toBe(false);
+  expect(isStaleRow(oldRow({ valid_at: 100 }), [cur()])).toBe(true);
+});
+
+test('Bayat kayıt: eski sürüm, aralık dışında ya da kısmi bölgede → sayılır (b)', { tag: '@FRM-55' }, () => {
+  expect(isStaleRow(oldRow({ valid_at: 101 }), [cur()])).toBe(false);
+  expect(isStaleRow(oldRow({ valid_at: 5 }), [cur()])).toBe(false);
+  expect(isStaleRow(oldRow({ valid_at: 80 }), [cur({ partial_from: 60 })])).toBe(false);
+  expect(isStaleRow(oldRow({ valid_at: 40 }), [cur({ partial_from: 60 })])).toBe(true);
+});
+
+test('Bayat kayıt: güncel sürümlü kayıt sayılır (c)', { tag: '@FRM-55' }, () => {
+  expect(isStaleRow(row({ rule_version: RULE_VERSION.BUT, valid_at: 50 }), [cur()])).toBe(false);
+});
+
+test('Bayat kayıt: güncel sürümlü imleç yok → sayılır (d)', { tag: '@FRM-55' }, () => {
+  expect(isStaleRow(oldRow(), [])).toBe(false);
+  expect(isStaleRow(oldRow(), [cur({ rule_version: RULE_VERSION.BUT - 1 })])).toBe(false);
+  // başka sembol ya da başka formasyonun imleci sayılmaz
+  expect(isStaleRow(oldRow(), [cur({ symbol: 'GBPUSD' }), cur({ form: 'GAR' })])).toBe(false);
+});
+
+test('Açık eski kayıt: bugünkü gibi gizli (e)', { tag: '@FRM-55' }, () => {
+  expect(openRows([oldRow({ status: 'open', end_time: null })])).toEqual([]);
 });

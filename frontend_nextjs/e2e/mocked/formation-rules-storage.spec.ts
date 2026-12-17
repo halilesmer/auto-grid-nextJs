@@ -30,7 +30,7 @@ const SET_R = setKeyOf({ trend: TREND, entryRule: true, rules: RULES });
 const PREF = 'formation_rules';
 
 const trade = (key: string, over: Record<string, unknown>) => ({
-  key, symbol: 'EURUSD', form: 'BUT', tf: 'H4', side: 'buy', rule_version: 1, points: {}, entry: 1.1, stop: 1.09, tp1: 1.11, tp2: 1.12, tp_big: null, run: null,
+  key, symbol: 'EURUSD', form: 'BUT', tf: 'H4', side: 'buy', rule_version: 99, points: {}, entry: 1.1, stop: 1.09, tp1: 1.11, tp2: 1.12, tp_big: null, run: null,
   entry_time: NOW - 9 * DAY, valid_at: NOW - 9 * DAY + 14400, status: 'stopped', big_open: false, reentry_open: false, end_time: NOW - 8 * DAY, stop_by: 'close', result_r: -1, partial: false, checked_to: NOW, ended: true, updated_at: 1, ...over,
 });
 const cursors = (to: number) => HISTORY_FORMS.map((form) => ({ symbol: 'EURUSD', form, rule_version: 99, scanned_from: NOW - 10 * DAY, scanned_to: to, partial_from: null }));

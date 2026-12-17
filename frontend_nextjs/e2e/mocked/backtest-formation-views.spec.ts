@@ -19,7 +19,7 @@ const OTHER = setKeyOf({ trend: { ...DEFAULT_TREND_SETTINGS, rule: 'groesse' }, 
 
 let seq = 0;
 const trade = (over: Record<string, unknown>) => ({
-  key: `v${(seq += 1)}`, symbol: 'EURUSD', form: 'BUT', tf: 'H4', side: 'buy', rule_version: 1, points: {}, entry: 1.1, stop: 1.09, tp1: 1.11, tp2: 1.12, tp_big: null, run: null,
+  key: `v${(seq += 1)}`, symbol: 'EURUSD', form: 'BUT', tf: 'H4', side: 'buy', rule_version: 99, points: {}, entry: 1.1, stop: 1.09, tp1: 1.11, tp2: 1.12, tp_big: null, run: null,
   entry_time: NOW - 9 * DAY, valid_at: NOW - 9 * DAY + 14400, status: 'stopped', big_open: false, reentry_open: false, end_time: NOW - 8 * DAY, stop_by: 'close', result_r: -1, partial: false, checked_to: NOW, ended: true, updated_at: 1, ...over,
 });
 const win = (over: Record<string, unknown>) => trade({ status: 'tp12', result_r: 1.5, ...over });

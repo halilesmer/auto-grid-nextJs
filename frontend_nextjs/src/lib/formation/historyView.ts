@@ -60,6 +60,28 @@ export const rowEnded = (t: Pick<HistoryRow, 'status' | 'big_open' | 'reentry_op
 /** Eski kural sürümü: etiket türetilir, saklanmaz (1202-A3.6.3.2) */
 export const isOldRule = (t: Pick<HistoryRow, 'form' | 'rule_version'>): boolean => t.rule_version < RULE_VERSION[t.form as HistoryForm];
 
+/**
+ * Bayat kayıt (1214-A2.2.2 = A): eski kural sürümüyle yazılmış ve zamanı, aynı (sembol, formasyon) için GÜNCEL sürümlü imlecin taradığı aralıkta kalan kayıt.
+ * Yeni kuralla tarama o aralıkta bu işlemi bulsaydı kaydı yeniden yazardı (worker aynı anahtarı yalnız daha yüksek sürümle günceller); yazmadıysa yeni kural işlemi açmıyor.
+ *
+ * Zaman = `valid_at` (giriş mumunun kapanışı): `historyTrades` işlemi bu zamana göre tarama penceresine alır (`validAt > from`, `validAt ≤ to`). Bitişe göre alınan,
+ * ama `valid_at`'ı pencere dışında kalan işlem bayat sayılmaz (güvenli taraf).
+ * Aralık = `(scanned_from, min(scanned_to, partial_from)]`: yeni sürümlü imleç baştan başlar (worker `_upsert_cursor`), `scanned_to` kesin taranmış sonu,
+ * `partial_from` kısmi (eksik mumlu) verinin başıdır; kısmi kısım kesin değildir. Güncel imleç yoksa ya da sürümü eskiyse bayat yoktur (backtest boşalmasın).
+ */
+export type RangeCursor = { symbol: string; form: string; rule_version: number; scanned_from: number; scanned_to: number; partial_from: number | null };
+
+export function isStaleRow(t: Pick<HistoryRow, 'symbol' | 'form' | 'rule_version' | 'valid_at'>, cursors: readonly RangeCursor[]): boolean {
+  if (!isOldRule(t)) return false;
+  const c = cursors.find((x) => x.symbol === t.symbol && x.form === t.form);
+  if (!c || c.rule_version < RULE_VERSION[t.form as HistoryForm]) return false;
+  const to = Math.min(c.scanned_to, c.partial_from ?? Infinity);
+  return t.valid_at > c.scanned_from && t.valid_at <= to;
+}
+
+/** Bayat olmayan satırlar: Backtest ve Geçmiş sayıları yalnız bunları sayar */
+export const liveRows = <T extends Pick<HistoryRow, 'symbol' | 'form' | 'rule_version' | 'valid_at'>>(rows: readonly T[], cursors: readonly RangeCursor[]): T[] => rows.filter((r) => !isStaleRow(r, cursors));
+
 export type ResultKind = 'stop' | 'tp12' | 'tp123' | 'breakeven' | 'target';
 
 /** Bitmiş satırın sonuç türü: stop, TP1 ve TP2, TP1+TP2+büyük hedef, TP1 sonra giriş, tek hedef alındı (1203-P1.1) */

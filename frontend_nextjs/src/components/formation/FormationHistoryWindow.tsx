@@ -12,27 +12,28 @@ import { useFormationHistorySync } from '@/hooks/useFormationHistorySync';
 import { useFormat, useT, type MessageKey } from '@/i18n';
 import type { HistoryForm } from '@/lib/formation/history';
 import { rulesDiffCount } from '@/lib/formation/rules';
-import { closeOf, endedRows, rulesOf, filterRows, formCounts, isOldRule, parseSettings, partialSymbols, resultKindOf, setKeyOf, tfCounts, type HistoryFilter, type HistoryRow, type HistorySettings, type ResultKind } from '@/lib/formation/historyView';
+import { closeOf, endedRows, rulesOf, filterRows, formCounts, isOldRule, isStaleRow, liveRows, parseSettings, partialSymbols, resultKindOf, setKeyOf, tfCounts, type HistoryFilter, type HistoryRow, type HistorySettings, type ResultKind } from '@/lib/formation/historyView';
 import { entryRuleOn } from '@/lib/formation/entryRuleSwitch';
 import { templateEqualTo } from '@/lib/formation/trendTemplates';
 import { cn } from '@/lib/utils';
-import type { ApiSet } from '@/services/formationHistoryApi';
+import type { ApiCursor, ApiSet } from '@/services/formationHistoryApi';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { useFormationHistoryStore } from '@/store/useFormationHistoryStore';
 
 const COLS = 'grid grid-cols-[5.5rem_minmax(0,1fr)_2.75rem_9.5rem_4.5rem] items-center gap-x-2 px-3.5';
 const NO_ROWS: HistoryRow[] = [];
 const NO_SETS: ApiSet[] = [];
+const NO_CURSORS: ApiCursor[] = [];
 
 /** Sonuç sözcüğü ve işareti: yalnız renk değil (✕ stop, ✓ hedefler, − başa baş) */
-function ResultCell({ row }: { row: HistoryRow }) {
+function ResultCell({ row, stale }: { row: HistoryRow; stale: boolean }) {
   const t = useT();
   const format = useFormat();
   const kind: ResultKind = resultKindOf(row.status);
   const tone = kind === 'stop' ? 'text-danger' : 'text-success';
   const Icon = { stop: X, breakeven: Minus, tp12: Check, tp123: Check, target: Check }[kind];
   return (
-    <span className={cn('flex items-center gap-1', tone)} data-testid="history-result" data-kind={kind}>
+    <span className={cn('flex items-center gap-1', tone, stale && 'line-through')} data-testid="history-result" data-kind={kind}>
       <Icon size={10} strokeWidth={3} aria-hidden="true" className="shrink-0" />
       <span className="truncate">{t(`formation.hist.result.${kind}` as MessageKey)}</span>
       {row.result_r !== null && <span className="font-mono tabular-nums">{format.number(row.result_r, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' })}</span>}
@@ -147,11 +148,14 @@ export function FormationHistoryWindow({ open, onClose, accountId, symbols, offs
   const all = copy?.rows ?? NO_ROWS;
   const ended = useMemo(() => endedRows(all), [all]);
   const [filter, setFilter] = useState<HistoryFilter>({ tf: 'ALL', form: null });
-  const forms = formCounts(ended, filter.tf);
+  // 1214-A2.2.2: bayat satırlar (yeni kuralın açmadığı eski işlemler) tabloda soluk görünür ama hiçbir sayıya girmez
+  const cursors = copy?.cursors ?? NO_CURSORS;
+  const live = useMemo(() => liveRows(ended, cursors), [ended, cursors]);
+  const forms = formCounts(live, filter.tf);
   // Seçili formasyon bu zaman diliminde kayıt taşımıyorsa süzgeç düşer
   const form = filter.form && forms.some((f) => f.form === filter.form) ? filter.form : null;
   const rows = useMemo(() => filterRows(ended, { tf: filter.tf, form }), [ended, filter.tf, form]);
-  const counts = tfCounts(ended, form);
+  const counts = tfCounts(live, form);
   const scanning = status === 'scanning' || status === 'loading';
   const updatedAt = sets.find((x) => x.set_key === chosenKey)?.last_used_at ?? copy?.fetchedAt ?? null;
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -236,16 +240,18 @@ export function FormationHistoryWindow({ open, onClose, accountId, symbols, offs
             rows.map((r) => {
               const name = t(`formation.form.${r.form}` as MessageKey);
               const label = TF_LABEL[r.tf];
+              const stale = isStaleRow(r, cursors);
               return (
-                <Tooltip key={r.key} content={t('formation.hist.row.hint', { symbol: r.symbol, form: name, tf: label })} role="presentation" className="block w-full">
-                  <button type="button" data-testid="history-row" data-key={r.key} onClick={() => onPick(r, closeOf(r))} className={cn(COLS, 'w-full cursor-pointer border-t border-border/60 py-2 text-left text-[11px] transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring')}>
+                <Tooltip key={r.key} content={stale ? `${t('formation.hist.row.hint', { symbol: r.symbol, form: name, tf: label })}\n${t('formation.hist.stale.hint')}` : t('formation.hist.row.hint', { symbol: r.symbol, form: name, tf: label })} role="presentation" className="block w-full">
+                  <button type="button" data-testid="history-row" data-key={r.key} onClick={() => onPick(r, closeOf(r))} className={cn(COLS, 'w-full cursor-pointer border-t border-border/60 py-2 text-left text-[11px] transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', stale && 'opacity-45')} data-stale={stale ? 'true' : undefined}>
                     <b className="truncate font-mono font-semibold">{r.symbol}</b>
                     <span className="flex min-w-0 flex-col gap-0.5">
                       <span className="truncate">{name} · {t(`formation.side.${r.side}` as MessageKey)}</span>
-                      {isOldRule(r) && <span className="inline-flex h-4 self-start items-center rounded-full border border-warning/40 bg-warning/10 px-1.5 text-[9.5px] font-semibold text-warning" data-testid="history-old-rule">{t('formation.hist.old')}</span>}
+                      {stale && <span className="inline-flex h-4 self-start items-center rounded-full border border-border bg-muted px-1.5 text-[9.5px] font-semibold text-muted-foreground" data-testid="history-stale">{t('formation.hist.stale')}</span>}
+                      {isOldRule(r) && !stale && <span className="inline-flex h-4 self-start items-center rounded-full border border-warning/40 bg-warning/10 px-1.5 text-[9.5px] font-semibold text-warning" data-testid="history-old-rule">{t('formation.hist.old')}</span>}
                     </span>
                     <span>{label}</span>
-                    <ResultCell row={r} />
+                    <ResultCell row={r} stale={stale} />
                     <span className="text-right font-mono tabular-nums text-muted-foreground">{r.end_time === null ? '' : day(r.end_time)}</span>
                   </button>
                 </Tooltip>
