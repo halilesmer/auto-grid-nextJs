@@ -34,6 +34,10 @@ Plan: `2026-12-16-entered-trade-mark-plan.md`, section "Stage 2". Stage 1 is in 
 
 1440×900 and 2560×1440, light and dark: menu open, thick line, tag "işlemdesiniz", exit menu. The menu stays inside the window (it can lie over the card panel).
 
+## CI fix: TLS-01 and the version text
+
+`tools-grid-risk.spec.ts` looked for `/7[.,]911/` on the whole page. The version label in the top bar (`app-nav-version`) read "v0.7.911" and matched the same pattern, so the strict mode of Playwright found two elements. The test broke on every PR while `main` had that version. The search now stays inside `grid-risk-page`; the number 7911 is still checked. A text search for a number can match the version text in the bar.
+
 ## Open points
 
 - [ ] Halil checks the hit area on the live chart at 13 and 26 inch.

@@ -85,7 +85,8 @@ test.describe('Grid-Risikorechner', { tag: '@TLS-01' }, () => {
     await expect(page.getByText(msg('tools.err.floor.text'))).toBeVisible();
     await page.getByTestId('grid-risk-floor').fill('1');
     await page.getByTestId('grid-risk-step').fill('0.01');
-    await expect(page.getByText(/7[.,]911/)).toBeVisible();
+    // nur im Hauptbereich des Rechners: die Versionsanzeige der Leiste („v0.7.911“) passt sonst auf dieselbe Zahl
+    await expect(page.getByTestId('grid-risk-page').getByText(/7[.,]911/)).toBeVisible();
   });
 
   test('ohne MT5-Marge: Näherung mit Warnung', async ({ page, dashboard, worker }) => {
