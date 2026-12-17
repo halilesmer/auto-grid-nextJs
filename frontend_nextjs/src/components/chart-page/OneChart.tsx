@@ -284,6 +284,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     price: enteredPrice,
     digits: scan.digits,
     nowSec: now,
+    onShowConditions: () => sidebar.showCard('conditions'),
   });
   const enteredOpenCount = useEnteredTradesStore((s) => (s.marks ? countersOf(s.marks).open : 0));
   const [active, setActive] = useState<string[] | null>(null);
@@ -829,7 +830,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
                         setScaleFocus(viewKeyOf(h.tf));
                         setView({ form: h.form, tf: h.tf });
                         setPicked(`${h.form}-${h.tf}`);
-                      }} atr={atr} symbol={accepted ?? urlSymbol} />
+                      }} atr={atr} symbol={accepted ?? urlSymbol} entered={hit ? { info: enteredCard.infoOf(hit), onOpen: (x, y) => enteredCard.openAt(hit, x, y) } : undefined} />
                     )
                   : undefined
               }

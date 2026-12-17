@@ -32,6 +32,9 @@ export function EnteredTradeAsk({ balloon, symbol, digits, card }: { balloon: Ba
   const { hit, info } = balloon;
   const { actions, resultNow } = card;
   const mark = info.mark;
+  // FRM-78: im Chart ist es ein Menü mit den Wahlmöglichkeiten des Ballons (ein Schlüssel, dieselben Aktionen); „Hayır“ gibt es nur in der Karte
+  const chart = balloon.source === 'chart';
+  const conditions = <ContextMenuItem hint={t('entered.menu.conditions.hint')} onSelect={() => actions.showConditions()}>{t('entered.menu.conditions')}</ContextMenuItem>;
   const [confirm, setConfirm] = useState<'delete' | 'unfill' | null>(null);
   const fraction = digits === null ? undefined : { minimumFractionDigits: digits, maximumFractionDigits: digits };
   const price = (v: number) => format.number(v, fraction);
@@ -48,10 +51,20 @@ export function EnteredTradeAsk({ balloon, symbol, digits, card }: { balloon: Ba
     );
   } else if (info.state === 'ask' && info.phase === 'before') {
     title = t('entered.askOrder.title');
-    body = <ContextMenuItem hint={t('entered.askOrder.yes.hint')} onSelect={() => void actions.orderYes(hit)}>{t('entered.askOrder.yes')}</ContextMenuItem>;
+    body = chart ? (
+      <>
+        <ContextMenuItem hint={t('entered.menu.order.hint')} onSelect={() => void actions.orderYes(hit)}>{t('entered.menu.order')}</ContextMenuItem>
+        {conditions}
+      </>
+    ) : <ContextMenuItem hint={t('entered.askOrder.yes.hint')} onSelect={() => void actions.orderYes(hit)}>{t('entered.askOrder.yes')}</ContextMenuItem>;
   } else if (info.state === 'ask') {
     title = t('entered.ask.title');
-    body = (
+    body = chart ? (
+      <>
+        <ContextMenuItem hint={t('entered.menu.enter.hint')} onSelect={() => void actions.tradeAnswer(hit, true)}>{t('entered.menu.enter')}</ContextMenuItem>
+        {conditions}
+      </>
+    ) : (
       <>
         <ContextMenuItem hint={t('entered.ask.yes.hint')} onSelect={() => void actions.tradeAnswer(hit, true)}>{t('entered.ask.yes')}</ContextMenuItem>
         <ContextMenuItem hint={t('entered.ask.no.hint')} onSelect={() => void actions.tradeAnswer(hit, false)}>{t('entered.ask.no')}</ContextMenuItem>
@@ -96,7 +109,7 @@ export function EnteredTradeAsk({ balloon, symbol, digits, card }: { balloon: Ba
   }
 
   return (
-    <ContextMenu x={balloon.x} y={balloon.y} label={t('entered.balloon.label')} onClose={card.close} className="w-72" data-testid="entered-balloon">
+    <ContextMenu x={balloon.x} y={balloon.y} label={t('entered.balloon.label')} onClose={card.close} className="w-72" data-testid={chart ? 'entered-menu' : 'entered-balloon'}>
       <p className="px-2 pt-1 text-sm font-semibold" data-testid="entered-balloon-title">{title}</p>
       <Subtitle hit={hit} symbol={symbol} digits={digits} />
       {now && <p className="px-2 pb-1.5 text-xs text-muted-foreground" data-testid="entered-balloon-now">{now}</p>}

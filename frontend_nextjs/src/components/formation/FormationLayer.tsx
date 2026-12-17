@@ -10,6 +10,7 @@ import { ruleText } from '@/lib/formation/ruleTexts';
 import { pipOf } from '@/lib/formation/xabcd';
 import { Tooltip } from '@/components/ui/tooltip';
 import { layoutDrawings, layoutExpectedD, type DLayout, type DrawingGroup, type Prim, type Tone } from '@/lib/formation/drawingLayout';
+import type { PillInfo } from '@/lib/formation/enteredTrade';
 import { FINAL_POINT, UPPER_TIMEFRAME, type ScanHit } from '@/lib/formation/scan';
 import type { ContextTimeframe } from '@/lib/formation/params';
 import { captureChart, type ChartPicture } from '@/lib/formation/shotImage';
@@ -49,13 +50,14 @@ const SIDE_COLOR = { buy: 'var(--success)', sell: 'var(--danger)' } as const;
 
 const toneColor = (tone: Tone, side: 'buy' | 'sell'): string => (tone === 'side' ? SIDE_COLOR[side] : TONE_COLOR[tone]);
 
-function PrimView({ prim, side, style, onMenu, toolActive }: { prim: Prim; side: 'buy' | 'sell'; style: FormationStyle; onMenu: OpenLineMenu; toolActive: boolean }) {
+function PrimView({ prim, side, style, onMenu, toolActive, marked = false }: { prim: Prim; side: 'buy' | 'sell'; style: FormationStyle; onMenu: OpenLineMenu; toolActive: boolean; /** FRM-78: gekennzeichneter Handel: die Eingangslinie ist dick und dunkel (nur solange das Kennzeichen besteht) */ marked?: boolean }) {
   const color = toneColor(prim.tone, side);
   switch (prim.kind) {
     case 'line': {
       // Farbe, Muster und Dicke kommen aus dem Stil der Rolle (leere Farbe: Themefarbe); eine ausgeblendete Rolle fällt weg
       const spec = style[prim.role];
       if (!spec.visible) return null;
+      const mark = marked && prim.role === 'entry';
       return (
         <>
           <line
@@ -63,9 +65,11 @@ function PrimView({ prim, side, style, onMenu, toolActive }: { prim: Prim; side:
             y1={prim.y1}
             x2={prim.x2}
             y2={prim.y2}
-            stroke={spec.color || color}
-            strokeWidth={spec.width}
-            strokeDasharray={dashOf(spec.style)}
+            stroke={mark ? 'var(--foreground)' : spec.color || color}
+            strokeWidth={mark ? MARKED_LINE_WIDTH : spec.width}
+            strokeDasharray={mark ? undefined : dashOf(spec.style)}
+            data-marked={mark ? 'true' : undefined}
+            data-width={mark ? MARKED_LINE_WIDTH : spec.width}
             data-role={prim.role}
             data-expected-path={prim.role === 'expected' ? '' : undefined}
           />
@@ -160,7 +164,7 @@ function LevelPath({ level, ...props }: { level: NonNullable<DArrowModel['level'
 }
 
 /** D-Pfeil (1124-F2, D oku 1201-A1): Giriş çizgisi, uzaklık oku, durum etiketi (ya da bugünkü kutu), Grund bei Ungültig; der Hover nennt Bedingungen und Rest */
-function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, height, tagOffset, onTagOffset }: { model: DArrowModel; aria: string; opts: EntrySettings; style: FormationStyle; onMenu: OpenLineMenu; toolActive: boolean; onDrawing: boolean; /** Höhe des Kerzen-Panes */ height: number; /** 1216-A6: Verschiebung der Karte (Durum etiketi mit Kopfzeile) gegenüber der Vorgabestelle */ tagOffset: TagOffset; onTagOffset: (offset: TagOffset) => void }) {
+function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, height, tagOffset, onTagOffset, entered }: { model: DArrowModel; aria: string; opts: EntrySettings; style: FormationStyle; onMenu: OpenLineMenu; toolActive: boolean; onDrawing: boolean; /** Höhe des Kerzen-Panes */ height: number; /** 1216-A6: Verschiebung der Karte (Durum etiketi mit Kopfzeile) gegenüber der Vorgabestelle */ tagOffset: TagOffset; onTagOffset: (offset: TagOffset) => void; /** FRM-78: Karte klickbar (Menü „İşleme girdim“); `marked`: der Handel ist gekennzeichnet (dicke dunkle Linie) */ entered?: { marked: boolean; hint: string | null; onOpen: (x: number, y: number) => void } }) {
   const t = useT();
   const tagDrag = useRef<{ startX: number; startY: number; dx: number; dy: number; moved: boolean } | null>(null);
   const { level, arrow, arrowLabel, ring, reason, pill, hit, tip, tag, dRing, marker, goal } = model;
@@ -173,12 +177,17 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, h
   const dist = style.distance;
   const hitStyle = { pointerEvents: toolActive || onDrawing ? ('none' as const) : ('stroke' as const) };
   const tipContent = <span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{tip.title}</b>{tip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{tip.meta}</span></span>;
-  const tagTip = <span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{tip.title}</b>{tip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{tip.meta}</span>{'\n\n'}<span className="text-muted-foreground">{t('formation.dArrow.tag.move.hint')}</span></span>;
+  const tagTip = <span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{tip.title}</b>{tip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{tip.meta}</span>{'\n\n'}<span className="text-muted-foreground">{t('formation.dArrow.tag.move.hint')}</span>{entered?.hint && <>{'\n\n'}<span className="text-muted-foreground">{entered.hint}</span></>}</span>;
   // A1.1: giriş çizgisi: Farbe, Dicke und Typ aus der Rolle; fiyat gelmeden kesikli (Ayar „Fiyat gelmeden kesikli“)
-  const levelColor = invalid ? 'var(--muted-foreground)' : entry.color || 'var(--info)';
+  // FRM-78: ein gekennzeichneter Handel hat eine dicke dunkle Linie; nur solange das Kennzeichen besteht, die Stileinstellung des Nutzers bleibt unberührt
+  const marked = !!entered?.marked && !invalid;
+  const baseColor = invalid ? 'var(--muted-foreground)' : entry.color || 'var(--info)';
+  const levelColor = marked ? 'var(--foreground)' : baseColor;
   const planDash = level?.dashed && opts.planDashed ? '6 4' : dashOf(entry.style);
-  const levelDash = invalid ? '5 4' : planDash;
-  const levelWidth = faint || invalid ? 1 : entry.width;
+  const baseDash = invalid ? '5 4' : planDash;
+  const levelDash = marked ? undefined : baseDash;
+  const baseWidth = faint || invalid ? 1 : entry.width;
+  const levelWidth = marked ? MARKED_LINE_WIDTH : baseWidth;
   const showLevel = level && (invalid || entry.visible);
   const arrowColor = dist.color || arrow?.color;
   const arrowDash = dist.style === 'dashed' ? '6 5' : dashOf(dist.style);
@@ -197,7 +206,7 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, h
         </g>
       )}
       {showLevel && (
-        <g data-testid="formation-d-level" data-strength={level.strength} opacity={faint ? 0.55 : 1}>
+        <g data-testid="formation-d-level" data-strength={level.strength} data-marked={marked ? 'true' : undefined} data-width={levelWidth} opacity={faint && !marked ? 0.55 : 1}>
           <LevelPath level={level} stroke={levelColor} strokeWidth={levelWidth} strokeDasharray={levelDash} />
           <text data-testid="formation-d-level-label" x={level.x1 + 6 + (level.labelDx ?? 0)} y={(level.y1 ?? level.y) - 6 + (level.labelDy ?? 0)} fontSize={11} fontWeight={600} fill={levelColor} {...halo}>{level.label}</text>
           {!invalid && <LevelPath level={level} stroke="transparent" strokeWidth={14} style={hitStyle} data-testid="entry-hit" onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'entry')} onDoubleClick={e => onMenu('double', e, 'entry')} />}
@@ -289,7 +298,8 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, h
               tabIndex={0}
               aria-label={`${label}. ${t('formation.dArrow.tag.move.hint')}`}
               data-tooltip-scope
-              style={{ pointerEvents: toolActive ? 'none' : 'all', cursor: 'move', touchAction: 'none' }}
+              style={{ pointerEvents: toolActive ? 'none' : 'all', cursor: entered ? 'pointer' : 'move', touchAction: 'none' }}
+              data-clickable={entered ? 'true' : undefined}
               // Maus gibt der Karte keinen Fokus: der Fokusrahmen bleibt der Tastatur
               onMouseDown={(e) => e.preventDefault()}
               onPointerDown={(e) => {
@@ -306,9 +316,20 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, h
                 d.moved = true;
                 onTagOffset({ dx: d.dx + dx, dy: d.dy + dy });
               }}
-              onPointerUp={endDrag}
+              onPointerUp={(e) => {
+                // Unter der Schwelle ist es ein Klick: das Menü „İşleme girdim“ öffnet sich am Zeiger (FRM-78)
+                const d = tagDrag.current;
+                endDrag();
+                if (d && !d.moved && e.button === 0) entered?.onOpen(e.clientX, e.clientY);
+              }}
               onPointerCancel={endDrag}
               onKeyDown={(e) => {
+                if (entered && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  const box = e.currentTarget.getBoundingClientRect();
+                  entered.onOpen(box.left + box.width / 2, box.bottom);
+                  return;
+                }
                 const key = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const)[e.key as 'ArrowLeft'];
                 if (!key) return;
                 e.preventDefault();
@@ -387,7 +408,12 @@ export interface FormationLayerProps {
   rsiVisible: boolean;
   /** Key of the chart document (one chart): its own look (e.g. the line menu setting) wins over the global one */
   workspaceKey?: string;
+  /** FRM-78: Kennzeichen „İşleme girdim“ des gewählten Treffers; `info` null: nichts zu kennzeichnen (Karte nicht klickbar) */
+  entered?: { info: PillInfo | null; onOpen: (x: number, y: number) => void };
 }
+
+/** FRM-78: Dicke der Eingangslinie eines gekennzeichneten Handels (Prototyp: 2 px gegen 1 px; hier über der größten Stileinstellung sichtbar) */
+const MARKED_LINE_WIDTH = 3;
 
 /** Ab diesem Weg ist ein Druck auf das Abzeichen ein Ziehen und kein Klick (1208-A3.5) */
 const DRAG_THRESHOLD_PX = 4;
@@ -409,7 +435,7 @@ function textWidthOf(el: Element): TextWidth | undefined {
 }
 
 /** Zeichnungen der Erkennung als SVG über dem Chart (für `renderOverlay` jedes `ChartView`); das Overlay endet vor der Preisachse. */
-export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, points, running, asOf, active, onActive, onCapture, onPriceBottom, visible, rsiVisible, others = NO_HITS, onSelectHit, atr, symbol }: FormationLayerProps) {
+export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, points, running, asOf, active, onActive, onCapture, onPriceBottom, visible, rsiVisible, others = NO_HITS, onSelectHit, atr, symbol, entered }: FormationLayerProps) {
   const t = useT();
   const locale = useLocale();
   const { number } = useFormat();
@@ -471,6 +497,8 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
   const badgesRef = useRef<SVGSVGElement>(null);
   const redrawRef = useRef<(() => void) | null>(null);
   const shown = selectedHidden ? null : hit;
+  const enteredInfo = shown ? (entered?.info ?? null) : null;
+  const markedText = enteredInfo?.state === 'in' ? t('entered.tag.in') : null;
   const [overlay, setOverlay] = useState<{ width: number; height: number; left: number; priceHeight: number; groups: DrawingGroup[]; extras: { id: string; side: 'buy' | 'sell'; groups: DrawingGroup[] }[]; asOfX: number | null; d: DLayout; dArrow: DArrowModel | null }>({ width: 0, height: 0, left: 0, priceHeight: 0, groups: [], extras: [], asOfX: null, d: NO_D, dArrow: null });
 
   useEffect(() => {
@@ -512,7 +540,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       const fmtN = (n: number) => number(n, { maximumFractionDigits: 5 });
       const selectedId = shown ? `${shown.form}-${tf}` : '';
       const measure = textWidthOf(overlayRef.current ?? host);
-      const dArrow = !shown ? null : layoutDArrow({
+      const dArrowBase = !shown ? null : layoutDArrow({
         candidate: shown.candidate,
         form: shown.form,
         width,
@@ -529,6 +557,8 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
         opts: entry,
         live: liveRef.current,
       });
+      // FRM-78: die Karte eines gekennzeichneten Handels trägt „işlemdesiniz“ (die Breite folgt dem Text, darum vor `separateLabels`)
+      const dArrow = dArrowBase?.tag && markedText ? { ...dArrowBase, tag: { ...dArrowBase.tag, main: markedText, color: 'var(--foreground)', border: 'var(--foreground)' } } : dArrowBase;
       const d = layoutExpectedD({
         items: [...(shown ? [{ id: selectedId, form: shown.form, candidate: shown.candidate }] : []), ...others.filter((o) => o.tf === tf && o.candidate !== shown?.candidate).map((o) => ({ id: `${o.form}-${o.tf}`, form: o.form, candidate: o.candidate }))],
         selectedId,
@@ -627,7 +657,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
     // ChartCore baut den Chart beim Unmount vor diesem Effekt ab
     const unregister = binding.onDispose(dispose);
     return () => { unregister(); dispose(); };
-  }, [binding, rsi, bars, points, shown, tf, others, atr, symbol, locale, t, number, onPriceBottom, entry, rules]);
+  }, [binding, rsi, bars, points, shown, tf, others, atr, symbol, locale, t, number, onPriceBottom, entry, rules, markedText]);
 
   // Die Preisachse kann sich mit der laufenden Kerze oder den Einstellungen ändern: Zeichnungen folgen im nächsten Frame
   useEffect(() => {
@@ -707,7 +737,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
           onWheel={forwardWheel}
         >
           {g.prims.map((p, i) => (
-            <PrimView key={i} prim={p} side={shown?.candidate.side ?? 'buy'} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive || onDrawing} />
+            <PrimView key={i} prim={p} side={shown?.candidate.side ?? 'buy'} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive || onDrawing} marked={enteredInfo?.state === 'in'} />
           ))}
         </g>
       ))}
@@ -720,7 +750,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       height={overlay.priceHeight}
       style={{ pointerEvents: 'none', left: overlay.left, display: visible ? undefined : 'none' }}
     >
-      {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} opts={entry} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} onDrawing={onDrawing} height={overlay.priceHeight} tagOffset={tagShift[tagKey] ?? TAG_AUTO} onTagOffset={onTagOffset} />}
+      {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} opts={entry} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} onDrawing={onDrawing} height={overlay.priceHeight} tagOffset={tagShift[tagKey] ?? TAG_AUTO} onTagOffset={onTagOffset} entered={enteredInfo && entered ? { marked: enteredInfo.state === 'in', hint: t(({ ask: 'entered.pill.ask.hint', order: 'entered.pill.order.hint', in: 'entered.pill.in.hint', moved: 'entered.pill.moved.hint' } as const)[enteredInfo.state]), onOpen: entered.onOpen } : undefined} />}
       {overlay.d.bands.map((b, i) => (
         <g key={`band-${i}`} data-testid="formation-d-band">
           <rect x={b.x} y={b.top} width={Math.max(0, overlay.width - b.x)} height={Math.max(2, b.bottom - b.top)} fill="var(--info)" fillOpacity={0.14} stroke="var(--info)" strokeDasharray="6 5" />
