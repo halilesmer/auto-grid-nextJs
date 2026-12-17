@@ -28,6 +28,11 @@ async function measure(page: Page, bar: string) {
 }
 
 test.describe('UI-12 Kopfleiste bei schmaler Breite', () => {
+  // 1217: fixed clock. The formation strip button (StripButton, end of the timeframe group) shows the sum of all ZE badges, and the
+  // mock candles depend on the clock. At 07:56 UTC the sum is 3 (button 327–367 px at 375 px width); at 09:05 UTC it is 4 (334–374 px,
+  // 378 px with the wider Linux font in CI). With the real clock the test failed on main from 09:05 UTC on.
+  test.use({ fakeNow: '2026-12-17T07:56:00Z' });
+
   for (const { name, url, bar } of PAGES) {
     test(`375 × 812, ${name}: die Kopfleiste liegt über dem Kursbereich und verdeckt keine Kerzen`, { tag: '@UI-12' }, async ({ page, worker }) => {
       void worker;
