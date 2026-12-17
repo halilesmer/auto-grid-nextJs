@@ -3435,6 +3435,16 @@ kategorien:
           - "Am Mac (13 bis 26 Zoll, hell und dunkel) eine Formation mit CRV unter 1 öffnen: Statuszeile „İşlem yok“ bzw. „Dönüş mumu bekleniyor“ mit (i); nach einem zweiten Einstieg der Hinweis unter dem Einstieg und die Einstiegszeit."
         erwartet: "Kein Handel mit CRV unter 1, mit Risiko unter dem Spread oder mit am Einstieg ungültiger Formation; nach CRV unter 1 nur ein Einstieg über die Umkehrkerze der tieferen Zeiteinheit mit CRV ab 1; der Verlauf speichert nur eröffnete Handel."
 
+      - id: FRM-76
+        titel: "Formationsleiste je Produkt: Knopf „Formasyonlar“ im Chart, Pfeil in den Favoriten"
+        beschreibung: "1216-A12 (Halil 2026-12-17, Leiste statt Pillen). Am Ende der Zeiteinheit-Leiste (nach MN) steht der Knopf „Formasyonlar“ mit der Summe der Badges (Takip zählt nicht); offen = orange Unterlinie. Er öffnet über dem Chart eine Karte: je Formation eine Zeile mit vier Zellen (M15 H1 H4 D1) in einem runden Rahmen; Zelle mit Formation = helle Schrift und kurze Linie (gültig grün, im Aufbau gelb, Takip gestrichelt blau), Zelle ohne = blass und nicht klickbar; Hinweis = Name des Zustands; Summenzeile und Farblegende. Die Karte bleibt beim Produktwechsel offen (Inhalt folgt). Klick auf eine Zelle: Karte zu, Chart in dieser Zeiteinheit, nur diese Formation (wie der Name der Formation, UI-34; die anderen sind abgewählt). Favoriten: jede Zeile hat einen Pfeil, der unter dem Produkt dieselbe Leiste öffnet (Zeiteinheiten wie die Favoriten: 15m 1h 4h D); ein Produkt zur Zeit; Klick auf eine Zelle öffnet das Produkt in dieser Zeiteinheit mit nur dieser Formation (`showFavorite`). Daten: Suche des Charts (`formedHits(scan.hits)`) bzw. Favoriten-Suche (`FormedBySymbol`); die Zeilenlogik steht in `stripRows.ts`."
+        code: [frontend_nextjs/src/lib/formation/stripRows.ts, frontend_nextjs/src/components/formation/FormationStrip.tsx, frontend_nextjs/src/components/formation/StripButton.tsx, frontend_nextjs/src/components/formation/FavoritesSidebar.tsx, frontend_nextjs/src/components/analysis/chart/TimeframeSelect.tsx, frontend_nextjs/src/components/chart-page/OneChart.tsx, frontend_nextjs/src/i18n/messages/formationStrip.ts, frontend_nextjs/e2e/mocked/chart-formation-strip.spec.ts]
+        tiers: [e2e, manuell]
+        pruefung:
+          - "Playwright-Test e2e/mocked/chart-formation-strip.spec.ts (@FRM-76) ausführen: Zeilen und Summe (stripRows), Knopf = Summe der Badges, Zustände der Zellen, X und Knopf schließen/öffnen, Klick auf eine Zelle zeigt nur diese Formation in ihrer Zeiteinheit."
+          - "Am Mac /chart öffnen (13 bis 26 Zoll, hell und dunkel): „Formasyonlar“ nach MN, Karte öffnen, Zelle anklicken; in den Favoriten den Pfeil einer Zeile öffnen und eine Zelle anklicken."
+        erwartet: "Auf einen Blick steht, welche Formation in welcher Zeiteinheit liegt und in welchem Zustand; ein Klick öffnet den Chart genau dort mit nur dieser Formation; die Badges, Filter und Zeilenklicks der Favoriten bleiben wie vorher."
+
   # ---------------------------------------------------------------------------
   - id: NWS
     titel: Nachrichten (Wirtschaftskalender)

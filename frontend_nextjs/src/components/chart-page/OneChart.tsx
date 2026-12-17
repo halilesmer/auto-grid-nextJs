@@ -29,6 +29,9 @@ import { FavoritesForms, FavoritesModes, FavoritesTimeframes } from '@/component
 import { FormationHistoryWindow } from '@/components/formation/FormationHistoryWindow';
 import { FormationRulesHelpWindow } from '@/components/formation/FormationRulesHelpWindow';
 import { FormationForms, type EmptyNote } from '@/components/formation/FormationForms';
+import { FormationStripCard } from '@/components/formation/FormationStrip';
+import { StripButton } from '@/components/formation/StripButton';
+import { stripRows } from '@/lib/formation/stripRows';
 import { FormationLayer } from '@/components/formation/FormationLayer';
 import { FormationLineTable } from '@/components/formation/FormationLineTable';
 import { FormationSymbolSelect } from '@/components/formation/FormationSelectors';
@@ -63,7 +66,7 @@ import { useFormationHistorySync } from '@/hooks/useFormationHistorySync';
 import { useFormationHistoryStore } from '@/store/useFormationHistoryStore';
 import { drawingPriceRange, drawsZigzag } from '@/lib/formation/drawingLayout';
 import { CANDLE_TIMEFRAMES, CONTEXT_TIMEFRAMES, RSI_PARAMS, type ContextTimeframe } from '@/lib/formation/params';
-import { favoriteSymbols, favoriteTarget, FINAL_POINT, formedSummary, formState, hitsCount, newestValidAt, SCAN_FORMATIONS, withOpenTrades, type FavoritesScope, type OpenTrade, type ScanFormation, type ScanHit } from '@/lib/formation/scan';
+import { favoriteSymbols, favoriteTarget, FINAL_POINT, formedSummary, formedHits, formState, hitsCount, newestValidAt, SCAN_FORMATIONS, withOpenTrades, type FavoritesScope, type OpenTrade, type ScanFormation, type ScanHit } from '@/lib/formation/scan';
 import { buildShotData, shotFileName } from '@/lib/formation/shotData';
 import { composeShot, shotBlob, type ChartPicture } from '@/lib/formation/shotImage';
 import { buildTrendPath, usableTrendSettings } from '@/lib/formation/trdPath';
@@ -440,6 +443,11 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     // 1201-A1.1/.3: from lg the card opens beside the favorites (tab "conditions" if it was closed) and stays open on another product
     else if (!sidebar.cardOpen) sidebar.showCard('conditions');
   };
+  /** 1216-A12: a cell of the opened favorite: the product in this timeframe with only this formation (the kind of the hit decides the scope) */
+  const showStripCell = (next: string, formOf: ScanFormation, tf: ContextTimeframe) => {
+    const hit = results[next]?.find((h) => h.form === formOf && h.tf === tf);
+    showFavorite(next, formOf, false, { tf, mode: hit?.watchOnly ? 'watch' : 'all' });
+  };
   const pickFavoriteForm = (next: ScanFormation) => {
     if (filter === next) {
       setFormFilter(null);
@@ -507,6 +515,22 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     setView({ tf: next });
   };
   const tfCounts = useMemo(() => Object.fromEntries(CONTEXT_TIMEFRAMES.map((x) => [x, hitsCount(scan.hits, { tf: x })])) as Partial<Record<ChartTimeframe, number>>, [scan.hits]);
+
+  // 1216-A12: card "Formasyonlar" (formation × timeframe strip of the product); stays open when the product changes, the content follows
+  const [stripOpen, setStripOpen] = useState(false);
+  const stripData = useMemo(() => stripRows(formedHits(scan.hits)), [scan.hits]);
+  const stripTotal = CONTEXT_TIMEFRAMES.reduce((sum, x) => sum + (tfCounts[x] ?? 0), 0);
+  const stripTotals = { D1: tfCounts.D1 ?? 0, H4: tfCounts.H4 ?? 0, H1: tfCounts.H1 ?? 0, M15: tfCounts.M15 ?? 0 };
+  /** A cell of the card: the chart goes to its timeframe and shows only this formation (as the history row and the formation name do) */
+  const pickStripCell = (next: ScanFormation, tf: ContextTimeframe) => {
+    setStripOpen(false);
+    setActive(null);
+    setPicked(null);
+    setScaleFocus(viewKeyOf(tf));
+    setAdded([]);
+    setView({ form: next, tf });
+    if (next === form && tf === contextTf && formHidden) setHide(false);
+  };
 
 
   const symbolSelect = (
@@ -668,6 +692,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       modes={favoriteViews?.modes}
       forms={favoriteViews?.forms}
       asOfPast={pastAt !== null}
+      formed={results}
+      onStripPick={showStripCell}
       onPick={openFavorite}
       onToggle={favorites.toggle}
     />
@@ -710,7 +736,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
         <ChartTopBar
           account={chrome.account}
           target={symbolSelect}
-          timeframes={<TimeframeSelect value={timeframe} onChange={onTimeframe} options={CHART_TIMEFRAMES} counts={tfCounts} />}
+          timeframes={<TimeframeSelect value={timeframe} onChange={onTimeframe} options={CHART_TIMEFRAMES} counts={tfCounts} trailing={<StripButton open={stripOpen} total={stripTotal} onToggle={() => setStripOpen((v) => !v)} />} />}
           forms={forms}
           range={chrome.range}
           tools={<>{askPhase === 'declined' && <Button size="xs" variant="ghost" hint={t('formation.ask.search.hint')} data-testid="formation-ask-search" onClick={ask.yes}><ScanSearch size={13} aria-hidden="true" />{t('formation.ask.search')}</Button>}{formationActions}<LicenseInfo /></>}
@@ -778,6 +804,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
           <FormationRulesHelpWindow form={hit?.form ?? null} />
           <FormationHistoryWindow open={historyOpen} onClose={() => setHistoryOpen(false)} accountId={accountId} symbols={favorites.symbols} offsetSec={offsetSec} onPick={openHistoryRow} />
           <ChartOverlays notices={notices}>{!wide && card}</ChartOverlays>
+          {stripOpen && accepted && <FormationStripCard symbol={accepted} rows={stripData} totals={stripTotals} onPick={pickStripCell} onClose={() => setStripOpen(false)} />}
           {/* Phone: the card starts closed; this button opens it (board 4). It sits outside the dock, so it does not take room from the tool packages */}
           <div className="pointer-events-auto absolute right-3 top-[calc(var(--chart-top,0px)+0.5rem)] z-[51] lg:hidden"><Button size="icon-sm" variant="outline" className="bg-background" hint={t('chart.card.open.hint')} aria-label={t('chart.card.open')} aria-expanded={sidebar.open} data-testid="chart-card-open" onClick={() => sidebar.setOpen(!sidebar.open)}><PanelRight size={15} aria-hidden="true" /></Button></div>
           {formationTf && (

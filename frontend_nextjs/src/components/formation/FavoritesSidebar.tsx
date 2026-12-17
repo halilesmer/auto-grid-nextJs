@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { AlertTriangle, Bell, Loader2, Plus } from 'lucide-react';
+import { AlertTriangle, Bell, ChevronRight, Loader2, Plus } from 'lucide-react';
 import { useSymbolAlarmMenu } from '@/components/formation/SymbolAlarmMenu';
 import { FavoriteFlag } from '@/components/formation/FormationSelectors';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,11 @@ import type { Quote } from '@/services/marketApi';
 import { useFavoritesScanStore } from '@/store/useFavoritesScanStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { ageText } from '@/components/formation/ageText';
+import { StripRows } from '@/components/formation/FormationStrip';
+import { TF_LABEL } from '@/components/formation/FormationFavoritesBar';
+import type { ContextTimeframe } from '@/lib/formation/params';
+import type { FormedBySymbol, ScanFormation } from '@/lib/formation/scan';
+import { stripRows } from '@/lib/formation/stripRows';
 
 function Change({ quote }: { quote: Quote | null | undefined }) {
   const format = useFormat();
@@ -45,7 +50,7 @@ export function FavoritesAddButton({ onAdd, compact = false }: { onAdd: () => vo
  * Favoriten-Reiter der Seitenleiste (FRM-29, 1207-A2): Knöpfe „Zorunlu şartlar“ und „Takip“, Formations-Zeile, Zeitraum-Zeile, Tabelle. Die Zeilen kommen als Inhalt
  * von der Seite, damit sie sich mit der Kopfleiste über dem Chart nie doppeln. Die Preise werden nur abgefragt, solange die Leiste offen ist.
  */
-export function FavoritesSidebar({ accountId, favorites, rows, ages, nowSec, activeSymbol, cardSymbol = null, timeframes, modes, forms, asOfPast = false, onPick, onToggle }: {
+export function FavoritesSidebar({ accountId, favorites, rows, ages, nowSec, activeSymbol, cardSymbol = null, timeframes, modes, forms, asOfPast = false, formed, onPick, onToggle, onStripPick }: {
   accountId: string;
   /** Alle Favoriten (für Preise und Hinweise), `rows` = die Tabelle nach Filter */
   favorites: readonly string[];
@@ -63,8 +68,12 @@ export function FavoritesSidebar({ accountId, favorites, rows, ages, nowSec, act
   forms: ReactNode;
   /** Die Seite zeigt einen Stand in der Vergangenheit: Favoriten bleiben live, die Marke sagt es (FRM-38) */
   asOfPast?: boolean;
+  /** 1216-A12: Treffer je Produkt der Favoriten-Suche; ohne sie gibt es keinen Pfeil an der Zeile */
+  formed?: FormedBySymbol;
   onPick: (symbol: string) => void;
   onToggle: (symbol: string) => void;
+  /** 1216-A12: Zelle der aufgeklappten Leiste: Produkt in dieser Zeiteinheit, nur diese Formation */
+  onStripPick?: (symbol: string, form: ScanFormation, tf: ContextTimeframe) => void;
 }) {
   const t = useT();
   const format = useFormat();
@@ -75,6 +84,8 @@ export function FavoritesSidebar({ accountId, favorites, rows, ages, nowSec, act
   const gapCount = favorites.filter((s) => gaps[s]).length;
   // Rechtsklick auf eine Zeile: Alarm für das Produkt (1202-A3); die Glocke zeigt einen eigenen Alarm
   const alarmMenu = useSymbolAlarmMenu(accountId);
+  // 1216-A12: ein Produkt zur Zeit hat die Leiste Formation × Zeiteinheit offen
+  const [stripSymbol, setStripSymbol] = useState<string | null>(null);
   // 1207-A3.2: the age of the rows moves on once a minute, also when nothing else changes
   const [, setMinute] = useState(0);
   const hasAges = ages !== undefined;
@@ -120,11 +131,13 @@ export function FavoritesSidebar({ accountId, favorites, rows, ages, nowSec, act
               const quote = quotes[symbol];
               const gap = gaps[symbol];
               const active = activeSymbol !== null && activeSymbol.toUpperCase() === symbol.toUpperCase();
+              const stripOpen = stripSymbol === symbol;
               const cardOpen = cardSymbol !== null && cardSymbol.toUpperCase() === symbol.toUpperCase();
               return (
-                <div key={symbol} className={cn('grid min-h-9 grid-cols-[1rem_1fr] items-center gap-x-2 px-3', active && 'bg-accent', cardOpen && 'shadow-[inset_2px_0_0_0_var(--primary)]')} data-testid="favorites-row" data-symbol={symbol} data-active={active} data-card-open={cardOpen} onContextMenu={(e) => alarmMenu.open(symbol, e)}>
+                <div key={symbol} data-testid="favorites-item">
+                <div className={cn('grid min-h-9 items-center gap-x-2 px-3', formed ? 'grid-cols-[1rem_1.25rem_1fr]' : 'grid-cols-[1rem_1fr]', active && 'bg-accent', cardOpen && 'shadow-[inset_2px_0_0_0_var(--primary)]')} data-testid="favorites-row" data-symbol={symbol} data-active={active} data-card-open={cardOpen} onContextMenu={(e) => alarmMenu.open(symbol, e)}>
                   <FavoriteFlag symbol={symbol} active onToggle={() => onToggle(symbol)} />
-                  <Tooltip content={gap ? `${t('formation.fav.row.hint', { symbol })} ${t(`formation.fav.gap.${gap}.hint` as MessageKey)}` : t('formation.fav.row.hint', { symbol })} role="presentation" className="min-w-0">
+                  <Tooltip content={gap ? `${t('formation.fav.row.hint', { symbol })} ${t(`formation.fav.gap.${gap}.hint` as MessageKey)}` : t('formation.fav.row.hint', { symbol })} role="presentation" className={cn('min-w-0', formed ? 'col-start-3 row-start-1' : '')}>
                     <button
                       type="button"
                       onClick={() => onPick(symbol)}
@@ -164,6 +177,28 @@ export function FavoritesSidebar({ accountId, favorites, rows, ages, nowSec, act
                       <span className="text-right"><Change quote={quote} /></span>
                     </button>
                   </Tooltip>
+                  {formed && (
+                    <Tooltip content={t('formation.strip.row.toggle.hint')} role="presentation" className="col-start-2 row-start-1">
+                      <button
+                        type="button"
+                        aria-expanded={stripOpen}
+                        aria-label={t(stripOpen ? 'formation.strip.row.close' : 'formation.strip.row.open', { symbol })}
+                        data-testid="favorites-strip-toggle"
+                        onClick={() => setStripSymbol(stripOpen ? null : symbol)}
+                        className="inline-flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <ChevronRight size={13} aria-hidden="true" className={cn('transition-transform', stripOpen && 'rotate-90')} />
+                      </button>
+                    </Tooltip>
+                  )}
+                </div>
+                {formed && stripOpen && (
+                  <div className="pb-2 pl-9 pr-3" data-testid="favorites-strip" data-symbol={symbol}>
+                    {stripRows(formed[symbol]).length === 0
+                      ? <p className="text-[11px] text-muted-foreground">{t('formation.strip.empty')}</p>
+                      : <StripRows rows={stripRows(formed[symbol])} labels={TF_LABEL} onPick={(form, tf) => onStripPick?.(symbol, form, tf)} />}
+                  </div>
+                )}
                 </div>
               );
             })}

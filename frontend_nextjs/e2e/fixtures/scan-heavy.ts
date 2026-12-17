@@ -32,6 +32,7 @@ export const SCAN_HEAVY_SPECS: readonly string[] = [
 
 /** These files also wait for a finished search, but the search of their page is short (same measurement: 0.6 s or less). */
 export const SCAN_LIGHT_SPECS: readonly string[] = [
+  'chart-formation-strip.spec.ts', // 1216-A12: one H4 fixture, one UI test
   'chart-formation-eye.spec.ts', // 1215-A1: small fixtures, one per test
   'chart-formation-more.spec.ts',
   'chart-formation-toggle.spec.ts',
