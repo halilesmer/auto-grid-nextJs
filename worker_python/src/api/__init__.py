@@ -10,6 +10,7 @@ from src.api.system import router as system_router
 from src.api.users import router as users_router
 from src.api.favorites import router as favorites_router
 from src.api.formation_history import router as formation_history_router
+from src.api.entered_trades import router as entered_trades_router
 from src.api.ui_prefs import router as ui_prefs_router
 from src.api.user_prefs import router as user_prefs_router
 from src.api.media import router as media_router
@@ -31,6 +32,7 @@ api_router.include_router(system_router)
 api_router.include_router(users_router)
 api_router.include_router(favorites_router)
 api_router.include_router(formation_history_router)
+api_router.include_router(entered_trades_router)
 api_router.include_router(ui_prefs_router)
 api_router.include_router(user_prefs_router)
 api_router.include_router(media_router)

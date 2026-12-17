@@ -2,6 +2,7 @@
 import type { Account, LiveData, SymbolDetail, ZoneSettings } from '../../src/store/types';
 import type { Deal, ZoneRegistryEntry } from '../../src/lib/analysis/tradePairing';
 import type { LiveOrder } from '../../src/lib/backtest/startState';
+import type { EnteredTradesState } from './entered-trades-mock';
 import type { FormationHistoryState } from './formation-history-mock';
 
 export const DEMO_ID = '1001';
@@ -175,6 +176,8 @@ export function defaultState() {
     favorites: {} as Record<string, string[]>,
     /** FRM-54: Formasyon geçmiş kaydı je Konto und Ayar kümesi (formation-history-mock.ts) */
     formationHistory: {} as FormationHistoryState,
+    /** FRM-77: "İşleme girdim" işaretleri je Nutzer (entered-trades-mock.ts) */
+    enteredTrades: {} as EnteredTradesState,
     robotLog: {
       [DEMO_ID]: [
         '[2026-09-24 08:00:00] [INFO] [START] Bot gestartet',

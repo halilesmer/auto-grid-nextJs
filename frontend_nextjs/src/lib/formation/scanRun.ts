@@ -2,6 +2,7 @@ import { FormationContext, type ContextInput } from './context';
 import type { ContextTimeframe, TrendSettings } from './params';
 import type { FormationRules } from './rules';
 import { scanFormations, type ScanHit } from './scan';
+import { runOf } from './tradeStatus';
 
 /** Auftrag der Suche (1114-A1.5): alles, was `FormationContext` und `scanFormations` brauchen, als reine Daten (Web Worker oder direkt) */
 export interface ScanRequest {
@@ -28,6 +29,12 @@ export function runScan(request: ScanRequest): ScanResponse {
   try {
     const context = new FormationContext(request.symbol, request.input, { trend: request.trend, entryRule: request.entryRule, rules: request.rules });
     const hits = scanFormations(context, request.at);
+    // FRM-77: die Zuordnung Stand → Eingaben überlebt das Kopieren aus dem Web Worker nicht; sie reist als Feld des Stands mit
+    for (const hit of hits) {
+      const status = hit.candidate.trade?.status;
+      const run = status && runOf(status);
+      if (status && run) status.run = run;
+    }
     const atr: ScanAtr = {};
     for (const tf of context.timeframes()) {
       const view = context.view(tf, request.at);

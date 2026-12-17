@@ -56,6 +56,11 @@ export interface TradeStatus {
   entryTime?: number;
   /** Öffnungszeit der Kerze `endIdx` (MT5-Sekunden, 1213-A30); nur bei beendetem Handel */
   endTime?: number;
+  /**
+   * Eingaben dieses Stands (`runOf`) als Daten. Nur die Suche im Web Worker setzt das Feld (`scanRun.ts`): die Zuordnung `runOf` geht beim Kopieren der Treffer verloren,
+   * die Seite braucht die Eingaben aber für „İşleme girdim“ (FRM-77: Kopie des Handels beim Worker, später `recheck`).
+   */
+  run?: TradeRun;
 }
 
 /** Stop-Ausnahme als Daten (1203-P1.7): `kind` nennt die mit `defineStopException` gebundene Regel, `params` ihre Zahlen; so rechnet `recheck` sie nach */

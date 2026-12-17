@@ -1133,7 +1133,7 @@ test.describe('FRM-27 Formationsalarm', () => {
     await alarmShow(page).click();
     await expect(page.getByTestId('formation-form-GAR')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('timeframe-H4')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByTestId('candidate-item').first()).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('candidate-item').first().getByTestId('candidate-select')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('Die Sammelmeldung hat keinen Anzeigen-Knopf', { tag: '@FRM-27' }, async ({ page, worker }) => {

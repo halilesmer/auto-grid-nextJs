@@ -1,0 +1,84 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { toast } from '@/components/ui/animated-toast';
+import { orderKeyOf, pillOf, pipsBetween, recordOfHit, resultPipsOf, tradeKeyOf, type EnteredMark, type PillInfo } from '@/lib/formation/enteredTrade';
+import type { ScanHit } from '@/lib/formation/scan';
+import type { FormationBar } from '@/lib/formation/types';
+import { useEnteredTradesStore } from '@/store/useEnteredTradesStore';
+
+export interface Balloon {
+  hit: ScanHit;
+  info: PillInfo;
+  /** Pille: Viewport-Koordinaten unter der Pille */
+  x: number;
+  y: number;
+}
+
+/**
+ * Karte „İşleme girdim“ (FRM-77): Zustand jedes Treffers, Ballon, Schreiben der Kennzeichen und die Füllung (Emir → Handel).
+ * `bars`: Kerzen der Zeiteinheit des Charts (zum Nachrechnen des Stands beim Schreiben); `price`: Schluss der laufenden M15-Kerze.
+ */
+export function useEnteredCard({ symbol, hits, bars, barsTf, price, digits, nowSec }: {
+  symbol: string | null;
+  hits: readonly ScanHit[];
+  bars: readonly FormationBar[] | undefined;
+  barsTf: string | null;
+  price: number | null;
+  digits: number | null;
+  nowSec: () => number;
+}) {
+  const marks = useEnteredTradesStore((s) => s.marks);
+  const store = useEnteredTradesStore;
+  const [balloon, setBalloon] = useState<Balloon | null>(null);
+  const list = useMemo(() => marks ?? [], [marks]);
+
+  const infoOf = useCallback((hit: ScanHit): PillInfo | null => (symbol && marks ? pillOf(hit, symbol, list) : null), [symbol, marks, list]);
+
+  // Füllung: die Suche zeigt den eingegangenen Handel eines Emirs → das Kennzeichen wandert auf den Handelsschlüssel (die Zeit kommt von der Einstiegskerze).
+  // Die Favoriten- und Alarm-Suche (FormationScanRunner) ruft dieselbe Aktion für ihre Produkte.
+  useEffect(() => {
+    if (symbol && marks && hits.length > 0) void store.getState().fillFromHits(symbol, hits, barsTf, bars);
+  }, [symbol, marks, hits, bars, barsTf, store]);
+
+  const close = useCallback(() => setBalloon(null), []);
+  const open = useCallback((hit: ScanHit, rect: DOMRect) => {
+    const info = infoOf(hit);
+    if (info) setBalloon({ hit, info, x: rect.left, y: rect.bottom + 6 });
+  }, [infoOf]);
+
+  /** Ergebnis des Handels beim aktuellen Preis in Pip (bei 3 oder 5 Nachkommastellen, sonst Preisabstand) */
+  const resultNow = useMemo(() => {
+    if (!balloon || price === null) return null;
+    const entry = balloon.hit.candidate.trade?.entry;
+    if (entry == null) return null;
+    return { price, pips: pipsBetween(entry, price, balloon.hit.candidate.side, digits), distance: Math.abs(price - entry) };
+  }, [balloon, price, digits]);
+
+  const actions = useMemo(() => {
+    const done = (ok: boolean) => ok && setBalloon(null);
+    return {
+      orderYes: async (hit: ScanHit) => {
+        if (!symbol || hit.candidate.trade?.entry == null) return;
+        done(await store.getState().put({ kind: 'order', state: 'entered', source: 'card', marked_at: Math.floor(nowSec()), order_key: orderKeyOf(hit, symbol), symbol, form: hit.form, tf: hit.tf, side: hit.candidate.side, order_price: hit.candidate.trade.entry }));
+      },
+      tradeAnswer: async (hit: ScanHit, entered: boolean) => {
+        if (!symbol) return;
+        const rec = recordOfHit(hit, symbol, hit.tf === barsTf ? bars : undefined);
+        if (!rec) return toast.error(`${symbol}`);
+        done(await store.getState().put({ kind: 'trade', state: entered ? 'entered' : 'declined', source: 'card', marked_at: Math.floor(nowSec()), trade: rec }));
+      },
+      movedYes: async (mark: EnteredMark, to: number) => done(await store.getState().orderPrice(mark.key, to)),
+      movedKeep: async (mark: EnteredMark, to: number) => done(await store.getState().keepPrice(mark.key, to)),
+      remove: async (mark: EnteredMark) => done(await store.getState().remove(mark.key)),
+      unfill: async (mark: EnteredMark) => done(await store.getState().unfill(mark.key)),
+      exit: async (mark: EnteredMark) => {
+        const rec = mark.trade;
+        if (!rec || price === null) return;
+        done(await store.getState().exit({ key: mark.key, price, time: Math.floor(nowSec()), result_pips: pipsBetween(rec.entry, price, rec.side, digits) }));
+      },
+    };
+  }, [symbol, bars, barsTf, price, digits, nowSec, store]);
+
+  return { infoOf, balloon, open, close, resultNow, actions, tradeKeyOf, resultPipsOf };
+}
