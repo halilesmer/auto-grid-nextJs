@@ -16,6 +16,7 @@ import { scanFormations } from '../../src/lib/formation/scan';
 import type { Candidate } from '../../src/lib/formation/types';
 import { D1, H1, H4, M15, M5, barsOf, mirror, plain, zig, type Row } from '../fixtures/formation-rows';
 import { AT, M, N, U, atOf, harmonic, lowerRows, makeRun, state, type At } from '../fixtures/formation-harmonic';
+import { SIG38_WAIT } from '../../src/lib/formation/xabcd';
 import { FIXTURE_TREND } from '../fixtures/formation-trend';
 
 const bat = (name: string, fn: () => void) => test(name, { tag: '@FRM-07' }, fn);
@@ -155,9 +156,9 @@ test.describe('A15.2 (SIG-38): volumenstarke Kerze gegen den Trade vor der Berü
     expect(state(c, 'BAT-08')).toBe(M);
     expect(state(c, 'BAT-11')).not.toBe(M);
   });
-  bat('breite Kerze gegen den Kauf direkt vor der Berührung: kein Einstieg, der Handelsblock nennt SIG-38, das Urteil bleibt', () => {
+  bat('breite Kerze gegen den Kauf direkt vor der Berührung: kein Einstieg an der Berührung, die Formation wartet auf die Umkehrkerze, der Handelsblock nennt SIG-38 (1216-A14.1.2)', () => {
     const c = run(withWide(rows(), AT_LONG.d! - 1));
-    expect([c.trade!.entry, c.trade!.stop, c.trade!.tp1, c.trade!.reason]).toEqual([null, null, null, { entry: 'SIG-38', stop: 'SIG-38', tp1: 'SIG-38' }]);
+    expect([c.trade!.entry, c.trade!.stop, c.trade!.tp1, c.trade!.reason]).toEqual([null, null, null, { entry: SIG38_WAIT, stop: SIG38_WAIT, tp1: SIG38_WAIT }]);
     expect([c.verdict, c.invalidBy]).toEqual([run(rows()).verdict, run(rows()).invalidBy]);
     expect(c.drawings.map((d) => d.id)).not.toContain('Z-BAT-09');
     expect(c.drawings.map((d) => d.id)).not.toContain('Z-BAT-07');
@@ -182,10 +183,9 @@ test.describe('A15.2 (SIG-38): volumenstarke Kerze gegen den Trade vor der Berü
     expect(list[0].trade!.entryIdx).toBe(AT_LONG.d);
     for (const [i, c] of list.entries()) expect(c.trade!.entryIdx, `Schluss ${i}`).toBe(AT_LONG.d);
   });
-  bat('ein am Einstieg verhinderter Handel bleibt verhindert (Regel B)', () => {
+  bat('eine gesperrte Formation wartet zu den späteren Schlüssen weiter (nicht verborgen, kein Einstieg an der Berührung)', () => {
     const list = searched(withWide(rows(), AT_LONG.d! - 1));
-    expect(list[0].trade!.reason.entry).toBe('SIG-38');
-    for (const [i, c] of list.entries()) expect(c.trade?.entryIdx, `Schluss ${i}`).toBeUndefined();
+    for (const [i, c] of list.entries()) expect([c.trade!.reason.entry, c.trade?.entryIdx], `Schluss ${i}`).toEqual([SIG38_WAIT, undefined]);
   });
 });
 

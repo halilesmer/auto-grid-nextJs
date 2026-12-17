@@ -16,6 +16,7 @@ import { wideRange } from './indicators';
 import { defineStopTightening } from './tradeStatus';
 import { exemptFor, settle } from './settle';
 import { ABCD_PARAMS, BAT_PARAMS, HARMONIC_PARAMS, type ContextTimeframe } from './params';
+import { entryByTurn, withHarmonicTrade, type HarmonicEntry } from './harmonicEntry';
 import { frozenEntryDrawings, frozenStopDrawings, harmonicFreeze, harmonicStop, harmonicTargetEnd, harmonicTrade, withTrade, type HarmonicFreeze } from './tradeApply';
 import { dirSide, higherTrendTf, type Env } from './reasons';
 import {
@@ -31,8 +32,8 @@ import {
   lenAB,
   levelXA,
   lowerReversal,
-  sig38BlocksAtTouch,
-  SIG38_NO_TRADE,
+  sig38VetoAtTouch,
+  SIG38_WAIT,
   oneMove,
   alternates,
   reaches,
@@ -162,11 +163,14 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   const touch = reached ? harmonicFreeze(bars, s, dLevel, HARMONIC_PARAMS.touchPips * pip, true) : null;
   // 1209-A15.2 (SIG-38, E-4): eine volumenstarke Kerze gegen den Trade vor der Berührung verbietet den Einstieg, außer BAT-08 und BAT-11 gelten beide
   const stateAt = (id: string) => checks.find((k) => k.id === id)!.state;
-  const blocked = sig38BlocksAtTouch(env, tf, s, touch, d && reached ? d.price : dLevel, reached, stateAt('BAT-08'), stateAt('BAT-11'));
-  const freeze = blocked ? null : touch;
+  // 1216-A14.1.2: gesperrt, wartet die Formation auf die Umkehrkerze (wie Butterfly und Crab); die Sperre gilt mit allem, was an der Berührung bekannt war (`sig38VetoAtTouch`)
+  const vetoed = sig38VetoAtTouch(env, tf, s, touch, stateAt('BAT-08'));
+  const turn = vetoed ? entryByTurn(env, tf, s, HARMONIC_PARAMS.targets, touch!.idx, SIG38_WAIT, null, false) : null;
+  const plain = vetoed ? null : touch;
+  const freeze = turn ? (turn.lines?.freeze ?? null) : plain;
   // C-Bruch vor dem Einstieg (1213-A3); ohne Einstieg (gesperrt oder D nicht berührt) zählt jeder Wechsel nach C
   add('BAT-20', flag(harmonicBreaksC(trend, s, freeze?.idx)));
-  const drawings = drawingsOf(env, tf, s, dLevel, reached, freeze);
+  const drawings = drawingsOf(env, tf, s, dLevel, reached, freeze, turn);
   const withDrawings = checks.map((k) => ({
     ...k,
     drawings: [...new Set(drawings.filter((z) => z.rules.includes(k.id)).map((z) => z.id))],
@@ -180,7 +184,7 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   const invalidBy = checks.filter(causesInvalid).map((k) => k.id);
   let verdict: Verdict = 'valid';
   if (invalidBy.length > 0) verdict = 'invalid';
-  else if (stateOf('BAT-07') === 'unmet') verdict = 'forming';
+  else if (stateOf('BAT-07') === 'unmet' || turn?.waiting) verdict = 'forming';
   verdict = settle(verdict, withDrawings, exemptFor('BAT', withDrawings));
 
   const points: Candidate['points'] = {
@@ -191,7 +195,8 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   };
   if (d) points.D = anchorAt(bars, d.idx, d.price);
   const candidate: Candidate = { code: 'BAT', side, tf, points, checks: withDrawings, drawings, verdict, invalidBy };
-  const input = blocked ? SIG38_NO_TRADE : harmonicTrade(a, d ?? null, reached, HARMONIC_PARAMS.targets, 'BAT-07', freeze);
+  if (turn) return withHarmonicTrade(candidate, env, tf, turn);
+  const input = harmonicTrade(a, d ?? null, reached, HARMONIC_PARAMS.targets, 'BAT-07', freeze);
   const tighten = { kind: 'engulf', params: { level: dLevel, tol: HARMONIC_PARAMS.touchPips * pip } };
   const traded = withTrade(candidate, env, tf, input, false, freeze ? { entryIdx: freeze.idx, from: a.price, targets: HARMONIC_PARAMS.targets, tighten } : undefined);
   return movedStopDrawings(traded, bars);
@@ -210,7 +215,7 @@ function movedStopDrawings(c: Candidate, bars: readonly FormationBar[]): Candida
   return { ...c, drawings };
 }
 
-function drawingsOf(env: Env, tf: ContextTimeframe, s: XabcdShape, dLevel: number, reached: boolean, freeze: HarmonicFreeze | null): Drawing[] {
+function drawingsOf(env: Env, tf: ContextTimeframe, s: XabcdShape, dLevel: number, reached: boolean, freeze: HarmonicFreeze | null, turn: HarmonicEntry | null): Drawing[] {
   const bars = env.views.get(tf)!.bars;
   const lastTime = bars[bars.length - 1].time;
   const { x, a, b, c, d, side, abcd } = s;
@@ -246,13 +251,13 @@ function drawingsOf(env: Env, tf: ContextTimeframe, s: XabcdShape, dLevel: numbe
     out.push({
       id: 'Z-BAT-06',
       tool: 'fib',
-      anchors: [anchorAt(bars, a.idx, a.price), anchorAt(bars, d.idx, harmonicTargetEnd(a, d, freeze, t.stop))],
+      anchors: [anchorAt(bars, a.idx, a.price), anchorAt(bars, d.idx, turn?.lines ? turn.fibEnd! : harmonicTargetEnd(a, d, freeze, t.stop))],
       levels: [t.tp1, t.tp2],
       rules: TRADE_RULES,
       side,
     });
     // Der Stop ist eingefroren und steht als eigene Linie, nicht als Level der mitlaufenden Ziel-Fib
-    if (freeze) out.push(...frozenStopDrawings(['Z-BAT-07', 'Z-BAT-08'], bars, freeze, harmonicStop(a, freeze, t.stop), side));
+    if (freeze) out.push(...frozenStopDrawings(['Z-BAT-07', 'Z-BAT-08'], bars, freeze, turn?.lines ? turn.lines.stop : harmonicStop(a, freeze, t.stop), side));
     if (freeze) out.push(...frozenEntryDrawings(['Z-BAT-09', 'Z-BAT-10'], bars, freeze, side));
   }
   return out;

@@ -954,26 +954,29 @@ export function sig38Blocks(
 }
 
 /**
- * SIG-38 für Gartley und Bat: entschieden wird nur zum Schluss der Berührungskerze (wie ABCD-27): ein eingegangener Handel verschwindet später nicht;
- * ein am Einstieg verhinderter bleibt nach Regel B (1122-A3.2) verborgen. Eine Umgebung ohne Zonen (frühere Schlüsse, Handelsbuch) misst die Zone
- * (`price`) in der vollen Umgebung desselben Schlusses, wie die Suche.
+ * SIG-38 für Gartley und Bat (1216-A14.1.2): entschieden wird an der Berührung, mit allem, was zum Schluss der Berührungskerze bekannt war: die volumenstarke Kerze davor
+ * und die Zonen-Ausnahme. Spätere Kerzen ändern das nicht (kausal): ein gesperrter Einstieg wartet weiter auf die Umkehrkerze, ein eingegangener Handel verschwindet nicht,
+ * auch wenn D weiterläuft und die Zone dann nicht mehr am D liegt. Zum Schluss der Berührungskerze ist `env` die Umgebung dieses Schlusses; später die Umgebung der Berührung
+ * (`buildEnv`), D und Preis sind dann die der Berührung (`touchEnd`).
  */
-export function sig38BlocksAtTouch(
+export function sig38VetoAtTouch(
   env: Env,
   tf: ContextTimeframe,
   s: XabcdShape,
-  touch: { idx: number } | null,
-  price: number,
-  reached: boolean,
+  touch: { idx: number; touchEnd: number } | null,
   abcdState: CheckState,
-  zoneState: CheckState,
 ): boolean {
+  if (touch === null) return false;
   const view = env.views.get(tf)!;
-  if (touch === null || touch.idx !== view.bars.length - 1) return false;
   return sig38Blocks(view, s.es, touch.idx, abcdState, () => {
-    const full = env.withZones ? env.withZones() : env;
-    if (!full) return zoneState;
-    return zonesNear(full, tf, s, price, 0, reached).length > 0 ? 'met' : 'unmet';
+    const atLast = touch.idx === view.bars.length - 1;
+    let at: typeof env | null = null;
+    if (atLast) at = env;
+    else if (env.ctx) at = buildEnv(env.ctx, view.bars[touch.idx].time + TIMEFRAME_SEC[tf], tf);
+    const full = at && (at.withZones ? at.withZones() : at);
+    if (!full) return 'unmet';
+    const atTouch = { ...s, d: { ...s.d!, idx: touch.idx, price: touch.touchEnd } };
+    return zonesNear(full, tf, atTouch, touch.touchEnd, 0, true).length > 0 ? 'met' : 'unmet';
   });
 }
 

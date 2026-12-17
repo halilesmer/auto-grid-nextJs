@@ -14,7 +14,7 @@ import { FormationContext, type ContextInput } from '../../src/lib/formation/con
 import { checkBatCandidate } from '../../src/lib/formation/batChecks';
 import { checkGarCandidate, GAR_CHECK_IDS, sig38Blocks } from '../../src/lib/formation/garChecks';
 import { buildEnv } from '../../src/lib/formation/reasons';
-import { higherAgainst } from '../../src/lib/formation/xabcd';
+import { higherAgainst, SIG38_WAIT } from '../../src/lib/formation/xabcd';
 import type { ContextTimeframe } from '../../src/lib/formation/params';
 import type { Candidate, CheckState } from '../../src/lib/formation/types';
 import { D1, END, H1, H4, M15, M5, barsOf, mirror, plain, walk, zig, type Row } from '../fixtures/formation-rows';
@@ -35,7 +35,8 @@ test.describe('A9.1: M15 ohne Ausschluss', () => {
     expect(GAR_CHECK_IDS.slice(-4)).toEqual(['GAR-21', 'GAR-22', 'GAR-23', 'GAR-24']);
   });
   frm('Gartley in M15 ist gültig wie in H4; Bat in M15 ist nicht mehr ausgeschlossen', () => {
-    const gar = runGar({ M15: BASE }, AT, { tf: 'M15' });
+    // BASE hat einen steilen D-Zug (SIG-38): die Umkehrkerze der tieferen Zeiteinheit (M5) gibt der Gartley den Einstieg (1216-A14.1.2)
+    const gar = runGar({ M15: BASE, M5: lowerRows(AT, 106.41, true, M15 / M5) }, AT, { tf: 'M15' });
     expect(gar.checks.some((c) => c.id === 'GAR-20')).toBe(false);
     expect(gar.verdict).toBe('valid');
     expect(gar.invalidBy).toEqual([]);
@@ -49,7 +50,7 @@ test.describe('A9.1: M15 ohne Ausschluss', () => {
 // ---- A9.2: GAR-08 ------------------------------------------------------------------------------------------------
 
 test.describe('A9.2: C bis 0.886 (GAR-16), nicht bis 0.728', () => {
-  const at = (c: number) => runGar({ H4: harmonic([100, 130, 111.46, c, 106.41]) });
+  const at = (c: number) => runGar({ H4: harmonic([100, 130, 111.46, c, 106.41]), H1: lowerRows(AT, 106.41, true) });
   frm('C an 0.8 und 0.85 von A → B: GAR-08 ☑, GAR-06 ☐, gültig', () => {
     for (const c of [126.29, 127.22]) {
       const cand = at(c);
@@ -232,10 +233,10 @@ test.describe('E-6 (SIG-38): volumenstarke Kerze gegen den Trade vor der Berühr
     expect(state(c, 'GAR-08')).toBe(M);
     expect(state(c, 'GAR-10')).not.toBe(M);
   });
-  frm('breite Kerze gegen den Kauf direkt vor der Berührung: kein Einstieg, der Handelsblock nennt SIG-38', () => {
+  frm('breite Kerze gegen den Kauf direkt vor der Berührung: kein Einstieg an der Berührung, die Formation wartet auf die Umkehrkerze, der Handelsblock nennt SIG-38 (1216-A14.1.2)', () => {
     const c = run(withWide(rows(), AT_LONG.d! - 1));
-    expect(noEntry(c)).toEqual({ entry: null, stop: null, tp1: null, reason: { entry: 'SIG-38', stop: 'SIG-38', tp1: 'SIG-38' } });
-    // das Urteil bleibt, die Zeichnungen von Einstieg und Stop fehlen
+    expect(noEntry(c)).toEqual({ entry: null, stop: null, tp1: null, reason: { entry: SIG38_WAIT, stop: SIG38_WAIT, tp1: SIG38_WAIT } });
+    // sie wird nicht ungültig, sondern bleibt im Aufbau; die Zeichnungen von Einstieg und Stop fehlen
     expect([c.verdict, c.invalidBy]).toEqual([run(rows()).verdict, run(rows()).invalidBy]);
     expect(c.drawings.map((d) => d.id)).not.toContain('Z-GAR-09');
     expect(c.drawings.map((d) => d.id)).not.toContain('Z-GAR-07');
@@ -249,13 +250,13 @@ test.describe('E-6 (SIG-38): volumenstarke Kerze gegen den Trade vor der Berühr
   frm('Verkauf (Spiegel): eine breite, steigende Kerze davor blockiert', () => {
     const mirrored = mirror(withWide(rows(), AT_LONG.d! - 1));
     const c = runGar({ H4: upToD(mirrored) }, AT_LONG, { buy: false });
-    expect(c.trade!.reason.entry).toBe('SIG-38');
+    expect(c.trade!.reason.entry).toBe(SIG38_WAIT);
     expect(c.trade!.entry).toBeNull();
   });
   frm('GAR-08 ☐ hebt die Ausnahme nicht auf: C an 0.3 mit breiter Kerze bleibt ohne Einstieg', () => {
     const c = run(withWide(rows([100, 130, 111.46, 117.02, 106.41]), AT_LONG.d! - 1));
     expect(state(c, 'GAR-08')).toBe(N);
-    expect(c.trade!.reason.entry).toBe('SIG-38');
+    expect(c.trade!.reason.entry).toBe(SIG38_WAIT);
   });
 
   frm('Ausnahme Cross-Zone: GAR-08 ☑ und GAR-10 ☑ heben die Blockade auf, jede andere Kombination nicht', () => {
@@ -291,14 +292,25 @@ test.describe('E-6 (SIG-38): volumenstarke Kerze gegen den Trade vor der Berühr
     }
   });
 
-  frm('ein am Einstieg verhinderter Handel bleibt verhindert: zu den späteren Schlüssen zeigt die Suche keinen Einstieg (Regel B)', () => {
+  frm('mit einer Umkehrkerze am D steigt die gesperrte Formation am Schluss der Umkehrkerze ein und ist gültig (1216-A14.1.2)', () => {
+    // BASE: steiler D-Zug mit volumenstarker Kerze vor der Berührung, sonst gültig
+    const waiting = runGar({ H4: BASE, H1: lowerRows(AT, 106.41, false) });
+    expect([waiting.verdict, waiting.trade!.entry, waiting.trade!.reason.entry]).toEqual(['forming', null, SIG38_WAIT]);
+    const c = runGar({ H4: BASE, H1: lowerRows(AT, 106.41, true) });
+    expect(c.verdict).toBe('valid');
+    expect(c.trade!.entryIdx).toBe(AT.d);
+    expect(c.trade!.entry).not.toBeNull();
+    expect(c.trade!.reason.entry).toBeUndefined();
+  });
+
+  frm('eine gesperrte Formation wartet zu den späteren Schlüssen weiter (nicht verborgen, kein Einstieg an der Berührung)', () => {
     const rowsAll = [...upToD(withWide(rows(), AT_LONG.d! - 1)), ...Array.from({ length: 4 }, () => plain(106.5, 107))];
     const bars = barsOf(rowsAll, H4);
     const ctx = new FormationContext('TEST', { H4: { bars, missing: [] } } as ContextInput, { trend: FIXTURE_TREND });
     const shown = (i: number) => scanFormations(ctx, bars[i].time + 4 * 3600, ['GAR']).find((h) => h.form === 'GAR')!.candidate;
     for (let i = AT_LONG.d! - 1; i < bars.length; i++) {
       const c = shown(i);
-      if (i === AT_LONG.d!) expect(c.trade!.reason.entry, `Schluss ${i}`).toBe('SIG-38');
+      if (i >= AT_LONG.d!) expect(c.trade!.reason.entry, `Schluss ${i}`).toBe(SIG38_WAIT);
       expect(c.trade!.entryIdx, `Schluss ${i}`).toBeUndefined();
     }
   });

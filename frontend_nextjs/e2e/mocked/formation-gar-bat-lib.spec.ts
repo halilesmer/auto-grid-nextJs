@@ -49,6 +49,9 @@ interface At {
 }
 const LEGS = [18, 4, 4, 4];
 const AT: At = { x: 2, a: 20, b: 24, c: 28, d: 32 };
+/** Umkehrkerze am D: BAT_BASE (steiler D-Zug) hat eine volumenstarke Kerze vor der Berührung (SIG-38); ohne Umkehrkerze steht die Formation im Aufbau (1216-A14.1.2), mit ihr ist sie gültig */
+const TURN_BAT = lowerRows(AT, 103.42, true);
+const TURN_GAR = lowerRows(AT, 106.41, true);
 
 interface Options {
   /** Kauf-Formation (X, B, D sind Tiefs); false für das Spiegelbild */
@@ -475,7 +478,7 @@ test.describe('GAR und BAT: Abgrenzung, Urteil und Zeichnungen', () => {
     const bat = run('BAT', { H4: GAR_BASE });
     expect([state(gar, 'GAR-03'), state(bat, 'BAT-14'), bat.verdict]).toEqual([M, M, 'invalid']);
     const gar2 = run('GAR', { H4: BAT_BASE });
-    const bat2 = run('BAT', { H4: BAT_BASE });
+    const bat2 = run('BAT', { H4: BAT_BASE, H1: TURN_BAT });
     expect([state(gar2, 'GAR-03'), state(bat2, 'BAT-14'), state(bat2, 'BAT-05')]).toEqual([N, N, M]);
     expect(gar2.verdict).toBe('invalid');
     expect(bat2.verdict).toBe('valid');
@@ -486,13 +489,13 @@ test.describe('GAR und BAT: Abgrenzung, Urteil und Zeichnungen', () => {
     expect(run('GAR', { H4: GAR_D_SHORT }).verdict).toBe('forming');
     expect(run('GAR', { H4: GAR_CLOSE_X }).verdict).toBe('invalid');
     // C an 0.8 ist erlaubt (1208-A9.2); erst C an 0.9 (GAR-16) schließt aus
-    expect(run('GAR', { H4: GAR_C_DEEP }).verdict).toBe('valid');
+    expect(run('GAR', { H4: GAR_C_DEEP, H1: TURN_GAR }).verdict).toBe('valid');
     expect(run('GAR', { H4: GAR_C_886 }).verdict).toBe('invalid');
     expect(run('GAR', { H4: GAR_C_SHALLOW }).verdict).toBe('invalid');
   });
 
   frm('Urteil Bat: gültig, im Aufbau ohne D, ungültig mit Ausschluss', () => {
-    expect(run('BAT', { H4: BAT_BASE }).verdict).toBe('valid');
+    expect(run('BAT', { H4: BAT_BASE, H1: TURN_BAT }).verdict).toBe('valid');
     expect(run('BAT', { H4: BAT_D_SHORT }).verdict).toBe('forming');
     expect(run('BAT', { H4: BAT_CLOSE_X }).verdict).toBe('invalid');
     expect(run('BAT', { H4: BAT_B_DEEP }).verdict).toBe('invalid');
@@ -527,7 +530,7 @@ test.describe('GAR und BAT: Abgrenzung, Urteil und Zeichnungen', () => {
   });
 
   frm('Zeichnungen: Z-BAT 01 bis Z-BAT 05 immer, Z-BAT 06 nur mit erreichtem D', () => {
-    const ok = run('BAT', { H4: BAT_BASE });
+    const ok = run('BAT', { H4: BAT_BASE, H1: TURN_BAT });
     expect(ok.drawings.map((d) => d.id)).toEqual(['Z-BAT-01', 'Z-BAT-02', 'Z-BAT-03', 'Z-BAT-04', 'Z-BAT-05', 'Z-BAT-06', 'Z-BAT-07', 'Z-BAT-08', 'Z-BAT-09', 'Z-BAT-10']);
     const short = run('BAT', { H4: BAT_D_SHORT });
     expect(short.drawings.map((d) => d.id)).toEqual(['Z-BAT-01', 'Z-BAT-02', 'Z-BAT-03', 'Z-BAT-04', 'Z-BAT-05']);
@@ -559,9 +562,17 @@ test.describe('GAR und BAT: Abgrenzung, Urteil und Zeichnungen', () => {
     expect(c.points.D).toEqual({ time: 33 * H4, price: 103.42 });
   });
 
-  frm('SIG-38: der steile D-Zug von BAT_BASE bringt keinen Einstieg (volumenstarke Kerze gegen den Kauf, BAT-11 ☐ hebt nicht auf)', () => {
+  frm('SIG-38: der steile D-Zug von BAT_BASE bringt keinen Einstieg an der Berührung, die Formation wartet auf die Umkehrkerze (volumenstarke Kerze gegen den Kauf, BAT-11 ☐ hebt nicht auf; 1216-A14.1.2)', () => {
     const c = run('BAT', { H4: BAT_BASE.slice(0, AT.d! + 1) });
-    expect([state(c, 'BAT-08'), state(c, 'BAT-11'), c.trade!.entry, c.trade!.reason.entry]).toEqual([M, N, null, 'SIG-38']);
+    expect([state(c, 'BAT-08'), state(c, 'BAT-11'), c.trade!.entry, c.trade!.reason.entry, c.verdict]).toEqual([M, N, null, 'SIG-38.wait', 'forming']);
+  });
+
+  frm('SIG-38 mit Umkehrkerze am D: die gesperrte Bat steigt am Schluss der Umkehrkerze ein und ist gültig; ohne sie wartet sie (1216-A14.1.2)', () => {
+    const waiting = run('BAT', { H4: BAT_BASE.slice(0, AT.d! + 1), H1: lowerRows(AT, 103.42, false) });
+    expect([waiting.verdict, waiting.trade!.entry, waiting.trade!.reason.entry]).toEqual(['forming', null, 'SIG-38.wait']);
+    const c = run('BAT', { H4: BAT_BASE.slice(0, AT.d! + 1), H1: TURN_BAT });
+    expect([c.verdict, c.trade!.entryIdx]).toEqual(['valid', AT.d]);
+    expect(c.trade!.entry).not.toBeNull();
   });
 
   frm('Ohne vier Wendepunkte gibt es keine Formation: alles nicht messbar, im Aufbau', () => {
@@ -793,6 +804,6 @@ test.describe('GAR und BAT: Abdeckung', () => {
 
 for (const [code, base] of [['GAR', GAR_BASE], ['BAT', BAT_BASE]] as const) {
   test(`Handelsblock ${code}: Einstieg am D, Ziel und Stop aus der Fib A → D; keine Veto-Zeile`, { tag: ['@FRM-39', '@FRM-40'] }, () => {
-    expectTradeShape(run(code, { H4: base }), { veto: false });
+    expectTradeShape(run(code, code === 'BAT' ? { H4: base, H1: TURN_BAT } : { H4: base }), { veto: false });
   });
 }

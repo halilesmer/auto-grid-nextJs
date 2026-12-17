@@ -242,7 +242,8 @@ t39('pipSizeOf: 10 × Punkt bei 3 oder 5 Nachkommastellen, sonst null', () => {
 const H_LEGS = [18, 4, 4, 4];
 const H_AT = { x: 2, a: 20, b: 24, c: 28 };
 const GAR_ROWS = zig([100, 130, 111.46, 122.92, 106.41], H_LEGS, 3);
-const BAT_ROWS = zig([100, 130, 115, 120.8, 103.42], H_LEGS, 3);
+// Bat: längerer D-Zug, damit keine volumenstarke Kerze vor der Berührung steht (SIG-38 wartet sonst auf die Umkehrkerze, 1216-A14.1.2); der Einstieg liegt am D-Level
+const BAT_ROWS = zig([100, 130, 115, 120.8, 103.42], [18, 4, 4, 12], 3);
 // Butterfly und Crab: langer, gleichmäßiger Zug C → D, Einstieg an der Berührung (RSI am D im Extrem, 1209-A16.1)
 const TOUCH_LEGS = [10, 30, 6, 40];
 const BUT_ROWS = harmonic([100, 130, 106, 120.16, 91.8], TOUCH_LEGS);

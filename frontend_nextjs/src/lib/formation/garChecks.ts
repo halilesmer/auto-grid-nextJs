@@ -13,6 +13,7 @@ import { nearEdge } from './cdt';
 import { divergenceOf, rsiExtreme } from './sig';
 import { exemptFor, settle } from './settle';
 import { ABCD_PARAMS, FIB_PARAMS, GAR_PARAMS, HARMONIC_PARAMS, type ContextTimeframe } from './params';
+import { entryByTurn, withHarmonicTrade, type HarmonicEntry } from './harmonicEntry';
 import { frozenEntryDrawings, frozenStopDrawings, harmonicFreeze, harmonicStop, harmonicTargetEnd, harmonicTrade, withTrade, type HarmonicFreeze } from './tradeApply';
 import { dirSide, higherTrendTf, type Env } from './reasons';
 import {
@@ -28,8 +29,8 @@ import {
   lowerReversal,
   ids,
   lenAB,
-  sig38BlocksAtTouch,
-  SIG38_NO_TRADE,
+  sig38VetoAtTouch,
+  SIG38_WAIT,
   levelAB,
   alternates,
   reaches,
@@ -160,11 +161,14 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   // 1209-E-6 (SIG-38): eine volumenstarke Kerze gegen den Trade vor der Berührung verbietet den Einstieg, außer GAR-08 und GAR-10 gelten beide (Cross-Zone).
   // Kein Einstieg: kein Handel und keine Einfrierung, der Handelsblock nennt SIG-38 als Grund. Das Urteil der Formation bleibt.
   // Entscheidung nur zum Schluss der Berührungskerze (wie ABCD-27): ein eingegangener Handel verschwindet später nicht; ein am Einstieg verhinderter bleibt nach Regel B (1122-A3.2) verborgen.
-  const blocked = sig38BlocksAtTouch(env, tf, s, touch, d && reached ? d.price : dTarget, reached, stateOfId(checks, 'GAR-08'), stateOfId(checks, 'GAR-10'));
-  const freeze = blocked ? null : touch;
+  // 1216-A14.1.2: gesperrt, wartet die Formation auf die Umkehrkerze (wie Butterfly und Crab); die Sperre gilt mit allem, was an der Berührung bekannt war (`sig38VetoAtTouch`)
+  const vetoed = sig38VetoAtTouch(env, tf, s, touch, stateOfId(checks, 'GAR-08'));
+  const turn = vetoed ? entryByTurn(env, tf, s, HARMONIC_PARAMS.targets, touch!.idx, SIG38_WAIT, null, false) : null;
+  const plain = vetoed ? null : touch;
+  const freeze = turn ? (turn.lines?.freeze ?? null) : plain;
   // C-Bruch vor dem Einstieg (1213-A3); ohne Einstieg (gesperrt oder D nicht berührt) zählt jeder Wechsel nach C
   add('GAR-24', flag(harmonicBreaksC(trend, s, freeze?.idx)));
-  const drawings = drawingsOf(env, tf, s, dTarget, reached, freeze);
+  const drawings = drawingsOf(env, tf, s, dTarget, reached, freeze, turn);
   const withDrawings = checks.map((k) => ({
     ...k,
     drawings: [...new Set(drawings.filter((z) => z.rules.includes(k.id)).map((z) => z.id))],
@@ -178,7 +182,7 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   const invalidBy = checks.filter(causesInvalid).map((k) => k.id);
   let verdict: Verdict = 'valid';
   if (invalidBy.length > 0) verdict = 'invalid';
-  else if (stateOf('GAR-05') === 'unmet') verdict = 'forming';
+  else if (stateOf('GAR-05') === 'unmet' || turn?.waiting) verdict = 'forming';
   verdict = settle(verdict, withDrawings, exemptFor('GAR', withDrawings));
 
   const points: Candidate['points'] = {
@@ -189,11 +193,12 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   };
   if (d) points.D = anchorAt(bars, d.idx, d.price);
   const candidate: Candidate = { code: 'GAR', side, tf, points, checks: withDrawings, drawings, verdict, invalidBy };
-  const input = blocked ? SIG38_NO_TRADE : harmonicTrade(a, d ?? null, reached, HARMONIC_PARAMS.targets, 'GAR-05', freeze);
+  if (turn) return withHarmonicTrade(candidate, env, tf, turn);
+  const input = harmonicTrade(a, d ?? null, reached, HARMONIC_PARAMS.targets, 'GAR-05', freeze);
   return withTrade(candidate, env, tf, input, false, freeze ? { entryIdx: freeze.idx, from: a.price, targets: HARMONIC_PARAMS.targets } : undefined);
 }
 
-function drawingsOf(env: Env, tf: ContextTimeframe, s: XabcdShape, dTarget: number, reached: boolean, freeze: HarmonicFreeze | null): Drawing[] {
+function drawingsOf(env: Env, tf: ContextTimeframe, s: XabcdShape, dTarget: number, reached: boolean, freeze: HarmonicFreeze | null, turn: HarmonicEntry | null): Drawing[] {
   const bars = env.views.get(tf)!.bars;
   const lastTime = bars[bars.length - 1].time;
   const { x, a, b, c, d, side, abcd } = s;
@@ -233,13 +238,13 @@ function drawingsOf(env: Env, tf: ContextTimeframe, s: XabcdShape, dTarget: numb
     out.push({
       id: 'Z-GAR-06',
       tool: 'fib',
-      anchors: [anchorAt(bars, a.idx, a.price), anchorAt(bars, d.idx, harmonicTargetEnd(a, d, freeze, t.stop))],
+      anchors: [anchorAt(bars, a.idx, a.price), anchorAt(bars, d.idx, turn?.lines ? turn.fibEnd! : harmonicTargetEnd(a, d, freeze, t.stop))],
       levels: [t.tp1, t.tp2],
       rules: TRADE_RULES,
       side,
     });
     // Der Stop ist eingefroren und steht als eigene Linie, nicht als Level der mitlaufenden Ziel-Fib
-    if (freeze) out.push(...frozenStopDrawings(['Z-GAR-07', 'Z-GAR-08'], bars, freeze, harmonicStop(a, freeze, t.stop), side));
+    if (freeze) out.push(...frozenStopDrawings(['Z-GAR-07', 'Z-GAR-08'], bars, freeze, turn?.lines ? turn.lines.stop : harmonicStop(a, freeze, t.stop), side));
     if (freeze) out.push(...frozenEntryDrawings(['Z-GAR-09', 'Z-GAR-10'], bars, freeze, side));
   }
   return out;
