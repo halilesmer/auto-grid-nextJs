@@ -3,7 +3,7 @@ date: 2026-12-16
 author: Claude
 type: plan
 status: open
-pr: []
+pr: [868]
 features: [FRM-77, FRM-78, FRM-79]
 areas: [frontend, worker, tests]
 ---
