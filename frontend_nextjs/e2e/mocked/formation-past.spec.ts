@@ -94,7 +94,7 @@ test.describe('FRM-38 Stand in der Vergangenheit', () => {
     await expect(page.getByTestId('formation-alarm')).toBeDisabled();
     await expect(page.getByTestId('favorites-live-tag')).toHaveText(msg('formation.fav.live'));
     // Ein Klick auf einen Favoriten öffnet das Produkt live: der Stand fällt weg
-    await page.locator('[data-testid="favorites-row"][data-symbol="GBPUSD"] button:not([data-testid="favorite-flag"])').click();
+    await page.locator('[data-testid="favorites-row"][data-symbol="GBPUSD"] button:not([data-testid="favorite-flag"]):not([data-testid="favorites-strip-toggle"])').click();
     await expect(page).toHaveURL(/symbol=GBPUSD/);
     expect(atFromUrl(page)).toBeNull();
     await expect(page.getByTestId('formation-asof')).toHaveAttribute('data-state', 'live');

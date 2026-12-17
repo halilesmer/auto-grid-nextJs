@@ -2,7 +2,7 @@
 
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { isCalendarTimeframe } from '@/lib/analysis/calendarBars';
 import { type ChartTimeframe } from '@/lib/analysis/candles';
 import { cn } from '@/lib/utils';
@@ -13,12 +13,14 @@ import { CountBadge } from '@/components/formation/FormationForms';
  * Darstellung (Entwurf 4 vom 14.11.): eine Gruppe mit einem Rahmen und aneinanderliegenden Feldern; das gewählte Feld hat Akzentfüllung,
  * volle Textfarbe und eine 2-px-Linie in `primary` am unteren Rand, damit die Auswahl auch im dunklen Thema sofort auffällt.
  */
-export function TimeframeSelect<T extends ChartTimeframe>({ value, onChange, options, counts }: {
+export function TimeframeSelect<T extends ChartTimeframe>({ value, onChange, options, counts, trailing }: {
   value: T;
   onChange: (tf: T) => void;
   options: readonly T[];
   /** Formation hits per timeframe (1107-A21): a badge on the button; a timeframe that is not in the object has no formation search */
   counts?: Partial<Record<T, number>>;
+  /** 1216-A12: Knopf am rechten Ende der Gruppe (nach MN), z. B. „Formasyonlar“; liefert einen `<span>` mit Tooltip, damit er wie die Felder grenzt */
+  trailing?: ReactNode;
 }) {
   const t = useT();
   const active = useRef<HTMLButtonElement | null>(null);
@@ -62,6 +64,7 @@ export function TimeframeSelect<T extends ChartTimeframe>({ value, onChange, opt
           </Tooltip>
         );
       })}
+      {trailing}
     </div>
   );
 }
