@@ -93,20 +93,33 @@ test('Ziehen der Karte öffnet kein Menü; „Koşulları göster“ zeigt die B
   expect(marks(worker)).toHaveLength(0);
 });
 
-test('Treffer: das Menü bleibt im Fenster; die Trefferfläche deckt die ganze Karte (1440 und 2560 px)', { tag: '@FRM-78' }, async ({ page, worker }) => {
+test('Treffer: das Menü (Eingang und Ausstieg) bleibt im Zeichenbereich des Chart; die Trefferfläche deckt die ganze Karte (1440 und 2560 px)', { tag: '@FRM-78' }, async ({ page, worker }) => {
   for (const [w, h] of [[1440, 900], [2560, 1440]] as const) {
+    worker.state.enteredTrades.admin = [];
     await page.setViewportSize({ width: w, height: h });
     await show(page, worker);
-    const box = (await tagCard(page).boundingBox())!;
-    // jede Ecke der Karte (innen) öffnet das Menü
-    for (const [fx, fy] of [[0.08, 0.15], [0.92, 0.85]]) {
-      await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
-      await expect(menu(page)).toBeVisible();
-      const m = (await menu(page).boundingBox())!;
-      expect(m.x + m.width).toBeLessThanOrEqual(w);
-      expect(m.y + m.height).toBeLessThanOrEqual(h);
-      await page.keyboard.press('Escape');
-      await expect(menu(page)).toHaveCount(0);
+    // erst das Menü vor dem Kennzeichen (İşleme girdim), dann nach dem Kennzeichen (Ausstiege)
+    for (const marked of [false, true]) {
+      if (marked) {
+        await tagCard(page).click();
+        await menu(page).getByRole('menuitem', { name: msg('entered.menu.enter') }).click();
+        await expect(level(page)).toHaveAttribute('data-marked', 'true');
+      }
+      const box = (await tagCard(page).boundingBox())!;
+      // jede Ecke der Karte (innen) öffnet das Menü
+      for (const [fx, fy] of [[0.08, 0.15], [0.92, 0.85]]) {
+        await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+        await expect(menu(page)).toBeVisible();
+        const m = (await menu(page).boundingBox())!;
+        // das Menü bleibt im Zeichenbereich des Charts: nicht über der Preisachse und nicht über der Karte rechts
+        const area = (await page.getByTestId('formation-overlay').boundingBox())!;
+        expect(m.x + m.width).toBeLessThanOrEqual(area.x + area.width + 0.5);
+        expect(m.y + m.height).toBeLessThanOrEqual(area.y + area.height + 0.5);
+        expect(m.x).toBeGreaterThanOrEqual(area.x - 0.5);
+        expect(m.y + m.height).toBeLessThanOrEqual(h);
+        await page.keyboard.press('Escape');
+        await expect(menu(page)).toHaveCount(0);
+      }
     }
   }
 });

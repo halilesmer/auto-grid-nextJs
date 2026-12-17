@@ -23,6 +23,8 @@ export interface Balloon {
  */
 /** Breite des Ballons in px (Klasse `w-72` in `EnteredTradeAsk`) */
 const BALLOON_WIDTH = 288;
+/** Höhe des höchsten Menüs im Chart in px (Titel, Zeile, Stand, drei Einträge), für die untere Grenze */
+const CHART_MENU_HEIGHT = 190;
 
 export function useEnteredCard({ symbol, hits, bars, barsTf, price, digits, nowSec, onShowConditions }: {
   symbol: string | null;
@@ -61,7 +63,13 @@ export function useEnteredCard({ symbol, hits, bars, barsTf, price, digits, nowS
   /** FRM-78: Menü an der Karte des Eintrittsetiketts im Chart; dieselbe Regel und dieselben Aktionen wie der Ballon der Karte */
   const openAt = useCallback((hit: ScanHit, x: number, y: number) => {
     const info = infoOf(hit);
-    if (info) setBalloon({ hit, info, source: 'chart', x, y });
+    if (!info) return;
+    // Das Menü bleibt im Zeichenbereich des Charts: sein rechter Rand geht nicht über den des Overlays (vor der Preisachse), sonst läge es auf der Achse und der Karte rechts;
+    // unten rutscht es nach oben (Höhe des größten Menüs: Ausstiege mit Stand)
+    const area = document.querySelector<HTMLElement>('[data-testid="formation-overlay"]')?.getBoundingClientRect();
+    const cx = area ? Math.max(area.left, Math.min(x, area.right - BALLOON_WIDTH)) : x;
+    const cy = area ? Math.max(area.top, Math.min(y, area.bottom - CHART_MENU_HEIGHT)) : y;
+    setBalloon({ hit, info, source: 'chart', x: cx, y: cy });
   }, [infoOf]);
 
   /** Ergebnis des Handels beim aktuellen Preis in Pip (bei 3 oder 5 Nachkommastellen, sonst Preisabstand) */

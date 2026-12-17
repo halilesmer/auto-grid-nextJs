@@ -19,6 +19,8 @@ Plan: `2026-12-16-entered-trade-mark-plan.md`, section "Stage 2". Stage 1 is in 
 - A marked trade (`state: 'in'`): the entry line is 3 px, solid and in `var(--foreground)`; the tag shows "işlemdesiniz" (the text is set before `separateLabels`, so the card width is measured with it). The override lives only while the mark exists. The line style settings of the user are not changed.
 - The tooltip of the card adds the hint of the pill state (`entered.pill.*.hint`).
 
+- The menu stays inside the drawing area of the chart (`useEnteredCard.openAt`): its right edge is not past the overlay (before the price axis), and it moves up when there is no room below. The coordinator found in review that the first version lay over the price axis and the card panel.
+
 ## What the code showed
 
 - After the entry, the entry line is not the level of the D arrow (`DArrowModel.level`, only before the entry) but the drawing primitive of role `entry` (`PrimView`). The override is in both places.
