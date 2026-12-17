@@ -14,7 +14,6 @@ import { useFavoritesScanStore } from '@/store/useFavoritesScanStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { ageText } from '@/components/formation/ageText';
 import { StripRows } from '@/components/formation/FormationStrip';
-import { TF_LABEL } from '@/components/formation/FormationFavoritesBar';
 import type { ContextTimeframe } from '@/lib/formation/params';
 import type { FormedBySymbol, ScanFormation } from '@/lib/formation/scan';
 import { stripRows } from '@/lib/formation/stripRows';
@@ -196,7 +195,7 @@ export function FavoritesSidebar({ accountId, favorites, rows, ages, nowSec, act
                   <div className="pb-2 pl-9 pr-3" data-testid="favorites-strip" data-symbol={symbol}>
                     {stripRows(formed[symbol]).length === 0
                       ? <p className="text-[11px] text-muted-foreground">{t('formation.strip.empty')}</p>
-                      : <StripRows rows={stripRows(formed[symbol])} labels={TF_LABEL} onPick={(form, tf) => onStripPick?.(symbol, form, tf)} />}
+                      : <StripRows rows={stripRows(formed[symbol])} onPick={(form, tf) => onStripPick?.(symbol, form, tf)} />}
                   </div>
                 )}
                 </div>

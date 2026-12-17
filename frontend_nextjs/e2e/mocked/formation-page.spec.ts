@@ -1273,12 +1273,12 @@ test.describe('FRM-28 Favoriten-Fahne', () => {
 
 test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
   /** Die Mock-Kerzen gelten für jedes Produkt: jeder Favorit (hier 4-stellige Paare wie die Fixture) hat auf H4 eine gültige Gartley und eine Bat im Aufbau */
-  async function openWithFavorites(page: Page, worker: MockWorker, favorites: string[], open = true) {
+  async function openWithFavorites(page: Page, worker: MockWorker, favorites: string[], open = true, url = URL) {
     worker.state.favorites[DEMO_ID] = favorites;
     // The one chart draws only products of the broker list (1107-A21): the favorites need their symbols there
     const eur = worker.state.symbols.find((x) => x.name === 'EURUSD')!;
     worker.state.symbols = [...worker.state.symbols, ...favorites.filter((x) => !worker.state.symbols.some((y) => y.name === x)).map((name) => ({ ...eur, name, description: name }))];
-    await openPage(page, worker);
+    await openPage(page, worker, url);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-favorites-scan-ms', /^\d+$/);
     if (open) await showCardTab(page, 'favorites');
   }
@@ -1321,6 +1321,23 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
     await expect(page.getByTestId('chart-topbar').getByTestId('fav-tf-H4')).toHaveCount(0);
     // Kamera und Glocke bleiben in der Kopfleiste
     await expect(page.getByTestId('chart-topbar-row1').getByTestId('formation-shot')).toBeVisible();
+  });
+
+  // FRM-76 (1216-A12.3): the strip of a favorite names the timeframes like the chart buttons
+  test('Die Leiste einer Favoritenzeile nennt M15 H1 H4 D1, ein Klick auf eine Zelle öffnet diese Zeiteinheit', { tag: '@FRM-76' }, async ({ page, worker }) => {
+    await openWithFavorites(page, worker, ['EURUSD'], true, `${URL}&tf=H1`);
+    await expect(page.getByTestId('timeframe-H1')).toHaveAttribute('aria-checked', 'true');
+    await page.getByTestId('favorites-strip-toggle').click();
+    const strip = page.getByTestId('favorites-strip');
+    const row = strip.getByTestId('strip-row-GAR');
+    await expect(row.getByTestId('strip-cell-GAR-M15')).toHaveText('M15');
+    await expect(row.getByTestId('strip-cell-GAR-H1')).toHaveText('H1');
+    await expect(row.getByTestId('strip-cell-GAR-H4')).toHaveText('H4');
+    await expect(row.getByTestId('strip-cell-GAR-D1')).toHaveText('D1');
+    await expect(strip).not.toContainText(/\b(15m|1h|4h)\b/);
+    await row.getByTestId('strip-cell-GAR-H4').click();
+    await expect(page.getByTestId('timeframe-H4')).toHaveAttribute('aria-checked', 'true');
+    await expect(page).toHaveURL(/form=GAR/);
   });
 
   test('Klick auf eine Formation filtert die Tabelle, ein zweiter Klick hebt den Filter auf', { tag: '@FRM-29' }, async ({ page, worker }) => {
