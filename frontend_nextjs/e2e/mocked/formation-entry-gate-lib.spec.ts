@@ -102,6 +102,23 @@ t75('Zweiter Einstieg: erreicht ein Docht das Ziel oder den Not-SL vor dem Engul
   expect(openEntry(envAt(ctxOf(h4Rows(), wick), AFTER), 'H4', 'buy', DIRECT)).toEqual({ open: false, block: { by: 'crv', endIdx: 41, idx: K, tf: 'H1' } });
 });
 
+t75('Sperre durch eine Regel (veto, 1216-A14.1.2): auch bei CRV über 1 kein direkter Einstieg, die Umkehrkerze der tieferen ZE öffnet; ohne sie wartet die Basis; ohne veto öffnet der direkte Einstieg', () => {
+  // Einstieg 100, Stop 97, Ziel 106: CRV 2, das Tor lässt den direkten Einstieg zu
+  const good: DirectEntry = { ...DIRECT, tp1: 106 };
+  const env = envAt(ctxOf(h4Rows(), h1Rows()), AFTER);
+  expect(openEntry(env, 'H4', 'buy', good)).toMatchObject({ open: true, entry: 100, stop: 97, idx: K });
+  expect(openEntry(env, 'H4', 'buy', { ...good, veto: '2618-10' })).toEqual({ open: true, entry: 99.15, stop: 98.4, idx: 42, by: 'touch', reversal: { tf: 'H1', time: 169 * H1 } });
+  const noEngulf = envAt(ctxOf(h4Rows(), h1Rows({ engulf: false })), AFTER);
+  expect(openEntry(noEngulf, 'H4', 'buy', { ...good, veto: '2618-10' })).toEqual({ open: false, block: { by: 'veto', rule: '2618-10', wait: true, idx: K, tf: 'H1' } });
+  // das Ziel erreicht vor der Umkehrkerze: das Fenster schließt, die Basis ist verbraucht
+  const target = h1Rows({ engulf: false });
+  target[165] = [99.5, 106.1, 99.4, 99.5];
+  expect(openEntry(envAt(ctxOf(h4Rows(), target), AFTER), 'H4', 'buy', { ...good, veto: '2618-10' })).toEqual({ open: false, block: { by: 'veto', rule: '2618-10', endIdx: 41, idx: K, tf: 'H1' } });
+  // Spread und fehlendes Risiko bleiben, was sie sind (1216-A14.2 ist eine eigene Entscheidung)
+  const spread = envAt(ctxOf(h4Rows(), h1Rows(), (b) => (b[K].spread = 5)), AFTER);
+  expect(openEntry(spread, 'H4', 'buy', { ...good, veto: '2618-10' })).toEqual({ open: false, block: { by: 'spread', endIdx: K, idx: K } });
+});
+
 t75('Zweiter Einstieg ohne Kerzen der tieferen ZE: das Fenster schließt mit Ziel oder Stop der H4-Kerzen, eine Umkehrkerze gibt es nicht', () => {
   const h4 = h4Rows();
   const only = (rows: Row[]) => buildEnv(new FormationContext('TEST', { H4: barsOf(rows, H4) }, { trend: FIXTURE_TREND }), AFTER, 'H4')!;

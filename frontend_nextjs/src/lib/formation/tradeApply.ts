@@ -38,6 +38,8 @@ export interface FixedRun {
   stopException?: StopException;
   /** false: kein zweiter Einstieg mit der Umkehrkerze (1214-A2.3.1), z. B. CDT mit Bestätigungskerze: dieser Einstieg ist schon eine Umkehrkerze */
   second?: false;
+  /** Regel, die den Einstieg an der Berührung sperrt (1216-A14.1.2, 2618-10): die Formation wartet auf die Umkehrkerze */
+  veto?: string;
 }
 
 const isFixed = (run: FibRun | FixedRun): run is FixedRun => 'fixed' in run;
@@ -61,7 +63,7 @@ export function withTrade(candidate: Candidate, env: Env, tf: ContextTimeframe, 
     const fixedRun = run && isFixed(run) ? run : null;
     const second = fixedRun !== null && fixedRun.second !== false && SECOND_ENTRY_FORMS.includes(candidate.code);
     if (run) {
-      const o = openEntry(env, tf, candidate.side, { idx: run.entryIdx, by: fixedRun?.entryBy ?? 'touch', entry: input.entry, stop: input.stop, tp1: gateTp1, second });
+      const o = openEntry(env, tf, candidate.side, { idx: run.entryIdx, by: fixedRun?.entryBy ?? 'touch', entry: input.entry, stop: input.stop, tp1: gateTp1, second, ...(fixedRun?.veto === undefined ? {} : { veto: fixedRun.veto }) });
       if (!o.open) block = o.block;
       else if (o.reversal) {
         // Einstieg mit der Umkehrkerze: Einstieg und Stop der Umkehrkerze, Einstiegskerze = die Formationskerze ihres Schlusses (ATR der Kerze davor), Ziele unverändert

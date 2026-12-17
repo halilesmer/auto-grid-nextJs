@@ -123,7 +123,11 @@ frm('Urteil: invalidBy nennt nur die Regeln, die „ungültig“ auslösen', () 
     h2: a(1764259200, 1.16011),
     i: a(1764331200, 1.15546),
   });
-  expect(vol.invalidBy).toEqual(['2618-10']);
+  // 1216-A14.1.2: die volumenstarke Kerze an der Berührung sperrt nur den Einstieg; die Formation bleibt im Aufbau und wartet auf die Umkehrkerze
+  expect(vol.invalidBy).toEqual([]);
+  expect(vol.checks.find((k) => k.id === '2618-10')!.state).toBe('met');
+  expect(vol.verdict).toBe('forming');
+  expect(vol.trade!.blocked?.rule).toBe('2618-10');
   expect(by('f2618-sell-h4-01', 1759723200).invalidBy).toEqual([]);
   expect(by('f2618-open-h4-01', 1761177600).invalidBy).toEqual([]);
 });

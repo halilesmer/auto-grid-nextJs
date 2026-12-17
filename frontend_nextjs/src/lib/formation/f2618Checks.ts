@@ -49,6 +49,8 @@ export const F2618_CHECK_IDS: readonly string[] = Object.keys(RULES);
 /** Bedingungen, an denen die Auswahl der Punkte misst: Form, Berührung, Trend und die Ausschlüsse */
 const FORM_IDS = ['2618-01', '2618-02', '2618-03', '2618-04', '2618-05', '2618-06'];
 const EXCLUSION_IDS = ['2618-09', '2618-10'];
+/** Ausschluss, der nur den Einstieg sperrt (1216-A14.1.2): wartet auf die Umkehrkerze, macht die Formation nicht ungültig */
+const VETO_ID = '2618-10';
 
 export interface F2618PointsInput {
   tf: ContextTimeframe;
@@ -153,8 +155,10 @@ function evaluate(env: Env, tf: ContextTimeframe, c: CdtShape, cdtStates: CheckS
   const invalidBy = [
     ...(stateOf('2618-01') === 'unmet' ? ['2618-01'] : []),
     ...(trendMissing && s?.touch ? ['2618-06'] : []),
-    ...EXCLUSION_IDS.filter((id) => stateOf(id) === 'met'),
+    ...EXCLUSION_IDS.filter((id) => id !== VETO_ID && stateOf(id) === 'met'),
   ];
+  // 2618-10 sperrt nur den Einstieg an der Berührung (1216-A14.1.2): die Formation bleibt im Aufbau und wartet auf die Umkehrkerze
+  const vetoed = stateOf(VETO_ID) === 'met';
   let verdict: Verdict = 'valid';
   if (invalidBy.length > 0) verdict = 'invalid';
   else if (formMissing || trendMissing) verdict = 'forming';
@@ -180,7 +184,12 @@ function evaluate(env: Env, tf: ContextTimeframe, c: CdtShape, cdtStates: CheckS
     reason: { ...(s ? {} : { entry: '2618-05', tp1: '2618-03' }), ...(edge === null ? { stop: '2618-02' } : {}), ...(levels?.behind ? { tp1: 'targetBehind' } : {}) },
   };
   // Stand nach dem Einstieg: Einstiegskerze = Berührung von 0.618, Not-SL mit der ATR der Kerze davor (1203-P1.3), ein festes Ziel (1203-P1.1, P1.2)
-  return withTrade(candidate, env, tf, trade, false, s?.touch ? { entryIdx: s.touch.idx, fixed: true, entryBy: 'touch' } : undefined);
+  const out = withTrade(candidate, env, tf, trade, false, s?.touch ? { entryIdx: s.touch.idx, fixed: true, entryBy: 'touch', ...(vetoed ? { veto: VETO_ID } : {}) } : undefined);
+  // Gesperrt an der Berührung (1216-A14.1.2): im Aufbau, solange das Fenster der Umkehrkerze offen ist; schließt es ohne Einstieg, ist die Basis verbraucht (ungültig durch 2618-10)
+  if (vetoed && verdict === 'valid' && out.trade?.blocked) {
+    return out.trade.blocked.wait ? { ...out, verdict: 'forming' } : { ...out, verdict: 'invalid', invalidBy: [...invalidBy, VETO_ID] };
+  }
+  return out;
 }
 
 /** `behind` (1214-A2.3.2): das Ziel liegt hinter dem Einstieg; Z-2618-04 nennt nur den Stop, der Weg zum Ziel (Z-2618-05) fehlt */
@@ -465,7 +474,9 @@ function lightOf(ctx: FormationContext, env: Env, tf: ContextTimeframe, pair: Cd
   const edge = stopEdge(shape, zoneGeometry(bars, h2.idx, shape.es));
   const side = tradeSideOf(shape.es);
   // Einstieg wie in `withTrade` (1214-A2.8, A2.2.1, A2.3.1): Tor mit Spread, bei CRV unter 1 die Umkehrkerze der tieferen Zeiteinheit; ohne Handel zählt die frühere Basis nicht
-  const o = openEntry(env, tf, side, { idx: s.touch.idx, by: 'touch', entry, stop: edge, tp1, second: true });
+  // 2618-10 sperrt den Einstieg an der Berührung (1216-A14.1.2): auch der leichte Kandidat steigt erst mit der Umkehrkerze ein
+  const veto = wideAgainst(env, tf, shape, s.touch.idx) === true ? { veto: VETO_ID } : {};
+  const o = openEntry(env, tf, side, { idx: s.touch.idx, by: 'touch', entry, stop: edge, tp1, second: true, ...veto });
   if (!o.open || o.idx >= bars.length - 1) return null;
   const emergencyStop = emergencyStopOf(o.stop, side, view.atr[o.idx - 1] ?? null);
   const status = tradeStatusOf({ bars, entryIdx: o.idx, side, entry: o.entry, stop: o.stop, emergencyStop, fixed: { tp1 } });

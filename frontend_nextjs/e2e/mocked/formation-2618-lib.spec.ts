@@ -132,7 +132,8 @@ for (const c of CASES) {
 frm('Urteil: gültig bei allen Pflichten, im Aufbau ohne Berührung, ungültig bei Ausschluss, fehlendem Doppeltop oder Gegentrend an K', () => {
   expect(run({ H4: BASE }).verdict).toBe('valid');
   expect(run({ H4: NO_TOUCH }).verdict).toBe('forming');
-  expect(run({ H4: WIDE_K }).verdict).toBe('invalid');
+  // 2618-10 sperrt nur den Einstieg (1216-A14.1.2): im Aufbau, wartet auf die Umkehrkerze
+  expect(run({ H4: WIDE_K }).verdict).toBe('forming');
   expect(run({ H4: STOP_BROKEN }, STOP_AT).verdict).toBe('invalid');
   expect(run({ H4: SHALLOW }).verdict).toBe('invalid');
   expect(run({ H4: ONE_CLOSE }, { ...AT, i: 36 }).verdict).toBe('invalid');
@@ -228,7 +229,12 @@ frm('Urteil: invalidBy nennt je Fall die Regel, die „ungültig“ auslöst', (
     expect(c.invalidBy, id).toContain(id);
     expect(c.invalidBy!.filter((x) => !triggers.includes(x)), id).toEqual([]);
   }
-  expect(run({ H4: WIDE_K }).invalidBy).toEqual(['2618-10']);
+  // 1216-A14.1.2: 2618-10 sperrt den Einstieg an der Berührung, die Formation wird nicht ungültig: sie bleibt im Aufbau und wartet auf die Umkehrkerze
+  const wide = run({ H4: WIDE_K });
+  expect(wide.invalidBy).toEqual([]);
+  expect(wide.verdict).toBe('forming');
+  expect(wide.checks.find((k) => k.id === '2618-10')!.state).toBe(M);
+  expect(wide.trade!.blocked).toMatchObject({ by: 'veto', wait: true, rule: '2618-10' });
   expect(run({ H4: BASE }).invalidBy).toEqual([]);
   expect(run({ H4: NO_TOUCH }).invalidBy).toEqual([]);
 });
@@ -273,7 +279,7 @@ const REAL: Real[] = [
   // Kauf nach Doppelboden (Spiegelfall)
   { file: 'f2618-buy-h4-01', t: 1762747200, side: 'buy', verdict: 'valid', expect: { ...ALL, '07': M } },
   // Negativfall: volumenstarke Kerze gegen den Verkauf an der Berührung
-  { file: 'f2618-vol-h4-01', t: 1764374400, side: 'sell', verdict: 'invalid', expect: { ...ALL, '10': M }, points: [[1764216000, 1.16131], [1764230400, 1.15761], [1764259200, 1.16011], [1764331200, 1.15546]] },
+  { file: 'f2618-vol-h4-01', t: 1764374400, side: 'sell', verdict: 'forming', expect: { ...ALL, '10': M }, points: [[1764216000, 1.16131], [1764230400, 1.15761], [1764259200, 1.16011], [1764331200, 1.15546]] },
   // im Aufbau: 0.618 noch nicht erreicht (Korrekturtiefe 0.46)
   { file: 'f2618-open-h4-01', t: 1761177600, side: 'sell', verdict: 'forming', expect: { '01': M, '02': M, '03': M, '04': M, '05': N, '10': U } },
 ];
