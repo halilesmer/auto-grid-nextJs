@@ -437,8 +437,8 @@ export function tradeOnlyOf(env: Env, p: AbcdPoints, pip: number, atEntry: AtEnt
   if (atEntry.ctx && (!rule || rule.state !== 'entered')) return bare;
   if (rule?.path === 'turn') {
     const tt = turnTradeOf(env, p, s, rule.idx, pip, atEntry);
-    // Einstiegs-Tor wie in `withTrade` (1214-A2.8)
-    if (!tt || tt.input.entry === null || tt.input.stop === null || entryGate({ entry: tt.input.entry, stop: tt.input.stop, tp1: null }, s.side)) return bare;
+    // Einstiegs-Tor wie in `withTrade` (1214-A2.8, A2.8.1: Spread der Umkehrkerze `rule.idx`)
+    if (!tt || tt.input.entry === null || tt.input.stop === null || entryGate({ entry: tt.input.entry, stop: tt.input.stop, tp1: null, spread: bars[rule.idx].spread }, s.side)) return bare;
     const trade = { entry: tt.input.entry, stop: tt.input.stop, emergencyStop: null, tp1: null, reason: {}, sig29: null, status: tt.status, entryIdx: rule.idx } as unknown as Trade;
     return { ...bare, trade };
   }
@@ -447,8 +447,8 @@ export function tradeOnlyOf(env: Env, p: AbcdPoints, pip: number, atEntry: AtEnt
   const { freezeIdx, frozenFrom, entryBig } = frozenFactsOf(env, p, s, undefined, pip, atEntry, current);
   const big = entryBig !== undefined ? entryBig : bigTargetOf(env, p, s, current().harmonic);
   const input = abcdTrade({ from: frozenFrom, frozenFrom, d, level1: s.level1, reached: true, missed: 0, targets: ABCD_PARAMS.targets, divergence: false, big, strongZone: false, reachedRule: 'ABCD-08' });
-  // Einstiegs-Tor wie in `withTrade` (1214-A2.8, A2.2.1: CRV an TP1 am Einstieg; ohne Lauf dort auch ohne Spread)
-  if (input.entry === null || input.stop === null || !frozenFrom || entryGate({ entry: input.entry, stop: input.stop, tp1: input.tp1AtEntry ?? input.tp1 }, s.side)) return bare;
+  // Einstiegs-Tor wie in `withTrade` (1214-A2.8, A2.2.1: CRV an TP1 am Einstieg; A2.8.1: Spread der Einstiegskerze `freezeIdx`, wie `openEntry` mit Lauf)
+  if (input.entry === null || input.stop === null || !frozenFrom || entryGate({ entry: input.entry, stop: input.stop, tp1: input.tp1AtEntry ?? input.tp1, spread: bars[freezeIdx]?.spread }, s.side)) return bare;
   const status = tradeStatusOf({
     bars,
     entryIdx: freezeIdx,
@@ -1292,6 +1292,15 @@ function evaluateFull(
   const traded = withTrade(candidate, env, tf, input, false);
   // Einstiegskerze für den Vorrang laufender Handel in `analyzeAbcd` (1122-A1.3)
   if (status && traded.trade) traded.trade = { ...traded.trade, entryIdx: tradeIdx };
+  // 1214-A2.8.1: `withTrade` ohne Lauf prüft das Tor ohne Spread (der gilt an der Einstiegskerze). Ist der Handel eingegangen, gilt hier der Spread der Einstiegskerze
+  // wie in `openEntry` und in `tradeOnlyOf`; Einstieg und Stop bleiben zur Anzeige, der Stand entfällt
+  const t = traded.trade;
+  if (status && t && !t.blocked && t.entry !== null && t.stop !== null && entryGate({ entry: t.entry, stop: t.stop, tp1: input.tp1AtEntry ?? input.tp1, spread: bars[tradeIdx]?.spread }, side) === 'spread') {
+    const blocked = { ...t, blocked: { by: 'spread' as const, endIdx: tradeIdx, idx: tradeIdx } };
+    delete blocked.status;
+    delete blocked.entryIdx;
+    traded.trade = blocked;
+  }
   return { candidate: traded, big, frozenFrom };
 }
 
