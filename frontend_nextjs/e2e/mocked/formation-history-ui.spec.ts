@@ -40,7 +40,7 @@ const STOPPED_BUT = (() => {
 })();
 
 const trade = (key: string, over: Record<string, unknown>) => ({
-  key, symbol: 'EURUSD', form: 'BUT', tf: 'H4', side: 'buy', rule_version: 1, points: {}, entry: 1.1, stop: 1.09, tp1: 1.11, tp2: 1.12, tp_big: null, run: null,
+  key, symbol: 'EURUSD', form: 'BUT', tf: 'H4', side: 'buy', rule_version: 99, points: {}, entry: 1.1, stop: 1.09, tp1: 1.11, tp2: 1.12, tp_big: null, run: null,
   entry_time: NOW - 9 * DAY, valid_at: NOW - 9 * DAY + 14400, status: 'stopped', big_open: false, reentry_open: false, end_time: NOW - 8 * DAY, stop_by: 'close', result_r: -1, partial: false, checked_to: NOW, ended: true, updated_at: 1, ...over,
 });
 
@@ -109,7 +109,7 @@ test.describe('FRM-55 Geçmiş', () => {
   test('Zeilen mit Ergebnis, Enddatum, alter Regelversion; Fuß mit Stand und kısmi; Favoritenliste bleibt', { tag: '@FRM-55' }, async ({ page, worker }) => {
     seed(worker, [
       trade('a', { end_time: NOW - 8 * DAY }),
-      trade('b', { form: 'GAR', tf: 'H1', side: 'sell', status: 'tp12', result_r: 1.31, end_time: NOW - 5 * DAY, stop_by: null, rule_version: 1 }),
+      trade('b', { form: 'GAR', tf: 'H1', side: 'sell', status: 'tp12', result_r: 1.31, end_time: NOW - 5 * DAY, stop_by: null, rule_version: 99 }),
       trade('c', { form: 'BAT', status: 'breakeven', result_r: 0.5, end_time: NOW - 3 * DAY, stop_by: null }),
       trade('d', { key: 'd', status: 'open', ended: false, end_time: null, result_r: null }),
     ], true);
@@ -164,10 +164,39 @@ test.describe('FRM-55 Geçmiş', () => {
   });
 
   test('Eine Zeile mit älterer Regelversion trägt die Marke', { tag: '@FRM-55' }, async ({ page, worker }) => {
-    seed(worker, [trade('old', { rule_version: 0 })]);
+    // 1214-A2.2.2: the trade lies before the range of the current cursors: nobody scanned it with the new rule yet, so it counts and keeps the yellow tag
+    seed(worker, [trade('old', { rule_version: 0, valid_at: NOW - 12 * DAY, entry_time: NOW - 12 * DAY - 14400 })]);
     await open(page, worker);
     await toggle(page);
     await expect(page.getByTestId('history-old-rule')).toHaveText(msg('formation.hist.old'));
+    await expect(page.getByTestId('history-stale')).toHaveCount(0);
+    await expect(page.getByTestId('history-tf-ALL')).toContainText('1');
+  });
+
+  // 1214-A2.2.2 = A: a trade of an old rule version inside the range that the current cursor scanned is stale: faded row, grey tag with hint, in no count
+  test('Eine Zeile aus älterer Regelversion im gesuchten Bereich ist bayat: blass, graue Marke mit Hinweis, in keiner Zahl', { tag: '@FRM-55' }, async ({ page, worker }) => {
+    seed(worker, [
+      trade('stale', { rule_version: 0, end_time: NOW - 8 * DAY }),
+      trade('live', { form: 'GAR', tf: 'H1', end_time: NOW - 5 * DAY }),
+    ]);
+    await open(page, worker);
+    await toggle(page);
+    const stale = page.locator('[data-testid="history-row"][data-key="stale"]');
+    await expect(page.getByTestId('history-row')).toHaveCount(2);
+    await expect(stale).toHaveAttribute('data-stale', 'true');
+    await expect(stale).toHaveCSS('opacity', '0.45');
+    await expect(stale.getByTestId('history-stale')).toHaveText(msg('formation.hist.stale'));
+    await expect(stale.getByTestId('history-old-rule')).toHaveCount(0);
+    await expect(stale.getByTestId('history-result')).toHaveCSS('text-decoration-line', 'line-through');
+    await stale.getByTestId('history-stale').hover();
+    await expect(page.getByRole('tooltip').filter({ hasText: msg('formation.hist.stale.hint') })).toBeVisible();
+    // the counts hold the live row only
+    await expect(page.getByTestId('history-tf-ALL')).toContainText('1');
+    // the stale H4 row adds no count: the timeframe tag shows no badge
+    await expect(page.getByTestId('history-tf-H4')).toHaveText('4h');
+    await expect(page.getByTestId('history-form-BUT')).toHaveCount(0);
+    await expect(page.getByTestId('history-form-GAR')).toContainText('1');
+    await expect(page.locator('[data-testid="history-row"][data-key="live"]')).not.toHaveAttribute('data-stale', 'true');
   });
 
   test('Klick auf eine Zeile öffnet den Chart zum Schluss der Endkerze (?at=)', { tag: '@FRM-55' }, async ({ page, worker }) => {

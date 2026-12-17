@@ -22,7 +22,7 @@ const NEVER = setKeyOf({ trend: { ...DEFAULT_TREND_SETTINGS, rule: 'welle' }, en
 
 let seq = 0;
 const trade = (over: Record<string, unknown>) => ({
-  key: `t${(seq += 1)}`, symbol: 'EURUSD', form: 'BUT', tf: 'H4', side: 'buy', rule_version: 1, points: {}, entry: 1.1, stop: 1.09, tp1: 1.11, tp2: 1.12, tp_big: null, run: null,
+  key: `t${(seq += 1)}`, symbol: 'EURUSD', form: 'BUT', tf: 'H4', side: 'buy', rule_version: 99, points: {}, entry: 1.1, stop: 1.09, tp1: 1.11, tp2: 1.12, tp_big: null, run: null,
   entry_time: NOW - 9 * DAY, valid_at: NOW - 9 * DAY + 14400, status: 'stopped', big_open: false, reentry_open: false, end_time: NOW - 8 * DAY, stop_by: 'close', result_r: -1, partial: false, checked_to: NOW, ended: true, updated_at: 1, ...over,
 });
 const win = (over: Record<string, unknown>) => trade({ status: 'tp12', result_r: 1.5, ...over });
@@ -82,6 +82,20 @@ test.describe('BKT Formation-Reiter', () => {
     // Hesap, Zeitraum: Eingabefeld „Von“ bekommt beim Öffnen den Fokus
     await page.getByTestId('range-trigger').click();
     await expect(page.getByTestId('range-from')).toBeFocused();
+  });
+
+  // 1214-A2.2.2 = A: Handel einer alten Regelversion im Bereich, den der aktuelle Kursor suchte (bayat), zählen nirgends; vor dem Bereich zählen sie
+  test('Bayat-Handel zählen im Reiter nicht (außerhalb des gesuchten Bereichs schon)', { tag: '@BKT-35' }, async ({ page, worker }) => {
+    seed(worker, [
+      ...MAIN,
+      ...batch(4, 0, { symbol: 'EURUSD', form: 'BUT', tf: 'H4', rule_version: 0 }),
+      ...batch(2, 0, { symbol: 'EURUSD', form: 'BUT', tf: 'H4', rule_version: 0, valid_at: NOW - 12 * DAY }),
+    ]);
+    await page.goto(URL);
+    await expect(page.getByTestId('bt-pie')).toBeVisible();
+    // BUT: 10 aktuelle + 2 alte vor dem Bereich; die 4 bayat zählen nicht
+    await expect(filter(page, 'form').locator(`option[value="BUT"]`)).toHaveText(msg('btf.form.option', { name: formName('BUT'), count: 12 }));
+    await expect(filter(page, 'tf').locator('option[value="H4"]')).toHaveText(msg('btf.tf.option', { tf: 'H4', count: 12 }));
   });
 
   test('Pie: Anteile mit Namen; Scheibe wählen ändert die Filter nicht, zeigt Zeiteinheiten und Produkte nebeneinander, „Alle Formationen“ kehrt zurück', { tag: '@BKT-35' }, async ({ page, worker }) => {

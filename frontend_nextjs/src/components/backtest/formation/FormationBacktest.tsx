@@ -17,7 +17,7 @@ import type { MessageKey } from '@/i18n';
 import { filterBacktestRows, optionCount, savedSymbols, tradedCount, type BtFilter, type SymbolSel } from '@/lib/formation/backtestFilter';
 import { entryRuleOn } from '@/lib/formation/entryRuleSwitch';
 import { HISTORY_FORMS, type HistoryForm, type HistoryRecord } from '@/lib/formation/history';
-import { endedRows, setKeyOf, slimRow, type HistoryRow, type HistorySettings } from '@/lib/formation/historyView';
+import { endedRows, liveRows, setKeyOf, slimRow, type HistoryRow, type HistorySettings } from '@/lib/formation/historyView';
 import { TREND_RULES, type ContextTimeframe, type TrendRule } from '@/lib/formation/params';
 import { brokerNow, brokerToday, DAY_SEC, dayStart, rangeBounds } from '@/lib/serverTime';
 import type { ApiCursor } from '@/services/formationHistoryApi';
@@ -137,7 +137,7 @@ export function FormationBacktest() {
   const copy = cache?.byKey[setKey];
 
   // Die Kopie im Browser ist auf 1500 Zeilen gekürzt; für den Backtest wird die ganze Menge vom Worker gelesen (ohne Suche: die startet nur „Uygula“, 1213-A1.2.2)
-  const [full, setFull] = useState<{ key: string; rows: HistoryRow[]; records: Map<string, HistoryRecord> } | null>(null);
+  const [full, setFull] = useState<{ key: string; rows: HistoryRow[]; cursors: ApiCursor[]; records: Map<string, HistoryRecord> } | null>(null);
   const [unreachable, setUnreachable] = useState<string | null>(null);
   const fullKey = `${accountId}|${setKey}`;
   const fullAbort = useRef<AbortController | null>(null);
@@ -149,7 +149,7 @@ export function FormationBacktest() {
     readHistorySet(accountId, setKey, controller.signal)
       .then((got) => {
         setUnreachable(null);
-        setFull({ key: `${accountId}|${setKey}`, rows: got.trades.map(slimRow), records: new Map(got.trades.map((x) => [x.key, x])) });
+        setFull({ key: `${accountId}|${setKey}`, rows: got.trades.map(slimRow), cursors: got.cursors, records: new Map(got.trades.map((x) => [x.key, x])) });
       })
       .catch(() => {
         if (!controller.signal.aborted) setUnreachable(`${accountId}|${setKey}`);
@@ -184,7 +184,11 @@ export function FormationBacktest() {
   }, []);
   useEffect(() => () => clearTimeout(reloadTimer.current), []);
 
-  const allRows = useMemo(() => endedRows(full?.key === fullKey ? full.rows : (copy?.rows ?? NO_ROWS)), [full, fullKey, copy]);
+  // 1214-A2.2.2: yeni kuralın açmadığı eski işlemler (bayat kayıt) hiçbir sayıma girmez
+  const allRows = useMemo(() => {
+    const fresh = full?.key === fullKey;
+    return liveRows(endedRows(fresh ? full.rows : (copy?.rows ?? NO_ROWS)), (fresh ? full.cursors : copy?.cursors) ?? NO_CURSORS);
+  }, [full, fullKey, copy]);
   const savedList = useMemo(() => savedSymbols(allRows, copy?.cursors ?? []), [allRows, copy]);
 
   const trade = useTradeWindow({ accountId: accountKnown ? accountId : null, setKey, records: full?.key === fullKey ? full.records : null });

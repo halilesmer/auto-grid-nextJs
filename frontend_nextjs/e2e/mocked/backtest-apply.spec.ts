@@ -22,7 +22,7 @@ test.use({ fakeNow: CLOCK });
 test.beforeEach(({ page }) => noPriceClock(page));
 
 const trade = (key: string, over: Record<string, unknown> = {}) => ({
-  key, symbol: 'EURUSD', form: 'BUT', tf: 'H4', side: 'buy', rule_version: 1, points: {}, entry: 1.1, stop: 1.09, tp1: 1.11, tp2: 1.12, tp_big: null, run: null,
+  key, symbol: 'EURUSD', form: 'BUT', tf: 'H4', side: 'buy', rule_version: 99, points: {}, entry: 1.1, stop: 1.09, tp1: 1.11, tp2: 1.12, tp_big: null, run: null,
   entry_time: NOW - 9 * DAY, valid_at: NOW - 9 * DAY + 14400, status: 'tp12', big_open: false, reentry_open: false, end_time: NOW - 8 * DAY, stop_by: 'close', result_r: 1.5, partial: false, checked_to: NOW, ended: true, updated_at: 1, ...over,
 });
 
