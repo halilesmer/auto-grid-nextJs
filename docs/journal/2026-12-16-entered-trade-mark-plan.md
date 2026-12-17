@@ -2,8 +2,8 @@
 date: 2026-12-16
 author: Claude
 type: plan
-status: open
-pr: [868]
+status: done
+pr: [868, 871, 873, 875]
 features: [FRM-77, FRM-78, FRM-79]
 areas: [frontend, worker, tests]
 ---
@@ -260,10 +260,10 @@ Limits: max. 2000 rows per user (cleared rows included); key max. 300 characters
 
 **Done when:**
 
-- [ ] `scripts/features/run.sh FRM-77` passes (api and e2e).
-- [ ] `scripts/features/precheck.sh` passes before the first push.
-- [ ] A mark made in one browser profile shows in a second profile with the same user key (manual check, DEMO account A).
-- [ ] `git diff --stat origin/main` shows no file of "Do not touch".
+- [x] `scripts/features/run.sh FRM-77` passes (api and e2e) (PR 871).
+- [x] `scripts/features/precheck.sh` passes before the first push (PR 871).
+- [ ] A mark made in one browser profile shows in a second profile with the same user key (manual check, DEMO account A). Open: see "Open points".
+- [x] `git diff --stat origin/main` shows no file of "Do not touch" (PR 871).
 
 ## Stage 2 (PR 2, FRM-78): mark from the entry label on the chart
 
@@ -373,9 +373,18 @@ Model: Sonnet / medium for the code. Opus / high for `/security-review` (`hooks/
 
 ## Open points
 
-- [ ] Stage 1 (FRM-77).
-- [ ] Stage 2 (FRM-78).
-- [ ] Stage 3 (FRM-79) with `/security-review`.
+- [x] Stage 1 (FRM-77), PR 871.
+- [x] Stage 2 (FRM-78), PR 873.
+- [x] Stage 3 (FRM-79) with `/security-review`, PR 875 (no open finding).
 - [ ] Notice work: background read while no page is open (1216-A9.7.2), with the job of stage 3.
-- [ ] The candles for the recheck come from the selected account. A symbol name that is different at another broker gives no status. Check this at stage 1 with DEMO account A.
-- [ ] An order mark on a symbol that no scan covers (not on the chart, not a favorite) fills only when a scan of that symbol runs. Check at stage 1 whether the fill time is still correct (it comes from the entry candle).
+- [x] The candles for the recheck come from the selected account. A symbol name that is different at another broker gives no status: the mark stays as it was written. Result from the code; not tried live.
+- [x] An order mark on a symbol that no scan covers fills only when a scan of that symbol runs. The fill time comes from the entry candle, so it is correct also for a product that is not on the chart. Result from the code; not tried live.
+
+## Open points after stage 3
+
+- [ ] The same mark in two browser profiles: manual check. The worker is on the VPS now.
+- [ ] A live line check on DEMO account A with a manual position (`e2e/live/entered-positions.spec.ts`; the read answered 200 with no position).
+- [ ] The order balloon, the moved entry and the menu "Emir verdim" on the chart have no UI test: no fixture with a candidate that is not entered.
+- [ ] The distance in a row of "Girdiklerim" shows only for the product that is open on the chart. It can use the favorite prices.
+- [ ] Background read while no page is open, and the notice (1216-A9.7.2): comes with the notice work. The job `account_snapshot` is ready for it.
+- [ ] The eye check of FRM-77, FRM-78 and FRM-79 at 13 to 26 inch (project owner).
