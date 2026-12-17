@@ -12,7 +12,9 @@ import { useFormationHistorySync } from '@/hooks/useFormationHistorySync';
 import { useFormat, useT, type MessageKey } from '@/i18n';
 import type { HistoryForm } from '@/lib/formation/history';
 import { rulesDiffCount } from '@/lib/formation/rules';
-import { closeOf, endedRows, rulesOf, filterRows, formCounts, isOldRule, isStaleRow, liveRows, parseSettings, partialSymbols, resultKindOf, setKeyOf, tfCounts, type HistoryFilter, type HistoryRow, type HistorySettings, type ResultKind } from '@/lib/formation/historyView';
+import { enteredHistoryRows } from '@/lib/formation/enteredTrade';
+import { useEnteredTradesStore } from '@/store/useEnteredTradesStore';
+import { closeOf, endedRows, slimRow, rulesOf, filterRows, formCounts, isOldRule, isStaleRow, liveRows, parseSettings, partialSymbols, resultKindOf, setKeyOf, tfCounts, type HistoryFilter, type HistoryRow, type HistorySettings, type ResultKind } from '@/lib/formation/historyView';
 import { entryRuleOn } from '@/lib/formation/entryRuleSwitch';
 import { templateEqualTo } from '@/lib/formation/trendTemplates';
 import { cn } from '@/lib/utils';
@@ -26,10 +28,19 @@ const NO_SETS: ApiSet[] = [];
 const NO_CURSORS: ApiCursor[] = [];
 
 /** Sonuç sözcüğü ve işareti: yalnız renk değil (✕ stop, ✓ hedefler, − başa baş) */
-function ResultCell({ row, stale }: { row: HistoryRow; stale: boolean }) {
+function ResultCell({ row, stale, exit = false }: { row: HistoryRow; stale: boolean; exit?: boolean }) {
   const t = useT();
   const format = useFormat();
   const kind: ResultKind = resultKindOf(row.status);
+  // Vom Nutzer selbst beendet (Filter „Girdiklerim“): „çıktınız“ statt der Sonderart des Stands
+  if (exit) {
+    return (
+      <span className="flex items-center gap-1 text-muted-foreground" data-testid="history-result" data-kind="exit">
+        <Minus size={10} strokeWidth={3} aria-hidden="true" className="shrink-0" />
+        <span className="truncate">{t('entered.result.exit')}</span>
+      </span>
+    );
+  }
   const tone = kind === 'stop' ? 'text-danger' : 'text-success';
   const Icon = { stop: X, breakeven: Minus, tp12: Check, tp123: Check, target: Check }[kind];
   return (
@@ -146,11 +157,19 @@ export function FormationHistoryWindow({ open, onClose, accountId, symbols, offs
 
   const copy = cache?.byKey[chosenKey];
   const all = copy?.rows ?? NO_ROWS;
-  const ended = useMemo(() => endedRows(all), [all]);
+  // Filter „Girdiklerim“ (FRM-77, 1216-A9.13 = A): die Quelle sind die Kennzeichen selbst (`scope=all`), nicht die Zeilen der Aufzeichnung
+  const [enteredOnly, setEnteredOnly] = useState(false);
+  const marks = useEnteredTradesStore((s) => s.all);
+  useEffect(() => {
+    if (open) void useEnteredTradesStore.getState().loadAll();
+  }, [open]);
+  const enteredRows = useMemo(() => enteredHistoryRows(marks ?? []), [marks]);
+  const exitKeys = useMemo(() => new Set(enteredRows.filter((e) => e.exit).map((e) => e.mark.key)), [enteredRows]);
+  const ended = useMemo(() => (enteredOnly ? enteredRows.map((e) => slimRow(e.mark.trade!)) : endedRows(all)), [enteredOnly, enteredRows, all]);
   const [filter, setFilter] = useState<HistoryFilter>({ tf: 'ALL', form: null });
   // 1214-A2.2.2: bayat satırlar (yeni kuralın açmadığı eski işlemler) tabloda soluk görünür ama hiçbir sayıya girmez
   const cursors = copy?.cursors ?? NO_CURSORS;
-  const live = useMemo(() => liveRows(ended, cursors), [ended, cursors]);
+  const live = useMemo(() => (enteredOnly ? ended : liveRows(ended, cursors)), [enteredOnly, ended, cursors]);
   const forms = formCounts(live, filter.tf);
   // Seçili formasyon bu zaman diliminde kayıt taşımıyorsa süzgeç düşer
   const form = filter.form && forms.some((f) => f.form === filter.form) ? filter.form : null;
@@ -168,7 +187,9 @@ export function FormationHistoryWindow({ open, onClose, accountId, symbols, offs
   const day = (sec: number) => new Date(sec * 1000).toLocaleDateString(format.locale, { timeZone: 'UTC', day: 'numeric', month: 'short' });
 
   let emptyNode: ReactNode = null;
-  if (symbols.length === 0 && ended.length === 0) {
+  if (enteredOnly) {
+    if (rows.length === 0) emptyNode = <p className="px-3.5 py-3 text-xs text-muted-foreground" data-testid="history-empty">{t(ended.length === 0 ? 'formation.hist.entered.empty' : 'formation.hist.empty.filter')}</p>;
+  } else if (symbols.length === 0 && ended.length === 0) {
     emptyNode = <p className="px-3.5 py-3 text-xs text-muted-foreground" data-testid="history-empty-favorites">{t('formation.hist.noFavorites')}</p>;
   } else if (rows.length === 0 && status === 'unreachable' && !copy) {
     emptyNode = <p className="flex items-center gap-1.5 px-3.5 py-3 text-xs text-danger" role="alert" data-testid="history-error"><AlertTriangle size={12} aria-hidden="true" />{t('formation.hist.unreachable.none')}</p>;
@@ -215,6 +236,12 @@ export function FormationHistoryWindow({ open, onClose, accountId, symbols, offs
                 );
               })}
             </div>
+            <Tooltip content={t('formation.hist.filter.entered.hint')} role="presentation">
+              <button type="button" aria-pressed={enteredOnly} data-testid="history-filter-entered" onClick={() => setEnteredOnly((v) => !v)} className={chip(enteredOnly)}>
+                {t('formation.hist.filter.entered')}
+                <Badge count={enteredRows.length} />
+              </button>
+            </Tooltip>
             {forms.map(({ form: f, count }) => {
               const name = t(`formation.form.${f}` as MessageKey);
               return (
@@ -240,7 +267,7 @@ export function FormationHistoryWindow({ open, onClose, accountId, symbols, offs
             rows.map((r) => {
               const name = t(`formation.form.${r.form}` as MessageKey);
               const label = TF_LABEL[r.tf];
-              const stale = isStaleRow(r, cursors);
+              const stale = !enteredOnly && isStaleRow(r, cursors);
               return (
                 <Tooltip key={r.key} content={stale ? `${t('formation.hist.row.hint', { symbol: r.symbol, form: name, tf: label })}\n${t('formation.hist.stale.hint')}` : t('formation.hist.row.hint', { symbol: r.symbol, form: name, tf: label })} role="presentation" className="block w-full">
                   <button type="button" data-testid="history-row" data-key={r.key} onClick={() => onPick(r, closeOf(r))} className={cn(COLS, 'w-full cursor-pointer border-t border-border/60 py-2 text-left text-[11px] transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', stale && 'opacity-45')} data-stale={stale ? 'true' : undefined}>
@@ -251,7 +278,7 @@ export function FormationHistoryWindow({ open, onClose, accountId, symbols, offs
                       {isOldRule(r) && !stale && <span className="inline-flex h-4 self-start items-center rounded-full border border-warning/40 bg-warning/10 px-1.5 text-[9.5px] font-semibold text-warning" data-testid="history-old-rule">{t('formation.hist.old')}</span>}
                     </span>
                     <span>{label}</span>
-                    <ResultCell row={r} stale={stale} />
+                    <ResultCell row={r} stale={stale} exit={exitKeys.has(r.key)} />
                     <span className="text-right font-mono tabular-nums text-muted-foreground">{r.end_time === null ? '' : day(r.end_time)}</span>
                   </button>
                 </Tooltip>

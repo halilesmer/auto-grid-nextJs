@@ -12,6 +12,13 @@ import { LicenseInfo } from '@/components/analysis/LicenseInfo';
 import { ChartPage } from '@/components/chart-page/ChartPage';
 import { ChartNotice, ChartOverlays } from '@/components/chart-page/ChartOverlays';
 import { ChartCard } from '@/components/chart-page/ChartCard';
+import { EnteredTradeAsk } from '@/components/formation/EnteredTradeAsk';
+import { EnteredTradesTab } from '@/components/formation/EnteredTradesTab';
+import { useEnteredCard } from '@/hooks/useEnteredCard';
+import { useEnteredTradesSync } from '@/hooks/useEnteredTradesSync';
+import { countersOf, orderKeyOf, tradeKeyOf, type EnteredMark } from '@/lib/formation/enteredTrade';
+import { useEnteredTradesStore } from '@/store/useEnteredTradesStore';
+import type { FormationBar } from '@/lib/formation/types';
 import { ChartSideRail } from '@/components/chart-page/ChartSideRail';
 import { ChartTopBar, type ChartChrome } from '@/components/chart-page/ChartTopBar';
 import { ChartView } from '@/components/chart-page/ChartView';
@@ -80,6 +87,7 @@ import { useFavoritesScanStore } from '@/store/useFavoritesScanStore';
 import type { ZoneSettings } from '@/store/types';
 
 const NO_BARS: Bar[] = [];
+const NO_HITS: ScanHit[] = [];
 
 /**
  * End of the gap slots: "now", but not after the opening time of the running candle (`live_from`). The running candle has prices, and
@@ -228,6 +236,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   // 1114-A1: the search starts after the answer (or at once for a favorite) and only after the chart's own candles are here
   const sidebar = useFormationSidebar();
   const favorites = useFavorites(accountId);
+  useEnteredTradesSync({ accountId, offsetSec, tabOpen: sidebar.open && sidebar.tab === 'entered' });
   const askKey = scanSymbol ? `${accountId}|${scanSymbol.toUpperCase()}` : null;
   const ask = useFormationAsk({ key: askKey, favoritesReady: favorites.ready, favorite: scanSymbol ? favorites.isFavorite(scanSymbol) : false, linkForm: urlForm !== null, chartReady: d1.data !== null || (ready && !isLoading && request === null && clockReady) });
   // 1216-A2.3: once the search is allowed for the product, a result of this tab (an earlier visit, the favorites search) shows at once
@@ -263,6 +272,20 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const list = useMemo(() => (contextTf && form ? scan.hits.filter((h) => h.form === form && h.tf === contextTf) : []), [scan.hits, form, contextTf]);
   const [pickedId, setPicked] = useState<string | null>(null);
   const hit = list.find((h) => `${h.form}-${h.tf}` === pickedId) ?? list[0] ?? null;
+  // „İşleme girdim“ (FRM-77): Pillen, Ballon, Füllung der Emirs; die Kerzen des Charts rechnen den Stand beim Schreiben nach
+  // Der Preis: Schluss der laufenden Kerze der Zeiteinheit, sonst der laufenden M15-Kerze (der gemeinsame Preis der Suche)
+  const enteredPrice = contextTf ? (scan.running[contextTf]?.close ?? scan.running.M15?.close ?? null) : null;
+  const enteredCard = useEnteredCard({
+    symbol: scanSymbol,
+    // Ein Rückblick füllt keine Emirs: nur der heutige Stand der Suche
+    hits: pastAt === null ? scan.hits : NO_HITS,
+    bars: contextTf && pastAt === null ? (ratesData?.bars as unknown as FormationBar[] | undefined) : undefined,
+    barsTf: contextTf,
+    price: enteredPrice,
+    digits: scan.digits,
+    nowSec: now,
+  });
+  const enteredOpenCount = useEnteredTradesStore((s) => (s.marks ? countersOf(s.marks).open : 0));
   const [active, setActive] = useState<string[] | null>(null);
   const [priceBottom, setPriceBottom] = useState(0);
   const clearSelection = () => {
@@ -672,8 +695,25 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const cardTitle = zone ? zone.symbol || '—' : (symbolKey ?? t('nav.chart'));
   const cardForm = list.length > 0 && form ? t(`formation.form.${form}` as MessageKey) : undefined;
   const noSetup = symbolKey && zones ? <NoSetupNote symbol={symbolKey} /> : null;
+  const enteredCandidates = {
+    infoOf: enteredCard.infoOf,
+    onPill: enteredCard.open,
+    keysOf: (h: ScanHit) => ({ order: orderKeyOf(h, scanSymbol ?? ''), trade: tradeKeyOf(h, scanSymbol ?? '') }),
+    priceOf: (info: { mark: { order_price: number | null } | null }) => (info.mark?.order_price == null ? null : format.number(info.mark.order_price, scan.digits === null ? undefined : { minimumFractionDigits: scan.digits, maximumFractionDigits: scan.digits })),
+  };
+  // Zeile der Liste Girdiklerim: Produkt, Formation und Zeiteinheit wie ein Favorit; die Karte zeigt dann die Bedingungen
+  const openEnteredRow = (mark: EnteredMark) => {
+    clearSelection();
+    if (pastAt !== null) setAt(null);
+    setSymbol(mark.symbol);
+    setView({ form: mark.form, tf: mark.tf });
+    setPicked(`${mark.form}-${mark.tf}`);
+    if (window.innerWidth < 1024) sidebar.setOpen(true);
+    sidebar.selectTab('conditions');
+  };
+  const enteredNode = <EnteredTradesTab onPick={openEnteredRow} digits={(symbol) => (scanSymbol?.toUpperCase() === symbol.toUpperCase() ? scan.digits : null)} price={(symbol) => (scanSymbol?.toUpperCase() === symbol.toUpperCase() ? enteredPrice : null)} />;
   const conditionsNode = formationTf ? (
-    <FormationConditions list={list} hit={hit} loading={scan.loading} tf={favTf} digits={scan.digits} active={active} onSelect={(h) => { setScaleFocus(viewKeyOf(h.tf)); setPicked(`${h.form}-${h.tf}`); }} onActive={setActive} nowSec={now} noneSelected={form === null && formsWithHits.length > 0} />
+    <FormationConditions entered={enteredCandidates} price={enteredPrice} list={list} hit={hit} loading={scan.loading} tf={favTf} digits={scan.digits} active={active} onSelect={(h) => { setScaleFocus(viewKeyOf(h.tf)); setPicked(`${h.form}-${h.tf}`); }} onActive={setActive} nowSec={now} noneSelected={form === null && formsWithHits.length > 0} />
   ) : (
     <p className="px-3 py-2 text-xs text-muted-foreground" data-testid="conditions-off-tf">{t('chart.formation.offTf')}</p>
   );
@@ -717,6 +757,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       }
       overview={overviewNode}
       trades={tradesNode}
+      entered={enteredNode}
+      enteredCount={enteredOpenCount}
     />
   );
 
@@ -802,6 +844,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
         <>
           {/* innerhalb der Seite: im Vollbild (`data-chart-page`) portalt das Fenster dorthin */}
           <FormationRulesHelpWindow form={hit?.form ?? null} />
+          {enteredCard.balloon && scanSymbol && <EnteredTradeAsk balloon={enteredCard.balloon} symbol={scanSymbol} digits={scan.digits} card={enteredCard} />}
           <FormationHistoryWindow open={historyOpen} onClose={() => setHistoryOpen(false)} accountId={accountId} symbols={favorites.symbols} offsetSec={offsetSec} onPick={openHistoryRow} />
           <ChartOverlays notices={notices}>{!wide && card}</ChartOverlays>
           {stripOpen && accepted && <FormationStripCard symbol={accepted} rows={stripData} totals={stripTotals} onPick={pickStripCell} onClose={() => setStripOpen(false)} />}
@@ -840,6 +883,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
             favoritesAction={<FavoritesAddButton compact onAdd={focusSymbol} />}
             overview={overviewNode}
             trades={tradesNode}
+            entered={enteredNode}
+            enteredCount={enteredOpenCount}
           />
         ) : null
       }

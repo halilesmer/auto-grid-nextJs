@@ -184,3 +184,92 @@ class HistorySyncModel(BaseModel):
             if t.form not in self.versions:
                 raise ValueError("trade form missing in versions")
         return self
+
+
+# ── FRM-77: "İşleme girdim" işaretleri (kullanıcıya bağlı, entered_trades.sqlite) ──────────────────────
+
+ENTERED_FORMS = ("ABCD", "GAR", "BAT", "BUT", "CRB", "CYP", "CDT", "LIB", "OBO", "TDF", "2618")
+
+
+class EnteredTradeModel(BaseModel):
+    """Emir işareti (`order`), işlem işareti (`trade`) ya da "Hayır" cevabı (`state=declined`). Anahtar: order → `order_key`, trade → `trade.key`."""
+    kind: Literal["order", "trade"]
+    state: Literal["entered", "declined"]
+    source: Literal["card", "chart"]
+    marked_at: int = Field(ge=0)
+    order_key: Optional[str] = Field(default=None, min_length=1, max_length=300)
+    symbol: Optional[str] = Field(default=None, min_length=1, max_length=40)
+    form: Optional[Literal["ABCD", "GAR", "BAT", "BUT", "CRB", "CYP", "CDT", "LIB", "OBO", "TDF", "2618"]] = None
+    tf: Optional[Literal["M15", "H1", "H4", "D1"]] = None
+    side: Optional[Literal["buy", "sell"]] = None
+    order_price: Optional[float] = Field(default=None, allow_inf_nan=False)
+    trade: Optional[HistoryTradeModel] = None
+
+    @model_validator(mode="after")
+    def _by_kind(self):
+        if self.kind == "order":
+            missing = [n for n in ("order_key", "symbol", "form", "tf", "side", "order_price") if getattr(self, n) is None]
+            if missing:
+                raise ValueError(f"an order mark needs {', '.join(missing)}")
+            if self.trade is not None:
+                raise ValueError("an order mark has no trade")
+            if self.state != "entered":
+                raise ValueError("an order mark cannot be declined")
+        elif self.trade is None:
+            raise ValueError("a trade mark needs trade")
+        return self
+
+
+class EnteredFillModel(BaseModel):
+    """Emir işaretinin dolması: `order_key` işareti `trade.key` işlem işaretine taşır; `filled_at` = giriş mumunun kapanışı."""
+    order_key: str = Field(min_length=1, max_length=300)
+    trade: HistoryTradeModel
+    filled_at: int = Field(ge=0)
+
+
+class EnteredOrderPriceModel(BaseModel):
+    key: str = Field(min_length=1, max_length=300)
+    price: float = Field(allow_inf_nan=False)
+
+
+class EnteredKeepModel(BaseModel):
+    """"Eski yerde kalsın": `price` ist der neue Einstieg, auf den der Nutzer schon geantwortet hat."""
+    key: str = Field(min_length=1, max_length=300)
+    price: float = Field(allow_inf_nan=False)
+
+
+class EnteredStatusModel(BaseModel):
+    key: str = Field(min_length=1, max_length=300)
+    status: Literal["open", "tp1", "tp12", "tp123", "stopped", "breakeven", "target"]
+    big_open: bool = False
+    reentry_open: bool = False
+    end_time: Optional[int] = Field(default=None, ge=0)
+    stop_by: Optional[Literal["close", "wick"]] = None
+    result_r: Optional[float] = Field(default=None, allow_inf_nan=False)
+    result_pips: Optional[float] = Field(default=None, allow_inf_nan=False)
+    checked_to: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _consistent(self):
+        if (self.big_open or self.reentry_open) and self.status != "tp12":
+            raise ValueError("big_open and reentry_open are only valid with tp12")
+        if is_ended(self.status, self.big_open, self.reentry_open) and self.end_time is None:
+            raise ValueError("an ended trade needs end_time")
+        return self
+
+
+class EnteredStatusBatchModel(BaseModel):
+    items: list[EnteredStatusModel] = Field(max_length=500)
+
+
+class EnteredExitModel(BaseModel):
+    """"İşlemden çıktım": işlemi verilen fiyat ve zamanla bitirir."""
+    key: str = Field(min_length=1, max_length=300)
+    price: float = Field(allow_inf_nan=False)
+    time: int = Field(ge=0)
+    # null: das Symbol hat keine Pip-Größe (nicht 3 oder 5 Nachkommastellen); die Anzeige rechnet den Preisabstand
+    result_pips: Optional[float] = Field(default=None, allow_inf_nan=False)
+
+
+class EnteredKeyModel(BaseModel):
+    key: str = Field(min_length=1, max_length=300)

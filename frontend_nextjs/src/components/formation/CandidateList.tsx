@@ -3,6 +3,7 @@
 import { ArrowDown, ArrowUp, Check, Minus, X } from 'lucide-react';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useFormat, useT, type MessageKey } from '@/i18n';
+import type { PillInfo } from '@/lib/formation/enteredTrade';
 import { endedLabelOf, type EndedLabel } from '@/lib/formation/historyView';
 import type { ScanHit } from '@/lib/formation/scan';
 import type { Verdict } from '@/lib/formation/types';
@@ -44,7 +45,49 @@ export function EndedPill({ ended, withResult = true, testId = 'ended-pill' }: {
 }
 
 /** Kandidaten der gewählten Formation und Zeiteinheit als Umschalter (Seite · Urteil); der Chart zeigt immer nur den gewählten. */
-export function CandidateList({ hits, selected, onSelect }: { hits: readonly ScanHit[]; selected: ScanHit | null; onSelect: (hit: ScanHit) => void }) {
+/** Inhalt der Pille eines Treffers nach Zustand: Urteil (noch nicht gekennzeichnet), Emir, Handel, geänderter Einstieg (FRM-77) */
+function EnteredPillBody({ info, hit, price }: { info: PillInfo; hit: ScanHit; price: string | null }) {
+  const t = useT();
+  const cls = 'whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs';
+  if (info.state === 'ask') return <VerdictPill verdict={hit.candidate.verdict} />;
+  if (info.state === 'order') return <span data-testid="entered-pill-body" className={cn(cls, 'border-dashed border-foreground bg-card text-foreground')}>{t('entered.pill.order', { price: price ?? '' })}</span>;
+  if (info.state === 'in') return <span data-testid="entered-pill-body" className={cn(cls, 'border-foreground bg-foreground text-background')}>{t('entered.pill.in')}</span>;
+  return <span data-testid="entered-pill-body" className={cn(cls, 'border-warning/40 bg-warning/10 text-warning')}>{t('entered.pill.moved')}</span>;
+}
+
+/** Die Pille des gewählten Treffers als eigener Knopf: öffnet den Ballon (kein Knopf im Knopf) */
+function EnteredPill({ info, hit, price, keys, onClick }: { info: PillInfo; hit: ScanHit; price: string | null; keys: { order: string; trade: string | null }; onClick: (rect: DOMRect) => void }) {
+  const t = useT();
+  const hint = { ask: t('entered.pill.ask.hint'), order: t('entered.pill.order.hint'), in: t('entered.pill.in.hint'), moved: t('entered.pill.moved.hint') }[info.state];
+  return (
+    <Tooltip content={hint} role="presentation">
+      <button
+        type="button"
+        data-testid="entered-pill"
+        data-state={info.state}
+        data-order-key={keys.order}
+        data-trade-key={keys.trade ?? undefined}
+        aria-haspopup="menu"
+        onClick={(e) => onClick(e.currentTarget.getBoundingClientRect())}
+        className="cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <EnteredPillBody info={info} hit={hit} price={price} />
+      </button>
+    </Tooltip>
+  );
+}
+
+/** Zustand eines Treffers für die Pille: `info` (null = nichts zu fragen) und der Handler, der den Ballon öffnet */
+export interface EnteredCandidates {
+  infoOf: (hit: ScanHit) => PillInfo | null;
+  onPill: (hit: ScanHit, rect: DOMRect) => void;
+  /** Preis des Emirs, schon formatiert */
+  priceOf: (info: PillInfo) => string | null;
+  /** Schlüssel der Kennzeichen dieses Treffers (Emir und Handel); steht als `data-*` an der Pille, Tests lesen sie dort */
+  keysOf: (hit: ScanHit) => { order: string; trade: string | null };
+}
+
+export function CandidateList({ hits, selected, onSelect, entered }: { hits: readonly ScanHit[]; selected: ScanHit | null; onSelect: (hit: ScanHit) => void; entered?: EnteredCandidates }) {
   const t = useT();
   const format = useFormat();
   return (
@@ -58,38 +101,64 @@ export function CandidateList({ hits, selected, onSelect }: { hits: readonly Sca
         // Uzayan AB=CD (1208-A8): die Zeile ABCD-30 trägt die Stufe (1,382 oder 1,618)
         const stage = hit.candidate.checks.find((c) => c.id === 'ABCD-30')?.value;
         const extended = stage === undefined ? null : { k: format.number(stage, { maximumFractionDigits: 3 }) };
+        const tip = [t('formation.cand.item.hint', { title, tf: hit.tf }), ...(perfect ? [t('formation.mark.perfect.hint')] : []), ...(extended ? [t('formation.mark.extended.hint', extended)] : []), ...(veto ? [t('formation.mark.veto.hint')] : [])].join(' ');
+        const info = hit === selected ? (entered?.infoOf(hit) ?? null) : null;
+        // Nur die Pille des gewählten Treffers ist ein eigener Knopf (kein Knopf im Knopf); auf einem anderen Treffer wählt der erste Klick nur
+        const badges = (
+          <>
+            {perfect && (
+              <span data-testid="perfect-badge" className="whitespace-nowrap rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs text-primary">
+                {t('formation.mark.perfect')}
+              </span>
+            )}
+            {extended && (
+              <span data-testid="extended-badge" className="whitespace-nowrap rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs text-warning">
+                {t('formation.mark.extended', extended)}
+              </span>
+            )}
+            {veto && (
+              <span data-testid="veto-badge" className="whitespace-nowrap rounded-full border border-danger/40 bg-danger/10 px-2 py-0.5 text-xs text-danger">
+                {t('formation.mark.veto')}
+              </span>
+            )}
+          </>
+        );
+        // Ein nicht gewählter, gekennzeichneter Treffer zeigt seinen Zustand ohne eigenen Knopf (der erste Klick wählt nur)
+        const marked = hit === selected ? null : (entered?.infoOf(hit) ?? null);
+        const ended = endedOf(hit);
+        let pillNode = <VerdictPill verdict={hit.candidate.verdict} />;
+        if (ended) pillNode = <EndedPill ended={ended} withResult={false} testId="candidate-ended" />;
+        else if (marked && marked.state !== 'ask') pillNode = <EnteredPillBody info={marked} hit={hit} price={entered!.priceOf(marked)} />;
         return (
-          <Tooltip key={`${hit.form}-${hit.tf}-${hit.candidate.side}`} content={[t('formation.cand.item.hint', { title, tf: hit.tf }), ...(perfect ? [t('formation.mark.perfect.hint')] : []), ...(extended ? [t('formation.mark.extended.hint', extended)] : []), ...(veto ? [t('formation.mark.veto.hint')] : [])].join(' ')} role="presentation">
-            <button
-              type="button"
-              aria-pressed={hit === selected}
-              data-testid="candidate-item"
-              onClick={() => onSelect(hit)}
-              className={cn(
-                'inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                hit === selected && 'bg-muted',
-              )}
-            >
-              {buy ? <ArrowUp size={12} aria-hidden="true" className="text-success" /> : <ArrowDown size={12} aria-hidden="true" className="text-danger" />}
-              <span>{t(`formation.side.${hit.candidate.side}` as MessageKey)}</span>
-              {endedOf(hit) ? <EndedPill ended={endedOf(hit)!} withResult={false} testId="candidate-ended" /> : <VerdictPill verdict={hit.candidate.verdict} />}
-              {perfect && (
-                <span data-testid="perfect-badge" className="whitespace-nowrap rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs text-primary">
-                  {t('formation.mark.perfect')}
-                </span>
-              )}
-              {extended && (
-                <span data-testid="extended-badge" className="whitespace-nowrap rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs text-warning">
-                  {t('formation.mark.extended', extended)}
-                </span>
-              )}
-              {veto && (
-                <span data-testid="veto-badge" className="whitespace-nowrap rounded-full border border-danger/40 bg-danger/10 px-2 py-0.5 text-xs text-danger">
-                  {t('formation.mark.veto')}
-                </span>
-              )}
-            </button>
-          </Tooltip>
+          <div
+            key={`${hit.form}-${hit.tf}-${hit.candidate.side}`}
+            data-testid="candidate-item"
+            data-selected={hit === selected ? 'true' : undefined}
+            className={cn('inline-flex items-center gap-1.5 rounded-md border border-border text-xs transition-colors', hit === selected && 'bg-muted')}
+          >
+            <Tooltip content={tip} role="presentation">
+              <button
+                type="button"
+                aria-pressed={hit === selected}
+                data-testid="candidate-select"
+                onClick={() => onSelect(hit)}
+                className={cn('inline-flex cursor-pointer items-center gap-1.5 rounded-md py-1 pl-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', info ? 'pr-1' : 'pr-2')}
+              >
+                {buy ? <ArrowUp size={12} aria-hidden="true" className="text-success" /> : <ArrowDown size={12} aria-hidden="true" className="text-danger" />}
+                <span>{t(`formation.side.${hit.candidate.side}` as MessageKey)}</span>
+                {!info && pillNode}
+                {!info && badges}
+              </button>
+            </Tooltip>
+            {info && entered && (
+              <>
+                <EnteredPill info={info} hit={hit} price={entered.priceOf(info)} keys={entered.keysOf(hit)} onClick={(rect) => entered.onPill(hit, rect)} />
+                <Tooltip content={tip} role="presentation">
+                  <span className="inline-flex items-center gap-1.5 pr-2">{badges}</span>
+                </Tooltip>
+              </>
+            )}
+          </div>
         );
       })}
     </div>

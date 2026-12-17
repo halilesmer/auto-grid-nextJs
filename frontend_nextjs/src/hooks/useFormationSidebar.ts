@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react';
 
 /** Reiter der einen Karte (1107-A21.4); die alte Seitenleiste kannte nur die ersten beiden */
-export type CardTab = 'conditions' | 'favorites' | 'overview' | 'trades';
+export type CardTab = 'conditions' | 'favorites' | 'overview' | 'trades' | 'entered';
 export type SidebarTab = CardTab;
-export const CARD_TABS: readonly CardTab[] = ['conditions', 'favorites', 'overview', 'trades'];
+export const CARD_TABS: readonly CardTab[] = ['conditions', 'favorites', 'overview', 'trades', 'entered'];
 
 const STORAGE_KEY = 'grid-robot-formation-sidebar';
 /** Ab dieser Breite (Tailwind `lg`) schiebt die offene Leiste den Chart; darunter läge kein Chart mehr daneben */
@@ -33,7 +33,7 @@ function readRaw(): string | null {
   }
 }
 
-const isCardTab = (value: unknown): value is Stored['tab'] => value === 'conditions' || value === 'overview' || value === 'trades';
+const isCardTab = (value: unknown): value is Stored['tab'] => value === 'conditions' || value === 'overview' || value === 'trades' || value === 'entered';
 
 function parse(raw: string | null): Stored {
   try {

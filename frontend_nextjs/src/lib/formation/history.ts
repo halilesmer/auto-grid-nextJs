@@ -185,8 +185,8 @@ export function recheck(rec: HistoryRecord, bars: readonly FormationBar[]): Hist
   };
 }
 
-/** Datensatz eines gezeigten Handels zum Stand der Kerzen `bars` (Kerzen der Zeiteinheit bis zum Prüfzeitpunkt); `null`, wenn die Einstiegskerze fehlt */
-export function toRecord(shown: ShownTrade, symbol: string, bars: readonly FormationBar[], partial = false): HistoryRecord | null {
+/** Datensatz eines gezeigten Handels zum Stand beim Einstieg (noch nicht nachgerechnet; `toRecord` rechnet ihn auf Kerzen nach) */
+export function baseRecordOf(shown: ShownTrade, symbol: string, partial = false): HistoryRecord {
   const trade = shown.candidate.trade!;
   const { run } = shown;
   const base: HistoryRecord = {
@@ -215,7 +215,12 @@ export function toRecord(shown: ShownTrade, symbol: string, bars: readonly Forma
     partial,
     checked_to: shown.validAt,
   };
-  return recheck(base, bars);
+  return base;
+}
+
+/** Datensatz eines gezeigten Handels zum Stand der Kerzen `bars` (Kerzen der Zeiteinheit bis zum Prüfzeitpunkt); `null`, wenn die Einstiegskerze fehlt */
+export function toRecord(shown: ShownTrade, symbol: string, bars: readonly FormationBar[], partial = false): HistoryRecord | null {
+  return recheck(baseRecordOf(shown, symbol, partial), bars);
 }
 
 /**

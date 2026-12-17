@@ -14,6 +14,7 @@ import type { Page, Route, WebSocketRoute } from '@playwright/test';
 import type { LiveData, Metrics } from '../../src/store/types';
 import { defaultState, groupZones, type CsvImportRow, type MockState, type MockUser, type StoredAccount } from './data';
 import { E2E_API_KEY, E2E_USER_KEY, MOCK_API } from './env';
+import { handleEnteredTrades } from './entered-trades-mock';
 import { handleFormationHistory } from './formation-history-mock';
 import { LOAD_DAYS } from '../../src/lib/formation/requests';
 
@@ -1137,6 +1138,10 @@ export class MockWorker {
         return ok({ status: 'saved', account_id: id, states });
       }
       if (method === 'GET') return ok({ account_id: id, states: s.uiState[id] ?? {} });
+    }
+    // FRM-77: Spiegel von worker_python/src/api/entered_trades.py (an die Kennung des Schlüssels gebunden)
+    if (seg[0] === 'me' && seg[1] === 'entered-trades') {
+      return handleEnteredTrades(s.enteredTrades, principal.id, method, seg, url.searchParams, body as Record<string, unknown> | null);
     }
     // USR-09: Spiegel von worker_python/src/api/user_prefs.py (jede Rolle, an die Kennung des Schlüssels gebunden)
     if (seg[0] === 'me' && seg[1] === 'prefs' && seg.length === 2 && method === 'GET') {

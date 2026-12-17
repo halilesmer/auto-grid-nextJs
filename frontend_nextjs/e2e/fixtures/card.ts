@@ -4,7 +4,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect } from './test';
 import { msg } from './i18n';
 
-export type CardTabId = 'conditions' | 'favorites' | 'overview' | 'trades';
+export type CardTabId = 'conditions' | 'favorites' | 'overview' | 'trades' | 'entered';
 
 /** Der Rahmen der Karte: `chart-panel` (ab lg) oder `chart-floating-card` (darunter) */
 export const cardRoot = (page: Page): Locator => page.locator('[data-testid="chart-panel"][data-panel="card"], [data-testid="chart-floating-card"]');

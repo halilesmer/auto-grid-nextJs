@@ -57,6 +57,11 @@ def get_formation_history_db_path() -> str:
     return os.path.join(_ensure_data_dir(), "formation_history.sqlite")
 
 
+def get_entered_trades_db_path() -> str:
+    """data/entered_trades.sqlite: "İşleme girdim" işaretleri (FRM-77). Satırlar kullanıcıya bağlıdır (`user_id` sütunu), hesaba değil."""
+    return os.path.join(_ensure_data_dir(), "entered_trades.sqlite")
+
+
 # ══════════════════════════════════════════════════════════
 # 2. SİSTEM DURUMU / HAFIZA (data/) — Kaynağı MT5, adı Account ID
 # ══════════════════════════════════════════════════════════

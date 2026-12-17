@@ -23,7 +23,7 @@ const PANEL_HEAD = 'flex shrink-0 items-center gap-1 border-b border-border pl-3
  * Die Panels schieben den Chart zur Seite (`panelCount` in `ChartPage`: `right-10`, ein Panel `lg:right-82`, zwei `lg:right-154`), sie liegen nie über dem Chart
  * und nie über der Preisachse. Die Breiten w-10 und w-72 stehen in `ChartPage` als right-10, lg:right-82 und lg:right-154.
  */
-export function ChartSideRail({ title, form, cardOpen, favoritesOpen, tab, onToggle, onTab, conditions, favorites, favoritesAction, overview, trades }: {
+export function ChartSideRail({ title, form, cardOpen, favoritesOpen, tab, onToggle, onTab, conditions, favorites, favoritesAction, overview, trades, entered, enteredCount }: {
   title: string;
   /** Name of the formation shown on the chart, beside the title (1112-A1) */
   form?: string;
@@ -40,6 +40,9 @@ export function ChartSideRail({ title, form, cardOpen, favoritesOpen, tab, onTog
   favoritesAction: ReactNode;
   overview: ReactNode;
   trades: ReactNode;
+  /** Reiter Girdiklerim (FRM-77) und die Zahl der offenen Handel */
+  entered: ReactNode;
+  enteredCount: number;
 }) {
   const t = useT();
   const base = useId();
@@ -66,7 +69,7 @@ export function ChartSideRail({ title, form, cardOpen, favoritesOpen, tab, onTog
     onTab(next);
     document.getElementById(`${base}-tab-${next}`)?.focus();
   };
-  const content: Record<typeof tab, ReactNode> = { conditions, overview, trades };
+  const content: Record<typeof tab, ReactNode> = { conditions, overview, trades, entered };
   return (
     <>
       <div className="absolute inset-y-0 right-0 z-[60] flex w-10 flex-col items-center gap-1 border-l border-border bg-background pt-2" data-testid="chart-rail" role="toolbar" aria-orientation="vertical" aria-label={t('chart.rail.label')}>
@@ -110,17 +113,18 @@ export function ChartSideRail({ title, form, cardOpen, favoritesOpen, tab, onTog
                     onKeyDown={(event) => moveTab(event, index)}
                     onClick={() => onTab(id)}
                     className={cn(
-                      'inline-flex h-7 cursor-pointer items-center rounded-md px-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      'inline-flex h-7 cursor-pointer items-center rounded-md px-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                       id === tab ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
                     )}
                   >
                     {t(`chart.card.${id}`)}
+                    {id === 'entered' && enteredCount > 0 && <span className="ml-1 rounded-full bg-foreground px-1.5 text-[10px] leading-4 text-background" data-testid="entered-count">{enteredCount}</span>}
                   </button>
                 </Tooltip>
               ))}
             </div>
           </div>
-          <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-tab-${tab}`} className={cn('flex min-h-0 flex-1 flex-col', tab !== 'conditions' && 'overflow-auto p-3')}>
+          <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-tab-${tab}`} className={cn('flex min-h-0 flex-1 flex-col', tab !== 'conditions' && tab !== 'entered' && 'overflow-auto p-3')}>
             {content[tab]}
           </div>
         </div>
