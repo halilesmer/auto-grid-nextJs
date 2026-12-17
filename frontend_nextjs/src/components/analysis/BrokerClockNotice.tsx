@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert } from '@/components/ui/alert';
+import { DismissibleAlert as Alert } from '@/components/ui/alert';
 import { useT } from '@/i18n';
 import type { BrokerClockState } from '@/hooks/useBrokerClock';
 
