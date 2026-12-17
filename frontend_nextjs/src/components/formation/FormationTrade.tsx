@@ -82,6 +82,7 @@ export function FormationTrade({ hit, digits, nowSec }: { hit: ScanHit; digits: 
     if (trade.reason.entry === SIG38_WAIT) return { wait: true, by: 'sig38', sub: t('formation.trade.status.wait.sig38'), hint: 'formation.trade.status.wait.sig38.hint' };
     return null;
   })();
+  // 1214-A2.5.2 = A: ohne Handel (`blocked`, auch `noRisk`) keine Ergebnis-Kästen; mit Einstieg über die Umkehrkerze (`reversal`, kein `blocked`) bleiben sie
   const outcomes = outcomesOf(trade, candidate.side);
   // Ohne Einstieg (1214-A2.5.1: Formation am Einstieg ungültig) zeigt der Block keinen Stand, auch wenn der Treffer einen trägt
   const status = trade.blocked ? undefined : trade.status;
@@ -521,7 +522,7 @@ export function FormationTrade({ hit, digits, nowSec }: { hit: ScanHit; digits: 
           {t('formation.trade.early.footer')}
         </div>
       )}
-      {single && single.outcomes.length > 0 && (
+      {!trade.blocked && single && single.outcomes.length > 0 && (
         <div data-testid="trade-outcomes" data-single="true" className="flex flex-col gap-1.5 border-t border-border px-2.5 py-2">
           <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
             {t('formation.trade.outcome.title')}
@@ -548,7 +549,7 @@ export function FormationTrade({ hit, digits, nowSec }: { hit: ScanHit; digits: 
           </div>
         </div>
       )}
-      {outcomes && (
+      {!trade.blocked && outcomes && (
         <div data-testid="trade-outcomes" className="flex flex-col gap-1.5 border-t border-border px-2.5 py-2">
           <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
             {t('formation.trade.outcome.title')}
