@@ -90,6 +90,8 @@ test.describe('FRM-39 Handelsblock', () => {
     await expect(block.getByTestId('trade-entry')).toHaveAttribute('data-reached', 'false');
     await expect(block.getByTestId('trade-hdl02')).toHaveCount(0);
     await expect(block.getByTestId('trade-sig29')).toHaveAttribute('data-state', 'unmet');
+    // 1214-A2.5.2 = A: ohne Handel keine Ergebnis-Kästen (das Verhältnis bleibt als Grund)
+    await expect(block.getByTestId('trade-outcomes')).toHaveCount(0);
   };
 
   test('CRV unter 1: Statuszeile „İşlem yok“ bzw. „Dönüş mumu bekleniyor“ mit Grund, Werte bleiben, SIG-29 ☐ (Kauf OBO)', { tag: ['@FRM-39', '@FRM-75'] }, async ({ page, worker }) => {

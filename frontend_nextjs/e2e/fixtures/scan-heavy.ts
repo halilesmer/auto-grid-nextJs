@@ -55,6 +55,7 @@ export const SCAN_LIGHT_SPECS: readonly string[] = [
   'formation-rules-storage.spec.ts',
   'formation-obo-goal.spec.ts', // 1214-A2.7.1: one H4 fixture per test, four tests (2026-12-16)
   'formation-tdf-goal.spec.ts', // 1213-A1.3: one H4 fixture per test, 0.1 s on the Mac, one worker (2026-12-14)
+  'formation-trade-blocked-ui.spec.ts', // 1214-A2.5.2: one H4 fixture per test, four tests, 2.6–3.2 s each on the Mac, one worker (2026-12-17)
   'formation-trade.spec.ts',
 ];
 
