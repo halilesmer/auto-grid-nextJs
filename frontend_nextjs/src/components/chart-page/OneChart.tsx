@@ -542,6 +542,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
 
   // 1216-A12: card "Formasyonlar" (formation × timeframe strip of the product); stays open when the product changes, the content follows
   const [stripOpen, setStripOpen] = useState(false);
+  const stripBtnRef = useRef<HTMLButtonElement>(null);
   const stripData = useMemo(() => stripRows(formedHits(scan.hits)), [scan.hits]);
   const stripTotal = CONTEXT_TIMEFRAMES.reduce((sum, x) => sum + (tfCounts[x] ?? 0), 0);
   const stripTotals = { D1: tfCounts.D1 ?? 0, H4: tfCounts.H4 ?? 0, H1: tfCounts.H1 ?? 0, M15: tfCounts.M15 ?? 0 };
@@ -779,7 +780,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
         <ChartTopBar
           account={chrome.account}
           target={symbolSelect}
-          timeframes={<TimeframeSelect value={timeframe} onChange={onTimeframe} options={CHART_TIMEFRAMES} counts={tfCounts} trailing={<StripButton open={stripOpen} total={stripTotal} onToggle={() => setStripOpen((v) => !v)} />} />}
+          timeframes={<TimeframeSelect value={timeframe} onChange={onTimeframe} options={CHART_TIMEFRAMES} counts={tfCounts} trailing={<StripButton buttonRef={stripBtnRef} open={stripOpen} total={stripTotal} onToggle={() => setStripOpen((v) => !v)} />} />}
           forms={forms}
           range={chrome.range}
           tools={<>{askPhase === 'declined' && <Button size="xs" variant="ghost" hint={t('formation.ask.search.hint')} data-testid="formation-ask-search" onClick={ask.yes}><ScanSearch size={13} aria-hidden="true" />{t('formation.ask.search')}</Button>}{formationActions}<LicenseInfo /></>}
@@ -848,7 +849,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
           {enteredCard.balloon && scanSymbol && <EnteredTradeAsk balloon={enteredCard.balloon} symbol={scanSymbol} digits={scan.digits} card={enteredCard} />}
           <FormationHistoryWindow open={historyOpen} onClose={() => setHistoryOpen(false)} accountId={accountId} symbols={favorites.symbols} offsetSec={offsetSec} onPick={openHistoryRow} />
           <ChartOverlays notices={notices}>{!wide && card}</ChartOverlays>
-          {stripOpen && accepted && <FormationStripCard symbol={accepted} rows={stripData} totals={stripTotals} onPick={pickStripCell} onClose={() => setStripOpen(false)} />}
+          {stripOpen && accepted && <FormationStripCard symbol={accepted} rows={stripData} totals={stripTotals} onPick={pickStripCell} onClose={() => setStripOpen(false)} anchorRef={stripBtnRef} />}
           {/* Phone: the card starts closed; this button opens it (board 4). It sits outside the dock, so it does not take room from the tool packages */}
           <div className="pointer-events-auto absolute right-3 top-[calc(var(--chart-top,0px)+0.5rem)] z-[51] lg:hidden"><Button size="icon-sm" variant="outline" className="bg-background" hint={t('chart.card.open.hint')} aria-label={t('chart.card.open')} aria-expanded={sidebar.open} data-testid="chart-card-open" onClick={() => sidebar.setOpen(!sidebar.open)}><PanelRight size={15} aria-hidden="true" /></Button></div>
           {formationTf && (

@@ -1,5 +1,5 @@
 /**
- * FRM-76 Formation strip per product (1216-A12): the button "Formasyonlar" at the end of the timeframe row opens a card with one row per formation and
+ * FRM-76 Formation strip per product (1216-A12): the button "Formasyon tablosu" at the end of the timeframe row opens a card with one row per formation and
  * four cells (M15 H1 H4 D1); a cell shows the state (valid, forming, watch); a click switches the chart to this timeframe and shows only this formation.
  * The favorites row opens the same strip below the product.
  * gar-buy-h4-01 at 2025-11-17 12:00: Gartley valid, ABCD / Bat / Crab forming, all on H4.
@@ -62,6 +62,18 @@ test.describe('FRM-76 Formationsleiste', () => {
     await expect(card.getByTestId('strip-cell-ABCD-H4')).toHaveAttribute('data-state', 'forming');
     await expect(card.getByTestId('strip-cell-GAR-M15')).toHaveAttribute('data-state', 'none');
     await expect(card.getByTestId('strip-total-H4')).toHaveText(/^[1-9]/);
+
+    // the card sits centered below the button
+    const bb = (await button.boundingBox())!;
+    const cb = (await card.boundingBox())!;
+    expect(cb.y).toBeGreaterThanOrEqual(bb.y + bb.height);
+    expect(Math.abs(cb.x + cb.width / 2 - (bb.x + bb.width / 2))).toBeLessThanOrEqual(2);
+
+    // a click on empty space outside closes it
+    await page.mouse.click(5, (page.viewportSize()?.height ?? 700) - 5);
+    await expect(card).toHaveCount(0);
+    await button.click();
+    await expect(card).toBeVisible();
 
     // X closes, the button opens it again
     await card.getByTestId('formation-strip-close').click();
