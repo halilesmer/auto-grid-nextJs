@@ -256,7 +256,8 @@ for (const hc of [
 ] as const) {
   for (const buy of [true, false]) {
     test(`${hc.code} ${buy ? 'alış' : 'satış'} (kurgu): giriş mumunun fitili stopun ötesinde, kapanış berisinde; TP1 ve TP2 kârda`, { tag: hc.tag }, () => {
-      const rows = deepEntryRows(zig([...hc.pts], H_LEGS, 0), 130, hc.entry);
+      // der D-Zug der Bat ist länger, damit vor der Berührung keine volumenstarke Kerze steht (SIG-38 wartet sonst auf die Umkehrkerze, 1216-A14.1.2)
+      const rows = deepEntryRows(zig([...hc.pts], hc.code === 'BAT' ? [18, 4, 4, 12] : H_LEGS, 0), 130, hc.entry);
       const run = makeRun(hc.check as never, H_AT as never);
       const c = run({ H4: buy ? rows : mirror(rows) }, H_AT as never, { buy });
       const mir = (p: number) => (buy ? p : 200 - p);

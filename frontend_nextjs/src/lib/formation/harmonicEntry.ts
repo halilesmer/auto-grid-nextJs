@@ -162,14 +162,35 @@ export function harmonicEntry(
     return { ...none, input: { entry: null, stop: null, tp1: null, reason: { entry: why, stop: why, tp1: why } }, rsi };
   }
 
-  const turn = firstTurn(env, tf, s, freeze.idx);
+  return entryByTurn(env, tf, s, o.targets, freeze.idx, vetoed ? SIG38_WAIT : o.reversalRule, rsi, vetoed === true);
+}
+
+/**
+ * Einstieg mit der Umkehrkerze nach der Berührung `idx` (SIG-05, Umkehrweg von AB=CD): Einstieg am Schluss der ersten Kerze, zu deren Schluss eine Umkehrkerze am D steht,
+ * Stop 1:1; ohne sie wartet die Formation (`waiting`, Grund `why`). Gemeinsam für Butterfly und Crab und für die Sperre durch SIG-38 bei Gartley und Bat (1216-A14.1.2).
+ * `rsi`: der RSI-Wert an der Berührung; in der Wartezeile bleibt er nur nach der SIG-38-Sperre (`showRsiWhileWaiting`).
+ */
+export function entryByTurn(
+  env: Env,
+  tf: ContextTimeframe,
+  s: XabcdShape,
+  T: typeof HARMONIC_PARAMS.targets,
+  idx: number,
+  why: string,
+  rsi: HarmonicEntry['rsi'],
+  showRsiWhileWaiting: boolean,
+): HarmonicEntry {
+  const { a, side } = s;
+  const d = s.d!;
+  const view = env.views.get(tf)!;
+  const { bars } = view;
+  const none: HarmonicEntry = { input: null, lines: null, fibEnd: d.price, rsi: null, waiting: false };
+  const turn = firstTurn(env, tf, s, idx);
   if (!turn) {
-    const why = vetoed ? SIG38_WAIT : o.reversalRule;
     const wait = { entry: why, stop: why, tp1: why };
     // nach der SIG-38-Sperre zeigt die RSI-Zeile weiter den Wert an der Berührung
-    return { ...none, input: { entry: null, stop: null, tp1: null, reason: wait }, waiting: true, ...(vetoed ? { rsi } : {}) };
+    return { ...none, input: { entry: null, stop: null, tp1: null, reason: wait }, waiting: true, ...(showRsiWhileWaiting ? { rsi } : {}) };
   }
-  const T = o.targets;
   const entry = bars[turn.idx].close;
   const tp1At = fibPrice(a.price, turn.d.price, T.tp1);
   // liegt das Ziel schon hinter dem Schluss der Umkehrkerze (nicht auf der Gewinnseite), gibt es keinen Handel
