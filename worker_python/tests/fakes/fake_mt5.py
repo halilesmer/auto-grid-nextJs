@@ -106,6 +106,7 @@ class Position:
     profit: float = 0.0
     comment: str = ""
     identifier: int = 0  # Positions-ID = Ticket der eröffnenden Order (wie im echten Paket)
+    time: int = 0  # Öffnungszeit (Sekunden, Brokerzeit)
 
     def __post_init__(self):
         if not self.identifier:

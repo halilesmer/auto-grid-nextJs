@@ -47,6 +47,7 @@ export const SCAN_LIGHT_SPECS: readonly string[] = [
   'formation-rules-settings.spec.ts', // one test waits for the page search of one H4 fixture (1208-A8 P3)
   'formation-entered.spec.ts', // FRM-77: one small H4 fixture per test
   'formation-entered-chart.spec.ts', // FRM-78: the same fixture; each test waits for the page search
+  'formation-entered-mt5.spec.ts', // FRM-79: the same fixture; each test waits for the page search
   'formation-entry-ui.spec.ts',
   'formation-harmonic-trade-ui.spec.ts',
   'formation-history-ui.spec.ts',

@@ -1,10 +1,10 @@
 import { axiosInstance } from '@/lib/api';
-import type { EnteredMark } from '@/lib/formation/enteredTrade';
+import type { EnteredMark, EnteredSource } from '@/lib/formation/enteredTrade';
 import type { HistoryRecord } from '@/lib/formation/history';
 
 export type MarkBody =
-  | { kind: 'order'; state: 'entered'; source: 'card' | 'chart'; marked_at: number; order_key: string; symbol: string; form: string; tf: string; side: string; order_price: number }
-  | { kind: 'trade'; state: 'entered' | 'declined'; source: 'card' | 'chart'; marked_at: number; trade: HistoryRecord };
+  | { kind: 'order'; state: 'entered'; source: EnteredSource; marked_at: number; order_key: string; symbol: string; form: string; tf: string; side: string; order_price: number }
+  | { kind: 'trade'; state: 'entered' | 'declined'; source: EnteredSource; marked_at: number; trade: HistoryRecord };
 
 export interface StatusBody {
   key: string;

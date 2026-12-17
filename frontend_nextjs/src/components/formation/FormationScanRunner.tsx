@@ -22,6 +22,7 @@ import { pruneTfCache, readTf, type TfCache } from '@/lib/formation/scanCadence'
 import { trendFingerprint } from '@/lib/formation/trdPath';
 import { rulesKeySuffix } from '@/lib/formation/rules';
 import { splitDaily } from '@/lib/formation/weekly';
+import { useEnteredMt5Store } from '@/store/useEnteredMt5Store';
 import { useEnteredTradesStore } from '@/store/useEnteredTradesStore';
 import { formedHits, scanTime, type FormedHit, type ScanHit } from '@/lib/formation/scan';
 import { rememberScan, scanMemoryKey, scanTrendKey } from '@/lib/formation/scanMemory';
@@ -213,7 +214,10 @@ async function scanLoop(accountId: string, symbols: string[], offsetSec: number 
           store.getState().put(accountId, symbol, formed, at, gap);
           post({ type: 'put', accountId, symbol, formed, at, gap });
           // FRM-77: ein Emir, den der Nutzer an diesem Produkt gekennzeichnet hat, füllt sich auch aus der Favoriten- und Alarm-Suche (nur mit gelesenen Kennzeichen)
-          if (gap === null) void useEnteredTradesStore.getState().fillFromHits(symbol, hits);
+          if (gap === null) {
+            void useEnteredTradesStore.getState().fillFromHits(symbol, hits);
+            useEnteredMt5Store.getState().offerHits(symbol, hits); // FRM-79: Kandidaten für den MT5-Abgleich
+          }
           // Mit Lücke oder Fehler wird nicht verglichen: der gemerkte Stand bleibt, damit nichts verloren geht
           if (gap === null && alarm.symbols.has(symbol)) run.notices.push(...compareAlarm(accountId, symbol, hits, run.memory, alarm.ruleOf(symbol)));
           store.getState().setProgress(accountId, { done: i + 1, total: todo.length });

@@ -18,10 +18,12 @@ from typing import Any
 from src.utils.formation_history_db import _RANK, _ENDED_RANK, is_ended
 from src.utils.paths import get_entered_trades_db_path, safe_user_id
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 RETENTION_SEC = 730 * 86400
 MAX_ROWS_PER_USER = 2000
 PURGE_EVERY_SEC = 3600
+CLOSED_RETENTION_SEC = 30 * 86400  # kapanan MT5 pozisyonlarının saklanma süresi (broker saati ≈ UTC ± 1 gün)
+MAX_LINKS_PER_USER = 5000
 
 _write_lock = threading.Lock()
 _last_purge = 0.0
@@ -70,6 +72,31 @@ CREATE TABLE IF NOT EXISTS marks (
     PRIMARY KEY (user_id, key)
 );
 CREATE INDEX IF NOT EXISTS marks_by_user ON marks (user_id, cleared, ended);
+CREATE TABLE IF NOT EXISTS links (
+    user_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    ticket INTEGER NOT NULL,
+    key TEXT,
+    declined INTEGER NOT NULL DEFAULT 0,
+    manual INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, account_id, ticket)
+);
+CREATE TABLE IF NOT EXISTS deal_cursors (
+    user_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    cursor INTEGER NOT NULL,
+    PRIMARY KEY (user_id, account_id)
+);
+CREATE TABLE IF NOT EXISTS closed_positions (
+    user_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    ticket INTEGER NOT NULL,
+    time_close INTEGER NOT NULL,
+    row TEXT NOT NULL,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, account_id, ticket)
+);
 """
 
 
@@ -120,6 +147,7 @@ def _transaction(fn):
 def purge(conn: sqlite3.Connection, now_sec: float) -> None:
     """İki yıldan eski işaretleri siler (bitiş, yoksa işaret zamanına göre)."""
     conn.execute("DELETE FROM marks WHERE coalesce(end_time, marked_at) < ?", (int(now_sec) - RETENTION_SEC,))
+    conn.execute("DELETE FROM closed_positions WHERE time_close < ?", (int(now_sec) - CLOSED_RETENTION_SEC - 2 * 86400,))
 
 
 def purge_now(now_sec: float | None = None) -> None:
@@ -347,3 +375,104 @@ def clear_ended(user_id: str) -> int:
     """"Temizle": bitmiş satırlar listeden kalkar (`cleared`), kayıt `scope=all` ile okunur."""
     uid = safe_user_id(user_id)
     return _transaction(lambda conn: conn.execute("UPDATE marks SET cleared=1, updated_at=? WHERE user_id=? AND ended=1 AND cleared=0", (_now_ms(), uid)).rowcount)
+
+
+# ── MT5 bağları, deals imleci, kapanan pozisyonlar (FRM-79) ───────────────
+
+
+def get_cursor(user_id: str, account_id: str) -> int | None:
+    import os
+    if not os.path.exists(get_entered_trades_db_path()):
+        return None
+    conn = _connect()
+    try:
+        row = conn.execute("SELECT cursor FROM deal_cursors WHERE user_id=? AND account_id=?", (safe_user_id(user_id), account_id)).fetchone()
+        return None if row is None else int(row["cursor"])
+    finally:
+        conn.close()
+
+
+def advance_cursor(user_id: str, account_id: str, cursor: int) -> int:
+    """İmleç yalnız ileri gider; ilk okumada `cursor` = okuma anı (geriye dönük okuma yok, 1216-A9.7.1)."""
+    uid = safe_user_id(user_id)
+
+    def run(conn):
+        row = conn.execute("SELECT cursor FROM deal_cursors WHERE user_id=? AND account_id=?", (uid, account_id)).fetchone()
+        value = int(cursor) if row is None else max(int(row["cursor"]), int(cursor))
+        conn.execute("INSERT OR REPLACE INTO deal_cursors (user_id, account_id, cursor) VALUES (?,?,?)", (uid, account_id, value))
+        return value
+
+    return _transaction(run)
+
+
+def store_closed(user_id: str, account_id: str, rows: list[dict], hidden: bool = False) -> None:
+    """Bir bilet bir kez saklanır (örtüşen okumalar tekrar getirir, ilk satır kalır). `hidden`: ilk okumadan önce kapananlar, listede görünmez."""
+    uid = safe_user_id(user_id)
+    if not rows:
+        return
+
+    def run(conn):
+        for r in rows:
+            conn.execute("INSERT OR IGNORE INTO closed_positions (user_id, account_id, ticket, time_close, row, hidden) VALUES (?,?,?,?,?,?)",
+                         (uid, account_id, int(r["ticket"]), int(r["time_close"]), _json(r), int(hidden)))
+
+    _transaction(run)
+
+
+def list_closed(user_id: str, account_id: str, since: int) -> list[dict]:
+    """`since`'den (dahil) sonra kapananlar; tarayıcı işlemediyse bir sonraki okumada yine görür."""
+    import os
+    if not os.path.exists(get_entered_trades_db_path()):
+        return []
+    conn = _connect()
+    try:
+        rows = conn.execute("SELECT row FROM closed_positions WHERE user_id=? AND account_id=? AND hidden=0 AND time_close>=? ORDER BY time_close",
+                            (safe_user_id(user_id), account_id, int(since))).fetchall()
+        return [json.loads(r["row"]) for r in rows]
+    finally:
+        conn.close()
+
+
+def list_links(user_id: str, account_ids: list[str]) -> list[dict]:
+    import os
+    if not account_ids or not os.path.exists(get_entered_trades_db_path()):
+        return []
+    conn = _connect()
+    try:
+        marks = ",".join("?" * len(account_ids))
+        rows = conn.execute(f"SELECT * FROM links WHERE user_id=? AND account_id IN ({marks}) ORDER BY account_id, ticket",
+                            (safe_user_id(user_id), *account_ids)).fetchall()
+        return [{"account_id": r["account_id"], "ticket": r["ticket"], "key": r["key"], "declined": bool(r["declined"]),
+                 "manual": bool(r["manual"])} for r in rows]
+    finally:
+        conn.close()
+
+
+def put_link(user_id: str, account_id: str, ticket: int, key: str | None, declined: bool, manual: bool) -> dict:
+    """Bir bilet en çok bir bağ taşır. `key` boşsa satır "formasyonsuz" demektir (`declined`: kendiliğinden bağlama kapalı)."""
+    uid = safe_user_id(user_id)
+
+    def run(conn):
+        exists = conn.execute("SELECT 1 FROM links WHERE user_id=? AND account_id=? AND ticket=?", (uid, account_id, int(ticket))).fetchone()
+        if exists is None and conn.execute("SELECT count(*) FROM links WHERE user_id=?", (uid,)).fetchone()[0] >= MAX_LINKS_PER_USER:
+            raise LimitError("link limit reached")
+        conn.execute("INSERT OR REPLACE INTO links (user_id, account_id, ticket, key, declined, manual, updated_at) VALUES (?,?,?,?,?,?,?)",
+                     (uid, account_id, int(ticket), key, int(declined), int(manual), _now_ms()))
+        return {"account_id": account_id, "ticket": int(ticket), "key": key, "declined": declined, "manual": manual}
+
+    return _transaction(run)
+
+
+def unlink(user_id: str, account_id: str, ticket: int) -> dict:
+    """"Yanlış eşleşme": bağ kalkar, bilet formasyonsuz kalır ve kendiliğinden yeniden bağlanmaz."""
+    uid = safe_user_id(user_id)
+
+    def run(conn):
+        row = conn.execute("SELECT key FROM links WHERE user_id=? AND account_id=? AND ticket=?", (uid, account_id, int(ticket))).fetchone()
+        if row is None or row["key"] is None:
+            raise NotFound("no link")
+        conn.execute("UPDATE links SET key=NULL, declined=1, manual=0, updated_at=? WHERE user_id=? AND account_id=? AND ticket=?",
+                     (_now_ms(), uid, account_id, int(ticket)))
+        return {"account_id": account_id, "ticket": int(ticket), "key": None, "declined": True, "manual": False}
+
+    return _transaction(run)

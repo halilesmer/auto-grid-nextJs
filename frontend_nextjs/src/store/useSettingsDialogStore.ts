@@ -7,7 +7,7 @@ export interface RuleTarget {
   setting?: RuleSetting['setting'];
 }
 
-export type SettingsSection = 'appearance' | 'notifications' | 'chart' | 'formationRules' | 'connection' | 'robot' | 'users' | 'system';
+export type SettingsSection = 'appearance' | 'notifications' | 'chart' | 'formationRules' | 'entered' | 'connection' | 'robot' | 'users' | 'system';
 
 /** „Grafikte aç“ isteği bu süreden eskiyse yok sayılır: gezinme olmazsa bayrak kalır ve grafik sonradan açılınca pencere kendiliğinden açılırdı (F13). */
 export const OPEN_REQUEST_MAX_AGE_MS = 15_000;
@@ -26,6 +26,10 @@ interface SettingsDialogState {
   ruleTarget: RuleTarget | null;
   showRules: (target: RuleTarget) => void;
   clearRuleTarget: () => void;
+  /** FRM-79: Zahnrad in „Girdiklerim“ und „Değiştir“ im Bindungsfenster: öffnet den Bereich und rahmt das Feld kurz ein */
+  enteredFlash: boolean;
+  showEntered: () => void;
+  clearEnteredFlash: () => void;
   hide: () => void;
   setSection: (section: SettingsSection | null) => void;
   /** Ayarlardaki „Grafikte aç“ bağlantısı: grafik sayfası Göstergeler penceresini açınca false olur (USR-12). */
@@ -47,11 +51,14 @@ export const useSettingsDialogStore = create<SettingsDialogState>()((set) => ({
   section: null,
   lastSection: null,
   // Pencere yeniden açılırken bekleyen „Grafikte aç“ istekleri düşer (F13)
-  show: (section = null) => set((s) => ({ open: true, section, lastSection: section ?? s.lastSection, indicatorsRequested: false, appearanceRequested: false, ruleTarget: null })),
+  show: (section = null) => set((s) => ({ open: true, section, lastSection: section ?? s.lastSection, indicatorsRequested: false, appearanceRequested: false, ruleTarget: null, enteredFlash: false })),
   ruleTarget: null,
   showRules: (ruleTarget) => set({ open: true, section: 'formationRules', lastSection: 'formationRules', indicatorsRequested: false, appearanceRequested: false, ruleTarget }),
   clearRuleTarget: () => set({ ruleTarget: null }),
-  hide: () => set({ open: false, ruleTarget: null }),
+  enteredFlash: false,
+  showEntered: () => set({ open: true, section: 'entered', lastSection: 'entered', indicatorsRequested: false, appearanceRequested: false, ruleTarget: null, enteredFlash: true }),
+  clearEnteredFlash: () => set({ enteredFlash: false }),
+  hide: () => set({ open: false, ruleTarget: null, enteredFlash: false }),
   setSection: (section) => set((s) => ({ section, lastSection: section ?? s.lastSection, ruleTarget: null })),
   indicatorsRequested: false,
   indicatorsRequestedAt: 0,

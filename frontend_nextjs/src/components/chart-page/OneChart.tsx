@@ -12,11 +12,16 @@ import { LicenseInfo } from '@/components/analysis/LicenseInfo';
 import { ChartPage } from '@/components/chart-page/ChartPage';
 import { ChartNotice, ChartOverlays } from '@/components/chart-page/ChartOverlays';
 import { ChartCard } from '@/components/chart-page/ChartCard';
+import type { Mt5Item } from '@/lib/formation/mt5Match';
+import { EnteredBindWindow } from '@/components/formation/EnteredBindWindow';
+import { EnteredChoose } from '@/components/formation/EnteredChoose';
 import { EnteredTradeAsk } from '@/components/formation/EnteredTradeAsk';
 import { EnteredTradesTab } from '@/components/formation/EnteredTradesTab';
 import { useEnteredCard } from '@/hooks/useEnteredCard';
+import { useEnteredPositions } from '@/hooks/useEnteredPositions';
 import { useEnteredTradesSync } from '@/hooks/useEnteredTradesSync';
 import { countersOf, orderKeyOf, tradeKeyOf, type EnteredMark } from '@/lib/formation/enteredTrade';
+import { useEnteredMt5Store } from '@/store/useEnteredMt5Store';
 import { useEnteredTradesStore } from '@/store/useEnteredTradesStore';
 import type { FormationBar } from '@/lib/formation/types';
 import { ChartSideRail } from '@/components/chart-page/ChartSideRail';
@@ -237,6 +242,9 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const sidebar = useFormationSidebar();
   const favorites = useFavorites(accountId);
   useEnteredTradesSync({ accountId, offsetSec, tabOpen: sidebar.open && sidebar.tab === 'entered' });
+  // FRM-79: MT5-Pozisyonları (30 sn) ve eşleştirme; pencere "Formasyona bağla"
+  useEnteredPositions();
+  const [bindItem, setBindItem] = useState<Mt5Item | null>(null);
   const askKey = scanSymbol ? `${accountId}|${scanSymbol.toUpperCase()}` : null;
   const ask = useFormationAsk({ key: askKey, favoritesReady: favorites.ready, favorite: scanSymbol ? favorites.isFavorite(scanSymbol) : false, linkForm: urlForm !== null, chartReady: d1.data !== null || (ready && !isLoading && request === null && clockReady) });
   // 1216-A2.3: once the search is allowed for the product, a result of this tab (an earlier visit, the favorites search) shows at once
@@ -286,6 +294,11 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     nowSec: now,
     onShowConditions: () => sidebar.showCard('conditions'),
   });
+  // FRM-79: die Treffer der Chart-Suche sind Kandidaten für den MT5-Abgleich (nicht im Rückblick)
+  const scanHitsNow = pastAt === null ? scan.hits : NO_HITS;
+  useEffect(() => {
+    if (scanSymbol && !scan.loading) useEnteredMt5Store.getState().offerHits(scanSymbol, scanHitsNow);
+  }, [scanSymbol, scan.loading, scanHitsNow]);
   const enteredOpenCount = useEnteredTradesStore((s) => (s.marks ? countersOf(s.marks).open : 0));
   const [active, setActive] = useState<string[] | null>(null);
   const [priceBottom, setPriceBottom] = useState(0);
@@ -712,9 +725,12 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     if (window.innerWidth < 1024) sidebar.setOpen(true);
     sidebar.selectTab('conditions');
   };
-  const enteredNode = <EnteredTradesTab onPick={openEnteredRow} digits={(symbol) => (scanSymbol?.toUpperCase() === symbol.toUpperCase() ? scan.digits : null)} price={(symbol) => (scanSymbol?.toUpperCase() === symbol.toUpperCase() ? enteredPrice : null)} />;
+  const enteredNode = <EnteredTradesTab onPick={openEnteredRow} onBind={setBindItem} digits={(symbol) => (scanSymbol?.toUpperCase() === symbol.toUpperCase() ? scan.digits : null)} price={(symbol) => (scanSymbol?.toUpperCase() === symbol.toUpperCase() ? enteredPrice : null)} />;
   const conditionsNode = formationTf ? (
+    <>
+    <EnteredChoose symbol={scanSymbol} digits={scan.digits} />
     <FormationConditions entered={enteredCandidates} price={enteredPrice} list={list} hit={hit} loading={scan.loading} tf={favTf} digits={scan.digits} active={active} onSelect={(h) => { setScaleFocus(viewKeyOf(h.tf)); setPicked(`${h.form}-${h.tf}`); }} onActive={setActive} nowSec={now} noneSelected={form === null && formsWithHits.length > 0} />
+    </>
   ) : (
     <p className="px-3 py-2 text-xs text-muted-foreground" data-testid="conditions-off-tf">{t('chart.formation.offTf')}</p>
   );
@@ -845,6 +861,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
         <>
           {/* innerhalb der Seite: im Vollbild (`data-chart-page`) portalt das Fenster dorthin */}
           <FormationRulesHelpWindow form={hit?.form ?? null} />
+          <EnteredBindWindow item={bindItem} onClose={() => setBindItem(null)} digitsOf={(symbol) => (scanSymbol?.toUpperCase() === symbol.toUpperCase() ? scan.digits : null)} />
           {enteredCard.balloon && scanSymbol && <EnteredTradeAsk balloon={enteredCard.balloon} symbol={scanSymbol} digits={scan.digits} card={enteredCard} />}
           <FormationHistoryWindow open={historyOpen} onClose={() => setHistoryOpen(false)} accountId={accountId} symbols={favorites.symbols} offsetSec={offsetSec} onPick={openHistoryRow} />
           <ChartOverlays notices={notices}>{!wide && card}</ChartOverlays>

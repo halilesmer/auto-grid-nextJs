@@ -139,3 +139,56 @@ export function handleEnteredTrades(state: EnteredTradesState, user: string, met
   }
   return { status: 404, body: { detail: 'unknown route' } };
 }
+
+// ── FRM-79: Spiegel von GET /me/positions und /me/entered-trades/links ─────────────────────────────
+export interface MockMt5Account {
+  account_id: string;
+  name: string;
+  ok: boolean;
+  error: string | null;
+  currency: string;
+  positions: Json[];
+  orders: Json[];
+  closed: Json[];
+}
+export interface EnteredMt5State {
+  /** Antwort des Workers für jedes Konto des Benutzers (ein Test setzt sie) */
+  accounts: MockMt5Account[];
+  /** Nutzer-ID → Bindungen */
+  links: Record<string, Json[]>;
+}
+
+export function handleEnteredPositions(state: EnteredMt5State, user: string, method: string, seg: string[], query: URLSearchParams, body: Json | null): Reply {
+  const links = (state.links[user] ??= []);
+  if (seg[1] === 'positions') {
+    if (method !== 'GET') return { status: 405, body: { detail: 'method not allowed' } };
+    return { status: 200, body: { accounts: state.accounts, links } };
+  }
+  const known = (accountId: string, ticket: number) => {
+    const a = state.accounts.find((x) => x.account_id === accountId);
+    return !!a && [...a.positions, ...a.orders, ...a.closed].some((x) => x.ticket === ticket);
+  };
+  const find = (accountId: string, ticket: number) => links.find((l) => l.account_id === accountId && l.ticket === ticket);
+  if (method === 'POST') {
+    const b = body ?? {};
+    const accountId = String(b.account_id);
+    const ticket = Number(b.ticket);
+    if (!state.accounts.some((a) => a.account_id === accountId) || !known(accountId, ticket)) return { status: 404, body: { detail: 'ticket not found' } };
+    const key = (b.key as string | null) ?? null;
+    if ((key !== null && b.declined) || (key === null && !b.declined) || (key === null && b.manual)) return bad('invalid link');
+    const link = { account_id: accountId, ticket, key, declined: !!b.declined, manual: !!b.manual };
+    const at = links.findIndex((l) => l.account_id === accountId && l.ticket === ticket);
+    if (at >= 0) links[at] = link;
+    else links.push(link);
+    return { status: 200, body: { link } };
+  }
+  if (method === 'DELETE') {
+    const accountId = query.get('account_id') ?? '';
+    const ticket = Number(query.get('ticket'));
+    const row = find(accountId, ticket);
+    if (!state.accounts.some((a) => a.account_id === accountId) || !row || row.key === null) return { status: 404, body: { detail: 'no link' } };
+    Object.assign(row, { key: null, declined: true, manual: false });
+    return { status: 200, body: { link: row } };
+  }
+  return { status: 405, body: { detail: 'method not allowed' } };
+}

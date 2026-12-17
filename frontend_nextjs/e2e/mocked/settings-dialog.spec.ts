@@ -79,13 +79,13 @@ test.describe('USR-09 Kişisel tercihler worker’da', () => {
 });
 
 test.describe('USR-10 Ayar penceresi', () => {
-  test('Menü grupları: sekiz bölüm (Bildirimler, Grafik ve Formasyon kuralları dahil), admin bölümleri var; Bağlantıyı değiştir bağlantı penceresini açar', { tag: '@USR-10' }, async ({ page, dashboard }) => {
+  test('Menü grupları: dokuz bölüm (Bildirimler, Grafik, Formasyon kuralları ve Girdiklerim dahil), admin bölümleri var; Bağlantıyı değiştir bağlantı penceresini açar', { tag: '@USR-10' }, async ({ page, dashboard }) => {
     await dashboard.open(DEMO_ID);
     await openSettings(page);
-    for (const id of ['appearance', 'notifications', 'chart', 'formationRules', 'connection', 'robot', 'users', 'system']) {
+    for (const id of ['appearance', 'notifications', 'chart', 'formationRules', 'entered', 'connection', 'robot', 'users', 'system']) {
       await expect(page.getByTestId(`settings-nav-${id}`)).toBeVisible();
     }
-    await expect(page.getByTestId('settings-nav').getByRole('button')).toHaveCount(8);
+    await expect(page.getByTestId('settings-nav').getByRole('button')).toHaveCount(9);
     await page.getByTestId('settings-nav-connection').click();
     await expect(page.getByTestId('settings-conn-status')).toHaveAttribute('data-status', 'connected');
     await page.getByTestId('settings-conn-change').click();
