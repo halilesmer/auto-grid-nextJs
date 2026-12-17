@@ -46,7 +46,7 @@ import { enteredTrade, entryInHistory, finishedBefore, hiddenOf, historyStart, n
 import { cLegOf, lowerAbcdAt, lowerCandleAt, noPeakDivergence } from './cLeg';
 import { exemptFor, settle } from './settle';
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
-import { levelXA, ordered, pipOf, shapeOfX } from './xabcd';
+import { levelXA, ordered, pipOf, shapeOfX, SIG38_WAIT } from './xabcd';
 import { divergenceOf, engulfAt, engulfZones, rsiExtreme, zoneSideOf } from './sig';
 import { TRADE_RULES, type Trade, type Anchor, type Candidate, type Check, type CheckState, type Drawing, type FormationBar, type RuleKind, type RuleStatus, type Verdict } from './types';
 
@@ -509,7 +509,7 @@ function reversalBandOnly(env: Env, tf: ContextTimeframe, side: 'buy' | 'sell', 
  * Prüfungen, die am Schluss der letzten Kerze von `E` über „ungültig“ entscheiden (`causesInvalid` in `evaluateFull`), in billiger Reihenfolge mit frühem Ausstieg.
  * Zonen (FRZ) nur, wenn ABCD-10, ABCD-22 oder ABCD-20 sie brauchen (`zonesOf`).
  */
-export function entryChecksAt(E: Env, zonesOf: () => Env | null, p: AbcdPoints, withReversal: boolean, dirAt?: (idx: number) => 'up' | 'down' | null, zoneChecks = true): EntryChecks {
+export function entryChecksAt(E: Env, zonesOf: () => Env | null, p: AbcdPoints, withReversal: boolean, dirAt?: (idx: number) => 'up' | 'down' | null, zoneChecks = true, afterSig38 = false): EntryChecks {
   const { tf } = E;
   const view = E.views.get(tf)!;
   const trend = E.trends.get(tf)!;
@@ -571,7 +571,8 @@ export function entryChecksAt(E: Env, zonesOf: () => Env | null, p: AbcdPoints, 
   if (near !== null) for (let k = d.idx; k <= last && !need22; k++) if (side === 'sell' ? bars[k].close > s.level1 - near : bars[k].close < s.level1 + near) need22 = true;
   // ABCD-27 (SIG-38): am Einstieg an Level 1 (RSI-Weg, Kerze k1) eine volumenstarke Kerze gegen den Trade an der Berührung (k1 oder die Kerze davor).
   // Ausnahme: der erste Test der Zone am D (ABCD-13 ☑). Der Umkehrweg ist nicht betroffen: seine letzte Kerze ist die Umkehrkerze in Trade-Richtung.
-  if (zoneChecks && sig38At(E, Z, s, near, out.s17 === 'met' || out.s18 === 'met')) return fail('ABCD-27');
+  // 1216-A14.1.2: nach der SIG-38-Sperre (`afterSig38`) ist ABCD-27 kein Ausschluss mehr: das AB=CD wartet auf die Umkehrkerze
+  if (zoneChecks && !afterSig38 && sig38At(E, Z, s, near, out.s17 === 'met' || out.s18 === 'met')) return fail('ABCD-27');
   if (zoneChecks && (need10 || need22) && near !== null) {
     const ZE = Z();
     const frz = ZE ? ZE.frz : { zones: [], reversed: [] };
@@ -597,7 +598,8 @@ export function entryChecksAt(E: Env, zonesOf: () => Env | null, p: AbcdPoints, 
     }
   }
   const rsiPath = out.s17 === 'met' || out.s18 === 'met';
-  if (withReversal && !rsiPath) {
+  // nach der SIG-38-Sperre zählt die Umkehrkerze auch bei RSI im Extrem (der RSI-Weg ist gesperrt)
+  if (withReversal && (!rsiPath || afterSig38)) {
     const lowerTf = lowerTfOf(E, tf);
     const scans = lowerTf ? [tf, lowerTf] : [tf];
     const band = reversalBandOnly(E, tf, side, d, scans);
@@ -626,6 +628,8 @@ export interface EntryRule {
   s20?: CheckState | null;
   /** Zonen-Ausschlüsse (ABCD-10, ABCD-22) geprüft bis zu dieser Kerze; beim Warten nur auf Anfrage (`exact`) */
   zonesTo: number;
+  /** 1216-A14.1.2: SIG-38 (ABCD-27) hat den Einstieg an Level 1 gesperrt; der Kandidat wartet auf die Umkehrkerze, statt auszufallen */
+  sig38?: true;
 }
 
 /**
@@ -769,7 +773,8 @@ function eliminatedByOtherRule(env: Env, p: AbcdPoints, ctx: FormationContext, p
     const to = rule?.state === 'entered' ? Math.min(rule.idx, k) : k;
     const checksAt = entryChecker(ctx, tf, bars, p);
     for (let j = k1; j <= to; j++) {
-      const id = checksAt(j, true).invalid;
+      // SIG-38 scheidet nicht aus (1216-A14.1.2): wer auf die Umkehrkerze wartet, ist nicht ausgeschieden
+      const id = checksAt(j, true, true).invalid;
       if (id && id !== 'ABCD-22' && !(id === 'ABCD-10' && j === k)) return true;
     }
     return false;
@@ -818,7 +823,7 @@ function entryChecker(ctx: FormationContext, tf: ContextTimeframe, bars: readonl
   // CDT-06 in ABCD-24: Trendrichtung nach den Kerzen bis D aus dem Präfix-Trend des Kontexts (gleich `formationTrend(view, idx)`, FRM-18), nicht neu gebaut
   const dirAt = (idx: number) => envAt(idx)?.trends.get(tf)?.dir ?? null;
   const zonesAt = (k: number) => () => buildEnv(ctx, bars[k].time + dur, tf);
-  return (k: number, zoneChecks: boolean) => entryChecksAt(envAt(k)!, zonesAt(k), p, !zoneChecks, dirAt, zoneChecks);
+  return (k: number, zoneChecks: boolean, afterSig38 = false) => entryChecksAt(envAt(k)!, zonesAt(k), p, !zoneChecks, dirAt, zoneChecks, afterSig38);
 }
 
 /** Entscheidungen der Einstiegsregel je Kontext und Tripel: hängen nur von Kerzen bis zur Entscheidung ab */
@@ -843,15 +848,15 @@ export function entryRuleOf(env: Env, p: AbcdPoints, atEntry: AtEntry, exact = f
   // eine spätere Entscheidung ist zum Schluss von `last` noch offen
   const asOfLast = (r: EntryRule): EntryRule => {
     if (r.state !== 'waiting' && r.idx <= last) return r;
-    return { state: 'waiting', path: r.path, k1, idx: Math.min(r.idx, last), zonesTo: Math.min(r.zonesTo, last) };
+    return { state: 'waiting', path: r.path, k1, idx: Math.min(r.idx, last), zonesTo: Math.min(r.zonesTo, last), ...(r.sig38 ? { sig38: true as const } : {}) };
   };
   const checksAt = entryChecker(ctx, tf, bars, p);
-  const dead = (k: number, id: string, path: EntryRule['path'], zonesTo = k): EntryRule => ({ state: 'dead', path, k1, idx: k, invalid: id, zonesTo });
+  const dead = (k: number, id: string, path: EntryRule['path'], zonesTo = k, sig38 = false): EntryRule => ({ state: 'dead', path, k1, idx: k, invalid: id, zonesTo, ...(sig38 ? { sig38: true as const } : {}) });
   /** Zonen-Ausschlüsse der Kerzen nach `r.zonesTo` bis `to` in Reihenfolge; der erste ist endgültig (Annahme 1126-A20.2.1.2.1) */
   const zonesUpTo = (r: EntryRule, to: number): EntryRule | null => {
     for (let k = r.zonesTo + 1; k <= to; k++) {
-      const z = checksAt(k, true);
-      if (z.invalid) return dead(k, z.invalid, r.path);
+      const z = checksAt(k, true, !!r.sig38);
+      if (z.invalid) return dead(k, z.invalid, r.path, k, !!r.sig38);
     }
     return null;
   };
@@ -863,22 +868,27 @@ export function entryRuleOf(env: Env, p: AbcdPoints, atEntry: AtEntry, exact = f
     else if (c1.s17 === 'met' || c1.s18 === 'met') {
       // RSI-Weg: Einstieg an Level 1 nur, wenn auch die Zonen-Ausschlüsse zum Schluss von k1 nicht greifen
       const z = checksAt(k1, true);
-      if (z.invalid) r = dead(k1, z.invalid, 'rsi');
+      if (z.invalid === 'ABCD-27') {
+        // 1216-A14.1.2: SIG-38 sperrt den Einstieg an Level 1, ohne den Kandidaten zu beenden: er wartet auf die Umkehrkerze ab k1; die übrigen Zonen-Ausschlüsse von k1 gelten weiter
+        const z2 = checksAt(k1, true, true);
+        r = z2.invalid ? dead(k1, z2.invalid, 'rsi', k1, true) : { state: 'waiting', path: 'turn', k1, idx: k1 - 1, zonesTo: k1, sig38: true };
+      } else if (z.invalid) r = dead(k1, z.invalid, 'rsi');
       else r = { state: 'entered', path: 'rsi', k1, idx: k1, s17: c1.s17, s18: c1.s18, rsi: c1.rsi, s20: null, zonesTo: k1 };
     } else r = { state: 'waiting', path: 'turn', k1, idx: k1 - 1, zonesTo: k1 - 1 };
   }
   // Umkehrweg: die erste Kerze mit ABCD-20 ☑ ohne Ausschluss davor. Ausschlüsse ohne Zonen je Kerze; die Zonen erst, wenn eine Umkehrkerze da ist
   // (für die Wahl sind Warten und Ausschluss gleich: kein Handel), für die Anzeige (`exact`) bis zur letzten Kerze
   for (let k = r.idx + 1; r.state === 'waiting' && k <= last; k++) {
-    const ck = checksAt(k, false);
+    const ck = checksAt(k, false, !!r.sig38);
     if (ck.invalid) {
       // für die Wahl genügt „kein Handel“; ob ein Zonen-Ausschluss früher kam, prüft erst die Anzeige (`exact`)
-      r = dead(k, ck.invalid, 'turn', r.zonesTo);
+      r = dead(k, ck.invalid, 'turn', r.zonesTo, !!r.sig38);
     } else if (ck.s20 === 'met') {
-      r = zonesUpTo(r, k - 1) ?? (() => {
-        const z = checksAt(k, true);
-        if (z.invalid) return dead(k, z.invalid, 'turn');
-        return { state: 'entered', path: 'turn', k1, idx: k, s17: ck.s17, s18: ck.s18, rsi: ck.rsi, s20: ck.s20, zonesTo: k } as EntryRule;
+      const cur: EntryRule = r;
+      r = zonesUpTo(cur, k - 1) ?? (() => {
+        const z = checksAt(k, true, !!cur.sig38);
+        if (z.invalid) return dead(k, z.invalid, 'turn', k, !!cur.sig38);
+        return { state: 'entered', path: 'turn', k1, idx: k, s17: ck.s17, s18: ck.s18, rsi: ck.rsi, s20: ck.s20, zonesTo: k, ...(cur.sig38 ? { sig38: true as const } : {}) } as EntryRule;
       })();
     } else {
       // RSI erst an einem späteren D im Extrem: der Weg bleibt die Umkehrkerze (1126-A20.2.1.2, Entscheidung 1)
@@ -1112,7 +1122,7 @@ function evaluateFull(
   // ABCD-27 (SIG-38) folgt der Entscheidung der Einstiegsregel: nach dem Einstieg friert die Liste ein, spätere Kerzen ändern sie nicht
   const rsiAtD = checks.some((c) => (c.id === 'ABCD-17' || c.id === 'ABCD-18') && c.state === 'met');
   let state27: CheckState = U;
-  if (rule) state27 = flag(rule.state === 'dead' && rule.invalid === 'ABCD-27');
+  if (rule) state27 = flag(!!rule.sig38);
   else if (d && reached) state27 = flag(sig38At(env, () => env, s, near, rsiAtD));
   add('ABCD-27', state27);
   // ABCD-28 (Annahme, Halil 1208-A6.2.6): D nahe einer BC-Inversion (CD/BC = 1.618, 2, 2.618). D und ATR wie ABCD-11 (`near`: ATR am äußersten Docht D);
@@ -1140,7 +1150,7 @@ function evaluateFull(
   // Die übrigen Pflichten zählen nur, solange kein Endpunkt wartet.
   const waiting = stateOf('ABCD-03') === 'unmet' || stateOf('ABCD-08') === 'unmet';
   const causesInvalid = (c: Check) =>
-    (['ABCD-21', 'ABCD-22', 'ABCD-23', 'ABCD-24', 'ABCD-25', 'ABCD-26', 'ABCD-27'].includes(c.id) && c.state === 'met') ||
+    (['ABCD-21', 'ABCD-22', 'ABCD-23', 'ABCD-24', 'ABCD-25', 'ABCD-26'].includes(c.id) && c.state === 'met') ||
     (['ABCD-01', 'ABCD-02', 'ABCD-04', 'ABCD-05', 'ABCD-06'].includes(c.id) && c.state === 'unmet') ||
     (!waiting && c.kind === 'required' && c.state === 'unmet' && c.id !== 'ABCD-07' && !(rule?.state === 'waiting' && c.id === 'ABCD-20'));
   const invalidBy = checks.filter(causesInvalid).map((c) => c.id);
@@ -1183,7 +1193,10 @@ function evaluateFull(
   let tradeIdx = freezeIdx;
   let turn: ReturnType<typeof turnTradeOf> = null;
   let noTrade = rule?.state === 'dead';
-  if (rule?.state === 'waiting') input = { entry: null, stop: null, tp1: null, reason: { entry: 'ABCD-20', stop: 'ABCD-20', tp1: 'ABCD-20' } };
+  if (rule?.state === 'waiting') {
+    const why = rule.sig38 ? SIG38_WAIT : 'ABCD-20';
+    input = { entry: null, stop: null, tp1: null, reason: { entry: why, stop: why, tp1: why } };
+  }
   if (rule?.state === 'entered' && rule.path === 'turn') {
     turn = turnTradeOf(env, p, s, rule.idx, pip, atEntry!);
     if (turn) {
@@ -1263,7 +1276,8 @@ function evaluateFull(
 
   let verdict: Verdict = 'valid';
   if (invalidBy.length > 0) verdict = 'invalid';
-  else if (waiting || rule?.state === 'waiting') verdict = 'forming';
+  // ohne Einstiegsregel (eigene Punkte) lässt SIG-38 an der Berührung das AB=CD ebenfalls im Aufbau (1216-A14.1.2)
+  else if (waiting || rule?.state === 'waiting' || (!rule && state27 === 'met')) verdict = 'forming';
   verdict = settle(verdict, withDrawings, exemptFor('ABCD', withDrawings));
 
   const points: Candidate['points'] = {
@@ -1467,14 +1481,16 @@ function proportionLost(c: Candidate, last: number, bars: readonly FormationBar[
   const endIdx = c.trade?.status?.endIdx;
   const { A, B } = c.points;
   // 1123-A und 1126-A20.2: ohne Handel (Form verfehlt) gilt die Oberlinie sofort. Ein Tripel mit gültiger Form und ohne Einstieg hat D in aller Regel höchstens an Level 1 (CD ≤ AB)
-  if (endIdx === undefined ? c.trade !== undefined : endIdx >= last) return false;
+  // Wartet das AB=CD nach der SIG-38-Sperre (1216-A14.1.2), trägt es einen Handelsblock ohne Einstieg; für die Oberlinie zählt es wie ohne Handel (wie vorher, als SIG-38 es ausschloss)
+  const noTrade = c.trade === undefined || c.trade.reason.entry === SIG38_WAIT;
+  if (endIdx === undefined ? !noTrade : endIdx >= last) return false;
   if (!A || !B || !p) return false;
   // Gemessen am äußersten Docht bis zur letzten Kerze, nicht am eingefrorenen D des Handels (1124-A2.1): die Regel misst, wie weit das D-Bein weiterlief
   const d = shapeOf(bars, p).d;
   if (!d) return false;
   const ab = Math.abs(B.price - A.price);
   if (!(ab > 0 && Math.abs(d.price - p.c.price) > ABCD_PARAMS.maxCdAb * ab)) return false;
-  return !(c.trade === undefined && alive());
+  return !(noTrade && alive());
 }
 
 /**

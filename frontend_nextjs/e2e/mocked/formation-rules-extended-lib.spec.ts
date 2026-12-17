@@ -4,6 +4,7 @@
  * Von Hand gerechnet: Level 1 = 139, 1,382 → 150,46, 1,618 → 157,54; Stop = Level + 0,382 × (Level − C), TP1 am Einstieg = Level − 0,382 × (Level − C).
  * FRM-69 Uzayan AB=CD
  */
+import { SIG38_WAIT } from '../../src/lib/formation/xabcd';
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { analyzeAbcd, checkAbcdCandidate } from '../../src/lib/formation/abcdChecks';
@@ -257,11 +258,12 @@ frm('Docht der auslösenden Kerze über dem späteren Einstieg: Stand zählt die
 });
 
 frm('1212-A22.2 (A): am Level 1 durch eine andere Regel ausgeschieden und Schluss jenseits der Zone → Uzayan; am neuen Level wird neu gemessen', () => {
-  // Index 67: breite Gegenkerze (136 → 141): an Level 1 volumenstark gegen den Trade (ABCD-27) und Schluss jenseits der Zone (ABCD-22)
+  // Index 67: breite Gegenkerze (136 → 141): an Level 1 volumenstark gegen den Trade (ABCD-27, kein Ausschluss mehr, 1216-A14.1.2) und Schluss jenseits der Zone (ABCD-22)
   const rows = X.after([112.5, 116, 119.5, 123, 126.5, 130, 133, 136, 141, 143.5, 147, 149.5]);
   const off = closeOf(rows, 67, D);
   expect(off.verdict).toBe('invalid');
-  expect(off.invalidBy).toEqual(expect.arrayContaining(['ABCD-22', 'ABCD-27']));
+  expect(off.invalidBy).toContain('ABCD-22');
+  expect(off.invalidBy).not.toContain('ABCD-27');
 
   const stepped = closeOf(rows, 67, ON);
   expect(row(stepped)?.value).toBe(1.382);
@@ -301,17 +303,18 @@ frm('Unteroption: Voreinstellung A; kaputte Werte fallen auf A; ohne Uzayan AB=C
   expect(ruleChanged('ABCD', 'ABCD-30', B)).toBe(true);
 });
 
-frm('B, Ausschluss und Schluss auf derselben Kerze: der Kandidat bleibt ausgeschieden, wie ohne Uzayan AB=CD', () => {
+// 1216-A14.1.2: SIG-38 (ABCD-27) scheidet nicht aus, der Kandidat wartet auf die Umkehrkerze; ein Schluss jenseits der Zone auf derselben Kerze verlängert ihn darum auch mit B
+frm('B, SIG-38 und Schluss auf derselben Kerze: SIG-38 scheidet nicht aus, auch B verlängert wie A', () => {
   const rows = X.after(SAME_CANDLE);
-  for (const idx of [67, 70]) expect(closeOf(rows, idx, B)).toEqual(closeOf(rows, idx, D));
-  expect(closeOf(rows, 70, B).verdict).toBe('invalid');
+  for (const idx of [67, 70]) expect(closeOf(rows, idx, B)).toEqual(closeOf(rows, idx, ON));
+  expect(closeOf(rows, 70, B).verdict).toBe('valid');
   const scan = (r: FormationRules) => {
     const res = runHistoryScan({ id: 1, symbol: 'TEST', input: { H4: barsOf(X.after([...SAME_CANDLE, 147.5, 145]), H4) }, trend: FIXTURE_TREND, entryRule: true, from: 0, to: END, open: [], forms: ['ABCD'], rules: r });
     if (!res.ok) throw new Error('scan failed');
     return res.trades.filter((t) => Math.abs(t.entry - 150.46) < 1e-6);
   };
   expect(scan(ON)).toHaveLength(1);
-  expect(scan(B)).toEqual([]);
+  expect(scan(B)).toHaveLength(1);
 });
 
 frm('B, Ausschluss auf einer früheren Kerze als der Schluss: A verlängert, B bleibt bei Level 1', () => {
@@ -346,22 +349,22 @@ frm('B, saubere Kandidaten verlängern wie bei A', () => {
   expect(row(at(X.after(CLEAN_1618), B))?.value).toBe(1.618);
 });
 
-frm('B, breite Gegenkerze als Schlusskerze jenseits 1,382 (ABCD-27 und ABCD-22 auf ihr): A geht auf 1,618, B bleibt', () => {
+frm('B, breite Gegenkerze als Schlusskerze jenseits 1,382 (SIG-38 und ABCD-22 auf ihr): SIG-38 scheidet nicht aus, A und B gehen auf 1,618', () => {
   const rows = X.after(X.BEYOND_1382);
   expect(row(at(rows, ON))?.value).toBe(1.618);
   const c = at(rows, B);
-  expect(row(c)?.value).toBe(1.382);
-  expect(c.invalidBy).toEqual(expect.arrayContaining(['ABCD-22', 'ABCD-27']));
+  expect(row(c)?.value).toBe(1.618);
+  expect(c.invalidBy ?? []).not.toContain('ABCD-27');
 });
 
-frm('B bei eigenen Punkten (ohne Einstiegsregel): der an Level 1 ausgeschiedene verlängert nicht', () => {
+frm('B bei eigenen Punkten (ohne Einstiegsregel): SIG-38 scheidet nicht aus, der Kandidat verlängert auch mit B', () => {
   const rows = X.after(SAME_CANDLE);
   const wick = (idx: number, high: boolean) => ({ time: timeAt(idx), price: high ? rows[idx][1] : rows[idx][2] });
   const points = { tf: 'H4' as const, a: wick(X.A_IDX, false), b: wick(X.B_IDX, true), c: wick(X.C_IDX, false) };
   const own = (r: FormationRules) => checkAbcdCandidate(ctxOf(rows, r), END, points);
   expect(row(own(ON))?.value).toBe(1.382);
-  expect(row(own(B))).toBeUndefined();
-  expect(own(B)).toEqual(own(D));
+  expect(row(own(B))?.value).toBe(1.382);
+  expect(own(B)).toEqual(own(ON));
 });
 
 frm('B schaut nicht voraus: ein Kontext, der zuerst einen späteren Zeitpunkt rechnet, liefert früher denselben Kandidaten (Prüfungen, Urteil, Handel) wie ein neuer', () => {
@@ -479,13 +482,13 @@ frm('P8: ein Schluss jenseits der Zone bei 1,618 macht ungültig (ABCD-22) und n
 });
 
 frm('P8: durch eine andere Regel ungültig → der Docht über 1,618 × AB nimmt es wie bisher aus der Wahl', () => {
-  // Index 68: breite Gegenkerze mit Docht 159 (ABCD-27), Schluss 143,5 unter der Zone bei 150,46: kein ABCD-22
+  // Index 68: Docht 159, Schluss 143,5 unter der Zone bei 150,46: kein ABCD-22; ungültig durch ABCD-10 (SIG-38 ist seit 1216-A14.1.2 kein Ausschluss mehr)
   const rows = spike(X.JUMP, 159, 143.5);
   rows[68] = [140, 159, 139.9, 143.5];
   const wick = (idx: number, high: boolean) => ({ time: timeAt(idx), price: high ? rows[idx][1] : rows[idx][2] });
   const own = checkAbcdCandidate(ctxOf(rows, ON), timeAt(68) + H4, { tf: 'H4', a: wick(X.A_IDX, false), b: wick(X.B_IDX, true), c: wick(X.C_IDX, false) });
   expect(row(own)?.value).toBe(1.382);
-  expect(own.invalidBy).toContain('ABCD-27');
+  expect(own.invalidBy).toContain('ABCD-10');
   expect(own.invalidBy).not.toContain('ABCD-22');
   expect(isOurs(closeOf(rows, 67, ON))).toBe(true);
   expect(isOurs(closeOf(rows, 68, ON))).toBe(false);
@@ -563,7 +566,6 @@ frm('P8 (1213-A10): ohne Zone am Level hält die Linie 1,618 × AB ihren Platz: 
     ['but-buy-h4-01', 1764964800, 1764547200, 1764748800],
     ['gar-buy-h4-03', 1763035200, 1762905600, 1762848000],
     ['but-bad-h4-02', 1767758400, 1767657600, undefined],
-    ['trd-ref-d1-usdjpy', 1763683200, 1762473600, undefined],
   ] as const) {
     const path = `e2e/fixtures/formation/${file}.json`;
     const fx = named(path, parseFixture(JSON.parse(readFileSync(path, 'utf-8'))));
@@ -573,6 +575,17 @@ frm('P8 (1213-A10): ohne Zone am Level hält die Linie 1,618 × AB ihren Platz: 
     expect(c.points.A?.time, file).not.toBe(dropped);
     expect(c.points.A?.time, file).toBe(next);
   }
+});
+
+frm('P8 (1213-A10) und SIG-38: trd-ref-d1-usdjpy hat eine Zone am Level; SIG-38 scheidet nicht aus (1216-A14.1.2), das AB=CD wartet auf die Umkehrkerze und bleibt gewählt', () => {
+  // vorher nahm ABCD-27 (Ausschluss) das AB=CD hier aus der Wahl; jetzt bleibt es oluşan mit dem Grund SIG-38 am Handelsblock
+  const path = 'e2e/fixtures/formation/trd-ref-d1-usdjpy.json';
+  const fx = named(path, parseFixture(JSON.parse(readFileSync(path, 'utf-8'))));
+  const ctx = new FormationContext(fx.symbol, { D1: { bars: fx.bars, missing: [] } }, { trend: trendOf(fx.bars), entryRule: true, rules: ON });
+  const c = analyzeAbcd(ctx, 1763683200).find((x) => x.tf === 'D1')!.candidate;
+  expect(c.points.A?.time).toBe(1762473600);
+  expect(c.verdict).toBe('forming');
+  expect(c.trade?.reason.entry).toBe(SIG38_WAIT);
 });
 
 frm('P8 (1213-A10): mit Zone am Level lebt das AB=CD nach einem Schluss jenseits 1,618 × AB weiter, solange er in der Zone bleibt', () => {

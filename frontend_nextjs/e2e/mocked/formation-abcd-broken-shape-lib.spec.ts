@@ -45,10 +45,12 @@ test.describe('AB=CD: Form verfehlt → kein Handel (1126-A20.2)', () => {
 
   // Entscheidung 1130-A1.2: dieser Handel (Einstieg 4061.99, TP1) geht nicht mehr ein, weil SIG-38 (ABCD-27) die volumenstarke Gegenkerze an Level 1 ausschließt.
   // Die Kontrolle bleibt: die Form hält (gültige Tiefe 0,658), das Tripel wird weiter gezeigt, und es ist ohne Handel (ABCD-27, daneben ABCD-10).
-  frm('Positivkontrolle: gültige Tiefe (0,658) hält die Form (XAUUSD 2026-10-08 07:00): das Tripel bleibt, nur ABCD-27 (SIG-38) schließt den Handel aus', () => {
+  frm('Positivkontrolle: gültige Tiefe (0,658) hält die Form (XAUUSD 2026-10-08 07:00): das Tripel bleibt, ABCD-10 schließt den Handel aus, SIG-38 (ABCD-27) nicht mehr (1216-A14.1.2)', () => {
     const c = shown(ctxOf('XAUUSD', XAU), '2026-10-08T07:00Z');
     expect(abc(c)).toEqual([4226.26, 4103.82, 4184.43]);
-    expect(c.invalidBy).toContain('ABCD-27');
+    // 1216-A14.1.2: SIG-38 (ABCD-27) ist kein Ausschluss mehr; ohne Handel bleibt es durch ABCD-10 (Zonen-Ausschluss am Level)
+    expect(c.invalidBy).toEqual(['ABCD-10']);
+    expect(c.checks.find((x) => x.id === 'ABCD-27')!.state).toBe('met');
     expect(c.trade).toBeUndefined();
   });
 

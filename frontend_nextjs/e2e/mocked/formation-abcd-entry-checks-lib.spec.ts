@@ -61,7 +61,9 @@ test('Einstiegsprüfung schlank = voll (invalidBy)', { tag: '@FRM-18' }, () => {
             const endIdx = ref.trade?.status?.endIdx;
             if (endIdx !== undefined && endIdx < k) continue;
             const refInv = (ref.invalidBy ?? []).filter((x) => x !== 'ABCD-20');
-            const lean = entryChecksAt(buildEnvWithoutZones(ctx, t, tf)!, () => E, p, true);
+            const lean0 = entryChecksAt(buildEnvWithoutZones(ctx, t, tf)!, () => E, p, true);
+            // 1216-A14.1.2: SIG-38 (ABCD-27) ist kein Ausschluss mehr, der Kandidat wartet; die übrigen Ausschlüsse dieser Kerze misst die Prüfung ohne die Sperre
+            const lean = lean0.invalid === 'ABCD-27' ? { ...entryChecksAt(buildEnvWithoutZones(ctx, t, tf)!, () => E, p, true, undefined, true, true), s17: lean0.s17, s18: lean0.s18, s20: lean0.s20 } : lean0;
             const st = (x: string) => ref.checks.find((c) => c.id === x)!.state;
             const sameInv = refInv.length > 0 === (lean.invalid !== null);
             const same17 = lean.invalid !== null || st('ABCD-17') === lean.s17 && st('ABCD-18') === lean.s18;
