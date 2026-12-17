@@ -92,6 +92,7 @@ async def clear(principal: Principal = Depends(get_principal)):
 
 SNAPSHOT_TTL_SEC = 15
 SNAPSHOT_TIMEOUT_SEC = 25
+OVERLAP_SEC = 24 * 3600  # broker saati UTC'den en çok bu kadar farklı olabilir; kapanış hiçbir saat diliminde atlanmaz
 _snapshots: dict[str, tuple[float, dict]] = {}  # account_id → (monotonic, cevap): hesap tek sahiplidir, kullanıcılar karışmaz
 
 
@@ -131,12 +132,15 @@ def _snapshot_for(user: str, account: dict) -> dict:
         snap = cached[1]
     else:
         try:
-            snap = _read_snapshot(account, cursor)
+            # Örtüşme payı: bilet bazında tekrar ayıklanır. İlk okumada pay yalnız "zaten kapalı" biletleri gizlemek içindir (geriye dönük okuma yok).
+            snap = _read_snapshot(account, (int(time.time()) if cursor is None else cursor) - OVERLAP_SEC)
         except mt5_reader.ReaderTimeout:
             return {**base, "error": "timeout"}
         except mt5_market.MarketDataError:
             return {**base, "error": "unavailable"}
         _snapshots[account_id] = (time.monotonic(), snap)
+        if cursor is None:
+            db.store_closed(user, account_id, [c for c in snap["closed"] if c["time_close"] <= snap["now"]], hidden=True)
         db.store_closed(user, account_id, snap["closed"])
         db.advance_cursor(user, account_id, snap["now"])
     return {**base, "ok": True, "currency": snap["currency"], "positions": snap["positions"], "orders": snap["orders"],

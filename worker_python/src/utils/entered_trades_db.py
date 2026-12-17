@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS closed_positions (
     ticket INTEGER NOT NULL,
     time_close INTEGER NOT NULL,
     row TEXT NOT NULL,
+    hidden INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (user_id, account_id, ticket)
 );
 """
@@ -404,15 +405,16 @@ def advance_cursor(user_id: str, account_id: str, cursor: int) -> int:
     return _transaction(run)
 
 
-def store_closed(user_id: str, account_id: str, rows: list[dict]) -> None:
+def store_closed(user_id: str, account_id: str, rows: list[dict], hidden: bool = False) -> None:
+    """Bir bilet bir kez saklanır (örtüşen okumalar tekrar getirir, ilk satır kalır). `hidden`: ilk okumadan önce kapananlar, listede görünmez."""
     uid = safe_user_id(user_id)
     if not rows:
         return
 
     def run(conn):
         for r in rows:
-            conn.execute("INSERT OR REPLACE INTO closed_positions (user_id, account_id, ticket, time_close, row) VALUES (?,?,?,?,?)",
-                         (uid, account_id, int(r["ticket"]), int(r["time_close"]), _json(r)))
+            conn.execute("INSERT OR IGNORE INTO closed_positions (user_id, account_id, ticket, time_close, row, hidden) VALUES (?,?,?,?,?,?)",
+                         (uid, account_id, int(r["ticket"]), int(r["time_close"]), _json(r), int(hidden)))
 
     _transaction(run)
 
@@ -424,7 +426,7 @@ def list_closed(user_id: str, account_id: str, since: int) -> list[dict]:
         return []
     conn = _connect()
     try:
-        rows = conn.execute("SELECT row FROM closed_positions WHERE user_id=? AND account_id=? AND time_close>=? ORDER BY time_close",
+        rows = conn.execute("SELECT row FROM closed_positions WHERE user_id=? AND account_id=? AND hidden=0 AND time_close>=? ORDER BY time_close",
                             (safe_user_id(user_id), account_id, int(since))).fetchall()
         return [json.loads(r["row"]) for r in rows]
     finally:

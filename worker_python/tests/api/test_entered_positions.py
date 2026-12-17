@@ -96,22 +96,60 @@ def test_snapshot_is_cached_15_seconds(client, world):
     assert len(world["reads"]) == 1
 
 
-def test_first_read_has_no_backfill_and_later_closed_positions_come_with_result(client, world):
-    fake = world["fakes"]["1001"]
-    fake.add_deal("EURUSD", 0, 0, T0 + 10, volume=0.1, price=1.1, position_id=901)
-    fake.add_deal("EURUSD", 1, 1, T0 + 20, volume=0.1, price=1.12, profit=9.0, position_id=901)
-    assert get(client, world["anna"])["accounts"][0]["closed"] == []  # vor der ersten Lesung
+def _deal_pair(fake, pid, t_close, profit):
+    fake.add_deal("EURUSD", 0, 0, t_close - 600, volume=0.1, price=1.1, position_id=pid)
+    fake.add_deal("EURUSD", 1, 1, t_close, volume=0.1, price=1.12, profit=profit, position_id=pid)
+
+
+def _broker_clock(world, offset_hours):
+    """Brokerzeit = UTC + Versatz (Tick und Deals laufen in Brokerzeit)."""
+    import time
     from src.api import entered_trades
-    from src.utils import entered_trades_db as db
-    cursor = db.get_cursor("u", "x")  # anderer Benutzer: leer
-    assert cursor is None
+    fake = world["fakes"]["1001"]
+    base = int(time.time()) + offset_hours * 3600
+    fake.ticks["EURUSD"].time = base
     entered_trades._snapshots.clear()
-    fake.add_deal("EURUSD", 0, 0, T0 + 5100, volume=0.1, price=1.1, position_id=902)
-    fake.add_deal("EURUSD", 1, 1, T0 + 5200, volume=0.1, price=1.13, profit=12.0, position_id=902)
+    return fake, base
+
+
+@pytest.mark.parametrize("offset_hours", [-7, 0, 3])
+def test_first_read_has_no_backfill_and_later_closed_positions_are_not_skipped(client, world, offset_hours):
+    fake, base = _broker_clock(world, offset_hours)
+    _deal_pair(fake, 901, base - 3600, 9.0)  # vor der ersten Lesung (innerhalb des Spielraums)
+    assert get(client, world["anna"])["accounts"][0]["closed"] == []
+    from src.api import entered_trades
+    entered_trades._snapshots.clear()
+    _deal_pair(fake, 902, base + 60, 12.0)
+    fake.ticks["EURUSD"].time = base + 120
     closed = get(client, world["anna"])["accounts"][0]["closed"]
     assert [(c["ticket"], c["profit"]) for c in closed] == [(902, 12.0)]
+
+
+@pytest.mark.parametrize("offset_hours", [-7, 3])
+def test_position_closed_inside_the_margin_before_the_cursor_is_found(client, world, offset_hours):
+    """Der Zeiger kann in der falschen Zone stehen; ein Abschluss kurz vor ihm geht trotzdem nicht verloren."""
+    fake, base = _broker_clock(world, offset_hours)
+    get(client, world["anna"])
+    from src.api import entered_trades
+    from src.utils import entered_trades_db as db
     entered_trades._snapshots.clear()
-    assert [c["ticket"] for c in get(client, world["anna"])["accounts"][0]["closed"]] == [902]  # Browser sieht es auch später
+    db.advance_cursor("anna", "1001", base + 12 * 3600)  # Zeiger hinter der Brokerzeit fälschlich weit vorn
+    _deal_pair(fake, 903, base + 30, 5.0)
+    assert [c["ticket"] for c in get(client, world["anna"])["accounts"][0]["closed"]] == [903]
+
+
+def test_same_closed_position_in_two_reads_is_one_row(client, world):
+    from src.api import entered_trades
+    fake, base = _broker_clock(world, 2)
+    get(client, world["anna"])
+    fake.ticks["EURUSD"].time = base + 100
+    _deal_pair(fake, 904, base + 50, 3.0)
+    entered_trades._snapshots.clear()
+    first = get(client, world["anna"])["accounts"][0]["closed"]
+    entered_trades._snapshots.clear()
+    second = get(client, world["anna"])["accounts"][0]["closed"]
+    assert [c["ticket"] for c in first] == [904] and second == first
+    assert [r for r in world["reads"]][-1][1] is not None
 
 
 def test_deals_cursor_only_moves_forward(client, world):
