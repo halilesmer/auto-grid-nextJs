@@ -728,7 +728,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const enteredNode = <EnteredTradesTab onPick={openEnteredRow} onBind={setBindItem} digits={(symbol) => (scanSymbol?.toUpperCase() === symbol.toUpperCase() ? scan.digits : null)} price={(symbol) => (scanSymbol?.toUpperCase() === symbol.toUpperCase() ? enteredPrice : null)} />;
   const conditionsNode = formationTf ? (
     <>
-    <EnteredChoose symbol={scanSymbol} />
+    <EnteredChoose symbol={scanSymbol} digits={scan.digits} />
     <FormationConditions entered={enteredCandidates} price={enteredPrice} list={list} hit={hit} loading={scan.loading} tf={favTf} digits={scan.digits} active={active} onSelect={(h) => { setScaleFocus(viewKeyOf(h.tf)); setPicked(`${h.form}-${h.tf}`); }} onActive={setActive} nowSec={now} noneSelected={form === null && formsWithHits.length > 0} />
     </>
   ) : (
@@ -861,7 +861,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
         <>
           {/* innerhalb der Seite: im Vollbild (`data-chart-page`) portalt das Fenster dorthin */}
           <FormationRulesHelpWindow form={hit?.form ?? null} />
-          <EnteredBindWindow item={bindItem} onClose={() => setBindItem(null)} />
+          <EnteredBindWindow item={bindItem} onClose={() => setBindItem(null)} digitsOf={(symbol) => (scanSymbol?.toUpperCase() === symbol.toUpperCase() ? scan.digits : null)} />
           {enteredCard.balloon && scanSymbol && <EnteredTradeAsk balloon={enteredCard.balloon} symbol={scanSymbol} digits={scan.digits} card={enteredCard} />}
           <FormationHistoryWindow open={historyOpen} onClose={() => setHistoryOpen(false)} accountId={accountId} symbols={favorites.symbols} offsetSec={offsetSec} onPick={openHistoryRow} />
           <ChartOverlays notices={notices}>{!wide && card}</ChartOverlays>

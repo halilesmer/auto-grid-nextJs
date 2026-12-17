@@ -34,7 +34,7 @@ function SourceChip({ mark, mt5 }: { mark: EnteredMark; mt5: Mt5Info | null }) {
     return (
       <>
         <span className={chip} data-testid="entered-source" data-source={mt5.manual ? 'mt5Manual' : 'mt5'}>{t(mt5.manual ? 'entered.source.mt5Manual' : 'entered.source.mt5')}</span>
-        <span className={chip} data-testid="entered-account">{mt5.accountName}</span>
+        <span className={cn(chip, 'max-w-full truncate')} data-testid="entered-account">{mt5.accountName}</span>
       </>
     );
   }
@@ -133,8 +133,10 @@ function FormlessRow({ item, account, onBind }: { item: Mt5Item; account: Mt5Acc
         </span>
         <span className="mt-1 flex flex-wrap items-center gap-1">
           <span className="rounded-full border border-border bg-card px-1.5 text-[11px] leading-4 text-muted-foreground" data-testid="entered-source">{t('entered.source.mt5')}</span>
-          {account && <span className="rounded-full border border-border bg-card px-1.5 text-[11px] leading-4 text-muted-foreground" data-testid="entered-account">{account.name}</span>}
-          <Button size="sm" variant="outline" className="h-auto max-w-full whitespace-normal px-2 py-0.5 text-left text-[11px] leading-tight" hint={t('entered.list.bind.hint')} data-testid="entered-bind-open" onClick={() => onBind(item)}>{t('entered.list.bind')}</Button>
+          {account && <span className="max-w-full truncate rounded-full border border-border bg-card px-1.5 text-[11px] leading-4 text-muted-foreground" data-testid="entered-account">{account.name}</span>}
+        </span>
+        <span className="mt-1 block">
+          <Button size="sm" wrapperClassName="w-full min-w-0" variant="outline" className="h-auto max-w-full whitespace-normal px-2 py-0.5 text-left text-[11px] leading-tight" hint={t('entered.list.bind.hint')} data-testid="entered-bind-open" onClick={() => onBind(item)}>{t('entered.list.bind')}</Button>
         </span>
       </span>
     </div>

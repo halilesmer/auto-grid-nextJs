@@ -87,7 +87,7 @@ export function Choice({ testId, on, label, hint, book, onClick, desc, disabled 
   );
 }
 
-function Card({ title, children, drawing }: { title: ReactNode; children: ReactNode; drawing: ReactNode }) {
+export function Card({ title, children, drawing }: { title: ReactNode; children: ReactNode; drawing: ReactNode }) {
   return (
     <section className="grid gap-5 rounded-xl border border-border bg-card p-4 md:grid-cols-[minmax(0,1fr)_300px]">
       <div className="flex min-w-0 flex-col gap-3">

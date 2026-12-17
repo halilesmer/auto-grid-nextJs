@@ -42,6 +42,12 @@ async function show(page: Page, worker: MockWorker) {
 
 const marks = (worker: MockWorker) => worker.state.enteredTrades.admin ?? [];
 const links = (worker: MockWorker) => worker.state.enteredMt5.links.admin ?? [];
+/** Die Liste „Girdiklerim“ (288 px) darf nicht seitwärts laufen: kein Überlauf und kein verschobener Anfang (Fokus oder scrollIntoView schöben sie nach links) */
+const noSideways = async (page: Page) => {
+  const m = await page.getByTestId('entered-list').evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, left: el.scrollLeft }));
+  expect(m.scroll).toBeLessThanOrEqual(m.client);
+  expect(m.left).toBe(0);
+};
 const refocus = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('focus')));
 
 test('MT5 pozisyonu tek adaya uyar: soru yok, işaret MT5 kaynaklı doğar, pil ve MT5 satırı görünür; „Yanlış eşleşme“ bağı ve işareti kaldırır', { tag: '@FRM-79' }, async ({ page, worker }) => {
@@ -56,6 +62,10 @@ test('MT5 pozisyonu tek adaya uyar: soru yok, işaret MT5 kaynaklı doğar, pil 
   await expect(row).toContainText('Test Hesabı');
   await expect(row).toContainText(/MT5 · 0[.,]3 /);
   await expect(page.getByTestId('entered-mt5-profit')).toBeVisible();
+  // B1: von MT5 gebundenes Kennzeichen: Streifen mit der Meldung und „Yanlış eşleşme“ darin
+  const found = page.getByTestId('entered-mt5-found');
+  await expect(found).toContainText('EURUSD');
+  await expect(found.getByTestId('entered-mt5-wrong')).toBeVisible();
   // kart hesap numarasını göstermez
   expect(await page.locator('body').innerText()).not.toContain(DEMO_ID);
   // liste: MT5 kaynağı ve hesap adı
@@ -87,9 +97,15 @@ test('Eşik dışındaki pozisyon formasyonsuz satırdır; „Formasyona bağla�
   await expect(formless).toHaveCount(1);
   await expect(formless.getByTestId('entered-account')).toHaveText('Test Hesabı');
   expect(links(worker)).toHaveLength(0);
+  await noSideways(page);
   await formless.getByTestId('entered-bind-open').click();
   const dialog = page.getByTestId('entered-bind');
   await expect(dialog.getByTestId('entered-bind-candidate')).toHaveCount(1);
+  await noSideways(page);
+  // Einstieg mit den Stellen des Produkts wie die Karte (3 Stellen), Abstand als Vielfaches des Stop-Abstands, Öffnungszeit in der Positionszeile
+  await expect(dialog.getByTestId('entered-bind-entry')).toHaveText(/^106[.,]417$/);
+  await expect(dialog.getByTestId('entered-bind-dist')).toContainText(/\d/);
+  await expect(dialog.getByTestId('entered-bind-item')).toContainText(/\d{2}[.:]\d{2}/);
   await expect(dialog.getByTestId('entered-bind-reason')).toHaveText(msg('entered.bind.reason.outside', { ratio: '0,5' }));
   await expect(dialog.getByTestId('entered-bind-footer')).toContainText(msg('entered.bind.footer', { ratio: '0,5' }));
   await expect(dialog.getByTestId('entered-bind-link')).toBeDisabled();
@@ -112,12 +128,19 @@ test('Girdiklerim ayarı: dişli bölümü açar ve alanı çerçeveler; seçim 
   await expect(page.getByTestId('entered-formless').getByTestId('entered-row-formless')).toHaveCount(1);
   await page.getByTestId('entered-gear').click();
   await expect(page.getByTestId('settings-pane')).toHaveAttribute('data-section', 'entered');
+  // A910: Bandzeichnung folgt der gewählten Schwelle; das erste Beispiel (0,4 × Stop-Abstand) liegt bei 0,25 außerhalb
+  const band = page.getByTestId('entered-draw-band');
+  await expect(band).toHaveAttribute('data-half', '20');
+  await expect(page.getByTestId('entered-draw-sample').first()).toHaveAttribute('data-inside', 'false');
   const field = page.locator('[data-setting="enteredRatio"]');
   await expect(field).toHaveAttribute('data-flash', 'true');
   await expect(page.getByTestId('entered-ratio-0.25')).toHaveAttribute('aria-checked', 'true');
   expect(await page.getByTestId('settings-body').getByRole('radio').count()).toBe(4);
   await page.getByTestId('entered-ratio-0.5').click();
   await expect.poll(() => worker.userPrefs.admin?.entered_match).toEqual({ ratio: 0.5 });
+  await expect(band).toHaveAttribute('data-half', '40');
+  await expect(page.getByTestId('entered-draw-sample').first()).toHaveAttribute('data-inside', 'true');
+  await expect(page.getByTestId('entered-draw-sample').last()).toHaveAttribute('data-inside', 'false');
   await page.keyboard.press('Escape');
   // yeni eşikle bağsız pozisyon kendiliğinden bağlanır
   await expect.poll(() => links(worker).length).toBe(1);

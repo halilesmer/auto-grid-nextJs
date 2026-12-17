@@ -15,7 +15,7 @@ import { useSettingsDialogStore } from '@/store/useSettingsDialogStore';
  * Fenster „Formasyona bağla“ (1216-A9.10.2): Kandidaten mit gleichem Produkt und gleicher Richtung, nächster Einstieg oben. Jeder Kandidat nennt seinen Grund
  * (außerhalb der Schwelle, nach der Position gültig geworden, „Hayır“ gesagt); ein Grund sperrt die Wahl nicht. Die Schwelle ist für eine Handbindung keine Grenze.
  */
-export function EnteredBindWindow({ item, onClose }: { item: Mt5Item | null; onClose: () => void }) {
+export function EnteredBindWindow({ item, onClose, digitsOf }: { item: Mt5Item | null; onClose: () => void; digitsOf: (symbol: string) => number | null }) {
   const t = useT();
   const format = useFormat();
   const ratio = useEnteredPrefsStore((s) => s.ratio);
@@ -30,6 +30,8 @@ export function EnteredBindWindow({ item, onClose }: { item: Mt5Item | null; onC
   let emptyKey: 'entered.bind.notScanned' | 'entered.bind.empty' | null = null;
   if (symbolHits === undefined) emptyKey = 'entered.bind.notScanned';
   else if (rows.length === 0) emptyKey = 'entered.bind.empty';
+  const digits = digitsOf(item.symbol);
+  const priceText = (v: number) => format.number(v, digits === null ? { maximumFractionDigits: 5 } : { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const selected = rows.find((r) => r.candidate.key === picked) ?? null;
   const close = () => {
     setPicked(null);
@@ -43,7 +45,7 @@ export function EnteredBindWindow({ item, onClose }: { item: Mt5Item | null; onC
   return (
     <Modal open onClose={close} windowId="entered-bind" title={t('entered.bind.title')} className="max-w-[520px]">
       <div className="flex flex-col gap-3" data-testid="entered-bind">
-        <p className="text-sm" data-testid="entered-bind-item">{t('entered.bind.item', { symbol: item.symbol, side: t(`formation.side.${item.side}` as MessageKey), lot: format.number(volume), price: format.number(item.price, { maximumFractionDigits: 5 }) })}</p>
+        <p className="text-sm" data-testid="entered-bind-item">{t('entered.bind.item', { symbol: item.symbol, side: t(`formation.side.${item.side}` as MessageKey), lot: format.number(volume), time: format.mt5DateTime(item.time), price: priceText(item.price) })}</p>
         {emptyKey && (
           <p className="rounded-lg border border-border bg-muted/50 p-3 text-sm text-muted-foreground" data-testid={emptyKey === 'entered.bind.empty' ? 'entered-bind-none' : 'entered-bind-empty'}>{t(emptyKey, { symbol: item.symbol })}</p>
         )}
@@ -64,7 +66,10 @@ export function EnteredBindWindow({ item, onClose }: { item: Mt5Item | null; onC
                     className={cn('flex w-full cursor-pointer flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', picked === candidate.key ? 'border-primary bg-primary/15' : 'border-border hover:bg-accent')}
                   >
                     <span className="font-medium">{t(`formation.form.${candidate.hit.form}` as MessageKey)} · {candidate.hit.tf}</span>
-                    <span className="font-mono text-xs tabular-nums text-muted-foreground">{format.number(candidate.entry, { maximumFractionDigits: 5 })}</span>
+                    <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                      <span className="font-mono tabular-nums" data-testid="entered-bind-entry">{priceText(candidate.entry)}</span>
+                      <span data-testid="entered-bind-dist">{t('entered.bind.ratio', { ratio: format.number(Math.abs(item.price - candidate.entry) / Math.abs(candidate.entry - candidate.stop), { maximumFractionDigits: 2 }) })}</span>
+                    </span>
                     {reason && (
                       <span className="text-xs text-warning" data-testid="entered-bind-reason">
                         {reason === 'outside' && t('entered.bind.reason.outside', { ratio: format.number(ratio) })}
@@ -85,7 +90,7 @@ export function EnteredBindWindow({ item, onClose }: { item: Mt5Item | null; onC
           </p>
           <div className="flex gap-2">
             <Button size="sm" variant="outline" hint={t('entered.bind.keep.hint')} data-testid="entered-bind-keep" onClick={close}>{t('entered.bind.keep')}</Button>
-            <Button size="sm" hint={t('entered.bind.link.hint')} disabled={!selected} data-testid="entered-bind-link" onClick={() => void link()}>{t('entered.bind.link')}</Button>
+            <Button size="sm" variant="primary" hint={t('entered.bind.link.hint')} disabled={!selected} data-testid="entered-bind-link" onClick={() => void link()}>{t('entered.bind.link')}</Button>
           </div>
         </div>
       </div>

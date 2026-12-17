@@ -151,7 +151,7 @@ test('Bekleyen seçimler yalnız çok adaylı bağsız kalemlerdir; MT5 sonucu v
     { account_id: 'a1', ticket: 11, key: 'k1', declined: false, manual: true },
     { account_id: 'a1', ticket: 5, key: 'k2', declined: false, manual: false },
   ];
-  expect(mt5ResultOf('k1', [acc], links, [open, done])).toEqual({ profit: 4, currency: 'EUR', volume: 0.3, closed: false, accountName: 'Demo', manual: true });
+  expect(mt5ResultOf('k1', [acc], links, [open, done])).toMatchObject({ profit: 4, currency: 'EUR', volume: 0.3, closed: false, accountName: 'Demo', manual: true, symbol: SYMBOL, price: 1.11 });
   expect(mt5ResultOf('k2', [acc], links, [open, done])).toMatchObject({ profit: 9.5, closed: true });
   // açık pozisyona bağlı işlem, formasyon stop/hedefe gelse de açık kalır; kapanmış pozisyon tutmaz
   expect(heldOpenByPosition('k1', [acc], links, [open, done])).toBe(true);

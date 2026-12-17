@@ -183,18 +183,21 @@ export function heldOpenByPosition(markKey: string, accounts: readonly Mt5Accoun
 }
 
 /** Bağlı pozisyonun MT5 sonucu (para): açık için anlık kâr, kapanmış için gerçekleşen */
-export function mt5ResultOf(markKey: string, accounts: readonly Mt5Account[], links: readonly PositionLink[], marks: readonly EnteredMark[]): { profit: number; currency: string; volume: number; closed: boolean; accountName: string; manual: boolean } | null {
+export interface Mt5Result { profit: number; currency: string; volume: number; closed: boolean; accountName: string; manual: boolean; symbol: string; side: Side; price: number; time: number }
+
+export function mt5ResultOf(markKey: string, accounts: readonly Mt5Account[], links: readonly PositionLink[], marks: readonly EnteredMark[]): Mt5Result | null {
   for (const l of links) {
     const mark = markOfLink(l, marks);
     if (l.key === null || !mark || mark.key !== markKey) continue;
     const a = accounts.find((x) => x.account_id === l.account_id);
     if (!a) continue;
+    const base = { currency: a.currency, accountName: a.name, manual: l.manual };
     const open = a.positions.find((p) => p.ticket === l.ticket);
-    if (open) return { profit: open.profit, currency: a.currency, volume: open.volume, closed: false, accountName: a.name, manual: l.manual };
+    if (open) return { ...base, profit: open.profit, volume: open.volume, closed: false, symbol: open.symbol, side: open.side, price: open.price_open, time: open.time };
     const done = a.closed.find((c) => c.ticket === l.ticket);
-    if (done) return { profit: done.profit, currency: a.currency, volume: done.volume, closed: true, accountName: a.name, manual: l.manual };
+    if (done) return { ...base, profit: done.profit, volume: done.volume, closed: true, symbol: done.symbol, side: done.side, price: done.price_open, time: done.time_open };
     const order = a.orders.find((o) => o.ticket === l.ticket);
-    if (order) return { profit: 0, currency: a.currency, volume: order.volume, closed: false, accountName: a.name, manual: l.manual };
+    if (order) return { ...base, profit: 0, volume: order.volume, closed: false, symbol: order.symbol, side: order.side, price: order.price, time: order.time };
   }
   return null;
 }
