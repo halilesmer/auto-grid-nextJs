@@ -166,7 +166,8 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   // 1216-A14.1.2: gesperrt, wartet die Formation auf die Umkehrkerze (wie Butterfly und Crab); die Sperre gilt mit allem, was an der Berührung bekannt war (`sig38VetoAtTouch`)
   const vetoed = sig38VetoAtTouch(env, tf, s, touch, stateAt('BAT-08'));
   const turn = vetoed ? entryByTurn(env, tf, s, HARMONIC_PARAMS.targets, touch!.idx, SIG38_WAIT, null, false) : null;
-  const freeze = turn ? (turn.lines?.freeze ?? null) : vetoed ? null : touch;
+  const plain = vetoed ? null : touch;
+  const freeze = turn ? (turn.lines?.freeze ?? null) : plain;
   // C-Bruch vor dem Einstieg (1213-A3); ohne Einstieg (gesperrt oder D nicht berührt) zählt jeder Wechsel nach C
   add('BAT-20', flag(harmonicBreaksC(trend, s, freeze?.idx)));
   const drawings = drawingsOf(env, tf, s, dLevel, reached, freeze, turn);

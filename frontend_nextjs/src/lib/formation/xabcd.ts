@@ -970,7 +970,9 @@ export function sig38VetoAtTouch(
   const view = env.views.get(tf)!;
   return sig38Blocks(view, s.es, touch.idx, abcdState, () => {
     const atLast = touch.idx === view.bars.length - 1;
-    const at = atLast ? env : env.ctx ? buildEnv(env.ctx, view.bars[touch.idx].time + TIMEFRAME_SEC[tf], tf) : null;
+    let at: typeof env | null = null;
+    if (atLast) at = env;
+    else if (env.ctx) at = buildEnv(env.ctx, view.bars[touch.idx].time + TIMEFRAME_SEC[tf], tf);
     const full = at && (at.withZones ? at.withZones() : at);
     if (!full) return 'unmet';
     const atTouch = { ...s, d: { ...s.d!, idx: touch.idx, price: touch.touchEnd } };
