@@ -163,6 +163,33 @@ export function pipsBetween(from: number, to: number, side: Side, digits: number
   return Math.round((delta / unit) * 10) / 10;
 }
 
+/**
+ * Zeile der Liste „Girdiklerim“ (B1): Abstand des Preises zum nächsten Niveau. Emir: Einstieg. Offener Handel: nächster von Stop und TP1. Nach TP1 steht der Stop auf dem Einstieg
+ * (`breakeven`): nächster von Einstieg (als Stop) und TP2. Nach TP2 gibt es kein Niveau. Pip bei 3 oder 5 Nachkommastellen, sonst Preisabstand; ohne Preis `null`.
+ */
+export interface RowDistance { target: 'stop' | 'tp1' | 'tp2' | 'entry'; unit: 'pips' | 'price'; value: number }
+export function rowDistanceOf(m: EnteredMark, price: number | null, digits: number | null): RowDistance | null {
+  if (price === null || m.ended) return null;
+  const levels: { target: RowDistance['target']; level: number }[] = [];
+  const rec = m.trade;
+  if (m.kind === 'order') {
+    if (m.order_price !== null) levels.push({ target: 'entry', level: m.order_price });
+  } else if (rec) {
+    if (rec.status === 'tp1') {
+      levels.push({ target: 'stop', level: rec.entry });
+      if (rec.tp2 !== null) levels.push({ target: 'tp2', level: rec.tp2 });
+    } else if (rec.status === 'open') {
+      levels.push({ target: 'stop', level: rec.stop });
+      if (rec.tp1 !== null) levels.push({ target: 'tp1', level: rec.tp1 });
+    }
+  }
+  if (levels.length === 0) return null;
+  const best = levels.reduce((a, b) => (Math.abs(b.level - price) < Math.abs(a.level - price) ? b : a));
+  const pips = pipsBetween(price, best.level, 'buy', digits);
+  if (pips !== null) return { target: best.target, unit: 'pips', value: Math.abs(pips) };
+  return { target: best.target, unit: 'price', value: Math.abs(best.level - price) };
+}
+
 /** Ergebnis eines beendeten Handels in Pip: aus R und Risiko (Stop −1, Ziele wie `resultR`); `null` ohne R oder ohne Pip-Größe */
 export function resultPipsOf(rec: Pick<HistoryRecord, 'entry' | 'stop' | 'result_r'>, digits: number | null): number | null {
   const unit = pipSizeOf(digits);

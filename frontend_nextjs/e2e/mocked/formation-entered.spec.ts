@@ -217,3 +217,20 @@ test('Ausstiegsballon eines Handels von Hand: zeigt den aktuellen Stand und kein
   await expect(balloon(page).getByRole('menuitem', { name: msg('entered.notFilled') })).toHaveCount(0);
   await expect(balloon(page).getByTestId('entered-balloon-now')).toBeVisible();
 });
+
+test('Ballon bleibt im Panel der Karte; die Zeile in Girdiklerim nennt Zustand und Abstand zum nächsten Niveau', { tag: '@FRM-77' }, async ({ page, worker }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await show(page, worker, 'open');
+  await page.getByTestId('entered-pill').click();
+  const panel = (await page.locator('[data-testid="chart-panel"][data-panel="card"]').boundingBox())!;
+  const box = (await balloon(page).boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
+  expect(box.x).toBeGreaterThanOrEqual(panel.x - 0.5);
+  await balloon(page).getByRole('menuitem', { name: msg('entered.ask.yes') }).click();
+  await expect.poll(() => marks(worker).length).toBe(1);
+  await openCardTab(page, 'entered');
+  // Preis 107,000: TP1 (115,421) liegt näher als der Stop (97,408)
+  const detail = page.getByTestId('entered-row').first().getByTestId('entered-row-detail');
+  await expect(detail).toBeVisible();
+  await expect(detail).toHaveText(/^TP1/);
+});

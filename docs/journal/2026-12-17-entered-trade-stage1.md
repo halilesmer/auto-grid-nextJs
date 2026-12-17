@@ -39,6 +39,11 @@ Plan: `2026-12-16-entered-trade-mark-plan.md`. This entry records what stage 1 b
 - `frontend_nextjs/e2e/mocked/formation-entered-lib.spec.ts` and `formation-entered.spec.ts` (e2e).
 - The old test of `candidate-item` now reads `aria-pressed` on the new select button (`candidate-select`), because the candidate is a group with two buttons now.
 
+## Review fixes after the first push
+
+- The row in "Girdiklerim" shows the state and the distance to the nearest level (`rowDistanceOf`): open trade = nearer of stop and TP1; after TP1 the text "stop at breakeven" plus the nearer of entry (as stop) and TP2; order = distance to the entry. Pip at 3 or 5 digits, else a price difference. The price is known only for the product of the chart; other rows show the state only.
+- The balloon opens inside the card panel: its right edge does not pass the panel (`useEnteredCard.open`). UI test: balloon right edge <= panel right edge.
+
 ## Not verified in the UI
 
 - The balloon "Bu girişe emir verdiniz mi?" (click the pill of a candidate that is valid before the entry) and the balloon "Emrinizi taşıdınız mı?" with three buttons have no UI test. A harmonic formation cannot be valid before its entry (the entry is the touch of the D level), and no fixture with a non-harmonic formation valid before the entry exists. Both paths are covered by the lib test (`pillOf`, `movedOf`) and by the store actions. The UI tests seed an order mark instead.

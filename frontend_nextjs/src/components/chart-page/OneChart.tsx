@@ -711,7 +711,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     if (window.innerWidth < 1024) sidebar.setOpen(true);
     sidebar.selectTab('conditions');
   };
-  const enteredNode = <EnteredTradesTab onPick={openEnteredRow} digits={(symbol) => (scanSymbol?.toUpperCase() === symbol.toUpperCase() ? scan.digits : null)} />;
+  const enteredNode = <EnteredTradesTab onPick={openEnteredRow} digits={(symbol) => (scanSymbol?.toUpperCase() === symbol.toUpperCase() ? scan.digits : null)} price={(symbol) => (scanSymbol?.toUpperCase() === symbol.toUpperCase() ? enteredPrice : null)} />;
   const conditionsNode = formationTf ? (
     <FormationConditions entered={enteredCandidates} price={enteredPrice} list={list} hit={hit} loading={scan.loading} tf={favTf} digits={scan.digits} active={active} onSelect={(h) => { setScaleFocus(viewKeyOf(h.tf)); setPicked(`${h.form}-${h.tf}`); }} onActive={setActive} nowSec={now} noneSelected={form === null && formsWithHits.length > 0} />
   ) : (

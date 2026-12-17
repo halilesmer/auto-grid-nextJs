@@ -19,6 +19,9 @@ export interface Balloon {
  * Karte „İşleme girdim“ (FRM-77): Zustand jedes Treffers, Ballon, Schreiben der Kennzeichen und die Füllung (Emir → Handel).
  * `bars`: Kerzen der Zeiteinheit des Charts (zum Nachrechnen des Stands beim Schreiben); `price`: Schluss der laufenden M15-Kerze.
  */
+/** Breite des Ballons in px (Klasse `w-72` in `EnteredTradeAsk`) */
+const BALLOON_WIDTH = 288;
+
 export function useEnteredCard({ symbol, hits, bars, barsTf, price, digits, nowSec }: {
   symbol: string | null;
   hits: readonly ScanHit[];
@@ -44,7 +47,11 @@ export function useEnteredCard({ symbol, hits, bars, barsTf, price, digits, nowS
   const close = useCallback(() => setBalloon(null), []);
   const open = useCallback((hit: ScanHit, rect: DOMRect) => {
     const info = infoOf(hit);
-    if (info) setBalloon({ hit, info, x: rect.left, y: rect.bottom + 6 });
+    if (!info) return;
+    // Der Ballon (w-72 = Breite des Panels) bleibt im Panel der Karte: sein rechter Rand geht nicht über den des Panels, sonst läge er auf der Leiste rechts
+    const panel = document.querySelector<HTMLElement>('[data-testid="entered-pill"]')?.closest<HTMLElement>('[data-testid="chart-panel"]')?.getBoundingClientRect();
+    const x = panel ? Math.max(panel.left, Math.min(rect.left, panel.right - BALLOON_WIDTH)) : rect.left;
+    setBalloon({ hit, info, x, y: rect.bottom + 6 });
   }, [infoOf]);
 
   /** Ergebnis des Handels beim aktuellen Preis in Pip (bei 3 oder 5 Nachkommastellen, sonst Preisabstand) */

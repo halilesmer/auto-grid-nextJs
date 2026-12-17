@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
 import { baseRecordOf } from '../../src/lib/formation/history';
 import {
   countersOf, fillOf, filledAtOf, markPointsKey, markable, movedOf, openTradeMarks, orderKeyOf, pillOf, pipsBetween, recordOfHit, resultKindOfMark,
-  resultPipsOf, resultShownOf, sectionsOf, statusUpdateOf, tradeKeyOf, type EnteredMark,
+  resultPipsOf, resultShownOf, rowDistanceOf, sectionsOf, statusUpdateOf, tradeKeyOf, type EnteredMark,
 } from '../../src/lib/formation/enteredTrade';
 import type { ScanHit } from '../../src/lib/formation/scan';
 
@@ -163,4 +163,20 @@ test('Stand-Schreiben: nur bei Änderung des Standes oder des Prüfzeitpunkts; E
   expect(statusUpdateOf(m, { ...rec, checked_to: rec.checked_to + H4 }, 5)).toMatchObject({ status: 'open', checked_to: rec.checked_to + H4, result_pips: null })
   const stopped = { ...rec, status: 'stopped' as const, end_time: T0 + 8 * H4, stop_by: 'close' as const, result_r: -1, checked_to: T0 + 9 * H4 };
   expect(statusUpdateOf(m, stopped, 5)).toMatchObject({ key: rec.key, status: 'stopped', result_r: -1, result_pips: -1000, end_time: T0 + 8 * H4 });
+});
+
+test('Zeile der Liste: Abstand zum nächsten Niveau (Stop, TP1, TP2, Einstieg); Pip nur bei 3/5 Stellen, sonst Preisabstand; ohne Preis nichts', { tag: '@FRM-77' }, () => {
+  const trade = (status: string) => mark({ trade: { entry: 1.1, stop: 1.0, tp1: 1.2, tp2: 1.3, status } as never });
+  expect(rowDistanceOf(trade('open'), 1.12, 5)).toEqual({ target: 'tp1', unit: 'pips', value: 800 });
+  expect(rowDistanceOf(trade('open'), 1.02, 5)).toEqual({ target: 'stop', unit: 'pips', value: 200 });
+  // 2 Nachkommastellen (XAUUSD): keine Pip-Größe, Preisabstand
+  const gold = rowDistanceOf(trade('open'), 1.12, 2)!;
+  expect(gold).toMatchObject({ target: 'tp1', unit: 'price' });
+  expect(gold.value).toBeCloseTo(0.08, 9);
+  // nach TP1 steht der Stop auf dem Einstieg
+  expect(rowDistanceOf(trade('tp1'), 1.12, 5)).toEqual({ target: 'stop', unit: 'pips', value: 200 });
+  expect(rowDistanceOf(trade('tp12'), 1.12, 5)).toBeNull();
+  expect(rowDistanceOf(trade('open'), null, 5)).toBeNull();
+  expect(rowDistanceOf(mark({ kind: 'order', order_price: 1.1 }), 1.114, 5)).toEqual({ target: 'entry', unit: 'pips', value: 140 });
+  expect(rowDistanceOf({ ...trade('open'), ended: true }, 1.12, 5)).toBeNull();
 });
