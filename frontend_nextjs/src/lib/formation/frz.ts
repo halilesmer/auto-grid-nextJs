@@ -154,9 +154,17 @@ export function zoneGeometry(bars: Bars, i: number, side: ZoneSide): ZoneGeometr
     // Innenkante: die innere der beiden Körperkanten, der eigenen und der äußersten Körperkante der Nachbarn
     rule = 'manipulation';
     const own = outward(side, bodyEdge(b, side));
-    const neighbors = [left, right].filter((x): x is FormationBar => x !== undefined);
-    const nbBody = Math.max(...neighbors.map((x) => outward(side, bodyEdge(x, side))));
-    const nbWick = Math.max(...neighbors.map((x) => outward(side, wickEnd(x, side))));
+    // Ohne Zwischenfelder: zoneGeometry läuft je Fraktal und Ansicht, Felder und Spread kosteten sichtbar GC
+    let nbBody = -Infinity;
+    let nbWick = -Infinity;
+    if (left) {
+      nbBody = outward(side, bodyEdge(left, side));
+      nbWick = outward(side, wickEnd(left, side));
+    }
+    if (right) {
+      nbBody = Math.max(nbBody, outward(side, bodyEdge(right, side)));
+      nbWick = Math.max(nbWick, outward(side, wickEnd(right, side)));
+    }
     uFar = Math.min(uExtreme, Math.max(own, nbWick));
     uNear = Math.min(own, nbBody);
   } else if (thin === true && right) {
