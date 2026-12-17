@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { analyzeAbcd } from '../../src/lib/formation/abcdChecks';
 import { FormationContext } from '../../src/lib/formation/context';
+import { SIG38_WAIT } from '../../src/lib/formation/xabcd';
 import { DEFAULT_TREND_SETTINGS } from '../../src/lib/formation/params';
 import { splitDaily } from '../../src/lib/formation/weekly';
 import type { Candidate, FormationBar } from '../../src/lib/formation/types';
@@ -90,13 +91,15 @@ test.describe('AB=CD: Einstiegsregel (1126-A20.2.1.2)', () => {
     const ctx = ctxOf('XAUUSD', XAU);
     const c = closeOf(ctx, '2026-10-07T15:00');
     expect(c.side).toBe('buy');
-    expect(c.trade).toBeUndefined();
-    expect(c.verdict).toBe('invalid');
-    expect(c.invalidBy).toContain('ABCD-27');
+    // 1216-A14.1.2: SIG-38 macht das AB=CD nicht ungültig; es wartet auf die Umkehrkerze, der Handelsblock nennt den Grund
+    expect(c.verdict).toBe('forming');
+    expect(c.invalidBy ?? []).not.toContain('ABCD-27');
+    expect(c.trade?.entry ?? null).toBeNull();
+    expect(c.trade?.reason.entry).toBe(SIG38_WAIT);
     expect(state(c, 'ABCD-27')).toBe('met');
-    // später bleibt es dabei: die Entscheidung gilt am Einstieg
+    // später wartet es weiter (oder steigt an der Umkehrkerze ein), nie ungültig durch SIG-38
     const later = closeOf(ctx, '2026-10-07T20:00');
-    expect(later.trade).toBeUndefined();
+    expect(later.invalidBy ?? []).not.toContain('ABCD-27');
     expect(state(later, 'ABCD-27')).toBe('met');
   });
 
@@ -122,9 +125,10 @@ test.describe('AB=CD: Einstiegsregel (1126-A20.2.1.2)', () => {
     for (const open of ['2026-06-01T16:00', '2026-06-03T12:00']) {
       const c = closeOf(ctx, open);
       expect(c.side, open).toBe('buy');
-      expect(c.trade, open).toBeUndefined();
+      // 1216-A14.1.2: SIG-38 ist kein Ausschluss mehr; hinter ihm kam an Level 1 ABCD-22 (Schluss jenseits der Zone am D) zum Vorschein, vorher verdeckt
       expect(state(c, 'ABCD-27'), open).toBe('met');
-      expect(c.invalidBy, open).toContain('ABCD-27');
+      expect(c.invalidBy ?? [], open).not.toContain('ABCD-27');
+      expect(c.invalidBy ?? [], open).toContain('ABCD-22');
     }
   });
 
@@ -133,14 +137,16 @@ test.describe('AB=CD: Einstiegsregel (1126-A20.2.1.2)', () => {
     const ctx = ctxOf('EURUSD', EUR);
     const c = closeOf(ctx, '2026-08-28T17:00');
     expect(c.side).toBe('buy');
-    expect(c.trade).toBeUndefined();
+    expect(c.verdict).not.toBe('invalid');
+    expect(c.trade?.reason.entry === SIG38_WAIT || c.trade?.entryIdx !== undefined).toBe(true);
     expect(['ABCD-17', 'ABCD-18', 'ABCD-27'].map((id) => state(c, id))).toEqual(['unmet', 'met', 'met']);
   });
 
   frm('EURUSD 2026-10-01 10:00 Kauf, RSI-Weg: Einstiegskerze 1,9 × gegen den Kauf (SIG-38), kein Einstieg', () => {
     const c = closeOf(ctxOf('EURUSD', EUR), '2026-10-01T10:00');
     expect(c.side).toBe('buy');
-    expect(c.trade).toBeUndefined();
+    expect(c.verdict).not.toBe('invalid');
+    expect(c.trade?.reason.entry === SIG38_WAIT || c.trade?.entryIdx !== undefined).toBe(true);
     expect(state(c, 'ABCD-27')).toBe('met');
   });
 
@@ -152,8 +158,8 @@ test.describe('AB=CD: Einstiegsregel (1126-A20.2.1.2)', () => {
     for (const iso of ['2026-03-18T20:00']) {
       const c = h4(iso);
       expect(c.side, iso).toBe('buy');
-      expect(c.trade, iso).toBeUndefined();
-      expect(c.verdict, iso).toBe('invalid');
+      expect(c.verdict, iso).not.toBe('invalid');
+      expect(c.trade?.reason.entry === SIG38_WAIT || c.trade?.entryIdx !== undefined, iso).toBe(true);
       expect(['ABCD-17', 'ABCD-18', 'ABCD-27'].map((id) => state(c, id)), iso).toEqual(['met', 'met', 'met']);
     }
   });
