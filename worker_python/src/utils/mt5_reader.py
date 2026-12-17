@@ -35,7 +35,7 @@ from src.utils import mt5_market as mm
 from src.utils.worker_obs import obs_log
 
 READER_COUNT = 2  # uzun çekişler
-LANES = {"long": READER_COUNT, "fast": 1}  # fast: sıcak grafiğin uç parçası (1110-A2.3)
+LANES = {"long": READER_COUNT, "fast": 1, "account": 1}  # fast: sıcak grafiğin uç parçası (1110-A2.3); account: elle pozisyon okuması (FRM-79)
 START_BACKOFF_SEC = 10  # başarısız başlatmadan sonra bu kadar yeniden denenmez
 READER_HARD_SEC = 300  # bir iş bundan uzun sürerse okuyucu öldürülür
 START_TIMEOUT_SEC = 30  # alt sürecin bağlanması için (Python + MetaTrader5 import)
@@ -48,6 +48,7 @@ JOBS = {
     "rates_chunk": "src.utils.market_sync:_fetch_chunk",
     "tick_piece": "src.utils.market_sync:_fetch_tick_piece",
     "minute_piece": "src.utils.market_sync:_fetch_minute_piece",
+    "account_snapshot": "src.utils.manual_positions:account_snapshot",  # FRM-79, şerit `account`
 }
 
 
@@ -300,7 +301,7 @@ def run(job: str, args: tuple, timeout: float, lane: str = "long"):
         pool = _pools.get(lane)
         if pool is None:
             pool = _pools[lane] = ReaderPool(LANES[lane], prefix=f"mt5-reader-{lane}")
-    return pool.call(job, args, timeout, wait_busy=lane != "fast")
+    return pool.call(job, args, timeout, wait_busy=lane not in ("fast", "account"))
 
 
 # --- alt süreç ---------------------------------------------------------

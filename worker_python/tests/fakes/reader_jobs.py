@@ -16,3 +16,8 @@ def fail(detail, status):
 
 def boom():
     raise RuntimeError("kaputt")
+
+
+def snapshot_stub(account, since):
+    """FRM-79: `account_snapshot` ohne MT5: zeigt Prozess und Argumente."""
+    return {"pid": os.getpid(), "since": since, "account": account.get("id")}

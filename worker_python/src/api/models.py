@@ -273,3 +273,54 @@ class EnteredExitModel(BaseModel):
 
 class EnteredKeyModel(BaseModel):
     key: str = Field(min_length=1, max_length=300)
+
+
+class PositionLinkModel(BaseModel):
+    """FRM-79: Bir MT5 pozisyonunun ya da emrinin formasyon bağı. `key` boş = formasyonsuz (`declined`: kendiliğinden bağlama kapalı)."""
+    account_id: str = Field(min_length=1, max_length=100)
+    ticket: int = Field(ge=1)
+    key: Optional[str] = Field(default=None, min_length=1, max_length=300)
+    declined: bool = False
+    manual: bool = False
+
+    @model_validator(mode="after")
+    def _consistent(self):
+        if self.key is not None and self.declined:
+            raise ValueError("a linked ticket cannot be declined")
+        if self.key is None and not self.declined:
+            raise ValueError("a link without key must be declined")
+        if self.key is None and self.manual:
+            raise ValueError("manual needs a key")
+        return self
+
+
+class PositionModel(BaseModel):
+    ticket: int
+    symbol: str
+    side: Literal["buy", "sell"]
+    volume: float
+    price_open: float
+    time: int
+    profit: float
+
+
+class PendingOrderModel(BaseModel):
+    ticket: int
+    symbol: str
+    side: Literal["buy", "sell"]
+    type: int
+    volume: float
+    price: float
+    time: int
+
+
+class ClosedPositionModel(BaseModel):
+    ticket: int
+    symbol: str
+    side: Literal["buy", "sell"]
+    volume: float
+    price_open: float
+    price_close: float
+    time_open: int
+    time_close: int
+    profit: float
