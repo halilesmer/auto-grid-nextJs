@@ -18,6 +18,7 @@ import { analyzeGar } from '../../src/lib/formation/garChecks';
 import type { ScanHit } from '../../src/lib/formation/scan';
 import { buildShotData } from '../../src/lib/formation/shotData';
 import type { Candidate, CheckState } from '../../src/lib/formation/types';
+import { SIG38_WAIT } from '../../src/lib/formation/xabcd';
 import { END, H4, mirror, zig, type Row } from '../fixtures/formation-rows';
 import { M, N, U, atOf, chop, ctxOf, find, harmonic as harmonicWith, lowerRows, makeRun, state, wick, wickOnlyD } from '../fixtures/formation-harmonic';
 import { expectTradeShape } from '../fixtures/formation-trade';
@@ -37,6 +38,11 @@ const BASE = harmonic([100, 130, 112, 123.68, 81.4]);
 const TOUCH_LEGS = [10, 30, 6, 40];
 const TOUCH = harmonic([100, 130, 112, 123.68, 81.4], TOUCH_LEGS);
 const DEEP = harmonic([100, 130, 103, 124.54, 81.4]);
+/**
+ * H1 mit Umkehrkerze in der Kerze von D. BASE und DEEP haben vor der Berührung eine volumenstarke Kerze gegen den Kauf (SIG-38) bei RSI im Extrem: ohne
+ * Umkehrkerze steht die Crab im Aufbau (1216-A14.1.2), mit ihr ist sie gültig. Die Tests des Urteils geben sie dazu.
+ */
+const TURN_H1 = lowerRows(AT, 81.4, true);
 
 // ---- Reihen ----------------------------------------------------------------------------------------------------
 
@@ -161,7 +167,7 @@ test.describe('CRB: Bedingungen auf von Hand gerechneten Reihen', () => {
 
 test.describe('CRB: Abgrenzung, Urteil und Zeichnungen', () => {
   frm('Abgrenzung Crab ↔ Gartley, Bat, Cypher: D jenseits von X bei 1.618 gibt es nur bei der Crab', () => {
-    expect(run({ H4: BASE }).verdict).toBe('valid');
+    expect(run({ H4: BASE, H1: TURN_H1 }).verdict).toBe('valid');
     expect(analyzeGar(ctxOf({ H4: BASE }), END).find((a) => a.tf === 'H4')!.candidate.verdict).toBe('invalid');
     for (const rows of [GAR_FORM, BAT_FORM, CYP_FORM]) {
       const asCrab = run({ H4: rows }, AT);
@@ -171,7 +177,7 @@ test.describe('CRB: Abgrenzung, Urteil und Zeichnungen', () => {
   });
 
   frm('Abgrenzung Crab ↔ Butterfly: gleiche X und A, B an 0.8 und D bei 1.272 sind Butterfly, B an 0.6 und D bei 1.618 sind Crab', () => {
-    const but = runBut({ H4: BUT_FORM });
+    const but = runBut({ H4: BUT_FORM, H1: lowerRows(AT, 91.8, true) });
     expect(but.verdict).toBe('valid');
     const asCrab = run({ H4: BUT_FORM }, AT);
     expect([state(asCrab, 'CRB-04'), state(asCrab, 'CRB-07'), asCrab.verdict]).toEqual([N, M, 'invalid']);
@@ -180,8 +186,8 @@ test.describe('CRB: Abgrenzung, Urteil und Zeichnungen', () => {
   });
 
   frm('Deep Crab ist eine Variante der Crab: dieselbe Prüfung, B an 0.9 statt 0.6, beide gültig; die Butterfly lehnt B an 0.9 ab', () => {
-    const crab = run({ H4: BASE });
-    const deep = run({ H4: DEEP });
+    const crab = run({ H4: BASE, H1: TURN_H1 });
+    const deep = run({ H4: DEEP, H1: TURN_H1 });
     expect([crab.verdict, deep.verdict]).toEqual(['valid', 'valid']);
     expect([state(crab, 'CRB-08'), state(deep, 'CRB-08')]).toEqual([N, M]);
     expect([state(crab, 'CRB-10'), state(crab, 'CRB-11'), state(deep, 'CRB-10'), state(deep, 'CRB-11')]).toEqual([M, N, N, M]);
@@ -190,8 +196,13 @@ test.describe('CRB: Abgrenzung, Urteil und Zeichnungen', () => {
   });
 
   frm('Urteil: gültig, im Aufbau ohne D oder ohne Schluss unter B, ungültig mit Ausschluss, fehlender Variante oder fehlender Form', () => {
-    expect(run({ H4: BASE }).verdict).toBe('valid');
-    expect(run({ H4: DEEP }).verdict).toBe('valid');
+    expect(run({ H4: BASE, H1: TURN_H1 }).verdict).toBe('valid');
+    expect(run({ H4: DEEP, H1: TURN_H1 }).verdict).toBe('valid');
+    // 1216-A14.1.2: SIG-38 sperrt die Berührung, ohne Umkehrkerze im Aufbau statt gültig ohne Einstieg
+    for (const rows of [BASE, DEEP]) {
+      const blocked = run({ H4: rows });
+      expect([blocked.verdict, blocked.trade!.reason.entry]).toEqual(['forming', SIG38_WAIT]);
+    }
     expect(run({ H4: D_SHORT }).verdict).toBe('forming');
     expect(run({ H4: NO_CLOSE }).verdict).toBe('forming');
     expect(run({ H4: C_DEEP }).verdict).toBe('invalid');
@@ -200,7 +211,7 @@ test.describe('CRB: Abgrenzung, Urteil und Zeichnungen', () => {
     expect(run({ H4: B_BUT }).verdict).toBe('invalid');
     expect(run({ H4: B_BEYOND_X }).verdict).toBe('invalid');
     expect(run({ H4: BASE }, AT, { price: { a: 129.5 } }).verdict).toBe('invalid');
-    expect(run({ H4: BASE, D1: D1_DOWN }).verdict).toBe('valid');
+    expect(run({ H4: BASE, D1: D1_DOWN, H1: TURN_H1 }).verdict).toBe('valid');
   });
 
   frm('Zeichnungen: Z-CRB 01, 02, 03, 05 immer, Z-CRB 04 nur mit erreichtem D', () => {
@@ -230,8 +241,8 @@ test.describe('CRB: Abgrenzung, Urteil und Zeichnungen', () => {
   });
 
   frm('Automatische Auswahl: Crab, Deep Crab und Spiegelbild liefern X, A, B, C, D aus den Wendepunkten', () => {
-    const pick = (rows: Row[]) => analyzeCrb(ctxOf({ H4: rows }), END).find((a) => a.tf === 'H4')!.candidate;
-    const buy = pick(BASE);
+    const pick = (rows: Row[], h1: Row[]) => analyzeCrb(ctxOf({ H4: rows, H1: h1 }), END).find((a) => a.tf === 'H4')!.candidate;
+    const buy = pick(BASE, TURN_H1);
     expect(buy.side).toBe('buy');
     expect(buy.verdict).toBe('valid');
     expect(buy.points).toEqual({
@@ -241,10 +252,10 @@ test.describe('CRB: Abgrenzung, Urteil und Zeichnungen', () => {
       C: { time: 98 * H4, price: 123.68 },
       D: { time: 101 * H4, price: 81.4 },
     });
-    const deep = pick(DEEP);
+    const deep = pick(DEEP, TURN_H1);
     expect(deep.verdict).toBe('valid');
     expect(state(deep, 'CRB-08')).toBe(M);
-    const sell = pick(mirror(BASE));
+    const sell = pick(mirror(BASE), mirror(TURN_H1));
     expect(sell.side).toBe('sell');
     expect(sell.checks.map((c) => [c.id, c.state])).toEqual(buy.checks.map((c) => [c.id, c.state]));
   });
