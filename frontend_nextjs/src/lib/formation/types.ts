@@ -145,7 +145,7 @@ export interface Trade {
 }
 
 /** Grund ohne Einstieg (`Trade.blocked`) */
-export type TradeBlockReason = 'noRisk' | 'spread' | 'crv' | 'invalid';
+export type TradeBlockReason = 'noRisk' | 'spread' | 'crv' | 'invalid' | 'veto';
 
 export interface TradeBlock {
   by: TradeBlockReason;
@@ -167,7 +167,7 @@ export interface TradeBlock {
    * Bedingungen (tradeSelect.ts): sonst verdrängte sie ihn, und Regel B verbärge ihn für immer. Sonst zählt sie wie eine Basis im Aufbau.
    */
   now?: true;
-  /** `invalid` (1214-A2.5.1): die erste Regel, die am Einstieg nicht hielt (`invalidBy[0]`) */
+  /** `invalid` (1214-A2.5.1): die erste Regel, die am Einstieg nicht hielt (`invalidBy[0]`); `veto` (1216-A14.1.2): die Regel, die den Einstieg an der Berührung sperrt (2618-10) */
   rule?: string;
 }
 

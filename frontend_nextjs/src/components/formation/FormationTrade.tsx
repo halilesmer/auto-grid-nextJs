@@ -8,6 +8,7 @@ import { InfoHint, Tooltip } from '@/components/ui/tooltip';
 import { useFormat, useLocale, useT, type MessageKey } from '@/i18n';
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import { ruleText } from '@/lib/formation/ruleTexts';
+import { blockedKeys } from '@/lib/formation/tradeBlockText';
 import type { ScanHit } from '@/lib/formation/scan';
 import { CRV_EPS as EPS, outcomesOf, pipSizeOf, realizedOutcomesOf, tradeMetrics } from '@/lib/formation/trade';
 import { singleTargetView, tdfTargetNote } from '@/lib/formation/tradeView';
@@ -69,16 +70,17 @@ export function FormationTrade({ hit, digits, nowSec }: { hit: ScanHit; digits: 
   const hdl02 = metrics !== null && metrics.crv < 1 - EPS;
   // Kein Einstieg trotz Werten (1214-A2.2.1, A2.5.1, A2.8.1): Statuszeile „İşlem yok“ mit Grund, beim Warten auf die Umkehrkerze „Dönüş mumu bekleniyor“; ohne Risiko (`noRisk`) bleibt der Grund am Einstieg
   const blocked = trade.blocked && trade.blocked.by !== 'noRisk' ? trade.blocked : null;
+  const blockedText = blocked ? blockedKeys(blocked) : null;
   const blockedSub = (() => {
-    if (!blocked) return '';
-    if (blocked.wait) return t('formation.trade.status.wait.sub');
-    if (blocked.by === 'spread') return t('formation.trade.status.none.spread');
-    if (blocked.by === 'invalid') return t('formation.trade.status.none.invalid', { rule: blocked.rule ? (ruleText(locale, blocked.rule) ?? blocked.rule) : '—' });
-    return t('formation.trade.status.none.crv');
+    if (!blocked || !blockedText) return '';
+    const ruleName = blocked.rule ? (ruleText(locale, blocked.rule) ?? blocked.rule) : '—';
+    if (blockedText.sub === 'rule') return ruleName;
+    if (blockedText.sub === 'invalid') return t('formation.trade.status.none.invalid', { rule: ruleName });
+    return t(blockedText.sub as MessageKey);
   })();
   // Statuszeile: „İşlem yok“ bzw. „Dönüş mumu bekleniyor“ (`blocked`); nach der SIG-38-Sperre an der Berührung (1216-A14.1.2) dieselbe Wartezeile, nur Anzeige
   const statusLine = ((): { wait: boolean; by: string; sub: string; hint: MessageKey } | null => {
-    if (blocked) return { wait: blocked.wait === true, by: blocked.by, sub: blockedSub, hint: blocked.wait ? 'formation.trade.status.wait.hint' : 'formation.trade.status.none.hint' };
+    if (blocked) return { wait: blocked.wait === true, by: blocked.by, sub: blockedSub, hint: blockedText!.hint as MessageKey };
     if (trade.reason.entry === SIG38_WAIT) return { wait: true, by: 'sig38', sub: t('formation.trade.status.wait.sig38'), hint: 'formation.trade.status.wait.sig38.hint' };
     return null;
   })();

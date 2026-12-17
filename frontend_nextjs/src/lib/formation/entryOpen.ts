@@ -37,6 +37,8 @@ export interface DirectEntry {
   tp1: number | null;
   /** false: kein zweiter Einstieg (Harmoniken, CDT mit Bestätigungskerze: der Einstieg ist schon eine Umkehrkerze) */
   second: boolean;
+  /** Regel, die den direkten Einstieg an der Berührung sperrt, obwohl die Pflichten halten (1216-A14.1.2, z. B. 2618-10): die Formation wartet auf die Umkehrkerze (zweiter Einstieg) */
+  veto?: string;
 }
 
 export type Opened =
@@ -201,16 +203,21 @@ export function openEntry(env: Env, tf: ContextTimeframe, side: Side, d: DirectE
   const bars = env.views.get(tf)?.bars;
   const bar = bars?.[d.idx];
   const gate = entryGate({ entry: d.entry, stop: d.stop, tp1: d.tp1, spread: bar?.spread }, side);
-  if (!gate) return { open: true, entry: d.entry, stop: d.stop, idx: d.idx, by: d.by };
+  if (!gate && d.veto === undefined) return { open: true, entry: d.entry, stop: d.stop, idx: d.idx, by: d.by };
   const signedReward = d.tp1 === null ? 0 : d.tp1 - d.entry;
   const reward = side === 'buy' ? signedReward : -signedReward;
-  if (gate !== 'crv' || !d.second || d.tp1 === null || !(reward > 0)) return { open: false, block: { by: gate, endIdx: d.idx, idx: d.idx } };
+  const canWait = d.second && d.tp1 !== null && reward > 0;
+  // Sperre durch eine Regel (`veto`): wie bei CRV unter 1 sucht der zweite Einstieg die Umkehrkerze; Spread und fehlendes Risiko bleiben, was sie sind (1216-A14.2)
+  const waits = canWait && (d.veto !== undefined ? gate === null || gate === 'crv' : gate === 'crv');
+  const by = d.veto !== undefined ? ('veto' as const) : ('crv' as const);
+  const rule = d.veto !== undefined ? { rule: d.veto } : {};
+  if (!waits || d.tp1 === null) return { open: false, block: { by: gate ?? by, ...(gate ? {} : rule), endIdx: d.idx, idx: d.idx } };
   const lowerTf = lowerTfOf(env, tf);
   const tfOf = lowerTf ? { tf: lowerTf } : {};
   const s = secondEntryOf(env, tf, side, { ...d, tp1: d.tp1 });
   if (s.kind === 'entered') return { open: true, entry: s.entry, stop: s.stop, idx: s.idx, by: 'touch', reversal: { tf: s.tf, time: s.time } };
-  if (s.kind === 'waiting') return { open: false, block: { by: 'crv', wait: true, idx: d.idx, ...tfOf, ...(bars && d.idx === bars.length - 1 ? { now: true as const } : {}) } };
-  return { open: false, block: { by: s.by === 'target' || s.by === 'stop' ? 'crv' : s.by, endIdx: s.idx, idx: d.idx, ...tfOf } };
+  if (s.kind === 'waiting') return { open: false, block: { by, ...rule, wait: true, idx: d.idx, ...tfOf, ...(bars && d.idx === bars.length - 1 ? { now: true as const } : {}) } };
+  return { open: false, block: { by: s.by === 'target' || s.by === 'stop' ? by : s.by, ...rule, endIdx: s.idx, idx: d.idx, ...tfOf } };
 }
 
 /** Basis ohne Handel, die vor der Kerze `last` verbraucht ist (`TradeBlock.endIdx`): wie ein beendeter Handel kein Kandidat mehr (1214-A2.2) */
