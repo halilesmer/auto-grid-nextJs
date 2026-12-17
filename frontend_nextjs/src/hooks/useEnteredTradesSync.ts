@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { ratesWindow, TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import { openTradeMarks, statusUpdateOf } from '@/lib/formation/enteredTrade';
-import { recheck } from '@/lib/formation/history';
+import { isEnded, recheck } from '@/lib/formation/history';
+import { heldOpenByPosition } from '@/lib/formation/mt5Match';
 import { LOAD_DAYS } from '@/lib/formation/requests';
 import { brokerToday, DAY_SEC, dayStart } from '@/lib/serverTime';
 import { loadAll } from '@/hooks/useMarketRates';
+import { useEnteredMt5Store } from '@/store/useEnteredMt5Store';
 import { useEnteredTradesStore } from '@/store/useEnteredTradesStore';
 import type { StatusBody } from '@/services/enteredTradesApi';
 
@@ -71,7 +73,11 @@ export function useEnteredTradesSync({ accountId, offsetSec, tabOpen }: { accoun
             // Ein Produkt ohne Kerzen (anderer Brokername, Netz): sein Stand bleibt, die anderen laufen weiter
           }
         }
-        if (!signal.aborted) await useEnteredTradesStore.getState().writeStatus(updates);
+        // 1216-A9.5: ein an eine offene MT5-Position gebundener Handel endet erst mit der Position, auch wenn die Formation Stop oder Ziel erreicht
+        const mt5 = useEnteredMt5Store.getState();
+        const marksNow = useEnteredTradesStore.getState().marks ?? [];
+        const writable = updates.filter((u) => !(isEnded(u.status, u.big_open, u.reentry_open) && mt5.accounts && heldOpenByPosition(u.key, mt5.accounts, mt5.links, marksNow)));
+        if (!signal.aborted) await useEnteredTradesStore.getState().writeStatus(writable);
       } finally {
         running.current = false;
       }

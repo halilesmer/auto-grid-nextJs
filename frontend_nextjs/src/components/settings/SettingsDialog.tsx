@@ -2,14 +2,14 @@
 
 import { WindowGrip } from '@/components/ui/window-move';
 import { useState, type KeyboardEvent } from 'react';
-import { Bell, ChartCandlestick, Ruler, ChevronLeft, ChevronRight, ExternalLink, Lock, Palette, Bot, Link2, Server, Users, X, type LucideIcon } from 'lucide-react';
+import { Bell, ChartCandlestick, ListChecks, Ruler, ChevronLeft, ChevronRight, ExternalLink, Lock, Palette, Bot, Link2, Server, Users, X, type LucideIcon } from 'lucide-react';
 import { VERSION } from '@/app/version';
 import SystemModals from '@/components/layout/SystemModals';
 import { Modal } from '@/components/ui/modal';
 import { StatusDot } from '@/components/ui/status-dot';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useSystemActions } from '@/hooks/useSystemActions';
-import { LOCALE_NAMES, useLocale, useT, type MessageKey } from '@/i18n';
+import { LOCALE_NAMES, useFormat, useLocale, useT, type MessageKey } from '@/i18n';
 import { activeMinutes } from '@/lib/newsAlerts';
 import { effectiveDelayMs } from '@/lib/userPrefs';
 import { cn } from '@/lib/utils';
@@ -18,6 +18,7 @@ import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { useAuthStore, useIsAdmin } from '@/store/useAuthStore';
 import { useChartPrefsStore } from '@/store/useChartPrefsStore';
 import { useConnectionStore, type ConnectionStatus } from '@/store/useConnectionStore';
+import { useEnteredPrefsStore } from '@/store/useEnteredPrefsStore';
 import { useCustomColorsStore } from '@/store/useCustomColorsStore';
 import { useNewsCurrencies } from '@/hooks/useNewsCurrencies';
 import { useNewsStore } from '@/store/useNewsStore';
@@ -33,6 +34,7 @@ import ConnectionSection from './ConnectionSection';
 import NotificationsSection, { NOTIFICATION_TABS, type NotificationsTab } from './NotificationsSection';
 import LinkSection from './LinkSection';
 import SystemSection, { SYSTEM_TABS, type SystemTab } from './SystemSection';
+import EnteredSection from './EnteredSection';
 import FormationRulesSection, { FORMATION_RULES_TABS, type FormationRulesTab } from './FormationRulesSection';
 
 type SectionTab = NotificationsTab | SystemTab | FormationRulesTab;
@@ -68,6 +70,7 @@ const GROUPS: GroupDef[] = [
       { id: 'notifications', icon: Bell, badge: 'user' },
       { id: 'chart', icon: ChartCandlestick, badge: 'user' },
       { id: 'formationRules', icon: Ruler, badge: 'user' },
+      { id: 'entered', icon: ListChecks, badge: 'user' },
     ],
   },
   { id: 'device', sections: [{ id: 'connection', icon: Link2, badge: 'device' }] },
@@ -109,6 +112,7 @@ function useSummary(): Record<SettingsSection, string | null> {
   const chartTf = useChartPrefsStore((s) => s.tf);
   const colorCount = useCustomColorsStore((s) => s.colors.length);
   const delayMs = effectiveDelayMs(delay);
+  const enteredRatio = useFormat().number(useEnteredPrefsStore((s) => s.ratio));
   const ruleDiff = useAnalysisPrefsStore((s) => rulesDiffCount(s.formationRules));
   return {
     appearance: t('sdlg.sum.appearance', {
@@ -118,6 +122,7 @@ function useSummary(): Record<SettingsSection, string | null> {
     }),
     notifications: t('sdlg.sum.notifications', { n: activeMinutes(alerts).length, list: currencies.join(', ') || '–' }),
     chart: t('sdlg.sum.chart', { tf: chartTf, n: colorCount }),
+    entered: t('sdlg.sec.entered.summary', { ratio: enteredRatio }),
     formationRules: ruleDiff > 0 ? t('sdlg.frules.diff', { count: ruleDiff }) : t('sdlg.sum.formationRules.same'),
     connection: t(`connection.status.${status}`),
     robot: t('sdlg.robot.summary'),
@@ -366,6 +371,7 @@ export default function SettingsDialog() {
                   <FormationRulesSection tab={tab as FormationRulesTab} />
                 </div>
               )}
+              {active.id === 'entered' && <EnteredSection />}
               {active.id === 'connection' && <ConnectionSection />}
               {active.id === 'robot' && <LinkSection href="/" textKey="sdlg.robot.text" openKey="sdlg.robot.open" testId="settings-robot" />}
               {active.id === 'users' && isAdmin && <LinkSection href="/users" textKey="sdlg.users.text" openKey="sdlg.users.open" testId="settings-users" />}

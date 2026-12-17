@@ -17,6 +17,7 @@ import { applyChartPref, currentChartPref, defaultChartPref, differsFromDefault 
 import { useAnalysisPrefsStore } from './useAnalysisPrefsStore';
 import { WORKSPACE_STORAGE_KEY, useChartWorkspaceStore } from './useChartWorkspaceStore';
 import { useAlarmPrefsStore } from './useAlarmPrefsStore';
+import { useEnteredPrefsStore, parseRatio } from '@/store/useEnteredPrefsStore';
 import { useBacktestFiltersStore } from './useBacktestFiltersStore';
 import { useChartPrefsStore } from './useChartPrefsStore';
 import { CUSTOM_COLORS_STORAGE_KEY, useCustomColorsStore, withColor } from './useCustomColorsStore';
@@ -46,6 +47,7 @@ export type PrefKey =
   | 'formation_alarm_rows'
   | 'metrics_pinned'
   | 'bt_formation_filters'
+  | 'entered_match'
   | ChartPrefKey;
 export type PrefStatus = 'saving' | 'saved' | 'failed';
 /** Kişisel tercihlerin worker'dan okunma durumu (USR-13): `ready` olmadan yazma yok. */
@@ -161,6 +163,8 @@ function current(key: PrefKey): Record<string, unknown> {
       return { pinned: useMetricsPrefsStore.getState().pinned };
     case 'bt_formation_filters':
       return { ...useBacktestFiltersStore.getState().byAccount };
+    case 'entered_match':
+      return { ratio: useEnteredPrefsStore.getState().ratio };
   }
 }
 
@@ -212,11 +216,14 @@ function apply(key: PrefKey, value: Record<string, unknown>): void {
     case 'bt_formation_filters':
       useBacktestFiltersStore.setState({ byAccount: parseBtSaved(value) });
       break;
+    case 'entered_match':
+      useEnteredPrefsStore.setState({ ratio: parseRatio(value) });
+      break;
   }
 }
 
 /** Worker'da değer yok: varsayılan geçerli olur. Bildirim süresi seçilmediyse eski süreler (toast'ta null) kalır. */
-function resetToDefault(key: 'toast_duration' | 'news_filter' | 'news_alerts' | 'chart_tf' | 'chart_colors' | 'formation_alarm' | 'formation_alarm_rows' | 'metrics_pinned' | 'bt_formation_filters'): void {
+function resetToDefault(key: 'toast_duration' | 'news_filter' | 'news_alerts' | 'chart_tf' | 'chart_colors' | 'formation_alarm' | 'formation_alarm_rows' | 'metrics_pinned' | 'bt_formation_filters' | 'entered_match'): void {
   if (key === 'toast_duration') {
     useToastPrefsStore.setState({ seconds: parseToastSeconds(undefined) });
     setUserToastMs(null);
@@ -227,6 +234,7 @@ function resetToDefault(key: 'toast_duration' | 'news_filter' | 'news_alerts' | 
   else if (key === 'formation_alarm_rows') apply(key, rowsValue(DEFAULT_ROWS));
   else if (key === 'metrics_pinned') apply(key, { pinned: true });
   else if (key === 'bt_formation_filters') apply(key, {});
+  else if (key === 'entered_match') apply(key, {});
   else apply(key, { colors: [] });
 }
 
@@ -255,7 +263,7 @@ function applyLoaded(prefs: Record<string, unknown>, userId: string | null): voi
   if (untouched('tooltip_delay')) apply('tooltip_delay', { ...parseDelay(prefs.tooltip_delay) });
   if (untouched('tooltip_hold')) apply('tooltip_hold', { ...parseHold(prefs.tooltip_hold) });
   // Yeni anahtarlar: değer varsa uygulanır; yoksa varsayılana dönülür (önceki kullanıcının değeri kalmasın)
-  for (const key of ['toast_duration', 'news_filter', 'news_alerts', 'chart_tf', 'chart_colors', 'formation_alarm', 'formation_alarm_rows', 'metrics_pinned', 'bt_formation_filters'] as const) {
+  for (const key of ['toast_duration', 'news_filter', 'news_alerts', 'chart_tf', 'chart_colors', 'formation_alarm', 'formation_alarm_rows', 'metrics_pinned', 'bt_formation_filters', 'entered_match'] as const) {
     const stored = prefs[key];
     // Alarm und Kennzahlen-Schalter sind vor dem Laden nicht schreibbar: der Worker-Wert gilt auch nach Benutzerwechsel oder neuem Laden
     const serverOwned = key === 'formation_alarm' || key === 'formation_alarm_rows' || key === 'metrics_pinned';

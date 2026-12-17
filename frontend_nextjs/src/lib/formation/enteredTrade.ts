@@ -17,7 +17,8 @@ import type { Candidate, FormationBar, Side } from './types';
 
 export type EnteredKind = 'order' | 'trade';
 export type EnteredState = 'entered' | 'declined';
-export type EnteredSource = 'card' | 'chart';
+/** `mt5`: işaret MT5'teki bir pozisyondan ya da emirden kendiliğinden doğdu (FRM-79) */
+export type EnteredSource = 'card' | 'chart' | 'mt5';
 
 /** Kennzeichen, wie der Worker es liefert */
 export interface EnteredMark {

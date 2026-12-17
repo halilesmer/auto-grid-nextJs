@@ -195,7 +195,7 @@ class EnteredTradeModel(BaseModel):
     """Emir işareti (`order`), işlem işareti (`trade`) ya da "Hayır" cevabı (`state=declined`). Anahtar: order → `order_key`, trade → `trade.key`."""
     kind: Literal["order", "trade"]
     state: Literal["entered", "declined"]
-    source: Literal["card", "chart"]
+    source: Literal["card", "chart", "mt5"]
     marked_at: int = Field(ge=0)
     order_key: Optional[str] = Field(default=None, min_length=1, max_length=300)
     symbol: Optional[str] = Field(default=None, min_length=1, max_length=40)

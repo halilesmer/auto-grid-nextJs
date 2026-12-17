@@ -31,10 +31,10 @@ const D = DEFAULT_FORMATION_RULES;
 
 /** Wie lange der Rahmen um die Einstellung steht, die ein Zahnrad der Karte meint */
 const FLASH_MS = 3000;
-const FLASH = 'rounded-lg outline-none data-[flash]:ring-2 data-[flash]:ring-primary data-[flash]:ring-offset-4 data-[flash]:ring-offset-card';
+export const FLASH = 'rounded-lg outline-none data-[flash]:ring-2 data-[flash]:ring-primary data-[flash]:ring-offset-4 data-[flash]:ring-offset-card';
 
 /** Einstellung ins Blickfeld holen, fokussieren und kurz umrahmen; ein gesperrtes Bedienelement gibt den Fokus an den Rahmen */
-function flash(el: HTMLElement) {
+export function flash(el: HTMLElement) {
   // Mitte statt Rand: die haftende Fußleiste unten würde sonst den unteren Teil verdecken
   el.scrollIntoView({ block: 'center' });
   const control = el.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled), [role="switch"]:not(:disabled)');
@@ -44,7 +44,7 @@ function flash(el: HTMLElement) {
 }
 
 /** Bir seçenek (role=radio, aria-checked); kural kitabı değerinde „Kural kitabı“ etiketi taşır, seçili olsun olmasın */
-function Choice({ testId, on, label, hint, book, onClick, desc, disabled }: { testId: string; on: boolean; label: ReactNode; hint: string; book: boolean; onClick: () => void; desc?: string; disabled?: boolean }) {
+export function Choice({ testId, on, label, hint, book, onClick, desc, disabled }: { testId: string; on: boolean; label: ReactNode; hint: string; book: boolean; onClick: () => void; desc?: string; disabled?: boolean }) {
   const t = useT();
   const mark = book && (
     <span data-testid="frules-book" className="ml-2 rounded-full border border-secondary/60 px-1.5 text-[10px] font-normal text-secondary">

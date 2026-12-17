@@ -1634,6 +1634,23 @@
       "tests": 8
     }
   },
+  "FRM-79": {
+    "api": {
+      "datum": "2026-12-17",
+      "status": "passed",
+      "tests": 16
+    },
+    "e2e": {
+      "datum": "2026-12-17",
+      "status": "passed",
+      "tests": 15
+    },
+    "unit": {
+      "datum": "2026-12-17",
+      "status": "passed",
+      "tests": 8
+    }
+  },
   "LOG-01": {
     "api": {
       "datum": "2026-11-15",
