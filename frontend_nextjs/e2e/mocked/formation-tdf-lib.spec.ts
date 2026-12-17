@@ -516,7 +516,9 @@ const REAL: Real[] = [
   { file: 'tdf-box-h4-01', t: 1772812800, form: 'box', side: 'sell', verdict: 'valid', points: { H1: 1772582400, S: 1772524800, FLOOR: 1772611200, B: 1772798400 }, expect: { '01': M, '02': M, '03': N, '04': M, '05': M, '06': N, '07': N, '08': N, '09': M, '24': M, '25': N, '29': M } },
   // Negativ: Pause tiefer als 0.618 (07 ☑), gehört zur Harmonik; noch kein Bruch
   { file: 'tdf-bad-h4-01', t: 1763985600, form: 'flag', side: 'buy', verdict: 'invalid', points: { H1: 1763654400, S: 1763524800, C1: 1763740800, F1: 1763942400 }, expect: { '01': M, '02': M, '03': N, '06': N, '07': M, '08': N, '10': M, '13': M, '14': N } },
-  // 1214-A2.8.2: TDF-09 ☐ seit die Manipulationszone bis zum Dochtende der Nachbarn reicht (die getestete Gegenzone zwischen Bruch und Ziel ist nun breiter und liegt im Weg).
+  // 1214-A2.8.2: TDF-09 ☐ (vorher ☑). Gemessen mit diesem Aufbau (t=1762747200, mit altem und neuem frz.ts, tdfChecks.ts von main in beiden Fällen: gleiches Ergebnis):
+  // Die umgekehrte Stützzone der Kerze 1762502400 (Manipulationsdocht, Hoch 0.64903, Körperkante 0.6482) war [0.6482; 0.64866], jetzt [0.6482; 0.64903] (Außenkante am eigenen Dochtende;
+  // die Nachbarkerze reicht bis 0.64926, die Zone geht nicht darüber). Der Weg vom Bruchschluss (0.64896) zum Ziel enthält sie nun (Oberkante 0.64903 ≥ 0.64896, 1 Test): keine freie Strecke mehr.
   // Negativ: Dreieck, H2 erreicht die Zone nicht (16 ☐). Die vorige Korrektur ist der vorige Schenkel des Trendzugs (1203-A2.1): Verhältnis 0,81 (18 ☑)
   { file: 'tdf-bad-h4-02', t: 1762747200, own: { H1: 1762185600, L1: 1762200000, H2: 1762300800 }, form: 'triangle', side: 'sell', verdict: 'invalid', points: { H1: 1762185600, S: 1762142400, L1: 1762200000, H2: 1762300800, B: 1762315200 }, expect: { '01': M, '02': M, '03': N, '04': M, '05': M, '06': N, '07': N, '08': N, '09': N, '16': N, '18': M, '20': N, '28': N } },
 ];
