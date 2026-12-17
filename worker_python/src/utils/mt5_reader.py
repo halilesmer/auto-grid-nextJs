@@ -21,6 +21,7 @@ Model:
 """
 from __future__ import annotations
 
+import hashlib
 import importlib
 import os
 import secrets
@@ -285,22 +286,27 @@ def mode() -> str:
     return "process" if mc.MT5_AVAILABLE else "inline"
 
 
-def run(job: str, args: tuple, timeout: float, lane: str = "long"):
+def run(job: str, args: tuple, timeout: float, lane: str = "long", key: str | None = None):
     """İşi bir okuyucuda koşar; en çok `timeout` sn bekler (inline kipte sınırsız).
 
     `lane="fast"`: sıcak grafiğin uç parçası; kendi okuyucusu var, uzun çekişlerin arkasında beklemez.
     Terminal tüm süreçlerin çağrılarını sıraya koyar (VPS 2026-11-10: hızlı iş, soğuk D1 yüklemesinin
-    arkasında 87 sn bekledi). Hızlı okuyucunun önceki işi sürüyorsa yeni iş beklemeden düşer (1110-A3)."""
+    arkasında 87 sn bekledi). Hızlı okuyucunun önceki işi sürüyorsa yeni iş beklemeden düşer (1110-A3).
+
+    `key`: şeridin bu anahtar için ayrı havuzu (FRM-79: hesap başına bir okuyucu). Takılan bir terminal yalnız kendi hesabının okuyucusunu
+    meşgul eder, öteki hesaplar beklemez. Süreç ve log adında anahtarın özeti durur, hesap kimliği değil."""
     if job not in JOBS:
         raise ValueError(f"unknown reader job {job!r}")
     if lane not in LANES:
         raise ValueError(f"unknown reader lane {lane!r}")
     if mode() == "inline":
         return _resolve(JOBS[job])(*args)
+    pool_key = lane if key is None else f"{lane}:{key}"
     with _pool_lock:
-        pool = _pools.get(lane)
+        pool = _pools.get(pool_key)
         if pool is None:
-            pool = _pools[lane] = ReaderPool(LANES[lane], prefix=f"mt5-reader-{lane}")
+            suffix = "" if key is None else "-" + hashlib.sha256(key.encode()).hexdigest()[:8]
+            pool = _pools[pool_key] = ReaderPool(LANES[lane], prefix=f"mt5-reader-{lane}{suffix}")
     return pool.call(job, args, timeout, wait_busy=lane not in ("fast", "account"))
 
 

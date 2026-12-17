@@ -19,5 +19,6 @@ def boom():
 
 
 def snapshot_stub(account, since):
-    """FRM-79: `account_snapshot` ohne MT5: zeigt Prozess und Argumente."""
+    """FRM-79: `account_snapshot` ohne MT5: zeigt Prozess und Argumente; `sleep` im Konto simuliert ein hängendes Terminal."""
+    time.sleep(account.get("sleep", 0))
     return {"pid": os.getpid(), "since": since, "account": account.get("id")}

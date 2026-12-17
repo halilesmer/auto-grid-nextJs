@@ -275,10 +275,13 @@ class EnteredKeyModel(BaseModel):
     key: str = Field(min_length=1, max_length=300)
 
 
+MAX_TICKET = 2**63 - 1  # SQLite INTEGER sınırı: daha büyük bilet 500 yerine 422 alır
+
+
 class PositionLinkModel(BaseModel):
     """FRM-79: Bir MT5 pozisyonunun ya da emrinin formasyon bağı. `key` boş = formasyonsuz (`declined`: kendiliğinden bağlama kapalı)."""
     account_id: str = Field(min_length=1, max_length=100)
-    ticket: int = Field(ge=1)
+    ticket: int = Field(ge=1, le=MAX_TICKET)
     key: Optional[str] = Field(default=None, min_length=1, max_length=300)
     declined: bool = False
     manual: bool = False

@@ -39,6 +39,16 @@ Plan: `2026-12-16-entered-trade-mark-plan.md`, section "Stage 3". Stages 1 and 2
 
 `worker_python/tests/unit/test_manual_positions.py`, `test_mt5_reader_account.py`, `tests/api/test_entered_positions.py`. `e2e/mocked/formation-entered-match-lib.spec.ts` and `formation-entered-mt5.spec.ts` (in `scan-heavy.ts`). Live: `e2e/live/entered-positions.spec.ts` (read only).
 
+## Security review (`/security-review`, `hooks/RULES.md` §9)
+
+No exploitable finding with high confidence. Checked: account access (user: own accounts; admin key: accounts with an empty owner; foreign account or ticket gives 404), the answer and the logs (no login, server, password or account number), read only (the job calls only `account_info`, `positions_get`, `orders_get`, `history_deals_get`, `symbols_get`, `symbol_info_tick`), SQL parameters, input bounds.
+
+Fixed in the same PR (defense in depth and correctness):
+
+- The snapshot cache keeps the identity of the account (owner, login, server) and compares it on each read. If an account is renamed, or deleted and created again with the same id for another owner, the old answer goes to nobody, and a link cannot use a ticket of the old answer.
+- One reader per account (`mt5_reader.run(..., key=account_id)`). A hung terminal keeps only the reader of its own account busy; the other accounts answer at once. The process and log name hold a hash of the key, not the account id.
+- A ticket above the SQLite range (2^63 − 1) gives 422, not 500. An `owner` that is not text does not give 500.
+
 ## Open points
 
 - [ ] Live read on DEMO account A after the VPS has the worker (a manual position shows by account name; the stream did not change account).

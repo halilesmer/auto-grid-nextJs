@@ -44,3 +44,28 @@ def test_account_lane_does_not_wait_for_a_busy_reader(monkeypatch):
     with pytest.raises(mt5_reader.ReaderTimeout):
         mt5_reader.run("account_snapshot", ({}, None), 1, lane="account")
     assert calls == [False]
+
+
+def test_hung_terminal_of_one_account_does_not_block_the_others(monkeypatch):
+    """Jedes Konto hat seinen eigenen Leser: hängt ein Terminal, antworten die anderen Konten sofort."""
+    import time
+
+    monkeypatch.setenv("MT5_READER", "process")
+    monkeypatch.setenv("MT5_READER_EXTRA_JOBS", "account_snapshot=tests.fakes.reader_jobs:snapshot_stub")
+    monkeypatch.setattr(mt5_reader, "_pools", {})
+    try:
+        with pytest.raises(mt5_reader.ReaderTimeout):
+            mt5_reader.run("account_snapshot", ({"id": "slow", "sleep": 5}, None), 1, lane="account", key="slow")
+        t0 = time.monotonic()
+        out = mt5_reader.run("account_snapshot", ({"id": "fast"}, None), 20, lane="account", key="fast")
+        assert out["account"] == "fast" and time.monotonic() - t0 < 4  # Start eines eigenen Prozesses, kein Warten auf "slow"
+        # Der Leser von "slow" ist weiter belegt: ein zweiter Abruf dort fällt sofort heraus, statt zu warten
+        t1 = time.monotonic()
+        with pytest.raises(mt5_reader.ReaderTimeout):
+            mt5_reader.run("account_snapshot", ({"id": "slow", "sleep": 5}, 1), 10, lane="account", key="slow")
+        assert time.monotonic() - t1 < 2
+        # Pool- und Prozessname tragen eine Prüfsumme, nicht die Kontokennung
+        assert all("slow" not in r.name and "fast" not in r.name for p in mt5_reader._pools.values() for r in p.readers)
+    finally:
+        for pool in mt5_reader._pools.values():
+            pool.close()

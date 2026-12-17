@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from src.api.auth import Principal, get_principal
 from src.api.models import (
+    MAX_TICKET,
     ClosedPositionModel, EnteredExitModel, EnteredFillModel, EnteredKeepModel, EnteredKeyModel, EnteredOrderPriceModel,
     EnteredStatusBatchModel, EnteredTradeModel, PendingOrderModel, PositionLinkModel, PositionModel,
 )
@@ -93,14 +94,16 @@ async def clear(principal: Principal = Depends(get_principal)):
 SNAPSHOT_TTL_SEC = 15
 SNAPSHOT_TIMEOUT_SEC = 25
 OVERLAP_SEC = 24 * 3600  # broker saati UTC'den en çok bu kadar farklı olabilir; kapanış hiçbir saat diliminde atlanmaz
-_snapshots: dict[str, tuple[float, dict]] = {}  # account_id → (monotonic, cevap): hesap tek sahiplidir, kullanıcılar karışmaz
+# account_id → (monotonic, hesabın kimliği, cevap). Kimlik (sahip, login, sunucu) okurken yeniden karşılaştırılır: hesap yeniden adlandırılır ya da silinip
+# aynı kimlikle başka sahibe açılırsa eski cevap kimseye verilmez
+_snapshots: dict[str, tuple[float, tuple, dict]] = {}
 
 
 def _own_accounts(principal: Principal) -> list[dict]:
     """Kullanıcının hesapları; yönetici anahtarı için sahibi boş hesaplar (1216-A9.14 = A). Başkasının hesabı yoktur."""
     accounts = [a for a in _load_accounts() if a.get("id") is not None]
     if principal.is_admin:
-        return [a for a in accounts if not (a.get("owner") or "").strip()]
+        return [a for a in accounts if not str(a.get("owner") or "").strip()]
     return [a for a in accounts if a.get("owner") == principal.user_id]
 
 
@@ -112,7 +115,19 @@ def _own_account_or_404(principal: Principal, account_id: str) -> dict:
 
 
 def _read_snapshot(account: dict, since: int | None) -> dict:
-    return mt5_reader.run("account_snapshot", (account, since), SNAPSHOT_TIMEOUT_SEC, lane="account")
+    # Hesap başına bir okuyucu: takılan terminal öteki hesapları bekletmez
+    return mt5_reader.run("account_snapshot", (account, since), SNAPSHOT_TIMEOUT_SEC, lane="account", key=str(account["id"]))
+
+
+def _identity(account: dict) -> tuple:
+    return (str(account.get("owner") or ""), str(account.get("login") or ""), str(account.get("server") or ""))
+
+
+def _cached(account: dict) -> dict | None:
+    entry = _snapshots.get(str(account["id"]))
+    if entry is None or entry[1] != _identity(account):
+        return None
+    return entry[2] if time.monotonic() - entry[0] < SNAPSHOT_TTL_SEC else None
 
 
 def _snapshot_for(user: str, account: dict) -> dict:
@@ -127,9 +142,9 @@ def _snapshot_for(user: str, account: dict) -> dict:
     except (TypeError, ValueError):
         return {**base, "error": "config"}
     cursor = db.get_cursor(user, account_id)
-    cached = _snapshots.get(account_id)
-    if cached and time.monotonic() - cached[0] < SNAPSHOT_TTL_SEC and (cursor is None or cursor <= cached[1]["now"]):
-        snap = cached[1]
+    cached = _cached(account)
+    if cached is not None and (cursor is None or cursor <= cached["now"]):
+        snap = cached
     else:
         try:
             # Örtüşme payı: bilet bazında tekrar ayıklanır. İlk okumada pay yalnız "zaten kapalı" biletleri gizlemek içindir (geriye dönük okuma yok).
@@ -138,7 +153,7 @@ def _snapshot_for(user: str, account: dict) -> dict:
             return {**base, "error": "timeout"}
         except mt5_market.MarketDataError:
             return {**base, "error": "unavailable"}
-        _snapshots[account_id] = (time.monotonic(), snap)
+        _snapshots[account_id] = (time.monotonic(), _identity(account), snap)
         if cursor is None:
             db.store_closed(user, account_id, [c for c in snap["closed"] if c["time_close"] <= snap["now"]], hidden=True)
         db.store_closed(user, account_id, snap["closed"])
@@ -165,9 +180,11 @@ async def positions(principal: Principal = Depends(get_principal)):
     return {"accounts": out, "links": links}
 
 
-def _known_ticket(user: str, account_id: str, ticket: int) -> bool:
-    cached = _snapshots.get(account_id)
-    if cached and any(int(i["ticket"]) == ticket for i in (*cached[1]["positions"], *cached[1]["orders"])):
+def _known_ticket(user: str, account: dict, ticket: int) -> bool:
+    account_id = str(account["id"])
+    entry = _snapshots.get(account_id)
+    # Süresi geçmiş cevap da sayılır (bağ son okumaya göre yazılır), ama yalnız aynı hesabın (sahip, login, sunucu) cevabı
+    if entry and entry[1] == _identity(account) and any(int(i["ticket"]) == ticket for i in (*entry[2]["positions"], *entry[2]["orders"])):
         return True
     return any(int(c["ticket"]) == ticket for c in db.list_closed(user, account_id, 0))
 
@@ -175,14 +192,14 @@ def _known_ticket(user: str, account_id: str, ticket: int) -> bool:
 @router.post("/me/entered-trades/links")
 async def put_link(body: PositionLinkModel, principal: Principal = Depends(get_principal)):
     user = _user(principal)
-    _own_account_or_404(principal, body.account_id)
-    if not await asyncio.to_thread(_known_ticket, user, body.account_id, body.ticket):
+    account = _own_account_or_404(principal, body.account_id)
+    if not await asyncio.to_thread(_known_ticket, user, account, body.ticket):
         raise HTTPException(status_code=404, detail="ticket not found")
     return {"link": await _run(db.put_link, user, body.account_id, body.ticket, body.key, body.declined, body.manual)}
 
 
 @router.delete("/me/entered-trades/links")
-async def delete_link(account_id: str = Query(..., min_length=1, max_length=100), ticket: int = Query(..., ge=1),
+async def delete_link(account_id: str = Query(..., min_length=1, max_length=100), ticket: int = Query(..., ge=1, le=MAX_TICKET),
                       principal: Principal = Depends(get_principal)):
     user = _user(principal)
     _own_account_or_404(principal, account_id)

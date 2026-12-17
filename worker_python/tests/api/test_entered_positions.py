@@ -217,3 +217,24 @@ def test_only_reads_the_terminal_through_the_reader_without_orders(client, seed_
     res = client.get("/api/me/positions")
     assert res.status_code == 200 and res.json()["accounts"][0]["positions"][0]["symbol"] == "EURUSD"
     assert calls == [(False, True)]
+
+
+def test_cached_answer_is_not_given_after_owner_login_or_server_changed(client, world, seed_accounts):
+    """Kimlik değişirse (yeniden adlandırma, silip başka sahibe açma) önbellekteki cevap başka hesaba ya da sahibe gitmez."""
+    from src.api import users_store
+    ticket = get(client, world["anna"])["accounts"][0]["positions"][0]["ticket"]
+    assert len(world["reads"]) == 1
+    ben_id = next(u["id"] for u in users_store.load_users() if u["name"] == "Ben")
+    seed_accounts(account("1001", owner=ben_id, account_name="Ben neu", server="Other-Server"))
+    # okumadan önce: Anna'nın önbellekteki biletine Ben bağ yazamaz
+    assert link(client, world["ben"], ticket=ticket).status_code == 404
+    world["fakes"]["1001"].positions = []
+    row = next(a for a in get(client, world["ben"])["accounts"] if a["account_id"] == "1001")
+    assert row["name"] == "Ben neu" and row["positions"] == [] and len(world["reads"]) == 2
+
+
+def test_ticket_beyond_sqlite_range_is_422_not_500(client, world):
+    get(client, world["anna"])
+    huge = 2**63
+    assert link(client, world["anna"], ticket=huge).status_code == 422
+    assert client.delete(f"/api/me/entered-trades/links?account_id=1001&ticket={huge}", headers=world["anna"]).status_code == 422
