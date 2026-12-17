@@ -432,7 +432,8 @@ test.describe('FRM-39 Handelsblock AB=CD (Erken dönüş, 1114-A4.5)', () => {
 
   // Verkauf mit Erken dönüş auf dem Preisspiegel von frz-support-h4-01 (1127-A1.2/A1.3, Spiegel p → K − p mit K = 48800, Hoch und Tief getauscht, samt `erTrend`).
   // Bis 1126-A13.2 stand hier kei-sell-h4-01 um 1763668800 mit „Ziel 1 — mit Grund noZone, Verhältnis nicht messbar“; dort ist das Verkaufs-AB jetzt eine Korrektur.
-  // Von Hand: Ziel 1 des Kaufs 24450.97 (Fraktalzone Kerze 112) → 48800 − 24450.97 = 24349.03.
+  // Von Hand: Ziel 1 des Kaufs 24481.94 (Unterkante der Fraktalzone Kerze 116, dünne Zone) → 48800 − 24481.94 = 24318.06.
+  // Bis 1214-A2.8.2 war es 24450.97 (Fraktalzone Kerze 112); die Manipulationszone dieser Kerze reicht nun bis zum Dochtende der Nachbarn (24395.47) und kommt als Ziel nicht mehr in Frage.
   test('Verkauf mit Verhältnis unter 1: İşlem yok, Stop über der Zone, Ziel 1 aus der Gegenzone, kein Ziel 2, keine Ergebnisse', { tag: ['@FRM-39', '@FRM-75'] }, async ({ page, worker }) => {
     await openPage(page, worker, 'frz-support-h4-01', 1759766400, 'ABCD', (bars) => mirror(bars, erTrend));
     const block = page.getByTestId('trade-block');
@@ -440,7 +441,7 @@ test.describe('FRM-39 Handelsblock AB=CD (Erken dönüş, 1114-A4.5)', () => {
     await expect(block.getByTestId('trade-status')).toHaveAttribute('data-status', 'none');
     await expect(block.getByTestId('trade-status')).toHaveAttribute('data-block', 'crv');
     await expect(block.getByTestId('trade-stop-zone')).toContainText(msg('formation.trade.early.stop.above'));
-    await expect(block.getByTestId('trade-tp1')).toHaveText('24.349,030');
+    await expect(block.getByTestId('trade-tp1')).toHaveText('24.318,060');
     await expect(block.getByTestId('trade-tp2')).toHaveCount(0);
     await expect(block.getByTestId('trade-outcomes')).toHaveCount(0);
   });

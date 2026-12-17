@@ -17,7 +17,9 @@ test.beforeEach(({ page }) => noPriceClock(page));
 // 1214-A2.2.1: ein Handel braucht ein Verhältnis von mindestens 1. Vorher standen hier tdf-bowl-h4-01 um 2026-01-20T12:00 (0,43) und tdf-flag-h4-02 um
 // 2026-01-29T20:00 (0,98); die Fixtures haben keine offene gültige Verkaufs-Flagge mit Verhältnis ab 1, daher eine Kauf-Flagge (1,84)
 for (const c of [
-  { name: 'verkauf-schale', file: 'tdf-bowl-h4-01', iso: '2026-01-23T16:00' },
+  // 1214-A2.8.2: tdf-bowl-h4-01 um 2026-01-23T16:00 (Verkauf, Verhältnis 0,96) fällt mit der breiteren Manipulationszone des Tiefs unter 1 (Stop 1,37918 → 1,37958): CRV-Sperre, kein offener Handel;
+  // die einzige offene gültige Schale der Fixtures mit Verhältnis ab 1 ist ein Kauf
+  { name: 'kauf-schale', file: 'tdf-bowl-h4-02', iso: '2025-12-04T16:00' },
   { name: 'kauf-flagge', file: 'abcd-neg-h4-01', iso: '2025-07-11T08:00' },
 ]) {
   test(`offener TDF-Handel (${c.name}): Pfeil zum Ziel, Ring und Abzeichen auf der Seite`, { tag: '@FRM-71' }, async ({ page, worker }) => {

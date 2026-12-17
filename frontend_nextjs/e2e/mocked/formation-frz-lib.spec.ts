@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { FormationContext, type ContextInput } from '../../src/lib/formation/context';
 import { parseFixture } from '../../src/lib/formation/fixture';
+import { zoneGeometry } from '../../src/lib/formation/frz';
 import { FRZ_CHECK_IDS, analyzeFrz, checkFrzCandidate, type FrzCandidateInput, type FrzOptions } from '../../src/lib/formation/frzChecks';
 import type { Candidate, CheckState, FormationBar } from '../../src/lib/formation/types';
 import { buildEnv } from '../../src/lib/formation/reasons';
@@ -286,21 +287,55 @@ test.describe('FRZ: Zone zeichnen (FRZ 11 bis FRZ 16)', () => {
     expect(state(run(BASE), 'FRZ-15')).toBe('unmet');
   });
 
-  frm('FRZ 16 ☑ in H4: Docht 8 ≥ 2 × Körper 2 → Zone nur bis zur Körperkante der Nachbarn [102; 105]', () => {
-    // eigene Körperkante 102, Nachbarn 105 und 105: weit = min(110, max(102, 105)) = 105, nah = min(102, 105) = 102
+  frm('FRZ 16 ☑ in H4: Docht 8 ≥ 2 × Körper 2 → Zone nur bis zum Dochtende der Nachbarn [102; 106]', () => {
+    // eigene Körperkante 102, Nachbarn: Körperkante 105 und 105, Dochtende 106 und 104,9: weit = min(110, max(102, 106)) = 106, nah = min(102, 105) = 102
     const c = run(manipulation);
     expect(state(c, 'FRZ-16')).toBe('met');
-    expect(rectOf(c)).toEqual({ top: 105, bottom: 102 });
+    expect(rectOf(c)).toEqual({ top: 106, bottom: 102 });
   });
   // 1208-A6.3.4.2 (Halil): der Manipulationsdocht gilt in jeder Zeiteinheit, gemessen an der Kerze der Zeiteinheit der Zone
   for (const [tf, step] of [['D1', 86400], ['H1', 3600], ['M15', 900]] as const) {
-    frm(`FRZ 16 ☑ auch in ${tf}: dieselbe Kerzenform gibt dieselbe Zone [102; 105]`, () => {
+    frm(`FRZ 16 ☑ auch in ${tf}: dieselbe Kerzenform gibt dieselbe Zone [102; 106]`, () => {
       const ctx = new FormationContext('TEST', { [tf]: barsOf(manipulation, step) }, { trend: FIXTURE_TREND });
       const c = checkFrzCandidate(ctx, END, { tf, side: 'resistance', time: 5 * step });
       expect(state(c, 'FRZ-16')).toBe('met');
-      expect(rectOf(c)).toEqual({ top: 105, bottom: 102 });
+      expect(rectOf(c)).toEqual({ top: 106, bottom: 102 });
     });
   }
+  // 1214-A2.8.2: die Zone reicht bis zum Dochtende der Nachbarn; schließt eine Nachbarkerze auf der eigenen Körperkante, bleibt die Höhe nicht 0
+  const sameClose: Row[] = patched(patched(patched(manipulation, 4, [100, 104, 99, 102]), 5, [100, 110, 99, 102]), 6, [102, 104.9, 99, 100]);
+  frm('FRZ 16 ☑: Nachbar-Körperkante gleich eigener Körperkante (Höhe 0 bisher) → Zone [102; 104,9]', () => {
+    const c = run(sameClose);
+    expect(state(c, 'FRZ-16')).toBe('met');
+    const g = zoneGeometry(barsOf(sameClose), 5, 'resistance');
+    expect(g.top).toBe(104.9);
+    expect(g.bottom).toBe(102);
+    expect(g.rule).toBe('manipulation');
+    expect(g.top - g.bottom).toBeGreaterThan(0);
+  });
+  frm('FRZ 16 ☑ Spiegel: Unterstützung gibt [95,1; 98]', () => {
+    const g = zoneGeometry(barsOf(mirror(sameClose)), 5, 'support');
+    expect(g.rule).toBe('manipulation');
+    expect(g.top).toBeCloseTo(200 - 102, 9);
+    expect(g.bottom).toBeCloseTo(200 - 104.9, 9);
+  });
+  frm('FRZ 16: Dochtende der Nachbarn geht nicht über das Dochtende der Fraktalkerze', () => {
+    const rows = patched(sameClose, 6, [102, 111, 99, 100]);
+    const g = zoneGeometry(barsOf(rows), 5, 'resistance');
+    expect(g.top).toBe(110);
+    expect(g.bottom).toBe(102);
+  });
+  frm('FRZ 16: nur ein Nachbar (Serienanfang) gilt auch', () => {
+    const g = zoneGeometry(barsOf(sameClose).slice(5), 0, 'resistance');
+    expect(g.rule).toBe('manipulation');
+    expect(g.top).toBe(104.9);
+    expect(g.bottom).toBe(102);
+  });
+  frm('FRZ 16: nur ein Nachbar (Serienende, links)', () => {
+    const g = zoneGeometry(barsOf(sameClose).slice(0, 6), 5, 'resistance');
+    expect(g.top).toBe(104);
+    expect(g.bottom).toBe(102);
+  });
   frm('FRZ 16 ☐: normaler Docht in H4', () => {
     expect(state(run(BASE), 'FRZ-16')).toBe('unmet');
   });

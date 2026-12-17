@@ -262,7 +262,7 @@ for (const spec of [
   { id: 'BAT-11', check: checkBatCandidate, b: 200 },
 ]) {
   test(`${spec.id}: ohne ATR (zu wenige Kerzen) ist die Zeile ☐ und nicht messbar`, { tag: '@FRM-07' }, () => {
-    const bars = Array.from({ length: 12 }, (_, i) => bar(i * H4, 0, 1000, 500));
+    const bars = Array.from({ length: 12 }, (_, i) => bar(i * H4, 500, 500, 500)); // flache Kerzen: kein Fraktal, keine Zone
     const anchor = (idx: number, price: number) => ({ time: idx * H4, price });
     const candidate = spec.check(new FormationContext('TEST', { H4: bars }, { trend: FIXTURE_TREND }), 12 * H4, {
       tf: 'H4', x: anchor(2, 0), a: anchor(4, 1000), b: anchor(6, spec.b), c: anchor(8, 800), d: anchor(10, 300),
