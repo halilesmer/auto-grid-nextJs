@@ -38,7 +38,11 @@ Before and after run of `formation-scan-golden-lib.spec.ts` (only `frz.ts` diffe
 
 ## Rule versions
 
-`RULE_VERSION` +1 for the ten formations with a changed golden (2618 15, ABCD 16, GAR 12, BAT 13, BUT 11, CRB 12, CYP 15, CDT 11, OBO 15, TDF 15). LIB stays at 15. Old history records of these formations show as old rules and are checked again.
+`RULE_VERSION` +1 for the ten formations with a changed golden (2618 15, ABCD 16, GAR 12, BAT 13, BUT 12, CRB 13, CYP 15, CDT 11, OBO 16, TDF 16). LIB stays at 15.
+
+Correction 2026-12-17: the first version of this entry gave BUT 11, CRB 12, OBO 15, TDF 15. These were the values before the rebase onto PR 858 and PR 862.
+
+The history window scans these formations again for the last 10 days of each product. The worker replaces a record with the same key only when the new record has a higher rule version. An old record whose entry time (`valid_at`) is in the range that the new version scanned, and that the new rule did not write again, is stale (`isStaleRow` in `historyView.ts`, 1214-A2.2.2, PR 864): the window shows it dimmed with the label that the new rule does not open it, and the backtest and history counts do not include it. Old records outside that range keep only the old-rule mark.
 
 ## Hidden defect found by the history test (FRM-54)
 
