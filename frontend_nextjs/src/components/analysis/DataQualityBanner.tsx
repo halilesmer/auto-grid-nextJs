@@ -40,7 +40,7 @@ export function DataQualityBanner({
   return (
     <div className="space-y-2" data-testid="data-quality">
       {missing.length > 0 && (
-        <Alert tone="warning" className="pointer-events-auto" dismissKey={missing.map((m) => `${m.from}-${m.to}-${m.reason}`).join('|')} title={t('analysis.data.missing.title', { n: missing.length })}>
+        <Alert tone="warning" dismissKey={missing.map((m) => `${m.from}-${m.to}-${m.reason}`).join('|')} title={t('analysis.data.missing.title', { n: missing.length })}>
           <p>{t(calendar ? 'analysis.data.missing.textCalendar' : 'analysis.data.missing.text')}</p>
           <ul className="mt-1.5 space-y-0.5 font-mono text-xs tabular-nums" data-testid="missing-ranges">
             {missing.slice(0, LISTED).map((m) => (
@@ -54,12 +54,12 @@ export function DataQualityBanner({
         </Alert>
       )}
       {limit && loadedFrom !== null && (
-        <Alert tone="warning" className="pointer-events-auto" dismissKey={String(loadedFrom)} title={t('analysis.data.limit.title')}>
+        <Alert tone="warning" dismissKey={String(loadedFrom)} title={t('analysis.data.limit.title')}>
           {t('analysis.data.limit.text', { from: fmt.mt5DateTime(loadedFrom), max: fmt.number(MAX_TOTAL_BARS) })}
         </Alert>
       )}
       {dbFull && (
-        <Alert tone="warning" className="pointer-events-auto" title={t('analysis.data.dbFull.title')}>
+        <Alert tone="warning" title={t('analysis.data.dbFull.title')}>
           {t('analysis.data.dbFull.text')}
         </Alert>
       )}

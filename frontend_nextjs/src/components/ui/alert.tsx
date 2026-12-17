@@ -42,7 +42,7 @@ export function DismissButton({ onClick }: { onClick: () => void }) {
       <button
         type="button"
         onClick={onClick}
-        className="rounded p-1 opacity-70 transition hover:bg-foreground/5 hover:opacity-100"
+        className="pointer-events-auto rounded p-1 opacity-70 transition hover:bg-foreground/5 hover:opacity-100"
         aria-label={t('ui.dismiss')}
         data-testid="notice-dismiss"
       >
