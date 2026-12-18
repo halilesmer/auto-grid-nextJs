@@ -42,9 +42,9 @@ for (const theme of ['light', 'dark']) {
       await expect(page.getByTestId('formation-goal-badge')).toContainText(prefix);
       // Kamera-Bild: die Gruppe mit dem Zielpfeil ist markiert
       await expect(page.locator('[data-testid="formation-d-badges"] [data-goal]')).toHaveCount(1);
-      // Hinweis am Pfeil: der neue Text „kırılım noktasından“
+      // Hinweis am Pfeil: der Text „son fiyattan“
       await page.getByTestId('formation-goal').locator('foreignObject span').first().hover({ force: true });
-      await expect(page.getByRole('tooltip')).toContainText(msg('formation.dArrow.tip.goalBreak.body', { price: '#' }).split('#')[0]);
+      await expect(page.getByRole('tooltip')).toContainText(msg('formation.dArrow.tip.goal.body', { price: '#' }).split('#')[0]);
       await page.mouse.move(5, 5);
       await page.screenshot({ path: test.info().outputPath(`obo-goal-${c.name}-${theme}.png`) });
     });

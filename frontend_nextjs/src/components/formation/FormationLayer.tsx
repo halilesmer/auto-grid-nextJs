@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ISeriesPrimitive, Time } from 'lightweight-charts';
 import { TIMEFRAME_SEC, type Bar } from '@/lib/analysis/candles';
 import { useFormat, useLocale, useT } from '@/i18n';
-import { layoutDArrow, type DArrowModel } from '@/lib/formation/dArrow';
+import { kPointOf, layoutDArrow, type DArrowModel, type KPoint } from '@/lib/formation/dArrow';
 import { CARD_HEAD_H, CARD_R, CHAR_PX, TAG_AUTO, nudgeTag, pillWidth, placeTag, separateLabels, type TagOffset, type TextWidth } from '@/lib/formation/labelFit';
 import { ruleText } from '@/lib/formation/ruleTexts';
 import { pipOf } from '@/lib/formation/xabcd';
@@ -438,7 +438,7 @@ function textWidthOf(el: Element): TextWidth | undefined {
 export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, points, running, asOf, active, onActive, onCapture, onPriceBottom, visible, rsiVisible, others = NO_HITS, onSelectHit, atr, symbol, entered }: FormationLayerProps) {
   const t = useT();
   const locale = useLocale();
-  const { number } = useFormat();
+  const { number, dateTime } = useFormat();
   const { binding, rsi } = scene;
   const appearance = useChartWorkspaceStore(s => s.preview ?? s.appearance);
   const formationStyle = useAnalysisPrefsStore(s => s.formationStyle);
@@ -499,7 +499,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
   const shown = selectedHidden ? null : hit;
   const enteredInfo = shown ? (entered?.info ?? null) : null;
   const markedText = enteredInfo?.state === 'in' ? t('entered.tag.in') : null;
-  const [overlay, setOverlay] = useState<{ width: number; height: number; left: number; priceHeight: number; groups: DrawingGroup[]; extras: { id: string; side: 'buy' | 'sell'; groups: DrawingGroup[] }[]; asOfX: number | null; d: DLayout; dArrow: DArrowModel | null }>({ width: 0, height: 0, left: 0, priceHeight: 0, groups: [], extras: [], asOfX: null, d: NO_D, dArrow: null });
+  const [overlay, setOverlay] = useState<{ width: number; height: number; left: number; priceHeight: number; groups: DrawingGroup[]; extras: { id: string; side: 'buy' | 'sell'; groups: DrawingGroup[] }[]; asOfX: number | null; d: DLayout; dArrow: DArrowModel | null; kPoint: KPoint | null }>({ width: 0, height: 0, left: 0, priceHeight: 0, groups: [], extras: [], asOfX: null, d: NO_D, dArrow: null, kPoint: null });
 
   useEffect(() => {
     const { chart, host } = binding;
@@ -606,7 +606,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       const asOfX = lastX === null ? null : lastX + chart.timeScale().options().barSpacing / 2;
       // 1124-F11.1: Abzeichen, D?-Abzeichen und Niveau-Schrift weichen den festen Schriften und einander aus
       const fitted = dArrow ? separateLabels(dArrow, d.badges, top, measure, d.head ? { id: d.head.id, label: d.head.label, status: d.head.status } : null) : null;
-      setOverlay({ width, left, height: top + subHeight, priceHeight: top, groups, extras, asOfX, d: fitted ? { ...d, badges: fitted.badges } : d, dArrow: fitted ? fitted.model : null });
+      setOverlay({ width, left, height: top + subHeight, priceHeight: top, groups, extras, asOfX, d: fitted ? { ...d, badges: fitted.badges } : d, dArrow: fitted ? fitted.model : null, kPoint: shown ? kPointOf({ candidate: shown.candidate, form: shown.form, x, y, text: label, fmt: fmtN, dateTime: (sec) => dateTime(sec * 1000) }) : null });
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
     chart.timeScale().subscribeSizeChange(redraw);
@@ -657,7 +657,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
     // ChartCore baut den Chart beim Unmount vor diesem Effekt ab
     const unregister = binding.onDispose(dispose);
     return () => { unregister(); dispose(); };
-  }, [binding, rsi, bars, points, shown, tf, others, atr, symbol, locale, t, number, onPriceBottom, entry, rules, markedText]);
+  }, [binding, rsi, bars, points, shown, tf, others, atr, symbol, locale, t, number, onPriceBottom, entry, rules, markedText, dateTime]);
 
   // Die Preisachse kann sich mit der laufenden Kerze oder den Einstellungen ändern: Zeichnungen folgen im nächsten Frame
   useEffect(() => {
@@ -750,6 +750,13 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       height={overlay.priceHeight}
       style={{ pointerEvents: 'none', left: overlay.left, display: visible ? undefined : 'none' }}
     >
+      {overlay.kPoint && (
+        <foreignObject data-testid="formation-k-point" data-x={Math.round(overlay.kPoint.x)} data-y={Math.round(overlay.kPoint.y)} x={overlay.kPoint.x - 10} y={overlay.kPoint.y - 10} width={20} height={20} style={{ pointerEvents: toolActive ? 'none' : 'all' }} data-tooltip-scope onWheel={forwardWheel}>
+          <Tooltip content={<span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{overlay.kPoint.tip.title}</b>{overlay.kPoint.tip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{overlay.kPoint.tip.meta}</span></span>} side="bottom" className="block size-full">
+            <span tabIndex={0} className="block size-full rounded-full" aria-label={overlay.kPoint.tip.title} />
+          </Tooltip>
+        </foreignObject>
+      )}
       {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} opts={entry} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} onDrawing={onDrawing} height={overlay.priceHeight} tagOffset={tagShift[tagKey] ?? TAG_AUTO} onTagOffset={onTagOffset} entered={enteredInfo && entered ? { marked: enteredInfo.state === 'in', hint: t(({ ask: 'entered.pill.ask.hint', order: 'entered.pill.order.hint', in: 'entered.pill.in.hint', moved: 'entered.pill.moved.hint' } as const)[enteredInfo.state]), onOpen: entered.onOpen } : undefined} />}
       {overlay.d.bands.map((b, i) => (
         <g key={`band-${i}`} data-testid="formation-d-band">

@@ -57,28 +57,27 @@ const measureLines = (l: ReturnType<typeof layout>) => l.groups.find((g) => g.id
 
 test.describe('FRM-71 Zielpfeil der Kopf-Schulter', () => {
   for (const c of OPEN) {
-    frm(`offener Handel (${c.name}): Pfeil von B zum Ziel an der letzten Kerze, ohne senkrechtes Endstück`, () => {
+    frm(`offener Handel (${c.name}): Pfeil vom Kurs zum Ring 5 Kerzen rechts, ohne senkrechtes Endstück`, () => {
       const l = layout(c);
       expect(l.candidate.verdict).toBe('valid');
       expect(l.candidate.trade!.status!.kind).toBe('open');
       const t = l.candidate.trade!;
       expect(Math.abs(t.tp1! - t.entry!) / Math.abs(t.stop! - t.entry!)).toBeGreaterThanOrEqual(1);
       expect(l.candidate.side).toBe(c.name === 'Verkauf' ? 'sell' : 'buy');
-      const b = l.measure![2];
       const target = l.candidate.drawings.find((d) => d.id === 'Z-OBO-05')!.anchors[0].price;
       const m = l.model!;
       expect(m.state).toBe('open');
       const goal = m.goal!;
-      expect(goal.x).toBeCloseTo(l.x(l.last.time), 6);
+      // Ring am Ziel, 5 Kerzen (8 px) rechts der letzten Kerze (1218-A6.5); der Pfeil beginnt am Kurs an der letzten Kerze, nicht an B
+      expect(goal.x).toBeCloseTo(l.x(l.last.time) + 5 * 8, 6);
       expect(goal.y).toBeCloseTo(l.y(target), 6);
-      // Beginn 6 px (bei kurzem Weg ein Viertel) nach B (nicht am Einstieg), Spitze 8 px (höchstens halber Weg) vor der Ringmitte, beide auf der Geraden B → Ziel
-      const [bx, by] = [l.x(b.time), l.y(b.price)];
-      const len = Math.hypot(goal.x - bx, goal.y - by);
-      const [ux, uy] = [(goal.x - bx) / len, (goal.y - by) / len];
+      const [sx, sy] = [l.x(l.last.time), l.y(l.last.close)];
+      const len = Math.hypot(goal.x - sx, goal.y - sy);
+      const [ux, uy] = [(goal.x - sx) / len, (goal.y - sy) / len];
       const a = m.arrow!;
       const [tail, tip] = [Math.min(6, len / 4), Math.min(8, len / 2)];
-      expect(a.x1).toBeCloseTo(bx + tail * ux, 6);
-      expect(a.y1).toBeCloseTo(by + tail * uy, 6);
+      expect(a.x1).toBeCloseTo(sx + tail * ux, 6);
+      expect(a.y1).toBeCloseTo(sy + tail * uy, 6);
       expect(a.x2).toBeCloseTo(goal.x - tip * ux, 6);
       expect(a.y2).toBeCloseTo(goal.y - tip * uy, 6);
       const left = Math.max(0, (l.candidate.side === 'buy' ? target - l.last.close : l.last.close - target) / l.pip);
@@ -88,7 +87,7 @@ test.describe('FRM-71 Zielpfeil der Kopf-Schulter', () => {
       expect(measureLines(l)).toBe(2);
       expect(m.tag).toBeNull();
       expect(m.level).toBeNull();
-      expect(m.tip!.body).toContain('kırılım noktasından');
+      expect(m.tip!.body).toContain('son fiyattan');
     });
   }
 
@@ -97,9 +96,9 @@ test.describe('FRM-71 Zielpfeil der Kopf-Schulter', () => {
     expect(layout(c, { opts: { ...DEFAULT_ENTRY_SETTINGS, arrowColor: 'side' } }).model!.arrow!.color).toBe('var(--danger)');
     expect(layout(c, { opts: { ...DEFAULT_ENTRY_SETTINGS, pips: false } }).model!.goal!.badge).toBeNull();
     expect(layout(c, { lang: 'en' }).model!.goal!.badge!.text).toMatch(/^[\d.]+ pips to target$/);
-    expect(layout(c, { lang: 'en' }).model!.tip!.body).toContain('breakout point');
+    expect(layout(c, { lang: 'en' }).model!.tip!.body).toContain('from the last price');
     expect(layout(c, { lang: 'de' }).model!.goal!.badge!.text).toMatch(/^noch [\d.]+ Pips bis zum Ziel$/);
-    expect(layout(c, { lang: 'de' }).model!.tip!.body).toContain('Ausbruchspunkt');
+    expect(layout(c, { lang: 'de' }).model!.tip!.body).toContain('vom letzten Kurs');
   });
 
   for (const c of [ENDED, INVALID, FORMING, HEAD_SHORT]) {
