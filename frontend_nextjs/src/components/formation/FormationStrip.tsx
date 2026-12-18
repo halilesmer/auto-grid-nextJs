@@ -1,5 +1,7 @@
 'use client';
 
+import type { RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT, type MessageKey } from '@/i18n';
 import type { ContextTimeframe } from '@/lib/formation/params';
@@ -96,16 +98,41 @@ export function StripLegend() {
 }
 
 /** Karte im Chart: Kopf (Produkt + X), Zeilen, Summe (wie die Badges, Takip zählt nicht), Legende */
-export function FormationStripCard({ symbol, rows, totals, onPick, onClose }: {
+export function FormationStripCard({ symbol, rows, totals, onPick, onClose, anchorRef }: {
   symbol: string;
   rows: readonly StripRow[];
   totals: Record<ContextTimeframe, number>;
   onPick: (form: ScanFormation, tf: ContextTimeframe) => void;
   onClose: () => void;
+  /** Button that opens the card: the card sits centered below it; a click outside closes it */
+  anchorRef: RefObject<HTMLElement | null>;
 }) {
   const t = useT();
+  const cardRef = useRef<HTMLElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const a = anchorRef.current?.getBoundingClientRect();
+      const w = cardRef.current?.offsetWidth ?? 0;
+      if (!a) return;
+      const left = Math.min(Math.max(a.left + a.width / 2 - w / 2, 8), Math.max(8, window.innerWidth - w - 8));
+      setPos({ left, top: a.bottom + 6 });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [anchorRef, rows.length]);
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      const n = e.target as Node;
+      if (cardRef.current?.contains(n) || anchorRef.current?.contains(n)) return;
+      onClose();
+    };
+    document.addEventListener('pointerdown', down);
+    return () => document.removeEventListener('pointerdown', down);
+  }, [anchorRef, onClose]);
   return (
-    <section aria-label={t('formation.strip.title', { symbol })} data-testid="formation-strip-card" className="absolute right-3 top-[calc(var(--chart-top,0px)+0.75rem)] z-20 max-h-[calc(100%-1.5rem)] w-max max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-xl border border-border bg-card text-card-foreground shadow-xl">
+    <section ref={cardRef} style={pos ? { left: pos.left, top: pos.top, maxHeight: `calc(100vh - ${pos.top}px - 12px)` } : { visibility: 'hidden' }} aria-label={t('formation.strip.title', { symbol })} data-testid="formation-strip-card" className="fixed z-50 w-max max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-border bg-card text-card-foreground shadow-xl">
       <header className="flex items-center justify-between gap-6 border-b border-border px-4 py-2">
         <span className="text-sm"><b>{symbol}</b> <span className="text-muted-foreground">· {t('formation.strip.button')}</span></span>
         <Tooltip content={t('formation.strip.close.hint')} role="presentation">
