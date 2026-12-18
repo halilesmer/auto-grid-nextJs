@@ -228,7 +228,7 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
   const kx = kPoint ? x(kPoint.time) : null;
   const ky = kPoint ? y(kPoint.price) : null;
   if (kx !== null && ky !== null) {
-    out.push({ id: 'K-POINT', rules: [], pane: 'price', prims: [
+    out.push({ id: 'K-POINT', rules: ['2618-05'], pane: 'price', prims: [
       { kind: 'circle', x: kx, y: ky, r: 4, tone: 'text' },
       { kind: 'text', x: kx - 4, y: ky + (candidate.side === 'sell' ? -9 : 17), text: text('formation.point2618.touch'), tone: 'text', bold: true },
     ] });
