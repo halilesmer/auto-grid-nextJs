@@ -11,10 +11,10 @@
  *
  * Formationen, deren Endpunkt nicht D ist (CDT, LIB, OBO, TDF, 2618; `pendingEntryOf`), kennen nur `wait`, `near` und `signal` (CDT: Zone berührt, Einstieg wartet; kein Pfeil).
  * Ihren Ring mit Namen und Notiz (`marker`) zeichnet dieses Modell, bei den Harmoniken zeichnet ihn `drawingLayout.ts`. Ungültig bleibt den Harmoniken, der offene Handel auch (außer TDF, unten).
- * Trendfortsetzung mit offenem Handel (1213-A1.3): Zustand `open` mit Pfeil vom LOW (Kopf-Schulter: von B) zum Ziel an der letzten Kerze (`goal`), ohne Etikett.
+ * Offener Handel (TDF, OBO, 2618; 1218-A6): Zustand `open` mit Pfeil vom Kurs an der letzten Kerze zum Ring am Ziel, `GOAL_AHEAD_BARS` Kerzen rechts davon (`goal`), ohne Etikett.
  * Der Pfeil geht schräg (waagerecht 30 % des senkrechten Wegs) vom Kurs zum Ring (1208-A3.4).
  */
-import { ARROW_SLANT, openTargetOf, ringSpot } from './drawingLayout';
+import { ARROW_SLANT, goalSpot, openTargetOf, ringSpot } from './drawingLayout';
 import { ENTRY_FIB, entryLevelOf, fibLevel, pendingEntryOf, type PendingEntry } from './entryLevel';
 import type { EntrySettings } from './entrySettings';
 import { CHAR_PX, TAG_H } from './labelFit';
@@ -134,7 +134,7 @@ export interface DArrowModel {
   /** Giriş fiyatı (Eksen etiketi) ve B fiyatı (bBreak) */
   entryPrice?: number | null;
   bPrice?: number | null;
-  /** TDF mit offenem Handel (1213-A1.3): Zielring an der letzten Kerze und Abzeichen „noch n Pips“ (aus bei „Pip-Text neben dem Pfeil“ = aus) */
+  /** Offener Handel (1218-A6): Zielring GOAL_AHEAD_BARS Kerzen rechts der letzten Kerze und Abzeichen „noch n Pips“ (aus bei „Pip-Text neben dem Pfeil“ = aus) */
   goal?: { x: number; y: number; badge: { x: number; y: number; w: number; h: number; text: string } | null } | null;
   /** Ring des D (nur `near`: blinkt) */
   ring: { x: number; y: number } | null;
@@ -163,7 +163,7 @@ const dLevelOf = entryLevelOf;
 
 /** Senkrechter Abstand der Pfeilspitze von der Ringmitte (px) */
 const TIP_GAP = 8;
-/** Abstand des Zielpfeils vom LOW-Punkt (px) */
+/** Abstand des Zielpfeils vom Beginn am Kurs (px) */
 const TAIL_GAP = 6;
 /** Zielabzeichen: Höhe und Abstand zur Ringmitte (px) */
 const GOAL_BADGE_H = 20;
@@ -232,15 +232,14 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
   };
   const flat = (ly: number, x1 = 0, x2 = width - 6) => [{ x: x1, y: ly }, { x: x2, y: ly }];
   const tagSide = text(side === 'buy' ? 'formation.dArrow.tag.buy' : 'formation.dArrow.tag.sell');
-  // ---- Trendfortsetzung mit offenem Handel (1213-A1.3): Pfeil vom LOW zum Ziel an der letzten Kerze ----
+  // ---- Offener Handel mit Zielpfeil (1218-A6): vom Kurs an der letzten Kerze zum Ring am Ziel, GOAL_AHEAD_BARS Kerzen rechts der letzten ----
   if (open) {
-    const sx = x(open.from.time);
-    const sy = y(open.from.price);
-    const gy = y(open.target);
-    if (!o || sx === null || sy === null || gy === null) return null;
-    const len = Math.hypot(lx0 - sx, gy - sy);
+    const spotG = goalSpot({ width, lastBar, barSec, x, y, target: open.target, fromPrice });
+    if (!o || !spotG) return null;
+    const { sx, sy, gx, gy } = spotG;
+    const len = Math.hypot(gx - sx, gy - sy);
     if (len === 0) return null;
-    const ux = (lx0 - sx) / len;
+    const ux = (gx - sx) / len;
     const uy = (gy - sy) / len;
     const tail = Math.min(TAIL_GAP, len / 4);
     const tip = Math.min(TIP_GAP, len / 2);
@@ -249,7 +248,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
     const w = badgeText ? badgeText.length * CHAR_PX + 18 : 0;
     const badge = badgeText
       ? {
-          x: Math.max(2, Math.min(width - 6, lx0 + 22) - w),
+          x: Math.max(2, Math.min(width - 6, gx + 22) - w),
           // Unter dem Ring beim Verkauf (Ziel unten), darüber beim Kauf
           y: side === 'sell' ? gy + GOAL_BADGE_GAP : gy - GOAL_BADGE_GAP - GOAL_BADGE_H,
           w,
@@ -262,8 +261,8 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
       state: 'open',
       side,
       level: null,
-      arrow: { x1: sx + tail * ux, y1: sy + tail * uy, x2: lx0 - tip * ux, y2: gy - tip * uy, color: arrowColor },
-      goal: { x: lx0, y: gy, badge },
+      arrow: { x1: sx + tail * ux, y1: sy + tail * uy, x2: gx - tip * ux, y2: gy - tip * uy, color: arrowColor },
+      goal: { x: gx, y: gy, badge },
       ring: null,
       reason: null,
       tag: null,
@@ -271,7 +270,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
       hit: { x: 0, y: 0, w: 0, h: 0 },
       tip: {
         title: text('formation.dArrow.tip.goal.title', { side: sideWord }),
-        body: text(open.breakout ? 'formation.dArrow.tip.goalBreak.body' : 'formation.dArrow.tip.goal.body', { price: fmt(open.target) }),
+        body: text('formation.dArrow.tip.goal.body', { price: fmt(open.target) }),
         meta: text('formation.dArrow.goal', { pips: pips(left) }),
       },
     };
@@ -504,4 +503,39 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
     const rsiMet = c.checks.find((k) => k.id === 'CDT-12')?.state === 'met';
     return { title, body: text(rsiMet ? 'formation.dArrow.tip.cdt.rsi' : 'formation.dArrow.tip.cdt.reversal', params) };
   }
+}
+
+/** Punkt K der 2618 (1218-A6.3): Lage und Hinweis „K · Auslösepunkt“; null ohne Punkt K oder bei einer anderen Formation */
+export interface KPoint {
+  x: number;
+  y: number;
+  tip: { title: string; body: string; meta: string };
+}
+
+export function kPointOf(i: {
+  candidate: Candidate;
+  form: ScanFormation;
+  x: (time: number) => number | null;
+  y: (price: number) => number | null;
+  text: (key: string, params?: Record<string, string | number>) => string;
+  fmt: (n: number) => string;
+  /** Datum und Uhrzeit einer Zeit in Sekunden */
+  dateTime: (sec: number) => string;
+}): KPoint | null {
+  const k = i.candidate.points.K;
+  if (i.form !== '2618' || !k) return null;
+  const px = i.x(k.time);
+  const py = i.y(k.price);
+  if (px === null || py === null) return null;
+  // 2618-10: umgekehrt hohes Volumen an der Berührung, der Einstieg wartet auf die Umkehrkerze
+  const waited = i.candidate.checks.find((c) => c.id === '2618-10')?.state === 'met';
+  return {
+    x: px,
+    y: py,
+    tip: {
+      title: i.text('formation.dArrow.tip.k.title', { label: i.text('formation.point2618.touch') }),
+      body: i.text(waited ? 'formation.dArrow.tip.k.bodyWait' : 'formation.dArrow.tip.k.body'),
+      meta: i.text('formation.dArrow.tip.k.meta', { time: i.dateTime(k.time), price: i.fmt(k.price) }),
+    },
+  };
 }

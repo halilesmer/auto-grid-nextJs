@@ -987,7 +987,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
             <ul className={`pointer-events-none absolute max-lg:mt-(--chart-top) left-[64px] right-20 z-10 hidden w-fit max-w-[calc(100%-6rem)] flex-wrap gap-x-3 gap-y-1 rounded-lg border border-border bg-background/90 px-3 py-2 text-[11px] text-muted-foreground min-[900px]:flex ${priceBottom > 0 ? '' : 'invisible'}`} style={{ top: priceBottom - 8, transform: 'translateY(-100%)' }} data-testid="formation-legend">
               {drawsZigzag(hit.candidate) && <li>{t('formation.legend.zigzag', { points: Object.entries(hit.candidate.points).sort(([, a], [, b]) => a.time - b.time).map(([name]) => name).join('–') })}</li>}
               <li>{t('formation.legend.ratio')}</li>
-              <li>{t('formation.legend.target', { point: FINAL_POINT[hit.form] })}</li>
+              {/* 1218-A6.5: 2618, Trendfortsetzung und Kopf-Schulter haben den Zielpfeil statt „Zielpunkt / letzte Strecke“ */}
+              <li>{hit.form === '2618' || hit.form === 'TDF' || hit.form === 'OBO' ? t('formation.legend.goalArrow') : t('formation.legend.target', { point: FINAL_POINT[hit.form] })}</li>
               <li>{t('formation.legend.zone')}</li>
               <li>{t('formation.legend.rsi')}</li>
             </ul>

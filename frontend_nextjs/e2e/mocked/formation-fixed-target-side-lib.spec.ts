@@ -158,7 +158,7 @@ test.describe('2618: Ziel hinter dem Einstieg, kein Handel (1214-A2.3.2)', () =>
       expect(t.reason.tp1).toBe('targetBehind');
       expect(t.status).toBeUndefined();
       expect(t.entryIdx).toBeUndefined();
-      // Z-2618-04 nennt nur den Stop, der Weg zum Ziel (Z-2618-05) fehlt
+      // Z-2618-04 nennt nur den Stop (kein Ziel)
       const label = c.drawings.find((d) => d.id === 'Z-2618-04')!;
       expect(label.anchors).toHaveLength(1);
       expect(label.label).toBe('stop');

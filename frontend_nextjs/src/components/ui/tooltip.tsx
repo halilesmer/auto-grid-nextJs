@@ -41,9 +41,11 @@ interface TooltipProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'content'> 
   side?: 'top' | 'bottom' | 'left';
   /** Für Anker, die nur erklären ((i)-Icon, Chip): Antippen schaltet um, ein Mausklick öffnet sofort. */
   clickOpens?: boolean;
+  /** Feste Öffnungsverzögerung (ms) für Maus und Tastaturfokus statt der Nutzereinstellung (1218-A6.7); ein früher Abgang öffnet nie. */
+  openDelayMs?: number;
 }
 
-export function Tooltip({ content, side = 'top', clickOpens = false, className, children, ...rest }: TooltipProps) {
+export function Tooltip({ content, side = 'top', clickOpens = false, openDelayMs, className, children, ...rest }: TooltipProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLSpanElement>(null);
@@ -52,7 +54,8 @@ export function Tooltip({ content, side = 'top', clickOpens = false, className, 
   const pointerTypeRef = useRef('mouse');
   const pointerInsideRef = useRef(false);
   // Kişisel tercihler (USR-09): açılma gecikmesi ve görünme süresi
-  const delayMs = useTooltipPrefsStore((st) => effectiveDelayMs(st.delay));
+  const prefDelayMs = useTooltipPrefsStore((st) => effectiveDelayMs(st.delay));
+  const delayMs = openDelayMs ?? prefDelayMs;
   const holdMs = useTooltipPrefsStore((st) => effectiveHoldMs(st.hold));
 
   const clearTimer = useCallback(() => {
@@ -190,7 +193,8 @@ export function Tooltip({ content, side = 'top', clickOpens = false, className, 
         }
         if (visible) {
           clearTimer();
-          setOpen(true);
+          if (openDelayMs !== undefined && delayMs > 0) timerRef.current = setTimeout(() => setOpen(true), delayMs);
+          else setOpen(true);
         }
       }}
       onBlur={(e) => {

@@ -85,21 +85,41 @@ export function expectedD(c: Candidate, form: ScanFormation, after?: { time: num
 }
 
 /**
- * Offener Handel mit Zielpfeil: Trendfortsetzung (1213-A1.3) und Kopf-Schulter (1214-A2.7.1). `from` ist der Strukturpunkt, an dem der Pfeil beginnt
- * (TDF: LOW, dritter Punkt von Z-TDF-03; OBO: B, dritter Punkt von Z-OBO-04), `target` das Ziel (Z-TDF-09 bzw. Z-OBO-05); null sonst.
- * Eine Quelle für den Zielpfeil und für die Messlinie, die er ersetzt (`breakout`: OBO, für den Hinweistext).
+ * Offener Handel mit Zielpfeil (1218-A6): Trendfortsetzung, Kopf-Schulter und 2618. `target` ist das Ziel (TDF: Z-TDF-09, OBO: Z-OBO-05, 2618: `trade.tp1`); null sonst.
+ * Eine Quelle für den Zielpfeil und für die Messlinie, die er ersetzt (TDF, OBO). Der Pfeil beginnt am Kurs, nicht an einem Strukturpunkt (`goalSpot`).
  */
-export function openTargetOf(c: Candidate, form: ScanFormation): { from: Anchor; target: number; breakout: boolean } | null {
+export function openTargetOf(c: Candidate, form: ScanFormation): { target: number } | null {
   const trade = c.trade;
-  if ((form !== 'TDF' && form !== 'OBO') || c.verdict !== 'valid' || trade?.entry === null || trade?.entry === undefined) return null;
+  if ((form !== 'TDF' && form !== 'OBO' && form !== '2618') || c.verdict !== 'valid' || trade?.entry === null || trade?.entry === undefined) return null;
   // Ohne Stand kein Handel (1214-A2.1/A2.3.1/A14.2.1: Ziel hinter dem Einstieg, Kopf zu kurz), also kein Zielpfeil.
-  // Flagge: nach TP1 läuft der Handel weiter zur Masthöhe; Kopf-Schulter hat nur ein Ziel, also nur `open`
+  // Flagge: nach TP1 läuft der Handel weiter zur Masthöhe; Kopf-Schulter und 2618 haben nur ein Ziel, also nur `open`
   const kind = trade.status?.kind;
   if (kind !== 'open' && !(form === 'TDF' && kind === 'tp1')) return null;
-  const [lineId, targetId] = form === 'TDF' ? ['Z-TDF-03', 'Z-TDF-09'] : ['Z-OBO-04', 'Z-OBO-05'];
-  const from = c.drawings.find((d) => d.id === lineId)?.anchors[2];
+  if (form === '2618') return trade.tp1 === null || trade.tp1 === undefined ? null : { target: trade.tp1 };
+  const targetId = form === 'TDF' ? 'Z-TDF-09' : 'Z-OBO-05';
   const target = c.drawings.find((d) => d.id === targetId)?.anchors[0]?.price;
-  return from && target !== undefined ? { from, target, breakout: form === 'OBO' } : null;
+  return target === undefined ? null : { target };
+}
+
+/** Der Ring des Zielpfeils steht so viele Kerzen rechts der letzten Kerze (1218-A6.5) */
+export const GOAL_AHEAD_BARS = 5;
+
+/** Messpunkt des Zielpfeils: laufender Preis bei „live“, sonst der letzte Schluss (wie das Abzeichen) */
+export function goalFromPrice(opts: EntrySettings | undefined, live: number | null | undefined, close: number): number {
+  return opts && opts.from === 'live' && live !== undefined && live !== null ? live : close;
+}
+
+/**
+ * Lage des Zielpfeils (1218-A6): Beginn an der letzten Kerze auf Höhe des Kurses, Ring am Ziel `GOAL_AHEAD_BARS` Kerzen rechts davon, höchstens bis `width - 8` (im Zeichenbereich).
+ * Null, wenn eine Koordinate fehlt.
+ */
+export function goalSpot(i: { width: number; lastBar: { time: number }; barSec: number; x: (t: number) => number | null; y: (p: number) => number | null; target: number; fromPrice: number }): { sx: number; sy: number; gx: number; gy: number } | null {
+  const sx = i.x(i.lastBar.time);
+  const sy = i.y(i.fromPrice);
+  const gy = i.y(i.target);
+  const ahead = i.x(i.lastBar.time + GOAL_AHEAD_BARS * i.barSec);
+  if (sx === null || sy === null || gy === null || ahead === null) return null;
+  return { sx, sy, gx: Math.max(sx, Math.min(ahead, i.width - 8)), gy };
 }
 
 /** Neigung des Abstandspfeils (1208-A3.4): waagerechter Weg = 30 % des senkrechten */
@@ -193,7 +213,7 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
   const reached = final !== undefined && zigzag !== undefined && zigzag.anchors.some((a) => a.time === final.time && a.price === final.price);
   const forming = candidate.verdict === 'forming' && !reached;
   const out: DrawingGroup[] = [];
-  // 1213-A1.3: bei offenem TDF-/OBO-Handel ersetzt der Zielpfeil (`layoutDArrow`) die Messlinie vom LOW, den 4. Punkt des Zickzacks
+  // 1213-A1.3: bei offenem TDF-/OBO-Handel ersetzt der Zielpfeil (`layoutDArrow`) die Messlinie vom LOW, den 4. Punkt des Zickzacks (1218-A6: der Pfeil beginnt am Kurs)
   const goalShown = opts !== undefined && openTargetOf(candidate, form) !== null;
   // 1214-A2.6: schon gesetzte Zonenschriften (Kästen); eine neue Schrift weicht ihnen aus
   const placedZoneLabels: { left: number; right: number; baseline: number }[] = [];
@@ -203,6 +223,16 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
     if (prims.length > 0) out.push({ id: d.id, rules: d.rules, pane: d.tool === 'rsi' || RSI_ZONES.has(d.id) ? 'rsi' : 'price', prims });
   }
   if (dForm && opts) out.push(...tradeExtras(opts));
+  // 1218-A6.3: der Punkt K der 2618 (Berührung von 0,618) bekommt Ring und Namen wie die Punkte der Zickzacke; die Linie Z-2618-05 zeigte ihn bisher
+  const kPoint = form === '2618' ? candidate.points.K : undefined;
+  const kx = kPoint ? x(kPoint.time) : null;
+  const ky = kPoint ? y(kPoint.price) : null;
+  if (kx !== null && ky !== null) {
+    out.push({ id: 'K-POINT', rules: ['2618-05'], pane: 'price', prims: [
+      { kind: 'circle', x: kx, y: ky, r: 4, tone: 'text' },
+      { kind: 'text', x: kx - 4, y: ky + (candidate.side === 'sell' ? -9 : 17), text: text('formation.point2618.touch'), tone: 'text', bold: true },
+    ] });
+  }
   return separateLabels(mergeLabels(out));
 
   /** Açık işlemde ek çizimler: Cypher girişi, D seviyesi ince gri çizgi (Butterfly, Crab), giriş–stop–hedef boyaması (A1.1, A1.5) */
@@ -272,17 +302,16 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
           return [{ left: p.px - 4, right: p.px - 4 + name.length * 7, baseline: p.py + (high ? -9 : 17) }];
         });
       });
-    // Zielpfeil (1214-A2.7.1): die Schrift steht nicht auf dem Weg von B zum Ziel (Pfeil: x von B bis zur letzten Kerze, Höhe von B bis zum Ziel, je LABEL_GAP Rand für das Verschieben durch `separateLabels`)
+    // Zielpfeil (1218-A6): die Schrift steht nicht auf dem Weg vom Kurs an der letzten Kerze zum Ring (x von der letzten Kerze bis zum Ring, Höhe von Kurs bis Ziel, je LABEL_GAP Rand für das Verschieben durch `separateLabels`)
     const goal = goalShown ? openTargetOf(candidate, form) : null;
-    const gx = [goal ? x(goal.from.time) : null, x(lastBar.time)].filter((v): v is number => v !== null);
-    const gy = goal ? [y(goal.from.price), y(goal.target)].filter((v): v is number => v !== null) : [];
-    // Zielring und Abzeichen „hedefe n pip“ (dArrow.ts: unter dem Ring beim Verkauf, darüber beim Kauf, bis rund 150 px links der letzten Kerze): Fläche am Ziel, 40 px hoch auf der Seite des Abzeichens
-    const gTarget = goal ? y(goal.target) : null;
-    const lastPx = x(lastBar.time);
+    const spotG = goal && barSec ? goalSpot({ width, lastBar, barSec, x, y, target: goal.target, fromPrice: goalFromPrice(opts, live, lastBar.close) }) : null;
+    const gx = spotG ? [spotG.sx, spotG.gx] : [];
+    const gy = spotG ? [spotG.sy, spotG.gy] : [];
+    // Zielring und Abzeichen „hedefe n pip“ (dArrow.ts: unter dem Ring beim Verkauf, darüber beim Kauf, bis rund 150 px links des Rings): Fläche am Ziel, 40 px hoch auf der Seite des Abzeichens
     const onBadge = (left: number, baseline: number) => {
-      if (gTarget === null || lastPx === null) return false;
-      const [y1, y2] = candidate.side === 'sell' ? [gTarget - 8, gTarget + 40] : [gTarget - 40, gTarget + 8];
-      return left < lastPx + 30 && lastPx - 160 < left + w && baseline - 10 < y2 && y1 < baseline + 3;
+      if (!spotG) return false;
+      const [y1, y2] = candidate.side === 'sell' ? [spotG.gy - 8, spotG.gy + 40] : [spotG.gy - 40, spotG.gy + 8];
+      return left < spotG.gx + 30 && spotG.gx - 160 < left + w && baseline - 10 < y2 && y1 < baseline + 3;
     };
     const onArrow = (left: number, baseline: number) => onBadge(left, baseline) || gx.length > 0 && gy.length === 2 && left - 4 < Math.max(...gx) + 4 && Math.min(...gx) - 4 < left + w && baseline - 10 < Math.max(...gy) + LABEL_GAP && Math.min(...gy) - LABEL_GAP < baseline + 3;
     const hitsName = (left: number, baseline: number) => names.some((n) => n.left < left + w + 2 && left < n.right + 2 && n.baseline - 10 < baseline + 3 && baseline - 10 < n.baseline + 3);

@@ -1,5 +1,5 @@
 /**
- * 2618: Prüfung je Bedingungs-ID und Zeichnungen Z-2618-01 bis Z-2618-05.
+ * 2618: Prüfung je Bedingungs-ID und Zeichnungen Z-2618-01 bis Z-2618-04.
  * `analyze2618` sucht je geladener Zeiteinheit das Doppeltop-Paar (H1, N), das Impulsende I und den Beginn des Impulses und misst die
  * Berührung von 0.618; `check2618Candidate` prüft eigene Punkte.
  *
@@ -192,7 +192,7 @@ function evaluate(env: Env, tf: ContextTimeframe, c: CdtShape, cdtStates: CheckS
   return out;
 }
 
-/** `behind` (1214-A2.3.2): das Ziel liegt hinter dem Einstieg; Z-2618-04 nennt nur den Stop, der Weg zum Ziel (Z-2618-05) fehlt */
+/** `behind` (1214-A2.3.2): das Ziel liegt hinter dem Einstieg; Z-2618-04 nennt nur den Stop */
 function drawingsOf(env: Env, tf: ContextTimeframe, s: F2618Shape, edge: number, behind: boolean): Drawing[] {
   const bars = env.views.get(tf)!.bars;
   const lastTime = bars[bars.length - 1].time;
@@ -203,7 +203,6 @@ function drawingsOf(env: Env, tf: ContextTimeframe, s: F2618Shape, edge: number,
   const target2 = levelPrice(leg, -F2618_PARAMS.targetExtension);
   const iZone = zoneGeometry(bars, i.idx, cdt.cs);
   const tp1Edge = cdt.es === 'resistance' ? iZone.top : iZone.bottom;
-  const from = s.touch ? bars[s.touch.idx].time : lastTime;
   const out: Drawing[] = [
     {
       id: 'Z-2618-01',
@@ -233,10 +232,8 @@ function drawingsOf(env: Env, tf: ContextTimeframe, s: F2618Shape, edge: number,
     out.push({ id: 'Z-2618-04', tool: 'label', anchors: [{ time: lastTime, price: edge }], rules: ids('2618', [9]), side, label: 'stop' });
     return out;
   }
-  out.push(
-    { id: 'Z-2618-04', tool: 'label', anchors: [{ time: lastTime, price: edge }, { time: lastTime, price: tp1Edge }], rules: ids('2618', [9]), side },
-    { id: 'Z-2618-05', tool: 'trendline', anchors: [{ time: from, price: entry }, { time: lastTime, price: tp1Edge }], rules: TRADE_RULES, side },
-  );
+  // 1218-A6.1.1: die Linie Z-2618-05 (Einstieg → Ziel) entfällt; der Zielpfeil (`layoutDArrow`) zeigt den Weg vom Kurs zum Ziel
+  out.push({ id: 'Z-2618-04', tool: 'label', anchors: [{ time: lastTime, price: edge }, { time: lastTime, price: tp1Edge }], rules: ids('2618', [9]), side });
   return out;
 }
 

@@ -11,6 +11,10 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { FormationContext, type ContextInput } from '../../src/lib/formation/context';
 import { parseFixture } from '../../src/lib/formation/fixture';
+import { layoutDArrow, kPointOf } from '../../src/lib/formation/dArrow';
+import { layoutDrawings, openTargetOf } from '../../src/lib/formation/drawingLayout';
+import { DEFAULT_ENTRY_SETTINGS } from '../../src/lib/formation/entrySettings';
+import { translate } from '../../src/i18n/translate';
 import { analyze2618, check2618Candidate, F2618_CHECK_IDS } from '../../src/lib/formation/f2618Checks';
 import type { ContextTimeframe } from '../../src/lib/formation/params';
 import type { Anchor, Candidate, CheckState } from '../../src/lib/formation/types';
@@ -203,11 +207,11 @@ frm('Kein Blick in die Zukunft: Kerzen nach t ändern nichts', () => {
   expect(state(run({ H4: BASE }, AT, { t: 50 * H4 }), '2618-05')).toBe(N);
 });
 
-frm('Zeichnungen: Fib, Einstiegszone, Ziele, Stop-Label und Pfeil kommen auch bei ☐', () => {
+frm('Zeichnungen: Fib, Einstiegszone, Ziele und Stop-Label kommen auch bei ☐; die Linie Z-2618-05 gibt es nicht mehr (1218-A6.1.1)', () => {
   for (const rows of [BASE, NO_TOUCH]) {
     const c = run({ H4: rows });
     const ids = c.drawings.map((d) => d.id);
-    expect(ids).toEqual(['Z-2618-01', 'Z-2618-02', 'Z-2618-03', 'Z-2618-03b', 'Z-2618-04', 'Z-2618-05']);
+    expect(ids).toEqual(['Z-2618-01', 'Z-2618-02', 'Z-2618-03', 'Z-2618-03b', 'Z-2618-04']);
     const fib = c.drawings.find((d) => d.id === 'Z-2618-01')!;
     expect(fib.tool).toBe('fib');
     expect(fib.levels).toEqual([0.5, 0.618, -0.272]);
@@ -306,4 +310,42 @@ for (const r of REAL) {
 
 test('Handelsblock: Einstieg am Level 0.618, Stop an der Kante, TP1 an der Zone von I; keine Veto-Zeile', { tag: ['@FRM-39', '@FRM-40'] }, () => {
   expectTradeShape(run({ H4: BASE }), { veto: false });
+});
+
+frm('Zielpfeil (1218-A6.2): bei offenem Handel liefert openTargetOf das Ziel tp1; ohne Handel nichts', () => {
+  const c = run({ H4: BASE });
+  expect(c.trade?.status?.kind).toBe('open');
+  expect(openTargetOf(c, '2618')).toEqual({ target: c.trade!.tp1 });
+  expect(openTargetOf({ ...c, verdict: 'forming' }, '2618')).toBeNull();
+  expect(openTargetOf({ ...c, trade: { ...c.trade!, status: { ...c.trade!.status!, kind: 'stopped' } } }, '2618')).toBeNull();
+});
+
+frm('Zielpfeil (1218-A6.1): vom Kurs an der letzten Kerze zum Ring am Ziel, 5 Kerzen rechts; keine Linie Z-2618-05, K bekommt Ring, Namen und Hinweis', () => {
+  const c = run({ H4: BASE });
+  const bars = barsOf(BASE, H4);
+  const last = bars[bars.length - 1];
+  const x = (t: number) => 600 + ((t - last.time) / H4) * 10;
+  const y = (p: number) => 400 - (p - last.close) * 20;
+  const common = { candidate: c, form: '2618' as const, width: 900, lastBar: { time: last.time, close: last.close }, barSec: H4, x, y, text: (k: string, p?: Record<string, string | number>) => translate('tr', k as never, p), fmt: (n: number) => n.toFixed(2), opts: DEFAULT_ENTRY_SETTINGS };
+  const m = layoutDArrow({ ...common, pip: 0.01, ratio: String, pips: (n) => n.toFixed(1), ruleName: (id) => id })!;
+  const target = c.trade!.tp1!;
+  expect(m.state).toBe('open');
+  expect(m.goal!.x).toBeCloseTo(x(last.time) + 5 * 10, 6);
+  expect(m.goal!.y).toBeCloseTo(y(target), 6);
+  const [sx, sy] = [x(last.time), y(last.close)];
+  const len = Math.hypot(m.goal!.x - sx, m.goal!.y - sy);
+  expect(m.arrow!.x1).toBeCloseTo(sx + (6 * (m.goal!.x - sx)) / len, 6);
+  expect(m.arrow!.y1).toBeCloseTo(sy + (6 * (m.goal!.y - sy)) / len, 6);
+  expect(m.tip.body).toContain(c.trade!.tp1!.toFixed(2));
+  expect(c.drawings.map((d) => d.id)).not.toContain('Z-2618-05');
+  // K: Ring und Name in den Zeichnungen, Hinweis „Tetik · fiyatın formasyonu tetiklediği yer“ mit Zeit und Preis
+  const groups = layoutDrawings({ ...common, yRsi: () => null, stack: undefined as never } as never);
+  const k = groups.find((g) => g.id === 'K-POINT')!;
+  expect(k.prims.some((p) => p.kind === 'text' && p.text === common.text('formation.point2618.touch'))).toBe(true);
+  const kp = kPointOf({ candidate: c, form: '2618', x, y, text: common.text, fmt: common.fmt, dateTime: (sec) => `T${sec}` })!;
+  expect(kp.x).toBeCloseTo(x(c.points.K!.time), 6);
+  expect(kp.tip.title).toBe('Tetik · fiyatın formasyonu tetiklediği yer');
+  expect(kp.tip.body).toBe('Fiyat burada Fib 0,618’e dokundu. Formasyon bu mumda onay aldı ve işleme girildi.');
+  expect(kp.tip.meta).toBe(`T${c.points.K!.time} · ${c.points.K!.price.toFixed(2)}`);
+  expect(kPointOf({ candidate: c, form: 'TDF', x, y, text: common.text, fmt: common.fmt, dateTime: String })).toBeNull();
 });
