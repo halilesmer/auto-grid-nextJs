@@ -1291,17 +1291,17 @@
   },
   "FRM-29": {
     "api": {
-      "datum": "2026-12-13",
+      "datum": "2026-12-18",
       "status": "passed",
       "tests": 7
     },
     "e2e": {
       "datum": "2026-12-18",
       "status": "passed",
-      "tests": 1
+      "tests": 43
     },
     "unit": {
-      "datum": "2026-12-13",
+      "datum": "2026-12-18",
       "status": "passed",
       "tests": 2
     }
@@ -1421,8 +1421,8 @@
   "FRM-48": {
     "e2e": {
       "datum": "2026-12-18",
-      "status": "failed",
-      "tests": 17
+      "status": "passed",
+      "tests": 1
     }
   },
   "FRM-49": {

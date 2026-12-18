@@ -5,6 +5,7 @@
  */
 import type { Page } from '@playwright/test';
 import { msg } from '../fixtures/i18n';
+import { noPriceClock } from '../fixtures/no-price-clock';
 import { DEMO_ID, expect, test, type MockWorker } from '../fixtures/test';
 
 test.use({ formationAsk: 'manual' });
@@ -179,3 +180,66 @@ test.describe('FRM-48 Eski sonuç (1218-A5.2)', () => {
     await expect(page.getByTestId('tf-chip-H4')).toHaveAttribute('data-state', 'done');
   });
 });
+
+test.describe('FRM-48 Zil ürünü eskimez (1218-A5.2)', () => {
+  test.use({ fakeNow: '2026-12-16T10:05:00Z' });
+  const alarm = ['grid-robot-formation-alarm', { enabled: [`${DEMO_ID}|EURUSD`], rules: {}, favoritesEnabled: [] }] as const;
+
+  test('Zili açık ürünün M15 sonucu 20 dakika sonra eski olmaz; zili kapalı, elle aranmış ürününki olur', { tag: '@FRM-48' }, async ({ page, worker }) => {
+    worker.state.favorites[DEMO_ID] = ['EURUSD'];
+    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
+    // Bell on: the alarm run searches by itself, no click
+    await page.addInitScript(([key, value]) => localStorage.setItem(key as string, JSON.stringify(value)), alarm);
+    await page.goto(URL);
+    await expect(page.getByTestId('tf-chip-M15')).toHaveAttribute('data-state', 'done', SCAN_WAIT);
+    await page.clock.fastForward(20 * 60 * 1000);
+    // The alarm run searches again on the new M15 candle: the result is never old
+    await expect.poll(() => scanTfs(worker).filter((t) => t === 'M15').length, { timeout: 30_000 }).toBeGreaterThan(1);
+    await page.waitForTimeout(2000);
+    await expect(page.getByTestId('tf-chip-M15')).toHaveAttribute('data-state', 'done');
+  });
+
+  test('Zil kapalıyken aynı durumda M15 sonucu eskir (karşılaştırma)', { tag: '@FRM-48' }, async ({ page, worker }) => {
+    void worker;
+    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
+    await page.goto(URL);
+    await page.getByTestId('tf-chip-M15').click();
+    await expect(page.getByTestId('tf-chip-M15')).toHaveAttribute('data-state', 'done', SCAN_WAIT);
+    await page.clock.fastForward(20 * 60 * 1000);
+    await expect(page.getByTestId('tf-chip-M15')).toHaveAttribute('data-state', 'stale', { timeout: 15_000 });
+  });
+});
+
+test.describe('FRM-29 Geçmiş eşitlemesi kendi M15 takvimiyle (1218-A5.3)', () => {
+  test.use({ fakeNow: '2026-12-16T10:05:00Z' });
+  test.beforeEach(({ page }) => noPriceClock(page));
+  const historyReads = (worker: MockWorker) => worker.callsTo('GET', /formation-history\//).length;
+
+  test('Liste açıkken arama yapılmadan her yeni M15 mumunda tazelenir; liste kapalıyken tazelenmez', { tag: '@FRM-29' }, async ({ page, worker }) => {
+    worker.state.favorites[DEMO_ID] = ['EURUSD'];
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
+    await page.goto(URL);
+    await page.getByTestId('chart-rail-favorites').click();
+    await expect(page.getByTestId('chart-rail-favorites')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => historyReads(worker), SCAN_WAIT).toBeGreaterThan(0);
+    // Nothing was searched by hand
+    await expect(page.getByTestId('favorites-scan-stop')).toHaveCount(0);
+    // The first sync ends with a second read (after the scan of the last days)
+    await expect.poll(() => historyReads(worker), { timeout: 45_000 }).toBeGreaterThanOrEqual(4);
+    await page.waitForTimeout(1000);
+    const open = historyReads(worker);
+    await page.clock.fastForward(20 * 60 * 1000);
+    await page.waitForTimeout(3000);
+    await expect.poll(() => historyReads(worker), { timeout: 30_000 }).toBeGreaterThan(open);
+    // List closed: a new M15 candle does not start a sync
+    await page.getByTestId('chart-rail-favorites').click();
+    await expect(page.getByTestId('chart-rail-favorites')).toHaveAttribute('aria-pressed', 'false');
+    await page.waitForTimeout(2000);
+    const closed = historyReads(worker);
+    await page.clock.fastForward(20 * 60 * 1000);
+    await page.waitForTimeout(3000);
+    expect(historyReads(worker)).toBe(closed);
+  });
+});
+
