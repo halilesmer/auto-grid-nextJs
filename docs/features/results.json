@@ -1296,9 +1296,9 @@
       "tests": 7
     },
     "e2e": {
-      "datum": "2026-12-13",
+      "datum": "2026-12-18",
       "status": "passed",
-      "tests": 40
+      "tests": 1
     },
     "unit": {
       "datum": "2026-12-13",
@@ -1420,9 +1420,9 @@
   },
   "FRM-48": {
     "e2e": {
-      "datum": "2026-12-13",
-      "status": "passed",
-      "tests": 9
+      "datum": "2026-12-18",
+      "status": "failed",
+      "tests": 17
     }
   },
   "FRM-49": {

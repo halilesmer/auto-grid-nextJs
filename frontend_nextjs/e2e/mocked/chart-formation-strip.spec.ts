@@ -47,6 +47,13 @@ test.describe('FRM-76 Formationsleiste', () => {
 
   test('Knopf zeigt die Summe der Badges, Karte zeigt Zustände, Klick auf eine Zelle zeigt nur diese Formation', { tag: '@FRM-76' }, async ({ page, worker }) => {
     await open(page, worker);
+    // 1218-A1: only a searched timeframe shows its candidates and its badge: search the four timeframes
+    for (const tf of ['M15', 'H1', 'H4', 'D1']) {
+      await page.getByTestId(`timeframe-${tf}`).click();
+      if (await page.getByTestId('formation-scan').count() > 0) await page.getByTestId('formation-scan').click();
+      await expect(page.getByTestId('formation-scan')).toHaveCount(0);
+    }
+    await expect(page.getByTestId('timeframe-select').locator('[data-state="none"]')).toHaveCount(0);
     const button = page.getByTestId('formation-strip-button');
     await expect(button).toHaveAttribute('aria-expanded', 'false');
     const badges = await page.getByTestId('timeframe-select').getByTestId('hit-badge').allInnerTexts();

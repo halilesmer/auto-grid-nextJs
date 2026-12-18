@@ -2,35 +2,31 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
-import { entryRuleOn } from '@/lib/formation/entryRuleSwitch';
 import { useAccounts } from '@/components/account/hooks/useAccounts';
 import { useAlarmAccount } from '@/hooks/useAlarmAccount';
-import { loadAll } from '@/hooks/useMarketRates';
 import { useBrokerClock } from '@/hooks/useBrokerClock';
 import { useFavorites, useFavoritesLoader } from '@/hooks/useFavorites';
 import { isAbortError } from '@/lib/apiError';
-import { ratesWindow, TIMEFRAME_SEC, type Bar } from '@/lib/analysis/candles';
+import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import { evaluateAlarm, type AlarmMemory, type AlarmNotice, type AlarmRule } from '@/lib/formation/alarm';
 import { effectiveRule } from '@/lib/formation/alarmScope';
 import { appendHistory, historyEntries } from '@/lib/formation/alarmHistory';
 import { announce, batchOf } from '@/lib/formation/alarmNotify';
 import { save, serverSnapshot, snapshot, subscribe } from '@/lib/formation/alarmStore';
-import type { ContextInput } from '@/lib/formation/context';
-import { CANDLE_TIMEFRAMES, LOWER_ONLY_TF } from '@/lib/formation/params';
-import { formationRequests, gapInHistory } from '@/lib/formation/requests';
-import { pruneTfCache, readTf, type TfCache } from '@/lib/formation/scanCadence';
+import { MANUAL_TFS } from '@/lib/formation/manualScan';
+import { pruneTfCache } from '@/lib/formation/scanCadence';
+import { scanSymbol, tfReads } from '@/lib/formation/scanSymbol';
 import { trendFingerprint } from '@/lib/formation/trdPath';
 import { rulesKeySuffix } from '@/lib/formation/rules';
-import { splitDaily } from '@/lib/formation/weekly';
 import { useEnteredMt5Store } from '@/store/useEnteredMt5Store';
 import { useEnteredTradesStore } from '@/store/useEnteredTradesStore';
-import { formedHits, scanTime, type FormedHit, type ScanHit } from '@/lib/formation/scan';
-import { rememberScan, scanMemoryKey, scanTrendKey } from '@/lib/formation/scanMemory';
-import { runScan } from '@/lib/formation/scanRun';
+import type { FormedHit, ScanHit } from '@/lib/formation/scan';
 import { brokerNow, brokerToday, DAY_SEC, dayStart } from '@/lib/serverTime';
 import { useAccountStore } from '@/store/useAccountStore';
 import { ANALYSIS_PREFS_KEY, useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { useFavoritesScanStore, type ScanGap } from '@/store/useFavoritesScanStore';
+import { useManualScanStore } from '@/store/useManualScanStore';
+import { manualSymbolKey } from '@/lib/formation/manualScan';
 import { useUserPrefsStore } from '@/store/useUserPrefsStore';
 
 const LOCK_NAME = 'grid-favorites-scan';
@@ -79,51 +75,6 @@ function compareAlarm(accountId: string, symbol: string, hits: readonly ScanHit[
   pending[scope] = result.memory;
   comparedHere.add(scope);
   return result.notices;
-}
-
-type TfRead = Awaited<ReturnType<typeof loadAll>>;
-
-/** Gemerkte Antworten je (Konto, Produkt, Zeiteinheit): eine Zeiteinheit wird erst nach einer neuen Kerze neu gelesen (`scanCadence`). Je Tab; der Tab mit dem Lock liest, ein Tab, der den Lock übernimmt, liest einmal alles neu. */
-const tfReads: TfCache<TfRead> = new Map();
-
-/** Ein Produkt: fünf Zeiteinheiten laden (Kontext plus M5), suchen, gezählte Treffer behalten (gültig oder im Aufbau, `formedHits`). Rechenzeit geht in `spent`. */
-async function scanSymbol(accountId: string, symbol: string, to: number, nowSec: number, signal: AbortSignal, spent: { ms: number }): Promise<{ formed: FormedHit[]; hits: ScanHit[]; gap: ScanGap | null }> {
-  const requests = formationRequests(accountId, symbol, to);
-  const loaded = await Promise.all(
-    CANDLE_TIMEFRAMES.map(async (tf) => {
-      const r = requests[tf];
-      const win = ratesWindow(r.from, r.to, TIMEFRAME_SEC[tf]);
-      // M5 im Takt von M15: die Suche läuft zum Schluss der M15-Kerze und liest nur M5-Kerzen bis dahin (1208-A6.3.3)
-      const cadence = tf === LOWER_ONLY_TF ? 'M15' : tf;
-      return [tf, await readTf(tfReads, `${accountId}|${symbol}|${tf}`, cadence, nowSec, () => loadAll(accountId, { symbol, timeframe: tf, from: win.from, to: win.to, clean: true }, signal))] as const;
-    }),
-  );
-  const started = performance.now();
-  const input: ContextInput = {};
-  let gap: ScanGap | null = null;
-  for (const [tf, res] of loaded) {
-    // Lücken vor dem Verlaufsfenster (Vorlauf des Trendzugs, D1-Verlauf für W1) setzen den Lückenhinweis nicht
-    if (gapInHistory(tf, res.missing, to)) gap = 'missing';
-    if (tf === 'D1') {
-      const { d1, w1 } = splitDaily(res.bars, res.missing);
-      input.D1 = d1;
-      input.W1 = w1;
-      continue;
-    }
-    input[tf] = { bars: res.bars, missing: res.missing };
-  }
-  const m15 = loaded.find(([tf]) => tf === 'M15')?.[1];
-  const last: Bar | undefined = m15?.bars[m15.bars.length - 1];
-  if (!m15 || !last) return { formed: [], hits: [], gap: 'missing' };
-  const at = scanTime(last.time, m15.liveFrom === last.time);
-  const { trend, formationRules: rules } = useAnalysisPrefsStore.getState();
-  const res = runScan({ id: 0, symbol, input, at, trend, entryRule: entryRuleOn(), rules });
-  // Ungültige Kerzen: wie vorher ein Fehler des Produkts (der alte Stand bleibt, die Zeile gilt als unvollständig)
-  if (!res.ok) throw new Error(`formation scan failed for ${symbol}`);
-  spent.ms += performance.now() - started;
-  // 1216-A2.3: das volle Ergebnis für den Chart dieses Tabs; öffnet er das Produkt, steht es sofort (gleicher Schlüssel wie useFormationScan, live)
-  rememberScan(scanMemoryKey(accountId, symbol, null, scanTrendKey(trend, rules)), { hits: res.hits, atr: res.atr, scanAt: at, scanMs: res.ms, digits: m15.digits, savedAt: Date.now() / 1000 });
-  return { formed: formedHits(res.hits), hits: res.hits, gap };
 }
 
 interface AlarmRun {
@@ -213,6 +164,8 @@ async function scanLoop(accountId: string, symbols: string[], offsetSec: number 
           const at = gap === 'error' ? (store.getState().doneAt[symbol] ?? 0) : slot;
           store.getState().put(accountId, symbol, formed, at, gap);
           post({ type: 'put', accountId, symbol, formed, at, gap });
+          // 1218-A1: an alarm product is searched by this run; its four timeframes count as searched (the favorites panel and the chart show it)
+          if (gap === null) useManualScanStore.getState().finish(manualSymbolKey(accountId, symbol), MANUAL_TFS, at);
           // FRM-77: ein Emir, den der Nutzer an diesem Produkt gekennzeichnet hat, füllt sich auch aus der Favoriten- und Alarm-Suche (nur mit gelesenen Kennzeichen)
           if (gap === null) {
             void useEnteredTradesStore.getState().fillFromHits(symbol, hits);
@@ -240,8 +193,9 @@ async function scanLoop(accountId: string, symbols: string[], offsetSec: number 
 const symbolsOf = (accountId: string, scopes: readonly string[]) => scopes.filter((x) => x.startsWith(`${accountId}|`)).map((x) => x.slice(accountId.length + 1));
 
 /**
- * Suche über die Favoriten (FRM-29) und Alarm (FRM-30), ohne Oberfläche. Im Layout, damit beides unabhängig von der Seite läuft.
- * Gesucht werden die Favoriten und die Produkte mit eingeschalteter Glocke; der Alarm gilt für die Glocken-Produkte und, bei
+ * Suche für den Alarm (FRM-30), ohne Oberfläche. Im Layout, damit sie unabhängig von der Seite läuft.
+ * Seit 1218-A1 sucht sie nur die Alarm-Produkte (Glocke, oder „Alle Favoriten“ in der Alarm-Tabelle); die übrigen Favoriten sucht der Nutzer von Hand.
+ * Der Alarm gilt für die Glocken-Produkte und, bei
  * „Alle Favoriten“, für die Favoriten. Es sucht und meldet nur ein Tab (Web Lock); die anderen Tabs bekommen die Ergebnisse
  * über einen BroadcastChannel. Ohne gewähltes Konto oder ohne Produkt ruht die Suche.
  */
@@ -298,11 +252,13 @@ export default function FormationScanRunner() {
   const alarmActive = stored.active && stored.personalLoaded;
   const favoritesAlarm = accountId !== null && stored.favoritesEnabled.includes(accountId);
   // Aus Schlüsseln abgeleitet, damit eine neue Liste mit gleichem Inhalt die Suche nicht neu startet
-  const { symbols, alarmSymbols } = useMemo(() => {
+  const { symbols, alarmSymbols, keepSymbols } = useMemo(() => {
     const favorite = favoritesKey ? favoritesKey.split('|') : [];
     const bells = bellKey ? bellKey.split('|') : [];
-    // Ohne eingeschalteten Alarm sucht nur die Favoriten-Suche: ein Glocken-Produkt ohne Favorit wird dann nicht geladen (R1-06)
-    return { symbols: [...new Set([...favorite, ...(alarmActive ? bells : [])])], alarmSymbols: alarmActive ? [...new Set([...(favoritesAlarm ? favorite : []), ...bells])] : [] };
+    const alarm = alarmActive ? [...new Set([...(favoritesAlarm ? favorite : []), ...bells])] : [];
+    // 1218-A1: the run searches only the alarm products (the bell, or "Alle Favoriten" in the alarm table). The other favorites are searched by hand (favorites panel, chart);
+    // their results stay in the store (`keepSymbols`)
+    return { symbols: alarm, alarmSymbols: alarm, keepSymbols: [...new Set([...favorite, ...(alarmActive ? bells : [])])] };
   }, [favoritesKey, bellKey, favoritesAlarm, alarmActive]);
   const alarmKey = alarmSymbols.join('|');
   // Der Durchlauf liest die aktuellen Alarm-Produkte über diese Referenz, nicht die beim Start
@@ -336,8 +292,8 @@ export default function FormationScanRunner() {
   }, [accountId]);
 
   useEffect(() => {
-    if (accountId && favorites.ready) useFavoritesScanStore.getState().prune(symbols);
-  }, [accountId, favorites.ready, symbols]);
+    if (accountId && favorites.ready) useFavoritesScanStore.getState().prune(keepSymbols);
+  }, [accountId, favorites.ready, keepSymbols]);
 
   // Der gemerkte Stand eines Produkts, das nicht mehr im Alarm ist, fällt weg: beim Wiedereinschalten wird er still neu gemerkt
   useEffect(() => {

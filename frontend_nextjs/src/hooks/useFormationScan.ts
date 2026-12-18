@@ -10,7 +10,7 @@ import { splitDaily } from '@/lib/formation/weekly';
 import { scanTime, type ScanHit } from '@/lib/formation/scan';
 import { entryRuleOn } from '@/lib/formation/entryRuleSwitch';
 import { runScan, type ScanAtr, type ScanRequest, type ScanResponse } from '@/lib/formation/scanRun';
-import { recallFreshScan, rememberScan, scanMemoryKey, scanTrendKey, subscribeScanMemory } from '@/lib/formation/scanMemory';
+import { recallScan, rememberScan, scanMemoryKey, scanTrendKey, subscribeScanMemory } from '@/lib/formation/scanMemory';
 import { scanSignature } from '@/lib/formation/scanKey';
 import { useUserPrefsStore } from '@/store/useUserPrefsStore';
 import { pastDayEnd, pastRequestEnd } from '@/lib/formation/asOf';
@@ -39,6 +39,8 @@ export interface FormationScan {
   hasGaps: boolean;
   /** Treffer, ATR und Zeitpunkt kommen aus dem Gedächtnis des Tabs (1216-A2.3); die eigene Suche läuft noch oder hat noch nicht begonnen */
   fromMemory: boolean;
+  /** 1218-A1: die höchste Anforderung (`trigger`), die für dieses Produkt fertig gesucht wurde (Ergebnis oder Fehler); 0 = keine */
+  settledTrigger: number;
 }
 
 interface Settled {
@@ -74,6 +76,8 @@ export function useFormationScan(
   enabled = true,
   /** 1216-A2.3: die Suche ist für das Produkt freigegeben (auch wenn die Kerzen des Charts noch fehlen): ein gemerktes Ergebnis darf schon stehen */
   allowed = enabled,
+  /** 1218-A1: Zähler der Anforderungen „suche dieses Produkt“ (von Hand). Die Suche läuft nur nach einer neuen Anforderung, nicht mehr von selbst bei jeder neuen Kerze; 0 = keine */
+  trigger = 0,
 ): FormationScan {
   const prefsSettled = useUserPrefsStore((st) => st.settled);
   const nowSec = useCallback(() => (offsetSec !== null ? brokerNow(offsetSec) : Date.now() / 1000), [offsetSec]);
@@ -114,7 +118,8 @@ export function useFormationScan(
   const memoryKey = accountId && symbol ? scanMemoryKey(accountId, symbol, pastAt, trendKey) : null;
   // Live gilt nur ein Ergebnis, das im laufenden oder vorigen 15-Minuten-Fenster gemerkt wurde (recallFreshScan; die Favoritensuche merkt jedes Fenster
   // neu): ein Stand von vor Stunden zeigte einige Sekunden lang ein altes Bild. Ein Stand in der Vergangenheit altert nicht
-  const remembered = useSyncExternalStore(subscribeScanMemory, () => (memoryKey ? recallFreshScan(memoryKey) : null), () => null);
+  // 1218-A1: ein Ergebnis bleibt stehen, auch wenn seitdem eine Kerze schloss; die Seite zeichnet es dann als „eski“ (Marke je Zeiteinheit)
+  const remembered = useSyncExternalStore(subscribeScanMemory, () => (memoryKey ? recallScan(memoryKey) : null), () => null);
   const memo = allowed && clockReady && prefsSettled ? remembered : null;
 
   // Neuester Stand der Kerzen für die Suche, ohne sie bei jedem Nachladen neu zu starten
@@ -129,6 +134,8 @@ export function useFormationScan(
   });
 
   const [settled, setSettled] = useState<Settled | null>(null);
+  // Je Gedächtnisschlüssel die letzte Anforderung, die gesucht wurde
+  const [executed, setExecuted] = useState<Record<string, number>>({});
   const worker = useRef<Worker | null>(null);
   const requestId = useRef(0);
   useEffect(() => () => {
@@ -136,11 +143,12 @@ export function useFormationScan(
     worker.current = null;
   }, []);
   useEffect(() => {
-    if (!key || at === null) return;
+    if (!key || at === null || !memoryKey || trigger === 0 || (executed[memoryKey] ?? 0) >= trigger) return;
     const request: ScanRequest = { id: ++requestId.current, symbol: symbol as string, input: latest.current, at, trend, entryRule: entryRuleOn(), rules };
     let cancelled = false;
     const settle = (res: ScanResponse) => {
       if (cancelled) return;
+      setExecuted((prev) => ({ ...prev, [memoryKey]: trigger }));
       setSettled((prev) => ({ key, hits: res.ok ? res.hits : [], atr: res.ok ? res.atr : {}, failed: !res.ok, scanAt: at, scanMs: res.ms, runs: (prev?.runs ?? 0) + 1 }));
       if (res.ok && memoryKey) rememberScan(memoryKey, { hits: res.hits, atr: res.atr, scanAt: at, scanMs: res.ms, digits: digitsRef.current, savedAt: Date.now() / 1000 });
     };
@@ -167,7 +175,7 @@ export function useFormationScan(
       instance.removeEventListener('message', onMessage);
       instance.removeEventListener('error', onError);
     };
-  }, [key, at, symbol, trend, rules, memoryKey]);
+  }, [key, at, symbol, trend, rules, memoryKey, trigger, executed]);
 
   // Gemeinsamer Preis: Schluss der laufenden M15-Kerze, so zeigen alle Zeiteinheiten denselben aktuellen Preis
   const price = pastAt === null && lastM15 && lastM15.time === m15.data?.liveFrom ? lastM15.close : null;
@@ -179,6 +187,8 @@ export function useFormationScan(
   }), [d1.data, h4.data, h1.data, m15.data, price]);
 
   const current = settled && settled.key === key ? settled : null;
+  // Angefordert und noch nicht fertig
+  const pending = memoryKey !== null && trigger > 0 && (executed[memoryKey] ?? 0) < trigger;
   // Ohne eigenes Ergebnis für diese Kerzen: das gemerkte (gleiches Produkt, gleicher Zeitpunkt, gleicher Trend-/Regelstand)
   const shown = current ?? memo;
   // Ein Stand vor der ersten M15-Kerze des Verlaufs: nichts zu suchen, die Seite zeigt den Lückenhinweis statt ewig zu laden (A13.6.5)
@@ -186,7 +196,7 @@ export function useFormationScan(
   // Bei jedem Render übersetzt, damit ein Sprachwechsel die stehende Meldung mitnimmt
   const scanError = current?.failed ? t('formation.scan.badData') : null;
   return {
-    loading: ready && !loadError && !shown && !beforeHistory,
+    loading: pending && ready && !loadError && !shown && !beforeHistory,
     error: loadError ?? scanError,
     hits: shown?.hits ?? NO_HITS,
     atr: shown?.atr ?? NO_ATR,
@@ -198,5 +208,6 @@ export function useFormationScan(
     running,
     hasGaps: beforeHistory || gaps.replace(/[,]/g, '') !== '',
     fromMemory: current === null && memo !== null,
+    settledTrigger: memoryKey ? (executed[memoryKey] ?? 0) : 0,
   };
 }

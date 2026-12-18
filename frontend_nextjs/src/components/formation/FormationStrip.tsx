@@ -23,10 +23,12 @@ const LINE: Record<StripState, string> = {
  * 1216-A12: vier Zellen (M15 H1 H4 D1) in einem runden Rahmen. Zelle mit Formation: helle Schrift und eine kurze Linie in der Zustandsfarbe darunter;
  * Zelle ohne: blass, nicht klickbar. Die Zeile liegt in einem Subgrid, damit Namensspalte und Zellen über alle Zeilen fluchten.
  */
-export function StripCells({ form, cells, onPick }: {
+export function StripCells({ form, cells, onPick, searched }: {
   form: ScanFormation;
   cells: StripRow['cells'];
   onPick: (form: ScanFormation, tf: ContextTimeframe) => void;
+  /** 1218-A1: a timeframe that was not searched (false) has a dashed cell: "no formation" is not known there */
+  searched?: Readonly<Partial<Record<ContextTimeframe, boolean>>>;
 }) {
   const t = useT();
   const name = t(`formation.form.${form}` as MessageKey);
@@ -37,7 +39,7 @@ export function StripCells({ form, cells, onPick }: {
         const border = 'border-r border-border/70 last:border-r-0';
         if (!state) {
           return (
-            <span key={tf} aria-label={t('formation.strip.cell.none', { form: name, tf: STRIP_LABELS[tf] })} data-testid={`strip-cell-${form}-${tf}`} data-state="none" className={cn('inline-flex items-center justify-center font-mono text-[11px] text-muted-foreground/40', border)}>
+            <span key={tf} aria-label={t('formation.strip.cell.none', { form: name, tf: STRIP_LABELS[tf] })} data-testid={`strip-cell-${form}-${tf}`} data-state="none" className={cn('inline-flex items-center justify-center font-mono text-[11px] text-muted-foreground/40', border, searched?.[tf] === false && 'border-dashed')} data-searched={searched ? String(searched[tf] !== false) : undefined}>
               {STRIP_LABELS[tf]}
             </span>
           );
@@ -64,10 +66,11 @@ export function StripCells({ form, cells, onPick }: {
 }
 
 /** Zeilen Name + Zellen auf einem gemeinsamen Gitter: Namensspalte `max-content`, vier Zellen je 54 px */
-export function StripRows({ rows, onPick, className }: {
+export function StripRows({ rows, onPick, className, searched }: {
   rows: readonly StripRow[];
   onPick: (form: ScanFormation, tf: ContextTimeframe) => void;
   className?: string;
+  searched?: Readonly<Partial<Record<ContextTimeframe, boolean>>>;
 }) {
   const t = useT();
   return (
@@ -75,7 +78,7 @@ export function StripRows({ rows, onPick, className }: {
       {rows.map((row) => (
         <div key={row.form} className="col-span-full grid grid-cols-subgrid items-center" data-testid={`strip-row-${row.form}`}>
           <span className="pr-4 text-[13px] text-foreground">{t(`formation.form.${row.form}` as MessageKey)}</span>
-          <StripCells form={row.form} cells={row.cells} onPick={onPick} />
+          <StripCells form={row.form} cells={row.cells} onPick={onPick} searched={searched} />
         </div>
       ))}
     </div>

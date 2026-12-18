@@ -1,7 +1,14 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AlertTriangle, Bell, ChevronRight, Loader2, Plus } from 'lucide-react';
+import { ScanIcon } from '@/components/formation/ScanIcon';
+import { TfChips } from '@/components/formation/TfChips';
+import { serverSnapshot, snapshot, subscribe } from '@/lib/formation/alarmStore';
+import { MANUAL_TFS, stampText, tfState, type TfState } from '@/lib/formation/manualScan';
+import { runAllFavorites, runManualSymbol, stopAllFavorites } from '@/lib/formation/manualRun';
+import { markKey, useManualScanStore } from '@/store/useManualScanStore';
+import { manualSymbolKey } from '@/lib/formation/manualScan';
 import { useSymbolAlarmMenu } from '@/components/formation/SymbolAlarmMenu';
 import { FavoriteFlag } from '@/components/formation/FormationSelectors';
 import { Button } from '@/components/ui/button';
@@ -46,11 +53,45 @@ export function FavoritesAddButton({ onAdd, compact = false }: { onAdd: () => vo
 }
 
 /**
+ * "Search all favorites" (1218-A1), left of the "+" in the header of the panel: each product is searched on M15, H1, H4 and D1 one by one.
+ * While it runs the icon gives way to a spinner and `n/N`; a click stops the search.
+ */
+export function FavoritesScanAllButton({ accountId, favorites, offsetSec, compact = false }: { accountId: string | null; favorites: readonly string[]; offsetSec: number | null; compact?: boolean }) {
+  const t = useT();
+  const all = useManualScanStore((s) => s.all);
+  const lastAllAt = useManualScanStore((s) => s.lastAllAt);
+  if (all) {
+    return (
+      <Button size="xs" variant="ghost" className="h-6 gap-1 rounded-md px-1.5" hint={t('formation.fav.all.stop.hint', all)} aria-label={t('formation.fav.all.stop.aria')} data-testid="favorites-scan-stop" onClick={stopAllFavorites}>
+        <Loader2 size={14} className="motion-safe:animate-spin text-primary" aria-hidden="true" />
+        <span className="font-mono tabular-nums" data-testid="favorites-scan-progress">{all.done}/{all.total}</span>
+      </Button>
+    );
+  }
+  return (
+    <Button
+      size={compact ? 'icon-xs' : 'icon-sm'}
+      variant="ghost"
+      className={cn(compact && 'rounded-md')}
+      hint={t('formation.fav.all.hint', { last: lastAllAt ? stampText(lastAllAt) : t('formation.manual.never') })}
+      aria-label={t('formation.fav.all.aria')}
+      disabled={!accountId || favorites.length === 0}
+      data-testid="favorites-scan-all"
+      onClick={() => { if (accountId) void runAllFavorites(accountId, favorites, offsetSec); }}
+    >
+      <ScanIcon size={14} />
+    </Button>
+  );
+}
+
+/**
  * Favoriten-Reiter der Seitenleiste (FRM-29, 1207-A2): Knöpfe „Zorunlu şartlar“ und „Takip“, Formations-Zeile, Zeitraum-Zeile, Tabelle. Die Zeilen kommen als Inhalt
  * von der Seite, damit sie sich mit der Kopfleiste über dem Chart nie doppeln. Die Preise werden nur abgefragt, solange die Leiste offen ist.
  */
-export function FavoritesSidebar({ accountId, favorites, rows, ages, nowSec, activeSymbol, cardSymbol = null, timeframes, modes, forms, asOfPast = false, formed, onPick, onToggle, onStripPick }: {
+export function FavoritesSidebar({ accountId, offsetSec = null, favorites, rows, ages, nowSec, activeSymbol, cardSymbol = null, timeframes, modes, forms, asOfPast = false, formed, onPick, onToggle, onStripPick }: {
   accountId: string;
+  /** Brokeruhr für die Suche von Hand (1218-A1) */
+  offsetSec?: number | null;
   /** Alle Favoriten (für Preise und Hinweise), `rows` = die Tabelle nach Filter */
   favorites: readonly string[];
   rows: readonly string[];
@@ -79,6 +120,22 @@ export function FavoritesSidebar({ accountId, favorites, rows, ages, nowSec, act
   const details = useSettingsStore((s) => s.symbolDetails);
   const gaps = useFavoritesScanStore((s) => s.gaps);
   const progress = useFavoritesScanStore((s) => s.progress);
+  // 1218-A1: marks of the manual search per product and timeframe; the results come from the store of the favorites
+  const marks = useManualScanStore((s) => s.marks);
+  const found = useFavoritesScanStore((s) => s.results);
+  const alarmStored = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
+  /** The bell (or "Alle Favoriten" in the alarm table) is on: the alarm search looks for this product on every new M15 candle */
+  const autoSearched = (symbol: string) => alarmStored.active && alarmStored.personalLoaded && (alarmStored.enabled.includes(`${accountId}|${symbol}`) || alarmStored.favoritesEnabled.includes(accountId));
+  const viewOf = (symbol: string) => {
+    const now = nowSec ? nowSec() : null;
+    const hasData = found[symbol] !== undefined;
+    const states = Object.fromEntries(MANUAL_TFS.map((tf) => [tf, tfState(marks[markKey(manualSymbolKey(accountId, symbol), tf)], tf, now, hasData)])) as Record<ContextTimeframe, TfState>;
+    const counts = Object.fromEntries(MANUAL_TFS.map((tf) => [tf, (found[symbol] ?? []).filter((h) => h.tf === tf && !h.watchOnly).length])) as Record<ContextTimeframe, number>;
+    const searchedTfs = MANUAL_TFS.filter((tf) => states[tf] === 'done' || states[tf] === 'stale');
+    const lastAt = Math.max(0, ...MANUAL_TFS.map((tf) => marks[markKey(manualSymbolKey(accountId, symbol), tf)]?.savedAt ?? 0));
+    return { states, counts, searchedTfs, busy: MANUAL_TFS.some((tf) => states[tf] === 'scanning'), stale: MANUAL_TFS.some((tf) => states[tf] === 'stale'), total: searchedTfs.reduce((sum, tf) => sum + counts[tf], 0), lastAt: lastAt || null };
+  };
+  const searchSymbol = (symbol: string, tfs: readonly ContextTimeframe[]) => { void runManualSymbol(accountId, symbol, tfs, offsetSec); };
   const { quotes, failed } = useFavoriteQuotes(accountId, favorites);
   const gapCount = favorites.filter((s) => gaps[s]).length;
   // Rechtsklick auf eine Zeile: Alarm für das Produkt (1202-A3); die Glocke zeigt einen eigenen Alarm
@@ -87,12 +144,10 @@ export function FavoritesSidebar({ accountId, favorites, rows, ages, nowSec, act
   const [stripSymbol, setStripSymbol] = useState<string | null>(null);
   // 1207-A3.2: the age of the rows moves on once a minute, also when nothing else changes
   const [, setMinute] = useState(0);
-  const hasAges = ages !== undefined;
   useEffect(() => {
-    if (!hasAges) return;
     const timer = setInterval(() => setMinute((m) => m + 1), 60_000);
     return () => clearInterval(timer);
-  }, [hasAges]);
+  }, []);
 
   return (
     <aside className="flex h-full min-h-0 flex-col" data-testid="favorites-sidebar" aria-label={t('formation.fav.title')}>
@@ -119,11 +174,12 @@ export function FavoritesSidebar({ accountId, favorites, rows, ages, nowSec, act
               {failed && <p data-testid="favorites-quotes-failed">{t('formation.fav.quotes.failed')}</p>}
             </div>
           )}
-          <div className="grid shrink-0 grid-cols-[1rem_1fr_auto_4.5rem] gap-x-2 px-3 py-1 text-[10px] text-muted-foreground">
+          <div className="grid shrink-0 grid-cols-[1rem_1fr_auto_3.5rem_2rem] gap-x-2 px-3 py-1 text-[10px] text-muted-foreground">
             <span />
             <span>{t('formation.fav.col.symbol')}</span>
             <span className="text-right">{t('formation.fav.col.last')}</span>
             <span className="text-right">{t('formation.fav.col.change')}</span>
+            <span />
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2" data-testid="favorites-table">
             {rows.map((symbol) => {
@@ -132,9 +188,22 @@ export function FavoritesSidebar({ accountId, favorites, rows, ages, nowSec, act
               const active = activeSymbol !== null && activeSymbol.toUpperCase() === symbol.toUpperCase();
               const stripOpen = stripSymbol === symbol;
               const cardOpen = cardSymbol !== null && cardSymbol.toUpperCase() === symbol.toUpperCase();
+              const view = viewOf(symbol);
+              const auto = autoSearched(symbol);
+              const doneCount = view.searchedTfs.length;
+              let rowState = 'none';
+              if (view.busy) rowState = 'scanning';
+              else if (view.stale) rowState = 'stale';
+              else if (doneCount > 0) rowState = 'done';
+              const scanHint = [
+                t('formation.fav.row.scan.hint', { symbol, last: view.lastAt ? stampText(view.lastAt) : t('formation.manual.never') }),
+                doneCount > 0 && doneCount < MANUAL_TFS.length ? t('formation.fav.row.partial', { done: doneCount }) : null,
+                view.stale ? t('formation.manual.stale.line') : null,
+                auto ? t('formation.fav.row.bell') : null,
+              ].filter(Boolean).join('\n');
               return (
                 <div key={symbol} data-testid="favorites-item">
-                <div className={cn('grid min-h-9 items-center gap-x-2 px-3', formed ? 'grid-cols-[1rem_1.25rem_1fr]' : 'grid-cols-[1rem_1fr]', active && 'bg-accent', cardOpen && 'shadow-[inset_2px_0_0_0_var(--primary)]')} data-testid="favorites-row" data-symbol={symbol} data-active={active} data-card-open={cardOpen} onContextMenu={(e) => alarmMenu.open(symbol, e)}>
+                <div className={cn('grid min-h-9 items-center gap-x-2 px-3', formed ? 'grid-cols-[1rem_1.25rem_1fr_auto]' : 'grid-cols-[1rem_1fr_auto]', active && 'bg-accent', cardOpen && 'shadow-[inset_2px_0_0_0_var(--primary)]')} data-testid="favorites-row" data-symbol={symbol} data-active={active} data-card-open={cardOpen} onContextMenu={(e) => alarmMenu.open(symbol, e)}>
                   <FavoriteFlag symbol={symbol} active onToggle={() => onToggle(symbol)} />
                   <Tooltip content={gap ? `${t('formation.fav.row.hint', { symbol })} ${t(`formation.fav.gap.${gap}.hint` as MessageKey)}` : t('formation.fav.row.hint', { symbol })} role="presentation" className={cn('min-w-0', formed ? 'col-start-3 row-start-1' : '')}>
                     <button
@@ -142,7 +211,7 @@ export function FavoritesSidebar({ accountId, favorites, rows, ages, nowSec, act
                       onClick={() => onPick(symbol)}
                       aria-current={active ? 'true' : undefined}
                       aria-expanded={cardOpen}
-                      className="grid w-full cursor-pointer grid-cols-[1fr_auto_4.5rem] items-center gap-x-2 py-1 text-left text-[11px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="grid w-full cursor-pointer grid-cols-[1fr_auto_3.5rem] items-center gap-x-2 py-1 text-left text-[11px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span className="min-w-0">
                         <span className="flex items-center gap-1 text-xs font-semibold">
@@ -176,6 +245,20 @@ export function FavoritesSidebar({ accountId, favorites, rows, ages, nowSec, act
                       <span className="text-right"><Change quote={quote} /></span>
                     </button>
                   </Tooltip>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    className={cn('h-7 min-w-8 justify-center gap-0.5 rounded-md px-1', formed && 'col-start-4 row-start-1', view.stale && 'border-warning bg-warning/10 text-warning')}
+                    hint={scanHint}
+                    aria-label={t('formation.fav.row.scan.aria', { symbol })}
+                    disabled={view.busy}
+                    data-testid="favorites-row-scan"
+                    data-state={rowState}
+                    onClick={() => searchSymbol(symbol, MANUAL_TFS)}
+                  >
+                    {view.busy ? <Loader2 size={14} className="motion-safe:animate-spin text-primary" aria-hidden="true" /> : <ScanIcon size={14} />}
+                    {doneCount > 0 && <span className={cn('text-[10px] font-semibold tabular-nums', view.stale ? 'text-warning' : 'text-success')} data-testid="favorites-row-total">{view.total}</span>}
+                  </Button>
                   {formed && (
                     <Tooltip content={t('formation.strip.row.toggle.hint')} role="presentation" className="col-start-2 row-start-1">
                       <button
@@ -192,10 +275,11 @@ export function FavoritesSidebar({ accountId, favorites, rows, ages, nowSec, act
                   )}
                 </div>
                 {formed && stripOpen && (
-                  <div className="pb-2 pl-9 pr-3" data-testid="favorites-strip" data-symbol={symbol}>
+                  <div className="space-y-2 pb-2 pl-9 pr-3" data-testid="favorites-strip" data-symbol={symbol}>
+                    <TfChips symbol={symbol} states={view.states} counts={view.counts} onPick={(tf) => searchSymbol(symbol, [tf])} />
                     {stripRows(formed[symbol]).length === 0
-                      ? <p className="text-[11px] text-muted-foreground">{t('formation.strip.empty')}</p>
-                      : <StripRows rows={stripRows(formed[symbol])} onPick={(form, tf) => onStripPick?.(symbol, form, tf)} />}
+                      ? <p className="text-[11px] text-muted-foreground">{doneCount === 0 ? t('formation.fav.row.notSearched') : t('formation.fav.row.noneFound')}</p>
+                      : <StripRows rows={stripRows(formed[symbol])} onPick={(form, tf) => onStripPick?.(symbol, form, tf)} searched={Object.fromEntries(MANUAL_TFS.map((tf) => [tf, view.states[tf] === 'done' || view.states[tf] === 'stale']))} />}
                   </div>
                 )}
                 </div>

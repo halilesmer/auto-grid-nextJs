@@ -17,7 +17,7 @@ export * from './data';
 export type { MockWorker };
 
 // Fixture-Callback heißt `provide` statt `use`: sonst hält react-hooks/rules-of-hooks ihn für React.use
-/** 1114-A1: `auto` answers the formation question with "Evet, ara" at once (most tests need the search); `manual` leaves it to the test (FRM-48) */
+/** 1218-A1: `auto` presses the search button of the formation row at once (most tests need the search); `manual` leaves it to the test (FRM-48) */
 export type FormationAsk = 'auto' | 'manual';
 
 export type AppLocale = 'tr' | 'en' | 'de';
@@ -32,9 +32,18 @@ export const test = base.extend<{ worker: MockWorker; dashboard: Dashboard; appL
   page: async ({ page, appLocale, fakeNow, formationAsk }, provide) => {
     setFakeNow(fakeNow);
     if (formationAsk === 'auto') {
-      // Die Frage „Formasyonlar aransın mı?“ erscheint nach den Kerzen; dieser Beobachter drückt „Evet, ara“, sobald sie da ist
+      // 1218-A1: a search starts by hand; this observer presses the search button of the formation row once the chart is there (once per symbol and timeframe)
       await page.addInitScript(() => {
-        const press = () => document.querySelector<HTMLButtonElement>('[data-testid="formation-ask-yes"]')?.click();
+        const pressed = new Set<string>();
+        const press = () => {
+          const button = document.querySelector<HTMLButtonElement>('[data-testid="formation-scan"]');
+          const key = `${location.search}`;
+          if (!button || pressed.has(key)) return;
+          pressed.add(key);
+          button.click();
+        };
+        // The favorites are searched by hand since 1218-A1; most tests need their results: the e2e build searches all favorites by itself (OneChart, flag below)
+        (window as unknown as { __e2eScanFavorites?: boolean }).__e2eScanFavorites = true;
         new MutationObserver(press).observe(document, { childList: true, subtree: true });
       });
     }
