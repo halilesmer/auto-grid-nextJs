@@ -1,7 +1,7 @@
 'use client';
 
 import { Pin, PinOff, Plus, Save, Undo2, UserRound } from 'lucide-react';
-import { useAccountStore, useSettingsStore, useBotRuntimeStore, useSystemStore, useWebSocketManager } from '@/store';
+import { selectAccount, useAccountStore, useSettingsStore, useBotRuntimeStore, useSystemStore, useWebSocketManager } from '@/store';
 import { useCallback, useState } from 'react';
 import { useZoneTransfer } from '@/hooks/useZoneTransfer';
 import { closeAllSetupForms } from '@/hooks/useSetupEditState';
@@ -9,6 +9,7 @@ import { usePinnedMetrics } from '@/hooks/usePinnedMetrics';
 import { Alert } from '@/components/ui/alert';
 import { useDashboard } from '@/app/hooks/useDashboard';
 import AccountSelector from '@/components/account/AccountSelector';
+import { AccountPicker } from '@/components/account/AccountPicker';
 import BotControls from '@/components/BotControls';
 import LogViewer from '@/components/LogViewer';
 import SettingsForm from '@/components/SettingsForm';
@@ -26,6 +27,7 @@ export default function Home() {
   const t = useT();
   const selectedAccount = useAccountStore((s) => s.selectedAccount);
   const activeAccount = useAccountStore((s) => s.activeAccount);
+  const accounts = useAccountStore((s) => s.accounts);
   const setUpdateInfo = useSystemStore((s) => s.setUpdateInfo);
   const settings = useSettingsStore((s) => s.settings);
   const isRunning = useBotRuntimeStore((s) => s.isRunning);
@@ -192,7 +194,7 @@ export default function Home() {
         variant="warning"
       />
 
-      {selectedAccount ? (
+      {selectedAccount && (
         <>
           {!metricsPinned && <MetricsStrip />}
 
@@ -218,7 +220,10 @@ export default function Home() {
           </Card>
           <LogViewer />
         </>
-      ) : (
+      )}
+      {/* Ohne gewähltes Konto: die Konten als Karten in der Seitenmitte (ACC-15); ohne Konten der bisherige Hinweis */}
+      {!selectedAccount && accounts.length > 0 && <AccountPicker accounts={accounts} onSelect={selectAccount} />}
+      {!selectedAccount && accounts.length === 0 && (
         <Card className="flex flex-col items-center justify-center px-6 py-20 text-center">
           <div className="mb-4 flex size-12 items-center justify-center rounded-xl border border-border bg-muted text-muted-foreground">
             <UserRound size={22} />

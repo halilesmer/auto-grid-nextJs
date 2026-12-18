@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountDropdown } from '@/components/account/components';
+import { AccountPicker } from '@/components/account/AccountPicker';
 import { useAccounts } from '@/components/account/hooks';
 import { DateRangePicker, rangeLabel, resolveRange } from '@/components/analysis/DateRangePicker';
 import { Alert } from '@/components/ui/alert';
@@ -238,6 +239,14 @@ export function FormationBacktest() {
     if (id !== accountId) setAccount(id, { dropRange: useBacktestFiltersStore.getState().byAccount[id] !== undefined });
   };
 
+  // Ohne gewähltes Konto: die Konten als Karten in der Seitenmitte (ACC-15)
+  if (!accountId && accounts.length > 0) {
+    return (
+      <div className="flex flex-col gap-3" data-testid="bt-formation-body">
+        <AccountPicker accounts={accounts} onSelect={selectFormationAccount} />
+      </div>
+    );
+  }
   if (!accountKnown || !accountId) {
     return (
       <div className="flex flex-col gap-3" data-testid="bt-formation-body">

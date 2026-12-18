@@ -11,26 +11,26 @@ test.describe('UI Sprache', () => {
     await dashboard.open(null);
     const html = page.locator('html');
     await expect(html).toHaveAttribute('lang', 'tr');
-    await expect(page.getByText(msg('dashboard.empty.title'))).toBeVisible();
+    await expect(page.getByText(msg('account.picker.title'))).toBeVisible();
     await openSettingsWindow(page);
     await expect(page.getByTestId('settings-lang-tr')).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('Escape');
 
     await setLanguage(page, 'en');
     await expect(html).toHaveAttribute('lang', 'en');
-    await expect(page.getByText(msg('dashboard.empty.title', undefined, 'en'))).toBeVisible();
+    await expect(page.getByText(msg('account.picker.title', undefined, 'en'))).toBeVisible();
     await expect(page.getByRole('link', { name: msg('nav.chart', undefined, 'en') })).toBeVisible();
 
     await setLanguage(page, 'de');
     await expect(html).toHaveAttribute('lang', 'de');
-    await expect(page.getByText(msg('dashboard.empty.title', undefined, 'de'))).toBeVisible();
+    await expect(page.getByText(msg('account.picker.title', undefined, 'de'))).toBeVisible();
 
     // Auswahl liegt im localStorage und überlebt den Reload; <html lang> stimmt schon vor React
     const stored = await page.evaluate((key) => localStorage.getItem(key), LOCALE_STORAGE_KEY);
     expect(JSON.parse(stored!).state.locale).toBe('de');
     await page.reload();
     await expect(html).toHaveAttribute('lang', 'de');
-    await expect(page.getByText(msg('dashboard.empty.title', undefined, 'de'))).toBeVisible();
+    await expect(page.getByText(msg('account.picker.title', undefined, 'de'))).toBeVisible();
     await openSettingsWindow(page);
     await expect(page.getByTestId('settings-lang-de')).toHaveAttribute('aria-pressed', 'true');
   });

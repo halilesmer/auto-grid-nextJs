@@ -180,6 +180,8 @@ test.describe('USR Ansicht eines Benutzers', () => {
   });
 
   test('Chart-Seite ohne gewähltes Konto öffnet keinen Stream (Worker würde ablehnen)', { tag: '@USR-08' }, async ({ page, worker }) => {
+    // Mit genau einem Konto wählt die Oberfläche es selbst (ACC-14); ohne Wahl gibt es nur bei mehreren Konten
+    worker.setOwner(LIVE_ID, worker.state.users[0].id);
     await page.goto('/chart');
     await expect(page.getByRole('heading', { name: msg('nav.chart') })).toBeVisible();
     // Kurz warten: die Rolle ist geladen, ein Admin würde jetzt verbinden

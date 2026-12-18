@@ -26,14 +26,19 @@ export const useAccountStore = create<AccountState>((set) => ({
 
   // activeAccount (LIVE/DEMO, Bearbeiten) aus der neuen Liste ableiten: das Konto kann vor der Liste
   // gewählt worden sein (Analyse-Seite mit ?account=) oder sich geändert haben (Bearbeiten)
+  // Gibt es genau ein Konto und noch keine Wahl, wird es von selbst gewählt: keine Seite fragt danach (ACC-14)
   setAccounts: (accounts) =>
-    set((state) => ({
-      accounts,
-      accountsLoaded: true,
-      activeAccount: state.selectedAccount
-        ? (accounts.find((a) => String(a.id) === String(state.selectedAccount)) ?? null)
-        : state.activeAccount,
-    })),
+    set((state) => {
+      const selectedAccount = state.selectedAccount ?? (accounts.length === 1 ? String(accounts[0].id) : null);
+      return {
+        accounts,
+        accountsLoaded: true,
+        selectedAccount,
+        activeAccount: selectedAccount
+          ? (accounts.find((a) => String(a.id) === String(selectedAccount)) ?? null)
+          : state.activeAccount,
+      };
+    }),
 
   setSelectedAccount: (accountId) => {
     set((state) => ({

@@ -53,7 +53,8 @@ test.describe('ANA Analyse-Seite', () => {
     await page.goto('/');
     await page.getByRole('navigation').getByRole('link', { name: msg('nav.chart') }).click();
     await expect(page.getByRole('heading', { name: msg('nav.chart') })).toBeVisible();
-    await expect(page.getByRole('alert').filter({ hasText: msg('analysis.noAccount.title') })).toBeVisible();
+    // Ohne Konto zeigt die Fläche die Kontokarten (ACC-15)
+    await expect(page.getByTestId('account-picker')).toBeVisible();
 
     await chooseAccount(page, DEMO_ID);
     await expect(page.getByTestId('free-chart-panel')).toBeVisible();

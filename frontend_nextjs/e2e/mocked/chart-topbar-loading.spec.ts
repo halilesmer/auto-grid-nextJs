@@ -120,11 +120,11 @@ test.describe('UI-15 Kopfleiste beim Laden der Kontoliste', () => {
     await expect(page.getByTestId('chart-loading')).toHaveCount(0);
   });
 
-  test('1440 × 900: ohne Konto in der Adresse erscheint nach dem Laden der Hinweis, nicht der Platzhalter', { tag: '@UI-15' }, async ({ page, worker }) => {
+  test('1440 × 900: ohne Konto in der Adresse erscheinen nach dem Laden die Kontokarten, nicht der Platzhalter', { tag: '@UI-15' }, async ({ page, worker }) => {
     void worker;
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/chart?symbol=EURUSD');
-    await expect(page.getByText(msg('analysis.noAccount.title')).first()).toBeVisible();
+    await expect(page.getByTestId('account-picker')).toBeVisible();
     await expect(page.getByTestId('chart-topbar-timeframes-loading')).toHaveCount(0);
   });
 });
