@@ -3,7 +3,7 @@ date: 2026-12-18
 author: Claude
 type: fix
 status: done
-pr: []
+pr: [885]
 features: [FRM-27]
 areas: [frontend, tests]
 ---
