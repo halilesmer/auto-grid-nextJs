@@ -415,6 +415,9 @@ export interface FormationLayerProps {
 /** FRM-78: Dicke der Eingangslinie eines gekennzeichneten Handels (Prototyp: 2 px gegen 1 px; hier über der größten Stileinstellung sichtbar) */
 const MARKED_LINE_WIDTH = 3;
 
+/** 1218-A6.7: der Hinweis am Punkt K öffnet erst nach 2 s (Maus und Tastatur) */
+const K_TIP_DELAY_MS = 2000;
+
 /** Ab diesem Weg ist ein Druck auf das Abzeichen ein Ziehen und kein Klick (1208-A3.5) */
 const DRAG_THRESHOLD_PX = 4;
 
@@ -752,7 +755,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
     >
       {overlay.kPoint && (
         <foreignObject data-testid="formation-k-point" data-x={Math.round(overlay.kPoint.x)} data-y={Math.round(overlay.kPoint.y)} x={overlay.kPoint.x - 10} y={overlay.kPoint.y - 10} width={20} height={20} style={{ pointerEvents: toolActive || onDrawing ? 'none' : 'all' }} data-tooltip-scope onWheel={forwardWheel}>
-          <Tooltip content={<span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{overlay.kPoint.tip.title}</b>{overlay.kPoint.tip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{overlay.kPoint.tip.meta}</span></span>} side="bottom" className="block size-full">
+          <Tooltip content={<span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{overlay.kPoint.tip.title}</b>{overlay.kPoint.tip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{overlay.kPoint.tip.meta}</span></span>} side="bottom" openDelayMs={K_TIP_DELAY_MS} className="block size-full">
             <span tabIndex={0} className="block size-full rounded-full" aria-label={overlay.kPoint.tip.title} />
           </Tooltip>
         </foreignObject>

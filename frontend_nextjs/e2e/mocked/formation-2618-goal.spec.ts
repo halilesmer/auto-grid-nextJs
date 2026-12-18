@@ -41,16 +41,28 @@ for (const c of [
     await page.getByTestId('formation-goal').locator('foreignObject span').first().hover({ force: true });
     await expect(page.getByRole('tooltip')).toContainText(msg('formation.dArrow.tip.goal.body', { price: '#' }).split('#')[0]);
     await page.mouse.move(5, 5);
-    // Punkt K: Hinweis mit der Maus und mit der Tastatur
+    // Punkt K (1218-A6.7): der Hinweis öffnet erst nach 2 s, Maus und Tastatur; ein früher Abgang öffnet nie
     const k = page.getByTestId('formation-k-point').locator('[tabindex="0"]');
+    const tip = page.getByRole('tooltip');
+    const title = msg('formation.dArrow.tip.k.title', { label: msg('formation.point2618.touch') });
     await k.hover({ force: true });
-    await expect(page.getByRole('tooltip')).toContainText(msg('formation.dArrow.tip.k.title', { label: msg('formation.point2618.touch') }));
+    await page.waitForTimeout(1500);
+    await expect(tip).toHaveCount(0);
     await page.mouse.move(5, 5);
-    await expect(page.getByRole('tooltip')).toHaveCount(0);
-    // :focus-visible gilt nur nach einer Tastatureingabe (tooltip.tsx)
+    await page.waitForTimeout(1000);
+    await expect(tip).toHaveCount(0);
+    await k.hover({ force: true });
+    await page.waitForTimeout(1200);
+    await expect(tip).toHaveCount(0);
+    await expect(tip).toContainText(title, { timeout: 2500 });
+    await page.mouse.move(5, 5);
+    await expect(tip).toHaveCount(0);
+    // Tastatur: dieselbe Verzögerung
     await page.keyboard.press('Shift');
     await k.focus();
-    await expect(page.getByRole('tooltip')).toContainText(msg('formation.dArrow.tip.k.title', { label: msg('formation.point2618.touch') }));
+    await page.waitForTimeout(1500);
+    await expect(tip).toHaveCount(0);
+    await expect(tip).toContainText(title, { timeout: 2500 });
     await page.screenshot({ path: test.info().outputPath(`f2618-goal-${c.name}.png`) });
   });
 }
