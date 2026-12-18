@@ -379,6 +379,25 @@ kategorien:
           - Formular schließen und neu öffnen; danach die Karten nacheinander anklicken. Escape in der Vorschau drücken.
         erwartet: Beim Öffnen des Formulars gibt es nur die Listenabfrage, keine Dateiabfrage. Jeder Klick auf eine Karte lädt genau einmal und zeigt Bild bzw. PDF; ein zweites Öffnen derselben Karte erzeugt keine neue Abfrage. Escape schließt nur die Vorschau, das Formular bleibt. Die Testdateien danach löschen.
 
+      - id: ACC-14
+        titel: Ein einziges Konto wird von selbst gewählt
+        beschreibung: "Liefert GET /accounts genau ein Konto und ist noch keines gewählt, wählt useAccountStore.setAccounts es selbst. Dashboard, Chart, Statistik und Backtest öffnen dann sofort mit diesem Konto; keine Seite zeigt eine Kontowahl. Ein Konto aus der Adresse (?account=) hat Vorrang (Entwurf 1217-A2, Halil 2026-12-17)."
+        code: [frontend_nextjs/src/store/useAccountStore.ts]
+        tiers: [e2e]
+        pruefung:
+          - Mit einem Benutzerschlüssel, dem genau ein Konto gehört, das Dashboard öffnen; danach /chart und /stats direkt aufrufen.
+        erwartet: Das Konto ist überall schon gewählt; es erscheint weder die Kontoauswahl in der Mitte noch der Platzhalter „Bir hesap seçin“.
+
+      - id: ACC-15
+        titel: Kontokarten in der Seitenmitte, solange kein Konto gewählt ist
+        beschreibung: "Ohne gewähltes Konto zeigen Dashboard, Chart, Statistik, Grid-Backtest und Formations-Backtest jedes Konto als Karte in der Mitte (AccountPicker, Entwurf C): LIVE/DEMO, Name, Nummer; der Admin sieht zusätzlich den Besitzer (nur wenn es Benutzer gibt, wie im Dropdown), ein Benutzer sieht nur seine eigenen Konten. Die ganze Karte ist ein Knopf mit Hinweis; Hover und Tastaturfokus färben Rahmen, Fläche und einen Ring in der Farbe info. Ohne Konten bleibt der bisherige Hinweis. Die Kontoauswahl oben und das Kontomenü bleiben unverändert."
+        code: [frontend_nextjs/src/components/account/AccountPicker.tsx, frontend_nextjs/src/app/page.tsx, frontend_nextjs/src/app/chart/page.tsx, frontend_nextjs/src/app/stats/page.tsx, frontend_nextjs/src/components/backtest/BacktestView.tsx, frontend_nextjs/src/components/backtest/formation/FormationBacktest.tsx]
+        tiers: [e2e]
+        pruefung:
+          - Als Admin mit mindestens zwei Konten das Dashboard neu laden; mit der Maus über eine Karte fahren, dann mit Tab auf eine Karte gehen und eine Karte anklicken.
+          - /stats ohne ?account= neu laden und eine Karte anklicken.
+        erwartet: Die Karten stehen in der Mitte, je Karte LIVE/DEMO, Name, Nummer und (Admin mit Benutzern) der Besitzer. Hover und Fokus färben die Karte blau. Der Klick öffnet das Konto; auf /stats steht danach ?account= in der Adresse.
+
   # ---------------------------------------------------------------------------
   - id: USR
     titel: Benutzer & Zugriff

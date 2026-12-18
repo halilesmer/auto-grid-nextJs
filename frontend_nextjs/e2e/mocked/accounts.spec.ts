@@ -10,15 +10,15 @@ test.describe('ACC Konten', () => {
     const options = await dashboard.accountOptions();
     await expect(options).toHaveText([/^E2E Demo \(1001\)DEMO$/, /^E2E Live \(2002\)LIVE$/]);
     await dashboard.closeAccountList();
-    await expect(page.getByText(msg('dashboard.empty.title'))).toBeVisible();
+    await expect(page.getByText(msg('account.picker.title'))).toBeVisible();
   });
 
   test('Kontoauswahl lädt Zonen und allgemeine Einstellungen', { tag: '@ACC-06' }, async ({ page, dashboard }) => {
     await dashboard.open(null);
-    await expect(page.getByText(msg('dashboard.empty.title'))).toBeVisible();
+    await expect(page.getByText(msg('account.picker.title'))).toBeVisible();
 
     await dashboard.selectAccount(DEMO_ID);
-    await expect(page.getByText(msg('dashboard.empty.title'))).toBeHidden();
+    await expect(page.getByText(msg('account.picker.title'))).toBeHidden();
     await expect(page.getByTestId('zone-card')).toHaveCount(1);
     await expect(dashboard.symbolInput()).toHaveValue('USOUSD');
     await expect(page.getByLabel(msg('settings.interval'))).toHaveValue('2');
@@ -216,5 +216,44 @@ test.describe('ACC Konten', () => {
     await expect(dashboard.accountSelect).toHaveText(`E2E Live (${LIVE_ID})`);
     await expect((await dashboard.accountOptions()).filter({ hasText: 'E2E Demo (1001)' })).toHaveCount(0);
     expect(worker.callsTo('DELETE', `/api/accounts/${DEMO_ID}`)).toHaveLength(1);
+  });
+
+  test('Ein einziges Konto wird von selbst gewählt, keine Seite fragt danach', { tag: '@ACC-14' }, async ({ page, worker, dashboard }) => {
+    worker.state.accounts = worker.state.accounts.filter((a) => String(a.id) === DEMO_ID);
+    await dashboard.open(null);
+    await expect(dashboard.accountSelect).toHaveText(`E2E Demo (${DEMO_ID})`);
+    await expect(page.getByTestId('zone-card')).toHaveCount(1);
+    await expect(page.getByTestId('account-picker')).toHaveCount(0);
+
+    // Direkt geöffnete Statistik: das Konto steht ohne Auswahl in der Adresse
+    await page.goto('/stats');
+    await expect(page).toHaveURL(new RegExp(`account=${DEMO_ID}`));
+    await expect(page.getByTestId('account-picker')).toHaveCount(0);
+  });
+
+  test('Ohne gewähltes Konto zeigen die Seiten die Konten als Karten; ein Klick öffnet das Konto', { tag: '@ACC-15' }, async ({ page, worker, dashboard }) => {
+    const anna = worker.addUser('Anna');
+    worker.setOwner(LIVE_ID, anna.id);
+    await dashboard.open(null);
+    const picker = page.getByTestId('account-picker');
+    await expect(picker.getByRole('heading', { name: msg('account.picker.title') })).toBeVisible();
+    await expect(picker).toContainText(msg('account.picker.text.admin'));
+    const cards = picker.getByTestId('account-picker-card');
+    await expect(cards).toHaveCount(2);
+    // Der Admin sieht den Besitzer: ohne Besitzer gehört das Konto dem Admin
+    await expect(cards.nth(0)).toContainText(msg('account.picker.owner', { name: msg('auth.role.admin') }));
+    await expect(cards.nth(1)).toContainText(msg('account.picker.owner', { name: 'Anna' }));
+    await expect(cards.nth(1)).toContainText('LIVE');
+
+    await cards.filter({ hasText: 'E2E Demo' }).click();
+    await expect(picker).toHaveCount(0);
+    await expect(page.getByTestId('zone-card')).toHaveCount(1);
+
+    // Neu geladene Statistik ohne Konto (die Wahl wird nicht gespeichert): die Karten stehen in der Seite,
+    // der Klick schreibt das Konto in die Adresse
+    await page.goto('/stats');
+    await page.getByTestId('account-picker-card').filter({ hasText: 'E2E Live' }).click();
+    await expect(page).toHaveURL(new RegExp(`account=${LIVE_ID}`));
+    await expect(page.getByTestId('account-picker')).toHaveCount(0);
   });
 });

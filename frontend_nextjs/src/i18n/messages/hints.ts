@@ -53,6 +53,8 @@ const existingHints = defineArea(
     // --- Hesap ---
     'chart.loading.control.hint': 'Hesap listesi yüklenirken kullanılamaz; liste gelince açılır.',
     'chart.loading.accounts.hint': 'Hesap listesi worker’dan yükleniyor; yüklenince hesap seçici burada açılır.',
+    'account.picker.open.hint':
+      'Dashboard, Grafik, İstatistik ve Backtest bu hesabın verisiyle açılır. Hesabı sonra üstteki seçiciden değiştirebilirsiniz.',
     'account.label.hint':
       'Üzerinde çalışılan MT5 hesabını seçer. Bölgeler, bot ve loglar seçili hesaba aittir.',
     'account.action.downloadLog.hint': 'Seçili hesabın bot log dosyasını bilgisayarınıza indirir.',
@@ -816,6 +818,8 @@ const existingHints = defineArea(
     // --- Account ---
     'chart.loading.control.hint': 'Not available while the account list loads; it works when the list is ready.',
     'chart.loading.accounts.hint': 'The account list is loading from the worker; the account selector appears here when it is ready.',
+    'account.picker.open.hint':
+      'Opens Dashboard, Chart, Statistics and Backtest with the data of this account. You can change the account later in the selector at the top.',
     'account.label.hint':
       'Selects the MT5 account you are working with. Zones, bot and logs belong to the selected account.',
     'account.action.downloadLog.hint': 'Downloads the bot log file of the selected account to your computer.',
@@ -1579,6 +1583,8 @@ const existingHints = defineArea(
     // --- Konto ---
     'chart.loading.control.hint': 'Nicht verfügbar, solange die Kontoliste lädt; sie funktioniert, sobald die Liste da ist.',
     'chart.loading.accounts.hint': 'Die Kontoliste wird vom Worker geladen; die Kontoauswahl erscheint hier, sobald sie da ist.',
+    'account.picker.open.hint':
+      'Öffnet Dashboard, Chart, Statistik und Backtest mit den Daten dieses Kontos. Das Konto lässt sich später oben in der Auswahl wechseln.',
     'account.label.hint':
       'Wählt das MT5-Konto, mit dem Sie arbeiten. Zonen, Bot und Logs gehören zum gewählten Konto.',
     'account.action.downloadLog.hint': 'Lädt die Bot-Logdatei des gewählten Kontos auf Ihren Computer herunter.',

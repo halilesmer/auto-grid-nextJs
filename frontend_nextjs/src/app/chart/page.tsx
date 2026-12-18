@@ -2,6 +2,8 @@
 
 import { Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { AccountPicker } from '@/components/account/AccountPicker';
+import type { Account } from '@/components/account/types';
 import { ChartPage } from '@/components/chart-page/ChartPage';
 import { OneChart } from '@/components/chart-page/OneChart';
 import { ChartTopBar, type ChartChrome } from '@/components/chart-page/ChartTopBar';
@@ -19,12 +21,15 @@ import { useT } from '@/i18n';
 /**
  * Der Chart ohne bekanntes Konto: Kopfleiste mit Kontoauswahl und Alarm (der Alarm ruht und sagt warum), auf der Fläche der Hinweis.
  */
-function NoAccountChart({ accountId, accountsKnown, pending, chrome }: { accountId: string | null; accountsKnown: boolean; pending: boolean; chrome: ChartChrome }) {
+function NoAccountChart({ accountId, accounts, onSelect, pending, chrome }: { accountId: string | null; accounts: Account[]; onSelect: (id: string) => void; pending: boolean; chrome: ChartChrome }) {
+  const accountsKnown = accounts.length > 0;
   const t = useT();
   const alarm = useFormationAlarm(null);
   let alert: ReactNode = null;
   // Kontoliste lädt noch (1119-A9.1): kein Hinweis „Konto wählen/nicht gefunden“, sondern ein schlichtes „lädt“
   if (pending) alert = <div className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground" role="status" data-testid="chart-loading">{t('chart.loading.accounts')}</div>;
+  // Ohne gewähltes Konto: die Konten als Karten in der Mitte der Fläche (ACC-15)
+  else if (!accountId && accountsKnown) alert = <div className="absolute inset-0 overflow-auto bg-background"><AccountPicker accounts={accounts} onSelect={onSelect} /></div>;
   else if (!accountId) alert = <Alert className="absolute left-3 right-20 top-64 bg-background" tone="info" title={t('analysis.noAccount.title')}>{t('analysis.noAccount.text')}</Alert>;
   else if (accountsKnown) alert = <Alert className="absolute left-3 right-20 top-64 bg-background" tone="warning" title={t('analysis.noAccount.title')}>{t('analysis.account.notFound', { id: accountId })}</Alert>;
   return (
@@ -106,7 +111,7 @@ function ChartRoot() {
     return <OneChart key={accountId} accountId={accountId} symbol={symbol} zones={zones} range={bounds} offsetSec={offsetSec} clockReady={!clock.loading} chrome={chrome} fitOnce={fitOnce} onFitted={onFitted} />;
   }
   // Chart ohne Konto (keins gewählt oder unbekannt): wie früher die Formationsseite, mit Kopfleiste und Alarm
-  return <NoAccountChart accountId={accountId} accountsKnown={accounts.length > 0} pending={accountsPending} chrome={chrome} />;
+  return <NoAccountChart accountId={accountId} accounts={accounts} onSelect={setAccount} pending={accountsPending} chrome={chrome} />;
 }
 
 export default function ChartPageRoute() {

@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect } from 'react';
 
+import { AccountPicker } from '@/components/account/AccountPicker';
 import { ChartTopBar } from '@/components/chart-page/ChartTopBar';
 import { FormationAccountSelect } from '@/components/formation/FormationSelectors';
 import { BrokerClockNotice } from '@/components/analysis/BrokerClockNotice';
@@ -42,6 +43,8 @@ function StatsRoot() {
   );
 
   const body = () => {
+    // Ohne gewähltes Konto: die Konten als Karten in der Seitenmitte (ACC-15)
+    if (!accountId && accounts.length > 0) return <AccountPicker accounts={accounts} onSelect={setAccount} />;
     if (!accountId) {
       return (
         <Alert tone="info" title={t('analysis.noAccount.title')}>
