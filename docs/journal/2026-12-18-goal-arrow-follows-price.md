@@ -29,6 +29,7 @@ Halil, 2026-12-18. Design: option E, "the arrow that follows the price".
 - New on 2618: the point K is drawn for the first time. Halil checks it by eye.
 
 - 1218-A6.7: the tooltip of the point K opens after 2 s, with the mouse and with keyboard focus. If the pointer leaves earlier, it never opens. `Tooltip` has a new prop `openDelayMs` (fixed delay instead of the user preference; the timer is cleared on leave and blur). The e2e test checks: nothing at 1.5 s, nothing after an early leave, open after 2 s.
+- 1218-A6.8: the pointer does not change over the point K. The hit area has `cursor: inherit`, so it takes the chart pointer (the chart host sets it from the cursor preference: crosshair, dot or arrow). The e2e test checks that the computed cursor equals the host cursor and is not `help` or `pointer`.
 
 ## Assumptions and open points
 

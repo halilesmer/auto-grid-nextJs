@@ -41,6 +41,16 @@ for (const c of [
     await page.getByTestId('formation-goal').locator('foreignObject span').first().hover({ force: true });
     await expect(page.getByRole('tooltip')).toContainText(msg('formation.dArrow.tip.goal.body', { price: '#' }).split('#')[0]);
     await page.mouse.move(5, 5);
+    // 1218-A6.8: über dem Punkt bleibt der Zeiger des Charts (kein Hilfe- oder Hand-Zeiger)
+    const cursors = await page.evaluate(() => {
+      const k = document.querySelector('[data-testid="formation-k-point"] [tabindex="0"]') as HTMLElement;
+      let host: HTMLElement | null = k;
+      while (host && !host.style.cursor) host = host.parentElement;
+      return { k: getComputedStyle(k).cursor, host: host ? getComputedStyle(host).cursor : null };
+    });
+    expect(cursors.host).not.toBeNull();
+    expect(cursors.k).toBe(cursors.host);
+    expect(cursors.k).not.toMatch(/^(help|pointer)$/);
     // Punkt K (1218-A6.7): der Hinweis öffnet erst nach 2 s, Maus und Tastatur; ein früher Abgang öffnet nie
     const k = page.getByTestId('formation-k-point').locator('[tabindex="0"]');
     const tip = page.getByRole('tooltip');
