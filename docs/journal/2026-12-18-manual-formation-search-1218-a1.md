@@ -3,7 +3,7 @@ date: 2026-12-18
 author: Claude
 type: decision
 status: open
-pr: []
+pr: [882]
 features: [FRM-48, FRM-29, FRM-30, UI-22]
 areas: [frontend, tests]
 ---
