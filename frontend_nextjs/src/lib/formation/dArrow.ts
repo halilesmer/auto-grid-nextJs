@@ -533,7 +533,7 @@ export function kPointOf(i: {
     x: px,
     y: py,
     tip: {
-      title: i.text('formation.dArrow.tip.k.title'),
+      title: i.text('formation.dArrow.tip.k.title', { label: i.text('formation.point2618.touch') }),
       body: i.text(waited ? 'formation.dArrow.tip.k.bodyWait' : 'formation.dArrow.tip.k.body'),
       meta: i.text('formation.dArrow.tip.k.meta', { time: i.dateTime(k.time), price: i.fmt(k.price) }),
     },

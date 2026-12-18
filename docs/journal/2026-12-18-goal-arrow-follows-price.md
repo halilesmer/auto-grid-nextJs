@@ -22,6 +22,12 @@ Halil, 2026-12-18. Design: option E, "the arrow that follows the price".
 - `formation.dArrow.tip.goalBreak.body` is removed. `tip.goal.body` has the new text in tr/en/de. New keys `tip.k.*` and `legend.goalArrow`.
 - Tests: `formation-tdf-goal-lib`, `formation-obo-goal-lib`, `formation-2618-lib` (geometry, clamp, live price, K), `formation-2618-goal` (page, tooltip with mouse and keyboard).
 
+## Follow-up from the coordinator (1218-A6.3, 1218-A6.6)
+
+- Coordinator confirmed the K look: the existing structure-point look, no new colour or size. K stays after the trade ended, only the goal arrow goes. The hit area is `pointer-events: none` while a tool is active or the pointer is on a drawing.
+- 1218-A6.6: the label is not fixed. Key `formation.point2618.touch` (now "K" in tr/en/de) gives the point name and the first word of the tooltip title (`{label} · ...`). Halil will choose the new word (candidates: "Tetik", "Giriş", "0,618").
+- New on 2618: the point K is drawn for the first time. Halil checks it by eye.
+
 ## Assumptions and open points
 
 - K was never drawn on 2618 (no zigzag). Assumption: ring (r 4) and bold "K", like the zigzag points, above the point for a sell and below for a buy. Asked the coordinator.

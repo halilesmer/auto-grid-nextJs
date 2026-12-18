@@ -751,7 +751,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       style={{ pointerEvents: 'none', left: overlay.left, display: visible ? undefined : 'none' }}
     >
       {overlay.kPoint && (
-        <foreignObject data-testid="formation-k-point" data-x={Math.round(overlay.kPoint.x)} data-y={Math.round(overlay.kPoint.y)} x={overlay.kPoint.x - 10} y={overlay.kPoint.y - 10} width={20} height={20} style={{ pointerEvents: toolActive ? 'none' : 'all' }} data-tooltip-scope onWheel={forwardWheel}>
+        <foreignObject data-testid="formation-k-point" data-x={Math.round(overlay.kPoint.x)} data-y={Math.round(overlay.kPoint.y)} x={overlay.kPoint.x - 10} y={overlay.kPoint.y - 10} width={20} height={20} style={{ pointerEvents: toolActive || onDrawing ? 'none' : 'all' }} data-tooltip-scope onWheel={forwardWheel}>
           <Tooltip content={<span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{overlay.kPoint.tip.title}</b>{overlay.kPoint.tip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{overlay.kPoint.tip.meta}</span></span>} side="bottom" className="block size-full">
             <span tabIndex={0} className="block size-full rounded-full" aria-label={overlay.kPoint.tip.title} />
           </Tooltip>

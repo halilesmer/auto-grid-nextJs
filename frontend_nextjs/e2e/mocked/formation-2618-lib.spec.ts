@@ -341,7 +341,7 @@ frm('Zielpfeil (1218-A6.1): vom Kurs an der letzten Kerze zum Ring am Ziel, 5 Ke
   // K: Ring und Name in den Zeichnungen, Hinweis „K · tetiklenme noktası“ mit Zeit und Preis
   const groups = layoutDrawings({ ...common, yRsi: () => null, stack: undefined as never } as never);
   const k = groups.find((g) => g.id === 'K-POINT')!;
-  expect(k.prims.some((p) => p.kind === 'text' && p.text === 'K')).toBe(true);
+  expect(k.prims.some((p) => p.kind === 'text' && p.text === common.text('formation.point2618.touch'))).toBe(true);
   const kp = kPointOf({ candidate: c, form: '2618', x, y, text: common.text, fmt: common.fmt, dateTime: (sec) => `T${sec}` })!;
   expect(kp.x).toBeCloseTo(x(c.points.K!.time), 6);
   expect(kp.tip.title).toBe('K · tetiklenme noktası');

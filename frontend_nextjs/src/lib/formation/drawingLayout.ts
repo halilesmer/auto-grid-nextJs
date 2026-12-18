@@ -230,7 +230,7 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
   if (kx !== null && ky !== null) {
     out.push({ id: 'K-POINT', rules: [], pane: 'price', prims: [
       { kind: 'circle', x: kx, y: ky, r: 4, tone: 'text' },
-      { kind: 'text', x: kx - 4, y: ky + (candidate.side === 'sell' ? -9 : 17), text: 'K', tone: 'text', bold: true },
+      { kind: 'text', x: kx - 4, y: ky + (candidate.side === 'sell' ? -9 : 17), text: text('formation.point2618.touch'), tone: 'text', bold: true },
     ] });
   }
   return separateLabels(mergeLabels(out));
