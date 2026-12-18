@@ -2061,7 +2061,9 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
   test('Ein von einem anderen Tab neu gemerktes Konto wird gegen eine frische Kontoliste geprüft', { tag: '@FRM-30' }, async ({ page, worker }) => {
     const accounts = worker.state.accounts;
     // Die Liste ist nicht leer (sonst lädt auch die Seite nach), enthält aber das spätere Konto noch nicht
-    worker.state.accounts = accounts.filter((a) => String(a.id) !== DEMO_ID);
+    // Zwei Konten: bei genau einem würde die Oberfläche es selbst wählen (ACC-14)
+    const others = accounts.filter((a) => String(a.id) !== DEMO_ID);
+    worker.state.accounts = [...others, { ...others[0], id: '3003', login: 3003 }];
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, NOW);
     await seed(page, { favoritesEnabled: [DEMO_ID], account: '999999' });
