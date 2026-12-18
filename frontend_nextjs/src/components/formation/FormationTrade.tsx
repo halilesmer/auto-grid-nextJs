@@ -12,7 +12,7 @@ import { blockedKeys } from '@/lib/formation/tradeBlockText';
 import type { ScanHit } from '@/lib/formation/scan';
 import { CRV_EPS as EPS, outcomesOf, pipSizeOf, realizedOutcomesOf, tradeMetrics } from '@/lib/formation/trade';
 import { singleTargetView, tdfTargetNote } from '@/lib/formation/tradeView';
-import { SIG38_WAIT } from '@/lib/formation/xabcd';
+import { NORISK_WAIT, SIG38_WAIT, SPREAD_WAIT } from '@/lib/formation/xabcd';
 import { cn } from '@/lib/utils';
 
 /**
@@ -69,7 +69,7 @@ export function FormationTrade({ hit, digits, nowSec }: { hit: ScanHit; digits: 
   const sig29 = trade.sig29 && trade.sig29.value !== undefined && trade.sig29.value <= 1 + EPS ? trade.sig29 : null;
   const hdl02 = metrics !== null && metrics.crv < 1 - EPS;
   // Kein Einstieg trotz Werten (1214-A2.2.1, A2.5.1, A2.8.1): Statuszeile „İşlem yok“ mit Grund, beim Warten auf die Umkehrkerze „Dönüş mumu bekleniyor“; ohne Risiko (`noRisk`) bleibt der Grund am Einstieg
-  const blocked = trade.blocked && trade.blocked.by !== 'noRisk' ? trade.blocked : null;
+  const blocked = trade.blocked && (trade.blocked.by !== 'noRisk' || trade.blocked.wait) ? trade.blocked : null;
   const blockedText = blocked ? blockedKeys(blocked) : null;
   const blockedSub = (() => {
     if (!blocked || !blockedText) return '';
@@ -82,6 +82,9 @@ export function FormationTrade({ hit, digits, nowSec }: { hit: ScanHit; digits: 
   const statusLine = ((): { wait: boolean; by: string; sub: string; hint: MessageKey } | null => {
     if (blocked) return { wait: blocked.wait === true, by: blocked.by, sub: blockedSub, hint: blockedText!.hint as MessageKey };
     if (trade.reason.entry === SIG38_WAIT) return { wait: true, by: 'sig38', sub: t('formation.trade.status.wait.sig38'), hint: 'formation.trade.status.wait.sig38.hint' };
+    // 1216-A14.2 = B: Harmonik, deren Einstieg an der Berührung das Tor (Spread, kein Risiko) sperrt, wartet auf die Umkehrkerze
+    if (trade.reason.entry === SPREAD_WAIT) return { wait: true, by: 'spread', sub: t('formation.trade.status.wait.sub.spread'), hint: 'formation.trade.status.wait.spread.hint' };
+    if (trade.reason.entry === NORISK_WAIT) return { wait: true, by: 'noRisk', sub: t('formation.trade.status.wait.sub.noRisk'), hint: 'formation.trade.status.wait.noRisk.hint' };
     return null;
   })();
   // 1214-A2.5.2 = A: ohne Handel (`blocked`, auch `noRisk`) keine Ergebnis-Kästen; mit Einstieg über die Umkehrkerze (`reversal`, kein `blocked`) bleiben sie

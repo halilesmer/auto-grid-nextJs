@@ -75,12 +75,12 @@ export function withTrade(candidate: Candidate, env: Env, tf: ContextTimeframe, 
       // vor dem Einstieg: das Tor ohne Spread (der gilt an der Einstiegskerze); mit CRV unter 1 wartet eine Formation mit zweitem Einstieg auf die Umkehrkerze
       const gate = entryGate({ entry: input.entry, stop: input.stop, tp1: gateTp1 }, candidate.side);
       const lowerTf = lowerTfOf(env, tf);
-      const waits = gate === 'crv' && SECOND_ENTRY_FORMS.includes(candidate.code);
+      const waits = gate !== null && SECOND_ENTRY_FORMS.includes(candidate.code);
       if (gate) block = { by: gate, ...(waits ? { wait: true as const, ...(lowerTf ? { tf: lowerTf } : {}) } : {}) };
     }
   }
   // ohne Risiko (1214-A2.8): kein Einstieg; Stop und Ziel bleiben zur Anzeige. Sonst ohne Einstieg: alle Werte bleiben, es gibt keinen Stand
-  if (block?.by === 'noRisk') input = { ...input, entry: null, status: undefined, reason: { ...input.reason, entry: 'noRisk' } };
+  if (block?.by === 'noRisk' && !block.wait) input = { ...input, entry: null, status: undefined, reason: { ...input.reason, entry: 'noRisk' } };
   else if (block) input = { ...input, status: undefined };
   const fixed = run && isFixed(run) ? run : null;
   // Not-SL: nach dem Einstieg mit der ATR, die beim Einstieg bekannt war (Berührung in der Kerze: die Kerze davor; Einstieg am Schluss: die Einstiegskerze;

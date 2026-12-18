@@ -71,11 +71,28 @@ t75('entryGate: Risiko unter dem Spread → spread; genau der Spread → Einstie
   expect(entryGate({ entry: 1.23456, stop: 1.23456, tp1: 1.235, spread }, 'buy')).toBe('noRisk');
 });
 
-t75('openEntry: Spread der Einstiegskerze sperrt, genau der Spread eröffnet; der Grund verbraucht die Basis mit der Einstiegskerze (kein zweiter Einstieg)', () => {
-  const at = (spread: number) => envAt(ctxOf(h4Rows(), h1Rows(), (b) => (b[K].spread = spread)), AFTER);
-  const d: DirectEntry = { idx: K, by: 'touch', entry: 100, stop: 99, tp1: 103, second: true };
-  expect(openEntry(at(1.5), 'H4', 'buy', d)).toEqual({ open: false, block: { by: 'spread', endIdx: K, idx: K } });
-  expect(openEntry(at(1), 'H4', 'buy', d)).toMatchObject({ open: true, entry: 100, stop: 99, idx: K });
+t75('openEntry: genau der Spread eröffnet; ein Risiko unter dem Spread wartet auf die Umkehrkerze (1216-A14.2 = B), ohne sie bleibt die Basis im Aufbau', () => {
+  const at = (spread: number, rows = h1Rows()) => envAt(ctxOf(h4Rows(), rows, (b) => (b[K].spread = spread)), AFTER);
+  // Einstieg 100, Stop 97 (Risiko 3), Ziel 106: das CRV (2) lässt den direkten Einstieg zu; nur der Spread der Einstiegskerze sperrt
+  const d: DirectEntry = { idx: K, by: 'touch', entry: 100, stop: 97, tp1: 106, second: true };
+  expect(openEntry(at(3), 'H4', 'buy', d)).toMatchObject({ open: true, entry: 100, stop: 97, idx: K });
+  // Zustand 1: der Spread sperrt, keine Umkehrkerze → die Basis wartet (nicht verbraucht)
+  expect(openEntry(at(3.5, h1Rows({ engulf: false })), 'H4', 'buy', d)).toEqual({ open: false, block: { by: 'spread', wait: true, idx: K, tf: 'H1' } });
+  // Zustand 2: die Umkehrkerze (Schluss 99,15, Stop 98,4, Risiko 0,75; ihre Kerze trägt keinen Spread) öffnet den Handel
+  expect(openEntry(at(3.5), 'H4', 'buy', d)).toEqual({ open: true, entry: 99.15, stop: 98.4, idx: 42, by: 'touch', reversal: { tf: 'H1', time: 169 * H1 } });
+  // das Tor misst neu: hat die Umkehrkerze selbst einen Spread über dem Risiko, schließt das Fenster in ihrer Kerze
+  const h4 = barsOf(h4Rows(), H4);
+  h4[K].spread = 3.5;
+  const h1 = barsOf(h1Rows(), H1);
+  h1[169].spread = 1;
+  const ctx = new FormationContext('TEST', { H4: h4, H1: h1 }, { trend: FIXTURE_TREND });
+  expect(openEntry(envAt(ctx, AFTER), 'H4', 'buy', d)).toEqual({ open: false, block: { by: 'spread', endIdx: 42, idx: K, tf: 'H1' } });
+});
+
+t75('openEntry: Stop auf dem Einstieg (kein Risiko) wartet ebenso auf die Umkehrkerze; ohne sie bleibt die Basis im Aufbau', () => {
+  const none: DirectEntry = { idx: K, by: 'touch', entry: 100, stop: 100, tp1: 103, second: true };
+  const flat: Row[] = Array.from({ length: 240 }, () => plain(100.5, 100.5));
+  expect(openEntry(envAt(ctxOf(h4Rows(), flat), AFTER), 'H4', 'buy', none)).toEqual({ open: false, block: { by: 'noRisk', wait: true, idx: K, tf: 'H1' } });
 });
 
 t75('Zweiter Einstieg: mit der Umkehrkerze der tieferen ZE öffnet der Handel am Schluss des Engulf, Stop jenseits der Engulf-Zone, Einstiegskerze = ihre H4-Kerze', () => {
@@ -114,9 +131,9 @@ t75('Sperre durch eine Regel (veto, 1216-A14.1.2): auch bei CRV über 1 kein dir
   const target = h1Rows({ engulf: false });
   target[165] = [99.5, 106.1, 99.4, 99.5];
   expect(openEntry(envAt(ctxOf(h4Rows(), target), AFTER), 'H4', 'buy', { ...good, veto: '2618-10' })).toEqual({ open: false, block: { by: 'veto', rule: '2618-10', endIdx: 41, idx: K, tf: 'H1' } });
-  // Spread und fehlendes Risiko bleiben, was sie sind (1216-A14.2 ist eine eigene Entscheidung)
+  // Spread an der Berührung zusätzlich zur Regel: die Umkehrkerze öffnet, ohne sie wartet die Basis (1216-A14.2 = B)
   const spread = envAt(ctxOf(h4Rows(), h1Rows(), (b) => (b[K].spread = 5)), AFTER);
-  expect(openEntry(spread, 'H4', 'buy', { ...good, veto: '2618-10' })).toEqual({ open: false, block: { by: 'spread', endIdx: K, idx: K } });
+  expect(openEntry(spread, 'H4', 'buy', { ...good, veto: '2618-10' })).toMatchObject({ open: true, entry: 99.15, stop: 98.4, idx: 42 });
 });
 
 t75('Zweiter Einstieg ohne Kerzen der tieferen ZE: das Fenster schließt mit Ziel oder Stop der H4-Kerzen, eine Umkehrkerze gibt es nicht', () => {

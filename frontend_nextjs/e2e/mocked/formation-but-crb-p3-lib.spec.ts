@@ -34,17 +34,19 @@ type Tf = (typeof LADDER)[number]['tf'];
 type Check = typeof checkButCandidate;
 type Frames = Partial<Record<Frame, Row[]>>;
 
-const contextOf = (tf: Tf, own: Row[], others: Frames, rules?: FormationRules) => {
-  const bars: ContextInput = { [tf]: barsOf(own, STEP[tf]) };
+const contextOf = (tf: Tf, own: Row[], others: Frames, rules?: FormationRules, spread?: { idx: number; value: number }) => {
+  const ownBars = barsOf(own, STEP[tf]);
+  if (spread) ownBars[spread.idx].spread = spread.value;
+  const bars: ContextInput = { [tf]: ownBars };
   for (const k of Object.keys(others) as Frame[]) bars[k] = barsOf(others[k]!, STEP[k]);
   return new FormationContext('TEST', bars, { trend: FIXTURE_TREND, ...(rules ? { rules } : {}) });
 };
 
 /** Prüft die Punkte `at` einer Kauf-Formation aus `own` in `tf`; `others` sind die weiteren geladenen Zeiteinheiten */
-function runIn(check: Check, own: Row[], at: At, tf: Tf, others: Frames = {}, buy = true, rules?: FormationRules): Candidate {
+function runIn(check: Check, own: Row[], at: At, tf: Tf, others: Frames = {}, buy = true, rules?: FormationRules, spread?: { idx: number; value: number }): Candidate {
   const point = (key: 'x' | 'a' | 'b' | 'c' | 'd', high: boolean) => ({ time: at[key]! * STEP[tf], price: high === buy ? own[at[key]!][1] : own[at[key]!][2] });
   const pts = { tf, x: point('x', false), a: point('a', true), b: point('b', false), c: point('c', true), d: point('d', false) };
-  return check(contextOf(tf, own, others, rules), END, pts);
+  return check(contextOf(tf, own, others, rules, spread), END, pts);
 }
 
 /** Langer Zug C → D: gleichmäßige Kerzen, RSI(7) am D im Extrem, die Berührung ist die Kerze von D */
@@ -91,6 +93,18 @@ for (const f of FORMS) {
   const A = f.points[1];
 
   test.describe(`${f.code}: Einstieg (SIG-05)`, () => {
+    f.tag(`${f.code}: Spread der Berührungskerze über dem Risiko (1216-A14.2 = B): kein Einstieg an der Berührung, im Aufbau; die Umkehrkerze öffnet den Handel`, () => {
+      const rows = plainRows(f.points);
+      const direct = runIn(f.check, rows, AT, 'H4', lowerOf('H4', D, null, AT).frames);
+      expect(trade(direct)).toEqual([rows[AT.d!][2], AT.d]);
+      const spread = { idx: AT.d!, value: (direct.trade!.stop! - direct.trade!.entry!) * 1.5 * (direct.side === 'buy' ? -1 : 1) };
+      const waiting = runIn(f.check, rows, AT, 'H4', lowerOf('H4', D, null, AT).frames, true, undefined, spread);
+      expect([waiting.verdict, waiting.trade!.entry, waiting.trade!.reason.entry]).toEqual(['forming', null, 'spread.wait']);
+      const entered = runIn(f.check, rows, AT, 'H4', lowerOf('H4', D, AT.d!, AT).frames, true, undefined, spread);
+      expect([entered.verdict, entered.trade!.blocked, entered.trade!.entryIdx]).toEqual(['valid', undefined, AT.d]);
+      expect(entered.trade!.entry).not.toBe(rows[AT.d!][2]);
+    });
+
     for (const { tf } of LADDER) {
       f.tag(`${f.code} ${tf}: RSI am D im Extrem → Einstieg an der Berührung, auch mit Umkehrkerze`, () => {
         const rows = plainRows(f.points);

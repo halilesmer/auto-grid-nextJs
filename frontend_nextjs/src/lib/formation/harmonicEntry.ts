@@ -15,11 +15,11 @@ import { ABCD_PARAMS, type CandleTimeframe, type ContextTimeframe, type HARMONIC
 import { buildEnv, lowerTfOf, touches, type Env } from './reasons';
 import { reversalAt, strongEngulfs } from './reversal';
 import { rsiExtreme } from './sig';
-import { emergencyStopOf, fibPrice, targetEnd } from './trade';
+import { emergencyStopOf, entryGate, fibPrice, targetEnd } from './trade';
 import { tradeStatusOf } from './tradeStatus';
 import { harmonicFreeze, harmonicStop, harmonicTrade, type FibRun, type HarmonicFreeze, type TradeInput, withTrade } from './tradeApply';
 import { TRADE_RULES, type Candidate, type CheckState, type FormationBar, type Side } from './types';
-import { SIG38_NO_TRADE, SIG38_WAIT, sig38Blocks, type XabcdShape } from './xabcd';
+import { NORISK_WAIT, SIG38_NO_TRADE, SIG38_WAIT, SPREAD_WAIT, sig38Blocks, type XabcdShape } from './xabcd';
 
 export interface HarmonicEntry {
   /** Handelsblock; null: die Umkehrkerze steht, aber das Ziel liegt schon hinter ihrem Schluss (wie AB=CD, Entscheidung 4): kein Handelsblock */
@@ -119,6 +119,17 @@ function barAt(bars: readonly FormationBar[], time: number): number {
 }
 
 /**
+ * Sperrt das Einstiegs-Tor (Spread der Berührungskerze, kein Risiko) den Einstieg an der Berührung, ist das der Grund der Wartezeile (1216-A14.2 = B); sonst null.
+ * Das CRV bleibt außen vor: bei Harmoniken ist es eine eigene Entscheidung (kein zweiter Einstieg).
+ */
+export function touchGateWait(bars: FormationBar[], side: Side, input: TradeInput, idx: number): string | null {
+  if (input.entry === null || input.stop === null) return null;
+  const gate = entryGate({ entry: input.entry, stop: input.stop, tp1: null, spread: bars[idx]?.spread }, side);
+  if (gate === 'spread') return SPREAD_WAIT;
+  return gate === 'noRisk' ? NORISK_WAIT : null;
+}
+
+/**
  * @param dTarget D-Level, `tol` Pip-Toleranz der Berührung, `reached` D-Level erreicht, `rule` ID der Bedingung, auf die ein nicht erreichtes D wartet
  */
 export function harmonicEntry(
@@ -146,9 +157,13 @@ export function harmonicEntry(
   if (vetoed && mode === 'rsi') return { ...none, input: SIG38_NO_TRADE, rsi };
   if (atTouch && !vetoed) {
     const stop = harmonicStop(a, freeze, o.targets.stop);
+    const touchInput = harmonicTrade(a, d, true, o.targets, o.reachedRule, freeze);
+    // 1216-A14.2 = B: sperrt das Tor (Spread, kein Risiko) den Einstieg an der Berührung, wartet die Formation auf die Umkehrkerze; „nur RSI“ kennt keine
+    const gateWait = mode === 'rsi' ? null : touchGateWait(bars, side, touchInput, freeze.idx);
+    if (gateWait) return entryByTurn(env, tf, s, o.targets, freeze.idx, gateWait, rsi, true);
     return {
       ...none,
-      input: harmonicTrade(a, d, true, o.targets, o.reachedRule, freeze),
+      input: touchInput,
       run: { entryIdx: freeze.idx, from: a.price, targets: o.targets },
       lines: { freeze, stop },
       fibEnd: targetEnd(a.price, d.price, stop),

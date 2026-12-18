@@ -16,6 +16,11 @@ frm('veto, Fenster geschlossen (kein wait): Untertitel ist die Regel, eigener Hi
   expect(blockedKeys({ by: 'veto', rule: '2618-10', endIdx: 41 })).toEqual({ sub: 'rule', hint: 'formation.trade.status.none.veto.hint' });
 });
 
+frm('Spread und kein Risiko wartend (1216-A14.2 = B): eigener Untertitel und Hinweis; nach geschlossenem Fenster wie vorher', () => {
+  expect(blockedKeys({ by: 'spread', wait: true })).toEqual({ sub: 'formation.trade.status.wait.sub.spread', hint: 'formation.trade.status.wait.spread.hint' });
+  expect(blockedKeys({ by: 'noRisk', wait: true })).toEqual({ sub: 'formation.trade.status.wait.sub.noRisk', hint: 'formation.trade.status.wait.noRisk.hint' });
+});
+
 frm('die übrigen Gründe bleiben wie vorher', () => {
   expect(blockedKeys({ by: 'crv', wait: true })).toEqual({ sub: 'formation.trade.status.wait.sub', hint: 'formation.trade.status.wait.hint' });
   expect(blockedKeys({ by: 'crv', endIdx: 4 })).toEqual({ sub: 'formation.trade.status.none.crv', hint: 'formation.trade.status.none.hint' });
