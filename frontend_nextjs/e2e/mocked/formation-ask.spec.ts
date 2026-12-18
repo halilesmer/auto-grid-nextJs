@@ -1,6 +1,7 @@
 /**
- * Frage „Formasyonlar aransın mı?“ (Plan 1114-A1): der Chart kommt zuerst, die Suche läuft erst nach „Evet“ im Hintergrund.
- * FRM-48 Formationssuche auf Nachfrage
+ * Formationssuche von Hand je Produkt und Zeiteinheit (Plan 1218-A1): kein Auto-Start beim Öffnen, kein „aransın mı?“, Suche je (Produkt, Zeiteinheit),
+ * Knopf „tümünde ara“ mit Stopp, Suche je Favorit-Zeile, Alarm-Produkte (Glocke) werden weiter von selbst gesucht.
+ * FRM-48 Formationssuche von Hand
  */
 import type { Page } from '@playwright/test';
 import { msg } from '../fixtures/i18n';
@@ -12,193 +13,169 @@ test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('gri
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H4`;
 const ratesOf = (worker: MockWorker) => worker.calls.filter((c) => c.path === `/api/market/${DEMO_ID}/rates`);
 const scanTfs = (worker: MockWorker) => ratesOf(worker).map((c) => c.query.get('timeframe'));
-/** Ergebnis der Suche (1117-C1.2 A): ein Abzeichen in der Formationsreihe statt einer Meldung über den Bedienelementen */
 const found = (page: Page) => page.getByTestId('formation-found');
-/** Hinweis der Formationsreihe ohne Kandidaten (1117-C1.1 A): data-state searching | none | off */
 const formsNote = (page: Page) => page.getByTestId('formation-forms-empty');
+const tfState = (page: Page, tf: string) => page.getByTestId(`timeframe-${tf}`).locator('[data-state]');
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-/**
- * Warten auf das Ende einer vollen Suche (vier Zeiteinheiten, alle Formationen): auf dem CI-Runner läuft sie neben der Favoritensuche
- * in einem zweiten Web Worker und braucht dort mehr als die 7 s des Standard-Expects (Mac ≈ 0,7 s). Gleicher Wert wie chart-dock-formation.
- */
+/** Full search (four timeframes, all formations): on the CI runner it needs more than the 7 s of the standard expect (Mac ≈ 0.7 s) */
 const SCAN_WAIT = { timeout: 30_000 };
-// Die Suche darf 30 s brauchen, danach folgen noch Schritte (Abzeichen 8 s): der Test braucht mehr als die 30 s des Standards
 test.setTimeout(60_000);
 
-test.describe('FRM-48 Formationssuche auf Nachfrage', () => {
-  test('Der Chart kommt vor der Frage, vor „Evet“ geht keine Suchanfrage los; „Evet“ sucht im Hintergrund und meldet einmal', { tag: '@FRM-48' }, async ({ page, worker }) => {
+test.describe('FRM-48 Formationssuche von Hand', () => {
+  test('Beim Öffnen keine Suche und keine Frage; die vier Zeiteinheiten zeigen „–“, der Suchknopf steht in der Reihe', { tag: '@FRM-48' }, async ({ page, worker }) => {
     await page.goto(URL);
-    const ask = page.getByTestId('formation-ask');
-    await expect(ask).toBeVisible();
-    await expect(ask).toContainText(msg('formation.ask.question', { symbol: 'EURUSD' }));
     await expect(page.getByTestId('analysis-chart')).toBeVisible();
+    await expect(page.getByTestId('formation-scan')).toBeVisible();
+    await expect(page.getByTestId('formation-scan')).toHaveAccessibleName(msg('formation.manual.search.aria', { symbol: 'EURUSD', tf: 'H4' }));
+    for (const tf of ['M15', 'H1', 'H4', 'D1']) await expect(tfState(page, tf)).toHaveAttribute('data-state', 'none');
+    // No rozet on the timeframes without a formation search
+    for (const tf of ['M1', 'M5', 'M30', 'W1', 'MN']) await expect(page.getByTestId(`timeframe-${tf}`).locator('[data-state]')).toHaveCount(0);
+    await page.waitForTimeout(1500);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', '');
-    // Nur die Kerzen des Charts (H4) wurden geholt, keine Suchanfrage für D1/H1/M15
+    // Only the candles of the chart (H4); the old question is gone
     expect([...new Set(scanTfs(worker))]).toEqual(['H4']);
-    expect(await noOverflow(page)).toBe(true);
-    // Vor der Antwort wurde nichts gesucht: kein „keine Formation“ (1117-C1.1)
+    await expect(page.getByTestId('formation-ask')).toHaveCount(0);
     await expect(formsNote(page)).toHaveCount(0);
+    expect(await noOverflow(page)).toBe(true);
+  });
 
-    await page.getByTestId('formation-ask-yes').click();
+  test('Ein Klick sucht nur diese Zeiteinheit: Abzeichen, Ergebnis einmal, die anderen Zeiteinheiten bleiben „–“; „Yeniden ara“ ersetzt den Knopf', { tag: '@FRM-48' }, async ({ page, worker }) => {
+    void worker;
+    await page.goto(URL);
+    await page.getByTestId('formation-scan').click();
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
-    await expect(ask).toHaveCount(0);
-    // Kontext plus M5 als tiefere Zeiteinheit von M15 (1208-A6.3.3)
-    expect(new Set(scanTfs(worker))).toEqual(new Set(['D1', 'H4', 'H1', 'M15', 'M5']));
-    // Das Ergebnis steht als Abzeichen in der Formationsreihe; keine Meldung unten, die Bedienelemente verdeckt (1117-C1.2)
+    await expect(tfState(page, 'H4').or(page.getByTestId('timeframe-H4').getByTestId('hit-badge'))).toBeVisible();
+    await expect(page.getByTestId('timeframe-H4').locator('[data-state="none"]')).toHaveCount(0);
+    for (const tf of ['M15', 'H1', 'D1']) await expect(tfState(page, tf)).toHaveAttribute('data-state', 'none');
+    await expect(page.getByTestId('formation-scan')).toHaveCount(0);
+    await expect(page.getByTestId('formation-rescan')).toBeVisible();
     await expect(found(page)).toBeVisible();
     await expect(found(page)).toContainText('H4');
-    await expect(page.getByRole('status').filter({ hasText: 'EURUSD' })).toHaveCount(0);
-    // Nach 8 s geht das Abzeichen weg; die stille Neusuche zeigt es nicht noch einmal
     await expect(found(page)).toHaveCount(0, { timeout: 12_000 });
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-runs', /^[1-9]/);
-    await expect(found(page)).toHaveCount(0);
+    // Another timeframe: not searched, its own button; searching it leaves H4 as it is
+    await page.getByTestId('timeframe-H1').click();
+    await expect(page.getByTestId('formation-scan')).toBeVisible();
+    await page.getByTestId('formation-scan').click();
+    await expect(page.getByTestId('timeframe-H1').locator('[data-state="none"]')).toHaveCount(0, SCAN_WAIT);
+    await expect(page.getByTestId('formation-rescan')).toBeVisible(SCAN_WAIT);
+    await expect(tfState(page, 'D1')).toHaveAttribute('data-state', 'none');
   });
 
-  test('„Hayır“: keine Suche, im Kopf bleibt „Formasyon ara“, ein Klick sucht ohne neue Frage; ein anderes Symbol fragt neu', { tag: '@FRM-48' }, async ({ page, worker }) => {
-    await page.goto(URL);
-    await page.getByTestId('formation-ask-no').click();
-    await expect(page.getByTestId('formation-ask')).toHaveCount(0);
-    const search = page.getByTestId('formation-ask-search');
-    await expect(search).toBeVisible();
-    await expect(search).toContainText(msg('formation.ask.search'));
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', '');
-    expect([...new Set(scanTfs(worker))]).toEqual(['H4']);
-    // Nicht gesucht heißt nicht „keine Formation“ (1117-C1.1)
-    await expect(formsNote(page)).toHaveAttribute('data-state', 'off');
-    await expect(formsNote(page)).toHaveText(msg('chart.formation.notSearched'));
-
-    await search.click();
-    await expect(page.getByTestId('formation-ask')).toHaveCount(0);
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
-    await expect(search).toHaveCount(0);
-
-    // Neues Symbol: die Antwort gilt nicht weiter
-    await page.goto(`/chart?account=${DEMO_ID}&symbol=XAUUSD&tf=H4`);
-    await expect(page.getByTestId('formation-ask')).toContainText(msg('formation.ask.question', { symbol: 'XAUUSD' }));
-  });
-
-  test('Favorit: keine Frage, die Suche startet nach den Kerzen von selbst und meldet', { tag: '@FRM-48' }, async ({ page, worker }) => {
-    worker.state.favorites[DEMO_ID] = ['EURUSD'];
-    await page.goto(URL);
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
-    await expect(page.getByTestId('formation-ask')).toHaveCount(0);
-    await expect(found(page)).toBeVisible();
-  });
-
-  test('Während der Suche steht „Formasyonlar aranıyor…“ in der Reihe, nie „keine Formation“ und keine Leiste über dem Chart; danach die Knöpfe', { tag: '@FRM-48' }, async ({ page, worker }) => {
+  test('Koşullar paneli: aranmamış zaman diliminde kutu + düğme, dört zaman dilimi çipi; çip kendi zaman dilimini arar', { tag: '@FRM-48' }, async ({ page, worker }) => {
     void worker;
-    // Die Suchanfrage M15 wird gehalten: die Suche läuft sichtbar lange
+    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
+    await page.goto(URL);
+    const box = page.getByTestId('conditions-not-searched');
+    await expect(box).toBeVisible();
+    await expect(box).toContainText(msg('formation.manual.panel.title', { symbol: 'EURUSD', tf: 'H4' }));
+    await expect(box).toContainText(msg('formation.manual.panel.text'));
+    await expect(page.getByTestId('conditions-scan')).toContainText(msg('formation.manual.panel.button', { tf: 'H4' }));
+    await expect(page.getByTestId('conditions-tf-chips').getByRole('button')).toHaveCount(4);
+    await page.getByTestId('tf-chip-D1').click();
+    await expect(page.getByTestId('tf-chip-D1')).not.toHaveAttribute('data-state', 'none', SCAN_WAIT);
+    await expect(page.getByTestId('tf-chip-H4')).toHaveAttribute('data-state', 'none');
+    await page.getByTestId('conditions-scan').click();
+    await expect(page.getByTestId('conditions-not-searched')).toHaveCount(0, SCAN_WAIT);
+  });
+
+  test('Link mit form=: arama o ürün/zaman dilimi için otomatik sayılır', { tag: '@FRM-48' }, async ({ page, worker }) => {
+    void worker;
+    await page.goto(`${URL}&form=ABCD`);
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
+    await expect(page.getByTestId('formation-form-ABCD')).toBeVisible();
+    await expect(tfState(page, 'H1')).toHaveAttribute('data-state', 'none');
+  });
+
+  test('Favoriler: satır aramasının dört zaman dilimi, „tümünde ara“ ile durdurma, zil açık ürün kendiliğinden aranır', { tag: '@FRM-48' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    worker.state.favorites[DEMO_ID] = ['EURUSD', 'XAUUSD', 'GBPUSD'];
+    // GBPUSD has the bell on: the alarm search looks for it by itself
+    await page.addInitScript(([key, value]) => {
+      localStorage.setItem(key as string, JSON.stringify(value));
+      localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' }));
+    }, ['grid-robot-formation-alarm', { enabled: [`${DEMO_ID}|GBPUSD`], rules: {}, favoritesEnabled: [] }] as const);
+    await page.goto(URL);
+    await page.getByTestId('chart-rail-favorites').click();
+    const row = (symbol: string) => page.locator(`[data-testid="favorites-row"][data-symbol="${symbol}"]`).getByTestId('favorites-row-scan');
+    await expect(row('EURUSD')).toBeVisible();
+    // Auto only for the bell product (all four timeframes), not for the other favorites
+    await expect(row('GBPUSD')).toHaveAttribute('data-state', /done|stale/, SCAN_WAIT);
+    await expect(row('EURUSD')).toHaveAttribute('data-state', 'none');
+    await expect(row('XAUUSD')).toHaveAttribute('data-state', 'none');
+    // One row: its four timeframes
+    await row('XAUUSD').click();
+    await expect(row('XAUUSD')).toHaveAttribute('data-state', /done|stale/, SCAN_WAIT);
+    await expect(row('EURUSD')).toHaveAttribute('data-state', 'none');
+    // Search all: the progress shows n/N and a click stops it
+    const all = page.getByTestId('favorites-scan-all');
+    await expect(all).toBeVisible();
+    // EURUSD is not loaded yet: hold its M15 candles, so that the run stays visible
     let release = () => {};
     const gate = new Promise<void>((r) => { release = r; });
     await page.route(/\/api\/market\/[^/]+\/rates\?.*timeframe=M15/, async (route) => { await gate; await route.fallback(); });
-    // Jeder Text des Hinweises wird mitgeschrieben, auch wenn er nur ein Bild lang steht
-    await page.addInitScript(() => {
-      const seen: string[] = [];
-      (window as unknown as { __notes: string[] }).__notes = seen;
-      new MutationObserver(() => {
-        const el = document.querySelector('[data-testid="formation-forms-empty"]');
-        const text = el ? `${el.getAttribute('data-state')}:${el.textContent}` : '';
-        if (text && seen.at(-1) !== text) seen.push(text);
-      }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
-    });
-    await page.goto(URL);
-    await page.getByTestId('formation-ask-yes').click();
-    await expect(formsNote(page)).toHaveAttribute('data-state', 'searching');
-    await expect(formsNote(page)).toHaveText(msg('chart.formation.searching'));
-    // 1216-A2.1: the search shows only in the row (and in the card); the strip over the chart is only for the question and an error
-    await expect(page.getByTestId('formation-ask-running')).toHaveCount(0);
-    await expect(page.getByTestId('formation-ask')).toHaveCount(0);
+    await all.click();
+    await expect(page.getByTestId('favorites-scan-progress')).toContainText('/3');
+    await page.getByTestId('favorites-scan-stop').click();
     release();
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
-    // Ohne gültige Formation wählt die Seite keine; die Reihe zeigt dann die Knöpfe der gezählten Formationen oder das Menü „Diğer N aday“ (1215-A1)
-    await expect(page.locator('[data-testid^="formation-form-"], [data-testid="formation-forms-more"]').first()).toBeVisible();
-    const notes = await page.evaluate(() => (window as unknown as { __notes: string[] }).__notes);
-    expect(notes.filter((n) => n.includes(msg('chart.formation.noneTf')))).toEqual([]);
+    await expect(page.getByTestId('favorites-scan-all')).toBeVisible();
+    await expect(page.getByTestId('favorites-scan-stop')).toHaveCount(0);
   });
 
-  // 1216-A2.3: a remembered result shows only with consent; with consent it shows at once, the own search runs behind it
-  test('Gemerktes Ergebnis nur mit Freigabe: ohne Antwort nichts aus dem Speicher, nach „Evet“ sofort', { tag: '@FRM-48' }, async ({ page, worker }) => {
-    void worker;
-    const page$ = page.getByTestId('chart-page');
-    const symbol = page.getByTestId('formation-symbol').getByRole('combobox');
+  test('„Tümünde ara“ bis zum Ende: jede Zeile gesucht, Zähler weg', { tag: '@FRM-48' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    worker.state.favorites[DEMO_ID] = ['EURUSD', 'XAUUSD'];
+    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
     await page.goto(URL);
-    await page.getByTestId('formation-ask-yes').click();
-    await expect(page$).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
-    // Another product is searched: the answer for EURUSD is gone (1114-A1.3), its result stays in the memory of the tab. With "Hayır" the chart
-    // would keep the EURUSD candles (no request for XAUUSD) and find the own result again at once, without the memory
-    await symbol.fill('XAUUSD');
-    await page.getByRole('option', { name: /XAUUSD/ }).click();
-    await expect(page.getByTestId('formation-ask')).toContainText(msg('formation.ask.question', { symbol: 'XAUUSD' }));
-    await page.getByTestId('formation-ask-yes').click();
-    await expect(page$).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
-    await expect(page$).toHaveAttribute('data-scan-memory', 'false');
-    // From now on a new search cannot end: what the chart shows comes from the memory
-    let release = () => {};
-    const gate = new Promise<void>((r) => { release = r; });
-    await page.route(/\/api\/market\/[^/]+\/rates\?.*timeframe=M15/, async (route) => { await gate; await route.fallback(); });
-    await symbol.fill('EURUSD');
-    await page.getByRole('option', { name: /EURUSD/ }).click();
-    await expect(page.getByTestId('formation-ask')).toContainText(msg('formation.ask.question', { symbol: 'EURUSD' }));
-    await expect(page$).toHaveAttribute('data-scan-memory', 'false');
-    await expect(page$).toHaveAttribute('data-scan-ms', '');
-    await expect(formsNote(page)).toHaveCount(0);
-    await page.getByTestId('formation-ask-yes').click();
-    await expect(page$).toHaveAttribute('data-scan-memory', 'true');
-    await expect(page$).toHaveAttribute('data-scan-ms', /^\d+$/);
-    // The remembered candidates stand in the row: no note, neither "searching" nor "none"
-    await expect(formsNote(page)).toHaveCount(0);
-    release();
-    await expect(page$).toHaveAttribute('data-scan-memory', 'false', SCAN_WAIT);
+    await page.getByTestId('chart-rail-favorites').click();
+    await page.getByTestId('favorites-scan-all').click();
+    for (const symbol of ['EURUSD', 'XAUUSD']) await expect(page.locator(`[data-testid="favorites-row"][data-symbol="${symbol}"]`).getByTestId('favorites-row-scan')).toHaveAttribute('data-state', /done|stale/, { timeout: 45_000 });
+    await expect(page.getByTestId('favorites-scan-stop')).toHaveCount(0);
   });
 
-  test('Telefon bleibt vorerst wie vorher: Ergebnis als Meldung unten mit „Göster“, kein Abzeichen, alter Hinweis', { tag: '@FRM-48' }, async ({ page, worker }) => {
+  test('Telefon bleibt vorerst wie vorher: Ergebnis als Meldung unten mit „Göster“, kein Abzeichen', { tag: '@FRM-48' }, async ({ page, worker }) => {
     void worker;
-    // Halil 2026-11-17: „telefonlar icin UI tarafini simdi yapmayalim“ – 1117-C1.1/C1.2 gelten nur ab 30 rem Kopfbreite
+    // Halil 2026-11-17: „telefonlar icin UI tarafini simdi yapmayalim“
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(URL);
-    await page.getByTestId('formation-ask-yes').click();
+    await page.getByTestId('formation-scan').click();
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
     const done = page.getByRole('status').filter({ hasText: msg('formation.ask.done', { symbol: 'EURUSD' }) });
     await expect(done).toHaveCount(1);
-    await expect(done.getByRole('button', { name: msg('formation.ask.show') })).toBeVisible();
     await expect(found(page)).toHaveCount(0);
     expect(await noOverflow(page)).toBe(true);
   });
-  test('Adreste bilinen formasyon (form=): soru yok, grafikten sonra arka planda aranır, bitişte rozet gelir', { tag: '@FRM-48' }, async ({ page, worker }) => {
-    await page.goto(`${URL}&form=ABCD`);
-    await expect(page.getByTestId('formation-ask')).toHaveCount(0);
-    await expect(page.getByTestId('analysis-chart')).toBeVisible();
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
-    // Kontext plus M5 als tiefere Zeiteinheit von M15 (1208-A6.3.3)
-    expect(new Set(scanTfs(worker))).toEqual(new Set(['D1', 'H4', 'H1', 'M15', 'M5']));
-    await expect(found(page)).toBeVisible();
-    await expect(page.getByTestId('formation-form-ABCD')).toBeVisible();
-    expect(new globalThis.URL(page.url()).searchParams.get('form')).toBe('ABCD');
-  });
 
-  test('form= ohne Wert oder unbekannt: die Frage kommt wie sonst, keine Suche', { tag: '@FRM-48' }, async ({ page, worker }) => {
-    await page.goto(`${URL}&form=NOPE`);
-    await expect(page.getByTestId('formation-ask')).toBeVisible();
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', '');
-    expect([...new Set(scanTfs(worker))]).toEqual(['H4']);
-  });
-
-  test('Ohne form= fragt die Seite wie bisher; nach „Hayır“ startet ein später in die Adresse geschriebenes form= keine Suche', { tag: '@FRM-48' }, async ({ page, worker }) => {
+  test('1218-A5.1 Tek durum: zili açık ürün arka planda arandıysa grafikte dört zaman dilimi aranmış görünür, "Son arama" saati dolu', { tag: '@FRM-48' }, async ({ page, worker }) => {
+    worker.state.favorites[DEMO_ID] = ['EURUSD'];
+    await page.addInitScript(([key, value]) => localStorage.setItem(key as string, JSON.stringify(value)), ['grid-robot-formation-alarm', { enabled: [`${DEMO_ID}|EURUSD`], rules: {}, favoritesEnabled: [] }] as const);
     await page.goto(URL);
-    await expect(page.getByTestId('formation-ask')).toBeVisible();
-    await page.getByTestId('formation-ask-no').click();
-    await page.evaluate(() => { history.pushState(null, '', `${location.pathname}${location.search}&form=ABCD`); });
-    await expect(page.getByTestId('formation-ask-search')).toBeVisible();
-    await page.waitForTimeout(1500);
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', '');
-    expect([...new Set(scanTfs(worker))]).toEqual(['H4']);
+    // No click: the alarm search (FormationScanRunner) searched the product; the chart reads the same marks
+    await expect(page.getByTestId('formation-rescan')).toBeVisible(SCAN_WAIT);
+    for (const tf of ['M15', 'H1', 'H4', 'D1']) await expect(page.getByTestId(`timeframe-${tf}`).locator('[data-state="none"]')).toHaveCount(0);
+    await expect(page.getByTestId('formation-scan')).toHaveCount(0);
+    await page.getByTestId('formation-rescan').hover();
+    const tip = page.getByRole('tooltip');
+    await expect(tip).toContainText(msg('formation.manual.again.hint', { symbol: 'EURUSD', tf: 'H4', last: '' }).split('\n')[0]);
+    await expect(tip).not.toContainText(msg('formation.manual.never'));
   });
+});
 
-  test('Link-Freigabe gilt nur für das Symbol beim Öffnen: ein anderes Symbol fragt neu', { tag: '@FRM-48' }, async ({ page, worker }) => {
+test.describe('FRM-48 Eski sonuç (1218-A5.2)', () => {
+  // 10:05 UTC: far from a candle boundary of H4 whatever the broker offset (whole hours)
+  test.use({ fakeNow: '2026-12-16T10:05:00Z' });
+
+  test('M15 sonucu M15 mumuyla, H4 sonucu H4 mumuyla eskir; her M15 mumunda değil', { tag: '@FRM-48' }, async ({ page, worker }) => {
     void worker;
-    await page.goto(`${URL}&form=ABCD`);
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
-    await page.evaluate(() => { history.pushState(null, '', `/chart${location.search.replace('EURUSD', 'XAUUSD')}`); });
-    await expect(page.getByTestId('formation-ask')).toContainText(msg('formation.ask.question', { symbol: 'XAUUSD' }));
+    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
+    await page.goto(URL);
+    await page.getByTestId('tf-chip-M15').click();
+    await expect(page.getByTestId('tf-chip-M15')).toHaveAttribute('data-state', /done|stale/, SCAN_WAIT);
+    await page.getByTestId('tf-chip-H4').click();
+    await expect(page.getByTestId('tf-chip-H4')).toHaveAttribute('data-state', /done|stale/, SCAN_WAIT);
+    await expect(page.getByTestId('tf-chip-M15')).toHaveAttribute('data-state', 'done');
+    // 20 minutes later: a new M15 candle closed, no new H4 candle
+    await page.clock.fastForward(20 * 60 * 1000);
+    await expect(page.getByTestId('tf-chip-M15')).toHaveAttribute('data-state', 'stale', { timeout: 15_000 });
+    await expect(page.getByTestId('tf-chip-H4')).toHaveAttribute('data-state', 'done');
   });
 });

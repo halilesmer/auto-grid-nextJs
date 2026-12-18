@@ -25,6 +25,8 @@ interface FavoritesScanState {
   /** Alle Produkte gelten als nicht gesucht (z. B. nach einem Wechsel des Trendpfads): der nächste Prüfschritt sucht sie neu */
   invalidate: (accountId: string) => void;
   put: (accountId: string, symbol: string, formed: FormedHit[], at: number, gap: ScanGap | null) => void;
+  /** 1218-A1: a search of some timeframes only: the hits of these timeframes change, the others stay */
+  putTf: (accountId: string, symbol: string, tfs: readonly string[], formed: FormedHit[], at: number, gap: ScanGap | null) => void;
   setProgress: (accountId: string, progress: { done: number; total: number } | null) => void;
   addMs: (accountId: string, ms: number, restart?: boolean) => void;
   applySnapshot: (accountId: string, snapshot: Pick<FavoritesScanState, 'results' | 'gaps' | 'doneAt' | 'lastRunAt'>) => void;
@@ -51,6 +53,15 @@ export const useFavoritesScanStore = create<FavoritesScanState>((set, get) => ({
       if (gap) gaps[symbol] = gap;
       else delete gaps[symbol];
       return { results: { ...s.results, [symbol]: formed }, gaps, doneAt: { ...s.doneAt, [symbol]: at }, lastRunAt: Date.now() };
+    }),
+  putTf: (accountId, symbol, tfs, formed, at, gap) =>
+    set((s) => {
+      if (s.accountId !== accountId) return s;
+      const gaps = { ...s.gaps };
+      if (gap) gaps[symbol] = gap;
+      else delete gaps[symbol];
+      const kept = (s.results[symbol] ?? []).filter((h) => !tfs.includes(h.tf));
+      return { results: { ...s.results, [symbol]: [...kept, ...formed.filter((h) => tfs.includes(h.tf))] }, gaps, doneAt: { ...s.doneAt, [symbol]: at }, lastRunAt: Date.now() };
     }),
   setProgress: (accountId, progress) => set((s) => (s.accountId === accountId ? { progress } : s)),
   addMs: (accountId, ms, restart = false) => set((s) => (s.accountId === accountId ? { scanMs: (restart ? 0 : (s.scanMs ?? 0)) + ms } : s)),

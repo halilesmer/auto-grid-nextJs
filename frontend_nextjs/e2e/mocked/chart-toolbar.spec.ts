@@ -151,11 +151,6 @@ test('Verknüpfte Ansichten und Tabs teilen Zeichnungen; Trennen stellt privaten
   await second.goto(URL);
   await expect(second.getByTestId('drawing-toolbar')).toBeVisible();
   await expect(second.getByRole('button', { name: msg('cw.rail.link'), exact: true })).toHaveAttribute('aria-pressed', 'true');
-  // The answer "Evet" of the page fixture is an init script of `page` only: the second tab asks. The question strip lies over the top
-  // left of the chart where drawLine clicks (since 1216-A2.2 no chip above it pushes it down; with the wider Linux font of CI the strip
-  // reaches the pixel). Answer first, so that the click goes to the chart
-  await second.getByTestId('formation-ask-no').click();
-  await expect(second.getByTestId('formation-ask')).toHaveCount(0);
   await drawLine(second, 60);
   await expect.poll(() => storedDrawings(page, true)).toHaveLength(3);
   await second.reload();

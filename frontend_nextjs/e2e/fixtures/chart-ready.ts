@@ -18,7 +18,9 @@ import { expect } from './test';
  */
 export async function chartReady(page: Page) {
   await expect(page.getByTestId('analysis-chart')).toHaveAttribute('data-bars', /^[1-9]\d*$/);
-  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-rates-ready', 'true');
+  // 1218-A1: only a formation timeframe (M15, H1, H4, D1; default H4) loads the candles of the other timeframes (a search starts by hand and there is no search button elsewhere)
+  const tf = new URL(page.url()).searchParams.get('tf') ?? 'H4';
+  if (['M15', 'H1', 'H4', 'D1'].includes(tf)) await expect(page.getByTestId('chart-page')).toHaveAttribute('data-rates-ready', 'true');
   const signature = () => page.getByTestId('analysis-chart').evaluate((el) => {
     const rows = [...el.querySelectorAll('table tr')].map((row) => Math.round(row.getBoundingClientRect().height));
     const box = el.getBoundingClientRect();

@@ -2,7 +2,7 @@
 
 import { systemRsiOf } from '@/lib/chart-workspace/oscStandard';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { PanelRight, ScanSearch } from 'lucide-react';
+import { PanelRight } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { TimeframeSelect } from '@/components/analysis/chart/TimeframeSelect';
@@ -32,9 +32,9 @@ import { useChartOverlays } from '@/components/chart-workspace/ContextOverlays';
 import { useDock } from '@/components/chart-workspace/dock/DockProvider';
 import { FormationDrawingsToggle } from '@/components/chart-workspace/FormationDrawingsToggle';
 import { TrendToggle } from '@/components/chart-workspace/TrendToggle';
-import { FavoritesAddButton, FavoritesSidebar } from '@/components/formation/FavoritesSidebar';
+import { FavoritesAddButton, FavoritesScanAllButton, FavoritesSidebar } from '@/components/formation/FavoritesSidebar';
 import { FormationActions } from '@/components/formation/FormationActions';
-import { FormationAskStrip } from '@/components/chart-page/FormationAskStrip';
+import { FormationScanControl } from '@/components/chart-page/FormationScanControl';
 import { FormationAsOf, FormationAsOfSteps, useCompact } from '@/components/formation/FormationAsOf';
 import { FormationConditions } from '@/components/formation/FormationConditions';
 import { FavoritesForms, FavoritesModes, FavoritesTimeframes } from '@/components/formation/FormationFavoritesBar';
@@ -56,7 +56,11 @@ import { useFavorites } from '@/hooks/useFavorites';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useFormationAlarm } from '@/hooks/useFormationAlarm';
 import { useChartAlarmMenu } from '@/components/formation/SymbolAlarmMenu';
-import { useFormationAsk, useFormationAskStatus, type AskResult } from '@/hooks/useFormationAsk';
+import { scanTrendKey } from '@/lib/formation/scanMemory';
+import { snapshot as alarmSnapshot } from '@/lib/formation/alarmStore';
+import { runAllFavorites } from '@/lib/formation/manualRun';
+import { manualScope, manualSymbolKey, MANUAL_TFS, tfState, type TfState } from '@/lib/formation/manualScan';
+import { marksOf, useManualScanStore } from '@/store/useManualScanStore';
 import { useFormationScan } from '@/hooks/useFormationScan';
 import { useFavoritesView } from '@/hooks/useFavoritesView';
 import { useFormationSidebar, type CardTab } from '@/hooks/useFormationSidebar';
@@ -151,7 +155,14 @@ const FOUND_MS = 8000;
 const EMPTY_NOTE = { searching: 'chart.formation.searching', none: 'chart.formation.noneTf', off: 'chart.formation.notSearched' } as const satisfies Record<EmptyNote['state'], MessageKey>;
 
 /** Ergebnis als Meldung (8 s, „Göster“ öffnet die Formationskarte): nur noch auf dem Telefon, bis dessen Darstellung entschieden ist */
-function announceToast(symbol: string, result: AskResult, onShow: () => void) {
+/** Result of a manual search of the chart: all candidates and the ones on the searched timeframe */
+interface FoundResult {
+  count: number;
+  tf: ContextTimeframe;
+  tfCount: number;
+}
+
+function announceToast(symbol: string, result: FoundResult, onShow: () => void) {
   toast.success(translate('formation.ask.doneCount', { count: result.count, tf: result.tf, tfCount: result.tfCount }), {
     title: translate('formation.ask.done', { symbol }),
     duration: FOUND_MS,
@@ -160,22 +171,19 @@ function announceToast(symbol: string, result: AskResult, onShow: () => void) {
 }
 
 /**
- * 1117-C1.1 A: „keine Formation“ erst nach einer fertigen Suche. Davor „wird gesucht“, auch bevor die Anfragen starten
- * (Freigabe da, Kerzen oder Uhr noch nicht); ohne Suche („Hayır“) „nicht gesucht“; vor der Antwort und bei Fehler nichts.
+ * 1117-C1.1 A, seit 1218-A1 je (Produkt, Zeiteinheit): „keine Formation“ erst nach einer fertigen Suche dieser Zeiteinheit. Während der Suche
+ * „wird gesucht“; ohne Suche steht kein Hinweis, sondern der Suchknopf (FormationScanControl).
  */
 function emptyNoteState(
-  scan: { error: string | null; scanAt: number | null; loading: boolean; hasGaps: boolean },
-  ask: { confirmed: boolean; answered: 'yes' | 'no' | null },
+  state: TfState,
+  scan: { error: string | null; scanAt: number | null; loading: boolean },
   /** Telefon: wie vor 1117 („keine Formation“, sobald nicht geladen wird); dort ist noch nichts entschieden */
   phone: boolean,
 ): EmptyNote['state'] | null {
+  if (state === 'none') return null;
+  if (state === 'scanning') return 'searching';
   if (phone) return scan.loading ? null : 'none';
-  if (scan.error) return null;
-  if (scan.scanAt !== null && !scan.loading) return 'none';
-  if (scan.loading) return 'searching';
-  // Bestätigt, aber nichts zu suchen: ein Stand vor der ersten M15-Kerze (Lückenhinweis steht daneben)
-  if (ask.confirmed) return scan.hasGaps ? 'none' : 'searching';
-  return ask.answered === 'no' ? 'off' : null;
+  return scan.error ? null : 'none';
 }
 
 /**
@@ -257,39 +265,103 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   // FRM-79: MT5-Pozisyonları (30 sn) ve eşleştirme; pencere "Formasyona bağla"
   useEnteredPositions();
   const [bindItem, setBindItem] = useState<Mt5Item | null>(null);
-  const askKey = scanSymbol ? `${accountId}|${scanSymbol.toUpperCase()}` : null;
-  const ask = useFormationAsk({ key: askKey, favoritesReady: favorites.ready, favorite: scanSymbol ? favorites.isFavorite(scanSymbol) : false, linkForm: urlForm !== null, chartReady: d1.data !== null || (ready && !isLoading && request === null && clockReady) });
-  // 1216-A2.3: once the search is allowed for the product, a result of this tab (an earlier visit, the favorites search) shows at once
-  const scan = useFormationScan(accountId, scanSymbol, offsetSec, clockReady, pastAt, ask.enabled, ask.confirmed);
-  // 1117-C1.2 A: das Ergebnis der ersten Suche steht 8 s als Abzeichen in der Formationsreihe, keine Meldung über den Bedienelementen
-  const [scanResult, setScanResult] = useState<(AskResult & { key: string }) | null>(null);
+  // 1218-A1: the search starts only by hand, per product and timeframe (the button of the row, the card, the favorites panel). The chart loads the candles
+  // of the product once a timeframe is searched (also those of the higher timeframes, for the context) but shows only the searched timeframes
+  const scope = manualScope(pastAt);
+  const symbolKeyOfScan = accountId && scanSymbol ? manualSymbolKey(accountId, scanSymbol, scope) : null;
+  const marks = useManualScanStore((st) => st.marks);
+  const chartTrigger = useManualScanStore((st) => (symbolKeyOfScan && st.chartPending[symbolKeyOfScan] ? (st.triggers[symbolKeyOfScan] ?? 0) : 0));
+  const symMarks = useMemo(() => (accountId && scanSymbol ? marksOf(marks, accountId, scanSymbol, scope) : {}), [marks, accountId, scanSymbol, scope]);
+  const anyMarked = Object.keys(symMarks).length > 0;
+  // Latch per symbol: the first candles are enough. A later reload of the chart (other timeframe, range) must not stop the search and start it again
+  const chartHere = d1.data !== null || (ready && !isLoading && request === null && clockReady);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  if (chartHere && symbolKeyOfScan && loadedKey !== symbolKeyOfScan) setLoadedKey(symbolKeyOfScan);
+  const chartReady = symbolKeyOfScan !== null && loadedKey === symbolKeyOfScan;
+  // 1216-A2.3: once a timeframe of the product is searched, its result of this tab (an earlier visit, the favorites search) shows at once
+  const scan = useFormationScan(accountId, scanSymbol, offsetSec, clockReady, pastAt, anyMarked && chartReady, anyMarked, chartTrigger);
+  // A mark without a result behind it (the result left the memory, e.g. after a change of the trend settings) counts as not searched
+  const hasData = scan.scanAt !== null;
+  // Stale marks need the clock: a minute tick, only while something is searched
+  const [clockTick, setClockTick] = useState(0);
+  useEffect(() => {
+    if (!anyMarked || pastAt !== null) return;
+    const timer = setInterval(() => setClockTick((n) => n + 1), 30_000);
+    return () => clearInterval(timer);
+  }, [anyMarked, pastAt]);
+  const tfStates = useMemo(() => {
+    void clockTick;
+    const nowSec = pastAt === null && offsetSec !== null ? now() : null;
+    return Object.fromEntries(MANUAL_TFS.map((x) => [x, tfState(symMarks[x], x, nowSec, hasData)])) as Record<ContextTimeframe, TfState>;
+  }, [symMarks, hasData, pastAt, offsetSec, now, clockTick]);
+  /** Searches the timeframes for the product of the chart (the chart does the work, see `useFormationScan`) */
+  const searchTfs = useCallback((tfs: readonly ContextTimeframe[]) => {
+    if (symbolKeyOfScan) useManualScanStore.getState().request(symbolKeyOfScan, tfs, true);
+  }, [symbolKeyOfScan]);
+  // New trend settings or rules ("Uygula ve yeniden tara"): the result of the old state is gone, so the timeframes that were searched are searched again with the new ones
+  const trendNow = useAnalysisPrefsStore((st) => scanTrendKey(st.trend, st.formationRules));
+  const lastTrend = useRef<string | null>(null);
+  useEffect(() => {
+    const before = lastTrend.current;
+    lastTrend.current = trendNow;
+    if (before === null || before === trendNow) return;
+    const searched = MANUAL_TFS.filter((x) => symMarks[x]?.status === 'done');
+    if (searched.length > 0) searchTfs(searched);
+  }, [trendNow, symMarks, searchTfs]);
+  // A link with a known formation (`form=`, 1118) counts as the request for that timeframe: once per page, for the product that was open then
+  const linkSearched = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (linkSearched.current !== undefined || !symbolKeyOfScan || !contextTf) return;
+    linkSearched.current = urlForm !== null ? symbolKeyOfScan : null;
+    if (urlForm !== null) useManualScanStore.getState().request(symbolKeyOfScan, [contextTf], true);
+  }, [symbolKeyOfScan, contextTf, urlForm]);
+  // A search of the chart ended: the marks of this request get the time of the result (a failure takes them back), and the result shows for 8 s
+  const [scanResult, setScanResult] = useState<(FoundResult & { key: string }) | null>(null);
   // Telefon (Dock-Kap unter 30 rem) bleibt vorerst wie vorher: Meldung unten statt Abzeichen, alter Hinweis (Halil 2026-11-17: „telefonlar icin UI tarafini simdi yapmayalim“).
   // Der DockProvider liegt in ChartPage, also unter diesem Bauteil: DockPhone meldet den Wert von dort herauf (vor dem ersten Anstrich)
   const [phone, setPhone] = useState(false);
-  const askPhase = useFormationAskStatus(ask, {
-    symbol: scanSymbol,
-    scan,
-    tf: contextTf ?? 'H4',
-    onDone: (result) => {
-      if (!askKey || !scanSymbol) return;
-      if (phone) announceToast(scanSymbol, result, () => sidebar.showCard('conditions'));
-      else setScanResult({ ...result, key: askKey });
-    },
-  });
+  const pendingChart = useManualScanStore((st) => (symbolKeyOfScan ? st.chartPending[symbolKeyOfScan] === true : false));
+  const hitsRef = useRef(scan.hits);
+  useEffect(() => { hitsRef.current = scan.hits; });
+  useEffect(() => {
+    if (!symbolKeyOfScan || !scanSymbol || !pendingChart) return;
+    const store = useManualScanStore.getState();
+    const asked = MANUAL_TFS.filter((x) => store.marks[`${symbolKeyOfScan}|${x}`]?.status === 'scanning');
+    if (asked.length === 0) return;
+    if (scan.error && chartTrigger > 0) {
+      // The marks stay without a result (they count as not searched, so the button shows again); the candles stay loaded, so the error of the search stays on screen until the next try
+      store.finish(symbolKeyOfScan, asked, 0);
+      return;
+    }
+    if (chartTrigger === 0 || scan.settledTrigger < chartTrigger || scan.scanAt === null || scan.loading) return;
+    store.finish(symbolKeyOfScan, asked, scan.scanAt);
+    // The other searched timeframes of the product move to the newer result too: it is one search over all timeframes
+    store.refresh(symbolKeyOfScan, scan.scanAt);
+    const tfNow = asked[0];
+    const result = { count: hitsCount(hitsRef.current, {}), tf: tfNow, tfCount: hitsCount(hitsRef.current, { tf: tfNow }) };
+    if (phone) announceToast(scanSymbol, result, () => sidebar.showCard('conditions'));
+    else setScanResult({ ...result, key: symbolKeyOfScan });
+    // A favorite shows the result in the favorites panel, too (live only)
+    if (pastAt === null && accountId && favorites.isFavorite(scanSymbol)) useFavoritesScanStore.getState().putTf(accountId, scanSymbol, asked, formedHits(hitsRef.current), scan.scanAt, null);
+  }, [symbolKeyOfScan, scanSymbol, pendingChart, chartTrigger, scan.settledTrigger, scan.scanAt, scan.loading, scan.error, phone, pastAt, accountId, favorites, sidebar]);
   useEffect(() => {
     if (!scanResult) return;
     const timer = setTimeout(() => setScanResult(null), FOUND_MS);
     return () => clearTimeout(timer);
   }, [scanResult]);
-  const foundNow = !phone && scanResult && scanResult.key === askKey ? scanResult : null;
-  // 1117-C1.1 A: „keine Formation“ erst nach einer fertigen Suche. Davor „wird gesucht“ (auch bevor die Anfragen starten), ohne Suche „nicht gesucht“
-  const emptyState = emptyNoteState(scan, ask, phone);
-  const formsWithHits = useMemo(() => (contextTf ? SCAN_FORMATIONS.filter((x) => scan.hits.some((h) => h.form === x && h.tf === contextTf)) : []), [scan.hits, contextTf]);
+  const foundNow = !phone && scanResult && scanResult.key === symbolKeyOfScan ? scanResult : null;
+  // 1117-C1.1 A, seit 1218-A1 je Zeiteinheit: „keine Formation“ erst nach einer fertigen Suche; davor „wird gesucht“, ohne Suche der Suchknopf
+  const stateNow: TfState = contextTf ? tfStates[contextTf] : 'none';
+  const emptyState = emptyNoteState(stateNow, scan, phone);
+  // Only the searched timeframes show their candidates (the context of the higher ones is loaded but not shown)
+  const shownTfs = useMemo(() => new Set(MANUAL_TFS.filter((x) => tfStates[x] === 'done' || tfStates[x] === 'stale' || (tfStates[x] === 'scanning' && (symMarks[x]?.savedAt ?? 0) > 0))), [tfStates, symMarks]);
+  const hits = useMemo(() => scan.hits.filter((h) => shownTfs.has(h.tf)), [scan.hits, shownTfs]);
+  const formsWithHits = useMemo(() => (contextTf ? SCAN_FORMATIONS.filter((x) => hits.some((h) => h.form === x && h.tf === contextTf)) : []), [hits, contextTf]);
   // A formation without a candidate on this timeframe has no button: the first one with a badge (else with any candidate) is shown instead
   // 1215-A1.1: without a `form` in the address the leftmost formation with a valid match is selected; none valid: nothing is selected (1215-A1.2)
-  const entryForm = contextTf ? (SCAN_FORMATIONS.find((x) => formState(scan.hits, x, contextTf)?.state === 'valid') ?? null) : null;
+  const entryForm = contextTf ? (SCAN_FORMATIONS.find((x) => formState(hits, x, contextTf)?.state === 'valid') ?? null) : null;
   const form: ScanFormation | null = urlForm && formsWithHits.includes(urlForm) ? urlForm : entryForm;
-  const list = useMemo(() => (contextTf && form ? scan.hits.filter((h) => h.form === form && h.tf === contextTf) : []), [scan.hits, form, contextTf]);
+  const list = useMemo(() => (contextTf && form ? hits.filter((h) => h.form === form && h.tf === contextTf) : []), [hits, form, contextTf]);
   const [pickedId, setPicked] = useState<string | null>(null);
   const hit = list.find((h) => `${h.form}-${h.tf}` === pickedId) ?? list[0] ?? null;
   // „İşleme girdim“ (FRM-77): Pillen, Ballon, Füllung der Emirs; die Kerzen des Charts rechnen den Stand beim Schreiben nach
@@ -298,7 +370,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const enteredCard = useEnteredCard({
     symbol: scanSymbol,
     // Ein Rückblick füllt keine Emirs: nur der heutige Stand der Suche
-    hits: pastAt === null ? scan.hits : NO_HITS,
+    hits: pastAt === null ? hits : NO_HITS,
     bars: contextTf && pastAt === null ? (ratesData?.bars as unknown as FormationBar[] | undefined) : undefined,
     barsTf: contextTf,
     price: enteredPrice,
@@ -307,7 +379,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     onShowConditions: () => sidebar.showCard('conditions'),
   });
   // FRM-79: die Treffer der Chart-Suche sind Kandidaten für den MT5-Abgleich (nicht im Rückblick)
-  const scanHitsNow = pastAt === null ? scan.hits : NO_HITS;
+  const scanHitsNow = pastAt === null ? hits : NO_HITS;
   useEffect(() => {
     if (scanSymbol && !scan.loading) useEnteredMt5Store.getState().offerHits(scanSymbol, scanHitsNow);
   }, [scanSymbol, scan.loading, scanHitsNow]);
@@ -407,8 +479,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const added = useMemo<ScanFormation[]>(() => (addedState.key === addedKey ? addedState.forms : []), [addedState, addedKey]);
   const setAdded = (next: ScanFormation[]) => setAddedState({ key: addedKey, forms: next });
   const others = useMemo(
-    () => (contextTf ? added.filter((x) => x !== form).flatMap((x) => { const best = formState(scan.hits, x, contextTf); return best ? [best.hit] : []; }) : []),
-    [added, form, scan.hits, contextTf],
+    () => (contextTf ? added.filter((x) => x !== form).flatMap((x) => { const best = formState(hits, x, contextTf); return best ? [best.hit] : []; }) : []),
+    [added, form, hits, contextTf],
   );
   const atr = useMemo(() => {
     return hit ? (scan.atr[hit.tf] ?? null) : null;
@@ -431,7 +503,16 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const historyRules = useAnalysisPrefsStore((s) => s.formationRules);
   const historySettings = useMemo<HistorySettings>(() => ({ trend: historyTrend, entryRule: entryRuleOn(), rules: historyRules }), [historyTrend, historyRules]);
   const scanSlot = useFavoritesScanStore((s) => Object.values(s.doneAt).reduce((a, b) => Math.max(a, b), 0));
-  useFormationHistorySync({ active: favorites.ready && favorites.symbols.length > 0 && sidebar.favoritesOpen, accountId, symbols: favorites.symbols, settings: historySettings, offsetSec, tick: scanSlot });
+  // 1218-A5.3: the record refreshes on its own M15 schedule while the list is open; it no longer depends on a favorites search (those are searched by hand now)
+  const [historySlot, setHistorySlot] = useState(0);
+  useEffect(() => {
+    if (!sidebar.favoritesOpen) return;
+    const update = () => setHistorySlot(Math.floor(now() / 900) * 900);
+    update();
+    const timer = setInterval(update, 30_000);
+    return () => clearInterval(timer);
+  }, [sidebar.favoritesOpen, now]);
+  useFormationHistorySync({ active: favorites.ready && favorites.symbols.length > 0 && sidebar.favoritesOpen, accountId, symbols: favorites.symbols, settings: historySettings, offsetSec, tick: historySlot });
   const historyCopy = useFormationHistoryStore((s) => (accountId ? s.caches[accountId]?.byKey[setKeyOf(historySettings)] : undefined));
   // 1207-A3.3: the browser copy can be old when the list opens (the sync runs only while it is open); open trades count only from a copy read after that moment
   const listOpenedAt = useFormationHistoryStore((s) => (accountId ? (s.activeSince[`${accountId}|${setKeyOf(historySettings)}`] ?? null) : null));
@@ -541,6 +622,18 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
         forms: <FavoritesForms results={results} scope={formScope} filter={filter} onForm={pickFavoriteForm} />,
       }
     : null;
+  // Only in the e2e build (NEXT_PUBLIC_E2E_SWITCHES) and only when the test fixture asks: the favorites are searched by hand (1218-A1), tests need their results
+  const favoritesKeyForTests = favorites.symbols.join('|');
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_E2E_SWITCHES !== '1' || !(window as unknown as { __e2eScanFavorites?: boolean }).__e2eScanFavorites) return;
+    if (!accountId || !favorites.ready || !favoritesKeyForTests) return;
+    // The alarm search looks for its own products (bell, "Alle Favoriten"): the tests of the alarm count those searches, so they stay out
+    const alarm = alarmSnapshot();
+    const own = new Set(alarm.enabled);
+    const byAlarm = alarm.favoritesEnabled.includes(accountId);
+    const symbols = favoritesKeyForTests.split('|').filter((x) => !byAlarm && !own.has(`${accountId}|${x}`));
+    if (symbols.length > 0) void runAllFavorites(accountId, symbols, offsetSec);
+  }, [accountId, favorites.ready, favoritesKeyForTests, offsetSec]);
   const alarm = useFormationAlarm(accountId);
   // Rechtsklick auf die freie Chartfläche: Alarm für das Produkt des Charts (1202-A3, M12)
   const chartAlarm = useChartAlarmMenu(accountId, accepted);
@@ -563,12 +656,13 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     setPicked(null);
     setView({ tf: next });
   };
-  const tfCounts = useMemo(() => Object.fromEntries(CONTEXT_TIMEFRAMES.map((x) => [x, hitsCount(scan.hits, { tf: x })])) as Partial<Record<ChartTimeframe, number>>, [scan.hits]);
+  const tfCounts = useMemo(() => Object.fromEntries(CONTEXT_TIMEFRAMES.map((x) => [x, hitsCount(hits, { tf: x })])) as Partial<Record<ChartTimeframe, number>>, [hits]);
+  const tfCountsCtx = tfCounts as Partial<Record<ContextTimeframe, number>>;
 
   // 1216-A12: card "Formasyonlar" (formation × timeframe strip of the product); stays open when the product changes, the content follows
   const [stripOpen, setStripOpen] = useState(false);
   const stripBtnRef = useRef<HTMLButtonElement>(null);
-  const stripData = useMemo(() => stripRows(formedHits(scan.hits)), [scan.hits]);
+  const stripData = useMemo(() => stripRows(formedHits(hits)), [hits]);
   const stripTotal = CONTEXT_TIMEFRAMES.reduce((sum, x) => sum + (tfCounts[x] ?? 0), 0);
   const stripTotals = { D1: tfCounts.D1 ?? 0, H4: tfCounts.H4 ?? 0, H1: tfCounts.H1 ?? 0, M15: tfCounts.M15 ?? 0 };
   /** A cell of the card: the chart goes to its timeframe and shows only this formation (as the history row and the formation name do) */
@@ -621,7 +715,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     <>
       {foundBadge}
       <FormationForms
-        hits={scan.hits}
+        hits={hits}
         tf={contextTf}
         form={form}
         onForm={(next) => {
@@ -644,6 +738,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
         emptyNote={emptyState ? { state: emptyState, text: t(EMPTY_NOTE[emptyState]) } : undefined}
         optionHint={({ form: name, count }) => t('formation.form.optionTf.hint', { form: name, count })}
       />
+      {scanSymbol && <FormationScanControl state={stateNow} symbol={scanSymbol} tf={contextTf} lastAt={symMarks[contextTf]?.savedAt || null} onSearch={() => searchTfs([contextTf])} />}
     </>
   ) : (
     <>
@@ -713,7 +808,6 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
           <DataQualityBanner missing={dailyMissing ?? data.missing} dbFull={ratesData.dbFull} loadedFrom={ratesData.from} calendar={calendar !== null} limit={d1.data?.older === 'limit'} />
         </div>
       )}
-      <FormationAskStrip phase={askPhase} symbol={urlSymbol ?? ''} onYes={ask.yes} onNo={ask.no} onRetry={ask.retry} />
       {d1.loading && <p className="rounded-lg bg-background/95 p-2 text-sm text-muted-foreground">{t('analysis.chart.loading')}</p>}
     </>
   );
@@ -742,16 +836,17 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const conditionsNode = formationTf ? (
     <>
     <EnteredChoose symbol={scanSymbol} digits={scan.digits} />
-    <FormationConditions entered={enteredCandidates} price={enteredPrice} list={list} hit={hit} loading={scan.loading} tf={favTf} digits={scan.digits} active={active} onSelect={(h) => { setScaleFocus(viewKeyOf(h.tf)); setPicked(`${h.form}-${h.tf}`); }} onActive={setActive} nowSec={now} noneSelected={form === null && formsWithHits.length > 0} />
+    <FormationConditions entered={enteredCandidates} price={enteredPrice} list={list} hit={hit} loading={scan.loading} tf={favTf} digits={scan.digits} active={active} onSelect={(h) => { setScaleFocus(viewKeyOf(h.tf)); setPicked(`${h.form}-${h.tf}`); }} onActive={setActive} nowSec={now} noneSelected={form === null && formsWithHits.length > 0} manual={scanSymbol ? { symbol: scanSymbol, tf: contextTf, states: tfStates, counts: tfCountsCtx, onSearch: (x) => searchTfs([x]) } : undefined} />
     </>
   ) : (
     <p className="px-3 py-2 text-xs text-muted-foreground" data-testid="conditions-off-tf">{t('chart.formation.offTf')}</p>
   );
   const focusSymbol = () => document.querySelector<HTMLInputElement>('[data-testid="formation-symbol"] input')?.focus();
-  const favoritesAdd = <FavoritesAddButton onAdd={focusSymbol} />;
+  const favoritesAdd = <><FavoritesScanAllButton accountId={accountId} favorites={favorites.symbols} offsetSec={offsetSec} /><FavoritesAddButton onAdd={focusSymbol} /></>;
   const favoritesNode = (
     <FavoritesSidebar
       accountId={accountId}
+      offsetSec={offsetSec}
       favorites={favorites.symbols}
       rows={rows}
       ages={favAges}
@@ -802,16 +897,16 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     <ChartPage
       title={t('nav.chart')}
       testId="chart-page"
-      pageProps={{ 'data-scan-ms': scan.scanMs ?? '', 'data-scan-runs': scan.scanRuns, 'data-rates-ready': scan.ratesReady ? 'true' : 'false', 'data-scan-memory': scan.fromMemory ? 'true' : 'false', 'data-favorites-scan-ms': favoritesScanMs ?? '' }}
+      pageProps={{ 'data-scan-ms': pendingChart ? '' : (scan.scanMs ?? ''), 'data-scan-runs': scan.scanRuns, 'data-rates-ready': scan.ratesReady ? 'true' : 'false', 'data-scan-memory': scan.fromMemory ? 'true' : 'false', 'data-favorites-scan-ms': favoritesScanMs ?? '' }}
       panelCount={wide ? ((sidebar.cardOpen ? 1 : 0) + (sidebar.favoritesOpen ? 1 : 0)) as 0 | 1 | 2 : 0}
       topBar={
         <ChartTopBar
           account={chrome.account}
           target={symbolSelect}
-          timeframes={<TimeframeSelect value={timeframe} onChange={onTimeframe} options={CHART_TIMEFRAMES} counts={tfCounts} trailing={<StripButton buttonRef={stripBtnRef} open={stripOpen} total={stripTotal} onToggle={() => setStripOpen((v) => !v)} />} />}
+          timeframes={<TimeframeSelect value={timeframe} onChange={onTimeframe} options={CHART_TIMEFRAMES} counts={tfCounts} states={tfStates} trailing={<StripButton buttonRef={stripBtnRef} open={stripOpen} total={stripTotal} onToggle={() => setStripOpen((v) => !v)} />} />}
           forms={forms}
           range={chrome.range}
-          tools={<>{askPhase === 'declined' && <Button size="xs" variant="ghost" hint={t('formation.ask.search.hint')} data-testid="formation-ask-search" onClick={ask.yes}><ScanSearch size={13} aria-hidden="true" />{t('formation.ask.search')}</Button>}{formationActions}<LicenseInfo /></>}
+          tools={<>{formationActions}<LicenseInfo /></>}
         />
       }
       surface={
@@ -911,7 +1006,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
             onTab={sidebar.selectCardTab}
             conditions={conditionsNode}
             favorites={favoritesNode}
-            favoritesAction={<FavoritesAddButton compact onAdd={focusSymbol} />}
+            favoritesAction={<><FavoritesScanAllButton compact accountId={accountId} favorites={favorites.symbols} offsetSec={offsetSec} /><FavoritesAddButton compact onAdd={focusSymbol} /></>}
             overview={overviewNode}
             trades={tradesNode}
             entered={enteredNode}
