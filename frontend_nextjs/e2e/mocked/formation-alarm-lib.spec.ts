@@ -9,7 +9,7 @@ import { parseRows, rowsValue } from '../../src/lib/formation/alarmRows';
 import { allState, effectiveRule, favoritesRule, getField, reportsNothing, setAll, setField } from '../../src/lib/formation/alarmScope';
 import { parseLocal } from '../../src/lib/formation/alarmStore';
 import type { ScanFormation, ScanHit } from '../../src/lib/formation/scan';
-import type { Verdict } from '../../src/lib/formation/types';
+import type { Check, CheckState, Verdict } from '../../src/lib/formation/types';
 
 const frm = (name: string, body: () => void) => test(name, { tag: '@FRM-27' }, body);
 
@@ -39,6 +39,20 @@ frm('Wechsel von im Aufbau auf gültig mit Zielpunkt meldet beides in einer Meld
   expect(next.notices[0]).toMatchObject({ form: 'ABCD', tf: 'H4', side: 'buy', events: ['valid', 'target'] });
   // derselbe Stand im übernächsten Lauf: keine Doppelmeldung
   expect(run([hit({ verdict: 'valid', target: true })], next.memory).notices).toEqual([]);
+});
+
+// Doppeltop/-boden: H2 ist der äußerste Docht seit N und steht schon mit der ersten Kerze nach N; erreicht ist er erst mit CDT-05 ☑ (1218-A7)
+frm('Doppelboden meldet den Zielpunkt H2 erst, wenn H2 die Zone erreicht (CDT-05)', () => {
+  const cdt = (reached: CheckState) => {
+    const h = hit({ form: 'CDT', tf: 'H1', verdict: 'forming', target: true });
+    return { ...h, candidate: { ...h.candidate, checks: [{ id: 'CDT-05', kind: 'required', status: 'confirmed', state: reached, drawings: [] } satisfies Check] } };
+  };
+  const base = run([hit({ form: 'CDT', tf: 'H1', verdict: 'forming', target: false })], {}, true);
+  const early = run([cdt('unmet')], base.memory);
+  expect(early.notices).toEqual([]);
+  const reached = run([cdt('met')], early.memory);
+  expect(reached.notices.map((n) => n.events)).toEqual([['target']]);
+  expect(run([cdt('met')], reached.memory).notices).toEqual([]);
 });
 
 frm('Zielpunkt ohne Gültigkeit meldet nur den Zielpunkt, die Gültigkeit später einzeln', () => {

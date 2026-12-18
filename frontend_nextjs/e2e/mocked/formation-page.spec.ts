@@ -1142,7 +1142,7 @@ test.describe('FRM-27 Formationsalarm', () => {
     await enable(page);
     await remembered(page, 'EURUSD');
     await advance(page, worker, NOW);
-    await expect(page.getByText(msg('formation.alarm.notice.many', { count: 5 }))).toBeVisible();
+    await expect(page.getByText(msg('formation.alarm.notice.many', { count: 4 }))).toBeVisible();
     await expect(alarmShow(page)).toHaveCount(0);
   });
 
@@ -1152,8 +1152,8 @@ test.describe('FRM-27 Formationsalarm', () => {
     await enable(page);
     await remembered(page, 'EURUSD');
     await advance(page, worker, NOW);
-    // Die Fixture liefert beim Übergang von FORMING_NOW zu NOW fünf neue gültige oder bis zum Zielpunkt gelaufene Treffer
-    await expect(page.getByText(msg('formation.alarm.notice.many', { count: 5 }))).toBeVisible();
+    // Die Fixture liefert beim Übergang von FORMING_NOW zu NOW vier neue gültige oder bis zum Zielpunkt gelaufene Treffer (ABCD, Gartley, Bat, Crab); das Doppeltop hat H2, aber H2 erreicht die Zone nicht (CDT-05 ☐, 1218-A7)
+    await expect(page.getByText(msg('formation.alarm.notice.many', { count: 4 }))).toBeVisible();
     await expect(page.getByText(gartley())).toHaveCount(0);
   });
 
@@ -1936,10 +1936,10 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
   test('Was bei geschlossener App entstand, kommt beim Öffnen als eine Sammelmeldung', { tag: '@FRM-30' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, NOW);
-    // Gemerkt ist ein leerer Stand: alles, was die Suche jetzt findet (die fünf Formationen der Fixture zum Zeitpunkt NOW), ist neu seit dem letzten Öffnen
+    // Gemerkt ist ein leerer Stand: alles, was die Suche jetzt findet (die vier Formationen der Fixture zum Zeitpunkt NOW; das Doppeltop meldet ohne CDT-05 keinen Zielpunkt, 1218-A7), ist neu seit dem letzten Öffnen
     await seed(page, { favoritesEnabled: [DEMO_ID], memory: { [`${DEMO_ID}|EURUSD`]: {} }, forms: ['ABCD', 'GAR', 'BAT', 'BUT', 'CRB', 'CYP', 'CDT'] });
     await page.goto(ALARM_URL);
-    await expect(page.getByText(msg('formation.alarm.notice.since', { count: 5 }))).toBeVisible();
+    await expect(page.getByText(msg('formation.alarm.notice.since', { count: 4 }))).toBeVisible();
     await expect(alarmShow(page)).toHaveCount(0);
     await expect(page.getByRole('button', { name: msg('formation.alarm.openFavorites'), exact: true })).toBeVisible();
     const [note] = await shown(page);
@@ -2403,10 +2403,10 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     serveFixture(worker, NOW);
     await seed(page, { favoritesEnabled: [DEMO_ID], memory: { [`${DEMO_ID}|EURUSD`]: {} }, forms: ['ABCD', 'GAR', 'BAT', 'BUT', 'CRB', 'CYP', 'CDT'] });
     await page.goto(`/chart?account=${DEMO_ID}`);
-    await expect(page.getByText(msg('formation.alarm.notice.since', { count: 5 }))).toBeVisible();
+    await expect(page.getByText(msg('formation.alarm.notice.since', { count: 4 }))).toBeVisible();
     await openHistory(page);
-    await expect(historyItems(page)).toHaveCount(5);
-    await expect(page.getByTestId('formation-alarm-history-group')).toHaveText(new RegExp(msg('formation.alarm.history.group.since', { count: 5 })));
+    await expect(historyItems(page)).toHaveCount(4);
+    await expect(page.getByTestId('formation-alarm-history-group')).toHaveText(new RegExp(msg('formation.alarm.history.group.since', { count: 4 })));
   });
 
   test('Verlauf löschen leert die Liste und lässt den gemerkten Stand stehen', { tag: '@FRM-32' }, async ({ page, worker }) => {

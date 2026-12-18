@@ -79,6 +79,16 @@ export function hitKey(symbol: string, hit: ScanHit): string {
 }
 
 /**
+ * Zielpunkt erreicht: der letzte Punkt steht. Beim Doppeltop/-boden steht H2 (äußerster Docht seit N) schon mit der ersten Kerze nach N;
+ * erreicht ist er erst, wenn H2 die Zone von H1 berührt (CDT-05 ☑, 1218-A7).
+ */
+export function finalPointReached(hit: ScanHit): boolean {
+  if (!(FINAL_POINT[hit.form] in hit.candidate.points)) return false;
+  if (hit.form !== 'CDT') return true;
+  return hit.candidate.checks.some((c) => c.id === 'CDT-05' && c.state === 'met');
+}
+
+/**
  * `baseline` true (Produkt ohne gemerkten Stand, z. B. gerade eingeschaltet) merkt den Stand still.
  * Abgewählte Ereignisse und Formationen werden ebenfalls gemerkt, damit späteres Einschalten nichts nachmeldet.
  * Ungültige Treffer lösen nichts aus; ein Treffer, der verschwindet, bleibt im Speicher (ein Flackern meldet nicht erneut).
@@ -102,7 +112,7 @@ export function evaluateAlarm(
     const beforeWatch = known ? (known.watch ?? watching) : false;
     const now: Seen = {
       valid: before.valid || hit.candidate.verdict === 'valid',
-      target: before.target || FINAL_POINT[hit.form] in hit.candidate.points,
+      target: before.target || finalPointReached(hit),
       watch: beforeWatch || watching,
     };
     touched[key] = now;
