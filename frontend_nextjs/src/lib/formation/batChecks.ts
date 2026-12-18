@@ -16,7 +16,7 @@ import { wideRange } from './indicators';
 import { defineStopTightening } from './tradeStatus';
 import { exemptFor, settle } from './settle';
 import { ABCD_PARAMS, BAT_PARAMS, HARMONIC_PARAMS, type ContextTimeframe } from './params';
-import { entryByTurn, withHarmonicTrade, type HarmonicEntry } from './harmonicEntry';
+import { entryByTurn, touchGateWait, withHarmonicTrade, type HarmonicEntry } from './harmonicEntry';
 import { frozenEntryDrawings, frozenStopDrawings, harmonicFreeze, harmonicStop, harmonicTargetEnd, harmonicTrade, withTrade, type HarmonicFreeze } from './tradeApply';
 import { dirSide, higherTrendTf, type Env } from './reasons';
 import {
@@ -165,7 +165,10 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   const stateAt = (id: string) => checks.find((k) => k.id === id)!.state;
   // 1216-A14.1.2: gesperrt, wartet die Formation auf die Umkehrkerze (wie Butterfly und Crab); die Sperre gilt mit allem, was an der Berührung bekannt war (`sig38VetoAtTouch`)
   const vetoed = sig38VetoAtTouch(env, tf, s, touch, stateAt('BAT-08'));
-  const turn = vetoed ? entryByTurn(env, tf, s, HARMONIC_PARAMS.targets, touch!.idx, SIG38_WAIT, null, false) : null;
+  // 1216-A14.2 = B: sperrt das Tor (Spread der Berührungskerze, kein Risiko) den Einstieg am D-Level, wartet die Formation ebenso auf die Umkehrkerze
+  const gateWait = !vetoed && touch ? touchGateWait(bars, side, harmonicTrade(a, d ?? null, reached, HARMONIC_PARAMS.targets, 'BAT-07', touch), touch.idx) : null;
+  const waitWhy = vetoed ? SIG38_WAIT : gateWait;
+  const turn = waitWhy && touch ? entryByTurn(env, tf, s, HARMONIC_PARAMS.targets, touch.idx, waitWhy, null, false) : null;
   const plain = vetoed ? null : touch;
   const freeze = turn ? (turn.lines?.freeze ?? null) : plain;
   // C-Bruch vor dem Einstieg (1213-A3); ohne Einstieg (gesperrt oder D nicht berührt) zählt jeder Wechsel nach C

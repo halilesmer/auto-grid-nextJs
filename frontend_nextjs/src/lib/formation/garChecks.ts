@@ -13,7 +13,7 @@ import { nearEdge } from './cdt';
 import { divergenceOf, rsiExtreme } from './sig';
 import { exemptFor, settle } from './settle';
 import { ABCD_PARAMS, FIB_PARAMS, GAR_PARAMS, HARMONIC_PARAMS, type ContextTimeframe } from './params';
-import { entryByTurn, withHarmonicTrade, type HarmonicEntry } from './harmonicEntry';
+import { entryByTurn, touchGateWait, withHarmonicTrade, type HarmonicEntry } from './harmonicEntry';
 import { frozenEntryDrawings, frozenStopDrawings, harmonicFreeze, harmonicStop, harmonicTargetEnd, harmonicTrade, withTrade, type HarmonicFreeze } from './tradeApply';
 import { dirSide, higherTrendTf, type Env } from './reasons';
 import {
@@ -163,7 +163,10 @@ export function evaluate(env: Env, tf: ContextTimeframe, s: XabcdShape, pip: num
   // Entscheidung nur zum Schluss der Berührungskerze (wie ABCD-27): ein eingegangener Handel verschwindet später nicht; ein am Einstieg verhinderter bleibt nach Regel B (1122-A3.2) verborgen.
   // 1216-A14.1.2: gesperrt, wartet die Formation auf die Umkehrkerze (wie Butterfly und Crab); die Sperre gilt mit allem, was an der Berührung bekannt war (`sig38VetoAtTouch`)
   const vetoed = sig38VetoAtTouch(env, tf, s, touch, stateOfId(checks, 'GAR-08'));
-  const turn = vetoed ? entryByTurn(env, tf, s, HARMONIC_PARAMS.targets, touch!.idx, SIG38_WAIT, null, false) : null;
+  // 1216-A14.2 = B: sperrt das Tor (Spread der Berührungskerze, kein Risiko) den Einstieg am D-Level, wartet die Formation ebenso auf die Umkehrkerze
+  const gateWait = !vetoed && touch ? touchGateWait(bars, side, harmonicTrade(a, d ?? null, reached, HARMONIC_PARAMS.targets, 'GAR-05', touch), touch.idx) : null;
+  const waitWhy = vetoed ? SIG38_WAIT : gateWait;
+  const turn = waitWhy && touch ? entryByTurn(env, tf, s, HARMONIC_PARAMS.targets, touch.idx, waitWhy, null, false) : null;
   const plain = vetoed ? null : touch;
   const freeze = turn ? (turn.lines?.freeze ?? null) : plain;
   // C-Bruch vor dem Einstieg (1213-A3); ohne Einstieg (gesperrt oder D nicht berührt) zählt jeder Wechsel nach C

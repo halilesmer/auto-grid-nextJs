@@ -207,9 +207,9 @@ export function openEntry(env: Env, tf: ContextTimeframe, side: Side, d: DirectE
   const signedReward = d.tp1 === null ? 0 : d.tp1 - d.entry;
   const reward = side === 'buy' ? signedReward : -signedReward;
   const canWait = d.second && d.tp1 !== null && reward > 0;
-  // Sperre durch eine Regel (`veto`): wie bei CRV unter 1 sucht der zweite Einstieg die Umkehrkerze; Spread und fehlendes Risiko bleiben, was sie sind (1216-A14.2)
-  const waits = canWait && (d.veto !== undefined ? gate === null || gate === 'crv' : gate === 'crv');
-  const by = d.veto !== undefined ? ('veto' as const) : ('crv' as const);
+  // Sperre durch eine Regel (`veto`) oder durch das Tor (CRV, Spread, kein Risiko; 1216-A14.2 = B): die Formation wartet, der zweite Einstieg sucht die Umkehrkerze und das Tor misst neu
+  const waits = canWait && (d.veto !== undefined || gate !== null);
+  const by = d.veto !== undefined ? ('veto' as const) : (gate ?? ('crv' as const));
   const rule = d.veto !== undefined ? { rule: d.veto } : {};
   if (!waits || d.tp1 === null) return { open: false, block: { by: gate ?? by, ...(gate ? {} : rule), endIdx: d.idx, idx: d.idx } };
   const lowerTf = lowerTfOf(env, tf);

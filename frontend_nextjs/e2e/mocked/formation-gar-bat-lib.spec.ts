@@ -32,9 +32,10 @@ const STEP = { D1, H4, H1, M15, M5 } as const;
 type Tf = keyof typeof STEP;
 type Code = 'GAR' | 'BAT';
 
-const ctxOf = (input: Partial<Record<Tf, Row[]>>, symbol = 'TEST') => {
+const ctxOf = (input: Partial<Record<Tf, Row[]>>, symbol = 'TEST', spread?: { tf: Tf; idx: number; value: number }) => {
   const bars: ContextInput = {};
   for (const tf of Object.keys(input) as Tf[]) bars[tf] = barsOf(input[tf]!, STEP[tf]);
+  if (spread) (bars[spread.tf] as unknown as { spread?: number }[])[spread.idx].spread = spread.value;
   return new FormationContext(symbol, bars, { trend: FIXTURE_TREND });
 };
 
@@ -61,6 +62,8 @@ interface Options {
   symbol?: string;
   /** ersetzt den Preis eines Punkts (Eingabe ohne Dochtspitze) */
   price?: Partial<Record<'x' | 'a' | 'b' | 'c' | 'd', number>>;
+  /** Spread einer Kerze der Formations-Zeiteinheit (Berührungskerze) */
+  spread?: { idx: number; value: number };
 }
 
 /** Prüft X, A, B, C (und D) einer Formation; `buy = false` für das Spiegelbild */
@@ -82,7 +85,7 @@ function run(code: Code, input: Partial<Record<Tf, Row[]>>, at: At = AT, options
     c: point('c', buy),
     ...(at.d === undefined ? {} : { d: point('d', !buy) }),
   };
-  const ctx = ctxOf(input, options.symbol);
+  const ctx = ctxOf(input, options.symbol, options.spread ? { tf, ...options.spread } : undefined);
   const result = code === 'GAR' ? checkGarCandidate(ctx, options.t ?? END, pts) : checkBatCandidate(ctx, options.t ?? END, pts);
   return result;
 }
@@ -573,6 +576,35 @@ test.describe('GAR und BAT: Abgrenzung, Urteil und Zeichnungen', () => {
     const c = run('BAT', { H4: BAT_BASE.slice(0, AT.d! + 1), H1: TURN_BAT });
     expect([c.verdict, c.trade!.entryIdx]).toEqual(['valid', AT.d]);
     expect(c.trade!.entry).not.toBeNull();
+  });
+
+  frm('Spread der Berührungskerze über dem Risiko (1216-A14.2 = B): kein Einstieg an der Berührung, die Bat wartet auf die Umkehrkerze, mit ihr steigt sie am Schluss ein', () => {
+    const at = { ...AT, d: 33 };
+    const rows = BAT_SLOW_D.slice(0, at.d + 1);
+    const direct = run('BAT', { H4: rows }, at);
+    expect([direct.verdict, direct.trade!.entryIdx, direct.trade!.blocked]).toEqual(['valid', 33, undefined]);
+    const risk = direct.trade!.entry! - direct.trade!.stop!;
+    const spread = { idx: 33, value: risk * 1.5 };
+    // Zustand 1: ohne Umkehrkerze wartet die Formation im Aufbau, der Handelsblock nennt den Grund
+    const waiting = run('BAT', { H4: rows, H1: lowerRows(at, 103.42, false) }, at, { spread });
+    expect([waiting.verdict, waiting.trade!.entry, waiting.trade!.reason.entry, waiting.trade!.blocked]).toEqual(['forming', null, 'spread.wait', undefined]);
+    // Zustand 2: mit der Umkehrkerze am D steigt sie an deren Schluss ein (Spread dieser Kerze: keiner)
+    const entered = run('BAT', { H4: rows, H1: lowerRows(at, 103.42, true) }, at, { spread });
+    expect([entered.verdict, entered.trade!.entryIdx, entered.trade!.blocked]).toEqual(['valid', 33, undefined]);
+    expect(entered.trade!.entry).not.toBeNull();
+    // genau der Spread eröffnet direkt
+    expect(run('BAT', { H4: rows }, at, { spread: { idx: 33, value: risk } }).trade!.entryIdx).toBe(33);
+  });
+
+  frm('Spread der Berührungskerze über dem Risiko (1216-A14.2 = B): auch die Gartley wartet auf die Umkehrkerze', () => {
+    const rows = zig([100, 130, 111.46, 122.92, 106.41], [18, 4, 4, 5], 3);
+    const at = { ...AT, d: 33 };
+    const risk = run('GAR', { H4: rows.slice(0, 34) }, at).trade!;
+    const value = (risk.entry! - risk.stop!) * 1.5;
+    const waiting = run('GAR', { H4: rows.slice(0, 34), H1: lowerRows(at, 106.41, false) }, at, { spread: { idx: 33, value } });
+    expect([waiting.verdict, waiting.trade!.entry, waiting.trade!.reason.entry]).toEqual(['forming', null, 'spread.wait']);
+    const entered = run('GAR', { H4: rows.slice(0, 34), H1: lowerRows(at, 106.41, true) }, at, { spread: { idx: 33, value } });
+    expect([entered.verdict, entered.trade!.entryIdx]).toEqual(['valid', 33]);
   });
 
   frm('Ohne vier Wendepunkte gibt es keine Formation: alles nicht messbar, im Aufbau', () => {

@@ -20,7 +20,8 @@ test.beforeEach(({ page }) => noPriceClock(page));
 
 const cases: { name: string; iso: string; spread?: number; h1?: (price: number) => Series; state: 'wait' | 'none'; block: string; sub: string }[] = [
   { name: 'wait', iso: '2026-01-20T12:00', state: 'wait', block: 'crv', sub: 'formation.trade.status.wait.sub' },
-  { name: 'spread', iso: '2026-01-23T16:00', spread: 100, state: 'none', block: 'spread', sub: 'formation.trade.status.none.spread' },
+  // 1216-A14.2 = B: der Spread der Einstiegskerze sperrt den direkten Einstieg, die Formation wartet auf die Umkehrkerze (vorher: „İşlem yok“, Basis verbraucht)
+  { name: 'spread', iso: '2026-01-23T16:00', spread: 100, state: 'wait', block: 'spread', sub: 'formation.trade.status.wait.sub.spread' },
   { name: 'invalid', iso: '2025-12-26T16:00', state: 'none', block: 'invalid', sub: '' },
 ];
 

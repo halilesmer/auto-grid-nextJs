@@ -985,3 +985,6 @@ export const SIG38_NO_TRADE = { entry: null, stop: null, tp1: null, reason: { en
 
 /** Grund ohne Einstieg (1216-A14.1.2): SIG-38 hat den Einstieg an der Berührung gesperrt, die Formation wartet auf die Umkehrkerze (Butterfly, Crab) */
 export const SIG38_WAIT = 'SIG-38.wait';
+/** Gründe der Wartezeile, wenn das Einstiegs-Tor (Spread, kein Risiko) den Einstieg an der Berührung sperrt (1216-A14.2 = B) */
+export const SPREAD_WAIT = 'spread.wait';
+export const NORISK_WAIT = 'noRisk.wait';
