@@ -1,6 +1,6 @@
 /**
  * Zielpfeil der 2618 bei offenem Handel und Hinweis am Punkt K (1218-A6) auf der Seite /chart: echte Kerzen aus dem Mock-Worker.
- * Pfeil vom Kurs zum Ring am Ziel, Abzeichen, Hinweis am Pfeil, Legende („Hedef oku“), Punkt K mit Hinweis „K · tetiklenme noktası“ (Maus und Tastatur).
+ * Pfeil vom Kurs zum Ring am Ziel, Abzeichen, Hinweis am Pfeil, Legende („Hedef oku“), Punkt K mit Hinweis „Tetik · fiyatın formasyonu tetiklediği yer“ (Maus und Tastatur).
  * FRM-08 Formationserkennung: 2618, FRM-71 Zielpfeil bei offenem Handel
  */
 import { readFileSync } from 'node:fs';
@@ -44,13 +44,13 @@ for (const c of [
     // Punkt K: Hinweis mit der Maus und mit der Tastatur
     const k = page.getByTestId('formation-k-point').locator('[tabindex="0"]');
     await k.hover({ force: true });
-    await expect(page.getByRole('tooltip')).toContainText(msg('formation.dArrow.tip.k.title'));
+    await expect(page.getByRole('tooltip')).toContainText(msg('formation.dArrow.tip.k.title', { label: msg('formation.point2618.touch') }));
     await page.mouse.move(5, 5);
     await expect(page.getByRole('tooltip')).toHaveCount(0);
     // :focus-visible gilt nur nach einer Tastatureingabe (tooltip.tsx)
     await page.keyboard.press('Shift');
     await k.focus();
-    await expect(page.getByRole('tooltip')).toContainText(msg('formation.dArrow.tip.k.title'));
+    await expect(page.getByRole('tooltip')).toContainText(msg('formation.dArrow.tip.k.title', { label: msg('formation.point2618.touch') }));
     await page.screenshot({ path: test.info().outputPath(`f2618-goal-${c.name}.png`) });
   });
 }

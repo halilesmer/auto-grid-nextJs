@@ -338,13 +338,13 @@ frm('Zielpfeil (1218-A6.1): vom Kurs an der letzten Kerze zum Ring am Ziel, 5 Ke
   expect(m.arrow!.y1).toBeCloseTo(sy + (6 * (m.goal!.y - sy)) / len, 6);
   expect(m.tip.body).toContain(c.trade!.tp1!.toFixed(2));
   expect(c.drawings.map((d) => d.id)).not.toContain('Z-2618-05');
-  // K: Ring und Name in den Zeichnungen, Hinweis „K · tetiklenme noktası“ mit Zeit und Preis
+  // K: Ring und Name in den Zeichnungen, Hinweis „Tetik · fiyatın formasyonu tetiklediği yer“ mit Zeit und Preis
   const groups = layoutDrawings({ ...common, yRsi: () => null, stack: undefined as never } as never);
   const k = groups.find((g) => g.id === 'K-POINT')!;
   expect(k.prims.some((p) => p.kind === 'text' && p.text === common.text('formation.point2618.touch'))).toBe(true);
   const kp = kPointOf({ candidate: c, form: '2618', x, y, text: common.text, fmt: common.fmt, dateTime: (sec) => `T${sec}` })!;
   expect(kp.x).toBeCloseTo(x(c.points.K!.time), 6);
-  expect(kp.tip.title).toBe('K · tetiklenme noktası');
+  expect(kp.tip.title).toBe('Tetik · fiyatın formasyonu tetiklediği yer');
   expect(kp.tip.body).toBe('Fiyat burada Fib 0,618’e dokundu. Formasyon bu mumda onay aldı ve işleme girildi.');
   expect(kp.tip.meta).toBe(`T${c.points.K!.time} · ${c.points.K!.price.toFixed(2)}`);
   expect(kPointOf({ candidate: c, form: 'TDF', x, y, text: common.text, fmt: common.fmt, dateTime: String })).toBeNull();
