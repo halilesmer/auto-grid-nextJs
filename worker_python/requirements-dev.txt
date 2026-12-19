@@ -11,3 +11,4 @@ pytest
 pytest-asyncio
 httpx
 pyyaml
+deno==2.9.9

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { t } from '@/i18n';
 import { getApiErrorMessage, isAbortError as isAbort } from '@/lib/apiError';
 import {
-  barsOf,
   MAX_CHART_BARS,
   MAX_TOTAL_BARS,
   mayRequestOlder,
@@ -18,6 +17,7 @@ import {
   type OlderEdge,
   type Timeframe,
 } from '@/lib/analysis/candles';
+import { columns, mergePages } from '@/lib/analysis/rateColumns';
 import { sharedFetchRates, subscribeTick } from '@/lib/sharedRates';
 import type { RatesResponse } from '@/services/marketApi';
 
@@ -87,15 +87,6 @@ function olderAfter(rangeStart: boolean, total: number): MarketRates['older'] {
   return total >= MAX_TOTAL_BARS ? 'limit' : 'more';
 }
 
-function columns(page: RatesResponse, tfSec: number, useClean = true) {
-  const { bars, invalid } = barsOf(page, tfSec, useClean);
-  // 1214-A2.1: Kerzen, deren M5 noch nicht geladen ist (syncing/busy), fehlen (die Suche wiederholt sich); "unavailable" bleibt roh und zählt nicht
-  const cleanMissing = (useClean ? (page.clean_missing ?? []) : [])
-    .filter((m) => m.reason !== 'unavailable')
-    .map((m) => ({ ...m, checked_at: null }));
-  return { bars, missing: [...page.missing, ...invalid, ...cleanMissing] };
-}
-
 export async function loadAll(
   accountId: string,
   q: { symbol: string; timeframe: Timeframe; from: number; to: number; clean?: boolean },
@@ -112,17 +103,7 @@ export async function loadAll(
     if (page.next_from === null || page.next_from <= from || count >= MAX_CHART_BARS) break;
     from = page.next_from;
   }
-  const parts = pages.map((p) => columns(p, tfSec));
-  const last = pages[pages.length - 1];
-  return {
-    bars: parts.flatMap((p) => p.bars),
-    missing: parts.flatMap((p) => p.missing),
-    digits: last?.digits ?? null,
-    point: last?.point ?? null,
-    liveFrom: last?.live_from ?? null,
-    dbFull: pages.some((p) => p.db_full),
-    serverNow: last?.server_now ?? null,
-  };
+  return mergePages(pages, tfSec);
 }
 
 /**

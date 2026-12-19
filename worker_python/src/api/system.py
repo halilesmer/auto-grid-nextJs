@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from src.api.auth import redact_api_key, require_admin
 import sys
 import os
@@ -133,3 +134,42 @@ async def worker_log(lines: int = Query(300, ge=10, le=2000)):
             return [redact_api_key(ln.rstrip("\r\n")) for ln in deque(f, maxlen=lines)]
 
     return {"lines": await asyncio.to_thread(_tail)}
+
+
+@router.get("/system/scan-service", dependencies=[Depends(require_admin)])
+async def scan_service_status():
+    """FRM-80: Tarama servisi (Deno alt süreci): durum, Deno sürümü, yeniden başlatma sayısı, son işlerin süreleri."""
+    from src.utils.scan_service import get_service
+
+    return await asyncio.to_thread(get_service().status)
+
+
+class ScanMeasureBody(BaseModel):
+    account_id: str
+    symbol: str
+
+
+@router.post("/system/scan-service/measure", dependencies=[Depends(require_admin)])
+async def scan_service_measure(body: ScanMeasureBody):
+    """FRM-80: Bir ürün için mumları okur ve serviste tarar; süreleri döner. Alarm ve yazma yok (salt ölçüm)."""
+    import time as _time
+
+    from src.api.market import _account_or_404, _clock_now
+    from src.utils import market_db, market_sync, mt5_market
+    from src.utils.scan_service import ScanServiceError, get_service, measure
+
+    symbol = body.symbol.strip()
+    if not symbol:
+        raise HTTPException(status_code=400, detail="Sembol boş")
+    account = _account_or_404(body.account_id)
+    server_now, offset = _clock_now(body.account_id, str(account.get("server") or ""))
+    if server_now is None or offset is None:
+        server_now, offset = _time.time(), 0
+    try:
+        return await asyncio.to_thread(measure, get_service(), market_sync.get_rates, account, symbol, server_now, offset)
+    except market_db.MarketDbUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except mt5_market.MarketDataError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail)
+    except ScanServiceError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
