@@ -15,10 +15,11 @@ import { useNewsStore } from '@/store/useNewsStore';
 import { useUserPrefsStore } from '@/store/useUserPrefsStore';
 import { useToastSeconds } from '@/store/useToastPrefsStore';
 import FormationAlarmTab from './FormationAlarmTab';
+import TelegramTab from './TelegramTab';
 import { ChipToggle, Segmented, SettingsRow } from './parts';
 
-export type NotificationsTab = 'general' | 'alerts' | 'filter' | 'formation';
-export const NOTIFICATION_TABS: NotificationsTab[] = ['general', 'alerts', 'filter', 'formation'];
+export type NotificationsTab = 'general' | 'alerts' | 'filter' | 'formation' | 'telegram';
+export const NOTIFICATION_TABS: NotificationsTab[] = ['general', 'alerts', 'filter', 'formation', 'telegram'];
 
 export default function NotificationsSection({ tab }: { tab: NotificationsTab }) {
   return (
@@ -27,6 +28,7 @@ export default function NotificationsSection({ tab }: { tab: NotificationsTab })
       {tab === 'alerts' && <AlertsTab />}
       {tab === 'filter' && <FilterTab />}
       {tab === 'formation' && <FormationAlarmTab />}
+      {tab === 'telegram' && <TelegramTab />}
     </div>
   );
 }

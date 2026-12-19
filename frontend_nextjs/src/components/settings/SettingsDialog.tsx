@@ -179,6 +179,13 @@ export default function SettingsDialog() {
     setSeenTarget(ruleTarget);
     if (ruleTarget) setTab({ section: 'formationRules', tab: ruleTarget.tab });
   }
+  // FRM-83: Sprung in eine Registerkarte (z. B. von der gesperrten Telegram-Spalte); gilt einmal pro Aufruf
+  const tabTarget = useSettingsDialogStore((s) => s.tabTarget);
+  const [seenTabTarget, setSeenTabTarget] = useState(tabTarget);
+  if (tabTarget !== seenTabTarget) {
+    setSeenTabTarget(tabTarget);
+    if (tabTarget) setTab({ section: tabTarget.section, tab: tabTarget.tab as SectionTab });
+  }
 
   // Kimlik bilinmiyorsa (worker kapalı ya da bağlı değil) yalnız „VPS ve sistem“ açılabilir: ölü worker'ı SSH ile
   // ayağa kaldırmak için eski /vps sayfası gibi. Gerçek yetkiyi worker (403) ve yerel SSH rotası denetler.

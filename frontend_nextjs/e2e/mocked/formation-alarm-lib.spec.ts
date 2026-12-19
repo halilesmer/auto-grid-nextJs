@@ -162,8 +162,8 @@ frm51('Meldung trägt die Kanäle der Zeile', () => {
 
 /* ——— Zeilen der Matrix: Hepsi (drei Zustände) und Vorrang der eigenen Zeile ——— */
 
-const rule = (over: Partial<AlarmRule['events']> = {}, system = false, sound = false): AlarmRule => ({ events: { watch: false, valid: false, target: false, ...over }, system, sound, telegram: false, tfs: { ...ALL_TFS } });
-const all = rule({ watch: true, valid: true, target: true }, true, true);
+const rule = (over: Partial<AlarmRule['events']> = {}, system = false, sound = false, telegram = false): AlarmRule => ({ events: { watch: false, valid: false, target: false, ...over }, system, sound, telegram, tfs: { ...ALL_TFS } });
+const all = rule({ watch: true, valid: true, target: true }, true, true, true);
 
 frm51('Hepsi: alle, keine oder ein Teil; gesperrte Felder zählen nicht', () => {
   expect(allState([all])).toBe('all');
@@ -173,6 +173,10 @@ frm51('Hepsi: alle, keine oder ein Teil; gesperrte Felder zählen nicht', () => 
   // Systemmeldung gesperrt: eine Zeile mit allem außer system gilt als „all“
   expect(allState([{ ...all, system: false }], ['system'])).toBe('all');
   expect(setAll(rule(), true, ['system'])).toEqual({ ...all, system: false });
+  // Telegram gesperrt (kein verbundener Chat, FRM-83): „Hepsi“ lässt es aus und der gespeicherte Wert bleibt
+  expect(allState([{ ...all, telegram: false }], ['telegram'])).toBe('all');
+  expect(setAll(rule(), true, ['telegram'])).toEqual({ ...all, telegram: false });
+  expect(setAll(all, false, ['telegram'])).toEqual({ ...rule(), telegram: true });
   expect(setAll(all, false)).toEqual(rule());
   expect(setField(rule(), 'target', true).events.target).toBe(true);
   expect(getField(setField(rule(), 'sound', true), 'sound')).toBe(true);

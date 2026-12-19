@@ -1,12 +1,14 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, ChevronRight, Minus, Plus, RotateCcw, Star, X } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip } from '@/components/ui/tooltip';
 import type { useFormationAlarm } from '@/hooks/useFormationAlarm';
 import { useSymbolDetails } from '@/hooks/useSymbolDetails';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { useSettingsDialogStore } from '@/store/useSettingsDialogStore';
+import { useTelegramStore } from '@/store/useTelegramStore';
 import { useT, type MessageKey } from '@/i18n';
 import type { AlarmRule } from '@/lib/formation/alarm';
 import { allState, FAVORITES_ROW, getField, reportsNothing, RULE_FIELDS, setAll, setField, TF_FIELDS, type AllState, type AlarmField } from '@/lib/formation/alarmScope';
@@ -14,8 +16,8 @@ import { cn } from '@/lib/utils';
 
 type Alarm = ReturnType<typeof useFormationAlarm>;
 
-/** Spalten: Kapsam | Hepsi | Takip | Zorunlu şartlar | Hedef | Bildirim | Ses | M15 | H1 | H4 | D1 (Entwurf V05, 1215-A1) */
-const COLUMNS = 'grid-cols-[minmax(7rem,1fr)_3.4rem_3.6rem_3.6rem_3.6rem_3.6rem_3.6rem_3.2rem_3.2rem_3.2rem_3.2rem]';
+/** Spalten: Kapsam | Hepsi | Takip | Zorunlu şartlar | Hedef | Bildirim | Ses | Telegram | M15 | H1 | H4 | D1 (Entwurf V05, 1215-A1; Telegram FRM-83) */
+const COLUMNS = 'grid-cols-[minmax(7rem,1fr)_3.4rem_3.6rem_3.6rem_3.6rem_3.6rem_3.6rem_3.8rem_3.2rem_3.2rem_3.2rem_3.2rem]';
 
 /** Kontrollkästchen der Matrix: drei Zustände (an, teils als Strich, aus); `hint` ist Pflicht (hooks/RULES.md §5) */
 function MatrixCheck({
@@ -24,6 +26,7 @@ function MatrixCheck({
   hint,
   onChange,
   disabled = false,
+  onDisabledClick,
   inherited = false,
   testId,
 }: {
@@ -32,6 +35,8 @@ function MatrixCheck({
   hint: string;
   onChange: () => void;
   disabled?: boolean;
+  /** Klick auf ein gesperrtes Kästchen (Telegram: öffnet die Registerkarte, 1219-A3.5) */
+  onDisabledClick?: () => void;
   inherited?: boolean;
   testId: string;
 }) {
@@ -57,11 +62,12 @@ function MatrixCheck({
         data-inherited={inherited || undefined}
         onClick={() => {
           if (!disabled) onChange();
+          else onDisabledClick?.();
         }}
         className={cn(
           'inline-flex size-[18px] cursor-pointer items-center justify-center rounded border-[1.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           look,
-          disabled && 'cursor-not-allowed opacity-40',
+          disabled && (onDisabledClick ? 'opacity-40' : 'cursor-not-allowed opacity-40'),
         )}
       >
         {on && <Check size={12} strokeWidth={3} aria-hidden="true" />}
@@ -85,6 +91,7 @@ const FIELD_KEY = {
   target: 'target',
   system: 'system',
   sound: 'sound',
+  telegram: 'telegram',
   M15: 'M15',
   H1: 'H1',
   H4: 'H4',
@@ -223,6 +230,13 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
   const t = useT();
   const { locked, allRowsState, favorites, favoritesRow } = alarm;
   const systemLocked = locked.includes('system');
+  const telegramLocked = locked.includes('telegram');
+  // Der Stand der Telegram-Bindung bestimmt die Sperre der Spalte; beim Öffnen der Matrix einmal lesen
+  const refreshTelegram = useTelegramStore((s) => s.refresh);
+  useEffect(() => {
+    void refreshTelegram();
+  }, [refreshTelegram]);
+  const openTelegramTab = () => useSettingsDialogStore.getState().showTab('notifications', 'telegram');
   const [closed, toggleSection] = useClosedSections();
   const [menu, setMenu] = useState(false);
   const [picker, setPicker] = useState<Section | null>(null);
@@ -246,7 +260,7 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
   /** Kästchen einer Zeile; `inherited` = Favorit ohne eigene Zeile, ein Klick legt sie mit dem geänderten Wert an; `own` = Favorit mit eigener Zeile (Hinweis nennt, dass die Zeile Favoriten nicht mehr wirkt) */
   const withOwnNote = (hint: string, scope: string, own: boolean) => (own ? `${hint} ${t('formation.alarm.cell.own.note', { scope })}` : hint);
   const cellHint = (field: AlarmField, scope: string, blocked: boolean, inherited: boolean, own: boolean) => {
-    if (blocked) return t('formation.alarm.cell.system.blocked.hint');
+    if (blocked) return t(field === 'telegram' ? 'formation.alarm.cell.telegram.blocked.hint' : 'formation.alarm.cell.system.blocked.hint');
     if (inherited)
       return t('formation.alarm.cell.inherited.hint', {
         scope,
@@ -282,7 +296,7 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
           />
         </span>
         {[...RULE_FIELDS, ...TF_FIELDS].map((field) => {
-          const blocked = field === 'system' && systemLocked;
+          const blocked = (field === 'system' && systemLocked) || (field === 'telegram' && telegramLocked);
           const value = getField(rule, field);
           return (
             <span key={field} className={cn('flex items-center justify-center border-t border-border py-2', GROUP_START.includes(field) && 'border-l')}>
@@ -296,6 +310,7 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
                 hint={cellHint(field, scope, blocked, inherited, own)}
                 onChange={() => (inherited ? alarm.addRow(key, setField(favoritesRow, field, !value), true) : alarm.setRuleField(key, field, !value))}
                 disabled={blocked}
+                onDisabledClick={field === 'telegram' ? openTelegramTab : undefined}
                 testId={`alarm-cell-${key}-${field}`}
               />
             </span>
@@ -360,11 +375,11 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
         )}
       </div>
       <div className="alarm-scroll overflow-x-auto rounded-lg border border-border" role="group" aria-label={t('formation.alarm.matrix.list')}>
-        <div className={cn('grid min-w-[42rem] items-stretch', COLUMNS)}>
+        <div className={cn('grid min-w-[45.8rem] items-stretch', COLUMNS)}>
           <span />
           <span />
           <span className="col-span-3 px-1 pt-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('formation.alarm.group.stages')}</span>
-          <span className="col-span-2 border-l border-border px-1 pt-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('formation.alarm.group.channels')}</span>
+          <span className="col-span-3 border-l border-border px-1 pt-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('formation.alarm.group.channels')}</span>
           <Tooltip content={t('formation.alarm.group.tfs.hint')} role="presentation" className="col-span-4 border-l border-border px-1 pt-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-primary">
             <span>{t('formation.alarm.group.tfs')}</span>
           </Tooltip>

@@ -266,6 +266,22 @@ export class MockWorker {
   newsAvailable = true;
   /** Worker nicht erreichbar: REST-Anfragen scheitern mit Netzwerkfehler. */
   offline = false;
+  /**
+   * FRM-83: Spiegel von worker_python/src/api/telegram.py. `linked = true` setzen = der Benutzer hat im Bot auf Start gedrückt.
+   * `entries`: Verlaufseinträge für GET /me/formation-alarm/entry/{id}; fehlt die Nummer, antwortet der Mock mit 404.
+   */
+  readonly telegram = {
+    configured: false,
+    linked: false,
+    blocked: false,
+    botUsername: 'ornek_bot',
+    linkedAt: 1_797_000_000,
+    codePending: false,
+    /** erzeugte Bindungs-Codes in Reihenfolge; der letzte gilt */
+    codes: [] as string[],
+    tests: 0,
+    entries: {} as Record<number, Json>,
+  };
   /** Erzwungene Antwort je "METHODE /api/pfad" (z. B. Fehler 500 für /system/scan-mt5). */
   readonly overrides = new Map<string, Reply>();
   /** Anzahl Kerzen je Antwort von /market/{id}/rates, in Reihenfolge (der Chart darf nicht mehr zeigen). */
@@ -929,6 +945,41 @@ export class MockWorker {
     const ok = (b: unknown): Reply => ({ status: 200, body: b });
     const admin = principal.role === 'admin';
     const forbidden: Reply = { status: 403, body: { detail: 'Administrator access required' } };
+
+    // FRM-83: Telegram-Bindung und Verlaufseintrag für den Link der Telegram-Schaltfläche
+    if (seg[0] === 'me' && seg[1] === 'telegram') {
+      const tg = this.telegram;
+      if (seg.length === 2 && method === 'GET') {
+        let state = 'not_linked';
+        if (!tg.configured) state = 'not_configured';
+        else if (tg.blocked) state = 'blocked';
+        else if (tg.linked) state = 'linked';
+        return ok({ state, configured: tg.configured, linked: state === 'linked', blocked: state === 'blocked', bot_username: tg.configured ? tg.botUsername : null, linked_at: tg.linked ? tg.linkedAt : null, code_pending: tg.codePending });
+      }
+      if (!tg.configured) return { status: 503, body: { detail: 'telegram is not set up' } };
+      if (seg[2] === 'link' && method === 'POST') {
+        const code = `K${tg.codes.length}x2-q9Rm`;
+        tg.codes.push(code);
+        tg.codePending = true;
+        return ok({ url: `https://t.me/${tg.botUsername}?start=${code}`, code, expires_in: 600, expires_at: 1_797_000_600 });
+      }
+      if (seg[2] === 'test' && method === 'POST') {
+        if (!tg.linked) return { status: 409, body: { detail: 'telegram is not linked' } };
+        tg.tests += 1;
+        return ok({ queued: true });
+      }
+      if (seg.length === 2 && method === 'DELETE') {
+        const was = tg.linked;
+        tg.linked = false;
+        tg.blocked = false;
+        tg.codePending = false;
+        return ok({ linked: false, was_linked: was });
+      }
+    }
+    if (seg[0] === 'me' && seg[1] === 'formation-alarm' && seg[2] === 'entry' && method === 'GET') {
+      const entry = this.telegram.entries[Number(seg[3])];
+      return entry ? ok(entry) : { status: 404, body: { detail: 'alarm entry not found' } };
+    }
 
     // BKT-11: Eigentümer kommt nur aus der geprüften Identität, auch für Admin-Presets.
     if (seg[0] === 'backtest' && seg[1] === 'presets') {

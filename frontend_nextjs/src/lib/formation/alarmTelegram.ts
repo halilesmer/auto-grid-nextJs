@@ -33,6 +33,12 @@ export interface TelegramJob {
   /** `APP_PUBLIC_URL` des Workers; leer = kein Knopf */
   appUrl?: string;
   entryId?: number;
+  /** `many` (A3.8): jede Meldung der Sammelmeldung mit ihrer Verlaufs-Nr. (die Zeile trägt den Link) */
+  items?: { symbol: string; form: ScanFormation; side: 'buy' | 'sell'; tf: string; entry?: number }[];
+  /** Ausfall (A3.9): Sekunden der Brokerzeit (Beginn des letzten guten M15-Abschnitts, Rückkehr-Abschnitt) und Zahl der gescheiterten Abschnitte */
+  last_ok?: number;
+  until?: number;
+  failures?: number;
 }
 
 /** Handelsblock eines Treffers (A1.5): Einstieg, Stop, Ziel (TP1); nur Werte, die es gibt */
@@ -69,6 +75,8 @@ export function withTrades<T extends AlarmNotice>(symbol: string, hits: readonly
 
 /** Wie viele Produktnamen die Sammelmeldung nennt (alarmNotify.ts) */
 const NAMED_SYMBOLS = 3;
+/** Wie viele Zeilen die Telegram-Sammelmeldung auflistet (Grenze der Nachricht: 4096 Zeichen) */
+const LISTED_ITEMS = 15;
 
 export interface TelegramMessage {
   text: string;
@@ -119,18 +127,48 @@ export function formatTelegram(job: TelegramJob): TelegramMessage {
       return { text: lines.join('\n'), button: url ? { text: t('formation.alarm.telegram.open'), url } : null };
     }
     case 'many': {
-      // Wie die Sammelmeldung des Browsers (alarmNotify.ts `lines`/`summarySymbols`): Zahl, die ersten Produkte, „und weitere“; Knopf zur Chartseite
       const count = num(job.count) ? job.count : 0;
+      const items = Array.isArray(job.items) ? job.items.filter((it) => it && typeof it.symbol === 'string') : [];
+      if (items.length > 0) {
+        // A3.8: Liste, jede Zeile ein Link. Reiner Text (kein parse_mode): Telegram macht die Adressen selbst antippbar, ein Produktname kann nichts einschleusen
+        const lines = [t('formation.alarm.notice.many', { count })];
+        if (name) lines.push(t('formation.alarm.telegram.account', { name }));
+        if (Number.isFinite(job.brokerTime)) lines.push(t('formation.alarm.telegram.time', { time: brokerClock(job.brokerTime as number) }));
+        for (const it of items.slice(0, LISTED_ITEMS)) {
+          lines.push('', `${it.symbol} · ${t(`formation.form.${it.form}`)} ${t(`formation.side.${it.side}`)} · ${it.tf}`);
+          const url = chartUrl(job.appUrl, it.entry);
+          if (url) lines.push(url);
+        }
+        if (items.length > LISTED_ITEMS) lines.push('', t('formation.alarm.telegram.more', { count: items.length - LISTED_ITEMS }));
+        return { text: lines.join('\n'), button: null };
+      }
+      // Alte Zeile ohne `items` (vor Phase 3b in die Warteschlange gelegt): die Sammelmeldung des Browsers (alarmNotify.ts `lines`/`summarySymbols`)
       const symbols = [...new Set(Array.isArray(job.symbols) ? job.symbols.filter((s): s is string => typeof s === 'string') : [])];
       const named = symbols.slice(0, NAMED_SYMBOLS).join(', ');
       const body = symbols.length > NAMED_SYMBOLS ? t('formation.alarm.notice.more', { symbols: named }) : named;
       const base = appBase(job.appUrl);
       return { text: [t('formation.alarm.notice.many', { count }), body].filter(Boolean).join('\n'), button: base ? { text: t('formation.alarm.telegram.open'), url: `${base}/chart` } : null };
     }
-    case 'outage_stopped':
-      return { text: t('formation.alarm.telegram.stopped', { name: name || '—' }), button: null };
-    case 'outage_resumed':
-      return { text: t('formation.alarm.telegram.resumed', { name: name || '—' }), button: null };
+    case 'outage_stopped': {
+      // A3.9: Titel, Konto, Dauer: letzter guter Lauf und Zahl der Abschnitte; ohne bekannte Zeit nur die Zahl
+      const lines = [t('formation.alarm.telegram.stopped'), t('formation.alarm.telegram.account', { name: name || '—' })];
+      const count = num(job.failures) && job.failures > 0 ? job.failures : 3;
+      lines.push(num(job.last_ok) && job.last_ok > 0 ? t('formation.alarm.telegram.stopped.detail', { count, time: brokerClock(job.last_ok) }) : t('formation.alarm.telegram.stopped.detail.nolast', { count }));
+      return { text: lines.join('\n'), button: null };
+    }
+    case 'outage_resumed': {
+      const lines = [t('formation.alarm.telegram.resumed'), t('formation.alarm.telegram.account', { name: name || '—' })];
+      if (num(job.last_ok) && job.last_ok > 0 && num(job.until) && job.until > job.last_ok) {
+        const from = brokerClock(job.last_ok);
+        const to = brokerClock(job.until);
+        const minutes = Math.round((job.until - job.last_ok) / 60);
+        const duration = minutes >= 60 ? t('formation.alarm.telegram.duration.hm', { h: Math.floor(minutes / 60), min: minutes % 60 }) : t('formation.alarm.telegram.duration.min', { min: minutes });
+        lines.push(t('formation.alarm.telegram.resumed.detail', { duration, from, to: to.slice(0, 10) === from.slice(0, 10) ? to.slice(11) : to }));
+      } else {
+        lines.push(t('formation.alarm.telegram.resumed.detail.nolast'));
+      }
+      return { text: lines.join('\n'), button: null };
+    }
     case 'test':
     case 'linked':
     case 'unlinked':

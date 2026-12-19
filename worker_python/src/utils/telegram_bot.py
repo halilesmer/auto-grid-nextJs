@@ -235,9 +235,11 @@ class TelegramBot:
             if payload.get("trade"):
                 job["trade"] = payload["trade"]
         elif payload["kind"] == "many":
-            job.update(count=payload.get("count"), symbols=payload.get("symbols") or [], appUrl=app_url())
+            job.update(count=payload.get("count"), symbols=payload.get("symbols") or [], appUrl=app_url(), items=payload.get("items"),
+                       accountName=payload.get("account_name") or "", brokerTime=payload.get("broker_time"))
         elif payload["kind"].startswith("outage_"):
             job["accountName"] = payload.get("account_name") or ""
+            job.update({k: payload[k] for k in ("last_ok", "failures", "until") if k in payload})
         return self._formatter(job)
 
     def process_outbox_once(self, now: float | None = None) -> int:
