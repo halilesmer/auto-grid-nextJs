@@ -11,6 +11,7 @@
 import { test as base, expect } from '@playwright/test';
 import { Dashboard, openSetup } from './dashboard';
 import { MockWorker, setFakeNow } from './mock-worker';
+import { SESSION_OPENED_KEY } from '../../src/lib/firstOpen';
 
 export { expect, Dashboard, openSetup };
 export * from './data';
@@ -24,13 +25,16 @@ export type AppLocale = 'tr' | 'en' | 'de';
 
 export const LOCALE_STORAGE_KEY = 'grid-robot-locale';
 
-export const test = base.extend<{ worker: MockWorker; dashboard: Dashboard; appLocale: AppLocale; fakeNow: string | null; formationAsk: FormationAsk }>({
+export const test = base.extend<{ worker: MockWorker; dashboard: Dashboard; appLocale: AppLocale; fakeNow: string | null; formationAsk: FormationAsk; firstOpen: boolean }>({
+  // UI-35: `false` = the tab counts as already opened, so `/` stays the dashboard (most tests open `/`); `true` = a fresh tab (redirect to /chart)
+  firstOpen: [false, { option: true }],
   formationAsk: ['auto', { option: true }],
   appLocale: ['tr', { option: true }],
   // Feste Uhr (ISO) für Tests, deren Mock-Kerzen von der Uhrzeit abhängen (Sinuskurve in MockWorker.rates); null = echte Uhr
   fakeNow: [null, { option: true }],
-  page: async ({ page, appLocale, fakeNow, formationAsk }, provide) => {
+  page: async ({ page, appLocale, fakeNow, formationAsk, firstOpen }, provide) => {
     setFakeNow(fakeNow);
+    if (!firstOpen) await page.addInitScript((key) => sessionStorage.setItem(key, '1'), SESSION_OPENED_KEY);
     if (formationAsk === 'auto') {
       // 1218-A1: a search starts by hand; this observer presses the search button of the formation row once the chart is there (once per symbol and timeframe)
       await page.addInitScript(() => {

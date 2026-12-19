@@ -1927,6 +1927,16 @@ kategorien:
           - "/chart öffnen: die linkeste gültige Formation ist gewählt und allein im Chart; ein anderes Auge anklicken: beide stehen im Chart; einen Namen anklicken: nur dieser."
         erwartet: "Auge fügt hinzu oder nimmt heraus, Name zeigt nur diese Formation, Einstieg = linkeste gültige, ohne gültige ein leerer Chart, das Menü hat Augen."
 
+      - id: UI-35
+        titel: "Erstes Öffnen im Tab zeigt den Chart"
+        beschreibung: "1219-A1.1 (Halil 2026-12-19, Variante „Oturumun ilk açılışı“): öffnet sich die App in einem Tab zum ersten Mal auf / (ohne Query und ohne #…), leitet FirstOpenRedirect im Root-Layout auf /chart weiter. Das Merkzeichen steht in sessionStorage (grid-robot-session-opened) und gilt nur für diesen Tab; danach öffnet der Menüpunkt Dashboard / ohne Weiterleitung, auch nach dem Neuladen. Öffnet der Tab zuerst eine andere Seite (Link, Lesezeichen), bleibt sie, und / ist danach das Dashboard. Ein neuer Tab beginnt wieder mit dem Chart. Die e2e-Fixture markiert den Tab als geöffnet (Option firstOpen, Standard false), damit Tests auf / beim Dashboard bleiben."
+        code: [frontend_nextjs/src/components/layout/FirstOpenRedirect.tsx, frontend_nextjs/src/lib/firstOpen.ts, frontend_nextjs/src/app/layout.tsx]
+        tiers: [e2e]
+        pruefung:
+          - "Playwright-Test e2e/mocked/first-open.spec.ts (@UI-35) ausführen."
+          - "Neuen Tab mit / öffnen: der Chart erscheint; Dashboard im Menü anklicken und neu laden: das Dashboard bleibt."
+        erwartet: "Erstes Öffnen auf / zeigt /chart; danach bleibt / das Dashboard; andere Einstiegsseiten und / mit Query bleiben."
+
   # ---------------------------------------------------------------------------
   - id: ANA
     titel: Analyse (Chart, Statistik, Backtest)
