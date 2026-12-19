@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "@/": "../../src/",
+    "@playwright/test": "./playwright-stub.ts"
+  },
+  "unstable": ["sloppy-imports"]
+}

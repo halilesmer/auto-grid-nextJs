@@ -7,3 +7,4 @@ pandas
 pandas-ta
 MetaTrader5
 psutil
+deno==2.9.9
