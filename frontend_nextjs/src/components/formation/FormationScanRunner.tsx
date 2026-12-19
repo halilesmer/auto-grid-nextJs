@@ -70,7 +70,7 @@ function compareAlarm(accountId: string, symbol: string, hits: readonly ScanHit[
   const scope = `${accountId}|${symbol}`;
   const current = snapshot();
   const known = pending[scope] ?? current.memory[scope];
-  const result = evaluateAlarm(symbol, hits, known ?? {}, { events: rule.events, tfs: rule.tfs, forms: current.prefs.forms, channels: { system: rule.system, sound: rule.sound } }, known === undefined);
+  const result = evaluateAlarm(symbol, hits, known ?? {}, { events: rule.events, tfs: rule.tfs, forms: current.prefs.forms, channels: { system: rule.system, sound: rule.sound, telegram: rule.telegram } }, known === undefined);
   // Der Stand wird erst mit der Meldung gespeichert (flushAlarm): schließt der Tab mitten im Durchlauf, wird nichts als gesehen gemerkt, das nie gemeldet wurde
   pending[scope] = result.memory;
   comparedHere.add(scope);

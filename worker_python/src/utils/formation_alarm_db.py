@@ -4,6 +4,8 @@
 - `memory`: kullanıcı + `hesap|ürün` için tarayıcıdaki `AlarmMemory` (JSON) ve o hafızanın ait olduğu trend/kural parmak izi.
 - `history`: bildirim geçmişi; kullanıcı + hesap başına son 100 kayıt (tarayıcıdaki HISTORY_LIMIT).
 - `outage`: kullanıcı + hesap için mumları okunamayan ardışık M15 dilimi sayısı, son sayılan dilim ve durum (`ok` / `stopped`).
+- `tg_*` (FRM-82, Faz 2): Telegram bağlantısı, bağlama kodu (yalnız hash), yoklama offset'i ve giden kuyruk. Mantığı `telegram_db.py`'dedir;
+  tablolar burada durur, çünkü bildirim kuyruğa hafıza ve geçmişle AYNI işlemde yazılır (`extra` geri çağrısı): çökme bildirimi kaybettirmez.
 Hafıza ile bildirimler aynı işlemde yazılır: yeniden başlatmada aynı bildirim ikinci kez çıkmaz.
 Hesap numarası (`account_id`) yalnız bu dosyada durur; loga, mesaja ve günlüğe yazılmaz.
 """
@@ -15,7 +17,7 @@ from typing import Any
 
 from src.utils.paths import get_formation_alarm_db_path, safe_user_id
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 HISTORY_LIMIT = 100  # tarayıcıdaki HISTORY_LIMIT (alarmHistory.ts)
 
 _write_lock = threading.RLock()  # RLock: `_transaction` tutarken ilk `_connect` şemayı aynı kilitle kurar
@@ -44,6 +46,34 @@ CREATE TABLE IF NOT EXISTS history (
     batch TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS history_by_user ON history (user_id, account_id, id);
+CREATE TABLE IF NOT EXISTS tg_link (
+    user_id TEXT PRIMARY KEY,
+    chat_id INTEGER NOT NULL UNIQUE,
+    active INTEGER NOT NULL DEFAULT 1,
+    linked_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tg_code (
+    user_id TEXT PRIMARY KEY,
+    code_hash TEXT NOT NULL UNIQUE,
+    expires_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tg_kv (
+    k TEXT PRIMARY KEY,
+    v TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tg_outbox (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    chat_id INTEGER,
+    dedupe TEXT NOT NULL UNIQUE,
+    payload TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    not_before REAL NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL,
+    sent_at REAL
+);
+CREATE INDEX IF NOT EXISTS tg_outbox_due ON tg_outbox (status, not_before);
 CREATE TABLE IF NOT EXISTS outage (
     user_id TEXT NOT NULL,
     account_id TEXT NOT NULL,
@@ -123,8 +153,9 @@ def get_memory(user_id: str, scope: str, fingerprint: str) -> dict | None:
     return _read(run)
 
 
-def save_result(user_id: str, account_id: str, scope: str, fingerprint: str, memory: dict, notices: list[dict], batch: str, at_ms: int | None = None) -> int:
-    """Hafıza ve bildirimler tek işlemde. Dönen: yazılan bildirim sayısı."""
+def save_result(user_id: str, account_id: str, scope: str, fingerprint: str, memory: dict, notices: list[dict], batch: str, at_ms: int | None = None, extra=None) -> int:
+    """Hafıza ve bildirimler tek işlemde. Dönen: yazılan bildirim sayısı.
+    `extra(conn, ids)` (FRM-82): aynı işlemde çalışır, `ids` = yazılan geçmiş kayıtlarının numaraları (Telegram kuyruğu için)."""
     uid = safe_user_id(user_id)
     at = at_ms if at_ms is not None else _now_ms()
 
@@ -134,11 +165,15 @@ def save_result(user_id: str, account_id: str, scope: str, fingerprint: str, mem
             "ON CONFLICT (user_id, scope) DO UPDATE SET fingerprint = excluded.fingerprint, data = excluded.data, updated_at = excluded.updated_at",
             (uid, scope, fingerprint, _json(memory), at),
         )
+        ids: list[int] = []
         for n in notices:
-            conn.execute(
+            cur = conn.execute(
                 "INSERT INTO history (user_id, account_id, key, symbol, form, tf, side, events, channels, at, batch) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (uid, account_id, n["key"], n["symbol"], n["form"], n["tf"], n["side"], _json(n["events"]), _json(n["channels"]), at, batch),
             )
+            ids.append(int(cur.lastrowid))
+        if extra is not None:
+            extra(conn, ids)
         if notices:
             conn.execute(
                 "DELETE FROM history WHERE user_id = ? AND account_id = ? AND id NOT IN "
@@ -183,6 +218,19 @@ def list_history(user_id: str, account_id: str, limit: int = HISTORY_LIMIT) -> l
     return _read(run)
 
 
+def get_history_entry(user_id: str, entry_id: int) -> dict | None:
+    """Bir kullanıcının geçmiş kaydı (`GET /api/me/formation-alarm/entry/{id}`); başkasının ya da olmayan kayıt `None`."""
+    uid = safe_user_id(user_id)
+
+    def run(conn):
+        r = conn.execute("SELECT * FROM history WHERE id = ? AND user_id = ?", (entry_id, uid)).fetchone()
+        if r is None:
+            return None
+        return {**{k: r[k] for k in ("id", "account_id", "key", "symbol", "form", "tf", "side", "at", "batch")}, "events": json.loads(r["events"]), "channels": json.loads(r["channels"])}
+
+    return _read(run)
+
+
 def count_history(user_id: str, account_id: str) -> int:
     uid = safe_user_id(user_id)
     return _read(lambda conn: conn.execute("SELECT COUNT(*) FROM history WHERE user_id = ? AND account_id = ?", (uid, account_id)).fetchone()[0])
@@ -199,7 +247,7 @@ def get_outage(user_id: str, account_id: str) -> dict:
     return _read(run)
 
 
-def set_outage(user_id: str, account_id: str, failures: int, state: str, slot: int = 0) -> None:
+def set_outage(user_id: str, account_id: str, failures: int, state: str, slot: int = 0, extra=None) -> None:
     uid = safe_user_id(user_id)
 
     def run(conn):
@@ -208,5 +256,7 @@ def set_outage(user_id: str, account_id: str, failures: int, state: str, slot: i
             "ON CONFLICT (user_id, account_id) DO UPDATE SET failures = excluded.failures, state = excluded.state, slot = excluded.slot, updated_at = excluded.updated_at",
             (uid, account_id, failures, state, slot, _now_ms()),
         )
+        if extra is not None:
+            extra(conn)  # FRM-82: kesinti mesajı aynı işlemde kuyruğa
 
     _transaction(run)

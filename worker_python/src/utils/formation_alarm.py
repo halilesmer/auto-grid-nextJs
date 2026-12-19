@@ -31,6 +31,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 
 from src.utils import formation_alarm_db as db
+from src.utils import telegram_bot, telegram_db
 from src.utils.worker_obs import obs_log
 
 TICK_SEC = 30
@@ -43,6 +44,7 @@ MAX_SINGLE_NOTICES = 3  # alarmNotify.ts
 TF_SEC = {"D1": 86400, "H4": 14400, "H1": 3600, "M15": 900, "M5": 300}
 RECENT_NOTICES = 20
 MAX_SERVICES = 2
+TELEGRAM_BIT = 1 << 9  # alarmRows.ts: Bit 9 = Telegram, gesetzt = an
 
 
 def enabled() -> bool:
@@ -82,6 +84,7 @@ class _User:
         self.trend_raw = None
         self.rules_raw = None
         self.locale: str | None = None
+        self.tg_accounts: set[str] = set()  # Telegram-Kanalı açık satırı olan hesaplar (kesinti mesajı için)
         self.readable = True
         self.active = True
 
@@ -107,6 +110,7 @@ class FormationAlarmWorker:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._run_lock = threading.Lock()
+        self._accounts_by_id: dict[str, dict] = {}
 
     # ------------------------------------------------------------ bağımlılıklar
     def _svc(self):
@@ -205,6 +209,10 @@ class FormationAlarmWorker:
                 continue
             own = entry.get("rows")
             symbols = sorted(s for s in own if isinstance(s, str)) if isinstance(own, dict) else []
+            if (entry.get("fav") is True and isinstance(alarm, dict) and alarm.get("telegram") is True) or (
+                isinstance(own, dict) and any(isinstance(m, int) and not isinstance(m, bool) and m & TELEGRAM_BIT for m in own.values())
+            ):
+                user.tg_accounts.add(str(acc_id))
             if entry.get("fav") is True:
                 favs = [s for s in self._favorites(str(acc_id)) if isinstance(s, str)]
                 user.favorites[str(acc_id)] = favs
@@ -340,7 +348,8 @@ class FormationAlarmWorker:
             else:
                 for item in units.items():
                     work(item)
-            self._outages(attempts, {a: int(c[0] // SLOT_SEC) * SLOT_SEC for a, c in clocks.items()})
+            self._accounts_by_id = accounts
+            self._outages(attempts, {a: int(c[0] // SLOT_SEC) * SLOT_SEC for a, c in clocks.items()}, {u.uid: u.tg_accounts for u in users})
             self._prune(users)
             ms = round((time.monotonic() - t0) * 1000)
             # Die Runde war länger als ein M15-Abschnitt: die nächste Runde beginnt mit dem laufenden Abschnitt (der Stand wird verglichen, nichts geht verloren)
@@ -412,7 +421,7 @@ class FormationAlarmWorker:
                 if out["ruled"]:
                     notices = out["notices"]
                     batch = "many" if len(notices) > MAX_SINGLE_NOTICES else "single"
-                    db.save_result(u.uid, acc_id, scope, pkey, out["memory"], notices, batch)
+                    db.save_result(u.uid, acc_id, scope, pkey, out["memory"], notices, batch, extra=self._notice_extra(u.uid, account, server_now, notices))
                     for n in notices:
                         self._recent.append({"user": u.uid, "account": account_label(acc_id), "symbol": n["symbol"], "form": n["form"], "tf": n["tf"], "side": n["side"], "events": n["events"], "at": int(time.time())})
                 self._done[(u.uid, acc_id, symbol)] = slot
@@ -421,7 +430,23 @@ class FormationAlarmWorker:
         except Exception as exc:  # noqa: BLE001
             obs_log.warning("[formation-alarm] product failed: %s", type(exc).__name__)  # nur der Typ: Fehlertexte können eine Kontonummer tragen
 
-    def _outages(self, attempts: dict[tuple[str, str], list[bool]], slots: dict[str, int]) -> None:
+    @staticmethod
+    def _notice_extra(uid: str, account: dict, server_now: float, notices: list[dict]):
+        """FRM-82: Telegram kanalı açık bildirimler hafıza ve geçmişle aynı işlemde kuyruğa gider (anahtar yoksa hiçbir şey)."""
+        if not telegram_bot.configured() or not any((n.get("channels") or {}).get("telegram") for n in notices):
+            return None
+        name = str(account.get("account_name") or "")
+        return lambda conn, ids: telegram_db.enqueue_notices(conn, uid, ids, notices, name, int(server_now), time.time())
+
+    def _outage_extra(self, uid: str, acc_id: str, kind: str, slot: int, tg: dict[str, set[str]] | None):
+        """A1.7: `stopped` ve düzelme geçişi tek mesaj (yalnız bu hesapta Telegram satırı olan kullanıcıya; ad = hesap adı)."""
+        if not telegram_bot.configured() or tg is None or acc_id not in tg.get(uid, set()):
+            return None
+        name = str((self._accounts_by_id.get(acc_id) or {}).get("account_name") or "")
+        key = f"outage:{uid}:{account_label(acc_id)}:{slot}:{kind}"
+        return lambda conn: telegram_db.enqueue_outage(conn, uid, f"outage_{kind}", key, name, time.time())
+
+    def _outages(self, attempts: dict[tuple[str, str], list[bool]], slots: dict[str, int], tg: dict[str, set[str]] | None = None) -> None:
         """Kesinti sayacı M15 dilimini sayar, 30 sn'lik kontrolü değil: aynı dilimdeki yeniden denemeler bir kez sayılır.
         Bir dilimde denenen ürünlerin hepsi okunamadıysa dilim başarısızdır; 3 başarısız dilim üst üste = `stopped` (~45 dk).
         Piyasa kapalı dilimde deneme yoktur, dilim sayılmaz. Bir okunan ürün sayacı sıfırlar."""
@@ -437,7 +462,9 @@ class FormationAlarmWorker:
                     failures = cur["failures"] + 1
                     new = {"failures": failures, "state": "stopped" if failures >= OUTAGE_SLOTS else cur["state"], "slot": slot}
                 if new != cur:
-                    db.set_outage(uid, acc_id, new["failures"], new["state"], new["slot"])
+                    kind = "stopped" if new["state"] == "stopped" and cur["state"] != "stopped" else "resumed" if cur["state"] == "stopped" and new["state"] == "ok" else None
+                    extra = self._outage_extra(uid, acc_id, kind, slot, tg) if kind else None
+                    db.set_outage(uid, acc_id, new["failures"], new["state"], new["slot"], extra=extra)
             except Exception as exc:  # noqa: BLE001
                 obs_log.warning("[formation-alarm] outage state failed: %s", type(exc).__name__)
 

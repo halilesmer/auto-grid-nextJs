@@ -11,6 +11,7 @@
  *   prepare { trend?, rules? } -> { trend, rules, key }  (the raw user settings as the browser reads them: sanitized; key = trend fingerprint + rules suffix, FRM-81)
  *   evaluate { accountId, symbol, prefs: { formation_alarm?, formation_alarm_rows? }, favoriteSymbols, hits, memory } -> { ruled, notices, memory }
  *     (FRM-81: the browser's `compareAlarm`; memory null = no remembered state = silent baseline; no row applies = ruled false, nothing changes)
+ *   format { kind, locale, notice?, accountName?, brokerTime?, trade?, appUrl?, entryId? } -> { text, button }  (FRM-82: Telegram text in the language of the user, `alarmTelegram.ts`)
  *   scan  { symbol, to, trend?, rules?, pages: { [tf]: page[] } } -> { hits, gap, ms, at, digits }  (pages = answers of get_rates, in order)
  * Nothing here may import the browser API, `@/store/*`, `@/i18n` (index) or entryRuleSwitch.ts.
  */
@@ -20,6 +21,7 @@ import { evaluateAlarm, type AlarmMemory } from '@/lib/formation/alarm';
 import { parsePersonal } from '@/lib/formation/alarmPersonal';
 import { parseRows } from '@/lib/formation/alarmRows';
 import { effectiveRule } from '@/lib/formation/alarmScope';
+import { formatTelegram, type TelegramJob } from '@/lib/formation/alarmTelegram';
 import { rulesKeySuffix, sanitizeFormationRules } from '@/lib/formation/rules';
 import type { ScanHit } from '@/lib/formation/scan';
 import { sanitizeTrendSettings, trendFingerprint } from '@/lib/formation/trdPath';
@@ -101,7 +103,7 @@ export function evaluate(job: Job) {
   const known = (typeof job.memory === 'object' && job.memory !== null ? job.memory : undefined) as AlarmMemory | undefined;
   // No row applies for the product: nothing is compared, the remembered state stays
   if (!rule) return { ruled: false, notices: [], memory: known ?? {} };
-  const result = evaluateAlarm(symbol, hits, known ?? {}, { events: rule.events, tfs: rule.tfs, forms: personal.prefs.forms, channels: { system: rule.system, sound: rule.sound } }, known === undefined);
+  const result = evaluateAlarm(symbol, hits, known ?? {}, { events: rule.events, tfs: rule.tfs, forms: personal.prefs.forms, channels: { system: rule.system, sound: rule.sound, telegram: rule.telegram } }, known === undefined);
   return { ruled: true, notices: result.notices, memory: result.memory };
 }
 
@@ -117,6 +119,8 @@ function handle(job: Job): Record<string, unknown> {
       return prepare(job);
     case 'evaluate':
       return evaluate(job);
+    case 'format':
+      return { ...formatTelegram(job as unknown as TelegramJob) };
     default:
       throw new Error(`unknown command: ${String(job.cmd)}`);
   }

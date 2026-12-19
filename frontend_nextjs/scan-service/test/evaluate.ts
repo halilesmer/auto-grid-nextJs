@@ -35,7 +35,7 @@ for (const [symbol, favorites] of [['EURUSD', ['EURUSD']], ['GBPUSD', ['EURUSD']
     const rows = parseRows(prefs.formation_alarm_rows);
     const rule = effectiveRule(symbol, { accountId: '1001', own: rows.enabled, rules: rows.rules, favoritesEnabled: rows.favoritesEnabled.includes('1001'), favoriteSymbols: new Set(favorites), prefs: personal.prefs });
     const want = rule
-      ? evaluateAlarm(symbol, hits, memory ?? {}, { events: rule.events, tfs: rule.tfs, forms: personal.prefs.forms, channels: { system: rule.system, sound: rule.sound } }, memory === null)
+      ? evaluateAlarm(symbol, hits, memory ?? {}, { events: rule.events, tfs: rule.tfs, forms: personal.prefs.forms, channels: { system: rule.system, sound: rule.sound, telegram: rule.telegram } }, memory === null)
       : null;
     const same = want ? got.ruled && JSON.stringify(got.notices) === JSON.stringify(want.notices) && JSON.stringify(got.memory) === JSON.stringify(want.memory) : !got.ruled && got.notices.length === 0;
     if (!same) {

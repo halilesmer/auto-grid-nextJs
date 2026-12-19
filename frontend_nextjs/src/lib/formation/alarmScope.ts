@@ -16,7 +16,7 @@ export const TF_FIELDS = ALARM_TFS;
 export type AlarmField = RuleField | AlarmTf;
 export const isTfField = (field: AlarmField): field is AlarmTf => (ALARM_TFS as readonly string[]).includes(field);
 
-export const favoritesRule = (prefs: AlarmPrefs): AlarmRule => ({ events: { ...prefs.events }, system: prefs.system, sound: prefs.sound, tfs: { ...prefs.tfs } });
+export const favoritesRule = (prefs: AlarmPrefs): AlarmRule => ({ events: { ...prefs.events }, system: prefs.system, sound: prefs.sound, telegram: prefs.telegram, tfs: { ...prefs.tfs } });
 
 /** Keine Zeiteinheit gewählt: die Zeile meldet nichts (Hinweis „· bildirmez“) */
 export const reportsNothing = (rule: AlarmRule): boolean => ALARM_TFS.every((tf) => !rule.tfs[tf]);
@@ -50,10 +50,10 @@ export const isAlarmEvent = (value: unknown): value is AlarmEvent => ALARM_EVENT
 /** Gespeicherte Produktzeile aus dem alten Browser-Eintrag: Fehlendes ist aus */
 export function parseRule(value: unknown): AlarmRule | null {
   if (typeof value !== 'object' || value === null) return null;
-  const v = value as { events?: Record<string, unknown>; system?: unknown; sound?: unknown };
+  const v = value as { events?: Record<string, unknown>; system?: unknown; sound?: unknown; telegram?: unknown };
   const events = typeof v.events === 'object' && v.events !== null ? v.events : {};
   // Alte Einträge kennen keine Zeiteinheiten: alle vier an (1215-A1)
-  return { events: { watch: events.watch === true, valid: events.valid === true, target: events.target === true }, system: v.system === true, sound: v.sound === true, tfs: { ...ALL_TFS } };
+  return { events: { watch: events.watch === true, valid: events.valid === true, target: events.target === true }, system: v.system === true, sound: v.sound === true, telegram: v.telegram === true, tfs: { ...ALL_TFS } };
 }
 
 export interface RuleSources {

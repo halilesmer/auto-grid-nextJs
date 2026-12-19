@@ -15,6 +15,7 @@ from src.api.ui_prefs import router as ui_prefs_router
 from src.api.user_prefs import router as user_prefs_router
 from src.api.media import router as media_router
 from src.api.news import router as news_router
+from src.api.telegram import router as telegram_router
 
 from src.api.backtest_presets import router as backtest_presets_router
 from src.api.backtest_reports import router as backtest_reports_router
@@ -37,6 +38,7 @@ api_router.include_router(ui_prefs_router)
 api_router.include_router(user_prefs_router)
 api_router.include_router(media_router)
 api_router.include_router(news_router)
+api_router.include_router(telegram_router)
 api_router.include_router(backtest_presets_router)
 api_router.include_router(backtest_reports_router)
 

@@ -11,12 +11,16 @@ import type { Side } from './types';
 export type AlarmEvent = 'watch' | 'valid' | 'target';
 export const ALARM_EVENTS: readonly AlarmEvent[] = ['watch', 'valid', 'target'];
 
-/** Kanäle einer Meldung: Systemmeldung des Browsers und Ton (die Karte in der App gibt es immer) */
+/**
+ * Kanäle einer Meldung: Systemmeldung des Browsers und Ton (die Karte in der App gibt es immer).
+ * `telegram` (FRM-82): nur der Worker liefert dorthin; der Browser ignoriert das Feld.
+ */
 export interface AlarmChannels {
   system: boolean;
   sound: boolean;
+  telegram: boolean;
 }
-export const NO_CHANNELS: AlarmChannels = { system: false, sound: false };
+export const NO_CHANNELS: AlarmChannels = { system: false, sound: false, telegram: false };
 
 /** Eine Zeile der Alarm-Matrix: Stufen und Kanäle eines Kapitels („Alle Favoriten“ oder ein Produkt) */
 export interface AlarmRule extends AlarmChannels {
