@@ -28,6 +28,7 @@ MIN_CHAT_INTERVAL_SEC = 1.0
 MAX_ATTEMPTS = 6
 MAX_AGE_SEC = 6 * 3600
 IDENTITY_RETRY_SEC = 30
+HELD_RELEASE_SEC = 900
 
 
 def token() -> str:
@@ -231,6 +232,10 @@ class TelegramBot:
         if payload["kind"] == "notice":
             job.update(notice=payload["notice"], accountName=payload.get("account_name") or "", brokerTime=payload.get("broker_time"),
                        appUrl=app_url(), entryId=payload.get("entry"))
+            if payload.get("trade"):
+                job["trade"] = payload["trade"]
+        elif payload["kind"] == "many":
+            job.update(count=payload.get("count"), symbols=payload.get("symbols") or [], appUrl=app_url())
         elif payload["kind"].startswith("outage_"):
             job["accountName"] = payload.get("account_name") or ""
         return self._formatter(job)
@@ -342,6 +347,7 @@ class TelegramBot:
                 if now - last_prune > 3600:
                     tdb.prune(now)
                     last_prune = now
+                tdb.release_held(now, before=now - HELD_RELEASE_SEC)  # yarıda kalan alarm turunun artığı
                 self.process_outbox_once(now)
             except Exception as exc:  # noqa: BLE001
                 obs_log.warning("[telegram] send loop error: %s", type(exc).__name__)

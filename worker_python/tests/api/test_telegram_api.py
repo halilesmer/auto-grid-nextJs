@@ -104,7 +104,8 @@ def test_every_endpoint_needs_a_key(client, multi):
 
 
 def seed_entry(user_id, account_id):
-    notice = {"key": "k1", "symbol": "EURUSD", "form": "ABCD", "tf": "H1", "side": "buy", "events": ["valid"], "channels": {"system": False, "sound": False, "telegram": True}}
+    notice = {"key": "k1", "symbol": "EURUSD", "form": "ABCD", "tf": "H1", "side": "buy", "events": ["valid"], "channels": {"system": False, "sound": False, "telegram": True},
+              "trade": {"entry": 1.1, "stop": 1.0, "target": 1.3}}
     alarm_db.save_result(user_id, account_id, f"{account_id}|EURUSD", "fp", {}, [notice], "single", at_ms=NOW)
     return alarm_db.list_history(user_id, account_id)[0]["id"]
 
@@ -115,7 +116,8 @@ def test_entry_is_only_for_its_owner_and_checks_account_access_again(client, mul
     entry_id = seed_entry(anna, "1001")
     got = client.get(f"/api/me/formation-alarm/entry/{entry_id}", headers=multi["anna"])
     assert got.status_code == 200
-    assert got.json() | {"channels": None} == {"id": entry_id, "account_id": "1001", "key": "k1", "symbol": "EURUSD", "form": "ABCD", "tf": "H1", "side": "buy", "at": NOW, "batch": "single", "events": ["valid"], "channels": None}
+    assert got.json() | {"channels": None} == {"id": entry_id, "account_id": "1001", "key": "k1", "symbol": "EURUSD", "form": "ABCD", "tf": "H1", "side": "buy", "at": NOW, "batch": "single", "events": ["valid"], "channels": None,
+                                         "trade": {"entry": 1.1, "stop": 1.0, "target": 1.3}}
     assert client.get(f"/api/me/formation-alarm/entry/{entry_id}", headers=multi["ben"]).status_code == 404
     assert client.get(f"/api/me/formation-alarm/entry/{entry_id}", headers=multi["admin"]).status_code == 404  # auch der Administrator: der Eintrag gehört Anna
     assert client.get("/api/me/formation-alarm/entry/99999", headers=multi["anna"]).status_code == 404

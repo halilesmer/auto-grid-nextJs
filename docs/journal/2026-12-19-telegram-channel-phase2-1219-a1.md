@@ -35,8 +35,8 @@ Phase 2 of plan 1219-A1: a user links one Telegram chat. Notices of rows with th
 - **Rate and retry.** At least 1 s between two messages to one chat (the wait is kept in memory; a restart takes longer than 1 s). 429: wait `retry_after` + 1 s, the try does not count. Network and server errors: at most 6 tries, wait 2, 4, 8, … s. A message older than 6 hours is dropped (after a long outage the chat must not get old notices). A crash between send and mark can send one message twice (at least once).
 - **Button fallback.** Telegram refuses a button with a `localhost` address (400). The sender then sends the text without a button and puts the address in the text.
 - **Outage messages.** Only for a user who has at least one Telegram row on that account (mask bit 9, or "all favorites" with `telegram`). The key is `outage:<user>:<account hash>:<slot>:<kind>`.
-- **One message for each notice.** A save of more than 3 notices becomes one summary card in the browser, but Telegram gets one message for each notice (paced at 1 s). Phase 3 or the owner can decide on a summary message if this is too loud.
-- **No trade block yet.** The notice of phase 1 has no entry, stop or target. `format` prints them when it gets them (`trade`); the worker does not pass them. The plan text "when a trade block exists" is true only for `format`.
+- **Summary message (coordinator decision, 2026-12-19).** Same rule as the browser: when the notices of one user in one worker turn are more than `MAX_SINGLE_NOTICES` (3), one summary message goes out (count, the first 3 products, "and more"; the browser texts `formation.alarm.notice.many` and `formation.alarm.notice.more`; button `APP_PUBLIC_URL/chart`). Else each notice is a message. How: the notice rows go into the queue as `held` (same transaction as before) with the key of the turn. At the end of the turn `release_held` makes them `pending` or marks them `merged` and writes one `many` row (key `many:<user>:<turn>`). If a turn stops in the middle, the send thread releases the rest after 15 minutes. The browser counts per save of one account; the worker counts per user and turn (all accounts).
+- **Trade block (coordinator decision, 2026-12-19).** The service command `evaluate` adds `trade` (entry, stop, target = TP1) of the hit to each notice (`withTrades`, `alarmTelegram.ts`), only the values that exist. A trade without an entry (`Trade.blocked`, the trade block shows "İşlem yok") and a formation without trade values give no block, so the message has no trade lines. The history keeps it in the new column `history.trade` (migration of the phase 1 file: `ALTER TABLE`); `GET /api/me/formation-alarm/entry/{id}` returns it. The browser notices do not change (only the worker path calls `withTrades`).
 - **Mask.** Bits 5–8 (time frames) stay "set = off". Bit 9 is "set = on". All old values are below 512 and read Telegram as off. A test goes through all 1024 masks.
 - **Logs.** The token is only in `call_api`. A network error is thrown outside the `except` block, so the chain (`__context__`) holds no address. Logs hold only the kind of error. The test uses an error text that contains the address with the token.
 - **Webhook.** At start the poll thread calls `deleteWebhook`. An existing webhook of the bot would block `getUpdates`.
@@ -44,10 +44,10 @@ Phase 2 of plan 1219-A1: a user links one Telegram chat. Notices of rows with th
 ## Verification
 | Check | Result |
 |---|---|
-| `pytest tests/unit/test_telegram_bot.py tests/unit/test_telegram_alarm.py tests/api/test_telegram_api.py` (real Deno for `format`) | 36 passed |
+| `pytest tests/unit/test_telegram_bot.py tests/unit/test_telegram_alarm.py tests/api/test_telegram_api.py` (real Deno for `format` and `evaluate`) | 50 passed |
 | `pytest tests/unit/test_formation_alarm_worker.py tests/api/test_scan_service_api.py` | 21 passed (the `evaluate` helper `scan-service/test/evaluate.ts` now passes `telegram` too) |
 | `npx tsc --noEmit`, `eslint` on the changed folders | clean |
-| Playwright without a web server: `formation-alarm-telegram`, `formation-alarm-lib`, `formation-alarm-history-lib` | 33 passed |
+| Playwright without a web server: `formation-alarm-telegram`, `formation-alarm-lib`, `formation-alarm-history-lib` | 35 passed |
 
 ## Not verified
 - No request to the real Telegram API (not allowed). The paths `getMe`, `getUpdates`, `sendMessage`, `deleteWebhook` follow the Bot API documentation and are tested with a fake server only.

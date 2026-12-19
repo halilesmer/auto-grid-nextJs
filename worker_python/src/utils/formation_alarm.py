@@ -111,6 +111,7 @@ class FormationAlarmWorker:
         self._thread: threading.Thread | None = None
         self._run_lock = threading.Lock()
         self._accounts_by_id: dict[str, dict] = {}
+        self._turn_key = "0"
 
     # ------------------------------------------------------------ bağımlılıklar
     def _svc(self):
@@ -279,6 +280,7 @@ class FormationAlarmWorker:
         with self._run_lock:
             t0 = time.monotonic()
             now = time.time() if now is None else now
+            self._turn_key = f"{time.time_ns()}"  # FRM-82: Telegram toplu gönderiminin turu
             try:
                 accounts = {str(a.get("id")): a for a in self._accounts()}
                 principals = self._users()
@@ -351,6 +353,7 @@ class FormationAlarmWorker:
             self._accounts_by_id = accounts
             self._outages(attempts, {a: int(c[0] // SLOT_SEC) * SLOT_SEC for a, c in clocks.items()}, {u.uid: u.tg_accounts for u in users})
             self._prune(users)
+            self._release_telegram()
             ms = round((time.monotonic() - t0) * 1000)
             # Die Runde war länger als ein M15-Abschnitt: die nächste Runde beginnt mit dem laufenden Abschnitt (der Stand wird verglichen, nichts geht verloren)
             over = any(int(self._clock(a, str(accounts[a].get("server") or ""), now)[0] // SLOT_SEC) != int(c[0] // SLOT_SEC) for a, c in clocks.items())
@@ -421,7 +424,7 @@ class FormationAlarmWorker:
                 if out["ruled"]:
                     notices = out["notices"]
                     batch = "many" if len(notices) > MAX_SINGLE_NOTICES else "single"
-                    db.save_result(u.uid, acc_id, scope, pkey, out["memory"], notices, batch, extra=self._notice_extra(u.uid, account, server_now, notices))
+                    db.save_result(u.uid, acc_id, scope, pkey, out["memory"], notices, batch, extra=self._notice_extra(u.uid, account, server_now, notices, self._turn_key))
                     for n in notices:
                         self._recent.append({"user": u.uid, "account": account_label(acc_id), "symbol": n["symbol"], "form": n["form"], "tf": n["tf"], "side": n["side"], "events": n["events"], "at": int(time.time())})
                 self._done[(u.uid, acc_id, symbol)] = slot
@@ -431,12 +434,20 @@ class FormationAlarmWorker:
             obs_log.warning("[formation-alarm] product failed: %s", type(exc).__name__)  # nur der Typ: Fehlertexte können eine Kontonummer tragen
 
     @staticmethod
-    def _notice_extra(uid: str, account: dict, server_now: float, notices: list[dict]):
-        """FRM-82: Telegram kanalı açık bildirimler hafıza ve geçmişle aynı işlemde kuyruğa gider (anahtar yoksa hiçbir şey)."""
+    def _notice_extra(uid: str, account: dict, server_now: float, notices: list[dict], turn_key: str):
+        """FRM-82: Telegram kanalı açık bildirimler hafıza ve geçmişle aynı işlemde kuyruğa gider (anahtar yoksa hiçbir şey). Satırlar `held`
+        bekler; tur sonunda `release_held` kullanıcının bu turdaki sayısına göre tek tek ya da tek özet mesaj olarak bırakır."""
         if not telegram_bot.configured() or not any((n.get("channels") or {}).get("telegram") for n in notices):
             return None
         name = str(account.get("account_name") or "")
-        return lambda conn, ids: telegram_db.enqueue_notices(conn, uid, ids, notices, name, int(server_now), time.time())
+        return lambda conn, ids: telegram_db.enqueue_notices(conn, uid, ids, notices, name, int(server_now), time.time(), turn_key)
+
+    @staticmethod
+    def _release_telegram() -> None:
+        try:
+            telegram_db.release_held(time.time())
+        except Exception as exc:  # noqa: BLE001  (gönderme thread'i 15 dk sonra artığı bırakır)
+            obs_log.warning("[formation-alarm] telegram release failed: %s", type(exc).__name__)
 
     def _outage_extra(self, uid: str, acc_id: str, kind: str, slot: int, tg: dict[str, set[str]] | None):
         """A1.7: `stopped` ve düzelme geçişi tek mesaj (yalnız bu hesapta Telegram satırı olan kullanıcıya; ad = hesap adı)."""

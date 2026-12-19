@@ -17,7 +17,7 @@ from typing import Any
 
 from src.utils.paths import get_formation_alarm_db_path, safe_user_id
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 HISTORY_LIMIT = 100  # tarayıcıdaki HISTORY_LIMIT (alarmHistory.ts)
 
 _write_lock = threading.RLock()  # RLock: `_transaction` tutarken ilk `_connect` şemayı aynı kilitle kurar
@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS history (
     events TEXT NOT NULL,
     channels TEXT NOT NULL,
     at INTEGER NOT NULL,
-    batch TEXT NOT NULL
+    batch TEXT NOT NULL,
+    trade TEXT
 );
 CREATE INDEX IF NOT EXISTS history_by_user ON history (user_id, account_id, id);
 CREATE TABLE IF NOT EXISTS tg_link (
@@ -66,6 +67,7 @@ CREATE TABLE IF NOT EXISTS tg_outbox (
     user_id TEXT NOT NULL,
     chat_id INTEGER,
     dedupe TEXT NOT NULL UNIQUE,
+    batch_key TEXT,
     payload TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending',
     attempts INTEGER NOT NULL DEFAULT 0,
@@ -89,6 +91,13 @@ CREATE TABLE IF NOT EXISTS outage (
 _initialized: set[str] = set()
 
 
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Sürüm 1 dosyası (Faz 1): `history.trade` sütunu yok (FRM-82, A1.5 işlem bloğu). Eski kayıtlarda boş kalır."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(history)")}
+    if "trade" not in cols:
+        conn.execute("ALTER TABLE history ADD COLUMN trade TEXT")
+
+
 def _connect() -> sqlite3.Connection:
     path = get_formation_alarm_db_path()
     conn = sqlite3.connect(path, timeout=10, isolation_level=None)
@@ -102,6 +111,7 @@ def _connect() -> sqlite3.Connection:
             if path not in _initialized:
                 conn.execute("PRAGMA journal_mode = WAL")
                 conn.executescript(SCHEMA)
+                _migrate(conn)
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
                 _initialized.add(path)
     return conn
@@ -168,8 +178,8 @@ def save_result(user_id: str, account_id: str, scope: str, fingerprint: str, mem
         ids: list[int] = []
         for n in notices:
             cur = conn.execute(
-                "INSERT INTO history (user_id, account_id, key, symbol, form, tf, side, events, channels, at, batch) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                (uid, account_id, n["key"], n["symbol"], n["form"], n["tf"], n["side"], _json(n["events"]), _json(n["channels"]), at, batch),
+                "INSERT INTO history (user_id, account_id, key, symbol, form, tf, side, events, channels, at, batch, trade) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (uid, account_id, n["key"], n["symbol"], n["form"], n["tf"], n["side"], _json(n["events"]), _json(n["channels"]), at, batch, _json(n["trade"]) if n.get("trade") else None),
             )
             ids.append(int(cur.lastrowid))
         if extra is not None:
@@ -208,12 +218,17 @@ def memory_accounts(user_id: str) -> set[str]:
 
 
 # ---------------------------------------------------------------------- geçmiş
+def _trade(row) -> dict | None:
+    """İşlem bloğu (giriş/stop/hedef; FRM-82); yoksa `None`."""
+    return json.loads(row["trade"]) if row["trade"] else None
+
+
 def list_history(user_id: str, account_id: str, limit: int = HISTORY_LIMIT) -> list[dict]:
     uid = safe_user_id(user_id)
 
     def run(conn):
         rows = conn.execute("SELECT * FROM history WHERE user_id = ? AND account_id = ? ORDER BY id DESC LIMIT ?", (uid, account_id, limit)).fetchall()
-        return [{**{k: r[k] for k in ("id", "key", "symbol", "form", "tf", "side", "at", "batch")}, "events": json.loads(r["events"]), "channels": json.loads(r["channels"])} for r in rows]
+        return [{**{k: r[k] for k in ("id", "key", "symbol", "form", "tf", "side", "at", "batch")}, "events": json.loads(r["events"]), "channels": json.loads(r["channels"]), "trade": _trade(r)} for r in rows]
 
     return _read(run)
 
@@ -226,7 +241,7 @@ def get_history_entry(user_id: str, entry_id: int) -> dict | None:
         r = conn.execute("SELECT * FROM history WHERE id = ? AND user_id = ?", (entry_id, uid)).fetchone()
         if r is None:
             return None
-        return {**{k: r[k] for k in ("id", "account_id", "key", "symbol", "form", "tf", "side", "at", "batch")}, "events": json.loads(r["events"]), "channels": json.loads(r["channels"])}
+        return {**{k: r[k] for k in ("id", "account_id", "key", "symbol", "form", "tf", "side", "at", "batch")}, "events": json.loads(r["events"]), "channels": json.loads(r["channels"]), "trade": _trade(r)}
 
     return _read(run)
 

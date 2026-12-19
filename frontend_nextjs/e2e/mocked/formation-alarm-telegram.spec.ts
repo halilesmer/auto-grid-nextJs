@@ -3,11 +3,13 @@
  * Alte gespeicherte Werte lesen den Kanal als aus; der Browser ignoriert das Feld.
  */
 import { test, expect } from '@playwright/test';
-import { ALL_TFS, type AlarmRule } from '../../src/lib/formation/alarm';
+import { ALL_TFS, hitKey, type AlarmNotice, type AlarmRule } from '../../src/lib/formation/alarm';
 import { DEFAULT_PERSONAL, parsePersonal, personalValue } from '../../src/lib/formation/alarmPersonal';
 import { parseRows, rowsValue } from '../../src/lib/formation/alarmRows';
 import { favoritesRule, parseRule } from '../../src/lib/formation/alarmScope';
-import { brokerClock, chartUrl, formatTelegram } from '../../src/lib/formation/alarmTelegram';
+import { brokerClock, chartUrl, formatTelegram, noticeTrade, withTrades } from '../../src/lib/formation/alarmTelegram';
+import type { ScanHit } from '../../src/lib/formation/scan';
+import type { Trade } from '../../src/lib/formation/types';
 
 const frm = (name: string, body: () => void) => test(name, { tag: '@FRM-82' }, body);
 
@@ -78,4 +80,28 @@ frm('Telegram-Text: Handelsblock nur mit vorhandenen Werten; unbekannte Sprache 
   expect(formatTelegram({ kind: 'test', locale: 'zz' }).text).toContain('Telegram');
   expect(() => formatTelegram({ kind: 'nope' as never })).toThrow();
   expect(() => formatTelegram({ kind: 'notice' })).toThrow();
+});
+
+const scanHit = (trade?: Partial<Trade>): ScanHit =>
+  ({ form: 'ABCD', tf: 'H1', candidate: { code: 'x', side: 'buy', tf: 'H1', verdict: 'valid', checks: [], drawings: [], points: { A: { time: 1, price: 1 }, B: { time: 2, price: 2 }, C: { time: 3, price: 1.5 } }, trade: trade as Trade | undefined } }) as unknown as ScanHit;
+
+frm('Handelsblock: Einstieg, Stop und Ziel (TP1) des Treffers, nur vorhandene Werte; ohne Einstieg (blocked) oder ohne Handel keiner', () => {
+  const base = { entry: 1.1, stop: 1.0, emergencyStop: 0.9, tp1: 1.3, reason: {} };
+  expect(noticeTrade(scanHit(base))).toEqual({ entry: 1.1, stop: 1.0, target: 1.3 });
+  expect(noticeTrade(scanHit({ ...base, entry: null }))).toEqual({ stop: 1.0, target: 1.3 });
+  expect(noticeTrade(scanHit({ ...base, blocked: { by: 'crv' } }))).toBeNull();
+  expect(noticeTrade(scanHit({ entry: null, stop: null, tp1: null, emergencyStop: null, reason: {} }))).toBeNull();
+  expect(noticeTrade(scanHit())).toBeNull();
+  // withTrades: über den Schlüssel des Treffers; eine Meldung ohne Treffer bleibt, wie sie ist
+  const hit = scanHit(base);
+  const n: AlarmNotice = { key: hitKey('EURUSD', hit), symbol: 'EURUSD', form: 'ABCD', tf: 'H1', side: 'buy', events: ['valid'], channels: { system: false, sound: false, telegram: true } };
+  const other = { ...n, key: 'other' };
+  expect(withTrades('EURUSD', [hit], [n, other])).toEqual([{ ...n, trade: { entry: 1.1, stop: 1.0, target: 1.3 } }, other]);
+});
+
+frm('Sammelmeldung: Zahl, die ersten drei Produkte und „und weitere“ wie im Browser; Knopf zur Chartseite', () => {
+  const out = formatTelegram({ kind: 'many', locale: 'en', count: 6, symbols: ['A1', 'B1', 'B1', 'C1', 'D1'], appUrl: 'https://a.test' });
+  expect(out.text.split('\n')).toEqual(['6 new formations', 'A1, B1, C1 and more']);
+  expect(out.button).toEqual({ text: 'Open in chart', url: 'https://a.test/chart' });
+  expect(formatTelegram({ kind: 'many', locale: 'de', count: 4, symbols: ['A1', 'B1'] })).toEqual({ text: '4 neue Formationen\nA1, B1', button: null });
 });

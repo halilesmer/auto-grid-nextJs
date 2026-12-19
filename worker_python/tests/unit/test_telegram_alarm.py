@@ -141,6 +141,78 @@ def test_the_message_has_no_account_number_and_the_button_has_only_the_entry_num
     assert TOKEN not in blob
 
 
+def with_trade(h_, trade):
+    out = dict(h_)
+    out["candidate"] = {**h_["candidate"], "trade": trade}
+    return out
+
+
+TRADE = {"entry": 1.105, "stop": 1.1, "emergencyStop": None, "tp1": 1.12, "reason": {}}
+
+
+@pytest.mark.parametrize("trade,want", [
+    (TRADE, {"entry": 1.105, "stop": 1.1, "target": 1.12}),
+    ({**TRADE, "entry": None, "reason": {"entry": "LIB-04"}}, {"stop": 1.1, "target": 1.12}),  # nur vorhandene Werte
+    ({**TRADE, "blocked": {"by": "crv"}}, None),  # Handel ohne Einstieg („İşlem yok“): kein Block
+    (None, None),  # Formation ohne Handelswerte
+])
+def test_the_trade_block_of_the_hit_goes_into_history_queue_and_text(h, tg, trade, want):  # noqa: F811
+    link_admin()
+    h.hits = [hit("ABCD", "H1", "forming", ["A", "B", "C"])]
+    h.run()
+    h.next_slot()
+    valid = hit("ABCD", "H1", "valid", ["A", "B", "C"])
+    h.hits = [with_trade(valid, trade) if trade else valid]
+    h.run()
+    entry = h.notices()[0]
+    assert entry["trade"] == want
+    assert db.get_history_entry("admin", entry["id"])["trade"] == want
+    row = queued("notice")[0]
+    assert row["payload"].get("trade") == want
+    bot = tb.TelegramBot(formatter=lambda job: h.svc.call("format", **job), locale_fn=lambda uid: "en")
+    assert bot.process_outbox_once(time.time() + 10) == 1
+    lines = tg.sent(CHAT)[-1]["text"].splitlines()
+    trade_lines = [x for x in lines if x.startswith(("Entry:", "Stop:", "Target:"))]
+    assert trade_lines == [f"{k}: {want[key]}" for k, key in (("Entry", "entry"), ("Stop", "stop"), ("Target", "target")) if want and key in want]
+
+
+def test_more_than_three_notices_of_one_turn_become_one_summary(h, tg):  # noqa: F811
+    link_admin()
+    h.favorites[ACC] = ["AUDUSD", "EURUSD", "GBPUSD", "USDJPY"]
+    go_valid(h)
+    assert len(h.notices()) == 4
+    rows = queued()
+    assert [r["payload"]["kind"] for r in rows] == ["many"]
+    assert rows[0]["payload"] == {"kind": "many", "count": 4, "symbols": ["AUDUSD", "EURUSD", "GBPUSD", "USDJPY"]}
+    bot = tb.TelegramBot(formatter=lambda job: h.svc.call("format", **job), locale_fn=lambda uid: "tr")
+    assert bot.process_outbox_once(time.time() + 10) == 1
+    sent = tg.sent(CHAT)
+    assert len(sent) == 1
+    assert sent[0]["text"].splitlines() == ["4 yeni formasyon", "AUDUSD, EURUSD, GBPUSD ve diğerleri"]  # Texte der Sammelmeldung des Browsers
+    assert sent[0]["reply_markup"]["inline_keyboard"][0][0]["url"] == f"{APP}/chart"
+    h.run(h.new_worker())
+    assert queued() == [] and tdb.release_held(time.time()) == 0  # Neustart: keine zweite Sammelmeldung, keine Einzelmeldungen
+
+
+def test_three_notices_of_one_turn_go_one_by_one(h):
+    link_admin()
+    h.favorites[ACC] = ["AUDUSD", "EURUSD", "GBPUSD"]
+    go_valid(h)
+    assert [r["payload"]["kind"] for r in queued()] == ["notice"] * 3
+
+
+def test_held_rows_of_an_interrupted_turn_are_released_later():
+    tdb.new_code("admin", "c-1", now=NOW)
+    tdb.consume_code("c-1", CHAT, NOW)
+    notice = {"symbol": "EURUSD", "form": "ABCD", "tf": "H1", "side": "buy", "events": ["valid"]}
+    for i in range(2):
+        tdb._transaction(lambda conn, i=i: tdb.enqueue_in(conn, "admin", f"notice:{i}", {"kind": "notice", "entry": i, "notice": notice}, NOW, batch_key="t1"))
+    assert tdb.due_messages(NOW + 1e6) == []  # gehalten
+    assert tdb.release_held(NOW + 60, before=NOW) == 0  # zu jung
+    assert tdb.release_held(NOW + 1000, before=NOW + 900) == 1
+    assert len(tdb.due_messages(NOW + 1e6)) == 2
+
+
 @pytest.fixture
 def service(shared_deno_dir):  # noqa: F811
     need_deno()
@@ -181,3 +253,15 @@ def test_format_trade_block_missing_values_and_other_kinds(service):
             text = service.call("format", kind=kind, locale=locale)["text"]
             assert text and "formation.alarm" not in text  # kein roher Schlüssel
     assert re.search(r"/stop", service.call("format", kind="linked", locale="en")["text"])
+
+
+@pytest.mark.parametrize("locale,lines", [
+    ("tr", ["5 yeni formasyon", "AUDUSD, EURUSD, GBPUSD ve diğerleri"]),
+    ("en", ["5 new formations", "AUDUSD, EURUSD, GBPUSD and more"]),
+    ("de", ["5 neue Formationen", "AUDUSD, EURUSD, GBPUSD und weitere"]),
+])
+def test_format_summary_in_three_languages(service, locale, lines):
+    out = service.call("format", kind="many", locale=locale, count=5, symbols=["AUDUSD", "EURUSD", "EURUSD", "GBPUSD", "USDJPY"], appUrl=APP)
+    assert out["text"].splitlines() == lines and out["button"]["url"] == f"{APP}/chart"
+    few = service.call("format", kind="many", locale=locale, count=4, symbols=["AUDUSD", "AUDUSD", "EURUSD"])
+    assert few["text"].splitlines()[1] == "AUDUSD, EURUSD" and few["button"] is None

@@ -20,6 +20,7 @@ from src.utils.paths import safe_user_id
 CODE_TTL_SEC = 600  # A1.2: 10 dk
 CODE_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")  # /start parametresi: en çok 64 karakter
 KEEP_DONE_SEC = 7 * 86400  # gönderilmiş satırlar (dedupe belleği)
+MAX_SINGLE_NOTICES = 3  # alarmNotify.ts: bir turda bundan fazla bildirim = tek özet mesaj
 
 
 def hash_code(code: str) -> str:
@@ -124,14 +125,14 @@ def set_kv(key: str, value: str) -> None:
 
 
 # ---------------------------------------------------------------------- kuyruk
-def enqueue_in(conn, user_id: str, dedupe: str, payload: dict, now: float, chat_id: int | None = None) -> bool:
+def enqueue_in(conn, user_id: str, dedupe: str, payload: dict, now: float, chat_id: int | None = None, batch_key: str | None = None) -> bool:
     """Verilen işlemde kuyruğa yazar. `chat_id` yoksa (bildirimler) kullanıcının AKTİF bağlantısı gerekir; yoksa hiçbir şey yazılmaz.
-    Aynı `dedupe` ikinci kez yazılmaz. Dönen: yazıldı mı."""
+    Aynı `dedupe` ikinci kez yazılmaz. `batch_key` verilirse satır `held` olarak bekler (tur sonunda `release_held`). Dönen: yazıldı mı."""
     if chat_id is None and conn.execute("SELECT 1 FROM tg_link WHERE user_id = ? AND active = 1", (user_id,)).fetchone() is None:
         return False
     cur = conn.execute(
-        "INSERT OR IGNORE INTO tg_outbox (user_id, chat_id, dedupe, payload, created_at) VALUES (?, ?, ?, ?, ?)",
-        (user_id, chat_id, dedupe, _json(payload), now),
+        "INSERT OR IGNORE INTO tg_outbox (user_id, chat_id, dedupe, batch_key, payload, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (user_id, chat_id, dedupe, batch_key, _json(payload), "held" if batch_key else "pending", now),
     )
     return cur.rowcount > 0
 
@@ -142,8 +143,9 @@ def enqueue(user_id: str, dedupe: str, payload: dict, chat_id: int | None = None
     return _transaction(lambda conn: enqueue_in(conn, uid, dedupe, payload, t, chat_id))
 
 
-def enqueue_notices(conn, user_id: str, ids: list[int], notices: list[dict], account_name: str, broker_time: int, now: float) -> int:
-    """`save_result`'ın `extra`'sı: Telegram kanalı açık bildirimler (bağlı sohbet varsa). Dönen: kuyruğa yazılan sayı."""
+def enqueue_notices(conn, user_id: str, ids: list[int], notices: list[dict], account_name: str, broker_time: int, now: float, batch_key: str) -> int:
+    """`save_result`'ın `extra`'sı: Telegram kanalı açık bildirimler (bağlı sohbet varsa), `held` olarak: turun sonunda `release_held` sayıya göre
+    tek tek ya da tek özet mesaj olarak bırakır. Dönen: kuyruğa yazılan sayı."""
     count = 0
     for entry_id, n in zip(ids, notices):
         if not (n.get("channels") or {}).get("telegram"):
@@ -152,7 +154,9 @@ def enqueue_notices(conn, user_id: str, ids: list[int], notices: list[dict], acc
             "kind": "notice", "entry": entry_id, "account_name": account_name, "broker_time": broker_time,
             "notice": {"symbol": n["symbol"], "form": n["form"], "tf": n["tf"], "side": n["side"], "events": n["events"]},
         }
-        if enqueue_in(conn, user_id, f"notice:{entry_id}", payload, now):
+        if n.get("trade"):
+            payload["trade"] = n["trade"]
+        if enqueue_in(conn, user_id, f"notice:{entry_id}", payload, now, batch_key=batch_key):
             count += 1
     return count
 
@@ -160,6 +164,34 @@ def enqueue_notices(conn, user_id: str, ids: list[int], notices: list[dict], acc
 def enqueue_outage(conn, user_id: str, kind: str, dedupe: str, account_name: str, now: float) -> bool:
     """`set_outage`'ın `extra`'sı: `outage_stopped` / `outage_resumed` (yalnız hesap adı)."""
     return enqueue_in(conn, user_id, dedupe, {"kind": kind, "account_name": account_name}, now)
+
+
+def release_held(now: float, before: float | None = None) -> int:
+    """Tur sonu (A1.5 toplu gönderim, tarayıcıyla aynı kural): bir kullanıcının aynı turdaki (`batch_key`) bekleyen bildirimleri
+    `MAX_SINGLE_NOTICES`'ı aşarsa tek özet mesaj (`many`: sayı + ürünler), değilse her biri ayrı gider. `before`: yalnız bu zamandan eski
+    gruplar (yarıda kalan turun artığı; gönderme thread'i 15 dk sonra bırakır). Dönen: bırakılan grup sayısı."""
+
+    def run(conn):
+        rows = conn.execute("SELECT id, user_id, batch_key, payload, created_at FROM tg_outbox WHERE status = 'held' ORDER BY id").fetchall()
+        groups: dict[tuple[str, str], list] = {}
+        for r in rows:
+            groups.setdefault((r["user_id"], r["batch_key"] or ""), []).append(r)
+        released = 0
+        for (uid, key), members in groups.items():
+            if before is not None and max(m["created_at"] for m in members) >= before:
+                continue
+            ids = [m["id"] for m in members]
+            marks = ",".join("?" * len(ids))
+            if len(members) > MAX_SINGLE_NOTICES:
+                conn.execute(f"UPDATE tg_outbox SET status = 'merged', sent_at = ? WHERE id IN ({marks})", (now, *ids))
+                symbols = [json.loads(m["payload"])["notice"]["symbol"] for m in members]
+                enqueue_in(conn, uid, f"many:{uid}:{key}", {"kind": "many", "count": len(members), "symbols": symbols}, now)
+            else:
+                conn.execute(f"UPDATE tg_outbox SET status = 'pending' WHERE id IN ({marks})", ids)
+            released += 1
+        return released
+
+    return _transaction(run)
 
 
 def due_messages(now: float, limit: int = 50) -> list[dict]:
