@@ -81,14 +81,18 @@ def test_garbage_line_gets_json_error_and_service_survives(tmp_path):
 
 def test_timeout_kills_service_and_next_job_restarts(shared_deno_dir):
     need_deno()
-    svc = ScanService(deno_dir=shared_deno_dir, timeouts={"plan": 0.0001})
+    # a scan of five timeframes takes about one second: a 0.2 s limit cuts it off every time
+    svc = ScanService(deno_dir=shared_deno_dir, timeouts={"scan": 0.2})
     try:
-        svc.call("ping")
+        plan = svc.call("plan", symbol="EURUSD", serverNow=NOW, offsetSec=OFFSET)
+        pages = {r["tf"]: [mock_page(TF_SEC[r["tf"]], r["from"], r["to"])] for r in plan["requests"]}
         pid = svc._proc.pid
         with pytest.raises(ScanServiceError, match="timeout"):
-            svc.call("plan", symbol="EURUSD", serverNow=NOW, offsetSec=OFFSET)
-        assert not psutil.pid_exists(pid) or psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
-        svc._timeouts["plan"] = 20.0
+            svc.call("scan", symbol="EURUSD", to=plan["to"], pages=pages)
+        try:
+            assert psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
+        except psutil.NoSuchProcess:
+            pass
         assert svc.call("plan", symbol="EURUSD", serverNow=NOW, offsetSec=OFFSET)["requests"]
         assert svc.status()["restarts"] == 1 and svc._proc.pid != pid
     finally:
