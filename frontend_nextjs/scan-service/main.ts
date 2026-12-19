@@ -8,11 +8,21 @@
  * Commands:
  *   ping  -> { version, deno }
  *   plan  { symbol, serverNow, offsetSec } -> { requests: [{ tf, from, to }] }  (the windows the worker reads, MT5 seconds, per timeframe)
+ *   prepare { trend?, rules? } -> { trend, rules, key }  (the raw user settings as the browser reads them: sanitized; key = trend fingerprint + rules suffix, FRM-81)
+ *   evaluate { accountId, symbol, prefs: { formation_alarm?, formation_alarm_rows? }, favoriteSymbols, hits, memory } -> { ruled, notices, memory }
+ *     (FRM-81: the browser's `compareAlarm`; memory null = no remembered state = silent baseline; no row applies = ruled false, nothing changes)
  *   scan  { symbol, to, trend?, rules?, pages: { [tf]: page[] } } -> { hits, gap, ms, at, digits }  (pages = answers of get_rates, in order)
  * Nothing here may import the browser API, `@/store/*`, `@/i18n` (index) or entryRuleSwitch.ts.
  */
 import { ratesWindow, TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import { mergePages, type RatesPage } from '@/lib/analysis/rateColumns';
+import { evaluateAlarm, type AlarmMemory } from '@/lib/formation/alarm';
+import { parsePersonal } from '@/lib/formation/alarmPersonal';
+import { parseRows } from '@/lib/formation/alarmRows';
+import { effectiveRule } from '@/lib/formation/alarmScope';
+import { rulesKeySuffix, sanitizeFormationRules } from '@/lib/formation/rules';
+import type { ScanHit } from '@/lib/formation/scan';
+import { sanitizeTrendSettings, trendFingerprint } from '@/lib/formation/trdPath';
 import { CANDLE_TIMEFRAMES, DEFAULT_TREND_SETTINGS, type CandleTimeframe, type TrendSettings } from '@/lib/formation/params';
 import type { FormationRules } from '@/lib/formation/rules';
 import { formationRequests } from '@/lib/formation/requests';
@@ -65,6 +75,36 @@ function scan(job: Job) {
   return { hits: out.res.hits, gap: out.gap, ms: Math.round(performance.now() - started), at: out.at, digits: out.digits };
 }
 
+function prepare(job: Job) {
+  const trend = sanitizeTrendSettings(job.trend);
+  const rules = sanitizeFormationRules(job.rules);
+  return { trend, rules, key: `${trendFingerprint(trend)}${rulesKeySuffix(rules)}` };
+}
+
+/** Same rule as `compareAlarm` in FormationScanRunner.tsx: the user's fields -> effective row -> `evaluateAlarm` */
+export function evaluate(job: Job) {
+  const accountId = need(typeof job.accountId === 'string', 'accountId', job.accountId as string);
+  const symbol = need(typeof job.symbol === 'string', 'symbol', job.symbol as string);
+  const hits = need(Array.isArray(job.hits), 'hits', job.hits as ScanHit[]);
+  const favoriteSymbols = need(Array.isArray(job.favoriteSymbols), 'favoriteSymbols', job.favoriteSymbols as string[]);
+  const raw = (typeof job.prefs === 'object' && job.prefs !== null ? job.prefs : {}) as Record<string, unknown>;
+  const personal = parsePersonal(raw.formation_alarm);
+  const rows = parseRows(raw.formation_alarm_rows);
+  const rule = effectiveRule(symbol, {
+    accountId,
+    own: rows.enabled,
+    rules: rows.rules,
+    favoritesEnabled: rows.favoritesEnabled.includes(accountId),
+    favoriteSymbols: new Set(favoriteSymbols),
+    prefs: personal.prefs,
+  });
+  const known = (typeof job.memory === 'object' && job.memory !== null ? job.memory : undefined) as AlarmMemory | undefined;
+  // No row applies for the product: nothing is compared, the remembered state stays
+  if (!rule) return { ruled: false, notices: [], memory: known ?? {} };
+  const result = evaluateAlarm(symbol, hits, known ?? {}, { events: rule.events, tfs: rule.tfs, forms: personal.prefs.forms, channels: { system: rule.system, sound: rule.sound } }, known === undefined);
+  return { ruled: true, notices: result.notices, memory: result.memory };
+}
+
 function handle(job: Job): Record<string, unknown> {
   switch (job.cmd) {
     case 'ping':
@@ -73,6 +113,10 @@ function handle(job: Job): Record<string, unknown> {
       return plan(job);
     case 'scan':
       return scan(job);
+    case 'prepare':
+      return prepare(job);
+    case 'evaluate':
+      return evaluate(job);
     default:
       throw new Error(`unknown command: ${String(job.cmd)}`);
   }

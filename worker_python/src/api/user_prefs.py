@@ -47,6 +47,20 @@ def _read(user_id: str, strict: bool = False) -> dict:
         return {}
 
 
+def read_user_prefs(user_id: str) -> dict | None:
+    """Worker-iç okuma (FRM-81): kullanıcının tüm tercih nesnesi. Dosya yoksa `{}`; dosya okunamaz ya da bozuksa `None`
+    (çağıran o kullanıcı için o turda hiçbir şey yapmaz; `_read` bozuk dosyayı boş sayar, burada boş sayılmaz)."""
+    try:
+        with _lock:
+            with open(get_user_prefs_path(user_id), "r", encoding="utf-8") as f:
+                data = json.load(f)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def _write(user_id: str, prefs: dict) -> None:
     path = get_user_prefs_path(user_id)
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"

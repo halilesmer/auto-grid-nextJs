@@ -73,6 +73,8 @@ async def _startup_maintenance():
     app.state.auto_update_task = loop.create_task(run_auto_updater())
     from src.utils.worker_obs import start_heartbeat
     app.state.heartbeat = start_heartbeat(loop)  # 1109-R5: Thread-/Schleifen-Verspaetung loggen
+    from src.utils.formation_alarm import start_if_enabled
+    app.state.formation_alarm = start_if_enabled()  # FRM-81: nur mit FORMATION_ALARM_WORKER=1
 
 @app.on_event("shutdown")
 def force_shutdown():

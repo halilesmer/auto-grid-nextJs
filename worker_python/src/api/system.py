@@ -144,6 +144,15 @@ async def scan_service_status():
     return await asyncio.to_thread(get_service().status)
 
 
+@router.get("/system/formation-alarm", dependencies=[Depends(require_admin)])
+async def formation_alarm_status():
+    """FRM-81: Worker'daki formasyon alarmı taraması: açık mı, kullanıcı başına ürün sayısı, son tur süresi, atlananlar,
+    kesinti durumu (hesap kısaltılmış kimlikle), son bildirimler."""
+    from src.utils import formation_alarm
+
+    return await asyncio.to_thread(formation_alarm.status)
+
+
 class ScanMeasureBody(BaseModel):
     account_id: str
     symbol: str
