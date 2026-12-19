@@ -3,7 +3,7 @@
 Üç tablo, hepsi kullanıcıya bağlı (`entered_trades_db.py` kalıbı):
 - `memory`: kullanıcı + `hesap|ürün` için tarayıcıdaki `AlarmMemory` (JSON) ve o hafızanın ait olduğu trend/kural parmak izi.
 - `history`: bildirim geçmişi; kullanıcı + hesap başına son 100 kayıt (tarayıcıdaki HISTORY_LIMIT).
-- `outage`: kullanıcı + hesap için ardışık okunamayan tur sayısı ve durum (`ok` / `stopped`).
+- `outage`: kullanıcı + hesap için mumları okunamayan ardışık M15 dilimi sayısı, son sayılan dilim ve durum (`ok` / `stopped`).
 Hafıza ile bildirimler aynı işlemde yazılır: yeniden başlatmada aynı bildirim ikinci kez çıkmaz.
 Hesap numarası (`account_id`) yalnız bu dosyada durur; loga, mesaja ve günlüğe yazılmaz.
 """
@@ -18,7 +18,7 @@ from src.utils.paths import get_formation_alarm_db_path, safe_user_id
 SCHEMA_VERSION = 1
 HISTORY_LIMIT = 100  # tarayıcıdaki HISTORY_LIMIT (alarmHistory.ts)
 
-_write_lock = threading.Lock()
+_write_lock = threading.RLock()  # RLock: `_transaction` tutarken ilk `_connect` şemayı aynı kilitle kurar
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS memory (
@@ -49,20 +49,31 @@ CREATE TABLE IF NOT EXISTS outage (
     account_id TEXT NOT NULL,
     failures INTEGER NOT NULL DEFAULT 0,
     state TEXT NOT NULL DEFAULT 'ok',
+    slot INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (user_id, account_id)
 );
 """
 
 
+_initialized: set[str] = set()
+
+
 def _connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(get_formation_alarm_db_path(), timeout=10, isolation_level=None)
+    path = get_formation_alarm_db_path()
+    conn = sqlite3.connect(path, timeout=10, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout = 5000")
-    conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA synchronous = NORMAL")
-    conn.executescript(SCHEMA)
-    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    # Şema ve WAL dosya başına bir kez, kilit altında: iki tarama thread'i (FORMATION_ALARM_SERVICES=2) aynı anda bağlanınca
+    # WAL geçişi ve CREATE, öteki thread'in yazma işlemiyle çakışıp "database is locked" veriyordu
+    if path not in _initialized:
+        with _write_lock:
+            if path not in _initialized:
+                conn.execute("PRAGMA journal_mode = WAL")
+                conn.executescript(SCHEMA)
+                conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+                _initialized.add(path)
     return conn
 
 
@@ -182,20 +193,20 @@ def get_outage(user_id: str, account_id: str) -> dict:
     uid = safe_user_id(user_id)
 
     def run(conn):
-        row = conn.execute("SELECT failures, state FROM outage WHERE user_id = ? AND account_id = ?", (uid, account_id)).fetchone()
-        return {"failures": row["failures"], "state": row["state"]} if row else {"failures": 0, "state": "ok"}
+        row = conn.execute("SELECT failures, state, slot FROM outage WHERE user_id = ? AND account_id = ?", (uid, account_id)).fetchone()
+        return {"failures": row["failures"], "state": row["state"], "slot": row["slot"]} if row else {"failures": 0, "state": "ok", "slot": 0}
 
     return _read(run)
 
 
-def set_outage(user_id: str, account_id: str, failures: int, state: str) -> None:
+def set_outage(user_id: str, account_id: str, failures: int, state: str, slot: int = 0) -> None:
     uid = safe_user_id(user_id)
 
     def run(conn):
         conn.execute(
-            "INSERT INTO outage (user_id, account_id, failures, state, updated_at) VALUES (?,?,?,?,?) "
-            "ON CONFLICT (user_id, account_id) DO UPDATE SET failures = excluded.failures, state = excluded.state, updated_at = excluded.updated_at",
-            (uid, account_id, failures, state, _now_ms()),
+            "INSERT INTO outage (user_id, account_id, failures, state, slot, updated_at) VALUES (?,?,?,?,?,?) "
+            "ON CONFLICT (user_id, account_id) DO UPDATE SET failures = excluded.failures, state = excluded.state, slot = excluded.slot, updated_at = excluded.updated_at",
+            (uid, account_id, failures, state, slot, _now_ms()),
         )
 
     _transaction(run)

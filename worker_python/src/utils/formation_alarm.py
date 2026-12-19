@@ -12,8 +12,9 @@ Kural özeti:
 - Tekilleştirme: aynı hesap + ürün + trend/kural ayarı bir kez taranır, sonuç her kullanıcıya ayrı `evaluate`. Mumlar zaman dilimi önbelleğinden
   (`scanCadence` mantığı: yeni mumu başlamayan zaman dilimi yeniden okunmaz; M5 M15 takvimiyle).
 - Yeni M15 mumu yoksa (piyasa kapalı) hafızası olan ürün taranmaz; sayaç artmaz. Hafızası olmayan ürün yine de bir kez sessizce hatırlanır.
-- Okunamayan mum ya da `gap`: karşılaştırma yok, hafıza korunur. Bir hesapta bir turda denenen ürünlerin hiçbiri okunamadıysa tur başarısızdır;
-  3 başarısız tur üst üste = durum `stopped` (Faz 2 mesajı bunu okuyacak), başarılı tur sayacı sıfırlar.
+- Okunamayan mum ya da `gap`: karşılaştırma yok, hafıza korunur. Bir hesapta bir M15 diliminde denenen ürünlerin hiçbiri okunamadıysa dilim
+  başarısızdır (aynı dilimdeki 30 sn'lik yeniden denemeler bir kez sayılır); 3 başarısız dilim üst üste (~45 dk) = durum `stopped` (Faz 2 mesajı
+  bunu okuyacak); piyasa kapalı dilim sayılmaz; okunan bir ürün sayacı sıfırlar.
 - Hafıza ve bildirimler tek işlemde yazılır; hafıza trend/kural parmak iziyle birlikte durur (parmak izi değişirse sessiz baseline).
 Hesap numarası loga ve duruma yazılmaz (durumda kısaltılmış özet kimliği).
 """
@@ -36,7 +37,7 @@ TICK_SEC = 30
 FIRST_TICK_DELAY_SEC = 20
 SLOT_SEC = 900  # M15
 MAX_PRODUCTS_DEFAULT = 50
-OUTAGE_TURNS = 3
+OUTAGE_SLOTS = 3  # ardışık okunamayan M15 dilimi
 CLOSED_RECHECK_SEC = 60
 MAX_SINGLE_NOTICES = 3  # alarmNotify.ts
 TF_SEC = {"D1": 86400, "H4": 14400, "H1": 3600, "M15": 900, "M5": 300}
@@ -339,7 +340,7 @@ class FormationAlarmWorker:
             else:
                 for item in units.items():
                     work(item)
-            self._outages(attempts)
+            self._outages(attempts, {a: int(c[0] // SLOT_SEC) * SLOT_SEC for a, c in clocks.items()})
             self._prune(users)
             ms = round((time.monotonic() - t0) * 1000)
             # Die Runde war länger als ein M15-Abschnitt: die nächste Runde beginnt mit dem laufenden Abschnitt (der Stand wird verglichen, nichts geht verloren)
@@ -418,19 +419,25 @@ class FormationAlarmWorker:
         except ScanServiceError as exc:
             obs_log.warning("[formation-alarm] scan service: %s", exc)  # Deno hatası mum sorunu değildir: sayaç artmaz, bir sonraki kontrolde yeniden
         except Exception as exc:  # noqa: BLE001
-            obs_log.warning("[formation-alarm] product failed: %s: %s", type(exc).__name__, exc)
+            obs_log.warning("[formation-alarm] product failed: %s", type(exc).__name__)  # nur der Typ: Fehlertexte können eine Kontonummer tragen
 
-    def _outages(self, attempts: dict[tuple[str, str], list[bool]]) -> None:
+    def _outages(self, attempts: dict[tuple[str, str], list[bool]], slots: dict[str, int]) -> None:
+        """Kesinti sayacı M15 dilimini sayar, 30 sn'lik kontrolü değil: aynı dilimdeki yeniden denemeler bir kez sayılır.
+        Bir dilimde denenen ürünlerin hepsi okunamadıysa dilim başarısızdır; 3 başarısız dilim üst üste = `stopped` (~45 dk).
+        Piyasa kapalı dilimde deneme yoktur, dilim sayılmaz. Bir okunan ürün sayacı sıfırlar."""
         for (uid, acc_id), oks in attempts.items():
             try:
                 cur = db.get_outage(uid, acc_id)
+                slot = slots[acc_id]
                 if any(oks):
-                    new = {"failures": 0, "state": "ok"}
+                    new = {"failures": 0, "state": "ok", "slot": cur["slot"]}
+                elif cur["slot"] == slot and cur["failures"] > 0:
+                    continue  # bu dilim zaten sayıldı
                 else:
                     failures = cur["failures"] + 1
-                    new = {"failures": failures, "state": "stopped" if failures >= OUTAGE_TURNS else cur["state"]}
+                    new = {"failures": failures, "state": "stopped" if failures >= OUTAGE_SLOTS else cur["state"], "slot": slot}
                 if new != cur:
-                    db.set_outage(uid, acc_id, new["failures"], new["state"])
+                    db.set_outage(uid, acc_id, new["failures"], new["state"], new["slot"])
             except Exception as exc:  # noqa: BLE001
                 obs_log.warning("[formation-alarm] outage state failed: %s", type(exc).__name__)
 
@@ -480,7 +487,7 @@ class FormationAlarmWorker:
                 try:
                     self.run_once()
                 except Exception as exc:  # noqa: BLE001
-                    obs_log.warning("[formation-alarm] turn failed: %s: %s", type(exc).__name__, exc)
+                    obs_log.warning("[formation-alarm] turn failed: %s", type(exc).__name__)
                 if self._stop.wait(TICK_SEC):
                     return
 

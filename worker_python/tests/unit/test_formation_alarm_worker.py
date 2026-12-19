@@ -185,7 +185,12 @@ def test_timeframe_cache_reads_a_timeframe_only_after_a_new_candle(h):
     assert len([c for c in h.rate_calls if c == ("EURUSD", "H4")]) == first
 
 
-def test_missing_candles_keep_memory_and_count_outage(h):
+def outage(uid="admin", acc=ACC):
+    o = db.get_outage(uid, acc)
+    return {"failures": o["failures"], "state": o["state"]}
+
+
+def test_missing_candles_keep_memory_and_count_outage_per_m15_slot(h):
     h.hits = [hit("ABCD", "H1", "forming", ["A", "B", "C"])]
     h.run()
     mem = db.get_memory("admin", f"{ACC}|EURUSD", h.fingerprint())
@@ -193,18 +198,46 @@ def test_missing_candles_keep_memory_and_count_outage(h):
     h.next_slot()
     h.missing = True
     h.hits = [hit("ABCD", "H1", "valid", ["A", "B", "C"])]
+    # Wiederholungen im selben M15-Abschnitt (Prüfung alle 30 s) zählen einmal
+    for _ in range(3):
+        h.run()
+        h.now += 30
+    assert outage() == {"failures": 1, "state": "ok"}
+    h.next_slot()
     h.run()
-    assert db.get_outage("admin", ACC) == {"failures": 1, "state": "ok"}
+    assert outage() == {"failures": 2, "state": "ok"}
+    h.next_slot()
     h.run()
-    h.run()
-    assert db.get_outage("admin", ACC) == {"failures": 3, "state": "stopped"}
+    assert outage() == {"failures": 3, "state": "stopped"}
     assert h.notices() == [] and db.get_memory("admin", f"{ACC}|EURUSD", h.fingerprint()) == mem  # Stand blieb
     assert h.worker.status()["users"]["admin"]["accounts"][fa.account_label(ACC)]["state"] == "stopped"
     # wieder lesbar: Zähler zurück, Vergleich holt den Übergang nach
     h.missing = False
     h.run()
-    assert db.get_outage("admin", ACC) == {"failures": 0, "state": "ok"}
+    assert outage() == {"failures": 0, "state": "ok"}
     assert len(h.notices()) == 1
+
+
+def test_closed_market_slot_does_not_count_for_the_outage(h):
+    h.run()
+    h.missing = True
+    h.next_slot()
+    h.run()
+    assert outage() == {"failures": 1, "state": "ok"}
+    # Markt zu: keine neue M15-Kerze, lesbar → kein Versuch, der Abschnitt zählt nicht
+    h.missing = False
+    h.next_slot()
+    h.cutoff = h.now - 120
+    h.run()
+    assert outage() == {"failures": 1, "state": "ok"}
+    h.cutoff = None
+    h.missing = True
+    h.next_slot()
+    h.run()
+    assert outage() == {"failures": 2, "state": "ok"}
+    h.next_slot()
+    h.run()
+    assert outage() == {"failures": 3, "state": "stopped"}
 
 
 def test_market_closed_no_scan_and_no_outage_count(h):
@@ -216,7 +249,7 @@ def test_market_closed_no_scan_and_no_outage_count(h):
     for _ in range(4):
         h.run()
     assert h.scan_calls == scans
-    assert db.get_outage("admin", ACC) == {"failures": 0, "state": "ok"}
+    assert outage() == {"failures": 0, "state": "ok"}
     # Markt öffnet: gescannt wird wieder
     h.cutoff = None
     h.hits = [hit("ABCD", "H1", "valid", ["A", "B", "C"])]
