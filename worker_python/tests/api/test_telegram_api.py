@@ -124,3 +124,20 @@ def test_entry_is_only_for_its_owner_and_checks_account_access_again(client, mul
     # Das Konto gehört Anna nicht mehr: der Zugriff wird bei jeder Anfrage neu geprüft
     path.write_text(path.read_text().replace(anna, multi["ids"]["ben"]), encoding="utf-8")
     assert client.get(f"/api/me/formation-alarm/entry/{entry_id}", headers=multi["anna"]).status_code == 404
+
+
+def test_deleting_a_user_removes_link_code_and_queue(client, multi, bot, tg):
+    anna = multi["ids"]["anna"]
+    do_link(client, bot, multi["anna"], 777, 1)
+    client.post("/api/me/telegram/test", headers=multi["anna"])
+    client.post("/api/me/telegram/link", headers=multi["anna"])  # ein neuer Code wartet
+    tdb.enqueue(anna, "notice:held", {"kind": "notice"}, now=NOW)
+    assert tdb.pending_count(anna) >= 1 and tdb.code_pending(anna)
+    do_link(client, bot, multi["ben"], 888, 2)
+    assert client.delete(f"/api/users/{anna}", headers=multi["admin"]).status_code == 200
+    assert tdb.get_link(anna) is None and not tdb.code_pending(anna) and tdb.pending_count(anna) == 0
+    assert tdb.link_by_chat(777) is None
+    before = len(tg.calls)
+    bot.handle_update(update(9, 777, "hello"))  # der Chat des gelöschten Benutzers bekommt keine Hilfe mehr
+    assert tdb.pending_count() == 1 and len(tg.calls) == before  # nur Bens Bestätigung wartet noch
+    assert tdb.get_link(multi["ids"]["ben"])["chat_id"] == 888  # andere Benutzer bleiben gebunden

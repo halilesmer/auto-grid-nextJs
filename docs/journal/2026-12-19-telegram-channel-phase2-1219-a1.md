@@ -39,12 +39,15 @@ Phase 2 of plan 1219-A1: a user links one Telegram chat. Notices of rows with th
 - **Trade block (coordinator decision, 2026-12-19).** The service command `evaluate` adds `trade` (entry, stop, target = TP1) of the hit to each notice (`withTrades`, `alarmTelegram.ts`), only the values that exist. A trade without an entry (`Trade.blocked`, the trade block shows "İşlem yok") and a formation without trade values give no block, so the message has no trade lines. The history keeps it in the new column `history.trade` (migration of the phase 1 file: `ALTER TABLE`); `GET /api/me/formation-alarm/entry/{id}` returns it. The browser notices do not change (only the worker path calls `withTrades`).
 - **Mask.** Bits 5–8 (time frames) stay "set = off". Bit 9 is "set = on". All old values are below 512 and read Telegram as off. A test goes through all 1024 masks.
 - **Logs.** The token is only in `call_api`. A network error is thrown outside the `except` block, so the chain (`__context__`) holds no address. Logs hold only the kind of error. The test uses an error text that contains the address with the token.
+- **User deletion (coordinator decision after the security review).** `DELETE /api/users/{id}` also removes the Telegram link, the waiting code and the queued messages of that user (`telegram_db.unlink`). Before, the chat of a deleted user still got help replies.
+- **Known window (accepted).** A message that is already in the queue for an account that the user just lost access to can still go out, at most within about one turn. The next turn does not queue new notices for that account (`can_access_account` at each turn).
 - **Webhook.** At start the poll thread calls `deleteWebhook`. An existing webhook of the bot would block `getUpdates`.
 
 ## Verification
 | Check | Result |
 |---|---|
-| `pytest tests/unit/test_telegram_bot.py tests/unit/test_telegram_alarm.py tests/api/test_telegram_api.py` (real Deno for `format` and `evaluate`) | 50 passed |
+| `pytest tests/unit/test_telegram_bot.py tests/unit/test_telegram_alarm.py tests/api/test_telegram_api.py` (real Deno for `format` and `evaluate`) | 51 passed |
+| `/security-review` | no finding; two low observations (user deletion: fixed here; queue window: accepted) |
 | `pytest tests/unit/test_formation_alarm_worker.py tests/api/test_scan_service_api.py` | 21 passed (the `evaluate` helper `scan-service/test/evaluate.ts` now passes `telegram` too) |
 | `npx tsc --noEmit`, `eslint` on the changed folders | clean |
 | Playwright without a web server: `formation-alarm-telegram`, `formation-alarm-lib`, `formation-alarm-history-lib` | 35 passed |

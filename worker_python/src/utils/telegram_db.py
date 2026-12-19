@@ -104,13 +104,14 @@ def set_active(chat_id: int, active: bool) -> None:
 
 
 def unlink(user_id: str) -> bool:
-    """Bağlantıyı, bekleyen kodu ve kullanıcının bekleyen mesajlarını siler. Dönen: bağlantı vardı mı."""
+    """Bağlantıyı, bekleyen kodu ve kullanıcının bekleyen (ve tur sonunu bekleyen) mesajlarını siler; `/stop`, `DELETE /api/me/telegram` ve
+    kullanıcı silme (`DELETE /api/users/{id}`) bunu çağırır. Dönen: bağlantı vardı mı."""
     uid = safe_user_id(user_id)
 
     def run(conn):
         had = conn.execute("DELETE FROM tg_link WHERE user_id = ?", (uid,)).rowcount > 0
         conn.execute("DELETE FROM tg_code WHERE user_id = ?", (uid,))
-        conn.execute("DELETE FROM tg_outbox WHERE user_id = ? AND status = 'pending'", (uid,))
+        conn.execute("DELETE FROM tg_outbox WHERE user_id = ? AND status IN ('pending', 'held')", (uid,))
         return had
 
     return _transaction(run)
