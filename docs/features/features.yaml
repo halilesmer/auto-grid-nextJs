@@ -1937,6 +1937,15 @@ kategorien:
           - "Neuen Tab mit / öffnen: der Chart erscheint; Dashboard im Menü anklicken und neu laden: das Dashboard bleibt."
         erwartet: "Erstes Öffnen auf / zeigt /chart; danach bleibt / das Dashboard; andere Einstiegsseiten und / mit Query bleiben."
 
+      - id: UI-36
+        titel: "Symbolliste je Konto nur einmal laden"
+        beschreibung: "1219-A1.2 (Halil 2026-12-19): useSymbolDetails (Chart, Formationsauswahl, Alarmmatrix, Zoneneinstellungen, Backtest, Grid-Risiko) rief die Symbolliste je Komponente neu ab und leerte dabei die schon geladene Liste; nach dem Menüklick Dashboard → Chart gingen 5 Anfragen GET /symbols/<Konto> hinaus, die der Worker nacheinander beantwortete, und die Kerzenanfrage wartete darauf. Der Store merkt jetzt das Konto der Liste (symbolsAccount). Liegt die Liste des Kontos schon im Store, gibt es keine Anfrage und die Liste bleibt; gleiche laufende Anfragen teilen sich eine. Wechselt das Konto, wird die alte Liste geleert (Schutz vor „Ungültiges Symbol“). Kam die Liste leer (MT5 aus), versucht der Hook es bei mt5_connected erneut. Keine sichtbare Änderung."
+        code: [frontend_nextjs/src/hooks/useSymbolDetails.ts, frontend_nextjs/src/store/useSettingsStore.ts]
+        tiers: [e2e]
+        pruefung:
+          - "Playwright-Test e2e/mocked/symbols-dedupe.spec.ts (@UI-36) ausführen."
+        erwartet: "Menüklick Dashboard → Chart: keine neue Anfrage GET /symbols/<Konto>; Neuladen auf /chart: höchstens eine."
+
   # ---------------------------------------------------------------------------
   - id: ANA
     titel: Analyse (Chart, Statistik, Backtest)
