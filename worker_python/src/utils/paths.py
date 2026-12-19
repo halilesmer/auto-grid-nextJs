@@ -57,6 +57,11 @@ def get_formation_history_db_path() -> str:
     return os.path.join(_ensure_data_dir(), "formation_history.sqlite")
 
 
+def get_formation_alarm_db_path() -> str:
+    """data/formation_alarm.sqlite: Formasyon alarmı worker taraması (FRM-81): hafıza, bildirim geçmişi, kesinti durumu. Satırlar kullanıcıya bağlıdır."""
+    return os.path.join(_ensure_data_dir(), "formation_alarm.sqlite")
+
+
 def get_entered_trades_db_path() -> str:
     """data/entered_trades.sqlite: "İşleme girdim" işaretleri (FRM-77). Satırlar kullanıcıya bağlıdır (`user_id` sütunu), hesaba değil."""
     return os.path.join(_ensure_data_dir(), "entered_trades.sqlite")

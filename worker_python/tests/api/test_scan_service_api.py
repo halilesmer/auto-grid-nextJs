@@ -51,3 +51,16 @@ def test_measure_reads_candles_and_scans(client, seed_accounts, monkeypatch, sha
         assert client.post("/api/system/scan-service/measure", json={"account_id": "999", "symbol": "EURUSD"}).status_code == 404
     finally:
         svc.close()
+
+
+@pytest.mark.feature("FRM-81")
+def test_formation_alarm_status_is_admin_only_and_off_by_default(client, monkeypatch):
+    from src.api import auth, users_store
+
+    monkeypatch.delenv("FORMATION_ALARM_WORKER", raising=False)
+    monkeypatch.setattr(auth, "WORKER_API_KEY", "admin-" + "key-for-tests")
+    _, user_key = users_store.create_user("Anna")
+    assert client.get("/api/system/formation-alarm").status_code == 401
+    assert client.get("/api/system/formation-alarm", headers={"X-API-Key": user_key}).status_code == 403
+    res = client.get("/api/system/formation-alarm", headers={"X-API-Key": auth.WORKER_API_KEY})
+    assert res.status_code == 200 and res.json()["enabled"] is False and res.json()["max_products"] == 50

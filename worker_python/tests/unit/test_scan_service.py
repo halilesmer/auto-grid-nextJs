@@ -131,7 +131,13 @@ def test_missing_deno_means_unavailable(monkeypatch):
 
 
 def test_find_deno_prefers_pip_package_then_executable_dir_then_path(monkeypatch, tmp_path):
-    import deno
+    try:
+        import deno
+    except ImportError:
+        # In CI ist das Paket installiert (requirements-dev.txt): dort ist sein Fehlen ein Fehler; lokal ohne Paket übersprungen
+        if os.environ.get("CI"):
+            pytest.fail("pip package 'deno' missing in CI (pip install -r requirements-dev.txt)")
+        pytest.skip("pip package 'deno' not installed in this venv")
 
     exe = "deno.exe" if os.name == "nt" else "deno"
     fake = tmp_path / exe

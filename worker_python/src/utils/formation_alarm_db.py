@@ -1,0 +1,212 @@
+"""FRM-81: Formasyon alarmı worker taraması için SQLite (data/formation_alarm.sqlite).
+
+Üç tablo, hepsi kullanıcıya bağlı (`entered_trades_db.py` kalıbı):
+- `memory`: kullanıcı + `hesap|ürün` için tarayıcıdaki `AlarmMemory` (JSON) ve o hafızanın ait olduğu trend/kural parmak izi.
+- `history`: bildirim geçmişi; kullanıcı + hesap başına son 100 kayıt (tarayıcıdaki HISTORY_LIMIT).
+- `outage`: kullanıcı + hesap için mumları okunamayan ardışık M15 dilimi sayısı, son sayılan dilim ve durum (`ok` / `stopped`).
+Hafıza ile bildirimler aynı işlemde yazılır: yeniden başlatmada aynı bildirim ikinci kez çıkmaz.
+Hesap numarası (`account_id`) yalnız bu dosyada durur; loga, mesaja ve günlüğe yazılmaz.
+"""
+import json
+import sqlite3
+import threading
+import time
+from typing import Any
+
+from src.utils.paths import get_formation_alarm_db_path, safe_user_id
+
+SCHEMA_VERSION = 1
+HISTORY_LIMIT = 100  # tarayıcıdaki HISTORY_LIMIT (alarmHistory.ts)
+
+_write_lock = threading.RLock()  # RLock: `_transaction` tutarken ilk `_connect` şemayı aynı kilitle kurar
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS memory (
+    user_id TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, scope)
+);
+CREATE TABLE IF NOT EXISTS history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    form TEXT NOT NULL,
+    tf TEXT NOT NULL,
+    side TEXT NOT NULL,
+    events TEXT NOT NULL,
+    channels TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    batch TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS history_by_user ON history (user_id, account_id, id);
+CREATE TABLE IF NOT EXISTS outage (
+    user_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    failures INTEGER NOT NULL DEFAULT 0,
+    state TEXT NOT NULL DEFAULT 'ok',
+    slot INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, account_id)
+);
+"""
+
+
+_initialized: set[str] = set()
+
+
+def _connect() -> sqlite3.Connection:
+    path = get_formation_alarm_db_path()
+    conn = sqlite3.connect(path, timeout=10, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout = 5000")
+    conn.execute("PRAGMA synchronous = NORMAL")
+    # Şema ve WAL dosya başına bir kez, kilit altında: iki tarama thread'i (FORMATION_ALARM_SERVICES=2) aynı anda bağlanınca
+    # WAL geçişi ve CREATE, öteki thread'in yazma işlemiyle çakışıp "database is locked" veriyordu
+    if path not in _initialized:
+        with _write_lock:
+            if path not in _initialized:
+                conn.execute("PRAGMA journal_mode = WAL")
+                conn.executescript(SCHEMA)
+                conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+                _initialized.add(path)
+    return conn
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+
+
+def _transaction(fn):
+    with _write_lock:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                result = fn(conn)
+                conn.execute("COMMIT")
+                return result
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+        finally:
+            conn.close()
+
+
+def _read(fn):
+    conn = _connect()
+    try:
+        return fn(conn)
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------- hafıza
+def get_memory(user_id: str, scope: str, fingerprint: str) -> dict | None:
+    """Hafıza; yoksa ya da başka bir trend/kural parmak iziyle yazılmışsa `None` (= sessiz baseline, tarayıcıda hafızanın silinmesi)."""
+    uid = safe_user_id(user_id)
+
+    def run(conn):
+        row = conn.execute("SELECT fingerprint, data FROM memory WHERE user_id = ? AND scope = ?", (uid, scope)).fetchone()
+        if row is None or row["fingerprint"] != fingerprint:
+            return None
+        return json.loads(row["data"])
+
+    return _read(run)
+
+
+def save_result(user_id: str, account_id: str, scope: str, fingerprint: str, memory: dict, notices: list[dict], batch: str, at_ms: int | None = None) -> int:
+    """Hafıza ve bildirimler tek işlemde. Dönen: yazılan bildirim sayısı."""
+    uid = safe_user_id(user_id)
+    at = at_ms if at_ms is not None else _now_ms()
+
+    def run(conn):
+        conn.execute(
+            "INSERT INTO memory (user_id, scope, fingerprint, data, updated_at) VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT (user_id, scope) DO UPDATE SET fingerprint = excluded.fingerprint, data = excluded.data, updated_at = excluded.updated_at",
+            (uid, scope, fingerprint, _json(memory), at),
+        )
+        for n in notices:
+            conn.execute(
+                "INSERT INTO history (user_id, account_id, key, symbol, form, tf, side, events, channels, at, batch) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (uid, account_id, n["key"], n["symbol"], n["form"], n["tf"], n["side"], _json(n["events"]), _json(n["channels"]), at, batch),
+            )
+        if notices:
+            conn.execute(
+                "DELETE FROM history WHERE user_id = ? AND account_id = ? AND id NOT IN "
+                "(SELECT id FROM history WHERE user_id = ? AND account_id = ? ORDER BY id DESC LIMIT ?)",
+                (uid, account_id, uid, account_id, HISTORY_LIMIT),
+            )
+        return len(notices)
+
+    return _transaction(run)
+
+
+def prune_memory(user_id: str, account_id: str, keep_scopes: set[str]) -> int:
+    """Artık alarm ürünü olmayanların hafızasını siler (tarayıcıdaki `stale` etkisi): yeniden açılınca sessizce yeniden hatırlanır.
+    `account_id` verilirse yalnız o hesabın kapsamları (`hesap|ürün`) incelenir."""
+    uid = safe_user_id(user_id)
+    prefix = f"{account_id}|"
+
+    def run(conn):
+        rows = conn.execute("SELECT scope FROM memory WHERE user_id = ?", (uid,)).fetchall()
+        gone = [r["scope"] for r in rows if r["scope"].startswith(prefix) and r["scope"] not in keep_scopes]
+        for scope in gone:
+            conn.execute("DELETE FROM memory WHERE user_id = ? AND scope = ?", (uid, scope))
+        return len(gone)
+
+    return _transaction(run)
+
+
+def memory_accounts(user_id: str) -> set[str]:
+    """Hafızası olan hesaplar (kapsamın `hesap|` ön eki)."""
+    uid = safe_user_id(user_id)
+    return _read(lambda conn: {r["scope"].split("|", 1)[0] for r in conn.execute("SELECT scope FROM memory WHERE user_id = ?", (uid,))})
+
+
+# ---------------------------------------------------------------------- geçmiş
+def list_history(user_id: str, account_id: str, limit: int = HISTORY_LIMIT) -> list[dict]:
+    uid = safe_user_id(user_id)
+
+    def run(conn):
+        rows = conn.execute("SELECT * FROM history WHERE user_id = ? AND account_id = ? ORDER BY id DESC LIMIT ?", (uid, account_id, limit)).fetchall()
+        return [{**{k: r[k] for k in ("id", "key", "symbol", "form", "tf", "side", "at", "batch")}, "events": json.loads(r["events"]), "channels": json.loads(r["channels"])} for r in rows]
+
+    return _read(run)
+
+
+def count_history(user_id: str, account_id: str) -> int:
+    uid = safe_user_id(user_id)
+    return _read(lambda conn: conn.execute("SELECT COUNT(*) FROM history WHERE user_id = ? AND account_id = ?", (uid, account_id)).fetchone()[0])
+
+
+# ---------------------------------------------------------------------- kesinti
+def get_outage(user_id: str, account_id: str) -> dict:
+    uid = safe_user_id(user_id)
+
+    def run(conn):
+        row = conn.execute("SELECT failures, state, slot FROM outage WHERE user_id = ? AND account_id = ?", (uid, account_id)).fetchone()
+        return {"failures": row["failures"], "state": row["state"], "slot": row["slot"]} if row else {"failures": 0, "state": "ok", "slot": 0}
+
+    return _read(run)
+
+
+def set_outage(user_id: str, account_id: str, failures: int, state: str, slot: int = 0) -> None:
+    uid = safe_user_id(user_id)
+
+    def run(conn):
+        conn.execute(
+            "INSERT INTO outage (user_id, account_id, failures, state, slot, updated_at) VALUES (?,?,?,?,?,?) "
+            "ON CONFLICT (user_id, account_id) DO UPDATE SET failures = excluded.failures, state = excluded.state, slot = excluded.slot, updated_at = excluded.updated_at",
+            (uid, account_id, failures, state, slot, _now_ms()),
+        )
+
+    _transaction(run)
