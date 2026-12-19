@@ -13,6 +13,7 @@ import path from 'node:path';
 import { test as base, expect, type APIRequestContext } from '@playwright/test';
 import { loadEnvConfig } from '@next/env';
 import { Dashboard, openSetup } from '../fixtures/dashboard';
+import { SESSION_OPENED_KEY } from '../../src/lib/firstOpen';
 
 export { expect, Dashboard, openSetup };
 
@@ -170,6 +171,8 @@ export const test = base.extend<LiveContext>({
     await provide(account!);
   },
   dashboard: async ({ page }, provide) => {
+    // UI-35: the tab counts as already opened, so `/` stays the dashboard
+    await page.addInitScript((key) => sessionStorage.setItem(key, '1'), SESSION_OPENED_KEY);
     await provide(new Dashboard(page));
   },
 });

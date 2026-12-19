@@ -5,6 +5,7 @@ import ConnectionDialog from "@/components/connection/ConnectionDialog";
 import ConnectionGate from "@/components/connection/ConnectionGate";
 import FormationScanRunner from "@/components/formation/FormationScanRunner";
 import AppNav from "@/components/layout/AppNav";
+import FirstOpenRedirect from "@/components/layout/FirstOpenRedirect";
 import ConnectionSync from "@/components/layout/ConnectionSync";
 import UserPrefsSync from "@/components/layout/UserPrefsSync";
 import SettingsDialog from "@/components/settings/SettingsDialog";
@@ -79,6 +80,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <LocaleSync />
         <ConnectionSync />
         <UserPrefsSync />
+        <FirstOpenRedirect />
         <FormationScanRunner />
         <Suspense fallback={null}>
           <NewsAlertRunner />
