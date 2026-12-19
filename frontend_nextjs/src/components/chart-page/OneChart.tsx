@@ -292,8 +292,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const tfStates = useMemo(() => {
     void clockTick;
     const nowSec = pastAt === null && offsetSec !== null ? now() : null;
-    return Object.fromEntries(MANUAL_TFS.map((x) => [x, tfState(symMarks[x], x, nowSec, hasData)])) as Record<ContextTimeframe, TfState>;
-  }, [symMarks, hasData, pastAt, offsetSec, now, clockTick]);
+    return Object.fromEntries(MANUAL_TFS.map((x) => [x, tfState(symMarks[x], x, nowSec, hasData, scan.lastBar)])) as Record<ContextTimeframe, TfState>;
+  }, [symMarks, hasData, pastAt, offsetSec, now, clockTick, scan.lastBar]);
   /** Searches the timeframes for the product of the chart (the chart does the work, see `useFormationScan`) */
   const searchTfs = useCallback((tfs: readonly ContextTimeframe[]) => {
     if (symbolKeyOfScan) useManualScanStore.getState().request(symbolKeyOfScan, tfs, true);
