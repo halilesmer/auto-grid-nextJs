@@ -1,0 +1,391 @@
+"""FRM-82: Telegram botu (plan 1219-A1, Faz 2). Yalnız standart kütüphane (`urllib`), yeni bağımlılık yok.
+
+- Anahtar yalnız VPS ortam değişkeni `TELEGRAM_BOT_TOKEN`'dır. Yoksa Telegram kapalıdır, thread başlamaz, hiçbir şey gitmez.
+  Anahtar loga, hata metnine ve durum uçlarına HİÇ girmez: URL yalnız `call_api` içinde kurulur, ağ hataları anahtarsız `TelegramApiError`
+  olur (zincirleme yok), loglar yalnız hata türünü yazar.
+- Yoklama thread'i: `getUpdates` uzun yoklama (webhook ile birlikte çalışmaz: başlangıçta `deleteWebhook`; dışarıya uç açılmaz).
+  Offset kalıcıdır (`tg_kv`). `/start <kod>` bağlar, `/stop` çözer, bağlı sohbetin başka mesajı kısa yardım alır; tanınmayan sohbet yok sayılır.
+- Gönderme thread'i: giden kuyruk (SQLite, `telegram_db`). Sohbet başına ≥1 sn ara; 429'da `retry_after`; 403'te bağlantı pasif; ağ ve
+  sunucu hatasında sınırlı yeniden deneme (üstel bekleme); 6 saatten eski satır düşer. Kuyruk yeniden başlatmada kaybolmaz; aynı bildirim
+  `dedupe` ile iki kez yazılmaz. Gönderim sonrası çökme en kötü durumda tek bir yinelemeye yol açar (en az bir kez).
+- Mesaj metni Deno servisinin `format` komutundan gelir (kullanıcının dilinde, tarayıcı metinleriyle).
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+import urllib.error
+import urllib.request
+
+from src.utils import telegram_db as tdb
+from src.utils.worker_obs import obs_log
+
+API_BASE = "https://api.telegram.org"
+POLL_TIMEOUT_SEC = 25
+MIN_CHAT_INTERVAL_SEC = 1.0
+MAX_ATTEMPTS = 6
+MAX_AGE_SEC = 6 * 3600
+IDENTITY_RETRY_SEC = 30
+HELD_RELEASE_SEC = 900
+
+
+def token() -> str:
+    return os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+
+
+def configured() -> bool:
+    return bool(token())
+
+
+def app_url() -> str:
+    return os.environ.get("APP_PUBLIC_URL", "").strip()
+
+
+class TelegramApiError(Exception):
+    """Bot API hatası. Metni ve alanları anahtar, URL ya da sohbet kimliği taşımaz (yalnız tür ve durum kodu)."""
+
+    def __init__(self, kind: str, status: int | None = None, retry_after: float | None = None, description: str = ""):
+        super().__init__(f"{kind} {status or ''}".strip())
+        self.kind = kind  # network | rate | forbidden | bad_request | auth | conflict | server | other
+        self.status = status
+        self.retry_after = retry_after
+        self.description = description.lower()[:200]
+
+
+def _http_post(url: str, payload: dict, timeout: float) -> tuple[int, dict]:
+    """Tek HTTP isteği (testlerde değiştirilir). Ağ hatası `OSError`. HTTP hata koduları (4xx/5xx) dönüş değeridir."""
+    data = json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 (https, sabit sunucu)
+            status, raw = response.status, response.read()
+    except urllib.error.HTTPError as exc:
+        status = exc.code
+        try:
+            raw = exc.read()
+        except OSError:
+            raw = b""
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        body = {}
+    return status, body if isinstance(body, dict) else {}
+
+
+def call_api(method: str, params: dict | None = None, timeout: float = 15.0):
+    """Bot API çağrısı; dönen `result`. Hata: `TelegramApiError` (anahtarsız)."""
+    tok = token()
+    if not tok:
+        raise TelegramApiError("auth")
+    failed = False
+    try:
+        status, body = _http_post(f"{API_BASE}/bot{tok}/{method}", params or {}, timeout)
+    except Exception:  # noqa: BLE001  (URLError, zaman aşımı, SSL … hata metni URL taşıyabilir: bilerek atılır)
+        failed = True
+    if failed:  # `except` bloğunun dışında: `__context__` zinciri de anahtarı taşımaz
+        raise TelegramApiError("network")
+    if status == 200 and body.get("ok"):
+        return body.get("result")
+    params_ = body.get("parameters") if isinstance(body.get("parameters"), dict) else {}
+    desc = str(body.get("description") or "")
+    retry = params_.get("retry_after")
+    if status == 429:
+        raise TelegramApiError("rate", status, float(retry) if isinstance(retry, (int, float)) else 5.0, desc)
+    if status == 403:
+        raise TelegramApiError("forbidden", status, description=desc)
+    if status == 400:
+        raise TelegramApiError("bad_request", status, description=desc)
+    if status in (401, 404):
+        raise TelegramApiError("auth", status, description=desc)
+    if status == 409:
+        raise TelegramApiError("conflict", status, description=desc)
+    if status >= 500:
+        raise TelegramApiError("server", status, description=desc)
+    raise TelegramApiError("other", status, description=desc)
+
+
+def _default_formatter(job: dict) -> dict:
+    from src.utils.scan_service import get_service
+
+    return get_service().call("format", **job)
+
+
+def _default_locale(user_id: str) -> str | None:
+    from src.api.user_prefs import read_user_prefs
+
+    prefs = read_user_prefs(user_id) or {}
+    value = prefs.get("locale")
+    locale = value.get("locale") if isinstance(value, dict) else None
+    return locale if isinstance(locale, str) else None
+
+
+class TelegramBot:
+    def __init__(self, formatter=None, locale_fn=None, clock=time.time):
+        self._formatter = formatter or _default_formatter
+        self._locale_fn = locale_fn or _default_locale
+        self._clock = clock
+        self._username: str | None = None
+        self._identity_tried = 0.0
+        self._prepared = False
+        self._chat_free_at: dict[int, float] = {}
+        self._stop = threading.Event()
+        self._wake_event = threading.Event()
+        self._threads: list[threading.Thread] = []
+        self._identity_lock = threading.Lock()
+
+    # ------------------------------------------------------------ kimlik
+    @property
+    def username(self) -> str | None:
+        return self._username
+
+    def ensure_username(self, timeout: float = 10.0) -> str | None:
+        """Botun kullanıcı adı (`getMe`, önbellekli). Ulaşılamazsa `None` (30 sn'de bir yeniden denenir)."""
+        if self._username or not configured():
+            return self._username
+        with self._identity_lock:
+            if self._username or self._clock() - self._identity_tried < IDENTITY_RETRY_SEC:
+                return self._username
+            self._identity_tried = self._clock()
+            try:
+                me = call_api("getMe", timeout=timeout)
+                name = me.get("username") if isinstance(me, dict) else None
+                self._username = name if isinstance(name, str) and name else None
+            except TelegramApiError as exc:
+                obs_log.info("[telegram] getMe failed: %s", exc.kind)
+        return self._username
+
+    def prepare(self) -> bool:
+        """Yoklamadan önce: kimlik ve (varsa) webhook'u kaldırma. Dönen: hazır mı."""
+        if self._prepared:
+            return True
+        if self.ensure_username() is None:
+            return False
+        try:
+            call_api("deleteWebhook", {"drop_pending_updates": False})
+        except TelegramApiError as exc:
+            obs_log.info("[telegram] deleteWebhook failed: %s", exc.kind)
+            return False
+        self._prepared = True
+        return True
+
+    # ------------------------------------------------------------ gelen
+    def poll_once(self, timeout: int = POLL_TIMEOUT_SEC) -> int:
+        """Bir `getUpdates` turu; dönen: işlenen güncelleme sayısı. Offset her güncellemeden sonra kalıcıdır."""
+        raw = tdb.get_kv("offset")
+        params: dict = {"timeout": timeout, "allowed_updates": ["message"]}
+        if raw is not None:
+            params["offset"] = int(raw)
+        updates = call_api("getUpdates", params, timeout=timeout + 10) or []
+        for update in updates:
+            if not isinstance(update, dict) or not isinstance(update.get("update_id"), int):
+                continue
+            try:
+                self.handle_update(update)
+            except Exception as exc:  # noqa: BLE001  (tek güncelleme turu durdurmasın)
+                obs_log.warning("[telegram] update failed: %s", type(exc).__name__)
+            tdb.set_kv("offset", str(update["update_id"] + 1))
+        return len(updates)
+
+    def handle_update(self, update: dict) -> None:
+        message = update.get("message")
+        if not isinstance(message, dict):
+            return
+        chat = message.get("chat")
+        if not isinstance(chat, dict) or chat.get("type") != "private" or not isinstance(chat.get("id"), int):
+            return  # grup ve kanallar yok sayılır
+        chat_id = chat["id"]
+        text = message.get("text")
+        if not isinstance(text, str):
+            return
+        parts = text.strip().split()
+        command = parts[0].split("@")[0].lower() if parts else ""
+        now = self._clock()
+        update_id = update["update_id"]
+        if command == "/start" and len(parts) == 2 and tdb.CODE_RE.fullmatch(parts[1]):
+            result, user_id = tdb.consume_code(parts[1], chat_id, now)
+            if result == "linked" and user_id:
+                tdb.enqueue(user_id, f"upd:{update_id}", {"kind": "linked"}, chat_id=chat_id, now=now)
+                self.wake()
+            return  # geçersiz kod, süresi geçmiş kod ya da dolu sohbet: yanıt yok (bilgi sızdırmaz)
+        link = tdb.link_by_chat(chat_id)
+        if link is None:
+            return  # tanınmayan sohbet yok sayılır
+        user_id = link["user_id"]
+        if not link["active"]:
+            tdb.set_active(chat_id, True)  # kullanıcı yazdı: sohbet yeniden ulaşılabilir
+        if command == "/stop":
+            tdb.unlink(user_id)
+            tdb.enqueue(user_id, f"upd:{update_id}", {"kind": "unlinked"}, chat_id=chat_id, now=now)
+        else:
+            tdb.enqueue(user_id, f"upd:{update_id}", {"kind": "help"}, chat_id=chat_id, now=now)
+        self.wake()
+
+    # ------------------------------------------------------------ giden
+    def wake(self) -> None:
+        self._wake_event.set()
+
+    def _render(self, row: dict) -> dict:
+        payload = row["payload"]
+        job: dict = {"kind": payload["kind"], "locale": self._locale_fn(row["user_id"])}
+        if payload["kind"] == "notice":
+            job.update(notice=payload["notice"], accountName=payload.get("account_name") or "", brokerTime=payload.get("broker_time"),
+                       appUrl=app_url(), entryId=payload.get("entry"))
+            if payload.get("trade"):
+                job["trade"] = payload["trade"]
+        elif payload["kind"] == "many":
+            job.update(count=payload.get("count"), symbols=payload.get("symbols") or [], appUrl=app_url())
+        elif payload["kind"].startswith("outage_"):
+            job["accountName"] = payload.get("account_name") or ""
+        return self._formatter(job)
+
+    def process_outbox_once(self, now: float | None = None) -> int:
+        """Vadesi gelen mesajları gönderir (sohbet başına en çok bir, ≥1 sn ara). Dönen: gönderilen sayı."""
+        now = self._clock() if now is None else now
+        sent = 0
+        for row in tdb.due_messages(now):
+            if now - row["created_at"] > MAX_AGE_SEC:
+                tdb.mark(row["id"], "dropped", now)
+                continue
+            chat_id = row["chat_id"]
+            if chat_id is None:
+                link = tdb.get_link(row["user_id"])
+                if link is None or not link["active"]:
+                    tdb.mark(row["id"], "dropped", now)  # bağlantı kalktı ya da bot engellendi
+                    continue
+                chat_id = link["chat_id"]
+            if self._chat_free_at.get(chat_id, 0.0) > now:
+                continue
+            try:
+                message = self._render(row)
+            except Exception as exc:  # noqa: BLE001
+                obs_log.warning("[telegram] format failed: %s", type(exc).__name__)
+                self._retry(row, chat_id, now, row["attempts"] + 1, 30.0)
+                continue
+            if self._send(row, chat_id, message, now):
+                sent += 1
+        return sent
+
+    def _retry(self, row: dict, chat_id: int, now: float, attempts: int, base: float) -> None:
+        if attempts >= MAX_ATTEMPTS:
+            tdb.mark(row["id"], "failed", now)
+            return
+        delay = min(base * (2 ** (attempts - 1)), 300.0)
+        tdb.reschedule(row["id"], now + delay, attempts)
+        self._chat_free_at[chat_id] = max(self._chat_free_at.get(chat_id, 0.0), now + delay)
+
+    def _send(self, row: dict, chat_id: int, message: dict, now: float) -> bool:
+        text = str(message.get("text") or "")
+        button = message.get("button")
+        params: dict = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
+        if isinstance(button, dict) and button.get("url"):
+            params["reply_markup"] = {"inline_keyboard": [[{"text": str(button.get("text") or ""), "url": str(button["url"])}]]}
+        for second_try in (False, True):
+            try:
+                call_api("sendMessage", params)
+            except TelegramApiError as exc:
+                if exc.kind == "rate":
+                    wait = (exc.retry_after or 5.0) + 1.0
+                    tdb.reschedule(row["id"], now + wait, row["attempts"])  # 429 deneme sayılmaz
+                    self._chat_free_at[chat_id] = now + wait
+                    obs_log.info("[telegram] rate limited, wait %ss", int(wait))
+                    return False
+                if exc.kind == "forbidden" or (exc.kind == "bad_request" and "chat not found" in exc.description):
+                    tdb.set_active(chat_id, False)  # kullanıcı botu engelledi: bağlantı pasif
+                    tdb.mark(row["id"], "dropped", now)
+                    obs_log.info("[telegram] chat unreachable, link inactive")
+                    return False
+                if exc.kind == "bad_request" and "reply_markup" in params and not second_try:
+                    # Düğme adresi reddedildi (örn. localhost): düğmesiz, adres metnin altında yeniden dene
+                    url = params.pop("reply_markup")["inline_keyboard"][0][0]["url"]
+                    params["text"] = f"{text}\n{url}"
+                    continue
+                if exc.kind in ("bad_request", "other"):
+                    tdb.mark(row["id"], "dropped", now)
+                    obs_log.warning("[telegram] message rejected: %s", exc.kind)
+                    return False
+                obs_log.info("[telegram] send failed: %s", exc.kind)
+                self._retry(row, chat_id, now, row["attempts"] + 1, 2.0)
+                return False
+            tdb.mark(row["id"], "sent", now)
+            self._chat_free_at[chat_id] = now + MIN_CHAT_INTERVAL_SEC
+            return True
+        return False
+
+    # ------------------------------------------------------------ thread'ler
+    def _poll_loop(self) -> None:
+        failures = 0
+        while not self._stop.is_set():
+            delay = 0.0
+            try:
+                if not self.prepare():
+                    delay = 30.0
+                else:
+                    self.poll_once()
+                    failures = 0
+            except TelegramApiError as exc:
+                failures += 1
+                if exc.kind == "rate":
+                    delay = exc.retry_after or 5.0
+                elif exc.kind in ("conflict", "auth"):
+                    delay = 60.0 if exc.kind == "auth" else 30.0
+                else:
+                    delay = min(5.0 * 2 ** min(failures, 4), 60.0)
+                obs_log.info("[telegram] poll failed: %s", exc.kind)
+            except Exception as exc:  # noqa: BLE001
+                delay = 15.0
+                obs_log.warning("[telegram] poll error: %s", type(exc).__name__)
+            if delay and self._stop.wait(delay):
+                return
+
+    def _send_loop(self) -> None:
+        last_prune = 0.0
+        while not self._stop.is_set():
+            try:
+                now = self._clock()
+                if now - last_prune > 3600:
+                    tdb.prune(now)
+                    last_prune = now
+                tdb.release_held(now, before=now - HELD_RELEASE_SEC)  # yarıda kalan alarm turunun artığı
+                self.process_outbox_once(now)
+            except Exception as exc:  # noqa: BLE001
+                obs_log.warning("[telegram] send loop error: %s", type(exc).__name__)
+            self._wake_event.wait(1.0)
+            self._wake_event.clear()
+
+    def start(self) -> None:
+        if any(t.is_alive() for t in self._threads):
+            return
+        self._stop.clear()
+        self._threads = [threading.Thread(target=self._poll_loop, name="telegram-poll", daemon=True),
+                         threading.Thread(target=self._send_loop, name="telegram-send", daemon=True)]
+        for t in self._threads:
+            t.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._wake_event.set()
+
+
+_bot: TelegramBot | None = None
+_bot_lock = threading.Lock()
+
+
+def get_bot() -> TelegramBot:
+    global _bot
+    with _bot_lock:
+        if _bot is None:
+            _bot = TelegramBot()
+        return _bot
+
+
+def start_if_configured() -> TelegramBot | None:
+    """`main.py` startup: anahtar yoksa thread başlamaz."""
+    if not configured():
+        obs_log.info("[telegram] not set up (TELEGRAM_BOT_TOKEN missing)")
+        return None
+    bot = get_bot()
+    bot.start()
+    obs_log.info("[telegram] bot started")
+    return bot

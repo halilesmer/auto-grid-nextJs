@@ -75,6 +75,8 @@ async def _startup_maintenance():
     app.state.heartbeat = start_heartbeat(loop)  # 1109-R5: Thread-/Schleifen-Verspaetung loggen
     from src.utils.formation_alarm import start_if_enabled
     app.state.formation_alarm = start_if_enabled()  # FRM-81: nur mit FORMATION_ALARM_WORKER=1
+    from src.utils.telegram_bot import start_if_configured as start_telegram
+    app.state.telegram = start_telegram()  # FRM-82: nur mit TELEGRAM_BOT_TOKEN
 
 @app.on_event("shutdown")
 def force_shutdown():

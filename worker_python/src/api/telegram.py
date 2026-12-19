@@ -1,0 +1,99 @@
+"""FRM-82: Telegram bağlantısı (plan 1219-A1, Faz 2). Arayüz Faz 3'tedir; bu uçlar yalnız mantıktır.
+
+Her uç isteği yapan kullanıcıya bağlıdır (kimlik anahtardan gelir, yoldan değil). Sohbet kimliği ve bot anahtarı yanıtlara girmez.
+"""
+import asyncio
+import secrets
+import time
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+
+from src.api.access import can_access_account
+from src.api.auth import Principal, get_principal
+from src.utils import formation_alarm_db as alarm_db
+from src.utils import telegram_bot as bot
+from src.utils import telegram_db as tdb
+from src.utils.paths import safe_user_id
+
+router = APIRouter(tags=["Telegram"])
+
+
+def _uid(principal: Principal) -> str:
+    try:
+        return safe_user_id(principal.user_id)
+    except ValueError:
+        raise HTTPException(status_code=403, detail="no telegram link for this principal")
+
+
+def _state(uid: str) -> dict:
+    configured = bot.configured()
+    link = tdb.get_link(uid) if configured else None
+    state = "not_configured" if not configured else "not_linked" if link is None else "linked" if link["active"] else "blocked"
+    return {
+        "state": state,
+        "configured": configured,
+        "linked": state == "linked",
+        "blocked": state == "blocked",
+        "bot_username": bot.get_bot().ensure_username() if configured else None,
+        "linked_at": int(link["linked_at"]) if link else None,
+        "code_pending": tdb.code_pending(uid) if configured else False,
+    }
+
+
+@router.get("/me/telegram")
+async def get_telegram(principal: Principal = Depends(get_principal)):
+    return await asyncio.to_thread(_state, _uid(principal))
+
+
+def _make_link(uid: str) -> dict:
+    if not bot.configured():
+        raise HTTPException(status_code=503, detail="telegram is not set up")
+    username = bot.get_bot().ensure_username()
+    if not username:
+        raise HTTPException(status_code=503, detail="telegram bot is not reachable")
+    code = secrets.token_urlsafe(16)  # 22 karakter, yalnız A–Z a–z 0–9 _ -
+    expires = tdb.new_code(uid, code)  # eski bekleyen kod geçersizleşir
+    return {"url": f"https://t.me/{username}?start={code}", "code": code, "expires_in": tdb.CODE_TTL_SEC, "expires_at": int(expires)}
+
+
+@router.post("/me/telegram/link")
+async def link_telegram(response: Response, principal: Principal = Depends(get_principal)):
+    result = await asyncio.to_thread(_make_link, _uid(principal))
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+def _queue_test(uid: str) -> dict:
+    if not bot.configured():
+        raise HTTPException(status_code=503, detail="telegram is not set up")
+    link = tdb.get_link(uid)
+    if link is None or not link["active"]:
+        raise HTTPException(status_code=409, detail="telegram is not linked")
+    now = time.time()
+    tdb.enqueue(uid, f"test:{uid}:{int(now // 5)}", {"kind": "test"}, now=now)  # 5 sn içinde art arda test tek mesajdır
+    bot.get_bot().wake()
+    return {"queued": True}
+
+
+@router.post("/me/telegram/test")
+async def test_telegram(principal: Principal = Depends(get_principal)):
+    return await asyncio.to_thread(_queue_test, _uid(principal))
+
+
+@router.delete("/me/telegram")
+async def unlink_telegram(principal: Principal = Depends(get_principal)):
+    had = await asyncio.to_thread(tdb.unlink, _uid(principal))
+    return {"linked": False, "was_linked": had}
+
+
+def _entry(principal: Principal, entry_id: int) -> dict:
+    entry = alarm_db.get_history_entry(_uid(principal), entry_id)
+    # Erişim her istekte yeniden denetlenir (hesap sahipliği sonradan değişebilir); başkasının ve olmayan kayıt aynı 404
+    if entry is None or not can_access_account(principal, str(entry["account_id"])):
+        raise HTTPException(status_code=404, detail="alarm entry not found")
+    return entry
+
+
+@router.get("/me/formation-alarm/entry/{entry_id}")
+async def get_alarm_entry(entry_id: int, principal: Principal = Depends(get_principal)):
+    return await asyncio.to_thread(_entry, principal, entry_id)

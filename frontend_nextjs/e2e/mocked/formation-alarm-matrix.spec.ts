@@ -161,7 +161,7 @@ test.describe('FRM-52 Alarm-Matrix', () => {
     await page.getByTestId('alarm-all-header').click();
     for (const row of ['favorites', 'US30']) await expect(page.getByTestId(`alarm-all-${row}`)).toHaveAttribute('aria-checked', 'false');
     await expect.poll(() => worker.userPrefs.admin.formation_alarm).toMatchObject({ events: { watch: false, valid: false, target: false }, system: false, sound: false });
-    await expect.poll(() => stored(worker).rules[`${DEMO_ID}|US30`]).toEqual({ events: { watch: false, valid: false, target: false }, system: false, sound: false, tfs: { M15: true, H1: true, H4: true, D1: true } });
+    await expect.poll(() => stored(worker).rules[`${DEMO_ID}|US30`]).toEqual({ events: { watch: false, valid: false, target: false }, system: false, sound: false, telegram: false, tfs: { M15: true, H1: true, H4: true, D1: true } });
     // Eine einzelne Zelle macht die Zeile wieder „mixed“
     await page.getByTestId('alarm-cell-US30-sound').click();
     await expect(page.getByTestId('alarm-all-US30')).toHaveAttribute('aria-checked', 'mixed');

@@ -153,7 +153,7 @@ frm51('Alter Speicher ohne watch: kein Meldungsschwall; erst ein späterer Eintr
 });
 
 frm51('Meldung trägt die Kanäle der Zeile', () => {
-  const channels = { system: true, sound: false };
+  const channels = { system: true, sound: false, telegram: false };
   const base = run([watched(1)], {}, true, { ...watchOn, channels });
   const next = run([watched(3)], base.memory, false, { ...watchOn, channels });
   expect(next.notices[0].channels).toEqual(channels);
@@ -162,7 +162,7 @@ frm51('Meldung trägt die Kanäle der Zeile', () => {
 
 /* ——— Zeilen der Matrix: Hepsi (drei Zustände) und Vorrang der eigenen Zeile ——— */
 
-const rule = (over: Partial<AlarmRule['events']> = {}, system = false, sound = false): AlarmRule => ({ events: { watch: false, valid: false, target: false, ...over }, system, sound, tfs: { ...ALL_TFS } });
+const rule = (over: Partial<AlarmRule['events']> = {}, system = false, sound = false): AlarmRule => ({ events: { watch: false, valid: false, target: false, ...over }, system, sound, telegram: false, tfs: { ...ALL_TFS } });
 const all = rule({ watch: true, valid: true, target: true }, true, true);
 
 frm51('Hepsi: alle, keine oder ein Teil; gesperrte Felder zählen nicht', () => {
@@ -179,7 +179,7 @@ frm51('Hepsi: alle, keine oder ein Teil; gesperrte Felder zählen nicht', () => 
 });
 
 frm51('Eigene Zeile hat Vorrang: auch ein Favorit nutzt dann nur seine Zeile', () => {
-  const prefs = { events: { watch: true, valid: true, target: false }, forms: ['ABCD'] as ScanFormation[], system: true, sound: false, tfs: { ...ALL_TFS } };
+  const prefs = { events: { watch: true, valid: true, target: false }, forms: ['ABCD'] as ScanFormation[], system: true, sound: false, telegram: false, tfs: { ...ALL_TFS } };
   const src = { accountId: 'A', own: ['A|GBPJPY'], rules: { 'A|GBPJPY': rule({ target: true }) }, favoritesEnabled: true, favoriteSymbols: new Set(['GBPJPY', 'EURUSD']), prefs };
   // Favorit mit eigener Zeile: nur die eigene
   expect(effectiveRule('GBPJPY', src)).toEqual(rule({ target: true }));
@@ -197,7 +197,7 @@ frm51('Eigene Zeile hat Vorrang: auch ein Favorit nutzt dann nur seine Zeile', (
 frm51('Der Speicher nimmt alte und neue Formen: Takip fehlt = aus, Produktzeilen werden geprüft', () => {
   const legacy = parsePersonal({ active: true, events: { valid: true, target: false }, forms: ['GAR'], system: true, sound: true });
   expect(legacy.prefs.events).toEqual({ watch: false, valid: true, target: false });
-  expect(favoritesRule(legacy.prefs)).toEqual({ events: { watch: false, valid: true, target: false }, system: true, sound: true, tfs: ALL_TFS });
+  expect(favoritesRule(legacy.prefs)).toEqual({ events: { watch: false, valid: true, target: false }, system: true, sound: true, telegram: false, tfs: ALL_TFS });
   expect(parsePersonal({ events: { watch: true } }).prefs.events.watch).toBe(true);
   const local = parseLocal(JSON.stringify({ enabled: ['A|X'], rules: { 'A|X': { events: { watch: true }, system: true }, 'A|Y': 'kaputt' }, memory: { 'A|X': { k1: { valid: true, target: false }, k2: { valid: true, target: false, watch: true }, k3: { valid: 'x', target: false } } } }));
   expect(local.rules).toEqual({ 'A|X': rule({ watch: true }, true, false) });

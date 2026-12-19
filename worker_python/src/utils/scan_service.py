@@ -35,7 +35,7 @@ EXPECTED_VERSION = 1  # scan-service/main.ts SERVICE_VERSION
 MAX_RESTARTS = 5
 RESTART_WINDOW_SEC = 1800
 START_TIMEOUT_SEC = 60  # ilk başlatma: Deno TypeScript'i derler (soğuk önbellek)
-JOB_TIMEOUT_SEC = {"ping": 20.0, "plan": 20.0, "scan": 120.0, "prepare": 20.0, "evaluate": 60.0}
+JOB_TIMEOUT_SEC = {"ping": 20.0, "plan": 20.0, "scan": 120.0, "prepare": 20.0, "evaluate": 60.0, "format": 20.0}
 MAX_BARS_PER_READ = 100_000  # tarayıcıdaki MAX_CHART_BARS
 RECENT_JOBS = 20
 
