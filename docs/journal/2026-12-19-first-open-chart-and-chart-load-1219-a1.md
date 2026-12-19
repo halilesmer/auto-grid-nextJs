@@ -24,3 +24,6 @@ Time from the click on "Grafik" (dashboard to chart) until the chart has bars (`
 
 ## Verification
 See the pull request: `e2e/mocked/first-open.spec.ts` (@UI-35), tsc, lint, precheck.
+
+## CI note
+First CI run of the PR (run 50480073138, 11:16 UTC): `formation-ask.spec.ts:43` (@FRM-48) failed twice. Right after the search the row showed "Yeni mum · eski" (stale), and "Yeniden ara" moved into the "Devamı" overflow, so `formation-rescan` was hidden. The scan time comes from the last M15 bar of the mock (`useFormationScan`, `liveAt`), and stale means that a timeframe candle closed after it (`isStaleResult`), so the test depends on the clock. The change of this PR does not touch the search. Local runs on the same commit: 3 of 3 passed at real time, 1 of 1 with `E2E_FAKE_NOW=2026-12-19T11:16:30Z`. Main was green before. Not reproduced; if it comes again, examine the M15 tail of the mock against the clock.
