@@ -34,10 +34,13 @@ Phase 1 of plan 1219-A1: the worker scans the alarm products of each user on eve
 - **Status.** The account appears only as `acc-` and 6 characters of a hash. Account numbers are not in the status, the log or this entry.
 - **Limit.** 50 products per user (`FORMATION_ALARM_MAX_PRODUCTS`). The order is the accounts sorted, then own rows, then favorites. The rest is in `skipped` in the status.
 
+- **Services (coordinator request after the VPS measurement).** The VPS needs 3 to 6 s per product for the scan, so a turn of 50 products can last 3 to 5 minutes. `FORMATION_ALARM_SERVICES` = 1 (default) or 2 (the maximum). With 2 the products are split over 2 Deno processes that share one compile cache; one product (account + symbol) is always handled by one thread. A turn that is longer than one M15 slot loses nothing: the comparison uses the state (memory), not the slot, so the next turn runs in the current slot and finds the transition. The status shows `turn_over_slot` and `services`.
+- **`hits` = 40 is not a limit.** A scan gives exactly one hit per formation and timeframe (10 formations x 4 timeframes), also the invalid and forming ones. Check on invented candles: 40 hits, 40 different pairs, 34 invalid, 6 forming. No `slice` or limit exists in `scan.ts` or `scanCandles.ts`. The browser calls the same `scanFromCandles`, so the count is the same by construction (818 golden hashes, phase 0).
+
 ## Verification
 | Check | Result |
 |---|---|
-| `tests/unit/test_formation_alarm_worker.py` (real Deno, invented candles) | 14 passed |
+| `tests/unit/test_formation_alarm_worker.py` (real Deno, invented candles) | 16 passed (includes the long turn and 2 services) |
 | `tests/api/test_scan_service_api.py`, `tests/unit/test_scan_service.py` | passed, except `test_find_deno_prefers_pip_package…`: the shared venv has no `deno` package (not installed, by rule). The test is from phase 0. |
 
 ## Not verified

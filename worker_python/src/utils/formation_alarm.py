@@ -19,12 +19,15 @@ Hesap numarası loga ve duruma yazılmaz (durumda kısaltılmış özet kimliği
 """
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
 import os
+import queue
 import threading
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 
 from src.utils import formation_alarm_db as db
 from src.utils.worker_obs import obs_log
@@ -38,6 +41,7 @@ CLOSED_RECHECK_SEC = 60
 MAX_SINGLE_NOTICES = 3  # alarmNotify.ts
 TF_SEC = {"D1": 86400, "H4": 14400, "H1": 3600, "M15": 900, "M5": 300}
 RECENT_NOTICES = 20
+MAX_SERVICES = 2
 
 
 def enabled() -> bool:
@@ -49,6 +53,14 @@ def max_products() -> int:
         return max(1, int(os.environ.get("FORMATION_ALARM_MAX_PRODUCTS", MAX_PRODUCTS_DEFAULT)))
     except ValueError:
         return MAX_PRODUCTS_DEFAULT
+
+
+def service_count() -> int:
+    """Anzahl der Deno-Dienste (FORMATION_ALARM_SERVICES): 1 (Standard) oder 2; mehr wird auf 2 begrenzt."""
+    try:
+        return min(MAX_SERVICES, max(1, int(os.environ.get("FORMATION_ALARM_SERVICES", 1))))
+    except ValueError:
+        return 1
 
 
 def account_label(account_id: str) -> str:
@@ -74,8 +86,11 @@ class _User:
 
 
 class FormationAlarmWorker:
-    def __init__(self, service=None, get_rates=None, accounts_fn=None, users_fn=None, prefs_fn=None, favorites_fn=None, clock_fn=None, limit: int | None = None):
+    def __init__(self, service=None, get_rates=None, accounts_fn=None, users_fn=None, prefs_fn=None, favorites_fn=None, clock_fn=None, limit: int | None = None, services: int | None = None):
         self._service = service
+        self._n_services = services
+        self._pool: queue.Queue | None = None
+        self._tl = threading.local()
         self._get_rates = get_rates
         self._accounts_fn = accounts_fn
         self._users_fn = users_fn
@@ -94,6 +109,9 @@ class FormationAlarmWorker:
 
     # ------------------------------------------------------------ bağımlılıklar
     def _svc(self):
+        own = getattr(self._tl, "svc", None)
+        if own is not None:
+            return own
         if self._service is None:
             from src.utils.scan_service import get_service
 
@@ -292,50 +310,115 @@ class FormationAlarmWorker:
                     if self._done.get((user.uid, acc_id, symbol)) == clock(acc_id)[2]:
                         continue
                     groups.setdefault((acc_id, symbol, prep["key"]), []).append(user)
+            units: dict[tuple[str, str], list[tuple[str, list[_User]]]] = {}
             for (acc_id, symbol, pkey), members in groups.items():
-                account = accounts[acc_id]
-                server_now, offset, slot = clock(acc_id)
-                scope = f"{acc_id}|{symbol}"
+                units.setdefault((acc_id, symbol), []).append((pkey, members))
+            attempts_lock = threading.Lock()
+
+            def note(uid: str, acc_id: str, ok: bool) -> None:
+                with attempts_lock:
+                    attempts.setdefault((uid, acc_id), []).append(ok)
+
+            def work(unit):
+                """Ein (Konto, Produkt): seine Gruppen nacheinander (Speicher und Lesen sind je Produkt eigen)."""
+                (acc_id, symbol), variants = unit
+                svc = self._acquire()
                 try:
-                    memories = {u.uid: db.get_memory(u.uid, scope, pkey) for u in members}
-                    tail = self._read_tail(account, acc_id, symbol, slot, now)
-                    if tail == "failed":
-                        for u in members:
-                            attempts.setdefault((u.uid, acc_id), []).append(False)
-                        continue
-                    # Piyasa kapalı (bu dilimde yeni M15 mumu yok): hafızası olan ürün taranmaz, sayaç artmaz
-                    todo = [u for u in members if tail == "fresh" or memories[u.uid] is None]
-                    if not todo:
-                        continue
-                    read = self._read_symbol(account, acc_id, symbol, server_now, offset, slot)
-                    scan = None
-                    if read is not None:
-                        prep = preps[todo[0].uid]
-                        scan = self._svc().call("scan", symbol=symbol, to=read["to"], trend=prep["trend"], rules=prep["rules"], pages=read["pages"])
-                    if read is None or scan["gap"] is not None:
-                        # Okunamayan mum: karşılaştırma yok, hafıza korunur, sayaç artar
-                        for u in todo:
-                            attempts.setdefault((u.uid, acc_id), []).append(False)
-                        continue
-                    for u in todo:
-                        attempts.setdefault((u.uid, acc_id), []).append(True)
-                        out = self._svc().call("evaluate", accountId=acc_id, symbol=symbol, prefs=u.prefs, favoriteSymbols=u.favorites.get(acc_id, []), hits=scan["hits"], memory=memories[u.uid])
-                        if out["ruled"]:
-                            notices = out["notices"]
-                            batch = "many" if len(notices) > MAX_SINGLE_NOTICES else "single"
-                            db.save_result(u.uid, acc_id, scope, pkey, out["memory"], notices, batch)
-                            for n in notices:
-                                self._recent.append({"user": u.uid, "account": account_label(acc_id), "symbol": n["symbol"], "form": n["form"], "tf": n["tf"], "side": n["side"], "events": n["events"], "at": int(time.time())})
-                        self._done[(u.uid, acc_id, symbol)] = slot
-                except ScanServiceError as exc:
-                    obs_log.warning("[formation-alarm] scan service: %s", exc)  # Deno hatası mum sorunu değildir: sayaç artmaz, bir sonraki kontrolde yeniden
-                except Exception as exc:  # noqa: BLE001
-                    obs_log.warning("[formation-alarm] product failed: %s: %s", type(exc).__name__, exc)
+                    for pkey, members in variants:
+                        self._do_group(svc, accounts[acc_id], acc_id, symbol, pkey, members, clock(acc_id), preps, note, now)
+                finally:
+                    self._release(svc)
+
+            for acc_id, _ in units:
+                clock(acc_id)  # Uhren vor den Threads lesen (das Wörterbuch wird nicht gleichzeitig beschrieben)
+            n = self._services_wanted()
+            self._ensure_pool()
+            if n > 1 and len(units) > 1:
+                with ThreadPoolExecutor(max_workers=n, thread_name_prefix="formation-alarm") as pool:
+                    list(pool.map(work, units.items()))
+            else:
+                for item in units.items():
+                    work(item)
             self._outages(attempts)
             self._prune(users)
             ms = round((time.monotonic() - t0) * 1000)
-            self._publish(users, ms, now)
+            # Die Runde war länger als ein M15-Abschnitt: die nächste Runde beginnt mit dem laufenden Abschnitt (der Stand wird verglichen, nichts geht verloren)
+            over = any(int(self._clock(a, str(accounts[a].get("server") or ""), now)[0] // SLOT_SEC) != int(c[0] // SLOT_SEC) for a, c in clocks.items())
+            self._publish(users, ms, now, over)
             return self._status
+
+    def _services_wanted(self) -> int:
+        return self._n_services if self._n_services is not None else service_count()
+
+    def _ensure_pool(self) -> None:
+        """Becken der Dienste: Dienst 1 ist der gemeinsame (`get_service`), Dienst 2 ein eigener Prozess (FORMATION_ALARM_SERVICES). Vor den Threads gebaut."""
+        if self._pool is not None:
+            return
+        from src.utils.scan_service import ScanService
+
+        pool: queue.Queue = queue.Queue()
+        base = self._svc_default()
+        pool.put(base)
+        for _ in range(self._services_wanted() - 1):
+            extra = ScanService(deno_dir=getattr(base, "_deno_dir", None))  # gleicher Übersetzungs-Cache
+            atexit.register(extra.close)
+            pool.put(extra)
+        self._pool = pool
+
+    def _acquire(self):
+        self._ensure_pool()
+        svc = self._pool.get()
+        self._tl.svc = svc
+        return svc
+
+    def _release(self, svc) -> None:
+        self._tl.svc = None
+        self._pool.put(svc)
+
+    def _svc_default(self):
+        self._tl.svc = None
+        return self._svc()
+
+    def _do_group(self, svc, account: dict, acc_id: str, symbol: str, pkey: str, members: list, clk: tuple, preps: dict, note, now: float) -> None:
+        from src.utils.scan_service import ScanServiceError
+
+        server_now, offset, slot = clk
+        scope = f"{acc_id}|{symbol}"
+        try:
+            memories = {u.uid: db.get_memory(u.uid, scope, pkey) for u in members}
+            tail = self._read_tail(account, acc_id, symbol, slot, now)
+            if tail == "failed":
+                for u in members:
+                    note(u.uid, acc_id, False)
+                return
+            # Piyasa kapalı (bu dilimde yeni M15 mumu yok): hafızası olan ürün taranmaz, sayaç artmaz
+            todo = [u for u in members if tail == "fresh" or memories[u.uid] is None]
+            if not todo:
+                return
+            read = self._read_symbol(account, acc_id, symbol, server_now, offset, slot)
+            scan = None
+            if read is not None:
+                prep = preps[todo[0].uid]
+                scan = svc.call("scan", symbol=symbol, to=read["to"], trend=prep["trend"], rules=prep["rules"], pages=read["pages"])
+            if read is None or scan["gap"] is not None:
+                # Okunamayan mum: karşılaştırma yok, hafıza korunur, sayaç artar
+                for u in todo:
+                    note(u.uid, acc_id, False)
+                return
+            for u in todo:
+                note(u.uid, acc_id, True)
+                out = svc.call("evaluate", accountId=acc_id, symbol=symbol, prefs=u.prefs, favoriteSymbols=u.favorites.get(acc_id, []), hits=scan["hits"], memory=memories[u.uid])
+                if out["ruled"]:
+                    notices = out["notices"]
+                    batch = "many" if len(notices) > MAX_SINGLE_NOTICES else "single"
+                    db.save_result(u.uid, acc_id, scope, pkey, out["memory"], notices, batch)
+                    for n in notices:
+                        self._recent.append({"user": u.uid, "account": account_label(acc_id), "symbol": n["symbol"], "form": n["form"], "tf": n["tf"], "side": n["side"], "events": n["events"], "at": int(time.time())})
+                self._done[(u.uid, acc_id, symbol)] = slot
+        except ScanServiceError as exc:
+            obs_log.warning("[formation-alarm] scan service: %s", exc)  # Deno hatası mum sorunu değildir: sayaç artmaz, bir sonraki kontrolde yeniden
+        except Exception as exc:  # noqa: BLE001
+            obs_log.warning("[formation-alarm] product failed: %s: %s", type(exc).__name__, exc)
 
     def _outages(self, attempts: dict[tuple[str, str], list[bool]]) -> None:
         for (uid, acc_id), oks in attempts.items():
@@ -367,7 +450,7 @@ class FormationAlarmWorker:
                 obs_log.warning("[formation-alarm] prune failed: %s", type(exc).__name__)
 
     # ------------------------------------------------------------ durum
-    def _publish(self, users: list[_User], ms: int, now: float) -> None:
+    def _publish(self, users: list[_User], ms: int, now: float, over_slot: bool = False) -> None:
         out: dict[str, dict] = {}
         for user in users:
             info: dict = {"readable": user.readable, "active": user.active, "products": len(user.products), "skipped": [{"account": account_label(a), "symbol": s} for a, s in user.skipped], "accounts": {}}
@@ -379,7 +462,7 @@ class FormationAlarmWorker:
                 except Exception:  # noqa: BLE001
                     pass
             out[user.uid] = info
-        self._status = {"enabled": True, "ticks": self._status.get("ticks", 0) + 1, "last_tick_at": int(now), "last_turn_ms": ms, "users": out}
+        self._status = {"enabled": True, "ticks": self._status.get("ticks", 0) + 1, "last_tick_at": int(now), "last_turn_ms": ms, "turn_over_slot": over_slot, "services": self._services_wanted(), "users": out}
 
     def status(self) -> dict:
         return {**self._status, "running": self._thread is not None and self._thread.is_alive(), "max_products": self._limit if self._limit is not None else max_products(), "recent_notices": list(self._recent)}

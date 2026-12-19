@@ -293,3 +293,41 @@ def test_real_scan_chain_runs_end_to_end(tmp_path, monkeypatch, shared_deno_dir)
         assert remembered or outage["failures"] == 1
     finally:
         harness.svc.close()
+
+
+def test_turn_longer_than_a_slot_continues_with_the_next_slot(h):
+    h.hits = [hit("ABCD", "H1", "forming", ["A", "B", "C"])]
+    h.run()
+    h.next_slot()
+    h.hits = [hit("ABCD", "H1", "valid", ["A", "B", "C"])]
+    real = h.get_rates
+
+    def slow(*a, **k):  # jede Lesung dauert 5 Minuten Brokerzeit: die Runde überschreitet den Abschnitt
+        h.now += 300
+        return real(*a, **k)
+
+    h.worker._get_rates = slow
+    status = h.run()
+    assert status["turn_over_slot"] is True
+    assert len(h.notices()) == 1  # der Übergang des alten Abschnitts ist nicht verloren
+    # die nächste Runde läuft im laufenden Abschnitt und sucht wieder (nichts wird übersprungen oder doppelt gemeldet)
+    h.worker._get_rates = real
+    scans = h.scan_calls
+    h.run()
+    assert h.scan_calls == scans + 1 and len(h.notices()) == 1
+    assert h.worker.status()["turn_over_slot"] is False
+
+
+def test_two_services_split_the_products(tmp_path, monkeypatch, shared_deno_dir):  # noqa: F811
+    harness = Harness(tmp_path, monkeypatch, shared_deno_dir)
+    try:
+        harness.favorites[ACC] = [f"SYM{i:02d}" for i in range(6)]
+        harness.prefs["admin"] = {"formation_alarm_rows": FAV_ROWS}
+        harness.worker = FormationAlarmWorker(service=harness.svc, get_rates=harness.get_rates, users_fn=lambda: [], prefs_fn=lambda uid: harness.prefs.get(uid), favorites_fn=lambda acc: harness.favorites.get(acc, []), clock_fn=lambda acc, server: (harness.now, 0), services=2)
+        status = harness.run()
+        assert status["services"] == 2 and status["users"]["admin"]["products"] == 6
+        assert all(db.get_memory("admin", f"{ACC}|SYM{i:02d}", harness.fingerprint()) is not None for i in range(6))
+        for svc in harness.worker._pool.queue:
+            svc.close()
+    finally:
+        harness.svc.close()
