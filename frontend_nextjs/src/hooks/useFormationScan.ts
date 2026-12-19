@@ -26,6 +26,7 @@ export interface FormationScan {
   atr: ScanAtr;
   /** Zeitpunkt der Suche (MT5-Sekunden): Anfang der laufenden M15-Kerze */
   scanAt: number | null;
+  lastBar: number | null;
   /** Rechenzeit der letzten Suche in Millisekunden */
   scanMs: number | null;
   /** Wie oft die Suche dieser Seite gerechnet hat (nur zur Beobachtung in Tests: ein Entwurf darf sie nicht erhöhen) */
@@ -201,6 +202,8 @@ export function useFormationScan(
     hits: shown?.hits ?? NO_HITS,
     atr: shown?.atr ?? NO_ATR,
     scanAt: shown?.scanAt ?? null,
+    /** Open time of the newest M15 candle that is loaded now (1219-A3.1: tells the manual search whether a candle closed after the result) */
+    lastBar: lastM15?.time ?? null,
     scanMs: shown?.scanMs ?? null,
     scanRuns: settled?.runs ?? 0,
     ratesReady: allLoaded,

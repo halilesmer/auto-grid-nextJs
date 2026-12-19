@@ -6,6 +6,7 @@
 import type { Page } from '@playwright/test';
 import { msg } from '../fixtures/i18n';
 import { noPriceClock } from '../fixtures/no-price-clock';
+import { setFakeNow } from '../fixtures/mock-worker';
 import { DEMO_ID, expect, test, type MockWorker } from '../fixtures/test';
 
 test.use({ formationAsk: 'manual' });
@@ -178,6 +179,34 @@ test.describe('FRM-48 Eski sonuç (1218-A5.2)', () => {
     await page.clock.fastForward(20 * 60 * 1000);
     await expect(page.getByTestId('tf-chip-M15')).toHaveAttribute('data-state', 'stale', { timeout: 15_000 });
     await expect(page.getByTestId('tf-chip-H4')).toHaveAttribute('data-state', 'done');
+  });
+});
+
+test.describe('FRM-48 Borsa kapalıyken sonuç eskimez (1219-A3.1)', () => {
+  // Saturday: the mock has no candles at the weekend, so the last candle is from Friday and no new candle can close
+  test.use({ fakeNow: '2026-12-19T11:16:00Z' });
+
+  test('Cumartesi araması "done" kalır: "Yeni mum · eski" yok, "Yeniden ara" görünür', { tag: '@FRM-48' }, async ({ page, worker }) => {
+    void worker;
+    await page.goto(URL);
+    await page.getByTestId('formation-scan').click();
+    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
+    await expect(page.getByTestId('timeframe-H4').locator('[data-state="none"]')).toHaveCount(0);
+    await expect(page.getByTestId('formation-rescan')).toBeVisible();
+    await expect(page.getByTestId('formation-stale')).toHaveCount(0);
+    await expect(page.getByTestId('timeframe-H4').locator('[data-state="stale"]')).toHaveCount(0);
+  });
+
+  test('Cumartesi araması Pazartesi, piyasa açılıp yeni bir H4 mumu kapanınca eski olur', { tag: '@FRM-48' }, async ({ page, worker }) => {
+    void worker;
+    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
+    await page.goto(URL);
+    await page.getByTestId('tf-chip-H4').click();
+    await expect(page.getByTestId('tf-chip-H4')).toHaveAttribute('data-state', 'done', SCAN_WAIT);
+    // Monday 10:05 UTC: the market has been open for hours, several H4 candles closed. The mock worker has the same clock as the browser
+    setFakeNow('2026-12-21T10:05:00Z');
+    await page.clock.fastForward(46 * 3600 * 1000 + 49 * 60 * 1000);
+    await expect(page.getByTestId('tf-chip-H4')).toHaveAttribute('data-state', 'stale', { timeout: 30_000 });
   });
 });
 
