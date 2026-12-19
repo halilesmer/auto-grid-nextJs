@@ -20,6 +20,8 @@ interface SettingsState {
   isLoadingSymbols: boolean;
   /** Worker sembolleri MT5'ten alamadıysa hata metni (liste boş) */
   symbolsError: string | null;
+  /** 1219-A1.2: Konto, zu dem availableSymbols/symbolDetails gehören (null = keine Liste) */
+  symbolsAccount: string | null;
 
   setSettings: (settings: GlobalSettings | null) => void;
   /** Vom Worker geladene Einstellungen eines Kontos (setzt auch loadedAccount). */
@@ -31,6 +33,7 @@ interface SettingsState {
   /** Speichert alle Einstellungen; liefert den tatsächlich gesendeten Stand (Lots ggf. auf das Symbol-Minimum angehoben). */
   mergeAndSaveSettings: (selectedAccount: string) => Promise<GlobalSettings | null>;
   getSymbolDetail: (symbol: string) => SymbolDetail | undefined;
+  setSymbolsAccount: (accountId: string | null) => void;
   setAvailableSymbols: (symbols: string[]) => void;
   setSymbolDetails: (details: Record<string, SymbolDetail>) => void;
   setLoadingSymbols: (loading: boolean) => void;
@@ -46,6 +49,7 @@ const initialState = {
   symbolDetails: {},
   isLoadingSymbols: false,
   symbolsError: null,
+  symbolsAccount: null,
 };
 
 function sanitizeNumbers(val: unknown): unknown {
@@ -150,6 +154,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const details = get().symbolDetails;
     return details[symbol.toUpperCase()];
   },
+
+  setSymbolsAccount: (accountId) => set({ symbolsAccount: accountId }),
 
   setAvailableSymbols: (symbols) => set({ availableSymbols: symbols }),
 
