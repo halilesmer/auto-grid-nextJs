@@ -7,8 +7,8 @@ import type { AlarmPrefs } from './alarmPersonal';
 
 export const FAVORITES_ROW = 'favorites';
 
-/** Die Spalten der Matrix in ihrer Reihenfolge: drei Stufen, dann zwei Kanäle */
-export const RULE_FIELDS = ['watch', 'valid', 'target', 'system', 'sound'] as const;
+/** Die Spalten der Matrix in ihrer Reihenfolge: drei Stufen, dann drei Kanäle (Telegram seit FRM-83, hinter „Ses“) */
+export const RULE_FIELDS = ['watch', 'valid', 'target', 'system', 'sound', 'telegram'] as const;
 export type RuleField = (typeof RULE_FIELDS)[number];
 
 /** Die Zeiteinheiten-Spalten (1215-A1): hinter den Kanälen; „Hepsi“ (`RULE_FIELDS`) berührt sie nie */
@@ -23,15 +23,15 @@ export const reportsNothing = (rule: AlarmRule): boolean => ALARM_TFS.every((tf)
 
 export function getField(rule: AlarmRule, field: AlarmField): boolean {
   if (isTfField(field)) return rule.tfs[field];
-  return field === 'system' || field === 'sound' ? rule[field] : rule.events[field];
+  return field === 'system' || field === 'sound' || field === 'telegram' ? rule[field] : rule.events[field];
 }
 
 export function setField(rule: AlarmRule, field: AlarmField, on: boolean): AlarmRule {
   if (isTfField(field)) return { ...rule, tfs: { ...rule.tfs, [field]: on } };
-  return field === 'system' || field === 'sound' ? { ...rule, [field]: on } : { ...rule, events: { ...rule.events, [field]: on } };
+  return field === 'system' || field === 'sound' || field === 'telegram' ? { ...rule, [field]: on } : { ...rule, events: { ...rule.events, [field]: on } };
 }
 
-/** Die Stufe „Hepsi“: alle fünf Felder gesetzt, keins gesetzt oder ein Teil (mixed) */
+/** Die Stufe „Hepsi“: alle sechs Felder gesetzt, keins gesetzt oder ein Teil (mixed) */
 export type AllState = 'all' | 'none' | 'mixed';
 
 export function allState(rules: readonly AlarmRule[], locked: readonly RuleField[] = []): AllState {
@@ -40,7 +40,7 @@ export function allState(rules: readonly AlarmRule[], locked: readonly RuleField
   return values.every((v) => v) ? 'all' : 'mixed';
 }
 
-/** „Hepsi“ setzt alle Felder; gesperrte Felder (Systemmeldung ohne Erlaubnis des Browsers) bleiben, wie sie sind */
+/** „Hepsi“ setzt alle Felder; gesperrte Felder (Systemmeldung ohne Erlaubnis des Browsers, Telegram ohne verbundenen Chat) bleiben, wie sie sind */
 export function setAll(rule: AlarmRule, on: boolean, locked: readonly RuleField[] = []): AlarmRule {
   return RULE_FIELDS.filter((f) => !locked.includes(f)).reduce((next, f) => setField(next, f, on), rule);
 }

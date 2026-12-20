@@ -449,13 +449,15 @@ class FormationAlarmWorker:
         except Exception as exc:  # noqa: BLE001  (gönderme thread'i 15 dk sonra artığı bırakır)
             obs_log.warning("[formation-alarm] telegram release failed: %s", type(exc).__name__)
 
-    def _outage_extra(self, uid: str, acc_id: str, kind: str, slot: int, tg: dict[str, set[str]] | None):
+    def _outage_extra(self, uid: str, acc_id: str, kind: str, slot: int, tg: dict[str, set[str]] | None, last_ok: int = 0, failures: int = 0):
         """A1.7: `stopped` ve düzelme geçişi tek mesaj (yalnız bu hesapta Telegram satırı olan kullanıcıya; ad = hesap adı)."""
         if not telegram_bot.configured() or tg is None or acc_id not in tg.get(uid, set()):
             return None
         name = str((self._accounts_by_id.get(acc_id) or {}).get("account_name") or "")
         key = f"outage:{uid}:{account_label(acc_id)}:{slot}:{kind}"
-        return lambda conn: telegram_db.enqueue_outage(conn, uid, f"outage_{kind}", key, name, time.time())
+        # A3.9: son başarılı dilim, kesinti sayısı ve (düzelmede) dönüş dilimi; hepsi broker saati, hesap numarası yok
+        info = {"last_ok": last_ok, "failures": failures, "until": slot}
+        return lambda conn: telegram_db.enqueue_outage(conn, uid, f"outage_{kind}", key, name, time.time(), info)
 
     def _outages(self, attempts: dict[tuple[str, str], list[bool]], slots: dict[str, int], tg: dict[str, set[str]] | None = None) -> None:
         """Kesinti sayacı M15 dilimini sayar, 30 sn'lik kontrolü değil: aynı dilimdeki yeniden denemeler bir kez sayılır.
@@ -466,16 +468,16 @@ class FormationAlarmWorker:
                 cur = db.get_outage(uid, acc_id)
                 slot = slots[acc_id]
                 if any(oks):
-                    new = {"failures": 0, "state": "ok", "slot": cur["slot"]}
+                    new = {"failures": 0, "state": "ok", "slot": cur["slot"], "last_ok": slot}
                 elif cur["slot"] == slot and cur["failures"] > 0:
                     continue  # bu dilim zaten sayıldı
                 else:
                     failures = cur["failures"] + 1
-                    new = {"failures": failures, "state": "stopped" if failures >= OUTAGE_SLOTS else cur["state"], "slot": slot}
+                    new = {"failures": failures, "state": "stopped" if failures >= OUTAGE_SLOTS else cur["state"], "slot": slot, "last_ok": cur["last_ok"]}
                 if new != cur:
                     kind = "stopped" if new["state"] == "stopped" and cur["state"] != "stopped" else "resumed" if cur["state"] == "stopped" and new["state"] == "ok" else None
-                    extra = self._outage_extra(uid, acc_id, kind, slot, tg) if kind else None
-                    db.set_outage(uid, acc_id, new["failures"], new["state"], new["slot"], extra=extra)
+                    extra = self._outage_extra(uid, acc_id, kind, slot, tg, cur["last_ok"], max(cur["failures"], new["failures"])) if kind else None
+                    db.set_outage(uid, acc_id, new["failures"], new["state"], new["slot"], extra=extra, last_ok=new["last_ok"])
             except Exception as exc:  # noqa: BLE001
                 obs_log.warning("[formation-alarm] outage state failed: %s", type(exc).__name__)
 

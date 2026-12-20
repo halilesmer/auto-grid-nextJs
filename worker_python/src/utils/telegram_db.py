@@ -162,9 +162,12 @@ def enqueue_notices(conn, user_id: str, ids: list[int], notices: list[dict], acc
     return count
 
 
-def enqueue_outage(conn, user_id: str, kind: str, dedupe: str, account_name: str, now: float) -> bool:
-    """`set_outage`'ın `extra`'sı: `outage_stopped` / `outage_resumed` (yalnız hesap adı)."""
-    return enqueue_in(conn, user_id, dedupe, {"kind": kind, "account_name": account_name}, now)
+def enqueue_outage(conn, user_id: str, kind: str, dedupe: str, account_name: str, now: float, info: dict | None = None) -> bool:
+    """`set_outage`'ın `extra`'sı: `outage_stopped` / `outage_resumed` (hesap adı + A3.9 süre bilgisi: broker saati saniyesi, hesap numarası yok)."""
+    payload = {"kind": kind, "account_name": account_name}
+    if info:
+        payload.update({k: int(v) for k, v in info.items() if isinstance(v, (int, float))})
+    return enqueue_in(conn, user_id, dedupe, payload, now)
 
 
 def release_held(now: float, before: float | None = None) -> int:
@@ -185,8 +188,16 @@ def release_held(now: float, before: float | None = None) -> int:
             marks = ",".join("?" * len(ids))
             if len(members) > MAX_SINGLE_NOTICES:
                 conn.execute(f"UPDATE tg_outbox SET status = 'merged', sent_at = ? WHERE id IN ({marks})", (now, *ids))
-                symbols = [json.loads(m["payload"])["notice"]["symbol"] for m in members]
-                enqueue_in(conn, uid, f"many:{uid}:{key}", {"kind": "many", "count": len(members), "symbols": symbols}, now)
+                payloads = [json.loads(m["payload"]) for m in members]
+                # A3.8: her satır kendi bağlantısıyla; hesap adı yalnız tek hesap varsa yazılır (karışık hesapta yanıltıcı olur)
+                items = [{**p["notice"], "entry": p.get("entry")} for p in payloads]
+                items = [{k: it[k] for k in ("symbol", "form", "side", "tf", "entry") if k in it} for it in items]
+                names = {p.get("account_name") or "" for p in payloads}
+                many = {"kind": "many", "count": len(members), "symbols": [it["symbol"] for it in items], "items": items}
+                if len(names) == 1 and next(iter(names)):
+                    many["account_name"] = next(iter(names))
+                    many["broker_time"] = payloads[0].get("broker_time")
+                enqueue_in(conn, uid, f"many:{uid}:{key}", many, now)
             else:
                 conn.execute(f"UPDATE tg_outbox SET status = 'pending' WHERE id IN ({marks})", ids)
             released += 1

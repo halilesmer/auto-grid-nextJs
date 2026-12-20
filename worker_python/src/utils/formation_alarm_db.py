@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS outage (
     failures INTEGER NOT NULL DEFAULT 0,
     state TEXT NOT NULL DEFAULT 'ok',
     slot INTEGER NOT NULL DEFAULT 0,
+    last_ok INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (user_id, account_id)
 );
@@ -96,6 +97,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
     cols = {r[1] for r in conn.execute("PRAGMA table_info(history)")}
     if "trade" not in cols:
         conn.execute("ALTER TABLE history ADD COLUMN trade TEXT")
+    # Faz 3b (A3.9): son başarılı M15 diliminin başı (broker saati, saniye); 0 = bilinmiyor
+    if "last_ok" not in {r[1] for r in conn.execute("PRAGMA table_info(outage)")}:
+        conn.execute("ALTER TABLE outage ADD COLUMN last_ok INTEGER NOT NULL DEFAULT 0")
 
 
 def _connect() -> sqlite3.Connection:
@@ -256,20 +260,20 @@ def get_outage(user_id: str, account_id: str) -> dict:
     uid = safe_user_id(user_id)
 
     def run(conn):
-        row = conn.execute("SELECT failures, state, slot FROM outage WHERE user_id = ? AND account_id = ?", (uid, account_id)).fetchone()
-        return {"failures": row["failures"], "state": row["state"], "slot": row["slot"]} if row else {"failures": 0, "state": "ok", "slot": 0}
+        row = conn.execute("SELECT failures, state, slot, last_ok FROM outage WHERE user_id = ? AND account_id = ?", (uid, account_id)).fetchone()
+        return {"failures": row["failures"], "state": row["state"], "slot": row["slot"], "last_ok": row["last_ok"]} if row else {"failures": 0, "state": "ok", "slot": 0, "last_ok": 0}
 
     return _read(run)
 
 
-def set_outage(user_id: str, account_id: str, failures: int, state: str, slot: int = 0, extra=None) -> None:
+def set_outage(user_id: str, account_id: str, failures: int, state: str, slot: int = 0, extra=None, last_ok: int = 0) -> None:
     uid = safe_user_id(user_id)
 
     def run(conn):
         conn.execute(
-            "INSERT INTO outage (user_id, account_id, failures, state, slot, updated_at) VALUES (?,?,?,?,?,?) "
-            "ON CONFLICT (user_id, account_id) DO UPDATE SET failures = excluded.failures, state = excluded.state, slot = excluded.slot, updated_at = excluded.updated_at",
-            (uid, account_id, failures, state, slot, _now_ms()),
+            "INSERT INTO outage (user_id, account_id, failures, state, slot, last_ok, updated_at) VALUES (?,?,?,?,?,?,?) "
+            "ON CONFLICT (user_id, account_id) DO UPDATE SET failures = excluded.failures, state = excluded.state, slot = excluded.slot, last_ok = excluded.last_ok, updated_at = excluded.updated_at",
+            (uid, account_id, failures, state, slot, last_ok, _now_ms()),
         )
         if extra is not None:
             extra(conn)  # FRM-82: kesinti mesajı aynı işlemde kuyruğa

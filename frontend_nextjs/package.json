@@ -13,6 +13,7 @@
     "test:live": "E2E_LIVE=1 playwright test --project=live-demo"
   },
   "dependencies": {
+    "@liquid-js/qrcode-generator": "^1.1.10",
     "axios": "^1.19.0",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",

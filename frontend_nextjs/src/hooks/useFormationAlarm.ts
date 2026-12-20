@@ -13,6 +13,7 @@ import { formationUrl, notificationPermission } from '@/lib/formation/alarmNotif
 import { save, serverSnapshot, snapshot, subscribe, type Stored } from '@/lib/formation/alarmStore';
 import { SCAN_FORMATIONS, type ScanFormation } from '@/lib/formation/scan';
 import { useFavoritesScanStore } from '@/store/useFavoritesScanStore';
+import { useTelegramStore } from '@/store/useTelegramStore';
 import { useUserPrefsStore } from '@/store/useUserPrefsStore';
 
 const noSubscription = () => () => {};
@@ -25,7 +26,7 @@ function changeRow(current: Stored, accountId: string, row: string, change: (rul
   const inherited = favoritesRule(current.prefs);
   if (row === FAVORITES_ROW) {
     const next = change(inherited);
-    return { ...current, prefs: { ...current.prefs, events: next.events, system: next.system, sound: next.sound, tfs: next.tfs } };
+    return { ...current, prefs: { ...current.prefs, events: next.events, system: next.system, sound: next.sound, telegram: next.telegram, tfs: next.tfs } };
   }
   const scope = `${accountId}|${row}`;
   return { ...current, rules: { ...current.rules, [scope]: change(current.rules[scope] ?? inherited) } };
@@ -47,7 +48,12 @@ export function useAlarmRules(accountId: string | null) {
   const ownRule = useCallback((symbol: string): AlarmRule | null => (accountId && own.includes(symbol) ? (stored.rules[`${accountId}|${symbol}`] ?? inherited) : null), [accountId, own, stored.rules, inherited]);
   const update = useCallback((change: (current: Stored) => Stored) => save(change(snapshot())), []);
   // Systemmeldung gesperrt (Browser lehnt ab oder kann es nicht): „Hepsi“ lässt dieses Feld aus
-  const locked = useMemo<readonly RuleField[]>(() => (permission === 'denied' || permission === 'unsupported' ? ['system'] : []), [permission]);
+  // Telegram gesperrt (kein verbundener Chat, FRM-83): dasselbe; die gespeicherten Häkchen bleiben (1219-A3.4)
+  const telegramLinked = useTelegramStore((s) => s.info?.linked === true);
+  const locked = useMemo<readonly RuleField[]>(
+    () => [...(permission === 'denied' || permission === 'unsupported' ? (['system'] as const) : []), ...(telegramLinked ? [] : (['telegram'] as const))],
+    [permission, telegramLinked],
+  );
 
   const askPermission = useCallback(async () => {
     if (notificationPermission() === 'default') await Notification.requestPermission();

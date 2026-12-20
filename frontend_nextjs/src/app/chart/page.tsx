@@ -15,6 +15,7 @@ import { DateRangePicker } from '@/components/analysis/DateRangePicker';
 import { Alert } from '@/components/ui/alert';
 import { chartBounds, useChartContext } from '@/hooks/useChartContext';
 import type { ChartRange } from '@/lib/chart/chartUrl';
+import { useAlarmLink } from '@/hooks/useAlarmLink';
 import { useFormationAlarm } from '@/hooks/useFormationAlarm';
 import { useT } from '@/i18n';
 
@@ -53,6 +54,7 @@ function NoAccountChart({ accountId, accounts, onSelect, pending, chrome }: { ac
  */
 function ChartRoot() {
   const t = useT();
+  useAlarmLink(); // ?alarm=<Nr.> (Telegram-Schaltfläche, FRM-83)
   const { params, accounts, accountsPending, accountId, accountKnown, zones, settingsError, clock, offsetSec, today, bounds } = useChartContext();
   const { symbol: urlSymbol, zoneId, range, setAccount, setRange } = params;
   // Ein Zeitraum aus der Kopfleiste passt ihn einmal ein, auch derselbe noch einmal (1118-A5.1, wie TradingView); kein Modus.

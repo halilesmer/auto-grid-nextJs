@@ -30,6 +30,9 @@ interface SettingsDialogState {
   enteredFlash: boolean;
   showEntered: () => void;
   clearEnteredFlash: () => void;
+  /** FRM-83: Sprung in eine Registerkarte (die gesperrte Telegram-Spalte der Alarm-Matrix öffnet Einstellungen › Bildirimler › Telegram); der Dialog gleicht seine Registerkarte einmal an */
+  tabTarget: { section: SettingsSection; tab: string } | null;
+  showTab: (section: SettingsSection, tab: string) => void;
   hide: () => void;
   setSection: (section: SettingsSection | null) => void;
   /** Ayarlardaki „Grafikte aç“ bağlantısı: grafik sayfası Göstergeler penceresini açınca false olur (USR-12). */
@@ -58,6 +61,8 @@ export const useSettingsDialogStore = create<SettingsDialogState>()((set) => ({
   enteredFlash: false,
   showEntered: () => set({ open: true, section: 'entered', lastSection: 'entered', indicatorsRequested: false, appearanceRequested: false, ruleTarget: null, enteredFlash: true }),
   clearEnteredFlash: () => set({ enteredFlash: false }),
+  tabTarget: null,
+  showTab: (section, tab) => set({ open: true, section, lastSection: section, indicatorsRequested: false, appearanceRequested: false, ruleTarget: null, enteredFlash: false, tabTarget: { section, tab } }),
   hide: () => set({ open: false, ruleTarget: null, enteredFlash: false }),
   setSection: (section) => set((s) => ({ section, lastSection: section ?? s.lastSection, ruleTarget: null })),
   indicatorsRequested: false,

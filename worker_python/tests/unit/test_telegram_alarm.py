@@ -1,4 +1,5 @@
 """FRM-82: Alarm-Ergebnis → Telegram: Kanal, Kesinti-Meldungen und der Text (`format`, echtes Deno) in drei Sprachen."""
+import json
 import re
 import time
 
@@ -183,13 +184,19 @@ def test_more_than_three_notices_of_one_turn_become_one_summary(h, tg):  # noqa:
     assert len(h.notices()) == 4
     rows = queued()
     assert [r["payload"]["kind"] for r in rows] == ["many"]
-    assert rows[0]["payload"] == {"kind": "many", "count": 4, "symbols": ["AUDUSD", "EURUSD", "GBPUSD", "USDJPY"]}
+    pl = rows[0]["payload"]
+    assert pl["kind"] == "many" and pl["count"] == 4 and pl["symbols"] == ["AUDUSD", "EURUSD", "GBPUSD", "USDJPY"]
+    assert [it["symbol"] for it in pl["items"]] == pl["symbols"] and all(isinstance(it["entry"], int) for it in pl["items"])
+    assert pl["account_name"] == "Demo Hesap"
     bot = tb.TelegramBot(formatter=lambda job: h.svc.call("format", **job), locale_fn=lambda uid: "tr")
     assert bot.process_outbox_once(time.time() + 10) == 1
     sent = tg.sent(CHAT)
     assert len(sent) == 1
-    assert sent[0]["text"].splitlines() == ["4 yeni formasyon", "AUDUSD, EURUSD, GBPUSD ve diğerleri"]  # Texte der Sammelmeldung des Browsers
-    assert sent[0]["reply_markup"]["inline_keyboard"][0][0]["url"] == f"{APP}/chart"
+    lines = sent[0]["text"].splitlines()  # A3.8: Liste, jede Zeile mit eigenem Link (Zeilen: Kopf, Konto, Zeit, dann je Formation Leerzeile, Name, Link)
+    assert lines[0] == "4 yeni formasyon" and lines[1] == "Hesap: Demo Hesap"
+    urls = [x for x in lines if x.startswith("http")]
+    assert urls == [f"{APP}/chart?alarm={it['entry']}" for it in pl["items"]]
+    assert "parse_mode" not in sent[0] and "reply_markup" not in sent[0]
     h.run(h.new_worker())
     assert queued() == [] and tdb.release_held(time.time()) == 0  # Neustart: keine zweite Sammelmeldung, keine Einzelmeldungen
 
@@ -265,3 +272,77 @@ def test_format_summary_in_three_languages(service, locale, lines):
     assert out["text"].splitlines() == lines and out["button"]["url"] == f"{APP}/chart"
     few = service.call("format", kind="many", locale=locale, count=4, symbols=["AUDUSD", "AUDUSD", "EURUSD"])
     assert few["text"].splitlines()[1] == "AUDUSD, EURUSD" and few["button"] is None
+
+
+# ---------------------------------------------------------------- Faz 3b (A3.6, A3.8, A3.9)
+T0 = 1_797_000_000 - (1_797_000_000 % 900)  # bir M15 diliminin başı (broker saati)
+
+
+@pytest.mark.feature("FRM-83")
+def test_outage_texts_have_duration_times_and_the_warning(service):
+    stopped = service.call("format", kind="outage_stopped", locale="tr", accountName="Demo", last_ok=T0, failures=3)["text"].splitlines()
+    assert stopped[0] == "Formasyon alarmı durdu" and stopped[1] == "Hesap: Demo"
+    assert "3 turdur" in stopped[2] and "son başarılı tarama 2026-" in stopped[2]
+    resumed = service.call("format", kind="outage_resumed", locale="en", accountName="Demo", last_ok=T0, until=T0 + 52 * 60)["text"]
+    assert "Outage: 52 min (" in resumed and "may not have been reported" in resumed
+    long = service.call("format", kind="outage_resumed", locale="de", accountName="Demo", last_ok=T0, until=T0 + 125 * 60)["text"]
+    assert "2 Std. 5 Min." in long and "möglicherweise nicht gemeldet" in long
+    # Bilinmeyen letzte Zeit (alte Zeile oder Neustart): kurze Form, aber die Warnung bleibt
+    bare = service.call("format", kind="outage_resumed", locale="tr", accountName="Demo")["text"]
+    assert "bildirilmemiş olabilir" in bare and "Kesinti:" not in bare
+
+
+@pytest.mark.feature("FRM-83")
+def test_outage_payload_carries_last_ok_and_the_resume_slot(h):
+    link_admin()
+    h.hits = [hit("ABCD", "H1", "forming", ["A", "B", "C"])]
+    h.run()
+    h.missing = True
+    for _ in range(3):
+        h.next_slot()
+        h.run()
+    stopped = queued()[0]["payload"]
+    assert stopped["failures"] == 3 and stopped["last_ok"] > 0 and stopped["until"] > stopped["last_ok"]
+    h.missing = False
+    h.next_slot()
+    h.run()
+    resumed = queued()[1]["payload"]
+    assert resumed["last_ok"] == stopped["last_ok"] and resumed["until"] > stopped["until"]
+    assert "account" not in json.dumps(stopped).lower().replace("account_name", "")
+
+
+@pytest.mark.feature("FRM-83")
+def test_summary_rows_are_plain_text_and_a_hostile_product_name_cannot_inject_markup(service):
+    hostile = '<a href="https://evil.example">x</a> *b* [c](https://evil.example)'
+    items = [{"symbol": hostile, "form": "ABCD", "side": "buy", "tf": "M15", "entry": 7 + i} for i in range(4)]
+    out = service.call("format", kind="many", locale="tr", count=4, items=items, appUrl=APP, accountName="Demo")
+    assert out["button"] is None
+    assert hostile in out["text"]  # Zeichen für Zeichen, nichts wird ersetzt oder entfernt
+    urls = [x for x in out["text"].splitlines() if x.startswith("http")]
+    assert urls == [f"{APP}/chart?alarm={7 + i}" for i in range(4)]  # Adresse nur aus APP_PUBLIC_URL und einer ganzen Zahl
+    bad = service.call("format", kind="many", locale="tr", count=1, items=[{**items[0], "entry": "1&x=<b>"}], appUrl=APP)
+    assert not [x for x in bad["text"].splitlines() if x.startswith("http")]  # kaputte Nummer: keine Adresse
+    many = service.call("format", kind="many", locale="en", count=40, items=[{**items[0], "entry": i} for i in range(40)], appUrl=APP)
+    assert len([x for x in many["text"].splitlines() if x.startswith("http")]) == 15 and "and 25 more" in many["text"] and len(many["text"]) < 4096
+
+
+@pytest.mark.feature("FRM-83")
+def test_summary_is_sent_without_parse_mode(h, tg):  # noqa: F811
+    link_admin()
+    h.favorites[ACC] = ["AUDUSD", "EURUSD", "GBPUSD", "USDJPY"]
+    go_valid(h)
+    bot = tb.TelegramBot(formatter=lambda job: h.svc.call("format", **job), locale_fn=lambda uid: "tr")
+    assert bot.process_outbox_once(time.time() + 10) == 1
+    sent = tg.sent(CHAT)[-1]
+    assert "parse_mode" not in sent  # düz metin: biçim işareti yok, enjeksiyon yüzeyi yok
+
+
+@pytest.mark.feature("FRM-83")
+def test_single_notice_has_labelled_lines_in_the_designed_order(h, tg):  # noqa: F811
+    link_admin()
+    go_valid(h)
+    bot = tb.TelegramBot(formatter=lambda job: h.svc.call("format", **job), locale_fn=lambda uid: "tr")
+    assert bot.process_outbox_once(time.time() + 10) == 1
+    lines = tg.sent(CHAT)[-1]["text"].splitlines()
+    labels = [x.split(":")[0] for x in lines if ":" in x]
+    assert labels[1:3] == ["Hesap", "Broker saati"]  # A3.6: etiketli satırlar alt alta
