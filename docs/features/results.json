@@ -2460,7 +2460,7 @@
       "tests": 8
     },
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-20",
       "status": "passed",
       "tests": 7
     }
@@ -2470,6 +2470,13 @@
       "datum": "2026-12-15",
       "status": "passed",
       "tests": 1
+    }
+  },
+  "USR-13": {
+    "e2e": {
+      "datum": "2026-12-20",
+      "status": "passed",
+      "tests": 9
     }
   },
   "USR-14": {

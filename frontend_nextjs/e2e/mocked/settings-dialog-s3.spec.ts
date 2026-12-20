@@ -153,8 +153,9 @@ test.describe('USR-13 Sekmeler', () => {
     const alerts = page.getByTestId('settings-tab-alerts');
     const filter = page.getByTestId('settings-tab-filter');
     const formation = page.getByTestId('settings-tab-formation');
+    const telegram = page.getByTestId('settings-tab-telegram');
 
-    for (const tab of [general, alerts, filter, formation]) {
+    for (const tab of [general, alerts, filter, formation, telegram]) {
       const controls = await tab.getAttribute('aria-controls');
       expect(controls).toBeTruthy();
       const panel = page.locator(`[id="${controls}"]`);
@@ -171,13 +172,15 @@ test.describe('USR-13 Sekmeler', () => {
     await expect(alerts).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('ArrowRight');
     await expect(filter).toBeFocused();
-    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowRight');
     await expect(formation).toBeFocused();
-    await expect(formation).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('End');
+    await expect(telegram).toBeFocused();
+    await expect(telegram).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('ArrowRight');
     await expect(general).toBeFocused();
     await page.keyboard.press('ArrowLeft');
-    await expect(formation).toBeFocused();
+    await expect(telegram).toBeFocused();
     await page.keyboard.press('Home');
     await expect(general).toBeFocused();
     await expect(general).toHaveAttribute('aria-selected', 'true');
