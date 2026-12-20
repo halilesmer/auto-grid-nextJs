@@ -35,6 +35,8 @@ Phase 4 of plan 1219-A1 (decisions A1.3, A1.11, A1.12). The worker is the only p
 ## Verification
 precheck.sh: catalog ok, worker 1531 passed, lint ok, tsc ok, e2e 6781 passed + 1 flaky (UI-07 tooltips, unrelated). FRM-84 e2e 18 of 18; worker FRM-84 tests 6 api + 1 unit.
 
+`/security-review` (user separation in `ws_server`, the stored key, the history routes, SQL): no finding. Screenshots (13 and 26 inch): `docs/journal/img/1219-a1-4/`.
+
 ## Not verified
 - No run against the VPS and a real browser with the worker. The live steps are in the catalog entry FRM-84.
 - The sound and the system notice need browser permission and a real tab: the e2e tests use stubs for the notification and check only the call.
