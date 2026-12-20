@@ -10,6 +10,7 @@ import pandas as pd
 from src.api.access import can_access_account
 from src.api.auth import API_KEY_HEADER, API_KEY_QUERY_PARAM, authenticate
 from src.core.indicator_calc import get_latest_indicators
+from src.utils import formation_alarm
 from src.utils.bot_manager import is_bot_running, log_step
 import src.utils.mt5_connection as mt5_connection
 from src.utils.paths import get_metrics_path
@@ -22,13 +23,18 @@ except ImportError:
     MT5_AVAILABLE = False
 
 _stream_task: asyncio.Task | None = None
+_loop: asyncio.AbstractEventLoop | None = None
 
 
 @asynccontextmanager
 async def router_lifespan(app):
-    global _stream_task
+    global _stream_task, _loop
     _stream_task = asyncio.create_task(real_bot_data_stream())
+    _loop = asyncio.get_running_loop()
+    formation_alarm.set_notice_sink(publish_formation_alarm)  # FRM-84
     yield
+    formation_alarm.set_notice_sink(None)
+    _loop = None
     if _stream_task and not _stream_task.done():
         _stream_task.cancel()
         try:
@@ -65,14 +71,36 @@ class ConnectionManager:
 
     def __init__(self):
         self.active_connections: dict[WebSocket, str | None] = {}
+        # FRM-84: Benutzer und Schlüssel je Verbindung. Der Schlüssel bleibt im Speicher des Workers; bei jeder Zustellung
+        # wird der Zugriff mit ihm neu geprüft (Schlüssel erneuert, Benutzer gelöscht, Konto umgezogen).
+        self.owners: dict[WebSocket, tuple[str, str | None]] = {}
 
-    async def connect(self, websocket: WebSocket, account_id: str | None = None):
+    async def connect(self, websocket: WebSocket, account_id: str | None = None, user_id: str | None = None, key: str | None = None):
         await websocket.accept()
         self.active_connections[websocket] = account_id
+        if user_id is not None:
+            self.owners[websocket] = (user_id, key)
 
     def disconnect(self, websocket: WebSocket):
         # pop: gönderim hatası bağlantıyı zaten çıkarmış olabilir (remove ValueError atıyordu)
         self.active_connections.pop(websocket, None)
+        self.owners.pop(websocket, None)
+
+    def user_connections(self, user_id: str, account_id: str) -> list[WebSocket]:
+        """Offene Verbindungen dieses Benutzers, deren Schlüssel jetzt noch gilt und die das Konto sehen dürfen."""
+        result = []
+        for ws, (uid, key) in list(self.owners.items()):
+            if uid != user_id:
+                continue
+            principal = authenticate(key)
+            if principal is None or principal.user_id != user_id or not can_access_account(principal, account_id):
+                continue
+            result.append(ws)
+        return result
+
+    async def push_user(self, user_id: str, account_id: str, message: str):
+        """Nachricht nur an die Verbindungen dieses Benutzers (Zugriff je Nachricht neu geprüft)."""
+        await self._send(self.user_connections(user_id, account_id), message)
 
     def requested_accounts(self) -> set[str | None]:
         return set(self.active_connections.values())
@@ -99,6 +127,17 @@ class ConnectionManager:
 
 
 manager = ConnectionManager()
+
+
+def publish_formation_alarm(user_id: str, account_id: str, entries: list[dict], kind: str = "formation_alarm") -> None:
+    """FRM-84: aus dem Alarm-Thread (oder einer Route): neue Meldungen an die offenen Verbindungen dieses Benutzers.
+    `entries` tragen die Kontonummer; sie gehen nur an den Benutzer, dem das Konto gehört (ein Benutzer ohne Zugriff bekommt nichts)."""
+    loop = _loop
+    if loop is None or loop.is_closed():
+        return
+    payload = {"account_id": account_id, "entries": entries} if kind == "formation_alarm" else {"account_id": account_id}
+    message = json.dumps({"type": kind, "payload": payload})
+    asyncio.run_coroutine_threadsafe(manager.push_user(user_id, account_id, message), loop)
 
 
 def fetch_mt5_data(symbols_by_login: dict[int, str]):
@@ -496,7 +535,7 @@ async def websocket_endpoint(websocket: WebSocket):
     if not principal.is_admin and (account_id is None or not can_access_account(principal, account_id)):
         await websocket.close(code=1008)
         return
-    await manager.connect(websocket, account_id)
+    await manager.connect(websocket, account_id, principal.user_id, provided)
     guard = asyncio.create_task(_revalidate(websocket, provided, account_id))
     try:
         while True:

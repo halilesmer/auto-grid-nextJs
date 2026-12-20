@@ -8,10 +8,6 @@ import { useBrokerClock } from '@/hooks/useBrokerClock';
 import { useFavorites, useFavoritesLoader } from '@/hooks/useFavorites';
 import { isAbortError } from '@/lib/apiError';
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
-import { evaluateAlarm, type AlarmMemory, type AlarmNotice, type AlarmRule } from '@/lib/formation/alarm';
-import { effectiveRule } from '@/lib/formation/alarmScope';
-import { appendHistory, historyEntries } from '@/lib/formation/alarmHistory';
-import { announce, batchOf } from '@/lib/formation/alarmNotify';
 import { save, serverSnapshot, snapshot, subscribe } from '@/lib/formation/alarmStore';
 import { MANUAL_TFS } from '@/lib/formation/manualScan';
 import { pruneTfCache } from '@/lib/formation/scanCadence';
@@ -42,7 +38,6 @@ const PREFS_WAIT_MS = 15_000;
 type Message =
   | { type: 'put'; accountId: string; symbol: string; formed: FormedHit[]; at: number; gap: ScanGap | null }
   | { type: 'hello'; accountId: string }
-  | { type: 'notices'; accountId: string; notices: AlarmNotice[]; sinceOpening: boolean }
   | { type: 'snapshot'; accountId: string; results: Record<string, FormedHit[]>; gaps: Record<string, ScanGap>; doneAt: Record<string, number>; lastRunAt: number | null };
 
 const sleep = (ms: number, signal: AbortSignal) =>
@@ -57,130 +52,53 @@ const sleep = (ms: number, signal: AbortSignal) =>
     signal.addEventListener('abort', done);
   });
 
-/** Konten, deren erster Durchlauf nach dem Öffnen der App schon gemeldet hat: danach gibt es keine Sammelmeldung „seit dem letzten Öffnen“ mehr */
-const reportedSinceOpening = new Set<string>();
-
-/** Alarm-Produkte, die dieser Tab schon verglichen hat. Ein Tab, der den Lock mitten im Durchlauf übernimmt, vergleicht sie einmal neu, auch wenn `doneAt` sie schon als gesucht führt. */
-const comparedHere = new Set<string>();
-
-/** Alarm-Auswertung für ein Produkt: Stand vergleichen und merken. Ohne gemerkten Stand (Produkt neu im Alarm) merkt sie still. */
-function compareAlarm(accountId: string, symbol: string, hits: readonly ScanHit[], pending: Record<string, AlarmMemory>, rule: AlarmRule | null): AlarmNotice[] {
-  // Keine Zeile gilt für das Produkt (z. B. Zeile gerade entfernt): nichts vergleichen, der Stand bleibt
-  if (!rule) return [];
-  const scope = `${accountId}|${symbol}`;
-  const current = snapshot();
-  const known = pending[scope] ?? current.memory[scope];
-  const result = evaluateAlarm(symbol, hits, known ?? {}, { events: rule.events, tfs: rule.tfs, forms: current.prefs.forms, channels: { system: rule.system, sound: rule.sound, telegram: rule.telegram } }, known === undefined);
-  // Der Stand wird erst mit der Meldung gespeichert (flushAlarm): schließt der Tab mitten im Durchlauf, wird nichts als gesehen gemerkt, das nie gemeldet wurde
-  pending[scope] = result.memory;
-  comparedHere.add(scope);
-  return result.notices;
-}
-
-interface AlarmRun {
-  /** Produkte dieses Durchlaufs, für die der Alarm gilt (Favoriten bei „Alle Favoriten“ plus Glocken-Produkte) */
-  symbols: ReadonlySet<string>;
-  /** Die Produkte, für die der Alarm jetzt gilt (kann sich mitten im Durchlauf ändern, z. B. Glocke aus) */
-  currentSymbols: () => ReadonlySet<string>;
-  /** Die Zeile der Matrix, die für ein Produkt jetzt gilt (Favoriten- oder eigene Zeile, `effectiveRule`) */
-  ruleOf: (symbol: string) => AlarmRule | null;
-  navigate: (url: string) => void;
-  /** Trendpfad, auf dem dieser Durchlauf vergleicht (`trendFingerprint`) */
-  trendKey: string;
-  /** Der Trendpfad jetzt: ein anderer als `trendKey` heißt, der Durchlauf ist überholt (Einstellung wurde mitten im Durchlauf angewendet) */
-  currentTrendKey: () => string;
-}
-
 /**
- * Meldet die gesammelten Treffer eines Durchlaufs; der erste vollständige Durchlauf nach dem Öffnen fasst Verpasstes zusammen.
- * Ein abgebrochener Durchlauf (Kontowechsel, neue Uhr) zählt nicht als erster: sonst kämen die Treffer des nächsten einzeln.
+ * Sucht die Alarm-Produkte, damit Favoriten und Chart das Ergebnis zeigen. Seit FRM-84 vergleicht und meldet der Worker (1219-A1.3):
+ * dieser Lauf vergleicht nichts und merkt nichts.
  */
-function flushAlarm(accountId: string, run: { notices: AlarmNotice[]; memory: Record<string, AlarmMemory>; completed: boolean }, alarm: AlarmRun, post: (m: Message) => void) {
-  // Ein Durchlauf auf einem überholten Trendpfad meldet nichts und merkt nichts: sein Stand gehört zu Schlüsseln, die der neue Durchlauf gerade verworfen hat (R1-02)
-  if (alarm.currentTrendKey() !== alarm.trendKey) return;
-  const { completed } = run;
-  // Ein Produkt, dessen Glocke seit dem Vergleich ausgeschaltet wurde, meldet nichts und behält keinen Stand
-  const live = alarm.currentSymbols();
-  const inAlarm = (symbol: string) => live.has(symbol);
-  const notices = run.notices.filter((notice) => inAlarm(notice.symbol));
-  const memory = Object.fromEntries(Object.entries(run.memory).filter(([scope]) => inAlarm(scope.slice(accountId.length + 1))));
-  const sinceOpening = !reportedSinceOpening.has(accountId);
-  if (completed) reportedSinceOpening.add(accountId);
-  // Der Verlauf hält fest, was der Alarm meldet, unabhängig von Systemmeldung und Ton; ein Eintrag je Treffer, auch bei einer Sammelmeldung
-  const entries = historyEntries(notices, Date.now(), batchOf(notices.length, sinceOpening));
-  const remembers = Object.keys(memory).length > 0;
-  if (remembers || entries.length > 0) {
-    const current = snapshot();
-    save({
-      ...current,
-      memory: remembers ? { ...current.memory, ...memory } : current.memory,
-      history: entries.length > 0 ? { ...current.history, [accountId]: appendHistory(current.history[accountId] ?? [], entries) } : current.history,
-    });
-  }
-  announce(accountId, notices, { sinceOpening, navigate: alarm.navigate });
-  // Die anderen Tabs zeigen die Karte; Systemmeldung und Ton löst nur dieser Tab aus
-  if (notices.length > 0) post({ type: 'notices', accountId, notices, sinceOpening });
-}
-
-async function scanLoop(accountId: string, symbols: string[], offsetSec: number | null, signal: AbortSignal, post: (m: Message) => void, alarm: AlarmRun) {
+async function scanLoop(accountId: string, symbols: string[], offsetSec: number | null, signal: AbortSignal, post: (m: Message) => void) {
   const store = useFavoritesScanStore;
   while (!signal.aborted) {
     const nowSec = offsetSec !== null ? brokerNow(offsetSec) : Date.now() / 1000;
     const slot = Math.floor(nowSec / SLOT_SEC) * SLOT_SEC;
     pruneTfCache(tfReads, accountId, symbols);
     const to = dayStart(brokerToday(offsetSec ?? 0)) + DAY_SEC;
-    // Ein Alarm-Produkt ohne gemerkten Stand (gerade eingeschaltet) oder von diesem Tab noch nie verglichen (Lock übernommen) wird gleich verglichen, nicht erst mit der nächsten Kerze
-    const needsCompare = (s: string) => {
-      const scope = `${accountId}|${s}`;
-      return alarm.symbols.has(s) && !store.getState().gaps[s] && (snapshot().memory[scope] === undefined || !comparedHere.has(scope));
-    };
-    const todo = symbols.filter((s) => store.getState().doneAt[s] !== slot || needsCompare(s));
+    const todo = symbols.filter((s) => store.getState().doneAt[s] !== slot);
     if (todo.length === 0) {
       // Ein abgebrochener Durchgang kann eine Anzeige hinterlassen haben
       store.getState().setProgress(accountId, null);
-      // Alles ist schon gesucht (z. B. nach Übernahme des Locks): der Durchlauf nach dem Öffnen war damit der erste
-      reportedSinceOpening.add(accountId);
     } else {
       const spent = { ms: 0 };
-      const run = { notices: [] as AlarmNotice[], memory: {} as Record<string, AlarmMemory>, completed: false };
       store.getState().setProgress(accountId, { done: 0, total: todo.length });
-      try {
-        for (const [i, symbol] of todo.entries()) {
-          if (signal.aborted) return;
-          let formed: FormedHit[] = store.getState().results[symbol] ?? [];
-          let hits: ScanHit[] = [];
-          let gap: ScanGap | null = null;
-          try {
-            ({ formed, hits, gap } = await scanSymbol(accountId, symbol, to, nowSec, signal, spent));
-          } catch (err) {
-            if (isAbortError(err) || signal.aborted) return;
-            // Fehler eines Produkts (Worker, ungültige Kerzen) stoppt die anderen nicht; der alte Stand bleibt, die Zeile gilt als unvollständig
-            console.error(`Favorites scan failed for ${symbol}`, err);
-            gap = 'error';
-          }
-          // Bis hierher kann der Durchgang abgebrochen worden sein (Kontowechsel): dann nichts mehr schreiben
-          if (signal.aborted) return;
-          // Nach einem Fehler gilt der Takt nicht als erledigt: der nächste Prüfschritt (30 s) versucht es erneut
-          const at = gap === 'error' ? (store.getState().doneAt[symbol] ?? 0) : slot;
-          store.getState().put(accountId, symbol, formed, at, gap);
-          post({ type: 'put', accountId, symbol, formed, at, gap });
-          // 1218-A1: an alarm product is searched by this run; its four timeframes count as searched (the favorites panel and the chart show it)
-          if (gap === null) useManualScanStore.getState().finish(manualSymbolKey(accountId, symbol), MANUAL_TFS, at);
-          // FRM-77: ein Emir, den der Nutzer an diesem Produkt gekennzeichnet hat, füllt sich auch aus der Favoriten- und Alarm-Suche (nur mit gelesenen Kennzeichen)
-          if (gap === null) {
-            void useEnteredTradesStore.getState().fillFromHits(symbol, hits);
-            useEnteredMt5Store.getState().offerHits(symbol, hits); // FRM-79: Kandidaten für den MT5-Abgleich
-          }
-          // Mit Lücke oder Fehler wird nicht verglichen: der gemerkte Stand bleibt, damit nichts verloren geht
-          if (gap === null && alarm.symbols.has(symbol)) run.notices.push(...compareAlarm(accountId, symbol, hits, run.memory, alarm.ruleOf(symbol)));
-          store.getState().setProgress(accountId, { done: i + 1, total: todo.length });
-          // Oberfläche zwischen zwei Produkten freigeben
-          await sleep(0, signal);
+      for (const [i, symbol] of todo.entries()) {
+        if (signal.aborted) return;
+        let formed: FormedHit[] = store.getState().results[symbol] ?? [];
+        let hits: ScanHit[] = [];
+        let gap: ScanGap | null = null;
+        try {
+          ({ formed, hits, gap } = await scanSymbol(accountId, symbol, to, nowSec, signal, spent));
+        } catch (err) {
+          if (isAbortError(err) || signal.aborted) return;
+          // Fehler eines Produkts (Worker, ungültige Kerzen) stoppt die anderen nicht; der alte Stand bleibt, die Zeile gilt als unvollständig
+          console.error(`Favorites scan failed for ${symbol}`, err);
+          gap = 'error';
         }
-        run.completed = true;
-      } finally {
-        // Auch ein abgebrochener Durchgang meldet, was er schon verglichen und gemerkt hat
-        flushAlarm(accountId, run, alarm, post);
+        // Bis hierher kann der Durchgang abgebrochen worden sein (Kontowechsel): dann nichts mehr schreiben
+        if (signal.aborted) return;
+        // Nach einem Fehler gilt der Takt nicht als erledigt: der nächste Prüfschritt (30 s) versucht es erneut
+        const at = gap === 'error' ? (store.getState().doneAt[symbol] ?? 0) : slot;
+        store.getState().put(accountId, symbol, formed, at, gap);
+        post({ type: 'put', accountId, symbol, formed, at, gap });
+        // 1218-A1: an alarm product is searched by this run; its four timeframes count as searched (the favorites panel and the chart show it)
+        if (gap === null) useManualScanStore.getState().finish(manualSymbolKey(accountId, symbol), MANUAL_TFS, at);
+        // FRM-77: ein Emir, den der Nutzer an diesem Produkt gekennzeichnet hat, füllt sich auch aus der Favoriten- und Alarm-Suche (nur mit gelesenen Kennzeichen)
+        if (gap === null) {
+          void useEnteredTradesStore.getState().fillFromHits(symbol, hits);
+          useEnteredMt5Store.getState().offerHits(symbol, hits); // FRM-79: Kandidaten für den MT5-Abgleich
+        }
+        store.getState().setProgress(accountId, { done: i + 1, total: todo.length });
+        // Oberfläche zwischen zwei Produkten freigeben
+        await sleep(0, signal);
       }
       store.getState().addMs(accountId, Math.round(spent.ms), true);
       store.getState().setProgress(accountId, null);
@@ -196,8 +114,8 @@ const symbolsOf = (accountId: string, scopes: readonly string[]) => scopes.filte
  * Suche für den Alarm (FRM-30), ohne Oberfläche. Im Layout, damit sie unabhängig von der Seite läuft.
  * Seit 1218-A1 sucht sie nur die Alarm-Produkte (Glocke, oder „Alle Favoriten“ in der Alarm-Tabelle); die übrigen Favoriten sucht der Nutzer von Hand.
  * Der Alarm gilt für die Glocken-Produkte und, bei
- * „Alle Favoriten“, für die Favoriten. Es sucht und meldet nur ein Tab (Web Lock); die anderen Tabs bekommen die Ergebnisse
- * über einen BroadcastChannel. Ohne gewähltes Konto oder ohne Produkt ruht die Suche.
+ * „Alle Favoriten“, für die Favoriten. Es sucht nur ein Tab (Web Lock); die anderen Tabs bekommen die Ergebnisse
+ * über einen BroadcastChannel. Seit FRM-84 vergleicht und meldet nur der Worker; die Meldungen kommen über `FormationAlarmFeed`. Ohne gewähltes Konto oder ohne Produkt ruht die Suche.
  */
 export default function FormationScanRunner() {
   const router = useRouter();
@@ -252,25 +170,14 @@ export default function FormationScanRunner() {
   const alarmActive = stored.active && stored.personalLoaded;
   const favoritesAlarm = accountId !== null && stored.favoritesEnabled.includes(accountId);
   // Aus Schlüsseln abgeleitet, damit eine neue Liste mit gleichem Inhalt die Suche nicht neu startet
-  const { symbols, alarmSymbols, keepSymbols } = useMemo(() => {
+  const { symbols, keepSymbols } = useMemo(() => {
     const favorite = favoritesKey ? favoritesKey.split('|') : [];
     const bells = bellKey ? bellKey.split('|') : [];
     const alarm = alarmActive ? [...new Set([...(favoritesAlarm ? favorite : []), ...bells])] : [];
     // 1218-A1: the run searches only the alarm products (the bell, or "Alle Favoriten" in the alarm table). The other favorites are searched by hand (favorites panel, chart);
     // their results stay in the store (`keepSymbols`)
-    return { symbols: alarm, alarmSymbols: alarm, keepSymbols: [...new Set([...favorite, ...(alarmActive ? bells : [])])] };
+    return { symbols: alarm, keepSymbols: [...new Set([...favorite, ...(alarmActive ? bells : [])])] };
   }, [favoritesKey, bellKey, favoritesAlarm, alarmActive]);
-  const alarmKey = alarmSymbols.join('|');
-  // Der Durchlauf liest die aktuellen Alarm-Produkte über diese Referenz, nicht die beim Start
-  const alarmKeyRef = useRef(alarmKey);
-  useEffect(() => {
-    alarmKeyRef.current = alarmKey;
-  }, [alarmKey]);
-  // Die Favoriten, die der Vergleich für die Zeilen der Matrix braucht (liest der Durchlauf über die Referenz)
-  const favoriteSymbolsRef = useRef<ReadonlySet<string>>(new Set());
-  useEffect(() => {
-    favoriteSymbolsRef.current = new Set(favorites.symbols);
-  }, [favorites.symbols]);
   // Die Trend-Einstellungen ändern Linie und Treffer: ein Wechsel startet die Suche neu (Dependency des Laufs unten)
   const trendKey = useAnalysisPrefsStore((s) => `${trendFingerprint(s.trend)}${rulesKeySuffix(s.formationRules)}`);
   const searchedTrend = useRef<string | null>(null);
@@ -295,17 +202,6 @@ export default function FormationScanRunner() {
     if (accountId && favorites.ready) useFavoritesScanStore.getState().prune(keepSymbols);
   }, [accountId, favorites.ready, keepSymbols]);
 
-  // Der gemerkte Stand eines Produkts, das nicht mehr im Alarm ist, fällt weg: beim Wiedereinschalten wird er still neu gemerkt
-  useEffect(() => {
-    // Ohne die persönlichen Felder ist der Alarm-Schlüssel noch leer: der gemerkte Stand bliebe sonst nicht erhalten (USR-15)
-    if (!accountId || !favorites.ready || !stored.personalLoaded) return;
-    const current = snapshot();
-    const keep = new Set(alarmKey ? alarmKey.split('|') : []);
-    const stale = Object.keys(current.memory).filter((scope) => scope.startsWith(`${accountId}|`) && !keep.has(scope.slice(accountId.length + 1)));
-    if (stale.length === 0) return;
-    save({ ...current, memory: Object.fromEntries(Object.entries(current.memory).filter(([scope]) => !stale.includes(scope))) });
-  }, [accountId, favorites.ready, alarmKey, stored.personalLoaded]);
-
   // Klick auf eine Systemmeldung: der Service Worker fokussiert das Fenster und schickt die Adresse
   useEffect(() => {
     if (typeof navigator === 'undefined' || !navigator.serviceWorker) return;
@@ -318,12 +214,9 @@ export default function FormationScanRunner() {
 
   useEffect(() => {
     if (!active || !accountId || symbols.length === 0) return;
-    // Anderer Trendpfad als beim letzten Lauf: alles neu suchen. Der gemerkte Stand des alten Pfads fällt weg (die Treffer-Schlüssel tragen die Ankerzeiten des Pfads), der erste Vergleich merkt still.
+    // Anderer Trendpfad als beim letzten Lauf: alles neu suchen (den gemerkten Stand des alten Pfads verwirft der Worker selbst)
     if (searchedTrend.current !== null && searchedTrend.current !== trendKey) {
       useFavoritesScanStore.getState().invalidate(accountId);
-      for (const scope of [...comparedHere]) if (scope.startsWith(`${accountId}|`)) comparedHere.delete(scope);
-      const current = snapshot();
-      save({ ...current, memory: Object.fromEntries(Object.entries(current.memory).filter(([scope]) => !scope.startsWith(`${accountId}|`))) });
     }
     searchedTrend.current = trendKey;
     const controller = new AbortController();
@@ -340,30 +233,17 @@ export default function FormationScanRunner() {
           const { results, gaps, doneAt, lastRunAt } = store;
           post({ type: 'snapshot', accountId, results, gaps, doneAt, lastRunAt });
         }
-        if (m.type === 'notices' && !holding) announce(accountId, m.notices, { sinceOpening: m.sinceOpening, quiet: true, navigate: (url) => router.push(url) });
         if (m.type === 'snapshot' && !holding) store.applySnapshot(accountId, { results: m.results, gaps: m.gaps, doneAt: m.doneAt, lastRunAt: m.lastRunAt });
       };
       post({ type: 'hello', accountId });
     }
-    const asSet = (key: string) => new Set(key ? key.split('|') : []);
-    const alarm: AlarmRun = {
-      symbols: asSet(alarmKey),
-      currentSymbols: () => asSet(alarmKeyRef.current),
-      ruleOf: (symbol) => {
-        const now = snapshot();
-        return effectiveRule(symbol, { accountId, own: now.enabled, rules: now.rules, favoritesEnabled: now.favoritesEnabled.includes(accountId), favoriteSymbols: favoriteSymbolsRef.current, prefs: now.prefs });
-      },
-      navigate: (url) => router.push(url),
-      trendKey,
-      currentTrendKey: () => { const s = useAnalysisPrefsStore.getState(); return `${trendFingerprint(s.trend)}${rulesKeySuffix(s.formationRules)}`; },
-    };
-    // Der Kanal bleibt offen, bis auch ein abgebrochener Durchlauf seine Meldungen verschickt hat (flushAlarm)
+    // Der Kanal bleibt offen, bis auch ein abgebrochener Durchlauf beendet ist
     let finished: Promise<void> = Promise.resolve();
     const run = () => {
       finished = (async () => {
         holding = true;
         try {
-          await scanLoop(accountId, symbols, offsetSec, controller.signal, post, alarm);
+          await scanLoop(accountId, symbols, offsetSec, controller.signal, post);
         } finally {
           holding = false;
         }
@@ -382,7 +262,7 @@ export default function FormationScanRunner() {
       controller.abort();
       void finished.finally(() => channel?.close());
     };
-  }, [active, accountId, symbols, alarmKey, offsetSec, trendKey, router]);
+  }, [active, accountId, symbols, offsetSec, trendKey]);
 
   return null;
 }

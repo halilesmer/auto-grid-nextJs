@@ -9,11 +9,15 @@ import { toWsUrl } from '@/lib/connectionCode';
 import { backoffDelayMs, shouldReportWsError } from '@/lib/wsBackoff';
 import { getConnection } from './useConnectionStore';
 import { t } from '@/i18n';
+import { handleAlarmSocketMessage } from '@/lib/formation/alarmFeed';
+import { useAlarmFeedStore } from './useAlarmFeedStore';
 
 type WSMessage =
   | { type: 'METRICS'; payload: Partial<Metrics> }
   | { type: 'LIVE_DATA'; payload: Partial<LiveData> }
-  | { type: 'LOG'; payload: { logType: 'robot' | 'mt5'; line: string } };
+  | { type: 'LOG'; payload: { logType: 'robot' | 'mt5'; line: string } }
+  // FRM-84: Meldungen des Formationsalarms vom Worker (nur an die Verbindungen des Benutzers, dem das Konto gehört)
+  | { type: 'formation_alarm' | 'formation_alarm_clear'; payload: unknown };
 
 function buildWsUrl(accountId: string | null): string | null {
   const { baseUrl, apiKey } = getConnection();
@@ -81,6 +85,10 @@ export function useWebSocketManager(
           // Sunucu bunu yalnızca API sürecinde MT5 verisi yokken ({mt5_connected:false})
           // gönderir; bot sürecinin durumu değildir. liveData'ya yazmak çalışan botu
           // "Durduruldu" gösteriyordu. Bot durumu log polling'den (useDashboard) gelir.
+          break;
+        case 'formation_alarm':
+        case 'formation_alarm_clear':
+          handleAlarmSocketMessage(data.type, data.payload);
           break;
         case 'LOG':
           if (data.payload.logType === 'robot') {
@@ -174,6 +182,12 @@ export function useWebSocketManager(
     resetWsRetriesRef.current();
     setIsConnected(false);
   }, []);
+
+  // FRM-84: Steht die Verbindung, kommen die Meldungen sofort; sonst fragt der Browser den Verlauf in Abständen ab (FormationAlarmFeed)
+  useEffect(() => {
+    useAlarmFeedStore.getState().setWsConnected(isConnected);
+    return () => useAlarmFeedStore.getState().setWsConnected(false);
+  }, [isConnected]);
 
   // Test ve hata ayıklama için: soketin durumu <html data-ws-connected="true|false"> olarak görünür
   useEffect(() => {

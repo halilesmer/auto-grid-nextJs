@@ -71,6 +71,26 @@ def account_label(account_id: str) -> str:
     return "acc-" + hashlib.sha256(str(account_id).encode("utf-8")).hexdigest()[:6]
 
 
+# FRM-84: Meldungs-Senke (ws_server): bekommt (Benutzer, Einträge) nach dem Schreiben; ohne Senke (Tests, kein WebSocket) passiert nichts
+_notice_sink = None
+
+
+def set_notice_sink(fn) -> None:
+    global _notice_sink
+    _notice_sink = fn
+
+
+def _push_notices(uid: str, account_id: str, ids: list[int]) -> None:
+    sink = _notice_sink
+    if sink is None or not ids:
+        return
+    try:
+        entries = [e for e in (db.get_history_entry(uid, i) for i in ids) if e is not None]
+        sink(uid, account_id, entries)
+    except Exception as exc:  # noqa: BLE001  (eine fehlgeschlagene Zustellung darf die Suche nicht stoppen; Verlauf und Telegram sind schon geschrieben)
+        obs_log.warning("[formation-alarm] push failed: %s", type(exc).__name__)
+
+
 class _User:
     """Bir kullanıcının bu turdaki işi."""
 
@@ -424,7 +444,16 @@ class FormationAlarmWorker:
                 if out["ruled"]:
                     notices = out["notices"]
                     batch = "many" if len(notices) > MAX_SINGLE_NOTICES else "single"
-                    db.save_result(u.uid, acc_id, scope, pkey, out["memory"], notices, batch, extra=self._notice_extra(u.uid, account, server_now, notices, self._turn_key))
+                    tg_extra = self._notice_extra(u.uid, account, server_now, notices, self._turn_key)
+                    written: list[int] = []
+
+                    def capture(conn, ids, _tg=tg_extra, _box=written):
+                        _box.extend(ids)
+                        if _tg is not None:
+                            _tg(conn, ids)
+
+                    db.save_result(u.uid, acc_id, scope, pkey, out["memory"], notices, batch, extra=capture)
+                    _push_notices(u.uid, acc_id, written)  # FRM-84: nach dem Commit; die Verbindungen des Benutzers bekommen die Karte
                     for n in notices:
                         self._recent.append({"user": u.uid, "account": account_label(acc_id), "symbol": n["symbol"], "form": n["form"], "tf": n["tf"], "side": n["side"], "events": n["events"], "at": int(time.time())})
                 self._done[(u.uid, acc_id, symbol)] = slot

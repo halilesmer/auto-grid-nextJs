@@ -1052,18 +1052,11 @@ test.describe('FRM-27 Formationsalarm', () => {
     }
     await expect(page.getByTestId('formation-alarm')).toHaveAttribute('data-enabled', 'true');
   };
-  const ratesCalls = (worker: MockWorker) => worker.callsTo('GET', /\/market\/.*\/rates$/).length;
   const gartley = () => msg('formation.alarm.notice.both', { form: msg('formation.form.GAR'), side: msg('formation.side.buy'), symbol: 'EURUSD', tf: 'H4', point: 'D' });
-  /** Der Alarm hat den Stand des Produkts gemerkt (der erste Durchlauf nach dem Einschalten ist fertig) */
-  const remembered = (page: Page, symbol: string) =>
-    page.waitForFunction(([key, scope]) => Boolean(JSON.parse(localStorage.getItem(key) ?? '{}').memory?.[scope]), ['grid-robot-formation-alarm', `${DEMO_ID}|${symbol}`] as const);
-  /** Neue Kerzen liefern und zur nächsten H4-Kerze springen: der app-weite Lauf liest und prüft das Produkt neu */
-  const advance = async (page: Page, worker: MockWorker, now: number) => {
-    serveFixture(worker, now);
-    // Die Suche liest H4 erst mit einer neuen H4-Kerze neu (1202-A12.9): die neuen Kerzen kommen nach einer vollen H4-Kerze an
-    await page.clock.fastForward(4 * 60 * 60_000);
-    await page.clock.runFor(1_000);
-  };
+  /** Die Suche des Produkts ist durch (alle vier Zeiteinheiten gelesen); seit FRM-84 merkt der Browser keinen Stand mehr */
+  const scanned = (worker: MockWorker, symbol: string) => expect.poll(() => worker.callsTo('GET', /\/market\/.*\/rates$/).filter((c) => c.query.get('symbol') === symbol).length, { timeout: 15_000 }).toBeGreaterThanOrEqual(4);
+  /** Der Worker meldet Gartley EURUSD H4 (Zielpunkt und gültig) an alle offenen Verbindungen */
+  const workerReports = (worker: MockWorker, over: Parameters<MockWorker['pushAlarm']>[1] = {}) => worker.pushAlarm(DEMO_ID, { symbol: 'EURUSD', form: 'GAR', tf: 'H4', events: ['valid', 'target'], ...over });
 
   test('Das Menü sagt, dass der Alarm auf jeder Seite läuft, solange die App offen ist', { tag: '@FRM-27' }, async ({ page, worker }) => {
     await openPage(page, worker, `${URL}&form=GAR`);
@@ -1072,39 +1065,31 @@ test.describe('FRM-27 Formationsalarm', () => {
     await expect(page.getByTestId('formation-alarm-banner')).toHaveText(msg('formation.alarm.pageOnly'));
   });
 
-  test('Eine Formation, die nach dem Einschalten gültig wird, wird einmal gemeldet, nicht nach dem Neuladen', { tag: '@FRM-27' }, async ({ page, worker }) => {
-    // 1107-A21.15/A21.19: kept at 60 s. A clock jump of 15 minutes fires the 60-second tail refresh 15 times; hooks with the same range now share it (about 30 requests per jump, was 49, see journal 2026-11-09-chart-shared-rates). The body took 27 s on a loaded machine
-    test.setTimeout(60_000);
-    await page.clock.install();
+  test('Der Worker meldet eine Formation einmal als Karte; nach dem Neuladen kommt sie nicht noch einmal (FRM-84)', { tag: ['@FRM-27', '@FRM-84'] }, async ({ page, worker }) => {
     await openPage(page, worker, `${URL}&form=GAR`, FORMING_NOW);
     await enable(page, ['GAR']);
-    await remembered(page, 'EURUSD');
-    // Einschalten merkt den Stand still: noch keine Meldung zu einer Formation
+    await scanned(worker, 'EURUSD');
+    // Der Browser vergleicht nichts: ohne Meldung des Workers erscheint keine Karte
     await expect(page.getByText(gartley())).toHaveCount(0);
+    await expect(page.locator('html')).toHaveAttribute('data-ws-connected', 'true');
 
-    await advance(page, worker, NOW);
+    workerReports(worker);
     await expect(page.getByText(gartley())).toBeVisible();
-
-    // Nächster Lauf mit demselben Stand: die Meldung steht nicht doppelt da
-    const calls = ratesCalls(worker);
-    await advance(page, worker, NOW);
-    await expect.poll(() => ratesCalls(worker)).toBeGreaterThan(calls + 3);
+    await page.waitForTimeout(500);
     await expect(page.getByText(gartley())).toHaveCount(1);
 
-    // Nach dem Neuladen gilt der Stand als bekannt
-    serveFixture(worker, NOW);
+    // Nach dem Neuladen gilt die Meldung als gesehen (zuletzt gesehene Nummer im Browser)
     await page.reload();
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
     await expect(page.getByTestId('formation-alarm')).toHaveAttribute('data-enabled', 'true');
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-favorites-scan-ms', /^\d+$/);
+    await expect.poll(() => worker.callsTo('GET', '/api/me/formation-alarm/history').length).toBeGreaterThan(0);
+    await page.waitForTimeout(500);
     await expect(page.getByText(gartley())).toHaveCount(0);
   });
 
   test('„Anzeigen“ in der Meldung wählt Formation, Zeiteinheit und Kandidat im Chart', { tag: '@FRM-27' }, async ({ page, worker }) => {
-    await page.clock.install();
     await openPage(page, worker, `${URL}&form=GAR`, FORMING_NOW);
     await enable(page, ['GAR']);
-    await remembered(page, 'EURUSD');
+    await scanned(worker, 'EURUSD');
     // Auf eine andere Formation und Zeiteinheit wechseln, damit der Sprung sichtbar wird
     // At FORMING_NOW the Bat has no badge, so it is in the candidates menu (UI-25). Ist die Formationszeile zu schmal (UI-17), liegt der Menüknopf
     // im ˅-Menü des Pakets (seit 1203-A2.1 zählt dort eine Trendfortsetzung im Aufbau, die Zeile wird breiter)
@@ -1127,7 +1112,7 @@ test.describe('FRM-27 Formationsalarm', () => {
     }
     await expect(page.getByTestId('formation-form-BAT')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('timeframe-H1').click();
-    await advance(page, worker, NOW);
+    workerReports(worker);
     await expect(page.getByText(gartley())).toBeVisible();
 
     await alarmShow(page).click();
@@ -1137,30 +1122,29 @@ test.describe('FRM-27 Formationsalarm', () => {
   });
 
   test('Die Sammelmeldung hat keinen Anzeigen-Knopf', { tag: '@FRM-27' }, async ({ page, worker }) => {
-    await page.clock.install();
     await openPage(page, worker, `${URL}&form=GAR`, FORMING_NOW);
     await enable(page);
-    await remembered(page, 'EURUSD');
-    await advance(page, worker, NOW);
+    await scanned(worker, 'EURUSD');
+    worker.pushAlarmMany(DEMO_ID, ['ABCD', 'GAR', 'BAT', 'CRB'].map((form) => ({ symbol: 'EURUSD', form, tf: 'H4', events: ['valid'], batch: 'many' })));
     await expect(page.getByText(msg('formation.alarm.notice.many', { count: 4 }))).toBeVisible();
     await expect(alarmShow(page)).toHaveCount(0);
   });
 
-  test('Mehr als drei neue Treffer in einem Lauf kommen als eine Sammelmeldung', { tag: '@FRM-27' }, async ({ page, worker }) => {
-    await page.clock.install();
+  test('Mehr als drei neue Treffer in einer Nachricht des Workers kommen als eine Sammelmeldung', { tag: '@FRM-27' }, async ({ page, worker }) => {
     await openPage(page, worker, `${URL}&form=GAR`, FORMING_NOW);
     await enable(page);
-    await remembered(page, 'EURUSD');
-    await advance(page, worker, NOW);
-    // Die Fixture liefert beim Übergang von FORMING_NOW zu NOW vier neue gültige oder bis zum Zielpunkt gelaufene Treffer (ABCD, Gartley, Bat, Crab); das Doppeltop hat H2, aber H2 erreicht die Zone nicht (CDT-05 ☐, 1218-A7)
+    await scanned(worker, 'EURUSD');
+    worker.pushAlarmMany(DEMO_ID, ['ABCD', 'GAR', 'BAT', 'CRB'].map((form) => ({ symbol: 'EURUSD', form, tf: 'H4', events: ['valid'], batch: 'many' })));
     await expect(page.getByText(msg('formation.alarm.notice.many', { count: 4 }))).toBeVisible();
     await expect(page.getByText(gartley())).toHaveCount(0);
   });
 
-  test('Ohne Alarm meldet die App nichts', { tag: '@FRM-27' }, async ({ page, worker }) => {
+  test('Ohne Meldung des Workers meldet die App nichts, auch wenn die Suche eine Formation findet', { tag: '@FRM-27' }, async ({ page, worker }) => {
     await page.clock.install();
     await openPage(page, worker, `${URL}&form=GAR`, FORMING_NOW);
-    await advance(page, worker, NOW);
+    serveFixture(worker, NOW);
+    await page.clock.fastForward(4 * 60 * 60_000);
+    await page.clock.runFor(1_000);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
     await expect(page.getByText(gartley())).toHaveCount(0);
   });
@@ -1748,8 +1732,10 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
   const shown = (page: Page) => page.evaluate(() => (window as unknown as { __shown: { title: string; body: string; tag: string; url: string }[] }).__shown);
   /** Ein Durchlauf ist fertig, wenn alle vier Zeiteinheiten der Produkte abgerufen sind */
   const waitForPass = (worker: MockWorker, products: number, passes = 1) => expect.poll(() => ratesCalls(worker), { timeout: 15_000 }).toBeGreaterThanOrEqual(4 * products * passes);
-  const remembered = (page: Page, symbol: string) =>
-    page.waitForFunction(([key, scope]) => Boolean(JSON.parse(localStorage.getItem(key) ?? '{}').memory?.[scope]), [KEY, `${DEMO_ID}|${symbol}`] as const);
+  /** Die Suche des Produkts ist durch; seit FRM-84 merkt der Browser keinen Stand mehr */
+  const scanned = (worker: MockWorker, symbol: string) => expect.poll(() => worker.callsTo('GET', /\/market\/.*\/rates$/).filter((c) => c.query.get('symbol') === symbol).length, { timeout: 15_000 }).toBeGreaterThanOrEqual(4);
+  /** Der Worker meldet Gartley H4 (gültig + Zielpunkt) mit Systemmeldung */
+  const report = (worker: MockWorker, symbol: string) => worker.pushAlarm(DEMO_ID, { symbol, form: 'GAR', tf: 'H4', events: ['valid', 'target'], channels: { system: true } });
   /** Zur nächsten M15-Kerze mit neuen H4-Kerzen */
   // Die Suche liest H4 erst mit einer neuen H4-Kerze neu (1202-A12.9): neue Kerzen der Fixture kommen darum nach einer vollen H4-Kerze an
   const nextSlot = async (page: Page, worker: MockWorker) => {
@@ -1758,18 +1744,19 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await page.clock.runFor(1_000);
   };
 
-  test('Eine neue Formation eines Favoriten wird gemeldet, während /chart offen ist, als Karte und als Systemmeldung', { tag: '@FRM-30' }, async ({ page, worker }) => {
+  test('Eine Meldung des Workers erscheint, während /chart offen ist, als Karte und als Systemmeldung', { tag: ['@FRM-30', '@FRM-84'] }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, FORMING_NOW);
     await seed(page, { favoritesEnabled: [DEMO_ID] });
-    await page.clock.install();
     await page.goto(ALARM_URL);
-    await remembered(page, 'EURUSD');
-    // Der erste Durchlauf eines Produkts ohne gemerkten Stand merkt still
+    await scanned(worker, 'EURUSD');
+    await expect(page.locator('html')).toHaveAttribute('data-ws-connected', 'true');
+    // Der Browser vergleicht nichts und meldet nichts von selbst
     await expect(page.getByText(gartley('EURUSD'))).toHaveCount(0);
 
-    await nextSlot(page, worker);
+    report(worker, 'EURUSD');
     await expect(page.getByText(gartley('EURUSD'))).toBeVisible();
+    await expect.poll(async () => (await shown(page)).length).toBe(1);
     const [note] = await shown(page);
     expect(note.title).toBe(msg('formation.alarm.system.both', { symbol: 'EURUSD' }));
     expect(note.body).toBe(msg('formation.alarm.system.detail', { form: msg('formation.form.GAR'), side: msg('formation.side.buy'), tf: 'H4' }));
@@ -1783,10 +1770,10 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, FORMING_NOW);
     await seed(page, { favoritesEnabled: [DEMO_ID] });
-    await page.clock.install();
     await page.goto(ALARM_URL);
-    await remembered(page, 'EURUSD');
-    await nextSlot(page, worker);
+    await scanned(worker, 'EURUSD');
+    await expect(page.locator('html')).toHaveAttribute('data-ws-connected', 'true');
+    report(worker, 'EURUSD');
     await alarmShow(page).click();
     await expect(page).toHaveURL(new RegExp(`/chart\\?account=${DEMO_ID}&symbol=EURUSD&form=GAR&tf=H4`));
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
@@ -1795,14 +1782,14 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await expect(page.getByTestId('formation-symbol').getByRole('combobox')).toHaveValue('EURUSD');
   });
 
-  test('Ein Alarm-Produkt, das kein Favorit ist, wird gemeldet und verändert die Zahlen der Favoriten nicht', { tag: '@FRM-30' }, async ({ page, worker }) => {
+  test('Ein Alarm-Produkt, das kein Favorit ist, wird gesucht, ohne die Zahlen der Favoriten zu verändern; die Meldung kommt vom Worker', { tag: '@FRM-30' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
-    serveFixture(worker, FORMING_NOW);
+    serveFixture(worker, NOW);
     await seed(page, { enabled: [`${DEMO_ID}|GBPUSD`] });
-    await page.clock.install();
     await page.goto(ALARM_URL);
-    await remembered(page, 'GBPUSD');
-    await nextSlot(page, worker);
+    await scanned(worker, 'GBPUSD');
+    await expect(page.locator('html')).toHaveAttribute('data-ws-connected', 'true');
+    report(worker, 'GBPUSD');
     await expect(page.getByText(gartley('GBPUSD'))).toBeVisible();
     // Der Favorit EURUSD hat keinen Alarm: keine Meldung für ihn
     await expect(page.getByText(gartley('EURUSD'))).toHaveCount(0);
@@ -1817,14 +1804,12 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     worker.state.favorites[DEMO_ID] = ['EURUSD', 'GBPUSD'];
     worker.state.ratesErrorSymbols = ['GBPUSD'];
     serveFixture(worker, NOW);
-    await seed(page, { favoritesEnabled: [DEMO_ID], memory: { [`${DEMO_ID}|GBPUSD`]: {} } });
+    await seed(page, { favoritesEnabled: [DEMO_ID] });
     await page.goto(`/chart?account=${DEMO_ID}`);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-favorites-scan-ms', /^\d+$/);
     await openAlarmSettings(page);
     await expect(page.getByTestId('formation-alarm-incomplete')).toContainText('GBPUSD');
     await expect(page.getByTestId('formation-alarm-incomplete')).not.toContainText('EURUSD');
-    // GBPUSD hatte einen gemerkten Stand, wurde aber nicht verglichen: keine Meldung für dieses Produkt
-    await expect(page.getByText(gartley('GBPUSD'))).toHaveCount(0);
   });
 
   test('Zwei Tabs lösen nur eine Suche aus', { tag: '@FRM-30' }, async ({ page, worker }) => {
@@ -1851,8 +1836,8 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await seed(page, { favoritesEnabled: [DEMO_ID] });
     const favoriteCalls = () => worker.callsTo('GET', /\/market\/.*\/rates$/).filter((c) => c.query.get('symbol') === 'EURUSD').length;
     await page.goto(`${ALARM_URL}&symbol=XAUUSD`);
-    // Der Alarm vergleicht erst nach den persönlichen Feldern: danach ist der Durchlauf fertig
-    await remembered(page, 'EURUSD');
+    // Der Alarm sucht erst nach den persönlichen Feldern: danach ist der Durchlauf fertig
+    await scanned(worker, 'EURUSD');
     expect(favoriteCalls()).toBe(5);
   });
 
@@ -1903,7 +1888,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await seed(page, { enabled: [`${DEMO_ID}|EURUSD`, `${DEMO_ID}|GBPUSD`] });
     await page.clock.install();
     await page.goto(`${ALARM_URL}&symbol=XAUUSD`);
-    await remembered(page, 'GBPUSD');
+    await scanned(worker, 'GBPUSD');
     await openAlarmSettings(page);
     await page.getByTestId('formation-alarm-extra-EURUSD').click();
     await expect.poll(() => alarmRows(worker).length).toBe(1);
@@ -1916,52 +1901,66 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     expect(since()).not.toContain('EURUSD');
   });
 
-  test('Die Karte erscheint auch im zweiten Tab, der nicht sucht', { tag: '@FRM-30' }, async ({ page, worker }) => {
+  test('Die Karte erscheint in beiden Tabs, Systemmeldung und Ton nur im Tab mit dem Lock (FRM-84)', { tag: ['@FRM-30', '@FRM-84'] }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, FORMING_NOW);
     await seed(page, { favoritesEnabled: [DEMO_ID] });
-    await page.clock.install();
     await page.goto(ALARM_URL);
-    await remembered(page, 'EURUSD');
+    await scanned(worker, 'EURUSD');
     // Der zweite Tab öffnet danach und bekommt den Lock nicht
     const second = await page.context().newPage();
     await worker.install(second);
+    await seed(second, { favoritesEnabled: [DEMO_ID] });
     await second.goto(ALARM_URL);
     await second.waitForTimeout(1500);
-    await nextSlot(page, worker);
+    await expect(second.locator('html')).toHaveAttribute('data-ws-connected', 'true');
+    report(worker, 'EURUSD');
     await expect(page.getByText(gartley('EURUSD'))).toBeVisible();
     await expect(second.getByText(gartley('EURUSD'))).toBeVisible();
+    await expect.poll(async () => (await shown(page)).length).toBe(1);
+    expect(await shown(second)).toEqual([]);
   });
 
-  test('Was bei geschlossener App entstand, kommt beim Öffnen als eine Sammelmeldung', { tag: '@FRM-30' }, async ({ page, worker }) => {
+  test('Was bei geschlossener App entstand, kommt beim Öffnen als eine Sammelmeldung (1219-A1.12)', { tag: ['@FRM-30', '@FRM-84'] }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, NOW);
-    // Gemerkt ist ein leerer Stand: alles, was die Suche jetzt findet (die vier Formationen der Fixture zum Zeitpunkt NOW; das Doppeltop meldet ohne CDT-05 keinen Zielpunkt, 1218-A7), ist neu seit dem letzten Öffnen
-    await seed(page, { favoritesEnabled: [DEMO_ID], memory: { [`${DEMO_ID}|EURUSD`]: {} }, forms: ['ABCD', 'GAR', 'BAT', 'BUT', 'CRB', 'CYP', 'CDT'] });
+    // Das Gerät hat die Nummer 1 zuletzt gesehen; vier Meldungen entstanden danach im Worker
+    await seed(page, { favoritesEnabled: [DEMO_ID] });
+    await page.addInitScript(([key, json]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, json); }, ['grid-robot-formation-alarm-seen', JSON.stringify({ [`admin|${DEMO_ID}`]: 1 })] as const);
+    for (const form of ['ABCD', 'GAR', 'BAT', 'CRB', 'CYP']) worker.seedAlarm(DEMO_ID, { symbol: 'EURUSD', form, tf: 'H4', events: ['valid'], channels: { system: true } });
     await page.goto(ALARM_URL);
     await expect(page.getByText(msg('formation.alarm.notice.since', { count: 4 }))).toBeVisible();
     await expect(alarmShow(page)).toHaveCount(0);
     await expect(page.getByRole('button', { name: msg('formation.alarm.openFavorites'), exact: true })).toBeVisible();
+    await expect.poll(async () => (await shown(page)).length).toBe(1);
     const [note] = await shown(page);
     expect(note.url).toBe(`/chart?account=${DEMO_ID}`);
     expect(note.tag).toBe(`formation-alarm-since-${DEMO_ID}`);
+    // Nach dem Neuladen ist alles gesehen
+    await page.reload();
+    await expect.poll(() => worker.callsTo('GET', '/api/me/formation-alarm/history').length).toBeGreaterThan(1);
+    await page.waitForTimeout(500);
+    await expect(page.getByText(msg('formation.alarm.notice.since', { count: 4 }))).toHaveCount(0);
   });
 
-  test('Schließt der Tab mit dem Lock, vergleicht der zweite Tab beim Übernehmen sofort und meldet', { tag: '@FRM-30' }, async ({ page, worker }) => {
+  test('Schließt der Tab mit dem Lock, löst der zweite Tab Systemmeldung und Ton aus (FRM-84)', { tag: ['@FRM-30', '@FRM-84'] }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, FORMING_NOW);
     await seed(page, { favoritesEnabled: [DEMO_ID] });
     await page.goto(ALARM_URL);
-    await remembered(page, 'EURUSD');
+    await scanned(worker, 'EURUSD');
     const second = await page.context().newPage();
     await worker.install(second);
+    await seed(second, { favoritesEnabled: [DEMO_ID] });
     await second.goto(ALARM_URL);
     await second.waitForTimeout(1500);
-    // Die Formation entsteht, während der erste Tab den Lock hält; erst sein Schließen gibt ihn frei
-    serveFixture(worker, NOW);
+    await expect(second.locator('html')).toHaveAttribute('data-ws-connected', 'true');
+    // Erst das Schließen des ersten Tabs gibt den Lock frei
     await page.close();
-    // Der übernehmende Tab hat noch nie gemeldet: der erste Durchlauf fasst als „Seit dem letzten Öffnen“ zusammen
-    await expect(second.getByText(msg('formation.alarm.notice.since', { count: 1 }))).toBeVisible();
+    await expect.poll(async () => {
+      report(worker, 'GBPUSD');
+      return (await shown(second)).length;
+    }, { timeout: 15_000, intervals: [500, 1000] }).toBeGreaterThan(0);
   });
 
   test('Die Nachricht des Service Workers nach einem Klick auf die Systemmeldung öffnet die Formation ohne Neuladen', { tag: '@FRM-30' }, async ({ page, worker }) => {
@@ -1997,14 +1996,18 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await expect.poll(() => (worker.userPrefs.admin?.formation_alarm as { system?: boolean } | undefined)?.system).toBe(true);
   });
 
-  test('Nach dem Neuladen ohne ?account= sucht der Alarm mit dem gemerkten Konto und meldet', { tag: '@FRM-30' }, async ({ page, worker }) => {
+  test('Nach dem Neuladen ohne ?account= sucht der Alarm mit dem gemerkten Konto; ohne Verbindung fragt der Browser den Verlauf ab (FRM-84)', { tag: ['@FRM-30', '@FRM-84'] }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, FORMING_NOW);
     await seed(page, { favoritesEnabled: [DEMO_ID], account: DEMO_ID });
     await page.clock.install();
     await page.goto('/chart');
-    await remembered(page, 'EURUSD');
-    await nextSlot(page, worker);
+    await scanned(worker, 'EURUSD');
+    // /chart ohne gewähltes Konto hat keinen WebSocket: die Meldung kommt mit der Abfrage in Abständen
+    await expect(page.locator('html')).not.toHaveAttribute('data-ws-connected', 'true');
+    await expect.poll(() => worker.callsTo('GET', '/api/me/formation-alarm/history').length).toBeGreaterThan(0);
+    worker.seedAlarm(DEMO_ID, { symbol: 'EURUSD', form: 'GAR', tf: 'H4', events: ['valid', 'target'] });
+    await page.clock.runFor(61_000);
     await expect(page.getByText(gartley('EURUSD'))).toBeVisible();
   });
 
@@ -2138,7 +2141,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await expect.poll(() => scanPuts(page), { timeout: 15_000 }).toBeGreaterThan(before);
   });
 
-  test('Eine Trend-Änderung mitten im Durchlauf: der abgebrochene Durchlauf schreibt keinen Stand des alten Pfads zurück (R1-02)', { tag: '@FRM-30' }, async ({ page, worker }) => {
+  test('Eine Trend-Änderung mitten im Durchlauf: der Browser schreibt keinen Stand und keinen Verlauf mehr in den Speicher (R1-02, FRM-84)', { tag: '@FRM-30' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD', 'GBPUSD'];
     serveFixture(worker, NOW);
     await seed(page, { favoritesEnabled: [DEMO_ID] });
@@ -2149,7 +2152,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
       const original = Storage.prototype.setItem;
       Storage.prototype.setItem = function (k: string, v: string) {
         if (k === key) {
-          try { writes.push(Object.keys(JSON.parse(v).memory ?? {})); } catch { /* kein JSON */ }
+          try { writes.push(Object.keys(JSON.parse(v)).filter((field) => field === 'memory' || field === 'history')); } catch { /* kein JSON */ }
         }
         return original.call(this, k, v);
       };
@@ -2174,12 +2177,12 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     // Der neue Durchlauf hängt wieder an GBPUSD (4 s): bis dahin darf nur der Abbruch des alten gespeichert haben
     await page.waitForTimeout(2000);
     const after = await page.evaluate((from) => (window as unknown as { __alarmWrites: string[][] }).__alarmWrites.slice(from), before);
-    expect(after.flat().filter((scope) => scope.startsWith(`${DEMO_ID}|`))).toEqual([]);
+    expect(after.flat()).toEqual([]);
     await expect(page.getByText(gartley('EURUSD'))).toHaveCount(0);
   });
 
   // 1208-A8 P2: dieselbe Regel wie beim Trend, nur mit den Formationsregeln: der Wert kommt wie von einem zweiten Tab über den BroadcastChannel der Einstellungen
-  test('Eine Regel-Änderung mitten im Durchlauf: der Durchlauf mit den alten Regeln meldet nichts und schreibt keinen Stand zurück (1208-A8 P2)', { tag: '@FRM-65' }, async ({ page, worker }) => {
+  test('Eine Regel-Änderung mitten im Durchlauf: der Browser meldet nichts und schreibt keinen Stand und keinen Verlauf in den Speicher (1208-A8 P2, FRM-84)', { tag: '@FRM-65' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD', 'GBPUSD'];
     serveFixture(worker, NOW);
     await seed(page, { favoritesEnabled: [DEMO_ID] });
@@ -2189,7 +2192,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
       const original = Storage.prototype.setItem;
       Storage.prototype.setItem = function (k: string, v: string) {
         if (k === key) {
-          try { writes.push(Object.keys(JSON.parse(v).memory ?? {})); } catch { /* kein JSON */ }
+          try { writes.push(Object.keys(JSON.parse(v)).filter((field) => field === 'memory' || field === 'history')); } catch { /* kein JSON */ }
         }
         return original.call(this, k, v);
       };
@@ -2214,7 +2217,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     });
     await page.waitForTimeout(2000);
     const after = await page.evaluate((from) => (window as unknown as { __alarmWrites: string[][] }).__alarmWrites.slice(from), before);
-    expect(after.flat().filter((scope) => scope.startsWith(`${DEMO_ID}|`))).toEqual([]);
+    expect(after.flat()).toEqual([]);
     await expect(page.getByText(gartley('EURUSD'))).toHaveCount(0);
   });
 
@@ -2358,7 +2361,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     expect(await onTop(page, page.getByTestId('chart-card-tab-favorites'))).toBe(true);
   });
 
-  const history = () => ({ id: 'h1', at: Date.UTC(2025, 10, 16, 9, 30), key: 'k1', symbol: 'EURUSD', form: 'GAR', tf: 'H4', side: 'buy', events: ['valid'], batch: 'single' });
+  const history = () => ({ at: Date.UTC(2025, 10, 16, 9, 30), key: 'k1', symbol: 'EURUSD', form: 'GAR', tf: 'H4', side: 'buy', events: ['valid'], batch: 'single' });
   const openHistory = async (page: Page) => {
     // Erst der Chart des Kontos: davor steht die Seite ohne Konto (NoAccountChart) mit eigenem Alarm-Knopf. Ein dort geöffnetes Panel
     // hat keine Reiter und geht beim Wechsel zum Chart verloren (CI PR 603, Journal 2026-11-17-formation-scan-status-badge)
@@ -2371,7 +2374,8 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
   test('Das Menü öffnet standardmäßig auf dem Verlauf', { tag: '@FRM-32' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, NOW);
-    await seed(page, { favoritesEnabled: [DEMO_ID], history: { [DEMO_ID]: [history()] }, forms: [] });
+    worker.seedAlarm(DEMO_ID, { ...history(), events: ['valid'] });
+    await seed(page, { favoritesEnabled: [DEMO_ID], forms: [] });
     await page.goto(`/chart?account=${DEMO_ID}`);
     // Erst der Chart des Kontos: ein Panel, das in der Ladeleiste (ohne Konto) geöffnet wird, geht beim Wechsel verloren (UI-15, 1119-A9.1)
     await expect(page.getByTestId('timeframe-select')).toBeVisible();
@@ -2380,14 +2384,14 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await expect(historyItems(page)).toHaveCount(1);
   });
 
-  test('Der Verlauf hält eine Meldung fest, auch wenn Systemmeldung und Ton aus sind', { tag: '@FRM-32' }, async ({ page, worker }) => {
+  test('Der Verlauf hält eine Meldung des Workers fest, auch wenn Systemmeldung und Ton aus sind', { tag: '@FRM-32' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, FORMING_NOW);
     await seed(page, { favoritesEnabled: [DEMO_ID], system: false });
-    await page.clock.install();
     await page.goto(`/chart?account=${DEMO_ID}`);
-    await remembered(page, 'EURUSD');
-    await nextSlot(page, worker);
+    await scanned(worker, 'EURUSD');
+    await expect(page.locator('html')).toHaveAttribute('data-ws-connected', 'true');
+    worker.pushAlarm(DEMO_ID, { symbol: 'EURUSD', form: 'GAR', tf: 'H4', events: ['valid', 'target'] });
     await expect(page.getByText(gartley('EURUSD'))).toBeVisible();
     expect(await shown(page)).toEqual([]);
     await openHistory(page);
@@ -2401,50 +2405,63 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
   test('Eine Sammelmeldung steht im Verlauf als einzelne Treffer unter einem Gruppenkopf', { tag: '@FRM-32' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, NOW);
-    await seed(page, { favoritesEnabled: [DEMO_ID], memory: { [`${DEMO_ID}|EURUSD`]: {} }, forms: ['ABCD', 'GAR', 'BAT', 'BUT', 'CRB', 'CYP', 'CDT'] });
+    for (const form of ['ABCD', 'GAR', 'BAT', 'CRB']) worker.seedAlarm(DEMO_ID, { symbol: 'EURUSD', form, tf: 'H4', events: ['valid'], batch: 'many', at: Date.UTC(2025, 10, 16, 9, 30) });
+    await seed(page, { favoritesEnabled: [DEMO_ID], forms: [] });
     await page.goto(`/chart?account=${DEMO_ID}`);
-    await expect(page.getByText(msg('formation.alarm.notice.since', { count: 4 }))).toBeVisible();
     await openHistory(page);
     await expect(historyItems(page)).toHaveCount(4);
-    await expect(page.getByTestId('formation-alarm-history-group')).toHaveText(new RegExp(msg('formation.alarm.history.group.since', { count: 4 })));
+    await expect(page.getByTestId('formation-alarm-history-group')).toHaveText(new RegExp(msg('formation.alarm.history.group.many', { count: 4 })));
   });
 
-  test('Verlauf löschen leert die Liste und lässt den gemerkten Stand stehen', { tag: '@FRM-32' }, async ({ page, worker }) => {
+  test('Verlauf löschen leert die Liste im Worker und auf dem anderen Gerät (FRM-84)', { tag: ['@FRM-32', '@FRM-84'] }, async ({ page, worker, browser }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, NOW);
-    const memory = { [`${DEMO_ID}|EURUSD`]: { 'EURUSD|GAR|H4|buy|1': { valid: true, target: true } } };
-    await seed(page, { favoritesEnabled: [DEMO_ID], memory, history: { [DEMO_ID]: [history()] }, forms: [] });
+    worker.seedAlarm(DEMO_ID, history());
+    await seed(page, { favoritesEnabled: [DEMO_ID], forms: [] });
+    // Zweites Gerät: eigener Browser-Kontext, derselbe Verlauf im Worker
+    const other = await browser.newContext();
+    const otherPage = await other.newPage();
+    const { MockWorker: Device } = await import('../fixtures/mock-worker');
+    const otherWorker = new Device();
+    otherWorker.state.favorites[DEMO_ID] = ['EURUSD'];
+    worker.linkDevice(otherWorker);
+    await otherWorker.install(otherPage);
+    await seed(otherPage, { favoritesEnabled: [DEMO_ID], forms: [] });
     await page.goto(`/chart?account=${DEMO_ID}`);
+    await otherPage.goto(`/chart?account=${DEMO_ID}`);
+    await openHistory(otherPage);
+    await expect(historyItems(otherPage)).toHaveCount(1);
     await openHistory(page);
     await expect(historyItems(page)).toHaveCount(1);
     await page.getByTestId('formation-alarm-history-clear').click();
     await expect(page.getByTestId('formation-alarm-history-empty')).toBeVisible();
-    const stored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}'), KEY);
-    expect(stored.history?.[DEMO_ID] ?? []).toEqual([]);
-    expect(stored.memory[`${DEMO_ID}|EURUSD`]).toHaveProperty('EURUSD|GAR|H4|buy|1');
+    expect(worker.callsTo('DELETE', '/api/me/formation-alarm/history')).toHaveLength(1);
+    // Das andere Gerät erfährt es über den WebSocket
+    await expect(otherPage.getByTestId('formation-alarm-history-empty')).toBeVisible();
+    await other.close();
   });
 
-  test('Der zweite Tab, der nicht sucht, zeigt den neuen Eintrag im Verlauf', { tag: '@FRM-32' }, async ({ page, worker }) => {
+  test('Ein zweiter Tab zeigt den neuen Eintrag im Verlauf', { tag: '@FRM-32' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, FORMING_NOW);
     await seed(page, { favoritesEnabled: [DEMO_ID] });
-    await page.clock.install();
     await page.goto(`/chart?account=${DEMO_ID}`);
-    await remembered(page, 'EURUSD');
+    await scanned(worker, 'EURUSD');
     const second = await page.context().newPage();
     await worker.install(second);
     await second.goto(`/chart?account=${DEMO_ID}`);
-    await second.waitForTimeout(1500);
-    await nextSlot(page, worker);
-    await expect(page.getByText(gartley('EURUSD'))).toBeVisible();
     await openHistory(second);
+    await expect(second.getByTestId('formation-alarm-history-empty')).toBeVisible();
+    worker.pushAlarm(DEMO_ID, { symbol: 'EURUSD', form: 'GAR', tf: 'H4', events: ['valid', 'target'] });
+    await expect(page.getByText(gartley('EURUSD'))).toBeVisible();
     await expect(historyItems(second)).toHaveCount(1);
   });
 
   test('Ein Klick auf einen Eintrag öffnet Produkt, Formation und Zeiteinheit', { tag: '@FRM-32' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, NOW);
-    await seed(page, { favoritesEnabled: [DEMO_ID], memory: { [`${DEMO_ID}|EURUSD`]: {} }, history: { [DEMO_ID]: [history()] }, forms: [] });
+    worker.seedAlarm(DEMO_ID, history());
+    await seed(page, { favoritesEnabled: [DEMO_ID], forms: [] });
     await page.goto(`/chart?account=${DEMO_ID}`);
     await openHistory(page);
     await historyItems(page).first().click();
@@ -2466,10 +2483,10 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
   test('Nach der Kappung auf 100 zählt der Gruppenkopf die Zeilen, die darunter stehen', { tag: '@FRM-32' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, NOW);
-    const single = Array.from({ length: 98 }, (_, i) => ({ ...history(), id: `s${i}`, key: `s${i}`, at: Date.UTC(2025, 10, 16, 12, 0, 98 - i) }));
-    // Die älteste Gruppe hat nur noch zwei Einträge, der Rest fiel an der Grenze heraus
-    const oldest = [0, 1].map((i) => ({ ...history(), id: `o${i}`, key: `o${i}`, at: Date.UTC(2025, 10, 16, 9, 0), batch: 'since' }));
-    await seed(page, { favoritesEnabled: [DEMO_ID], history: { [DEMO_ID]: [...single, ...oldest] }, forms: [] });
+    // Die älteste Gruppe hat nur noch zwei Einträge, der Rest fiel an der Grenze (100 im Worker) heraus
+    for (const i of [0, 1]) worker.seedAlarm(DEMO_ID, { ...history(), key: `o${i}`, at: Date.UTC(2025, 10, 16, 9, 0), batch: 'since' });
+    for (let i = 0; i < 98; i++) worker.seedAlarm(DEMO_ID, { ...history(), key: `s${i}`, at: Date.UTC(2025, 10, 16, 12, 0, 98 - i) });
+    await seed(page, { favoritesEnabled: [DEMO_ID], forms: [] });
     await page.goto(`/chart?account=${DEMO_ID}`);
     await openHistory(page);
     await expect(historyItems(page)).toHaveCount(100);
@@ -2480,8 +2497,8 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await page.setViewportSize({ width: 375, height: 812 });
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, NOW);
-    const many = Array.from({ length: 8 }, (_, i) => ({ ...history(), id: `h${i}`, key: `k${i}`, at: Date.UTC(2025, 10, 16, 9, i) }));
-    await seed(page, { favoritesEnabled: [DEMO_ID], history: { [DEMO_ID]: many }, forms: [] });
+    for (let i = 0; i < 8; i++) worker.seedAlarm(DEMO_ID, { ...history(), key: `k${i}`, at: Date.UTC(2025, 10, 16, 9, i) });
+    await seed(page, { favoritesEnabled: [DEMO_ID], forms: [] });
     await page.goto(`/chart?account=${DEMO_ID}`);
     // Wie im Menü-Test oben: erst wenn die Leiste fertig ist, sitzt die Glocke an ihrem Platz; das Menü richtet sich beim Öffnen daran aus
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-favorites-scan-ms', /^\d+$/);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from '@/components/ui/animated-toast';
 import { useAlarmAccount } from '@/hooks/useAlarmAccount';
@@ -8,10 +8,11 @@ import { useFavorites } from '@/hooks/useFavorites';
 import { t } from '@/i18n';
 import type { AlarmEvent, AlarmRule } from '@/lib/formation/alarm';
 import { allState, FAVORITES_ROW, favoritesRule, setAll, setField, type AlarmField, type RuleField } from '@/lib/formation/alarmScope';
-import { withoutHistory, type HistoryEntry } from '@/lib/formation/alarmHistory';
+import type { HistoryEntry } from '@/lib/formation/alarmHistory';
 import { formationUrl, notificationPermission } from '@/lib/formation/alarmNotify';
 import { save, serverSnapshot, snapshot, subscribe, type Stored } from '@/lib/formation/alarmStore';
 import { SCAN_FORMATIONS, type ScanFormation } from '@/lib/formation/scan';
+import { useAlarmFeedStore } from '@/store/useAlarmFeedStore';
 import { useFavoritesScanStore } from '@/store/useFavoritesScanStore';
 import { useTelegramStore } from '@/store/useTelegramStore';
 import { useUserPrefsStore } from '@/store/useUserPrefsStore';
@@ -135,10 +136,18 @@ export function useFormationAlarm(pageAccount: string | null) {
   }, [favoritesEnabled, rules.favorites.symbols, own, doneAt, gaps, lastRunAt]);
 
   const update = useCallback((change: (current: Stored) => Stored) => save(change(snapshot())), []);
-  const history = (accountId && stored.history[accountId]) || NO_HISTORY;
+  // FRM-84: der Verlauf liegt im Worker (1219-A1.11), auf allen Geräten gleich; hier wird er für das Konto gelesen
+  const history = useAlarmFeedStore((s) => (accountId ? s.entries[accountId] : undefined)) ?? NO_HISTORY;
+  useEffect(() => {
+    if (accountId) void useAlarmFeedStore.getState().read(accountId);
+  }, [accountId]);
   const clearHistory = useCallback(() => {
-    if (accountId) update((current) => withoutHistory(current, accountId));
-  }, [accountId, update]);
+    if (!accountId) return;
+    useAlarmFeedStore
+      .getState()
+      .clear(accountId)
+      .catch(() => toast.error(t('formation.alarm.history.clear.failed')));
+  }, [accountId]);
   const openEntry = useCallback(
     (entry: HistoryEntry) => {
       if (accountId) router.push(formationUrl(accountId, entry));

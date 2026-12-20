@@ -125,6 +125,32 @@ def test_first_seen_is_silent_then_one_notice_per_transition(h):
     assert [n["events"] for n in h.notices()] == [["target"], ["valid"]]
 
 
+@pytest.mark.feature("FRM-84")
+def test_a_notice_goes_to_the_sink_with_the_written_entry_after_the_commit(h):
+    """FRM-84: nach dem Schreiben bekommt die Senke (WebSocket) genau die geschriebenen Einträge; ein Fehler der Senke stoppt die Suche nicht."""
+    got = []
+    fa.set_notice_sink(lambda uid, acc, entries: got.append((uid, acc, entries, [e["id"] for e in db.list_history(uid, acc)])))
+    try:
+        h.hits = [hit("ABCD", "H1", "forming", ["A", "B", "C"])]
+        h.run()
+        assert got == []  # erstes Sehen still: nichts geschrieben, nichts geschickt
+        h.next_slot()
+        h.hits = [hit("ABCD", "H1", "valid", ["A", "B", "C"])]
+        h.run()
+        assert len(got) == 1
+        uid, acc, entries, stored = got[0]
+        assert (uid, acc) == ("admin", ACC) and len(entries) == 1 and entries[0]["id"] in stored  # schon im Verlauf (nach dem Commit)
+        assert entries[0]["form"] == "ABCD" and entries[0]["events"] == ["valid"] and "channels" in entries[0]
+        # Ein Fehler der Senke ändert nichts am Verlauf und am Gedächtnis
+        fa.set_notice_sink(lambda *a: (_ for _ in ()).throw(RuntimeError("boom")))
+        h.next_slot()
+        h.hits = [hit("ABCD", "H1", "valid", ["A", "B", "C", "D"])]
+        h.run()
+        assert len(h.notices()) == 2
+    finally:
+        fa.set_notice_sink(None)
+
+
 def test_restart_does_not_repeat_a_notice(h):
     h.hits = [hit("ABCD", "H1", "forming", ["A", "B", "C"])]
     h.run()

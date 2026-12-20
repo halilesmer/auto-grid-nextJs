@@ -205,7 +205,8 @@ frm51('Der Speicher nimmt alte und neue Formen: Takip fehlt = aus, Produktzeilen
   expect(parsePersonal({ events: { watch: true } }).prefs.events.watch).toBe(true);
   const local = parseLocal(JSON.stringify({ enabled: ['A|X'], rules: { 'A|X': { events: { watch: true }, system: true }, 'A|Y': 'kaputt' }, memory: { 'A|X': { k1: { valid: true, target: false }, k2: { valid: true, target: false, watch: true }, k3: { valid: 'x', target: false } } } }));
   expect(local.rules).toEqual({ 'A|X': rule({ watch: true }, true, false) });
-  expect(Object.keys(local.memory['A|X'])).toEqual(['k1', 'k2']);
+  // FRM-84: der gemerkte Stand liegt im Worker; ein alter Browser-Eintrag wird nicht mehr gelesen
+  expect(local).not.toHaveProperty('memory');
   // Ältere Einträge ohne rules bleiben lesbar
   expect(parseLocal(JSON.stringify({ enabled: ['A|X'] })).rules).toEqual({});
 });
