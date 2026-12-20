@@ -1269,7 +1269,7 @@ export class MockWorker {
     if (seg[0] === 'symbols' && method === 'GET') {
       // Wie symbols.py: leere Liste + „error“, wenn MT5 die Symbole nicht liefern konnte
       if (s.symbolsError) return ok({ status: 'success', account_id: seg[1], symbols: [], error: s.symbolsError });
-      return ok({ status: 'success', account_id: seg[1], symbols: s.symbols });
+      return ok({ status: 'success', account_id: seg[1], symbols: s.symbolsByAccount[seg[1]] ?? s.symbols });
     }
 
     // --------------------------------------------------------------- Analyse (market.py)
