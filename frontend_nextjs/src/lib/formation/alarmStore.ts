@@ -2,9 +2,8 @@
  * Gespeicherte Einstellungen und gemerkter Stand des Formationsalarms (localStorage, ein Eintrag für alle Konten).
  * Ohne React-Bezug außer `subscribe`/`snapshot`/`serverSnapshot` für `useSyncExternalStore`.
  */
-import type { AlarmMemory, AlarmRule } from './alarm';
+import type { AlarmRule } from './alarm';
 import { parseLegacyRows, rowsValue, sameRows, type AlarmRows } from './alarmRows';
-import { parseHistory, type HistoryEntry } from './alarmHistory';
 import { ALARM_STORAGE_KEY, DEFAULT_PERSONAL, parsePersonal, personalValue, samePersonal, type AlarmPersonal, type AlarmPrefs } from './alarmPersonal';
 import { alarmLabel, useUserPrefsStore } from '@/store/useUserPrefsStore';
 import { useAlarmPrefsStore } from '@/store/useAlarmPrefsStore';
@@ -15,7 +14,8 @@ export type { AlarmPrefs };
 
 /**
  * Der Alarm-Stand besteht aus zwei Teilen: den Feldern des Benutzers im Worker (`active`, `prefs`, USR-15; `enabled`, `rules`,
- * `favoritesEnabled`, 1208-A1) und dem Stand dieses Geräts (localStorage). `snapshot()` liefert beide; `save()` verteilt sie.
+ * `favoritesEnabled`, 1208-A1) und dem Stand dieses Geräts (localStorage: nur das zuletzt gewählte Konto). `snapshot()` liefert beide; `save()` verteilt sie.
+ * Seit FRM-84 vergleicht und merkt nur der Worker; gemerkter Stand und Verlauf liegen dort und nicht mehr im Browser.
  */
 export interface Stored {
   /** Hauptschalter des Alarms: aus = keine Suche, keine Meldung; alle Auswahlen bleiben. (Benutzer, Worker) */
@@ -30,46 +30,25 @@ export interface Stored {
   rules: Record<string, AlarmRule>;
   /** Konten, für die alle Favoriten gemeldet werden (Benutzer, Worker) */
   favoritesEnabled: string[];
-  memory: Record<string, AlarmMemory>;
-  /** Meldungsverlauf je Konto, neueste zuerst; getrennt von `memory`. Fehlt in älteren Speicherständen. */
-  history: Record<string, HistoryEntry[]>;
   /** Zuletzt gewähltes Konto: der Alarm sucht damit weiter, wenn nach dem Neuladen keins gewählt ist. Die Kontowahl der Seiten ändert es nie. */
   account: string | null;
 }
 
 /** Der Stand dieses Geräts (im Browser gespeichert) */
-type LocalPart = Pick<Stored, 'memory' | 'history' | 'account'>;
+type LocalPart = Pick<Stored, 'account'>;
 /** Alter Eintrag: vor 1208-A1 standen auch die Zeilen im Browser */
 type EntryPart = LocalPart & AlarmRows;
 
-const LOCAL_DEFAULTS: EntryPart = { enabled: [], rules: {}, favoritesEnabled: [], memory: {}, history: {}, account: null };
+const LOCAL_DEFAULTS: EntryPart = { enabled: [], rules: {}, favoritesEnabled: [], account: null };
 
 export const DEFAULTS: Stored = { ...DEFAULT_PERSONAL, personalLoaded: false, ...LOCAL_DEFAULTS };
-
-// `watch` fehlt in Ständen von vor FRM-51: erlaubt, `evaluateAlarm` nimmt dann den Stand der nächsten Suche still auf
-const isSeen = (value: unknown): value is { valid: boolean; target: boolean; watch?: boolean } => {
-  if (typeof value !== 'object' || value === null) return false;
-  const x = value as { valid?: unknown; target?: unknown; watch?: unknown };
-  return typeof x.valid === 'boolean' && typeof x.target === 'boolean' && (x.watch === undefined || typeof x.watch === 'boolean');
-};
 
 /** Gespeicherte Daten stammen aus dem Browser und können fehlen oder veraltet sein: alles wird geprüft, Fehlendes nimmt den Standard */
 export function parseLocal(raw: string | null): EntryPart {
   if (!raw) return LOCAL_DEFAULTS;
   const data: Partial<Record<keyof Stored, unknown>> = JSON.parse(raw) ?? {};
-  const memory: Stored['memory'] = {};
-  for (const [scope, entries] of Object.entries((data.memory ?? {}) as Record<string, Record<string, unknown>>)) {
-    memory[scope] = Object.fromEntries(Object.entries(entries).filter(([, seen]) => isSeen(seen))) as AlarmMemory;
-  }
-  const history: Stored['history'] = {};
-  for (const [accountId, entries] of Object.entries((data.history ?? {}) as Record<string, unknown>)) {
-    const valid = parseHistory(entries);
-    if (valid.length > 0) history[accountId] = valid;
-  }
   return {
     ...parseLegacyRows(data as Record<string, unknown>),
-    memory,
-    history,
     account: typeof data.account === 'string' && data.account !== '' ? data.account : null,
   };
 }
@@ -87,11 +66,30 @@ let mergedFrom: { local: LocalPart; personal: AlarmPersonal; rows: AlarmRows; lo
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
 
+/** Felder des Browser-Alarms bis FRM-84: gemerkter Stand und Verlauf. Sie werden einmal gelöscht (der Worker führt beides). */
+const OBSOLETE_FIELDS = ['memory', 'history'] as const;
+
+/** Entfernt die alten Felder aus dem Eintrag, falls vorhanden; gibt zurück, ob etwas gelöscht wurde */
+export function purgeObsoleteFields(): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw) as Record<string, unknown> | null;
+    if (!data || typeof data !== 'object' || !OBSOLETE_FIELDS.some((field) => field in data)) return false;
+    for (const field of OBSOLETE_FIELDS) delete data[field];
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function readLocal(): LocalPart {
   if (local) return local;
   try {
-    const { memory, history, account } = parseLocal(localStorage.getItem(STORAGE_KEY));
-    local = { memory, history, account };
+    purgeObsoleteFields();
+    const { account } = parseLocal(localStorage.getItem(STORAGE_KEY));
+    local = { account };
   } catch (error) {
     // Speicher gesperrt oder Inhalt kaputt: der Alarm läuft mit Standardwerten im Arbeitsspeicher weiter
     console.warn('formation alarm: stored settings unreadable', error);
@@ -116,7 +114,7 @@ export function snapshot(): Stored {
  * Alte Felder des Benutzers im Browser-Eintrag bleiben bis zur Übernahme stehen (sie sind deren Quelle).
  */
 export function save(next: Stored) {
-  const part: LocalPart = { memory: next.memory, history: next.history, account: next.account };
+  const part: LocalPart = { account: next.account };
   local = part;
   try {
     let old: Record<string, unknown> = {};
@@ -126,6 +124,7 @@ export function save(next: Stored) {
     } catch {
       // Kaputter Eintrag: er wird überschrieben und heilt sich so selbst
     }
+    for (const field of OBSOLETE_FIELDS) delete old[field];
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...old, ...part }));
   } catch (error) {
     console.warn('formation alarm: settings not stored', error);

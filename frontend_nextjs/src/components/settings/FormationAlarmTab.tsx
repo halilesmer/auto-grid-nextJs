@@ -1,12 +1,13 @@
 'use client';
 
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, TriangleAlert } from 'lucide-react';
 import Link from 'next/link';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useFormationAlarm } from '@/hooks/useFormationAlarm';
 import { useT, type MessageKey } from '@/i18n';
 import { SCAN_FORMATIONS } from '@/lib/formation/scan';
+import { useAlarmFeedStore } from '@/store/useAlarmFeedStore';
 import { useSettingsDialogStore } from '@/store/useSettingsDialogStore';
 import { ChipToggle, SettingsRow } from './parts';
 
@@ -21,9 +22,22 @@ export default function FormationAlarmTab() {
   const { prefs, permission } = alarm;
   const blocked = permission === 'denied';
   const hide = () => useSettingsDialogStore.getState().hide();
+  // FRM-84: ohne die Alarm-Suche im Worker bekommt der Browser keine Meldungen; das darf nicht still bleiben
+  const workerOff = useAlarmFeedStore((s) => s.workerEnabled === false);
 
   return (
     <div data-testid="settings-formation-alarm">
+      {workerOff && (
+        <Tooltip content={t('sdlg.fa.workerOff.hint')} role="presentation" className="mb-3 w-full">
+          <div className="flex items-start gap-2.5 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-sm" role="alert" data-testid="settings-fa-worker-off">
+            <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
+            <div>
+              <p className="font-medium">{t('sdlg.fa.workerOff.title')}</p>
+              <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground">{t('sdlg.fa.workerOff.desc')}</p>
+            </div>
+          </div>
+        </Tooltip>
+      )}
       <SettingsRow label={t('formation.alarm.menu')} desc={t('sdlg.fa.active.desc')} prefKey="formation_alarm" isNew testId="row-fa-active">
         <Switch id="settings-fa-active" checked={alarm.active} onChange={alarm.setActive} label={t(alarm.active ? 'formation.alarm.active' : 'formation.alarm.inactive')} hint={t('formation.alarm.active.hint')} />
       </SettingsRow>

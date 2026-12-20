@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import ConnectionDialog from "@/components/connection/ConnectionDialog";
 import ConnectionGate from "@/components/connection/ConnectionGate";
+import FormationAlarmFeed from "@/components/formation/FormationAlarmFeed";
 import FormationScanRunner from "@/components/formation/FormationScanRunner";
 import AppNav from "@/components/layout/AppNav";
 import FirstOpenRedirect from "@/components/layout/FirstOpenRedirect";
@@ -82,6 +83,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <UserPrefsSync />
         <FirstOpenRedirect />
         <FormationScanRunner />
+        <FormationAlarmFeed />
         <Suspense fallback={null}>
           <NewsAlertRunner />
         </Suspense>

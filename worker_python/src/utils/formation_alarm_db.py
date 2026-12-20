@@ -250,6 +250,28 @@ def get_history_entry(user_id: str, entry_id: int) -> dict | None:
     return _read(run)
 
 
+def list_history_since(user_id: str, account_id: str, since_id: int = 0, limit: int = HISTORY_LIMIT) -> list[dict]:
+    """FRM-84: Einträge mit Nummer > `since_id`, neueste zuerst (das Gerät fragt damit „seit dem letzten Öffnen“)."""
+    uid = safe_user_id(user_id)
+
+    def run(conn):
+        rows = conn.execute("SELECT * FROM history WHERE user_id = ? AND account_id = ? AND id > ? ORDER BY id DESC LIMIT ?", (uid, account_id, since_id, limit)).fetchall()
+        return [{**{k: r[k] for k in ("id", "account_id", "key", "symbol", "form", "tf", "side", "at", "batch")}, "events": json.loads(r["events"]), "channels": json.loads(r["channels"]), "trade": _trade(r)} for r in rows]
+
+    return _read(run)
+
+
+def latest_history_id(user_id: str, account_id: str) -> int:
+    uid = safe_user_id(user_id)
+    return _read(lambda conn: int(conn.execute("SELECT COALESCE(MAX(id), 0) FROM history WHERE user_id = ? AND account_id = ?", (uid, account_id)).fetchone()[0]))
+
+
+def clear_history(user_id: str, account_id: str) -> int:
+    """FRM-84: leert den Verlauf eines Kontos dieses Benutzers; die Hafızası (`memory`) bleibt, sonst käme Gemeldetes noch einmal."""
+    uid = safe_user_id(user_id)
+    return _transaction(lambda conn: conn.execute("DELETE FROM history WHERE user_id = ? AND account_id = ?", (uid, account_id)).rowcount)
+
+
 def count_history(user_id: str, account_id: str) -> int:
     uid = safe_user_id(user_id)
     return _read(lambda conn: conn.execute("SELECT COUNT(*) FROM history WHERE user_id = ? AND account_id = ?", (uid, account_id)).fetchone()[0])

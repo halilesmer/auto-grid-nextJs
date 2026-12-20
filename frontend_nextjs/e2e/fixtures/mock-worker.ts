@@ -282,6 +282,11 @@ export class MockWorker {
     tests: 0,
     entries: {} as Record<number, Json>,
   };
+  /**
+   * FRM-84: Spiegel des Meldungsverlaufs im Worker (GET/DELETE /me/formation-alarm/history) und der WebSocket-Nachricht `formation_alarm`.
+   * Der Zustand ist ein Objekt, das `linkDevice` zwischen zwei Mock-Workern teilt: zwei Browser („Geräte“) desselben Benutzers sehen denselben Verlauf.
+   */
+  alarm = { history: {} as Record<string, Json[]>, enabled: true, seq: 0, workers: new Set<MockWorker>() };
   /** Erzwungene Antwort je "METHODE /api/pfad" (z. B. Fehler 500 für /system/scan-mt5). */
   readonly overrides = new Map<string, Reply>();
   /** Anzahl Kerzen je Antwort von /market/{id}/rates, in Reihenfolge (der Chart darf nicht mehr zeigen). */
@@ -376,6 +381,54 @@ export class MockWorker {
 
   setMetrics(accountId: string, metrics: Partial<LiveData>) {
     this.state.metrics[accountId] = { ...(this.state.metrics[accountId] ?? {}), ...metrics };
+  }
+
+  /** Zweites „Gerät“: teilt mit `other` den Meldungsverlauf; Nachrichten gehen an die Streams beider (FRM-84). */
+  linkDevice(other: MockWorker) {
+    this.alarm.workers.add(this);
+    other.alarm = this.alarm;
+    this.alarm.workers.add(other);
+  }
+
+  /** Legt eine Meldung im Verlauf ab (wie `save_result`) und gibt den Eintrag zurück; die Nummer wächst nach dem Löschen weiter */
+  seedAlarm(accountId: string, notice: { symbol?: string; form?: string; tf?: string; side?: string; events?: string[]; channels?: Partial<Record<'card' | 'system' | 'sound' | 'telegram', boolean>>; batch?: string; at?: number; key?: string }): Json {
+    const id = ++this.alarm.seq;
+    const entry: Json = {
+      id,
+      account_id: accountId,
+      key: notice.key ?? `${notice.symbol ?? 'EURUSD'}|${notice.form ?? 'GAR'}|${notice.tf ?? 'H4'}|${id}`,
+      symbol: notice.symbol ?? 'EURUSD',
+      form: notice.form ?? 'GAR',
+      tf: notice.tf ?? 'H4',
+      side: notice.side ?? 'buy',
+      events: notice.events ?? ['valid'],
+      channels: { card: true, system: false, sound: false, telegram: false, ...notice.channels },
+      at: notice.at ?? 1_800_000_000_000 + id * 1000,
+      batch: notice.batch ?? 'single',
+      trade: null,
+    };
+    (this.alarm.history[accountId] ??= []).unshift(entry);
+    this.alarm.history[accountId] = this.alarm.history[accountId].slice(0, 100);
+    return entry;
+  }
+
+  /** Der Worker meldet: Eintrag anlegen und an alle offenen Streams (aller verbundenen „Geräte“) schicken */
+  pushAlarm(accountId: string, notice: Parameters<MockWorker['seedAlarm']>[1]): Json {
+    const entry = this.seedAlarm(accountId, notice);
+    this.broadcastAlarm('formation_alarm', { account_id: accountId, entries: [entry] });
+    return entry;
+  }
+
+  /** Mehrere Treffer in einer Nachricht (ein Speichern des Workers) */
+  pushAlarmMany(accountId: string, notices: Parameters<MockWorker['seedAlarm']>[1][]): Json[] {
+    const entries = notices.map((notice) => this.seedAlarm(accountId, notice));
+    this.broadcastAlarm('formation_alarm', { account_id: accountId, entries });
+    return entries;
+  }
+
+  private broadcastAlarm(type: string, payload: Json) {
+    const message = JSON.stringify({ type, payload });
+    for (const worker of this.alarm.workers.size > 0 ? this.alarm.workers : [this]) for (const ws of worker.sockets.keys()) ws.send(message);
   }
 
   get openSockets(): number {
@@ -974,6 +1027,21 @@ export class MockWorker {
         tg.blocked = false;
         tg.codePending = false;
         return ok({ linked: false, was_linked: was });
+      }
+    }
+    if (seg[0] === 'me' && seg[1] === 'formation-alarm' && seg[2] === 'history') {
+      const account = url.searchParams.get('account') ?? '';
+      if (!s.accounts.some((a) => String(a.id) === account)) return { status: 404, body: { detail: 'account not found' } };
+      const all = this.alarm.history[account] ?? [];
+      if (method === 'GET') {
+        const since = Number(url.searchParams.get('since') ?? 0);
+        const latest = this.alarm.seq === 0 ? 0 : Math.max(0, ...Object.values(this.alarm.history).flat().filter((e) => e.account_id === account).map((e) => e.id as number));
+        return ok({ entries: all.filter((e) => (e.id as number) > since), latest_id: latest, limit: 100, enabled: this.alarm.enabled });
+      }
+      if (method === 'DELETE') {
+        this.alarm.history[account] = [];
+        this.broadcastAlarm('formation_alarm_clear', { account_id: account });
+        return ok({ cleared: all.length });
       }
     }
     if (seg[0] === 'me' && seg[1] === 'formation-alarm' && seg[2] === 'entry' && method === 'GET') {
