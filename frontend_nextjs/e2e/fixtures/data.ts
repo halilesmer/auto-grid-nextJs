@@ -193,6 +193,8 @@ export function defaultState() {
     botRunning: {} as Record<string, boolean>,
     /** Fehlertext von GET /symbols (MT5 nicht erreichbar); null = Symbole werden geliefert */
     symbolsError: null as string | null,
+    /** Symbolliste je Konto (GET /symbols/{id}); fehlt das Konto hier, gilt `symbols` (1219-A1.5) */
+    symbolsByAccount: {} as Record<string, ReturnType<typeof symbol>[]>,
     symbols: [
       symbol('USOUSD', 3, 'US Crude Oil'),
       symbol('XAUUSD', 2, 'Gold vs US Dollar', 0.01, 100),

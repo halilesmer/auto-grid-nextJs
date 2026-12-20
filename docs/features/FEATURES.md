@@ -4,7 +4,7 @@
 > Aktualisieren: `scripts/features/run.sh` (oder in Claude Code `/feature-test`).
 > Manuelles Ergebnis eintragen: `scripts/features/run.sh sign ENG-13 bestanden`.
 
-**Stand:** 2026-12-20 · **284/344** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
+**Stand:** 2026-12-20 · **285/345** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
 
 Legende: 🧪 unit · 🔌 api · 🖥️ e2e (gemockt) · 🌐 live (DEMO-Konto) · 👤 manuell — ✅ bestanden · ❌ fehlgeschlagen · 🐞 bekannter Fehler (xfail) · ⏭️ übersprungen · ⏳ noch kein Ergebnis
 
@@ -26,7 +26,7 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
 | 10 | **LOG** – Logs | 7/7 |
 | 11 | **UPD** – System & Updates | 6/6 |
 | 12 | **VPS** – VPS-Fernsteuerung vom Mac | 8/11 |
-| 13 | **UI** – Oberfläche | 33/36 |
+| 13 | **UI** – Oberfläche | 34/37 |
 | 14 | **ANA** – Analyse (Chart, Statistik, Backtest) | 26/30 |
 | 15 | **BKT** – Backtest (Musterlösungen, Nachbau, Rechner) | 28/39 |
 | 16 | **FRM** – Formationserkennung | 63/80 |
@@ -899,6 +899,10 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - 1219-A1.2 (Halil 2026-12-19): useSymbolDetails (Chart, Formationsauswahl, Alarmmatrix, Zoneneinstellungen, Backtest, Grid-Risiko) rief die Symbolliste je Komponente neu ab und leerte dabei die schon geladene Liste; nach dem Menüklick Dashboard → Chart gingen 5 Anfragen GET /symbols/<Konto> hinaus, die der Worker nacheinander beantwortete, und die Kerzenanfrage wartete darauf. Der Store merkt jetzt das Konto der Liste (symbolsAccount). Liegt die Liste des Kontos schon im Store, gibt es keine Anfrage und die Liste bleibt; gleiche laufende Anfragen teilen sich eine. Wechselt das Konto, wird die alte Liste geleert (Schutz vor „Ungültiges Symbol“). Kam die Liste leer (MT5 aus), versucht der Hook es bei mt5_connected erneut. Keine sichtbare Änderung.
   - **Prüfung:** Playwright-Test e2e/mocked/symbols-dedupe.spec.ts (@UI-36) ausführen.
   - **Erwartet:** Menüklick Dashboard → Chart: keine neue Anfrage GET /symbols/<Konto>; Neuladen auf /chart: höchstens eine.
+- [x] **UI-37** Kerzenanfrage des Charts wartet nicht auf einen Bildschirm-Frame — 🖥️ e2e ✅ 2026-12-20
+  - 1219-A1.5 (Halil 2026-12-20, Entscheidung A): OneChart setzte `ready` erst im ersten requestAnimationFrame nach dem Mount, damit keine Kerzenanfrage mit der Symbolliste des vorigen Kontos hinausgeht. Beim ersten Klick auf „Grafik“ zeichnete der Browser im Messaufbau etwa 1 s keinen Frame, und die Kerzenanfrage wartete darauf, obwohl die Brokeruhr schon da war. Jetzt gibt useSymbolDetails eine leere Liste, solange der Store die Liste eines anderen Kontos hält (symbolsAccount); OneChart braucht den Frame nicht mehr. Keine sichtbare Änderung.
+  - **Prüfung:** Playwright-Test e2e/mocked/chart-candles-no-frame-wait.spec.ts (@UI-37) ausführen.
+  - **Erwartet:** Ohne Animationsframe geht die Kerzenanfrage trotzdem hinaus; nach einem Kontowechsel keine Kerzenanfrage mit einem Symbol, das nur in der Liste des vorigen Kontos steht.
 
 ## 14. ANA – Analyse (Chart, Statistik, Backtest)
 

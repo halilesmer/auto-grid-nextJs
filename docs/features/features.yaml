@@ -1946,6 +1946,15 @@ kategorien:
           - "Playwright-Test e2e/mocked/symbols-dedupe.spec.ts (@UI-36) ausführen."
         erwartet: "Menüklick Dashboard → Chart: keine neue Anfrage GET /symbols/<Konto>; Neuladen auf /chart: höchstens eine."
 
+      - id: UI-37
+        titel: "Kerzenanfrage des Charts wartet nicht auf einen Bildschirm-Frame"
+        beschreibung: "1219-A1.5 (Halil 2026-12-20, Entscheidung A): OneChart setzte `ready` erst im ersten requestAnimationFrame nach dem Mount, damit keine Kerzenanfrage mit der Symbolliste des vorigen Kontos hinausgeht. Beim ersten Klick auf „Grafik“ zeichnete der Browser im Messaufbau etwa 1 s keinen Frame, und die Kerzenanfrage wartete darauf, obwohl die Brokeruhr schon da war. Jetzt prüft OneChart, ob die Liste im Store zu diesem Konto gehört (symbolsAccount === Konto), statt auf den Frame zu warten. Keine sichtbare Änderung. Grenze des Kontowechsel-Tests: auch ohne diese Prüfung ging keine falsche Anfrage hinaus, weil die Kerzenanfrage zusätzlich auf die Brokeruhr des neuen Kontos wartet (clockReady); der Test sichert das Verhalten, beweist die Prüfung aber nicht."
+        code: [frontend_nextjs/src/components/chart-page/OneChart.tsx, frontend_nextjs/src/store/useSettingsStore.ts]
+        tiers: [e2e]
+        pruefung:
+          - "Playwright-Test e2e/mocked/chart-candles-no-frame-wait.spec.ts (@UI-37) ausführen."
+        erwartet: "Ohne Animationsframe geht die Kerzenanfrage trotzdem hinaus; nach einem Kontowechsel keine Kerzenanfrage mit einem Symbol, das nur in der Liste des vorigen Kontos steht."
+
   # ---------------------------------------------------------------------------
   - id: ANA
     titel: Analyse (Chart, Statistik, Backtest)

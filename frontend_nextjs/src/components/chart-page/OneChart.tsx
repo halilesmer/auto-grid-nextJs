@@ -202,13 +202,10 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const isLoading = useSettingsStore((s) => s.isLoadingSymbols);
   const symbolsError = useSettingsStore((s) => s.symbolsError);
 
-  // The symbol hook clears the old account in its effect. Do not request candles from stale symbols on the first frame.
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setReady(true));
-    return () => cancelAnimationFrame(frame);
-  }, []);
-  const selected = ready && urlSymbol ? details[urlSymbol.toUpperCase()] : null;
+  // The symbol hook clears the list of another account in its effect. Until then the store holds that list: no candles from it.
+  // 1219-A1.5 (UI-37): a check of the list's account, not a requestAnimationFrame. Without a drawn frame the candle request waited.
+  const listMine = useSettingsStore((s) => s.symbolsAccount === accountId);
+  const selected = listMine && urlSymbol ? details[urlSymbol.toUpperCase()] : null;
   const accepted = selected?.name ?? null;
 
   const formationTf = hasFormations(timeframe);
@@ -274,7 +271,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const symMarks = useMemo(() => (accountId && scanSymbol ? marksOf(marks, accountId, scanSymbol, scope) : {}), [marks, accountId, scanSymbol, scope]);
   const anyMarked = Object.keys(symMarks).length > 0;
   // Latch per symbol: the first candles are enough. A later reload of the chart (other timeframe, range) must not stop the search and start it again
-  const chartHere = d1.data !== null || (ready && !isLoading && request === null && clockReady);
+  const chartHere = d1.data !== null || (listMine && !isLoading && request === null && clockReady);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   if (chartHere && symbolKeyOfScan && loadedKey !== symbolKeyOfScan) setLoadedKey(symbolKeyOfScan);
   const chartReady = symbolKeyOfScan !== null && loadedKey === symbolKeyOfScan;
@@ -777,7 +774,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
           <div data-testid="formation-symbols-error"><DismissibleAlert tone="warning" dismissKey={symbolsError} title={t('formation.symbols.failed')}>{symbolsError}</DismissibleAlert></div>
         </ChartNotice>
       )}
-      {urlSymbol && ready && !isLoading && !accepted && (
+      {urlSymbol && listMine && !isLoading && !accepted && (
         <ChartNotice>
           <DismissibleAlert tone="warning" dismissKey={urlSymbol} title={t('cw.invalidSymbol')} />
         </ChartNotice>
