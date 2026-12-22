@@ -134,6 +134,22 @@ test.describe('ANA-08 Trades im Chart und Trade-Archiv', () => {
     await expect(rows).toHaveCount(6);
   });
 
+  test('Chart lädt nur die Deals seines Symbols, die anderen bleiben gezählt', { tag: '@ANA-08' }, async ({ page, worker }) => {
+    seed(worker);
+    const thu = wednesday(worker) + DAY;
+    worker.state.deals[DEMO_ID].push(
+      deal({ position_id: 21, time: thu + 9 * H, type: 0, entry: 0, symbol: 'XAUUSD', magic: 200003 }),
+      deal({ position_id: 21, time: thu + 10 * H, type: 1, entry: 1, symbol: 'XAUUSD', magic: 200003, profit: 2 }),
+    );
+    await page.goto(URL);
+    await openTradesTab(page);
+    // 1 manueller Trade (USOUSD) + 1 Trade in XAUUSD
+    await expect(page.getByTestId('trades-summary')).toHaveText(msg('analysis.trades.summary', { trades: 6, open: 1, other: 2 }));
+    const calls = worker.calls.filter((c) => c.method === 'GET' && c.path === `/api/history/${DEMO_ID}/deals`);
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.map((c) => c.query.get('symbol'))).toEqual(calls.map(() => 'USOUSD'));
+  });
+
   test('Lücke im Archiv wird ohne Schalter gemeldet', { tag: '@ANA-08' }, async ({ page, worker }) => {
     const now = Math.floor(Date.now() / 1000) + worker.state.brokerOffset;
     worker.state.dealsMissing = [{ from: now - 2 * DAY, to: now, reason: 'busy' }];

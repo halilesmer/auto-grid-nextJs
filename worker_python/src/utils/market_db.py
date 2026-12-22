@@ -847,12 +847,15 @@ def _attach_open_levels(conn, account_id: str, deals: list[dict]) -> None:
         d["open_sl"], d["open_tp"] = sl, tp
 
 
-def read_deals(account_id: str, a: int, b: int) -> list[dict]:
-    """Aralıktaki deal'ler + aralıktan önce açılmış pozisyonların giriş deal'leri (eşleştirme için)."""
+def read_deals(account_id: str, a: int, b: int, symbol: str | None = None) -> list[dict]:
+    """Aralıktaki deal'ler + aralıktan önce açılmış pozisyonların giriş deal'leri (eşleştirme için).
+
+    `symbol`: yalnız bu sembol (büyük/küçük harf fark etmez; bir pozisyonun tek sembolü vardır)."""
+    only = " AND UPPER(symbol)=UPPER(?)" if symbol else ""
     with reading() as conn:
         inside = [_deal_row(r) for r in conn.execute(
-            "SELECT * FROM deals WHERE account_id=? AND t_mt5 >= ? AND t_mt5 < ? ORDER BY time_msc, ticket",
-            (account_id, a, b),
+            f"SELECT * FROM deals WHERE account_id=? AND t_mt5 >= ? AND t_mt5 < ?{only} ORDER BY time_msc, ticket",
+            (account_id, a, b, *([symbol] if symbol else [])),
         )]
         positions = {d["position_id"] for d in inside if d["position_id"]}
         tickets = {d["ticket"] for d in inside}
@@ -867,6 +870,18 @@ def read_deals(account_id: str, a: int, b: int) -> list[dict]:
         merged = earlier + inside
         _attach_open_levels(conn, account_id, merged)
     return merged
+
+
+def count_other_symbol_trades(account_id: str, a: int, b: int, symbol: str) -> int:
+    """Aralıkta kapanan, başka sembollere ait işlemler: her çıkış deal'i bir işlemdir (tradePairing.ts gibi).
+
+    Para yatırma/çekme (type > 1) ve temel magic 200000 orada da sayılmaz."""
+    with reading() as conn:
+        return conn.execute(
+            "SELECT COUNT(*) FROM deals WHERE account_id=? AND t_mt5 >= ? AND t_mt5 < ? AND type IN (0, 1) "
+            "AND entry IN (1, 2, 3) AND COALESCE(magic, 0) <> 200000 AND UPPER(COALESCE(symbol, '')) <> UPPER(?)",
+            (account_id, a, b, symbol),
+        ).fetchone()[0]
 
 
 def positions_without_entry(account_id: str, a: int, b: int, entry_in: int = 0) -> list[int]:

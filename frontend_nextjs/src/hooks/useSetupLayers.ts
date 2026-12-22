@@ -114,7 +114,8 @@ export function useSetupLayers({
   const dealsRequest = useMemo(() => {
     if (!symbol || !clockReady) return null;
     const win = ratesWindow(range.from, range.to, tfSec);
-    return { accountId, from: win.clipped || range.from === null ? win.from : range.from, to: range.to };
+    // Nur das Symbol des Charts: das ganze Konto waren 15 MB je Abruf, alle 2 min (1219-A1.3.1)
+    return { accountId, from: win.clipped || range.from === null ? win.from : range.from, to: range.to, symbol };
   }, [accountId, symbol, clockReady, range.from, range.to, tfSec]);
   const dealsLive = range.to > nowSec();
   const deals = useDealsHistory(dealsRequest, dealsLive);
@@ -124,6 +125,7 @@ export function useSetupLayers({
     [deals.data, offsetSec],
   );
   const zoneMagic = zone?.magic;
+  const otherSymbolTrades = deals.data?.other_symbol_trades ?? 0;
   const history = useMemo(() => {
     if (!pairing || !symbol || !dealsRequest) return null;
     // Der Worker liefert ältere Deals offener Positionen mit (für Einstiegspreis und Zone); gezeigt wird nur,
@@ -136,9 +138,9 @@ export function useSetupLayers({
       trades,
       entries,
       openEntries: entries.filter((e) => !e.closed).length,
-      otherTrades: inside.length - trades.length,
+      otherTrades: inside.length - trades.length + otherSymbolTrades,
     };
-  }, [pairing, symbol, zoneMagic, dealsRequest]);
+  }, [pairing, symbol, zoneMagic, dealsRequest, otherSymbolTrades]);
   const [focus, setFocus] = useState<{ time: number; seq: number; view: string } | null>(null);
   const focusTrade = useCallback(
     (tr: Trade) => {

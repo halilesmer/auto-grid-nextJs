@@ -16,6 +16,8 @@ export interface DealsResponse {
   from: number;
   to: number;
   deals: Deal[];
+  /** Mit `symbol`: im Zeitraum geschlossene Trades der anderen Symbole, die nicht in `deals` stehen. Fehlt bei älteren Workern (sie liefern alle Symbole). */
+  other_symbol_trades?: number;
   account: { currency: string | null; balance: number | null; margin_mode: number | null; updated_at: number } | null;
   zones: ZoneRegistryEntry[];
   missing: DealsMissing[];
@@ -23,7 +25,7 @@ export interface DealsResponse {
 
 export async function fetchDeals(
   accountId: string,
-  query: { from: number; to: number },
+  query: { from: number; to: number; symbol?: string },
   signal?: AbortSignal,
 ): Promise<DealsResponse> {
   const res = await axiosInstance.get<DealsResponse>(`/history/${encodeURIComponent(accountId)}/deals`, {

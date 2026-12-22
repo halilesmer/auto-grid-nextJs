@@ -774,6 +774,57 @@ def test_einstiegsdeal_traegt_sl_tp_der_eroeffnungsorder(client, broker):
 
 
 @pytest.mark.feature("ANA-07")
+def test_deals_nach_symbol_gefiltert_archiv_bleibt_vollstaendig(client, broker, deals):
+    """1219-A1.3.1: der Chart lädt nur sein Symbol; die Trades der anderen Symbole kommen als Zahl."""
+    now = deals["now"]
+    a = now - 30 * 86400
+    # Zählt: OUT, INOUT, OUT_BY. Zählt nicht: Einstieg, Basis-Magic 200000, vor dem Zeitraum
+    for entry, magic, age in ((0, 200002, 7200), (1, 200002, 7000), (2, 200002, 6800), (3, 0, 6600),
+                              (1, 200000, 6400), (1, 200002, 35 * 86400)):
+        broker.add_deal("EURUSD", 1, entry, now - age, volume=0.1, price=1.1, magic=magic, position_id=880001)
+    body = client.get(DEALS_URL, params={"from": a, "symbol": SYMBOL.lower()}).json()
+    assert {d["symbol"] for d in body["deals"]} == {SYMBOL}  # auch keine Einzahlung
+    # Der Einstieg vor dem Zeitraum kommt weiter mit
+    assert body["deals"][0]["ticket"] == deals["old_in"].ticket
+    assert body["other_symbol_trades"] == 3
+
+    full = client.get(DEALS_URL, params={"from": a}).json()
+    assert {d["symbol"] for d in full["deals"]} == {SYMBOL, "EURUSD", ""}
+    assert full["other_symbol_trades"] == 0
+
+
+@pytest.mark.feature("ANA-07")
+def test_deals_antwort_ohne_jsonable_encoder_auf_dem_event_loop(client, deals, monkeypatch):
+    """1219-A1.3.1: 48.000 Deals hielten den Event-Loop 1,2–1,4 s an; die Antwort entsteht fertig im Thread."""
+    import asyncio
+
+    import fastapi.routing
+    import src.api.market as market
+
+    def forbidden(*_a, **_k):
+        raise AssertionError("jsonable_encoder läuft auf dem Event-Loop")
+
+    on_loop = {}
+    original_get, original_response = market_sync.get_deals, market.JSONResponse
+
+    def get_deals(*a, **k):
+        on_loop["get"] = asyncio._get_running_loop() is not None
+        return original_get(*a, **k)
+
+    def response(*a, **k):
+        on_loop["json"] = asyncio._get_running_loop() is not None
+        return original_response(*a, **k)
+
+    monkeypatch.setattr(fastapi.routing, "jsonable_encoder", forbidden)
+    monkeypatch.setattr(market_sync, "get_deals", get_deals)
+    monkeypatch.setattr(market, "JSONResponse", response)
+    res = client.get(DEALS_URL)
+    assert res.status_code == 200 and res.headers["content-type"] == "application/json"
+    assert res.json()["deals"]
+    assert on_loop == {"get": False, "json": False}
+
+
+@pytest.mark.feature("ANA-07")
 def test_deals_bei_belegtem_konto_nur_aus_dem_archiv(client, broker, deals, monkeypatch):
     import src.api.market as market
 

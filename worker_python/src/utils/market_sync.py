@@ -1122,8 +1122,12 @@ def get_live_orders(account_id: str, account: dict, a: int, b: int, busy: bool =
     }
 
 
-def get_deals(account_id: str, account: dict, a: int, b: int, busy: bool = False, resync: bool = False) -> dict:
-    """Deal arşivi [a, b): eşitlenmemiş parçalar + en yeni kenar MT5'ten, sonra veritabanından."""
+def get_deals(account_id: str, account: dict, a: int, b: int, busy: bool = False, resync: bool = False,
+              symbol: str | None = None) -> dict:
+    """Deal arşivi [a, b): eşitlenmemiş parçalar + en yeni kenar MT5'ten, sonra veritabanından.
+
+    `symbol` yalnız yanıtı süzer (1219-A1.3.1); MT5 ile eşitleme hep bütün sembolleri kapsar. Diğer sembollerin
+    kapanan işlemleri sayı olarak gelir (`other_symbol_trades`)."""
     settle = int(time.time()) - DEAL_SETTLE_SEC
     gaps = [(a, b)] if resync else db.deal_gaps(account_id, a, b)
     missing = []
@@ -1163,7 +1167,8 @@ def get_deals(account_id: str, account: dict, a: int, b: int, busy: bool = False
         "account_id": account_id,
         "from": a,
         "to": b,
-        "deals": db.read_deals(account_id, a, b),
+        "deals": db.read_deals(account_id, a, b, symbol),
+        "other_symbol_trades": db.count_other_symbol_trades(account_id, a, b, symbol) if symbol else 0,
         "account": db.account_meta(account_id),
         "zones": db.zone_registry(account_id),
         "missing": missing,
