@@ -27,14 +27,14 @@ async function open(page: Page, worker: MockWorker, local: Record<string, unknow
 }
 
 test.describe('FRM-52 Alarm-Matrix', () => {
-  test('Geschichte links, Einstellungen rechts; das Menü öffnet auf dem Verlauf und ist 880 px breit', { tag: '@FRM-52' }, async ({ page, worker }) => {
+  test('Geschichte links, Einstellungen rechts; das Menü öffnet auf dem Verlauf und ist 970 px breit', { tag: '@FRM-52' }, async ({ page, worker }) => {
     await open(page, worker, {}, 'history');
     const tabs = page.getByTestId('formation-alarm-panel').getByRole('tab');
     await expect(tabs.first()).toContainText(msg('formation.alarm.tab.history'));
     await expect(tabs.last()).toContainText(msg('formation.alarm.tab.settings'));
     await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
     const width = (await page.getByTestId('formation-alarm-panel').evaluate((el) => (el.parentElement ?? el).getBoundingClientRect().width));
-    expect(Math.round(width)).toBe(880);
+    expect(Math.round(width)).toBe(970);
   });
 
   test('Spalten, Gruppenköpfe und Zeilen: Alle Favoriten und jedes Produkt mit eigenem Alarm', { tag: '@FRM-52' }, async ({ page, worker }) => {
@@ -69,13 +69,39 @@ test.describe('FRM-52 Alarm-Matrix', () => {
     await expect.poll(() => stored(worker).rules[`${DEMO_ID}|US30`]?.events.stop).toBe(true);
   });
 
+  test('„İşlemdekiler“ steht zwischen Aşamalar und Kanallar, ist nach dem Update aus und geht je Zeile in den Worker; Tarayıcı steht neben Telegram', { tag: '@FRM-86' }, async ({ page, worker }) => {
+    worker.userPrefs.admin = { formation_alarm: { active: true, events: { valid: true, target: true, stop: true }, forms: ['ABCD'], system: false, sound: false } };
+    await open(page, worker);
+    const matrix = page.getByTestId('alarm-matrix');
+    await expect(matrix).toContainText(msg('formation.alarm.group.mine'));
+    await expect(page.getByTestId('alarm-mine-note')).toHaveText(msg('formation.alarm.mine.note'));
+    // Der Gruppenkopf steht mittig über seinen drei Spalten
+    const middle = async (loc: ReturnType<Page['locator']>) => { const b = (await loc.boundingBox())!; return b.x + b.width / 2; };
+    expect(Math.abs((await middle(matrix.getByText(msg('formation.alarm.group.mine'), { exact: true }))) - (await middle(page.getByTestId('alarm-cell-favorites-myTp2'))))).toBeLessThan(8);
+    const x = async (field: string) => (await page.getByTestId(`alarm-cell-favorites-${field}`).boundingBox())!.x;
+    const order = ['watch', 'valid', 'target', 'stop', 'myTp1', 'myTp2', 'myStop', 'sound', 'system', 'telegram', 'M15', 'H1', 'H4', 'D1'];
+    const xs = [];
+    for (const field of order) xs.push(await x(field));
+    expect(xs).toEqual([...xs].sort((a, b) => a - b));
+    await expect(matrix).toContainText(`${msg('formation.alarm.col.sound')}${msg('formation.alarm.col.system')}${msg('formation.alarm.col.telegram')}`);
+    for (const field of ['myTp1', 'myTp2', 'myStop']) for (const row of ['favorites', 'US30']) await expect(page.getByTestId(`alarm-cell-${row}-${field}`)).toHaveAttribute('aria-checked', 'false');
+    await page.getByTestId('alarm-cell-favorites-myTp1').click();
+    // Die Stufe „Stop“ und der Stop der eigenen Handel sind zwei Felder
+    await page.getByTestId('alarm-cell-favorites-stop').click();
+    await page.getByTestId('alarm-cell-favorites-myStop').click();
+    await expect.poll(() => worker.userPrefs.admin.formation_alarm).toMatchObject({ events: { stop: false, myTp1: true, myTp2: false, myStop: true } });
+    await expect(page.getByTestId('alarm-cell-EURUSD-myTp1')).toHaveAttribute('aria-checked', 'true');
+    await page.getByTestId('alarm-cell-US30-myTp2').click();
+    await expect.poll(() => stored(worker).rules[`${DEMO_ID}|US30`]?.events).toMatchObject({ myTp1: false, myTp2: true, myStop: false });
+  });
+
   test('Die ganze Tabelle passt ins Fenster, auch mit senkrechter Bildlaufleiste', { tag: '@FRM-85' }, async ({ page, worker }) => {
     await page.setViewportSize({ width: 1280, height: 620 });
     await open(page, worker);
     const box = await page.getByTestId('alarm-matrix').evaluate((el) => {
       const outer = el.closest('[data-testid="formation-alarm-settings"]')!;
       const table = el.querySelector('.alarm-scroll')!;
-      return { vertical: outer.scrollHeight > outer.clientHeight, spare: table.clientWidth - 49.4 * 16, table: table.scrollWidth - table.clientWidth, outer: outer.scrollWidth - outer.clientWidth };
+      return { vertical: outer.scrollHeight > outer.clientHeight, spare: table.clientWidth - 55.8 * 16, table: table.scrollWidth - table.clientWidth, outer: outer.scrollWidth - outer.clientWidth };
     });
     expect(box.vertical).toBe(true);
     expect(box.table).toBe(0);
@@ -197,8 +223,8 @@ test.describe('FRM-52 Alarm-Matrix', () => {
   });
 
   test('Hepsi: drei Zustände je Zeile und im Kopf, Zeile setzt und löscht alle Felder', { tag: '@FRM-52' }, async ({ page, worker }) => {
-    worker.userPrefs.admin = { formation_alarm: { active: true, events: { watch: true, valid: true, target: true, stop: true }, forms: ['ABCD'], system: true, sound: true } };
-    // Erlaubnis „default“: die Spalte Bildirim ist nicht gesperrt, „Hepsi“ erfasst sie
+    worker.userPrefs.admin = { formation_alarm: { active: true, events: { watch: true, valid: true, target: true, stop: true, myTp1: true, myTp2: true, myStop: true }, forms: ['ABCD'], system: true, sound: true } };
+    // Erlaubnis „default“: die Spalte Tarayıcı ist nicht gesperrt, „Hepsi“ erfasst sie
     await page.addInitScript(() => {
       Object.defineProperty(Notification, 'permission', { get: () => 'default' });
       Notification.requestPermission = () => new Promise(() => {});
@@ -215,8 +241,8 @@ test.describe('FRM-52 Alarm-Matrix', () => {
     // Klick auf „all“ im Kopf löscht alle Zeilen
     await page.getByTestId('alarm-all-header').click();
     for (const row of ['favorites', 'US30']) await expect(page.getByTestId(`alarm-all-${row}`)).toHaveAttribute('aria-checked', 'false');
-    await expect.poll(() => worker.userPrefs.admin.formation_alarm).toMatchObject({ events: { watch: false, valid: false, target: false, stop: false }, system: false, sound: false });
-    await expect.poll(() => stored(worker).rules[`${DEMO_ID}|US30`]).toEqual({ events: { watch: false, valid: false, target: false, stop: false }, system: false, sound: false, telegram: false, tfs: { M15: true, H1: true, H4: true, D1: true } });
+    await expect.poll(() => worker.userPrefs.admin.formation_alarm).toMatchObject({ events: { watch: false, valid: false, target: false, stop: false, myTp1: false, myTp2: false, myStop: false }, system: false, sound: false });
+    await expect.poll(() => stored(worker).rules[`${DEMO_ID}|US30`]).toEqual({ events: { watch: false, valid: false, target: false, stop: false, myTp1: false, myTp2: false, myStop: false }, system: false, sound: false, telegram: false, tfs: { M15: true, H1: true, H4: true, D1: true } });
     // Eine einzelne Zelle macht die Zeile wieder „mixed“
     await page.getByTestId('alarm-cell-US30-sound').click();
     await expect(page.getByTestId('alarm-all-US30')).toHaveAttribute('aria-checked', 'mixed');
@@ -233,7 +259,7 @@ test.describe('FRM-52 Alarm-Matrix', () => {
     await expect.poll(() => stored(worker).rules[`${DEMO_ID}|US30`]?.events.target).toBe(true);
   });
 
-  test('Ohne Erlaubnis des Browsers ist die Spalte Bildirim blass und gesperrt, der Hinweis sagt warum', { tag: '@FRM-52' }, async ({ page, worker }) => {
+  test('Ohne Erlaubnis des Browsers ist die Spalte Tarayıcı blass und gesperrt, der Hinweis sagt warum', { tag: '@FRM-52' }, async ({ page, worker }) => {
     await page.addInitScript(() => Object.defineProperty(Notification, 'permission', { get: () => 'denied' }));
     await open(page, worker);
     const cell = page.getByTestId('alarm-cell-US30-system');

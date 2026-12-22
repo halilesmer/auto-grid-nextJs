@@ -8,7 +8,7 @@
  */
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import { endedLabelOf, resultKindOf, type ResultKind } from './historyView';
-import { baseRecordOf, recheck, type HistoryForm, type HistoryRecord } from './history';
+import { baseRecordOf, recheckLive, type HistoryForm, type HistoryRecord } from './history';
 import { FINAL_POINT, type ScanHit } from './scan';
 import { enteredTrade } from './shownTrade';
 import { pipSizeOf } from './trade';
@@ -86,7 +86,7 @@ const rateOf = (status: TradeStatus, bigRun: boolean): Pick<HistoryRecord, 'stat
 });
 
 /**
- * Kopie des Handels für das Kennzeichen (Felder wie `HistoryTradeModel`). Mit `bars` (Kerzen der Zeiteinheit) rechnet `recheck` den Stand nach (auch das Wiedereinstiegs-Fenster);
+ * Kopie des Handels für das Kennzeichen (Felder wie `HistoryTradeModel`). Mit `bars` (Kerzen der Zeiteinheit) rechnet `recheckLive` den Stand nach (auch das Wiedereinstiegs-Fenster);
  * ohne Kerzen kommt der Stand aus dem Treffer. `null`, wenn der Treffer keinen eingegangenen Handel mit Eingaben hat.
  */
 export function recordOfHit(hit: ScanHit, symbol: string, bars?: readonly FormationBar[]): HistoryRecord | null {
@@ -96,7 +96,8 @@ export function recordOfHit(hit: ScanHit, symbol: string, bars?: readonly Format
   const validAt = status.entryTime + TIMEFRAME_SEC[hit.tf];
   const key = `${hit.candidate.side}|${status.entryTime}|${hit.candidate.trade!.entry}`;
   const base = baseRecordOf({ form: hit.form, tf: hit.tf, key, points: '', verdict: hit.candidate.verdict, candidate: hit.candidate, run, entryTime: status.entryTime, validAt }, symbol);
-  const rechecked = bars && bars.length > 0 ? recheck(base, bars) : null;
+  // Die letzte Kerze gilt hier als laufend (FRM-86): ein Schluss jenseits des Stops beendet das Kennzeichen nicht vorschnell; der Abgleich (`useEnteredTradesSync`) kennt die Uhr und holt es nach
+  const rechecked = bars && bars.length > 0 ? recheckLive(base, bars, bars[bars.length - 1].time) : null;
   if (rechecked) return rechecked;
   const fromHit = { ...base, ...rateOf(status, run.big !== undefined), checked_to: validAt };
   // Ein Treffer ohne Kerzen kennt das Wiedereinstiegs-Fenster nicht: nach TP2 gilt der Handel dann als noch offen (bleibt vorsichtig, der nächste Abgleich korrigiert)

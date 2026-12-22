@@ -5,7 +5,7 @@
  */
 import { toast } from '@/components/ui/animated-toast';
 import { t, type MessageKey } from '@/i18n';
-import { eventName, type AlarmNotice } from './alarm';
+import { eventName, MY_EVENTS, type AlarmEvent, type AlarmNotice } from './alarm';
 import type { HistoryBatch } from './alarmHistory';
 import { FINAL_POINT } from './scan';
 
@@ -84,9 +84,13 @@ interface Line {
   action: { label: string; hint: string } | null;
 }
 
+const isStop = (notice: AlarmNotice): boolean => notice.events.includes('stop') || notice.events.includes('myStop');
+/** Meldung eines eigenen Handels (FRM-86) */
+const isMine = (notice: AlarmNotice): boolean => notice.events.some((e) => (MY_EVENTS as readonly AlarmEvent[]).includes(e));
+
 function kindOf(notice: AlarmNotice): Line['kind'] {
-  if (notice.events.includes('stop')) return 'error';
-  return notice.events.includes('valid') ? 'success' : 'warning';
+  if (isStop(notice)) return 'error';
+  return notice.events.includes('valid') || isMine(notice) ? 'success' : 'warning';
 }
 
 /** Farbe der Sammelmeldung: nur Stops rot, gemischt neutral, ohne Stop grün */
@@ -97,13 +101,16 @@ function summaryKind(stopped: number, count: number): Line['kind'] {
 
 function lines(accountId: string, notices: AlarmNotice[], sinceOpening: boolean): Line[] {
   const overview = formationUrl(accountId);
-  const stopped = notices.filter((notice) => notice.events.includes('stop')).length;
+  const stopped = notices.filter(isStop).length;
+  // Ein Ende oder ein Ziel ist keine neue Formation: der Titel nennt dann nur die Zahl der Meldungen
+  const mine = notices.some(isMine);
+  const sinceMine = mine ? 'formation.alarm.notice.since.mine' : null;
   if (sinceOpening) {
     const count = notices.length;
-    return [{ title: t(stopped > 0 ? 'formation.alarm.notice.since.stop' : 'formation.alarm.notice.since', { count }), body: summarySymbols(notices), tag: `formation-alarm-since-${accountId}`, url: overview, kind: 'info', action: { label: t('formation.alarm.openFavorites'), hint: t('formation.alarm.openFavorites.hint') } }];
+    return [{ title: t(sinceMine ?? (stopped > 0 ? 'formation.alarm.notice.since.stop' : 'formation.alarm.notice.since'), { count }), body: summarySymbols(notices), tag: `formation-alarm-since-${accountId}`, url: overview, kind: 'info', action: { label: t('formation.alarm.openFavorites'), hint: t('formation.alarm.openFavorites.hint') } }];
   }
   if (notices.length > MAX_SINGLE_NOTICES) {
-    return [{ title: t(stopped > 0 ? 'formation.alarm.notice.many.stop' : 'formation.alarm.notice.many', { count: notices.length }), body: summarySymbols(notices), tag: `formation-alarm-many-${accountId}`, url: overview, kind: summaryKind(stopped, notices.length), action: null }];
+    return [{ title: t(stopped > 0 || mine ? 'formation.alarm.notice.many.stop' : 'formation.alarm.notice.many', { count: notices.length }), body: summarySymbols(notices), tag: `formation-alarm-many-${accountId}`, url: overview, kind: summaryKind(stopped, notices.length), action: null }];
   }
   return notices.map((notice) => ({
     title: t(eventKey(notice, 'notice'), describe(notice)),

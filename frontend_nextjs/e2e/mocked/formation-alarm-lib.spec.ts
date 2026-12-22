@@ -3,7 +3,7 @@
  * FRM-27 Alarm bei gültig und Zielpunkt, ohne Doppelmeldung
  */
 import { test, expect } from '@playwright/test';
-import { ALL_TFS, evaluateAlarm, eventName, hitKey, MEMORY_LIMIT, type AlarmRule, type AlarmSettings } from '../../src/lib/formation/alarm';
+import { ALL_TFS, evaluateAlarm, eventName, hitKey, MEMORY_LIMIT, NO_EVENTS, type AlarmRule, type AlarmSettings } from '../../src/lib/formation/alarm';
 import { parsePersonal, personalValue } from '../../src/lib/formation/alarmPersonal';
 import { parseRows, rowsValue } from '../../src/lib/formation/alarmRows';
 import { allState, effectiveRule, favoritesRule, getField, reportsNothing, setAll, setField } from '../../src/lib/formation/alarmScope';
@@ -15,7 +15,7 @@ import type { Check, CheckState, Verdict } from '../../src/lib/formation/types';
 const frm = (name: string, body: () => void) => test(name, { tag: '@FRM-27' }, body);
 
 const pt = (i: number) => ({ time: 1000 + i * 100, price: 10 + i });
-const settings: AlarmSettings = { events: { watch: false, valid: true, target: true, stop: false }, forms: ['ABCD', 'GAR', 'BAT', 'BUT', 'CRB', 'CYP', 'CDT'] };
+const settings: AlarmSettings = { events: { ...NO_EVENTS, watch: false, valid: true, target: true, stop: false }, forms: ['ABCD', 'GAR', 'BAT', 'BUT', 'CRB', 'CYP', 'CDT'] };
 
 function hit(opts: { form?: ScanFormation; tf?: 'H4' | 'H1'; verdict: Verdict; target: boolean; shift?: number }): ScanHit {
   const s = opts.shift ?? 0;
@@ -83,7 +83,7 @@ frm('Der Schlüssel bleibt gleich, wenn der Zielpunkt dazukommt', () => {
 
 frm('Abgewählte Ereignisse und Formationen melden nichts, werden aber als bekannt gemerkt', () => {
   const base = run([hit({ verdict: 'forming', target: false })], {}, true);
-  const off = run([hit({ verdict: 'valid', target: true })], base.memory, false, { ...settings, events: { watch: false, valid: false, target: true, stop: false } });
+  const off = run([hit({ verdict: 'valid', target: true })], base.memory, false, { ...settings, events: { ...NO_EVENTS, watch: false, valid: false, target: true, stop: false } });
   expect(off.notices.map((n) => n.events)).toEqual([['target']]);
   const noForm = run([hit({ form: 'GAR', verdict: 'valid', target: true })], {}, false, { ...settings, forms: ['ABCD'] });
   expect(noForm.notices).toEqual([]);
@@ -113,7 +113,7 @@ function watched(metCount: number, opts: { verdict?: Verdict; target?: boolean }
   const base = hit({ verdict: opts.verdict ?? 'forming', target: opts.target ?? false });
   return { ...base, candidate: { ...base.candidate, checks: met(metCount) } };
 }
-const watchOn: AlarmSettings = { ...settings, events: { watch: true, valid: true, target: true, stop: false } };
+const watchOn: AlarmSettings = { ...settings, events: { ...NO_EVENTS, watch: true, valid: true, target: true, stop: false } };
 const frm51 = (name: string, body: () => void) => test(name, { tag: '@FRM-52' }, body);
 
 frm51('Takip: der Eintritt meldet einmal, danach nicht mehr', () => {
@@ -163,8 +163,8 @@ frm51('Meldung trägt die Kanäle der Zeile', () => {
 
 /* ——— Zeilen der Matrix: Hepsi (drei Zustände) und Vorrang der eigenen Zeile ——— */
 
-const rule = (over: Partial<AlarmRule['events']> = {}, system = false, sound = false, telegram = false): AlarmRule => ({ events: { watch: false, valid: false, target: false, stop: false, ...over }, system, sound, telegram, tfs: { ...ALL_TFS } });
-const all = rule({ watch: true, valid: true, target: true, stop: true }, true, true, true);
+const rule = (over: Partial<AlarmRule['events']> = {}, system = false, sound = false, telegram = false): AlarmRule => ({ events: { ...NO_EVENTS, watch: false, valid: false, target: false, stop: false, ...over }, system, sound, telegram, tfs: { ...ALL_TFS } });
+const all = rule({ watch: true, valid: true, target: true, stop: true, myTp1: true, myTp2: true, myStop: true }, true, true, true);
 
 frm51('Hepsi: alle, keine oder ein Teil; gesperrte Felder zählen nicht', () => {
   expect(allState([all])).toBe('all');
@@ -184,7 +184,7 @@ frm51('Hepsi: alle, keine oder ein Teil; gesperrte Felder zählen nicht', () => 
 });
 
 frm51('Eigene Zeile hat Vorrang: auch ein Favorit nutzt dann nur seine Zeile', () => {
-  const prefs = { events: { watch: true, valid: true, target: false, stop: false }, forms: ['ABCD'] as ScanFormation[], system: true, sound: false, telegram: false, tfs: { ...ALL_TFS } };
+  const prefs = { events: { ...NO_EVENTS, watch: true, valid: true, target: false, stop: false }, forms: ['ABCD'] as ScanFormation[], system: true, sound: false, telegram: false, tfs: { ...ALL_TFS } };
   const src = { accountId: 'A', own: ['A|GBPJPY'], rules: { 'A|GBPJPY': rule({ target: true }) }, favoritesEnabled: true, favoriteSymbols: new Set(['GBPJPY', 'EURUSD']), prefs };
   // Favorit mit eigener Zeile: nur die eigene
   expect(effectiveRule('GBPJPY', src)).toEqual(rule({ target: true }));
@@ -201,8 +201,8 @@ frm51('Eigene Zeile hat Vorrang: auch ein Favorit nutzt dann nur seine Zeile', (
 
 frm51('Der Speicher nimmt alte und neue Formen: Takip fehlt = aus, Produktzeilen werden geprüft', () => {
   const legacy = parsePersonal({ active: true, events: { valid: true, target: false }, forms: ['GAR'], system: true, sound: true });
-  expect(legacy.prefs.events).toEqual({ watch: false, valid: true, target: false, stop: false });
-  expect(favoritesRule(legacy.prefs)).toEqual({ events: { watch: false, valid: true, target: false, stop: false }, system: true, sound: true, telegram: false, tfs: ALL_TFS });
+  expect(legacy.prefs.events).toEqual({ ...NO_EVENTS, watch: false, valid: true, target: false, stop: false });
+  expect(favoritesRule(legacy.prefs)).toEqual({ events: { ...NO_EVENTS, watch: false, valid: true, target: false, stop: false }, system: true, sound: true, telegram: false, tfs: ALL_TFS });
   expect(parsePersonal({ events: { watch: true } }).prefs.events.watch).toBe(true);
   const local = parseLocal(JSON.stringify({ enabled: ['A|X'], rules: { 'A|X': { events: { watch: true }, system: true }, 'A|Y': 'kaputt' }, memory: { 'A|X': { k1: { valid: true, target: false }, k2: { valid: true, target: false, watch: true }, k3: { valid: 'x', target: false } } } }));
   expect(local.rules).toEqual({ 'A|X': rule({ watch: true }, true, false) });
@@ -265,7 +265,7 @@ frm73('Hepsi berührt die Zeiteinheiten nicht; ein Zeiteinheit-Feld ändert nur 
 /* ——— Stop (FRM-85, 1222-A1): ein gültiger, eingegangener Handel endet am Stop ——— */
 
 const frm85 = (name: string, body: () => void) => test(name, { tag: '@FRM-85' }, body);
-const stopOn: AlarmSettings = { ...settings, events: { watch: false, valid: true, target: true, stop: true } };
+const stopOn: AlarmSettings = { ...settings, events: { ...NO_EVENTS, watch: false, valid: true, target: true, stop: true } };
 type Kind = 'open' | 'tp1' | 'stopped' | 'breakeven' | 'target';
 /** Treffer mit Handelsblock und Stand; `stopNow` weicht nach einem nachgezogenen Stop vom ersten Stop ab */
 const traded = (kind: Kind, over: { verdict?: Verdict; blocked?: boolean; tf?: 'H4' | 'H1' } = {}): ScanHit => {
@@ -322,7 +322,7 @@ frm85('Alte gespeicherte Werte lesen Stop als aus; Zeile und Maske tragen ihn (B
   expect(parsePersonal(personalValue(on))).toEqual(on);
   const rowsOf = (mask: number) => parseRows({ A: { rows: { X: mask } } });
   for (let mask = 0; mask < 1024; mask++) expect(rowsOf(mask).rules['A|X'].events.stop).toBe(false);
-  expect(rowsOf(1024).rules['A|X']).toMatchObject({ events: { watch: false, valid: false, target: false, stop: true }, telegram: false, tfs: ALL_TFS });
+  expect(rowsOf(1024).rules['A|X']).toMatchObject({ events: { ...NO_EVENTS, watch: false, valid: false, target: false, stop: true }, telegram: false, tfs: ALL_TFS });
   for (let mask = 0; mask < 2048; mask++) expect(rowsValue(rowsOf(mask))).toEqual({ A: { rows: { X: mask } } });
 });
 
@@ -334,4 +334,33 @@ frm85('Die Telegram-Meldung eines Stops nennt den Stop, der auslöste', () => {
   Object.assign(wick.candidate.trade!.status!, { stopBy: 'wick' });
   expect(noticeTrade(wick)?.stop).toBe(1.08);
   expect(noticeTrade(traded('open'))).toEqual({ entry: 1.1, stop: 1.09, target: 1.12 });
+});
+
+/* ——— „İşlemdekiler“ (FRM-86, 1222-A2): TP1, TP2 und Stop eigener Handel ——— */
+
+const frm86 = (name: string, body: () => void) => test(name, { tag: '@FRM-86' }, body);
+
+frm86('Alte Werte lesen „İşlemdekiler“ als aus; Zeile und Maske tragen die drei Felder (Bit 11–13)', () => {
+  expect(parsePersonal({ events: { valid: true, target: true, stop: true } }).prefs.events).toMatchObject({ myTp1: false, myTp2: false, myStop: false });
+  const on = parsePersonal({ events: { myTp1: true, myStop: true } });
+  expect(on.prefs.events).toMatchObject({ myTp1: true, myTp2: false, myStop: true });
+  expect(parsePersonal(personalValue(on))).toEqual(on);
+  const rowsOf = (mask: number) => parseRows({ A: { rows: { X: mask } } });
+  for (const old of [0, 1023, 2047]) expect(rowsOf(old).rules['A|X'].events).toMatchObject({ myTp1: false, myTp2: false, myStop: false });
+  expect(rowsOf(2048).rules['A|X'].events).toEqual({ ...NO_EVENTS, myTp1: true });
+  expect(rowsOf(4096).rules['A|X'].events).toEqual({ ...NO_EVENTS, myTp2: true });
+  expect(rowsOf(8192).rules['A|X'].events).toEqual({ ...NO_EVENTS, myStop: true });
+  for (let mask = 0; mask < 16384; mask += 7) expect(rowsValue(rowsOf(mask))).toEqual({ A: { rows: { X: mask } } });
+});
+
+frm86('Ohne Zeiteinheit meldet eine Zeile mit „İşlemdekiler“ weiter; ohne beides nichts', () => {
+  const none = { M15: false, H1: false, H4: false, D1: false };
+  expect(reportsNothing({ ...rule({ valid: true }), tfs: none })).toBe(true);
+  expect(reportsNothing({ ...rule({ myStop: true }), tfs: none })).toBe(false);
+});
+
+frm86('Name der Meldung: Stop vor TP2 vor TP1', () => {
+  expect(eventName(['myTp1'])).toBe('myTp1');
+  expect(eventName(['myTp1', 'myTp2'])).toBe('myTp2');
+  expect(eventName(['myTp1', 'myStop'])).toBe('myStop');
 });

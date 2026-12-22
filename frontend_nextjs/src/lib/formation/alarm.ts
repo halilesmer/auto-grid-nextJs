@@ -9,8 +9,15 @@
 import { FINAL_POINT, watchesHit, type ScanFormation, type ScanHit } from './scan';
 import type { Side } from './types';
 
-export type AlarmEvent = 'watch' | 'valid' | 'target' | 'stop';
-export const ALARM_EVENTS: readonly AlarmEvent[] = ['watch', 'valid', 'target', 'stop'];
+/** Stufen einer Formation: gelten für jeden Treffer, ob der Nutzer eingegangen ist oder nicht */
+export type StageEvent = 'watch' | 'valid' | 'target' | 'stop';
+export const STAGE_EVENTS: readonly StageEvent[] = ['watch', 'valid', 'target', 'stop'];
+/** „İşlemdekiler“ (FRM-86, 1222-A2): nur Handel, die der Nutzer als eingegangen gekennzeichnet hat (enteredAlarm.ts) */
+export type MyEvent = 'myTp1' | 'myTp2' | 'myStop';
+export const MY_EVENTS: readonly MyEvent[] = ['myTp1', 'myTp2', 'myStop'];
+export type AlarmEvent = StageEvent | MyEvent;
+export const ALARM_EVENTS: readonly AlarmEvent[] = [...STAGE_EVENTS, ...MY_EVENTS];
+export const NO_EVENTS: Record<AlarmEvent, boolean> = { watch: false, valid: false, target: false, stop: false, myTp1: false, myTp2: false, myStop: false };
 
 /**
  * Kanäle einer Meldung: Systemmeldung des Browsers und Ton (die Karte in der App gibt es immer).
@@ -46,6 +53,8 @@ export interface AlarmSettings {
 
 /** Name der Meldung für Texte: ein Stop geht vor (der Handel ist zu Ende); beide Stufen „gültig“ und „Zielpunkt“ → both, sonst die wichtigste Stufe */
 export function eventName(events: readonly AlarmEvent[]): 'both' | AlarmEvent {
+  // Meldung eines eigenen Handels (FRM-86): das Ende geht vor, dann das weitere Ziel
+  for (const mine of ['myStop', 'myTp2', 'myTp1'] as const) if (events.includes(mine)) return mine;
   if (events.includes('stop')) return 'stop';
   if (events.includes('valid') && events.includes('target')) return 'both';
   if (events.includes('target')) return 'target';

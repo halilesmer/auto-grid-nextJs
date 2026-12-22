@@ -2,13 +2,13 @@
  * Zeilen der Alarm-Matrix (1202-A3): „Alle Favoriten“ und je Produkt eine eigene Zeile. Reine Funktionen ohne React und Speicher.
  * Die Zeile „Alle Favoriten“ ist `prefs` (Ereignisse, Systemmeldung, Ton; Worker). Die Produktzeilen liegen je Konto im Worker (`rules`, alarmRows.ts).
  */
-import { ALARM_EVENTS, ALARM_TFS, ALL_TFS, type AlarmEvent, type AlarmRule, type AlarmTf } from './alarm';
+import { ALARM_EVENTS, ALARM_TFS, ALL_TFS, MY_EVENTS, type AlarmEvent, type AlarmRule, type AlarmTf } from './alarm';
 import type { AlarmPrefs } from './alarmPersonal';
 
 export const FAVORITES_ROW = 'favorites';
 
-/** Die Spalten der Matrix in ihrer Reihenfolge: vier Stufen (Stop seit FRM-85, hinter „Hedef“), dann drei Kanäle (Telegram seit FRM-83, hinter „Ses“) */
-export const RULE_FIELDS = ['watch', 'valid', 'target', 'stop', 'system', 'sound', 'telegram'] as const;
+/** Die Spalten der Matrix in ihrer Reihenfolge: vier Stufen, die drei Spalten „İşlemdekiler“ (FRM-86), dann drei Kanäle: Ses, Tarayıcı, Telegram (1222-A2: Tarayıcı steht neben Telegram) */
+export const RULE_FIELDS = ['watch', 'valid', 'target', 'stop', 'myTp1', 'myTp2', 'myStop', 'sound', 'system', 'telegram'] as const;
 export type RuleField = (typeof RULE_FIELDS)[number];
 
 /** Die Zeiteinheiten-Spalten (1215-A1): hinter den Kanälen; „Hepsi“ (`RULE_FIELDS`) berührt sie nie */
@@ -18,8 +18,11 @@ export const isTfField = (field: AlarmField): field is AlarmTf => (ALARM_TFS as 
 
 export const favoritesRule = (prefs: AlarmPrefs): AlarmRule => ({ events: { ...prefs.events }, system: prefs.system, sound: prefs.sound, telegram: prefs.telegram, tfs: { ...prefs.tfs } });
 
-/** Keine Zeiteinheit gewählt: die Zeile meldet nichts (Hinweis „· bildirmez“) */
-export const reportsNothing = (rule: AlarmRule): boolean => ALARM_TFS.every((tf) => !rule.tfs[tf]);
+/** Meldet die Zeile eigene Handel (FRM-86)? */
+export const reportsMine = (rule: AlarmRule): boolean => MY_EVENTS.some((e) => rule.events[e]);
+
+/** Keine Zeiteinheit gewählt: die Zeile meldet nichts (Hinweis „· bildirmez“). „İşlemdekiler“ fragt nicht nach der Zeiteinheit und meldet weiter */
+export const reportsNothing = (rule: AlarmRule): boolean => ALARM_TFS.every((tf) => !rule.tfs[tf]) && !reportsMine(rule);
 
 export function getField(rule: AlarmRule, field: AlarmField): boolean {
   if (isTfField(field)) return rule.tfs[field];
@@ -31,7 +34,7 @@ export function setField(rule: AlarmRule, field: AlarmField, on: boolean): Alarm
   return field === 'system' || field === 'sound' || field === 'telegram' ? { ...rule, [field]: on } : { ...rule, events: { ...rule.events, [field]: on } };
 }
 
-/** Die Stufe „Hepsi“: alle sieben Felder gesetzt, keins gesetzt oder ein Teil (mixed) */
+/** Die Stufe „Hepsi“: alle zehn Felder gesetzt, keins gesetzt oder ein Teil (mixed) */
 export type AllState = 'all' | 'none' | 'mixed';
 
 export function allState(rules: readonly AlarmRule[], locked: readonly RuleField[] = []): AllState {
@@ -53,7 +56,7 @@ export function parseRule(value: unknown): AlarmRule | null {
   const v = value as { events?: Record<string, unknown>; system?: unknown; sound?: unknown; telegram?: unknown };
   const events = typeof v.events === 'object' && v.events !== null ? v.events : {};
   // Alte Einträge kennen keine Zeiteinheiten: alle vier an (1215-A1)
-  return { events: { watch: events.watch === true, valid: events.valid === true, target: events.target === true, stop: events.stop === true }, system: v.system === true, sound: v.sound === true, telegram: v.telegram === true, tfs: { ...ALL_TFS } };
+  return { events: Object.fromEntries(ALARM_EVENTS.map((e) => [e, events[e] === true])) as Record<AlarmEvent, boolean>, system: v.system === true, sound: v.sound === true, telegram: v.telegram === true, tfs: { ...ALL_TFS } };
 }
 
 export interface RuleSources {

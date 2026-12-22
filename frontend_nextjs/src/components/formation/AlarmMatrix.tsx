@@ -10,14 +10,14 @@ import { useSettingsStore } from '@/store/useSettingsStore';
 import { useSettingsDialogStore } from '@/store/useSettingsDialogStore';
 import { useTelegramStore } from '@/store/useTelegramStore';
 import { useT, type MessageKey } from '@/i18n';
-import type { AlarmRule } from '@/lib/formation/alarm';
+import { MY_EVENTS, type AlarmRule } from '@/lib/formation/alarm';
 import { allState, FAVORITES_ROW, getField, reportsNothing, RULE_FIELDS, setAll, setField, TF_FIELDS, type AllState, type AlarmField } from '@/lib/formation/alarmScope';
 import { cn } from '@/lib/utils';
 
 type Alarm = ReturnType<typeof useFormationAlarm>;
 
-/** Spalten: Kapsam | Hepsi | Takip | Zorunlu şartlar | Hedef | Stop | Bildirim | Ses | Telegram | M15 | H1 | H4 | D1 (Entwurf V05, 1215-A1; Telegram FRM-83, Stop FRM-85) */
-const COLUMNS = 'grid-cols-[minmax(7rem,1fr)_3.4rem_3.6rem_3.6rem_3.6rem_3.6rem_3.6rem_3.6rem_3.8rem_3.2rem_3.2rem_3.2rem_3.2rem]';
+/** Spalten: Kapsam | Hepsi | Takip | Zorunlu şartlar | Hedef | Stop | TP1 | TP2 | Stop | Ses | Tarayıcı | Telegram | M15 | H1 | H4 | D1 (Entwurf V05, 1215-A1; Telegram FRM-83, Stop FRM-85, İşlemdekiler und Tarayıcı FRM-86) */
+const COLUMNS = 'grid-cols-[minmax(7rem,1fr)_3.2rem_3.4rem_3.8rem_3.4rem_3.2rem_3.2rem_3.2rem_3.2rem_3.2rem_3.8rem_4rem_2.9rem_2.9rem_2.9rem_2.9rem]';
 
 /** Kontrollkästchen der Matrix: drei Zustände (an, teils als Strich, aus); `hint` ist Pflicht (hooks/RULES.md §5) */
 function MatrixCheck({
@@ -90,8 +90,11 @@ const FIELD_KEY = {
   valid: 'valid',
   target: 'target',
   stop: 'stop',
-  system: 'system',
+  myTp1: 'myTp1',
+  myTp2: 'myTp2',
+  myStop: 'myStop',
   sound: 'sound',
+  system: 'system',
   telegram: 'telegram',
   M15: 'M15',
   H1: 'H1',
@@ -100,7 +103,9 @@ const FIELD_KEY = {
 } as const satisfies Record<AlarmField, string>;
 
 /** Spalten mit senkrechter Linie links: erste Spalte jeder Gruppe */
-const GROUP_START: readonly AlarmField[] = ['system', 'M15'];
+const GROUP_START: readonly AlarmField[] = ['watch', 'myTp1', 'sound', 'M15'];
+/** „İşlemdekiler“ hebt sich in der Kopfzeile ab (FRM-86) */
+const isMine = (field: AlarmField) => (MY_EVENTS as readonly AlarmField[]).includes(field);
 
 /** „· bildirmez“: keine Zeiteinheit gewählt (1215-A1.5) */
 function DeadNote({ rule, rowKey }: { rule: AlarmRule; rowKey: string }) {
@@ -376,12 +381,15 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
         )}
       </div>
       <div className="alarm-scroll overflow-x-auto rounded-lg border border-border" role="group" aria-label={t('formation.alarm.matrix.list')}>
-        <div className={cn('grid min-w-[49.4rem] items-stretch', COLUMNS)}>
+        <div className={cn('grid min-w-[55.8rem] items-stretch', COLUMNS)}>
           <span />
           <span />
-          <span className="col-span-4 px-1 pt-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('formation.alarm.group.stages')}</span>
+          <span className="col-span-4 border-l border-border px-1 pt-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('formation.alarm.group.stages')}</span>
+          <Tooltip content={t('formation.alarm.group.mine.hint')} role="presentation" className="col-span-3 border-l border-border px-1 pt-1.5 justify-center text-center text-[10px] font-bold uppercase tracking-wider text-primary">
+            <span>{t('formation.alarm.group.mine')}</span>
+          </Tooltip>
           <span className="col-span-3 border-l border-border px-1 pt-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('formation.alarm.group.channels')}</span>
-          <Tooltip content={t('formation.alarm.group.tfs.hint')} role="presentation" className="col-span-4 border-l border-border px-1 pt-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-primary">
+          <Tooltip content={t('formation.alarm.group.tfs.hint')} role="presentation" className="col-span-4 border-l border-border px-1 pt-1.5 justify-center text-center text-[10px] font-bold uppercase tracking-wider text-primary">
             <span>{t('formation.alarm.group.tfs')}</span>
           </Tooltip>
           <Head hint={t('formation.alarm.col.scope.hint')} className="justify-start">
@@ -400,7 +408,7 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
             />
           </div>
           {[...RULE_FIELDS, ...TF_FIELDS].map((field) => (
-            <Head key={field} hint={t(`formation.alarm.col.${FIELD_KEY[field]}.hint` as MessageKey)} className={GROUP_START.includes(field) ? 'border-l border-border' : undefined}>
+            <Head key={field} hint={t(`formation.alarm.col.${FIELD_KEY[field]}.hint` as MessageKey)} className={cn(GROUP_START.includes(field) && 'border-l border-border', isMine(field) && 'text-primary')}>
               {column(field)}
             </Head>
           ))}
@@ -492,6 +500,7 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
             ))}
         </div>
       </div>
+      <span className="text-xs text-muted-foreground" data-testid="alarm-mine-note">{t('formation.alarm.mine.note')}</span>
       <span className="text-xs text-muted-foreground">{t('formation.alarm.matrix.note')}</span>
     </div>
   );

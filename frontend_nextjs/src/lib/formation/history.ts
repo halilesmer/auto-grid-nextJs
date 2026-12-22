@@ -185,6 +185,27 @@ export function recheck(rec: HistoryRecord, bars: readonly FormationBar[]): Hist
   };
 }
 
+/** So lange darf eine Antwort des Workers alt sein (`TAIL_CACHE_SEC` in market_sync.py): vorher ist die letzte Kerze nicht sicher fertig */
+export const TAIL_SETTLE_SEC = 30;
+
+/**
+ * Wie `recheck`, aber mit einer womöglich laufenden letzten Kerze (FRM-86). `now` = Brokerzeit (MT5-Sekunden).
+ * Stop und Rest am Einstieg gelten erst mit dem Schluss: die laufende Kerze kann zurückkommen, ein beendeter Handel nicht. Ziele und der Not-SL
+ * lösen mit dem Docht aus, die laufende Kerze zählt dafür schon. `null`, wenn die Einstiegskerze fehlt oder noch läuft.
+ */
+export function recheckLive(rec: HistoryRecord, bars: readonly FormationBar[], now: number): HistoryRecord | null {
+  const last = bars[bars.length - 1];
+  if (!last || last.time + TIMEFRAME_SEC[rec.tf] + TAIL_SETTLE_SEC <= now) return recheck(rec, bars);
+  const closed = recheck(rec, bars.slice(0, -1));
+  if (!closed || isEnded(closed.status, closed.big_open, closed.reentry_open)) return closed;
+  // Schluss auf dem Einstieg: weder Schluss-Stop noch Rest am Einstieg noch Aktivierung des großen Ziels
+  const next = recheck(rec, [...bars.slice(0, -1), { ...last, close: rec.entry }]);
+  if (!next || next.status === closed.status || next.status === 'breakeven' || next.stop_by === 'close') return closed;
+  // TP2 in der laufenden Kerze: ob der Wiedereinstieg (nur AB=CD) offen bleibt, sagt erst ihr Schluss
+  if (next.status === 'tp12' && rec.form === 'ABCD' && !next.big_open) return { ...next, reentry_open: true, end_time: null, result_r: null };
+  return next;
+}
+
 /** Datensatz eines gezeigten Handels zum Stand beim Einstieg (noch nicht nachgerechnet; `toRecord` rechnet ihn auf Kerzen nach) */
 export function baseRecordOf(shown: ShownTrade, symbol: string, partial = false): HistoryRecord {
   const trade = shown.candidate.trade!;

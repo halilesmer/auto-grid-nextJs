@@ -20,9 +20,12 @@ import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { legSummary } from '@/lib/formation/trdPath';
 import { cn } from '@/lib/utils';
 
-/** Farbe des Stufen-Etiketts im Verlauf: Stop rot (FRM-85), gültig grün, sonst gelb */
+/** Farbe des Stufen-Etiketts im Verlauf: Stop rot (FRM-85), gültig und die Ziele eigener Handel (FRM-86) grün, sonst gelb */
 const EVENT_LOOK: Record<ReturnType<typeof eventName>, string> = {
   stop: 'border-danger/40 bg-danger/10 text-danger',
+  myStop: 'border-danger/40 bg-danger/10 text-danger',
+  myTp1: 'border-success/40 bg-success/10 text-success',
+  myTp2: 'border-success/40 bg-success/10 text-success',
   valid: 'border-success/40 bg-success/10 text-success',
   both: 'border-success/40 bg-success/10 text-success',
   target: 'border-warning/40 bg-warning/10 text-warning',
@@ -174,7 +177,7 @@ export function FormationAlarmMenu({ alarm, pastView = false, loading = false }:
       size="icon-sm"
       align="left"
       className="max-lg:mr-1"
-      panelClassName="w-[880px] max-w-[calc(100vw-1rem)]"
+      panelClassName="w-[970px] max-w-[calc(100vw-1rem)]"
       movableId="formation-alarm"
       triggerProps={{ 'data-testid': 'formation-alarm', 'data-enabled': String(active), 'data-keep': '', disabled: pastView || barLoading, ...(barLoading ? { 'aria-busy': true } : {}) }}
     >

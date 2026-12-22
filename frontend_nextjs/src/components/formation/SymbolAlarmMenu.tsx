@@ -6,7 +6,8 @@ import { ContextMenu, ContextMenuItem, ContextMenuLabel, ContextMenuSeparator } 
 import { Tooltip } from '@/components/ui/tooltip';
 import { useAlarmRules } from '@/hooks/useFormationAlarm';
 import { useT, type MessageKey } from '@/i18n';
-import { ALARM_EVENTS, type AlarmEvent, type AlarmRule } from '@/lib/formation/alarm';
+import { STAGE_EVENTS, type AlarmEvent, type AlarmRule } from '@/lib/formation/alarm';
+import { reportsMine } from '@/lib/formation/alarmScope';
 
 type Rules = ReturnType<typeof useAlarmRules>;
 
@@ -17,7 +18,7 @@ function StageItems({ events, onToggle, symbol }: { events: Record<AlarmEvent, b
   const t = useT();
   return (
     <>
-      {ALARM_EVENTS.map((event) => (
+      {STAGE_EVENTS.map((event) => (
         <ContextMenuItem key={event} checked={events[event]} keepOpen hint={t('formation.alarm.ctx.stage.hint', { symbol })} onSelect={() => onToggle(event)}>
           {t(`formation.alarm.event.${event}` as MessageKey)}
         </ContextMenuItem>
@@ -39,7 +40,8 @@ export function SymbolAlarmMenu({ x, y, symbol: raw, rules, onClose, onOpenSetti
   const [view, setView] = useState<'main' | 'stages'>('main');
   const [draft, setDraft] = useState<Record<AlarmEvent, boolean>>({ ...rules.favoritesRow.events });
   const stagesOf = (rule: AlarmRule) => {
-    const on = ALARM_EVENTS.filter((e) => rule.events[e]).map((e) => t(`formation.alarm.col.${e}` as MessageKey));
+    const on = STAGE_EVENTS.filter((e) => rule.events[e]).map((e) => t(`formation.alarm.col.${e}` as MessageKey));
+    if (reportsMine(rule)) on.push(t('formation.alarm.group.mine'));
     return on.length > 0 ? on.join(' · ') : t('formation.alarm.ctx.favorite.none');
   };
   const create = () => {

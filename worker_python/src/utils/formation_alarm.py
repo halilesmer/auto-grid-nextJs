@@ -16,6 +16,8 @@ Kural özeti:
   başarısızdır (aynı dilimdeki 30 sn'lik yeniden denemeler bir kez sayılır); 3 başarısız dilim üst üste (~45 dk) = durum `stopped` (Faz 2 mesajı
   bunu okuyacak); piyasa kapalı dilim sayılmaz; okunan bir ürün sayacı sıfırlar.
 - Hafıza ve bildirimler tek işlemde yazılır; hafıza trend/kural parmak iziyle birlikte durur (parmak izi değişirse sessiz baseline).
+- Girilen işlemler (FRM-86, `entered_alarm.py`): kullanıcının "işleme girdim" işaretleri taramadan önce TP1/TP2/Stop için kontrol edilir; "İşlemdekiler" Stop'u
+  açık bir işlemin Stop aşaması ayrıca bildirilmez.
 Hesap numarası loga ve duruma yazılmaz (durumda kısaltılmış özet kimliği).
 """
 from __future__ import annotations
@@ -31,7 +33,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 
 from src.utils import formation_alarm_db as db
-from src.utils import telegram_bot, telegram_db
+from src.utils import entered_alarm, telegram_bot, telegram_db
 from src.utils.worker_obs import obs_log
 
 TICK_SEC = 30
@@ -104,6 +106,8 @@ class _User:
         self.trend_raw = None
         self.rules_raw = None
         self.locale: str | None = None
+        self.accounts: list[str] = []  # alarm satırı olan, erişilebilen hesaplar
+        self.entered_stops: list[str] = []  # Stop'u "İşlemdekiler" ile bildirilen işlemler (FRM-86)
         self.tg_accounts: set[str] = set()  # Telegram-Kanalı açık satırı olan hesaplar (kesinti mesajı için)
         self.readable = True
         self.active = True
@@ -124,6 +128,9 @@ class FormationAlarmWorker:
         self._limit = limit
         self._done: dict[tuple[str, str, str], int] = {}  # (kullanıcı, hesap, ürün) -> işlenen M15 dilimi
         self._tf_cache: dict[tuple[str, str, str], tuple[int, int, int, list]] = {}
+        self._entered_done: dict[tuple[str, str], int] = {}  # (kullanıcı, işlem anahtarı) -> kontrol edilen M15 dilimi
+        self._entered_failing: dict[tuple[str, str], int] = {}  # ilk hesabın mumları bu dilimden beri okunamıyor
+        self._entered_stop: set[tuple[str, str]] = set()  # Stop'u "İşlemdekiler" bildiren, okunabilen işlemler
         self._tail: dict[tuple[str, str], tuple[int, str, float]] = {}  # (hesap, ürün) -> (dilim, sonuç, kontrol zamanı)
         self._status: dict = {"enabled": True, "ticks": 0, "last_tick_at": None, "last_turn_ms": None, "users": {}}
         self._recent: deque[dict] = deque(maxlen=RECENT_NOTICES)
@@ -236,6 +243,7 @@ class FormationAlarmWorker:
             # A1.9: her turda erişim; hesap yoksa ya da sunucusu yoksa (mumlar sunucuya aittir) satır atlanır
             if account is None or not str(account.get("server") or "").strip() or not can_access_account(principal, str(acc_id)):
                 continue
+            user.accounts.append(str(acc_id))
             own = entry.get("rows")
             symbols = sorted(s for s in own if isinstance(s, str)) if isinstance(own, dict) else []
             if (entry.get("fav") is True and isinstance(alarm, dict) and alarm.get("telegram") is True) or (
@@ -332,6 +340,9 @@ class FormationAlarmWorker:
                     clocks[acc_id] = self._clock(acc_id, str(accounts[acc_id].get("server") or ""), now)
                 server_now, offset = clocks[acc_id]
                 return server_now, offset, int(server_now // SLOT_SEC) * SLOT_SEC
+
+            # Önce girilen işlemler: sonuçları, taramanın hangi Stop'u ayrıca bildirmeyeceğini söyler
+            entered_alarm.check(self, users, accounts, clock)
 
             for user in users:
                 if not user.readable or not user.products:
@@ -448,27 +459,31 @@ class FormationAlarmWorker:
                 return
             for u in todo:
                 note(u.uid, acc_id, True)
-                out = svc.call("evaluate", accountId=acc_id, symbol=symbol, prefs=u.prefs, favoriteSymbols=u.favorites.get(acc_id, []), hits=scan["hits"], memory=memories[u.uid])
+                out = svc.call("evaluate", accountId=acc_id, symbol=symbol, prefs=u.prefs, favoriteSymbols=u.favorites.get(acc_id, []), hits=scan["hits"], memory=memories[u.uid], enteredStops=u.entered_stops)
                 if out["ruled"]:
                     notices = out["notices"]
                     batch = "many" if len(notices) > MAX_SINGLE_NOTICES else "single"
-                    tg_extra = self._notice_extra(u.uid, account, server_now, notices, self._turn_key)
-                    written: list[int] = []
-
-                    def capture(conn, ids, _tg=tg_extra, _box=written):
-                        _box.extend(ids)
-                        if _tg is not None:
-                            _tg(conn, ids)
-
-                    db.save_result(u.uid, acc_id, scope, pkey, out["memory"], notices, batch, extra=capture)
-                    _push_notices(u.uid, acc_id, written)  # FRM-84: nach dem Commit; die Verbindungen des Benutzers bekommen die Karte
-                    for n in notices:
-                        self._recent.append({"user": u.uid, "account": account_label(acc_id), "symbol": n["symbol"], "form": n["form"], "tf": n["tf"], "side": n["side"], "events": n["events"], "at": int(time.time())})
+                    self._deliver(u.uid, account, acc_id, server_now, notices, lambda extra, _out=out, _u=u: db.save_result(_u.uid, acc_id, scope, pkey, _out["memory"], notices, batch, extra=extra))
                 self._done[(u.uid, acc_id, symbol)] = slot
         except ScanServiceError as exc:
             obs_log.warning("[formation-alarm] scan service: %s", exc)  # Deno hatası mum sorunu değildir: sayaç artmaz, bir sonraki kontrolde yeniden
         except Exception as exc:  # noqa: BLE001
             obs_log.warning("[formation-alarm] product failed: %s", type(exc).__name__)  # nur der Typ: Fehlertexte können eine Kontonummer tragen
+
+    def _deliver(self, uid: str, account: dict, acc_id: str, server_now: float, notices: list[dict], save) -> None:
+        """Hafıza + geçmiş + Telegram kuyruğu tek işlemde (`save(extra)`), sonra WebSocket ve durum listesi."""
+        tg_extra = self._notice_extra(uid, account, server_now, notices, self._turn_key)
+        written: list[int] = []
+
+        def capture(conn, ids):
+            written.extend(ids)
+            if tg_extra is not None:
+                tg_extra(conn, ids)
+
+        save(capture)
+        _push_notices(uid, acc_id, written)  # FRM-84: nach dem Commit; die Verbindungen des Benutzers bekommen die Karte
+        for n in notices:
+            self._recent.append({"user": uid, "account": account_label(acc_id), "symbol": n["symbol"], "form": n["form"], "tf": n["tf"], "side": n["side"], "events": n["events"], "at": int(time.time())})
 
     @staticmethod
     def _notice_extra(uid: str, account: dict, server_now: float, notices: list[dict], turn_key: str):

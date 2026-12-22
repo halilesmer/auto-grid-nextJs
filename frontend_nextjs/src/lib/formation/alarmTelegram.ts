@@ -6,7 +6,7 @@
  */
 import { DEFAULT_LOCALE, isLocale, type Locale } from '@/i18n/config';
 import { translate, type MessageKey } from '@/i18n/translate';
-import { eventName, hitKey, type AlarmEvent, type AlarmNotice } from './alarm';
+import { eventName, hitKey, MY_EVENTS, type AlarmEvent, type AlarmNotice } from './alarm';
 import type { ScanFormation, ScanHit } from './scan';
 
 export type TelegramKind = 'notice' | 'many' | 'outage_stopped' | 'outage_resumed' | 'test' | 'linked' | 'unlinked' | 'help';
@@ -134,13 +134,14 @@ export function formatTelegram(job: TelegramJob): TelegramMessage {
       const items = Array.isArray(job.items) ? job.items.filter((it) => it && typeof it.symbol === 'string') : [];
       if (items.length > 0) {
         // A3.8: Liste, jede Zeile ein Link. Reiner Text (kein parse_mode): Telegram macht die Adressen selbst antippbar, ein Produktname kann nichts einschleusen
-        const stopped = (it: (typeof items)[number]) => Array.isArray(it.events) && it.events.includes('stop');
+        // FRM-86: „TP1“ und „Stop“ eines eigenen Handels tragen ihren Namen wie der Stop der Stufe
+        const named = (it: (typeof items)[number]) => Array.isArray(it.events) && it.events.some((e) => e === 'stop' || (MY_EVENTS as readonly string[]).includes(e));
         // FRM-85: ein Stop ist keine neue Formation; dann nennt der Titel nur die Zahl der Meldungen
-        const lines = [t(items.some(stopped) ? 'formation.alarm.notice.many.stop' : 'formation.alarm.notice.many', { count })];
+        const lines = [t(items.some(named) ? 'formation.alarm.notice.many.stop' : 'formation.alarm.notice.many', { count })];
         if (name) lines.push(t('formation.alarm.telegram.account', { name }));
         if (Number.isFinite(job.brokerTime)) lines.push(t('formation.alarm.telegram.time', { time: brokerClock(job.brokerTime as number) }));
         for (const it of items.slice(0, LISTED_ITEMS)) {
-          lines.push('', `${it.symbol} · ${t(`formation.form.${it.form}`)} ${t(`formation.side.${it.side}`)} · ${it.tf}${stopped(it) ? ` · ${t('formation.alarm.history.event.stop')}` : ''}`);
+          lines.push('', `${it.symbol} · ${t(`formation.form.${it.form}`)} ${t(`formation.side.${it.side}`)} · ${it.tf}${named(it) ? ` · ${t(`formation.alarm.history.event.${eventName(it.events!)}`)}` : ''}`);
           const url = chartUrl(job.appUrl, it.entry);
           if (url) lines.push(url);
         }
