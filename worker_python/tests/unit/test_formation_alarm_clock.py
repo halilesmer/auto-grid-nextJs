@@ -44,10 +44,13 @@ def test_weekend_memory_with_a_stale_tick_does_not_move_the_alarm_clock():
     log_rows(TRUE, now - 4 * DAY, now - 2 * DAY)  # Freitag und davor
     market._last_clock[ACC] = ({"offset_sec": BOGUS, "reliable": True}, time.monotonic())
 
+    # Çağrının hemen önü ve arkası: kayıtların yazılma süresi (yavaş CI'da > 1 sn) ölçüme girmez
+    before = time.time()
     server_now, offset = clock(now)
+    after = time.time()
 
     assert offset == TRUE
-    assert abs(server_now - (now + TRUE)) < 1
+    assert before + TRUE <= server_now <= after + TRUE
 
 
 def test_a_short_burst_of_stale_offsets_in_the_log_does_not_win():

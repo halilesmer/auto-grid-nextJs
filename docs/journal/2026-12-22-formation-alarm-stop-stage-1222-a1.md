@@ -36,6 +36,9 @@ Halil asked for a "Stop" stage beside "Hedef" in the formation alarm, with a not
 ## Measurement
 A trial on 8 of 110 formation fixtures (last 60 candles, one search for each candle) had 8 stops. Each stop was visible in exactly 1 candle, with a key that was already known. 5 of the 8 formations were valid. The other 3 were still forming and give no notice.
 
+## CI
+The worker job failed on `test_weekend_memory_with_a_stale_tick_does_not_move_the_alarm_clock` (FRM-81, PR 897): the difference was 1.26 s and the limit was 1 s. The test took its start time before it wrote 576 log rows, so it also measured the database. Now the test takes the time immediately before and after the call and has no fixed limit.
+
 ## Open
 - **A missed M15 slot.** A stop is visible for one candle of its time frame. If the worker cannot read a product during a full M15 candle (outage, restart), the stop of an M15 formation in that candle gives no notice. H1, H4 and D1 have 4 or more searches for each candle. A repair must keep the open trade in the memory and calculate its status again from the candles (`recheck` in `history.ts`).
 - **Two trades in one candle.** The scan shows one candidate for each formation and time frame. If a trade stops in the same candle in which a new trade of the same formation and time frame enters, the scan shows the new trade (`sameCandle` in `xabcd.ts` and `tradeSelect.ts`). The stop then gives no notice. The frequency is not measured. The repair is the same as for the missed M15 slot.
