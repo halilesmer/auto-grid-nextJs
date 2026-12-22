@@ -2,8 +2,8 @@
 date: 2026-12-19
 author: Claude
 type: plan
-status: open
-pr: []
+status: done
+pr: [888, 889, 891, 892, 894, 896, 897]
 features: [FRM-30]
 areas: [worker, frontend, tests, ops]
 ---
@@ -228,7 +228,7 @@ Rejected:
 | First real notice (2026-12-22, 08:19 UTC) | One turn: 14 products, 117.8 s (approx. 8.4 s for each product), not longer than the M15 slot. 20 notices in the history. Telegram: one summary message (20 notices, rows `merged`) and one message "alarm runs again". The project owner received both. |
 | Turn time | 117.8 s for 14 products on the VPS. The Deno `scan` command takes 1.7 s to 5.7 s for each product. |
 | Button "Grafikte aç" | On the public app, a link of the summary opens the correct product, form and timeframe (project owner, 2026-12-22). Local check: `/chart?alarm=12` opens EURCAD, CDT, H4. |
-| Card "since the last opening" | FIXME |
+| Card "since the last opening" | The app was closed with entry 29 as the last seen entry. Entries 30 to 32 came at 14:00 to 14:02 UTC. After the app opened, the card showed "Son açılıştan beri: 3 formasyon" and the last seen entry became 32 (2026-12-22). |
 
 ### Defect found in F6
 
@@ -237,6 +237,8 @@ After the market opened, the alarm was silent for about 34 hours (until Tuesday 
 Root cause: `/clock` measured the broker offset on Sunday from the last tick of Friday (-34.5 h, the correct value is +2 h) and kept it in memory without an age limit. The alarm used this value first, so it read the closed weekend in the open market. A new `/clock` request on Tuesday replaced the value, and the next turn worked. The weekend itself did not count as an outage.
 
 Fix (PR 897): the alarm uses the most frequent offset of the last 7 days from `broker_offset_log`. Details: `2026-12-22-formation-alarm-stale-broker-offset-1219-a1.md`.
+
+Check after the fix (VPS v0.7.936, 2026-12-22): `last_ok` moved from the 12:30 UTC slot to the 12:45 UTC slot, state `ok`, 0 failures.
 
 Not part of this plan: the candle reader of another account fails with `UnicodeEncodeError` (the Windows console cannot write the red circle emoji).
 
@@ -257,3 +259,5 @@ Not part of this plan: the candle reader of another account fails with `UnicodeE
 - [ ] The candle reader of one account fails with `UnicodeEncodeError` on the Windows console (see "Defect found in F6").
 - [ ] `/rates`, `/coverage` and `/clock` still use the `/clock` memory. The chart can show a wrong broker time on a weekend.
 - [ ] The fast candle reader waits 2 s, but an empty range costs 2 retries of 1 s. An empty end piece always times out.
+- [ ] Manual checks that are not done: `/stop` in Telegram (FRM-82); two devices at the same time, and "clear history" on both (FRM-84). The catalog entries FRM-80 to FRM-84 are not signed.
+- [ ] "Alarm stopped" when an MT5 terminal is closed was not tested with a real terminal. The message was seen live only because of the clock defect.
