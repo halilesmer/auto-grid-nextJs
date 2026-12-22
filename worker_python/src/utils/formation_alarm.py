@@ -108,6 +108,8 @@ class _User:
         self.locale: str | None = None
         self.accounts: list[str] = []  # alarm satırı olan, erişilebilen hesaplar
         self.entered_stops: list[str] = []  # Stop'u "İşlemdekiler" ile bildirilen işlemler (FRM-86)
+        self.orders: dict[tuple[str, str], list[dict]] = {}  # (hesap, ürün) -> bu taramada aranan emir işaretleri (1222-A6.2)
+        self.order_products: list[tuple[str, str]] = []  # yalnız emir için taranan ürünler (aşama bildirimi ve kesinti sayacı yok)
         self.tg_accounts: set[str] = set()  # Telegram-Kanalı açık satırı olan hesaplar (kesinti mesajı için)
         self.readable = True
         self.active = True
@@ -131,6 +133,8 @@ class FormationAlarmWorker:
         self._entered_done: dict[tuple[str, str], int] = {}  # (kullanıcı, işlem anahtarı) -> kontrol edilen M15 dilimi
         self._entered_failing: dict[tuple[str, str], int] = {}  # ilk hesabın mumları bu dilimden beri okunamıyor
         self._entered_stop: set[tuple[str, str]] = set()  # Stop'u "İşlemdekiler" bildiren, okunabilen işlemler
+        self._order_asked: set[tuple[str, str]] = set()  # (kullanıcı, emir anahtarı): işaretten sonra hemen arandı
+        self._order_bad: dict[tuple[str, str], int] = {}  # (hesap, ürün) -> emir taramasında okunamadığı son dilim
         self._tail: dict[tuple[str, str], tuple[int, str, float]] = {}  # (hesap, ürün) -> (dilim, sonuç, kontrol zamanı)
         self._status: dict = {"enabled": True, "ticks": 0, "last_tick_at": None, "last_turn_ms": None, "users": {}}
         self._recent: deque[dict] = deque(maxlen=RECENT_NOTICES)
@@ -345,7 +349,7 @@ class FormationAlarmWorker:
             entered_alarm.check(self, users, accounts, clock)
 
             for user in users:
-                if not user.readable or not user.products:
+                if not user.readable or not (user.products or user.order_products):
                     continue
                 try:
                     ckey = json.dumps([user.trend_raw, user.rules_raw], sort_keys=True, default=str)
@@ -356,7 +360,7 @@ class FormationAlarmWorker:
                     obs_log.warning("[formation-alarm] prepare failed: %s", exc)
                     continue
                 preps[user.uid] = prep
-                for acc_id, symbol in user.products:
+                for acc_id, symbol in [*user.products, *user.order_products]:
                     if self._done.get((user.uid, acc_id, symbol)) == clock(acc_id)[2]:
                         continue
                     groups.setdefault((acc_id, symbol, prep["key"]), []).append(user)
@@ -436,15 +440,23 @@ class FormationAlarmWorker:
 
         server_now, offset, slot = clk
         scope = f"{acc_id}|{symbol}"
+        extra = {u.uid for u in members if (acc_id, symbol) in u.order_products}  # yalnız emir için (1222-A6.2)
+
+        def unread(who: list) -> None:
+            if any((acc_id, symbol) in u.orders for u in who):
+                self._order_bad[(acc_id, symbol)] = slot
+            for u in who:
+                if u.uid not in extra:
+                    note(u.uid, acc_id, False)
+
         try:
             memories = {u.uid: db.get_memory(u.uid, scope, pkey) for u in members}
             tail = self._read_tail(account, acc_id, symbol, slot, now)
             if tail == "failed":
-                for u in members:
-                    note(u.uid, acc_id, False)
+                unread(members)
                 return
             # Piyasa kapalı (bu dilimde yeni M15 mumu yok): hafızası olan ürün taranmaz, sayaç artmaz
-            todo = [u for u in members if tail == "fresh" or memories[u.uid] is None]
+            todo = [u for u in members if tail == "fresh" or (memories[u.uid] is None and u.uid not in extra)]
             if not todo:
                 return
             read = self._read_symbol(account, acc_id, symbol, server_now, offset, slot)
@@ -454,10 +466,15 @@ class FormationAlarmWorker:
                 scan = svc.call("scan", symbol=symbol, to=read["to"], trend=prep["trend"], rules=prep["rules"], pages=read["pages"])
             if read is None or scan["gap"] is not None:
                 # Okunamayan mum: karşılaştırma yok, hafıza korunur, sayaç artar
-                for u in todo:
-                    note(u.uid, acc_id, False)
+                unread(todo)
                 return
+            self._order_bad.pop((acc_id, symbol), None)
             for u in todo:
+                watched = entered_alarm.watch_orders(svc, u, acc_id, symbol, scan["hits"])
+                if u.uid in extra:
+                    if watched:
+                        self._done[(u.uid, acc_id, symbol)] = slot
+                    continue
                 note(u.uid, acc_id, True)
                 out = svc.call("evaluate", accountId=acc_id, symbol=symbol, prefs=u.prefs, favoriteSymbols=u.favorites.get(acc_id, []), hits=scan["hits"], memory=memories[u.uid], enteredStops=u.entered_stops)
                 if out["ruled"]:
@@ -542,7 +559,7 @@ class FormationAlarmWorker:
                 keep = {f"{a}|{s}" for a, s in user.products}
                 for acc_id in db.memory_accounts(user.uid) | {a for a, _ in user.products}:
                     db.prune_memory(user.uid, acc_id, keep)
-                live = set(user.products)
+                live = {*user.products, *user.order_products}
                 for key in [k for k in self._done if k[0] == user.uid and (k[1], k[2]) not in live]:
                     del self._done[key]
             except Exception as exc:  # noqa: BLE001
