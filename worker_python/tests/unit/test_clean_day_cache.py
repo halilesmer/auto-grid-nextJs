@@ -4,6 +4,7 @@ import random
 
 import pytest
 
+from src.utils import clean_days
 from src.utils import market_db as db
 from src.utils import market_sync as ms
 
@@ -23,6 +24,7 @@ class Broker:
         rnd = random.Random(seed)
         self.m5 = {}
         self.hidden: set[int] = set()  # Tage, die das Terminal noch nicht geladen hat
+        self.m5_from = START  # erste M5-Kerze, die das Terminal hat
         self.now = START + (DAYS - 1) * DAY + 10 * 3600 + 300
         self.calls = []
         p = 0.85
@@ -43,7 +45,7 @@ class Broker:
     def bars(self, tf_sec):
         out: dict[int, dict] = {}
         for t in sorted(self.m5):
-            if t > self.now or (tf_sec == 300 and t - t % DAY in self.hidden):
+            if t > self.now or (tf_sec == 300 and (t < self.m5_from or t - t % DAY in self.hidden)):
                 continue
             r, k = self.m5[t], t - t % tf_sec
             if k not in out:
@@ -205,7 +207,6 @@ def test_neuer_brokertag_nimmt_die_schnelle_spur(broker):
 def test_wiederherstellung_leert_den_speicher(broker):
     for _ in range(2):
         check(broker, "D1", START, END)
-    from src.utils import clean_days
     assert clean_days.size() > 0
     backup = db.backup("t")
     db.restore(backup)
@@ -226,3 +227,33 @@ def test_alte_antwort_mit_laufender_kerze_wird_nicht_gemerkt(broker):
     ms.get_rates(ACC, SYM, "M5", last - 3600, END + DAY)  # ein anderer Abruf speichert die fertige Kerze
     ms.get_rates(ACC, SYM, "D1", START + DAY, END, clean=True)
     check(broker, "D1", START, END)
+
+
+def test_tage_ohne_mt5_geschichte_bleiben_gemeldet(broker):
+    """Vor der ersten M5-Kerze ist nichts verfügbar: jede Anfrage meldet das, auch wenn andere Tage gemerkt sind."""
+    first = START + 7 * DAY
+    broker.m5_from = first
+    for _ in range(3):
+        res = check(broker, "H4", START, END)
+        assert [(m["from"], m["to"], m["reason"]) for m in res["clean_missing"]] == [(START, START + 5 * DAY, "unavailable")]
+    assert clean_days.size() > 0
+
+
+def test_voller_speicher_wirft_den_am_laengsten_ungenutzten_tag(monkeypatch):
+    clean_days.clear()
+    monkeypatch.setattr(clean_days, "MAX_CANDLES", 6)
+    scope, since = ("x",), clean_days.stamp()
+    for d in range(3):
+        clean_days.put(scope, 86400, 1, d * DAY, {d * DAY: (0, None, None, None, None)}, since)
+    clean_days.put(scope, 86400, 1, 0, {0: (0, None, None, None, None)}, since)  # ersetzt, zählt nicht doppelt
+    assert clean_days.size() == 3
+    assert clean_days.get(scope, 86400, 1, DAY) is not None  # benutzt: Tag 2 ist jetzt der älteste
+    clean_days.put(scope, 86400, 1, 3 * DAY, {}, since)
+    assert [clean_days.get(scope, 86400, 1, d * DAY) is not None for d in range(4)] == [True, True, False, True]
+
+
+def test_rechnung_aus_der_zeit_vor_dem_leeren_zaehlt_nicht():
+    since = clean_days.stamp()
+    clean_days.clear()
+    clean_days.put(("x",), 86400, 1, 0, {}, since)
+    assert clean_days.size() == 0

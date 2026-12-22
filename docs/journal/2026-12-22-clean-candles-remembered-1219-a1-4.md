@@ -19,7 +19,7 @@ Halil, 2026-12-22, decision 1219-A1.4.1 = A: the worker keeps the calculation. C
 ## Solution
 | File | Change |
 |---|---|
-| `worker_python/src/utils/clean_days.py` | New. Memory of the M5 part of each candle, per broker day. Limit 300,000 candles, the oldest days go first. |
+| `worker_python/src/utils/clean_days.py` | New. Memory of the M5 part of each candle, per broker day. Limit 600,000 candles, the days that were not used for the longest time go first. Measured: about 200 bytes per candle, so at most about 120 MB. One alarm product needs about 10,000 candles (14 products about 28 MB, 50 products about 100 MB). |
 | `worker_python/src/utils/market_sync.py` | `clean_columns` is split into `clean_parts` (depends only on M5) and `merge_clean` (raw candle + M5 part). `add_clean_columns` reads only the days that are not in the memory. |
 | `worker_python/src/utils/market_db.py` | `store_rates` drops the remembered days that it writes. `restore` empties the memory. |
 

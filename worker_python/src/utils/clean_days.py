@@ -13,7 +13,7 @@ import threading
 from collections import OrderedDict
 
 DAY_SEC = 86400
-MAX_CANDLES = 300_000  # älteste Tage fallen zuerst heraus
+MAX_CANDLES = 600_000  # ~200 Byte je Kerze (höchstens ~120 MB); 50 Alarm-Produkte brauchen ~500.000. Älteste Tage fallen zuerst heraus
 
 _lock = threading.Lock()
 _days: OrderedDict[tuple, dict[int, tuple]] = OrderedDict()  # (scope, tf_sec, point, Tag) → {Kerzenzeit: Anteil}
