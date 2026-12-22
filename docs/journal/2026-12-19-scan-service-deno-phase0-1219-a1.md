@@ -2,8 +2,8 @@
 date: 2026-12-19
 author: Claude
 type: feature
-status: open
-pr: []
+status: done
+pr: [889]
 features: [FRM-80]
 areas: [worker, frontend, tests]
 ---
@@ -45,5 +45,5 @@ The browser and the service call the same functions (`mergePages`, `scanFromCand
 The first test run took 200 s. The cause was load: `npm ci` and other tests ran at the same time. Alone, the golden run takes 43 to 49 s (Deno 2.9.7 from Homebrew: 45 s). The first run in an empty `DENO_DIR` compiles the TypeScript once. Each test run starts Deno once, so there is no process cost per scan.
 
 ## Open points
-- [ ] The coordinator checks the VPS: `GET /api/system/scan-service` shows `deno_found`; `POST /api/system/scan-service/measure` gives times for one product.
-- [ ] Windows is not tested here: `CREATE_NO_WINDOW` and the path `Scripts\deno.exe` are only checked by reading the package code.
+- [x] (2026-12-22: state `ready`, Deno 2.9.9, 0 restarts) The coordinator checks the VPS: `GET /api/system/scan-service` shows `deno_found`; `POST /api/system/scan-service/measure` gives times for one product.
+- [x] (2026-12-22: the service runs on the Windows VPS) Windows is not tested here: `CREATE_NO_WINDOW` and the path `Scripts\deno.exe` are only checked by reading the package code.
