@@ -3,7 +3,7 @@ date: 2026-12-19
 author: Claude
 type: plan
 status: done
-pr: [888, 889, 891, 892, 894, 896, 897]
+pr: [888, 889, 891, 892, 894, 896, 897, 899]
 features: [FRM-30]
 areas: [worker, frontend, tests, ops]
 ---
