@@ -3,7 +3,7 @@ date: 2026-12-22
 author: Claude
 type: fix
 status: done
-pr: []
+pr: [897]
 features: [FRM-81]
 areas: [worker, tests]
 ---
@@ -14,7 +14,7 @@ areas: [worker, tests]
 The live check of phase 6 (VPS, account `acc-1e48c4`) found two defects:
 
 1. The outage state became `stopped` on Sunday night. The key of the Telegram message had a slot from Saturday noon (broker time), but the message was written 36.5 h later.
-2. In the open market, from Sunday night to Tuesday morning (about 34 h), the alarm counted nothing: no success, no failure, no notice. Every turn read 14 products with `get_rates <symbol> M15 bars=0`. The first turn after a `/api/market/{id}/clock` request of the coordinator worked at once (20 notices, `resumed`).
+2. In the open market, from Sunday night to Tuesday morning (about 34 h), the alarm had no success and sent no notice. The outage counter increased to 137 slots (34.25 h). Every turn read 14 products with `get_rates <symbol> M15 bars=0`. The first turn after a `/api/market/{id}/clock` request of the coordinator worked at once (20 notices, `resumed`).
 
 ## Root cause (measured on the VPS, read-only)
 The alarm calculates the M15 slot from the broker clock (`_clock_now`). `_clock_now` uses the offset in the memory of `/clock` first, then the last row of `broker_offset_log`.
@@ -23,7 +23,7 @@ An offset is "reliable" when the raw difference (tick time − UTC) is within 12
 
 - `broker_offset_log` has rows from Friday close to Monday open with offsets from −37800 to −169200 (each value about 40–330 rows in one short burst). The real offset is 7200. From the log history (157 565 rows), the same burst occurs on each weekend and in daily breaks (5400, 3600).
 - The offset −124200 was logged last at 1797762659 (Sunday about 10:30 UTC). The slot in the `stopped` key (1797682500) and the time of the message (1797806740) give an alarm offset between −124240 and −123340. Thus the alarm used −124200. This value came from the memory of `/clock` (a request on Sunday). The memory has no age limit and has priority over the log, so it stayed until the next `/clock` measurement on Tuesday.
-- With this offset the alarm slot was 34.5 h behind. In the open market the alarm read the weekend range: the tail read was empty (`closed`, no count) or the fast reader timed out (`failed`). The `stopped` message had `failures: 3`: the count started at the real market open. The last counted slot (1797803100, "Sunday 21:45") is Tuesday 08:15 UTC in real time, directly before the coordinator's `/clock` request.
+- With this offset the alarm slot was 34.5 h behind. In the open market the alarm read the weekend range: the fast reader timed out (`failed`, one count for each slot) or the tail read was empty (`closed`, no count). The `stopped` message had `failures: 3`: the count started at the real market open. The last counted slot (1797803100, "Sunday 21:45") is Tuesday 08:15 UTC in real time, directly before the coordinator's `/clock` request.
 
 Defect 1 and defect 2 have the same cause. A weekend with a correct clock does not count: nothing was counted from Friday close until the real market open.
 

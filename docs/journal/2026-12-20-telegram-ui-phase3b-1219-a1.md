@@ -2,8 +2,8 @@
 date: 2026-12-20
 author: Claude
 type: feature
-status: open
-pr: []
+status: done
+pr: [894]
 features: [FRM-83]
 areas: [frontend, worker, tests, docs]
 ---
