@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test';
 import { FormationContext } from '../../src/lib/formation/context';
 import { layoutDArrow } from '../../src/lib/formation/dArrow';
 import { openTargetOf } from '../../src/lib/formation/drawingLayout';
+import { separateLabels } from '../../src/lib/formation/labelFit';
 import { DEFAULT_ENTRY_SETTINGS } from '../../src/lib/formation/entrySettings';
 import { parseFixture } from '../../src/lib/formation/fixture';
 import { scanFormations } from '../../src/lib/formation/scan';
@@ -83,4 +84,44 @@ test('Harmonik mit offenem Handel: Zielpfeil und zugleich das Etikett „açık�
   expect(m.goal).toBeTruthy();
   expect(m.arrow).toBeTruthy();
   expect(m.tag?.sub).toBe('formation.dArrow.tag.open');
+});
+
+/** Harmonik mit offenem Handel (Punkt D an K gesetzt) */
+function harmonicOpen(x: (t: number, lastTime: number) => number | null, pips = true) {
+  const { c, last } = libAt('lib-swing-h4-01', 1760947200);
+  const y = (p: number) => 300 - ((p - last.close) / last.close) * 20000;
+  return layoutDArrow({
+    candidate: { ...c, points: { ...c.points, D: c.points.K! } }, form: 'GAR', width: 900, lastBar: { time: last.time, close: last.close }, barSec: H4, pip: 0.01,
+    x: (t) => x(t, last.time), y, text: (key) => key, fmt: String, ratio: String, pips: String, ruleName: (id) => id,
+    opts: { ...DEFAULT_ENTRY_SETTINGS, status: 'tag', pips },
+  })!;
+}
+const linear = (t: number, lastTime: number) => 600 + ((t - lastTime) / H4) * 10;
+
+test('Harmonik: das Etikett behält seinen eigenen Hinweis, der Pfeil den des Ziels', { tag: '@FRM-71' }, () => {
+  const m = harmonicOpen(linear);
+  expect(m.tip.title).toBe('formation.dArrow.tip.goal.title');
+  expect(m.tagInfo?.title).toBe('formation.dArrow.tip.open.title');
+});
+
+test('Harmonik ohne x-Stelle für den Zielring (erste Kerze nach dem Wochenende): das Etikett bleibt', { tag: '@FRM-71' }, () => {
+  const m = harmonicOpen((t, lastTime) => (t > lastTime ? null : linear(t, lastTime)));
+  expect(m.goal ?? null).toBeNull();
+  expect(m.tag?.sub).toBe('formation.dArrow.tag.open');
+});
+
+test('Harmonik mit Zielpfeil: das Etikett weicht festen Kästen aus', { tag: '@FRM-71' }, () => {
+  const m = harmonicOpen(linear);
+  const out = separateLabels(m, [], 600);
+  expect(out.model!.tag!.avoid).toContainEqual(expect.objectContaining({ w: 12, h: 12 }));
+});
+
+test('Veto ohne Pip-Text: das Abzeichen nennt nur „veto“', { tag: '@FRM-71' }, () => {
+  const { c, last } = libAt('lib-gone-h4-01', 1763064000);
+  const m = layoutDArrow({
+    candidate: c, form: 'LIB', width: 900, lastBar: { time: last.time, close: last.close }, barSec: H4, pip: 0.0001,
+    x: (t) => linear(t, last.time), y: (p) => 300 - ((p - last.close) / last.close) * 20000, text: (key) => key, fmt: String, ratio: String, pips: String, ruleName: (id) => id,
+    opts: { ...DEFAULT_ENTRY_SETTINGS, pips: false },
+  })!;
+  expect(m.goal!.badge!.text).toBe('formation.dArrow.vetoOnly');
 });

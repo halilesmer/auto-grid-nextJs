@@ -25,5 +25,6 @@ The first design showed the normal arrow red and solid. The default settings are
 ## Open points
 
 - Halil checks the look by eye on a live veto trade.
-- With the badge off ("pip text beside the arrow"), only the dots and the opacity mark the veto.
+- A large-target AB=CD in state `tp12` can still run toward the big target. It has no arrow and no entry tag (the tag had this gap before).
+- With "pip text beside the arrow" off, the badge reads only "veto".
 - The harmonic goal arrow and the entry tag stand close together at the last candle. Halil checks it by eye.

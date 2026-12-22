@@ -131,7 +131,10 @@ test.describe('FRM-71 Zielpfeil der Trendfortsetzung', () => {
     const target = base.candidate.drawings.find((d) => d.id === 'Z-TDF-09')!.anchors[0].price;
     expect(layout(c, { live, lang: 'en' }).model!.goal!.badge!.text).toBe(`veto · ${((live - target) / base.pip).toFixed(1)} pips to target`);
     expect(layout(c, { lang: 'de' }).model!.goal!.badge!.text).toMatch(/^Veto · noch [\d.]+ Pips bis zum Ziel$/);
-    expect(layout(c, { opts: { ...DEFAULT_ENTRY_SETTINGS, pips: false } }).model!.goal!.badge).toBeNull();
+    // Pips aus: kein Abzeichen; bei Veto bleibt das Wort „veto“ stehen (1222-A3)
+    const off = { ...DEFAULT_ENTRY_SETTINGS, pips: false };
+    expect(layout(c, { opts: off }).model!.goal!.badge!.text).toBe('veto');
+    expect(layout(c, { opts: off, patch: noVeto }).model!.goal!.badge).toBeNull();
   });
 
   frm('beendeter Handel: kein Pfeil, die Messlinie bleibt', () => {

@@ -155,6 +155,8 @@ export interface DArrowModel {
     dir: 1 | -1;
     b: { x: number; y: number; label: string };
   } | null;
+  /** Hinweis der Karte, wenn er nicht der des Pfeils ist (Harmonik mit Zielpfeil: offener Handel) */
+  tagInfo?: { title: string; body: string; meta: string };
   pill: { x: number; y: number; main: string; badge: string; color: string };
   /** Trefferfläche des Hovers */
   hit: { x: number; y: number; w: number; h: number };
@@ -235,7 +237,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
   const flat = (ly: number, x1 = 0, x2 = width - 6) => [{ x: x1, y: ly }, { x: x2, y: ly }];
   const tagSide = text(side === 'buy' ? 'formation.dArrow.tag.buy' : 'formation.dArrow.tag.sell');
   // „açık · +pip“ an der Giriş çizgisi (A1.2), nur Formationen mit Endpunkt D; „açık“ nur, solange der Handel läuft (kein Stop, kein Ende bei TP2 oder am Einstieg)
-  const openTag = (): { ey: number; pnl: number; tag: EntryTag | null } | null => {
+  const openTag = (): { ey: number; tag: EntryTag | null; tip: DArrowModel['tip'] } | null => {
     const running = !c.trade?.status || c.trade.status.kind === 'open' || c.trade.status.kind === 'tp1';
     if (!o || !running || c.verdict !== 'valid' || !c.trade || c.trade.entry === null || c.trade.entry === undefined || !c.points.D) return null;
     const ey = y(c.trade.entry);
@@ -245,16 +247,20 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
     const entryStart = c.drawings.find((d) => d.tool === 'hline' && d.label === 'entry')?.anchors[0]?.time ?? c.drawings.find((d) => d.id === 'Z-CYP-06')?.anchors[1]?.time ?? c.points.D.time;
     const entryX1 = Math.max(0, x(entryStart) ?? 0);
     const sign = pnl < 0 ? '−' : '+';
-    return { ey, pnl, tag: o.status === 'none' ? null : tagOf(flat(ey, entryX1), tagSide, text('formation.dArrow.tag.open', { pips: `${sign}${pips(Math.abs(pnl))}` }), COLOR[side], { reserveRight: text('formation.draw.entry').length * CHAR_PX }) };
+    return {
+      ey,
+      tag: o.status === 'none' ? null : tagOf(flat(ey, entryX1), tagSide, text('formation.dArrow.tag.open', { pips: `${sign}${pips(Math.abs(pnl))}` }), COLOR[side], { reserveRight: text('formation.draw.entry').length * CHAR_PX }),
+      tip: { title: text('formation.dArrow.tip.open.title', { side: sideWord }), body: text('formation.dArrow.tip.open.body', { price: fmt(c.trade.entry) }), meta: text('formation.dArrow.tip.meta', { close: fmt(lastBar.close), pips: pips(Math.abs(pnl)), missing: '—' }) },
+    };
   };
 
   // ---- Offener Handel mit Zielpfeil (1218-A6): vom Kurs an der letzten Kerze zum Ring am Ziel, GOAL_AHEAD_BARS Kerzen rechts der letzten ----
-  if (open) {
-    const spotG = goalSpot({ width, lastBar, barSec, x, y, target: open.target, fromPrice });
-    if (!o || !spotG) return null;
+  // Fehlt eine Koordinate (erste Kerze nach dem Wochenende), bleibt unten die Karte ohne Pfeil
+  const spotG = open && o ? goalSpot({ width, lastBar, barSec, x, y, target: open.target, fromPrice }) : null;
+  if (open && o && spotG && Math.hypot(spotG.gx - spotG.sx, spotG.gy - spotG.sy) > 0) {
     const { sx, sy, gx, gy } = spotG;
     const len = Math.hypot(gx - sx, gy - sy);
-    if (len === 0) return null;
+    const card = openTag();
     const ux = (gx - sx) / len;
     const uy = (gy - sy) / len;
     const tail = Math.min(TAIL_GAP, len / 4);
@@ -262,7 +268,9 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
     const left = Math.max(0, (side === 'buy' ? open.target - fromPrice : fromPrice - open.target) / pip);
     // 1222-A3: erfülltes Veto (A40.2) → grau, gepunktet, blass, „veto“ im Abzeichen; das Urteil und das Ziel bleiben
     const veto = c.checks.some((k) => k.veto && k.state === 'met');
-    const badgeText = o.pips ? text(veto ? 'formation.dArrow.goalVeto' : 'formation.dArrow.goal', { pips: pips(left) }) : null;
+    // ohne Pip-Text bleibt bei Veto das Wort allein stehen
+    const vetoOnly = veto ? text('formation.dArrow.vetoOnly') : null;
+    const badgeText = o.pips ? text(veto ? 'formation.dArrow.goalVeto' : 'formation.dArrow.goal', { pips: pips(left) }) : vetoOnly;
     const w = badgeText ? badgeText.length * CHAR_PX + 18 : 0;
     const badge = badgeText
       ? {
@@ -284,7 +292,8 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
       goal: { x: gx, y: gy, badge },
       ring: null,
       reason: null,
-      tag: openTag()?.tag ?? null,
+      tag: card?.tag ?? null,
+      tagInfo: card?.tip,
       entryPrice: c.trade!.entry,
       pill: { x: 0, y: 0, main: '', badge: '', color: arrowColor },
       hit: { x: 0, y: 0, w: 0, h: 0 },
@@ -377,7 +386,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
       reason: null,
       pill: { x: Math.max(2, lx), y: running.ey, main: tagSide, badge: '', color: COLOR[side] },
       hit: { x: 0, y: 0, w: 0, h: 0 },
-      tip: { title: text('formation.dArrow.tip.open.title', { side: sideWord }), body: text('formation.dArrow.tip.open.body', { price: fmt(entry) }), meta: text('formation.dArrow.tip.meta', { close: fmt(lastBar.close), pips: pips(Math.abs(running.pnl)), missing: '—' }) },
+      tip: running.tip,
       tag: running.tag,
       entryPrice: entry,
     };

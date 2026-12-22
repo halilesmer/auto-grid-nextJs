@@ -177,7 +177,8 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, h
   const dist = style.distance;
   const hitStyle = { pointerEvents: toolActive || onDrawing ? ('none' as const) : ('stroke' as const) };
   const tipContent = <span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{tip.title}</b>{tip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{tip.meta}</span></span>;
-  const tagTip = <span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{tip.title}</b>{tip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{tip.meta}</span>{'\n\n'}<span className="text-muted-foreground">{t('formation.dArrow.tag.move.hint')}</span>{entered?.hint && <>{'\n\n'}<span className="text-muted-foreground">{entered.hint}</span></>}</span>;
+  const cardTip = model.tagInfo ?? tip;
+  const tagTip = <span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{cardTip.title}</b>{cardTip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{cardTip.meta}</span>{'\n\n'}<span className="text-muted-foreground">{t('formation.dArrow.tag.move.hint')}</span>{entered?.hint && <>{'\n\n'}<span className="text-muted-foreground">{entered.hint}</span></>}</span>;
   // A1.1: giriş çizgisi: Farbe, Dicke und Typ aus der Rolle; fiyat gelmeden kesikli (Ayar „Fiyat gelmeden kesikli“)
   // FRM-78: ein gekennzeichneter Handel hat eine dicke dunkle Linie; nur solange das Kennzeichen besteht, die Stileinstellung des Nutzers bleibt unberührt
   const marked = !!entered?.marked && !invalid;
