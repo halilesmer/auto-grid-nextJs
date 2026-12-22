@@ -3,7 +3,7 @@ date: 2026-12-22
 author: Claude
 type: feature
 status: open
-pr: []
+pr: [901]
 features: [FRM-86, FRM-52, FRM-85, FRM-77]
 areas: [frontend, worker, tests]
 ---
@@ -42,6 +42,5 @@ Halil wants messages only for the trades that he entered, and only for TP1, TP2 
 A review before the PR found four gaps that are now closed: messages lost after the broker closed a linked position, the stage "Stop" silent for a trade that the worker cannot read, raw candles without the rollover data (`clean_missing`), and the target price of moving Fibonacci targets.
 
 ## Open
-- An order mark becomes a trade only in the browser. If the order fills while the page is closed, messages start after the page opens.
 - A position that the user closes by hand in MT5 between stop and TP1 gives no message (1222-A4.5).
 - Live check on the VPS (catalog entry FRM-86).

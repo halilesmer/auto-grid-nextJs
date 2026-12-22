@@ -7,9 +7,10 @@ import type { Bar } from '../../src/lib/analysis/candles';
 import { ALL_TFS, NO_CHANNELS, NO_EVENTS, type AlarmRule } from '../../src/lib/formation/alarm';
 import { DEFAULT_PERSONAL } from '../../src/lib/formation/alarmPersonal';
 import { DEFAULT_ROWS, type AlarmRows } from '../../src/lib/formation/alarmRows';
-import { candidatesOf, checkEntered, reachedOf, settled, type EnteredSeen } from '../../src/lib/formation/enteredAlarm';
-import type { EnteredMark } from '../../src/lib/formation/enteredTrade';
+import { candidatesOf, checkEntered, orderAccountsOf, orderStates, reachedOf, settled, type EnteredSeen } from '../../src/lib/formation/enteredAlarm';
+import { orderKeyOf, type EnteredMark } from '../../src/lib/formation/enteredTrade';
 import { recheckLive, type HistoryRecord } from '../../src/lib/formation/history';
+import type { ScanHit } from '../../src/lib/formation/scan';
 
 const frm = (name: string, body: () => void) => test(name, { tag: '@FRM-86' }, body);
 const H1 = 3600;
@@ -110,4 +111,32 @@ frm('MT5-Position geschlossen: der Preis der Schließung sagt Stop oder Ziel; Ke
   expect(closed(1.105)).toEqual({ seen: { events: [], final: true }, notice: null });
   // Nach TP1 ist ein Schließen am alten Stop der Rest, kein Stop
   expect(closed(1.09, { events: ['myTp1'], final: false }).notice).toBeNull();
+});
+
+// 1222-A6.2: markierter Emir, der sich ohne Browser füllt
+const libHit = (kind: 'waiting' | 'open' | 'tp1', entry = 1.1): ScanHit => ({
+  form: 'LIB', tf: 'H1',
+  candidate: {
+    code: 'LIB', side: 'buy', tf: 'H1', verdict: 'valid', checks: [], drawings: [], points: { A: { time: T0 - 9 * H1, price: 1.13 }, K: { time: T0, price: 1.1 } },
+    trade: { entry, stop: 1.09, tp1: 1.12, tp2: 1.14, ...(kind === 'waiting' ? {} : { entryIdx: 5, status: { kind, stopNow: 1.09, entryTime: T0, run: { ...rec().run, entry } } }) },
+  },
+} as unknown as ScanHit);
+const orderMark = (price: number | null = 1.1): EnteredMark => ({ ...mark(rec()), key: orderKeyOf(libHit('waiting'), 'EURUSD'), kind: 'order', order_price: price, trade: null });
+
+frm('Markierter Emir: wartend, gefüllt mit offenem Handel, anderer Einstieg oder fremde Formation zählt nicht', () => {
+  const o = orderMark();
+  expect(orderStates('EURUSD', [libHit('waiting')], [o])).toEqual([{ key: o.key, trade: null, filledAt: null }]);
+  const [filled] = orderStates('EURUSD', [libHit('tp1')], [o]);
+  // Das Ziel meldet `checkEntered` aus den Kerzen: die Kopie beginnt offen
+  expect(filled).toMatchObject({ key: o.key, filledAt: T0 + H1, trade: { key: rec().key, status: 'open', end_time: null, entry: 1.1, stop: 1.09, checked_to: T0 + H1 } });
+  expect(orderStates('EURUSD', [libHit('open', 1.105)], [o])).toEqual([]);
+  expect(orderStates('EURUSD', [libHit('open')], [orderMark(null)])).toEqual([]);
+  expect(orderStates('GBPUSD', [libHit('open')], [o])).toEqual([]);
+});
+
+frm('Emir: nur Konten mit gewähltem „İşlemdekiler“ suchen ihn, die verbundene Order bestimmt ihr Konto', () => {
+  const accounts = ['1', '2'].map((id) => ({ id, favorites: [], serverNow: T0, offsetSec: 0 }));
+  const rows: AlarmRows = { ...DEFAULT_ROWS, enabled: ['1|EURUSD', '2|EURUSD'], rules: { '1|EURUSD': { ...mine, events: NO_EVENTS }, '2|EURUSD': mine } };
+  expect(orderAccountsOf(orderMark(), accounts, rows, DEFAULT_PERSONAL.prefs, null)).toEqual(['2']);
+  expect(orderAccountsOf(orderMark(), accounts, rows, DEFAULT_PERSONAL.prefs, '1')).toEqual([]);
 });

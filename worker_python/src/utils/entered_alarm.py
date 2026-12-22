@@ -7,6 +7,8 @@ Deno servisindedir (`enteredPlan`, `enteredCheck`: listeyle aynı TypeScript). K
 - "İşlemden çıktım" denmiş, silinmiş ya da "Hayır" denmiş işaret bildirmez. Bağlı MT5 pozisyonu kapandıysa bir kez daha bakılır: TP ya da SL'yi broker
   doldurmuş olabilir (kapanış fiyatı söyler).
 - Alarm kapalıysa hafıza düşer: açılınca geriye dönük bildirim gelmez.
+- Emir işareti (1222-A6.2): tarama (`_do_group` → `watch_orders`) emri tarayıcıyla aynı kuralla izler. Dolunca işlem kopyası `entered_orders`'a yazılır ve
+  işaretli işlem gibi kontrol edilir; emir işareti değişmez. Tarayıcı dolumu kendisi yazınca aynı işlem anahtarıyla o devralır.
 - Okunamayan mum: hafıza kalır, sonraki turda yeniden denenir; hesabın kesinti sayacına karışmaz.
 """
 from __future__ import annotations
@@ -16,12 +18,14 @@ from src.utils import formation_alarm_db as db
 from src.utils.worker_obs import obs_log
 
 SLOT_SEC = 900
+MAX_ORDER_PRODUCTS = 20  # kullanıcı başına yalnız emir için taranan ürün
+BAD_PRODUCT_SEC = 4 * SLOT_SEC  # okunamayan (hesap, ürün) emir için bu süre sıradaki hesaba bırakılır
 
 
-def _live_marks(uid: str, memory: dict[str, dict], links: dict[str, str]) -> list[dict]:
+def _live_marks(marks: list[dict], memory: dict[str, dict], links: dict[str, str]) -> list[dict]:
     """Kontrol edilecek işlem işaretleri. Biten işaret yalnız hafızası varsa ve son bildirimi gelmediyse kalır (tarayıcı durumu önce yazmış olabilir)."""
     out = []
-    for m in marks_db.list_marks(uid):
+    for m in marks:
         if m["kind"] != "trade" or m["state"] != "entered" or m["trade"] is None:
             continue
         if m["exit"] is not None and m["key"] not in links:
@@ -30,6 +34,36 @@ def _live_marks(uid: str, memory: dict[str, dict], links: dict[str, str]) -> lis
             continue
         out.append(m)
     return out
+
+
+def _orders(marks: list[dict]) -> dict[str, dict]:
+    return {m["key"]: m for m in marks if m["kind"] == "order" and m["state"] == "entered" and m["order_price"] is not None}
+
+
+def _filled_orders(marks: list[dict], orders: dict[str, dict], stored: dict[str, dict | None]) -> list[dict]:
+    """Worker'ın dolduğunu gördüğü emirler, işlem işareti biçiminde. İşlemin kendi işareti varsa ("Hayır" da) o geçerlidir."""
+    known = {m["key"] for m in marks if m["kind"] == "trade"}
+    return [
+        {**orders[key], "key": fill["trade"]["key"], "kind": "trade", "order_key": key, "trade": fill["trade"], "from_fill": True, "filled_at": fill["filledAt"]}
+        for key, fill in stored.items() if fill is not None and fill["trade"]["key"] not in known
+    ]
+
+
+def _adopt_fills(uid: str, marks: list[dict], stored: dict[str, dict | None], memory: dict[str, dict]) -> None:
+    """Tarayıcı dolumu worker'dan önce yazdı: worker'ın izlediği emrin işlemi sessiz ilk bakışla değil, emrin hafızasıyla (yoksa boş) sürer."""
+    for m in marks:
+        if m["kind"] != "trade" or m["state"] != "entered" or m["order_key"] not in stored or m["key"] in memory:
+            continue
+        fill = stored[m["order_key"]]
+        seen = memory.get(fill["trade"]["key"]) if fill else {"events": [], "final": False}
+        if seen is None:
+            continue  # dolum hatırlanmadan görüldü (ilk bakış ya da alarm kapalıydı): sessiz başlar
+        db.save_entered(uid, "", m["key"], seen, [])
+        memory[m["key"]] = seen
+
+
+def _same_price(a: float, b: float) -> bool:
+    return abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b))
 
 
 def _linked_accounts(uid: str, account_ids: list[str]) -> dict[str, str]:
@@ -51,15 +85,33 @@ def check(worker, users: list, accounts: dict[str, dict], clock) -> None:
 def _check_user(worker, user, accounts: dict[str, dict], clock, pages: dict) -> None:
     memory = db.get_entered_memory(user.uid)
     links = _linked_accounts(user.uid, user.accounts) if user.active and user.accounts else {}
-    marks = _live_marks(user.uid, memory, links) if user.active and user.accounts else []
+    listed = marks_db.list_marks(user.uid) if user.active and user.accounts else []
+    stored = db.get_entered_orders(user.uid)
+    _adopt_fills(user.uid, listed, stored, memory)
+    marks = _live_marks(listed, memory, links)
+    orders = _orders(listed)
+    if user.active and user.accounts:
+        # Silinen, tarayıcıda dolan ya da fiyatı değişen emir: worker'ın gördüğü dolum düşer
+        gone = [k for k, f in stored.items() if k not in orders or (f is not None and not _same_price(f["trade"]["entry"], orders[k]["order_price"]))]
+    else:
+        gone = [k for k, f in stored.items() if f is None]  # kapalı alarm: açılınca bekleyen emir sessiz ilk bakışla başlar
+    stored = {k: f for k, f in stored.items() if k not in gone}
+    filled = _filled_orders(listed, orders, stored) if orders else []
+    links = {**links, **{m["key"]: links[m["order_key"]] for m in filled if m["order_key"] in links}}
+    marks += filled
+    waiting = [m for k, m in orders.items() if stored.get(k) is None]
     plans: dict[str, dict] = {}
-    if marks:
+    watched: dict[str, list[str]] = {}
+    if marks or waiting:
         own = []
         for acc_id in user.accounts:
             server_now, offset, _ = clock(acc_id)
             own.append({"id": acc_id, "favorites": user.favorites.get(acc_id, []), "serverNow": server_now, "offsetSec": offset})
-        answer = worker._svc().call("enteredPlan", prefs=user.prefs, accounts=own, links=links, marks=marks)
+        answer = worker._svc().call("enteredPlan", prefs=user.prefs, accounts=own, links=links, marks=marks, orders=waiting)
         plans = {p["key"]: p for p in answer["marks"] if p["candidates"]}
+        watched = {o["key"]: o["accountIds"] for o in answer["orders"] if o["accountIds"]}
+    db.drop_entered_orders(user.uid, gone + [k for k, f in stored.items() if f is None and k not in watched])
+    _plan_orders(worker, user, [(m, watched[m["key"]]) for m in waiting if m["key"] in watched], stored, accounts, clock)
     # Hafıza: silinen, çıkılan ya da artık hiçbir satırın kapsamadığı işlem düşer
     db.drop_entered_memory(user.uid, [k for k in memory if k not in plans])
     for state in (worker._entered_done, worker._entered_failing, worker._entered_stop):
@@ -76,6 +128,45 @@ def _check_user(worker, user, accounts: dict[str, dict], clock, pages: dict) -> 
             obs_log.warning("[entered-alarm] trade failed: %s", type(exc).__name__)  # yalnız tür: hata metni hesap numarası taşıyabilir
     # "Stop" aşaması yalnız kendi Stop bildirimi gerçekten çalışan işlemde susar: okunamayan işlemin Stop'u kaybolmasın
     user.entered_stops = [k for k in plans if (user.uid, k) in worker._entered_stop]
+
+
+def _plan_orders(worker, user, orders: list[tuple[dict, list[str]]], stored: dict, accounts: dict[str, dict], clock) -> None:
+    """Hangi emir hangi hesapların taramasında aranır; alarm ürünü olmayan ürün yalnız emir için taranır (`order_products`, aşama bildirimi yok).
+    Emir anahtarı nokta fiyatlarını taşır, yalnız kendi aracısının mumlarıyla eşleşir: her sunucudan bir hesap taranır."""
+    keys = {m["key"] for m, _ in orders}
+    for gone in [k for k in worker._order_asked if k[0] == user.uid and k[1] not in keys]:
+        worker._order_asked.discard(gone)
+    for mark, ids in orders:
+        symbol = mark["symbol"]
+        for acc_id in ids:
+            user.orders.setdefault((acc_id, symbol), []).append(mark)
+        # Yeni emir: bu dilimde zaten taranmış ürün bir kez daha taranır, yoksa dilim bitene kadarki dolum "ilk kez dolmuş görülen emir" olurdu
+        if mark["key"] not in stored and (user.uid, mark["key"]) not in worker._order_asked:
+            worker._order_asked.add((user.uid, mark["key"]))
+            for acc_id in ids:
+                worker._done.pop((user.uid, acc_id, symbol), None)
+        by_server: dict[str, list[str]] = {}
+        for acc_id in ids:
+            by_server.setdefault(str(accounts[acc_id].get("server") or ""), []).append(acc_id)
+        for same in by_server.values():
+            good = [a for a in same if clock(a)[2] - worker._order_bad.get((a, symbol), 0) >= BAD_PRODUCT_SEC] or same
+            target = (next((a for a in good if (a, symbol) in user.products), good[0]), symbol)
+            if target not in user.products and target not in user.order_products and len(user.order_products) < MAX_ORDER_PRODUCTS:
+                user.order_products.append(target)
+
+
+def watch_orders(svc, user, acc_id: str, symbol: str, hits: list[dict]) -> bool:
+    """Bir taramanın sonucunda kullanıcının emirleri: girişten önce görüldü mü, doldu mu. Dolan emir bir sonraki turda işlem gibi kontrol edilir.
+    Hata aşama bildirimlerini durdurmaz (`False`)."""
+    orders = user.orders.get((acc_id, symbol))
+    if not orders:
+        return True
+    try:
+        db.save_entered_orders(user.uid, svc.call("orderFills", symbol=symbol, hits=hits, orders=orders)["orders"])
+        return True
+    except Exception as exc:  # noqa: BLE001
+        obs_log.warning("[entered-alarm] order check failed: %s", type(exc).__name__)
+        return False
 
 
 def _check_mark(worker, uid: str, mark: dict, seen: dict | None, candidates: list[dict], accounts: dict[str, dict], clock, pages: dict) -> None:

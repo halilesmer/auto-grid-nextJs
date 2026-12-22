@@ -12,8 +12,9 @@
  *   evaluate { accountId, symbol, prefs: { formation_alarm?, formation_alarm_rows? }, favoriteSymbols, hits, memory } -> { ruled, notices, memory }
  *     (FRM-81: the browser's `compareAlarm`; FRM-82: a notice gets `trade` {entry?, stop?, target?} from its hit; memory null = no remembered state = silent baseline; no row applies = ruled false, nothing changes)
  *     `enteredStops` (FRM-86): trade keys the user entered and watches with "İşlemdekiler" Stop; the stage "stop" of such a trade is not reported a second time
- *   enteredPlan { prefs, accounts: [{ id, favorites, serverNow, offsetSec }], links: { [markKey]: accountId }, marks } -> { marks: [{ key, candidates: [{ accountId, rule, from, to }] }] }
- *     (FRM-86: which account, row and candles apply to each entered trade)
+ *   enteredPlan { prefs, accounts: [{ id, favorites, serverNow, offsetSec }], links: { [markKey]: accountId }, marks, orders? } -> { marks: [{ key, candidates: [{ accountId, rule, from, to }] }], orders: [{ key, accountIds }] }
+ *     (FRM-86: which account, row and candles apply to each entered trade; which accounts watch each marked order, 1222-A6.2)
+ *   orderFills { symbol, hits, orders } -> { orders: [{ key, trade | null, filledAt }] }  (1222-A6.2: marked orders in a scan result: filled, or waiting = trade null)
  *   enteredCheck { tf, serverNow, pages, items: [{ mark, seen, rule }] } -> { bars, settled, results: [{ key, seen, notice } | null] }  (FRM-86, `enteredAlarm.ts`)
  *   format { kind, locale, notice?, accountName?, brokerTime?, trade?, appUrl?, entryId? } -> { text, button }  (FRM-82: Telegram text in the language of the user, `alarmTelegram.ts`)
  *   scan  { symbol, to, trend?, rules?, pages: { [tf]: page[] } } -> { hits, gap, ms, at, digits }  (pages = answers of get_rates, in order)
@@ -26,7 +27,7 @@ import { parsePersonal } from '@/lib/formation/alarmPersonal';
 import { parseRows } from '@/lib/formation/alarmRows';
 import { effectiveRule } from '@/lib/formation/alarmScope';
 import { formatTelegram, withTrades, type TelegramJob } from '@/lib/formation/alarmTelegram';
-import { candidatesOf, checkEntered, settled, type EnteredAccount, type EnteredSeen } from '@/lib/formation/enteredAlarm';
+import { candidatesOf, checkEntered, orderAccountsOf, orderStates, settled, type EnteredAccount, type EnteredSeen } from '@/lib/formation/enteredAlarm';
 import { tradeKeyOf, type EnteredMark } from '@/lib/formation/enteredTrade';
 import { rulesKeySuffix, sanitizeFormationRules } from '@/lib/formation/rules';
 import type { ScanHit } from '@/lib/formation/scan';
@@ -121,13 +122,22 @@ export function evaluate(job: Job) {
 function enteredPlan(job: Job) {
   const accounts = need(Array.isArray(job.accounts), 'accounts', job.accounts as EnteredAccount[]);
   const marks = need(Array.isArray(job.marks), 'marks', job.marks as EnteredMark[]);
+  const orders = need(Array.isArray(job.orders ?? []), 'orders', (job.orders ?? []) as EnteredMark[]);
   const links = (typeof job.links === 'object' && job.links !== null ? job.links : {}) as Record<string, string>;
   const raw = (typeof job.prefs === 'object' && job.prefs !== null ? job.prefs : {}) as Record<string, unknown>;
   const { prefs } = parsePersonal(raw.formation_alarm);
   const rows = parseRows(raw.formation_alarm_rows);
   return {
     marks: marks.map((mark) => ({ key: mark.key, candidates: candidatesOf(mark, accounts, rows, prefs, links[mark.key] ?? null) })),
+    orders: orders.map((mark) => ({ key: mark.key, accountIds: orderAccountsOf(mark, accounts, rows, prefs, links[mark.key] ?? null) })),
   };
+}
+
+function orderFills(job: Job) {
+  const symbol = need(typeof job.symbol === 'string', 'symbol', job.symbol as string);
+  const hits = need(Array.isArray(job.hits), 'hits', job.hits as ScanHit[]);
+  const orders = need(Array.isArray(job.orders), 'orders', job.orders as EnteredMark[]);
+  return { orders: orderStates(symbol, hits, orders) };
 }
 
 function enteredCheck(job: Job) {
@@ -160,6 +170,8 @@ function handle(job: Job): Record<string, unknown> {
       return evaluate(job);
     case 'enteredPlan':
       return enteredPlan(job);
+    case 'orderFills':
+      return orderFills(job);
     case 'enteredCheck':
       return enteredCheck(job);
     case 'format':

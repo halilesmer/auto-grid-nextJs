@@ -5,6 +5,7 @@
 - `history`: bildirim geçmişi; kullanıcı + hesap başına son 100 kayıt (tarayıcıdaki HISTORY_LIMIT).
 - `outage`: kullanıcı + hesap için mumları okunamayan ardışık M15 dilimi sayısı, son sayılan dilim ve durum (`ok` / `stopped`).
 - `entered_memory` (FRM-86): kullanıcı + işlem anahtarı için girilen işlemde bildirilmiş TP1/TP2/Stop (JSON, `EnteredSeen`).
+- `entered_orders` (1222-A6.2): işaretli emir; `data` boş = tarama onu girişten önce gördü, dolu = worker'ın gördüğü dolum (işlem kopyası).
 - `tg_*` (FRM-82, Faz 2): Telegram bağlantısı, bağlama kodu (yalnız hash), yoklama offset'i ve giden kuyruk. Mantığı `telegram_db.py`'dedir;
   tablolar burada durur, çünkü bildirim kuyruğa hafıza ve geçmişle AYNI işlemde yazılır (`extra` geri çağrısı): çökme bildirimi kaybettirmez.
 Hafıza ile bildirimler aynı işlemde yazılır: yeniden başlatmada aynı bildirim ikinci kez çıkmaz.
@@ -18,7 +19,7 @@ from typing import Any
 
 from src.utils.paths import get_formation_alarm_db_path, safe_user_id
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 HISTORY_LIMIT = 100  # tarayıcıdaki HISTORY_LIMIT (alarmHistory.ts)
 
 _write_lock = threading.RLock()  # RLock: `_transaction` tutarken ilk `_connect` şemayı aynı kilitle kurar
@@ -38,6 +39,13 @@ CREATE TABLE IF NOT EXISTS entered_memory (
     data TEXT NOT NULL,
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (user_id, key)
+);
+CREATE TABLE IF NOT EXISTS entered_orders (
+    user_id TEXT NOT NULL,
+    order_key TEXT NOT NULL,
+    data TEXT,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, order_key)
 );
 CREATE TABLE IF NOT EXISTS history (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -239,6 +247,41 @@ def drop_entered_memory(user_id: str, keys: list[str]) -> None:
     uid = safe_user_id(user_id)
     if keys:
         _transaction(lambda conn: conn.executemany("DELETE FROM entered_memory WHERE user_id = ? AND key = ?", [(uid, k) for k in keys]))
+
+
+def get_entered_orders(user_id: str) -> dict[str, dict | None]:
+    """Emir anahtarı → worker'ın gördüğü dolum (`{trade, filledAt}`); `None` = tarama emri girişten önce gördü, henüz dolmadı."""
+    uid = safe_user_id(user_id)
+    return _read(lambda conn: {r["order_key"]: None if r["data"] is None else json.loads(r["data"]) for r in conn.execute("SELECT order_key, data FROM entered_orders WHERE user_id = ?", (uid,))})
+
+
+def save_entered_orders(user_id: str, states: list[dict]) -> None:
+    """Taramadaki emir durumları. İlk dolum kalır. Beklerken görülmüş emrin işlemi boş hafızayla başlar: dolumla sonraki kontrol arasındaki TP/Stop da
+    bildirilir; ilk kez dolmuş görülen emir hafızasız kalır (sessiz ilk bakış, geriye dönük bildirim yok)."""
+    uid = safe_user_id(user_id)
+    if not states:
+        return
+    at = _now_ms()
+
+    def run(conn):
+        for s in states:
+            row = conn.execute("SELECT data FROM entered_orders WHERE user_id = ? AND order_key = ?", (uid, s["key"])).fetchone()
+            if s["trade"] is None:
+                conn.execute("INSERT OR IGNORE INTO entered_orders (user_id, order_key, data, updated_at) VALUES (?,?,NULL,?)", (uid, s["key"], at))
+                continue
+            if row is not None and row["data"] is not None:
+                continue
+            conn.execute("INSERT OR REPLACE INTO entered_orders (user_id, order_key, data, updated_at) VALUES (?,?,?,?)", (uid, s["key"], _json({"trade": s["trade"], "filledAt": s["filledAt"]}), at))
+            if row is not None:
+                conn.execute("INSERT OR IGNORE INTO entered_memory (user_id, key, data, updated_at) VALUES (?,?,?,?)", (uid, s["trade"]["key"], _json({"events": [], "final": False}), at))
+
+    _transaction(run)
+
+
+def drop_entered_orders(user_id: str, keys: list[str]) -> None:
+    uid = safe_user_id(user_id)
+    if keys:
+        _transaction(lambda conn: conn.executemany("DELETE FROM entered_orders WHERE user_id = ? AND order_key = ?", [(uid, k) for k in keys]))
 
 
 def prune_memory(user_id: str, account_id: str, keep_scopes: set[str]) -> int:
