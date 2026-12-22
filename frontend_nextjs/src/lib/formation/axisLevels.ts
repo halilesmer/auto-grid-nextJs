@@ -7,7 +7,8 @@ import type { Candidate } from './types';
 export interface AxisLevel { kind: 'stop' | 'target'; price: number }
 
 export function tradeAxisLevels(candidate: Candidate): AxisLevel[] {
-  if (candidate.verdict === 'invalid') return [];
+  // Çizimi olmayan aday (hedefi girişin gerisinde kalan Libra): grafikte çizgi yok, etiket de yok
+  if (candidate.verdict === 'invalid' || candidate.drawings.length === 0) return [];
   const trade = candidate.trade;
   let drawnStop: number | null = null;
   const targets: (number | null | undefined)[] = [trade?.tp1, trade?.tp2];

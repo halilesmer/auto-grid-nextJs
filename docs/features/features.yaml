@@ -3617,7 +3617,7 @@ kategorien:
         titel: "Preisachse: Schilder für Stop, Hedef 1 und Hedef 2"
         beschreibung: "1222-B1 (Halil 2026-12-22). Neben dem Einstieg tragen auch Stop (rot) und die Ziele (grün) ein Schild mit ihrem Preis an der Preisachse, sobald der Preis feststeht, auch solange auf den Einstieg gewartet wird, und bei allen Formationen (bisher nur D-Formationen mit offenem Handel). Der Preis ist der gezeichnete: ein nach TP1 nachgezogener Stop gilt. Ungültige Formationen haben keine Schilder, nicht berechnete Werte auch nicht. Die Schalter Stop/Ziel und „Preise an der Achse zeigen“ blenden die Schilder mit aus. Das große AB=CD-Ziel hat kein Schild."
         code: [frontend_nextjs/src/lib/formation/axisLevels.ts, frontend_nextjs/src/components/formation/FormationLayer.tsx]
-        tiers: [unit, e2e]
+        tiers: [e2e]
         pruefung:
           - "Playwright e2e/mocked/formation-axis-levels-lib.spec.ts (@FRM-87) ausführen: Preise je Fall (wartend, offen, nachgezogener Stop, Umkehrkerze, ungültig)."
           - "Playwright e2e/mocked/formation-d-arrow.spec.ts (@FRM-87) ausführen: offener Handel trägt Einstieg, Stop und zwei Ziele."
