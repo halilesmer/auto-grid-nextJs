@@ -3,7 +3,7 @@ date: 2026-12-23
 author: Claude
 ---
 
-# Goal arrow on Libra, and the arrow under a veto (1222-A3)
+# Goal arrow on all formations, and the arrow under a veto (1222-A3)
 
 Feature: FRM-71, FRM-09.
 
@@ -14,7 +14,9 @@ An open Libra trade had no goal arrow. The decision 1218-A6.2 covered only 2618,
 ## Decisions (Halil)
 
 - 1222-A3.1: Libra gets the same goal arrow. Target = `trade.tp1`, only in state `open`.
-- 1222-A3.3 = C: when a veto check of the shown candidate is met, the goal arrow of all four formations is grey, dotted (`1 6`), at opacity 0.55, without the flow animation, and the badge reads `veto · …`. This wins over the user's arrow colour, line colour and line style. Ring and verdict do not change.
+- 1222-A3.3 = C: when a veto check of the shown candidate is met, the goal arrow is grey, dotted (`1 6`), at opacity 0.55, without the flow animation, and the badge reads `veto · …`. This wins over the user's arrow colour, line colour and line style. Ring and verdict do not change.
+
+- 1222-A3.4 (Halil: "if other formations are in this state, apply it to them too"): Double top/bottom and the six harmonics get the goal arrow. Harmonics: target `tp1`, after TP1 `tp2`; the tag "açık · pips" stays. Harmonics have no veto check.
 
 ## Lesson
 
@@ -24,5 +26,4 @@ The first design showed the normal arrow red and solid. The default settings are
 
 - Halil checks the look by eye on a live veto trade.
 - With the badge off ("pip text beside the arrow"), only the dots and the opacity mark the veto.
-- The harmonic formations have their own arrow; the veto does not change it.
-- Double top/bottom has no goal arrow.
+- The harmonic goal arrow and the entry tag stand close together at the last candle. Halil checks it by eye.

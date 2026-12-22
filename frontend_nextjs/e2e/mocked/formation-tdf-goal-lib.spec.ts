@@ -85,8 +85,9 @@ test.describe('FRM-71 Zielpfeil der Trendfortsetzung', () => {
       expect(a.y2).toBeCloseTo(goal.y - 8 * uy, 6);
       expect(a.color).toBe('var(--muted-foreground)');
       const left = Math.max(0, (l.candidate.side === 'buy' ? target - l.last.close : l.last.close - target) / l.pip);
-      // diese echten Reihen haben ein erfülltes Veto (1222-A3)
-      expect(goal.badge!.text).toBe(`veto · hedefe ${left.toFixed(1)} pip`);
+      // 1222-A3: Reihen mit erfülltem Veto tragen „veto ·“ vor dem Text
+      const prefix = l.candidate.checks.some((k) => k.veto && k.state === 'met') ? 'veto · ' : '';
+      expect(goal.badge!.text).toBe(`${prefix}hedefe ${left.toFixed(1)} pip`);
       // Abzeichen bleibt im Bild; beim Verkauf unter dem Ring, beim Kauf darüber
       expect(goal.badge!.x + goal.badge!.w).toBeLessThanOrEqual(894);
       expect(goal.badge!.y > goal.y).toBe(l.candidate.side === 'sell');
@@ -154,27 +155,5 @@ test.describe('FRM-71 Zielpfeil der Trendfortsetzung', () => {
     expect(l.candidate.verdict).toBe('forming');
     expect(l.model?.goal ?? null).toBeNull();
     expect(zigzagLines(l)).toBeGreaterThanOrEqual(3);
-  });
-
-  frm('Formationen ohne eigenen Zielpfeil bekommen keinen (Kopf-Schulter hat ihn seit 1214-A2.7.1: formation-obo-goal-lib.spec.ts)', () => {
-    const c = OPEN[1];
-    const l = layout(c);
-    const other = layoutDArrow({
-      candidate: l.candidate,
-      form: 'CDT',
-      width: 900,
-      lastBar: { time: l.last.time, close: l.last.close },
-      barSec: H4,
-      pip: l.pip,
-      x: l.x,
-      y: l.y,
-      text: (key) => key,
-      fmt: String,
-      ratio: String,
-      pips: String,
-      ruleName: (id) => id,
-      opts: DEFAULT_ENTRY_SETTINGS,
-    });
-    expect(other).toBeNull();
   });
 });

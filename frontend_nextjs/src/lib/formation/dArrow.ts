@@ -11,7 +11,7 @@
  *
  * Formationen, deren Endpunkt nicht D ist (CDT, LIB, OBO, TDF, 2618; `pendingEntryOf`), kennen nur `wait`, `near` und `signal` (CDT: Zone berührt, Einstieg wartet; kein Pfeil).
  * Ihren Ring mit Namen und Notiz (`marker`) zeichnet dieses Modell, bei den Harmoniken zeichnet ihn `drawingLayout.ts`. Ungültig bleibt den Harmoniken, der offene Handel auch (außer TDF, unten).
- * Offener Handel (TDF, OBO, 2618, Libra; 1218-A6, 1222-A3): Zustand `open` mit Pfeil vom Kurs an der letzten Kerze zum Ring am Ziel, `GOAL_AHEAD_BARS` Kerzen rechts davon (`goal`), ohne Etikett.
+ * Offener Handel (alle Formationen; 1218-A6, 1222-A3): Zustand `open` mit Pfeil vom Kurs an der letzten Kerze zum Ring am Ziel, `GOAL_AHEAD_BARS` Kerzen rechts davon (`goal`), ohne Etikett.
  * Der Pfeil geht schräg (waagerecht 30 % des senkrechten Wegs) vom Kurs zum Ring (1208-A3.4).
  */
 import { ARROW_SLANT, goalSpot, openTargetOf, ringSpot } from './drawingLayout';
@@ -234,6 +234,20 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
   };
   const flat = (ly: number, x1 = 0, x2 = width - 6) => [{ x: x1, y: ly }, { x: x2, y: ly }];
   const tagSide = text(side === 'buy' ? 'formation.dArrow.tag.buy' : 'formation.dArrow.tag.sell');
+  // „açık · +pip“ an der Giriş çizgisi (A1.2), nur Formationen mit Endpunkt D; „açık“ nur, solange der Handel läuft (kein Stop, kein Ende bei TP2 oder am Einstieg)
+  const openTag = (): { ey: number; pnl: number; tag: EntryTag | null } | null => {
+    const running = !c.trade?.status || c.trade.status.kind === 'open' || c.trade.status.kind === 'tp1';
+    if (!o || !running || c.verdict !== 'valid' || !c.trade || c.trade.entry === null || c.trade.entry === undefined || !c.points.D) return null;
+    const ey = y(c.trade.entry);
+    if (ey === null) return null;
+    const pnl = (side === 'buy' ? fromPrice - c.trade.entry : c.trade.entry - fromPrice) / pip;
+    // Beginn der Giriş çizgisi wie in `layoutDrawings`: Berührungskerze, Cypher die D-Kerze im Marker Z-CYP-06
+    const entryStart = c.drawings.find((d) => d.tool === 'hline' && d.label === 'entry')?.anchors[0]?.time ?? c.drawings.find((d) => d.id === 'Z-CYP-06')?.anchors[1]?.time ?? c.points.D.time;
+    const entryX1 = Math.max(0, x(entryStart) ?? 0);
+    const sign = pnl < 0 ? '−' : '+';
+    return { ey, pnl, tag: o.status === 'none' ? null : tagOf(flat(ey, entryX1), tagSide, text('formation.dArrow.tag.open', { pips: `${sign}${pips(Math.abs(pnl))}` }), COLOR[side], { reserveRight: text('formation.draw.entry').length * CHAR_PX }) };
+  };
+
   // ---- Offener Handel mit Zielpfeil (1218-A6): vom Kurs an der letzten Kerze zum Ring am Ziel, GOAL_AHEAD_BARS Kerzen rechts der letzten ----
   if (open) {
     const spotG = goalSpot({ width, lastBar, barSec, x, y, target: open.target, fromPrice });
@@ -270,7 +284,8 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
       goal: { x: gx, y: gy, badge },
       ring: null,
       reason: null,
-      tag: null,
+      tag: openTag()?.tag ?? null,
+      entryPrice: c.trade!.entry,
       pill: { x: 0, y: 0, main: '', badge: '', color: arrowColor },
       hit: { x: 0, y: 0, w: 0, h: 0 },
       tip: {
@@ -349,17 +364,10 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
     };
   }
 
-  // ---- Offener Handel (A1.2): nur das Etikett „açık · +pip“ an der Giriş çizgisi; ohne `opts` bleibt es wie bisher ohne Modell ----
-  // „açık“ nur, solange der Handel läuft (kein Stop, kein Ende bei TP2 oder am Einstieg)
-  const running = !c.trade?.status || c.trade.status.kind === 'open' || c.trade.status.kind === 'tp1';
-  if (o && running && c.verdict === 'valid' && c.trade && c.trade.entry !== null && c.trade.entry !== undefined && c.points.D) {
-    const ey = y(c.trade.entry);
-    if (ey === null) return null;
-    const pnl = (side === 'buy' ? fromPrice - c.trade.entry : c.trade.entry - fromPrice) / pip;
-    // Beginn der Giriş çizgisi wie in `layoutDrawings`: Berührungskerze, Cypher die D-Kerze im Marker Z-CYP-06
-    const entryStart = c.drawings.find((d) => d.tool === 'hline' && d.label === 'entry')?.anchors[0]?.time ?? c.drawings.find((d) => d.id === 'Z-CYP-06')?.anchors[1]?.time ?? c.points.D.time;
-    const entryX1 = Math.max(0, x(entryStart) ?? 0);
-    const sign = pnl < 0 ? '−' : '+';
+  // ---- Offener Handel ohne Zielpfeil (A1.2): nur das Etikett; ohne `opts` bleibt es wie bisher ohne Modell ----
+  const running = openTag();
+  if (running) {
+    const entry = c.trade!.entry!;
     return {
       state: 'open',
       side,
@@ -367,11 +375,11 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
       arrow: null,
       ring: null,
       reason: null,
-      pill: { x: Math.max(2, lx), y: ey, main: tagSide, badge: '', color: COLOR[side] },
+      pill: { x: Math.max(2, lx), y: running.ey, main: tagSide, badge: '', color: COLOR[side] },
       hit: { x: 0, y: 0, w: 0, h: 0 },
-      tip: { title: text('formation.dArrow.tip.open.title', { side: sideWord }), body: text('formation.dArrow.tip.open.body', { price: fmt(c.trade.entry) }), meta: text('formation.dArrow.tip.meta', { close: fmt(lastBar.close), pips: pips(Math.abs(pnl)), missing: '—' }) },
-      tag: o.status === 'none' ? null : tagOf(flat(ey, entryX1), tagSide, text('formation.dArrow.tag.open', { pips: `${sign}${pips(Math.abs(pnl))}` }), COLOR[side], { reserveRight: text('formation.draw.entry').length * CHAR_PX }),
-      entryPrice: c.trade.entry,
+      tip: { title: text('formation.dArrow.tip.open.title', { side: sideWord }), body: text('formation.dArrow.tip.open.body', { price: fmt(entry) }), meta: text('formation.dArrow.tip.meta', { close: fmt(lastBar.close), pips: pips(Math.abs(running.pnl)), missing: '—' }) },
+      tag: running.tag,
+      entryPrice: entry,
     };
   }
 

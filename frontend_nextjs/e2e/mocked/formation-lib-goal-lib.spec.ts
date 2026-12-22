@@ -59,3 +59,28 @@ test('Libra ohne offenen Handel: kein Zielpfeil', tags, () => {
   expect(openTargetOf({ ...c, verdict: 'forming' }, 'LIB')).toBeNull();
   expect(openTargetOf({ ...c, trade: { ...c.trade!, status: { ...c.trade!.status!, kind: 'stopped' } } }, 'LIB')).toBeNull();
 });
+
+test('Zielpfeil in allen Formationen: Doppeltop am Ziel tp1, Harmoniken nach TP1 am Ziel tp2 (1222-A3.4)', { tag: '@FRM-71' }, () => {
+  const { c } = libAt('lib-swing-h4-01', 1760947200);
+  const status = (kind: 'open' | 'tp1') => ({ ...c, trade: { ...c.trade!, tp2: c.trade!.tp1! - 1, status: { ...c.trade!.status!, kind } } });
+  expect(openTargetOf(status('open'), 'CDT')).toEqual({ target: c.trade!.tp1 });
+  for (const form of ['ABCD', 'GAR', 'BAT', 'BUT', 'CRB', 'CYP'] as const) {
+    expect(openTargetOf(status('open'), form), form).toEqual({ target: c.trade!.tp1 });
+    expect(openTargetOf(status('tp1'), form), form).toEqual({ target: c.trade!.tp1! - 1 });
+  }
+  for (const form of ['LIB', 'CDT', '2618', 'OBO'] as const) expect(openTargetOf(status('tp1'), form), form).toBeNull();
+});
+
+test('Harmonik mit offenem Handel: Zielpfeil und zugleich das Etikett „açık“', { tag: '@FRM-71' }, () => {
+  const { c, last } = libAt('lib-swing-h4-01', 1760947200);
+  const harmonic = { ...c, points: { ...c.points, D: c.points.K! } };
+  const y = (p: number) => 300 - ((p - last.close) / last.close) * 20000;
+  const m = layoutDArrow({
+    candidate: harmonic, form: 'GAR', width: 900, lastBar: { time: last.time, close: last.close }, barSec: H4, pip: 0.01,
+    x: (t) => 600 + ((t - last.time) / H4) * 10, y, text: (key) => key, fmt: String, ratio: String, pips: String, ruleName: (id) => id,
+    opts: { ...DEFAULT_ENTRY_SETTINGS, status: 'tag' },
+  })!;
+  expect(m.goal).toBeTruthy();
+  expect(m.arrow).toBeTruthy();
+  expect(m.tag?.sub).toBe('formation.dArrow.tag.open');
+});
