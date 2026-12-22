@@ -28,6 +28,7 @@ The load average of the Mac was 80 to 276 (other sessions). No time measurement 
 ## Evidence
 - Red before the change: the two API tests (ANA-07) and the browser test (ANA-08). Counter-check: with the route changed back to a dict, the encoder test fails in `jsonable_encoder`.
 - `precheck.sh`: catalog, worker (1545 passed), lint and tsc green. Browser: 6796 of 6800 passed, 1 flaky, 3 failed two times (UI-07 `tooltips.spec.ts:323`, FRM-84 `formation-alarm-feed.spec.ts:77`, ANA-27 `chart-workspace.spec.ts:867`), all with a timeout; load average 55 directly after the run. The three tests, the flaky one (FRM-48) and the trades tests then ran alone with 2 workers: 10 of 10 passed in 52 s, load average 33. The load is the probable cause; it was not proved. CI is the final check.
+- CI of PR 900 failed two times in one other test (FRM-29, `formation-page.spec.ts:1473`). Cause: a race in the test helper `openCardTab` (`e2e/fixtures/card.ts`), not this change. The trace shows `isVisible()` on the right rail 370 ms after the start of the reload. The rail was not drawn yet, so the helper used the path of the floating card and waited for a button that does not exist from 1024 px. Repeatable with `reload({ waitUntil: 'commit' })`: red before, 6 of 6 green after. The helper now waits until the rail, the card button or the floating card is visible.
 - The gain on the VPS is not measured yet. Look for `[heartbeat] loop late` in the worker log after the VPS has pulled the change.
 
 ## Open

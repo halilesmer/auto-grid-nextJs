@@ -17,6 +17,8 @@ export const favoritesRoot = (page: Page): Locator => page.locator('[data-testid
  */
 export async function openCardTab(page: Page, id: CardTabId): Promise<Locator> {
   const rail = page.getByTestId('chart-rail');
+  // `isVisible()` wartet nicht: direkt nach dem Laden ist noch nichts gezeichnet, der Helfer nähme sonst ab lg den Weg der schwebenden Karte (CI, PR 900)
+  await expect(rail.or(page.getByTestId('chart-card-open')).or(page.getByTestId('chart-floating-card')).filter({ visible: true }).first()).toBeVisible();
   if (await rail.isVisible()) {
     if (id === 'favorites') {
       if ((await page.getByTestId('chart-rail-favorites').getAttribute('aria-pressed')) !== 'true') await page.getByTestId('chart-rail-favorites').click();
