@@ -16,6 +16,8 @@ export interface DealsRequest {
   /** MT5-Sekunden, halb offen */
   from: number;
   to: number;
+  /** Nur Deals dieses Symbols (Chart); ohne Angabe das ganze Konto (Statistik, Backtest) */
+  symbol?: string;
 }
 
 export interface DealsHistoryState {
@@ -26,11 +28,11 @@ export interface DealsHistoryState {
 
 /**
  * Deal-Archiv des Kontos für den Zeitraum (GET /history/{id}/deals). Eine Antwort für eine andere Auswahl
- * (Konto, Zeitraum) wird verworfen. `live`: der Zeitraum reicht bis jetzt → alle 2 min neu laden; nach
+ * (Konto, Zeitraum, Symbol) wird verworfen. `live`: der Zeitraum reicht bis jetzt → alle 2 min neu laden; nach
  * einem Fehler ebenso.
  */
 export function useDealsHistory(request: DealsRequest | null, live: boolean): DealsHistoryState {
-  const key = request ? `${request.accountId}|${request.from}|${request.to}` : null;
+  const key = request ? `${request.accountId}|${request.from}|${request.to}|${request.symbol ?? ''}` : null;
   const [state, setState] = useState<DealsHistoryState & { key: string | null }>({
     key: null,
     data: null,
@@ -50,7 +52,7 @@ export function useDealsHistory(request: DealsRequest | null, live: boolean): De
     let busy = false;
     const load = () => {
       busy = true;
-      fetchDeals(request.accountId, { from: request.from, to: request.to }, controller.signal)
+      fetchDeals(request.accountId, { from: request.from, to: request.to, symbol: request.symbol }, controller.signal)
         .then((data) => {
           if (!controller.signal.aborted) setState({ key, data, loading: false, error: null });
         })

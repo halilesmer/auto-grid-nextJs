@@ -14,6 +14,7 @@ import time
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from src.api.access import account_access
@@ -386,16 +387,21 @@ async def deals(
     from_: int = Query(0, alias="from", ge=0),
     to: Optional[int] = Query(None, gt=0),
     resync: bool = False,
+    symbol: Optional[str] = Query(None, max_length=64),
 ):
-    """Hesabın tüm deal'leri [from, to) MT5 zamanında (bakiye işlemleri dahil) + bölge kaydı."""
+    """Hesabın deal'leri [from, to) MT5 zamanında (bakiye işlemleri dahil) + bölge kaydı.
+
+    `symbol`: yalnız bu sembolün deal'leri. Yanıt thread'de hazır üretilir: bir dict dönseydi FastAPI onu
+    event loop üzerinde jsonable_encoder'dan geçirirdi (48.000 deal'de döngü 1,2–1,4 sn durdu, 1219-A1.3)."""
     account = _account_or_404(account_id)
     # Üst sınır yoksa "şimdi": broker en fazla UTC+14, bir gün pay her farkı kapsar
     to = to or int(time.time()) + mt5_market.FUTURE_MARGIN_SEC
     if to <= from_:
         raise HTTPException(status_code=400, detail="'to', 'from'dan büyük olmalı")
     try:
+        busy = is_account_busy(account_id)
         return await asyncio.to_thread(
-            market_sync.get_deals, account_id, account, from_, to, is_account_busy(account_id), resync
+            lambda: JSONResponse(market_sync.get_deals(account_id, account, from_, to, busy, resync, symbol))
         )
     except market_db.MarketDbUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc))

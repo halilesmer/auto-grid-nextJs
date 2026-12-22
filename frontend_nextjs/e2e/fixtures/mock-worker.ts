@@ -676,7 +676,9 @@ export class MockWorker {
     const from = Number(q.get('from') ?? 0);
     const to = q.get('to') ? Number(q.get('to')) : Number.MAX_SAFE_INTEGER;
     const all = [...(this.state.deals[accountId] ?? [])].sort((a, b) => a.time - b.time || a.ticket - b.ticket);
-    const inside = all.filter((d) => d.time >= from && d.time < to);
+    const symbol = q.get('symbol')?.toUpperCase();
+    const inRange = all.filter((d) => d.time >= from && d.time < to);
+    const inside = inRange.filter((d) => !symbol || (d.symbol ?? '').toUpperCase() === symbol);
     const positions = new Set(inside.map((d) => d.position_id).filter(Boolean));
     const earlier = all.filter((d) => d.time < from && positions.has(d.position_id));
     return {
@@ -685,6 +687,10 @@ export class MockWorker {
       to,
       // Wie market_db.read_deals: Einstiege tragen open_sl/open_tp der Eröffnungsorder (null = unbekannt)
       deals: [...earlier, ...inside].map((d) => ({ ...d, open_sl: d.open_sl ?? null, open_tp: d.open_tp ?? null })),
+      // Wie market_db.count_other_symbol_trades: Ausstiege der anderen Symbole (ohne Basis-Magic)
+      other_symbol_trades: symbol
+        ? inRange.filter((d) => (d.type === 0 || d.type === 1) && d.entry !== 0 && d.magic !== 200000 && (d.symbol ?? '').toUpperCase() !== symbol).length
+        : 0,
       account: { currency: 'USD', balance: 10000, margin_mode: this.state.marginMode, updated_at: Math.floor(nowMs() / 1000) },
       zones: this.state.zoneRegistry[accountId] ?? [],
       missing: this.state.dealsMissing.filter((m) => m.to > from && m.from < to),
