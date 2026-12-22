@@ -219,12 +219,41 @@ Rejected:
 | The worker restarts at each update. | Memory and queue in SQLite; the first round reads the candles again. |
 | Privacy | No account id in messages or links. |
 
+## F6 result (live test, 2026-12-20 to 2026-12-22)
+
+| Check | Result |
+|---|---|
+| Worker state (2026-12-20) | `FORMATION_ALARM_WORKER=1`, `TELEGRAM_BOT_TOKEN` and `APP_PUBLIC_URL` are set. `GET /api/system/formation-alarm`: enabled, running, one administrator with 14 products. `GET /api/me/telegram`: linked. |
+| Test message | Sent two times (`POST /api/me/telegram/test`). The project owner received it on the phone. |
+| First real notice (2026-12-22, 08:19 UTC) | One turn: 14 products, 117.8 s (approx. 8.4 s for each product), not longer than the M15 slot. 20 notices in the history. Telegram: one summary message (20 notices, rows `merged`) and one message "alarm runs again". The project owner received both. |
+| Turn time | 117.8 s for 14 products on the VPS. The Deno `scan` command takes 1.7 s to 5.7 s for each product. |
+| Button "Grafikte aç" | On the public app, a link of the summary opens the correct product, form and timeframe (project owner, 2026-12-22). Local check: `/chart?alarm=12` opens EURCAD, CDT, H4. |
+| Card "since the last opening" | FIXME |
+
+### Defect found in F6
+
+After the market opened, the alarm was silent for about 34 hours (until Tuesday 2026-12-22, 08:19 UTC). It sent "alarm stopped" on Sunday night and then no notice.
+
+Root cause: `/clock` measured the broker offset on Sunday from the last tick of Friday (-34.5 h, the correct value is +2 h) and kept it in memory without an age limit. The alarm used this value first, so it read the closed weekend in the open market. A new `/clock` request on Tuesday replaced the value, and the next turn worked. The weekend itself did not count as an outage.
+
+Fix (PR 897): the alarm uses the most frequent offset of the last 7 days from `broker_offset_log`. Details: `2026-12-22-formation-alarm-stale-broker-offset-1219-a1.md`.
+
+Not part of this plan: the candle reader of another account fails with `UnicodeEncodeError` (the Windows console cannot write the red circle emoji).
+
 ## Open points
 
-- [ ] P: this entry merged.
-- [ ] F0: runtime and scan service (FRM-80).
-- [ ] F1: alarm scan on the worker (FRM-81).
-- [ ] F2: Telegram channel (FRM-82).
-- [ ] F3: design and UI (FRM-83).
-- [ ] F4: one source (FRM-84, text of FRM-30).
-- [ ] F6: live test, `docs/proje_dosya_krokisi.md`, `status: done`.
+- [x] P: this entry merged (PR 888).
+- [x] F0: runtime and scan service (FRM-80, PR 889).
+- [x] F1: alarm scan on the worker (FRM-81, PR 891).
+- [x] F2: Telegram channel (FRM-82, PR 892).
+- [x] F3: design and UI (FRM-83, design approved as 1219-A3.1 to A3.10, PR 894).
+- [x] F4: one source (FRM-84, text of FRM-30 and FRM-32, PR 896).
+- [x] F6: live test, `docs/proje_dosya_krokisi.md`, `status: done`.
+- [ ] e2e: the text "tell your administrator" for a user who is not an administrator has no e2e test.
+- [ ] e2e: the sound is not tested (the tests use a stub for the notice and check only the call).
+- [ ] Telegram counts all accounts of a user in one turn for the summary; the browser card counts one account (one save of one product).
+- [ ] Phase 2, observation 2: when access to an account was removed, a message that is already in the queue can still go out, at most within one turn.
+- [ ] The account label `acc-` + 6 hex characters is short. Two accounts can get the same label (low probability).
+- [ ] The candle reader of one account fails with `UnicodeEncodeError` on the Windows console (see "Defect found in F6").
+- [ ] `/rates`, `/coverage` and `/clock` still use the `/clock` memory. The chart can show a wrong broker time on a weekend.
+- [ ] The fast candle reader waits 2 s, but an empty range costs 2 retries of 1 s. An empty end piece always times out.
