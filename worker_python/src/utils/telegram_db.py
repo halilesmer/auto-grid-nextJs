@@ -191,7 +191,7 @@ def release_held(now: float, before: float | None = None) -> int:
                 payloads = [json.loads(m["payload"]) for m in members]
                 # A3.8: her satır kendi bağlantısıyla; hesap adı yalnız tek hesap varsa yazılır (karışık hesapta yanıltıcı olur)
                 items = [{**p["notice"], "entry": p.get("entry")} for p in payloads]
-                items = [{k: it[k] for k in ("symbol", "form", "side", "tf", "entry") if k in it} for it in items]
+                items = [{k: it[k] for k in ("symbol", "form", "side", "tf", "entry", "events") if k in it} for it in items]
                 names = {p.get("account_name") or "" for p in payloads}
                 many = {"kind": "many", "count": len(members), "symbols": [it["symbol"] for it in items], "items": items}
                 if len(names) == 1 and next(iter(names)):

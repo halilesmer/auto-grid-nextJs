@@ -27,20 +27,20 @@ async function open(page: Page, worker: MockWorker, local: Record<string, unknow
 }
 
 test.describe('FRM-52 Alarm-Matrix', () => {
-  test('Geschichte links, Einstellungen rechts; das Menü öffnet auf dem Verlauf und ist 760 px breit', { tag: '@FRM-52' }, async ({ page, worker }) => {
+  test('Geschichte links, Einstellungen rechts; das Menü öffnet auf dem Verlauf und ist 880 px breit', { tag: '@FRM-52' }, async ({ page, worker }) => {
     await open(page, worker, {}, 'history');
     const tabs = page.getByTestId('formation-alarm-panel').getByRole('tab');
     await expect(tabs.first()).toContainText(msg('formation.alarm.tab.history'));
     await expect(tabs.last()).toContainText(msg('formation.alarm.tab.settings'));
     await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
     const width = (await page.getByTestId('formation-alarm-panel').evaluate((el) => (el.parentElement ?? el).getBoundingClientRect().width));
-    expect(Math.round(width)).toBe(760);
+    expect(Math.round(width)).toBe(880);
   });
 
   test('Spalten, Gruppenköpfe und Zeilen: Alle Favoriten und jedes Produkt mit eigenem Alarm', { tag: '@FRM-52' }, async ({ page, worker }) => {
     await open(page, worker);
     const matrix = page.getByTestId('alarm-matrix');
-    for (const key of ['scope', 'all', 'watch', 'valid', 'target', 'system', 'sound'] as const) await expect(matrix).toContainText(msg(`formation.alarm.col.${key}` as 'formation.alarm.col.all'));
+    for (const key of ['scope', 'all', 'watch', 'valid', 'target', 'stop', 'system', 'sound'] as const) await expect(matrix).toContainText(msg(`formation.alarm.col.${key}` as 'formation.alarm.col.all'));
     await expect(matrix).toContainText(msg('formation.alarm.group.stages'));
     await expect(matrix).toContainText(msg('formation.alarm.group.channels'));
     await expect(page.getByTestId('alarm-row-favorites')).toContainText(msg('formation.alarm.favorites'));
@@ -52,6 +52,61 @@ test.describe('FRM-52 Alarm-Matrix', () => {
     await expect(page.getByTestId('alarm-row-US30')).toHaveCount(0);
     await expect.poll(() => stored(worker).enabled).toEqual([]);
   });
+
+  test('Stop steht hinter Hedef, ist nach dem Update aus und geht je Zeile in den Worker', { tag: '@FRM-85' }, async ({ page, worker }) => {
+    worker.userPrefs.admin = { formation_alarm: { active: true, events: { valid: true, target: true }, forms: ['ABCD'], system: false, sound: false } };
+    await open(page, worker);
+    const x = async (field: string) => (await page.getByTestId(`alarm-cell-favorites-${field}`).boundingBox())!.x;
+    expect(await x('target')).toBeLessThan(await x('stop'));
+    expect(await x('stop')).toBeLessThan(await x('system'));
+    for (const row of ['favorites', 'US30']) await expect(page.getByTestId(`alarm-cell-${row}-stop`)).toHaveAttribute('aria-checked', 'false');
+    await page.getByTestId('alarm-cell-favorites-stop').click();
+    await expect.poll(() => worker.userPrefs.admin.formation_alarm).toMatchObject({ events: { valid: true, target: true, stop: true } });
+    // Favorit ohne eigene Zeile erbt den Stop, das Produkt mit eigener Zeile nicht
+    await expect(page.getByTestId('alarm-cell-EURUSD-stop')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('alarm-cell-US30-stop')).toHaveAttribute('aria-checked', 'false');
+    await page.getByTestId('alarm-cell-US30-stop').click();
+    await expect.poll(() => stored(worker).rules[`${DEMO_ID}|US30`]?.events.stop).toBe(true);
+  });
+
+  test('Die ganze Tabelle passt ins Fenster, auch mit senkrechter Bildlaufleiste', { tag: '@FRM-85' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 1280, height: 620 });
+    await open(page, worker);
+    const box = await page.getByTestId('alarm-matrix').evaluate((el) => {
+      const outer = el.closest('[data-testid="formation-alarm-settings"]')!;
+      const table = el.querySelector('.alarm-scroll')!;
+      return { vertical: outer.scrollHeight > outer.clientHeight, spare: table.clientWidth - 49.4 * 16, table: table.scrollWidth - table.clientWidth, outer: outer.scrollWidth - outer.clientWidth };
+    });
+    expect(box.vertical).toBe(true);
+    expect(box.table).toBe(0);
+    expect(box.outer).toBe(0);
+    // Reserve für breitere Schrift und Leisten (8 px) bleibt
+    expect(box.spare).toBeGreaterThan(8);
+  });
+
+  for (const width of [1024, 1280, 1440, 1920]) {
+    test(`Das Fenster öffnet bei ${width} px ganz im Bild, auch nach einem gemerkten Platz am Rand`, { tag: '@FRM-85' }, async ({ page, worker }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await open(page, worker);
+      const dialog = page.getByRole('dialog', { name: msg('formation.alarm.menu') });
+      const inside = async () => {
+        await expect(dialog).toBeVisible();
+        const box = (await dialog.boundingBox())!;
+        const last = (await page.getByTestId('alarm-cell-favorites-D1').boundingBox())!;
+        return box.x >= 0 && box.x + box.width <= width && last.x + last.width <= box.x + box.width;
+      };
+      await expect.poll(inside).toBe(true);
+      // Mit den Pfeiltasten weit über den rechten Rand, schließen, wieder öffnen
+      await dialog.locator('[data-window-grip]').focus();
+      for (let i = 0; i < 20; i++) await page.keyboard.press('Shift+ArrowRight');
+      expect(await inside()).toBe(false);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await page.getByTestId('formation-alarm').click();
+      await page.getByTestId('formation-alarm-panel').getByRole('tab', { name: msg('formation.alarm.tab.settings') }).click();
+      await expect.poll(inside).toBe(true);
+    });
+  }
 
   test('Bereiche Favoriler und Eklenenler: jeder Favorit hat eine Zeile, leere Kästchen erben, Klick legt eine eigene Zeile an, ↺ löscht sie', { tag: '@FRM-52' }, async ({ page, worker }) => {
     await open(page, worker);
@@ -142,7 +197,7 @@ test.describe('FRM-52 Alarm-Matrix', () => {
   });
 
   test('Hepsi: drei Zustände je Zeile und im Kopf, Zeile setzt und löscht alle Felder', { tag: '@FRM-52' }, async ({ page, worker }) => {
-    worker.userPrefs.admin = { formation_alarm: { active: true, events: { watch: true, valid: true, target: true }, forms: ['ABCD'], system: true, sound: true } };
+    worker.userPrefs.admin = { formation_alarm: { active: true, events: { watch: true, valid: true, target: true, stop: true }, forms: ['ABCD'], system: true, sound: true } };
     // Erlaubnis „default“: die Spalte Bildirim ist nicht gesperrt, „Hepsi“ erfasst sie
     await page.addInitScript(() => {
       Object.defineProperty(Notification, 'permission', { get: () => 'default' });
@@ -160,8 +215,8 @@ test.describe('FRM-52 Alarm-Matrix', () => {
     // Klick auf „all“ im Kopf löscht alle Zeilen
     await page.getByTestId('alarm-all-header').click();
     for (const row of ['favorites', 'US30']) await expect(page.getByTestId(`alarm-all-${row}`)).toHaveAttribute('aria-checked', 'false');
-    await expect.poll(() => worker.userPrefs.admin.formation_alarm).toMatchObject({ events: { watch: false, valid: false, target: false }, system: false, sound: false });
-    await expect.poll(() => stored(worker).rules[`${DEMO_ID}|US30`]).toEqual({ events: { watch: false, valid: false, target: false }, system: false, sound: false, telegram: false, tfs: { M15: true, H1: true, H4: true, D1: true } });
+    await expect.poll(() => worker.userPrefs.admin.formation_alarm).toMatchObject({ events: { watch: false, valid: false, target: false, stop: false }, system: false, sound: false });
+    await expect.poll(() => stored(worker).rules[`${DEMO_ID}|US30`]).toEqual({ events: { watch: false, valid: false, target: false, stop: false }, system: false, sound: false, telegram: false, tfs: { M15: true, H1: true, H4: true, D1: true } });
     // Eine einzelne Zelle macht die Zeile wieder „mixed“
     await page.getByTestId('alarm-cell-US30-sound').click();
     await expect(page.getByTestId('alarm-all-US30')).toHaveAttribute('aria-checked', 'mixed');

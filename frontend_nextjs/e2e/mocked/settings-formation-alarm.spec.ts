@@ -30,7 +30,7 @@ test.describe('USR-15 Formasyon alarmı: Übernahme', () => {
     const legacy = { active: false, prefs: { events: { valid: true, target: false }, forms: ['ABCD', 'GAR'], system: false, sound: true }, enabled: [`${DEMO_ID}|EURUSD`], favoritesEnabled: [DEMO_ID], memory: {}, history: {}, account: DEMO_ID };
     await seedLocal(page, { [KEY]: JSON.stringify(legacy) });
     await dashboard.open(DEMO_ID);
-    await expect.poll(() => worker.userPrefs.admin?.formation_alarm).toEqual({ active: false, events: { watch: false, valid: true, target: false }, forms: ['ABCD', 'GAR'], system: false, sound: true, telegram: false, tfs: { M15: true, H1: true, H4: true, D1: true } });
+    await expect.poll(() => worker.userPrefs.admin?.formation_alarm).toEqual({ active: false, events: { watch: false, valid: true, target: false, stop: false }, forms: ['ABCD', 'GAR'], system: false, sound: true, telegram: false, tfs: { M15: true, H1: true, H4: true, D1: true } });
     // Die Zeile ohne Regel erbt Ereignisse und Ton der alten Auswahl (Zorunlu şartlar 2 + Ses 16)
     await expect.poll(() => worker.userPrefs.admin?.formation_alarm_rows).toEqual({ [DEMO_ID]: { fav: true, rows: { EURUSD: 18 } } });
     // Das lokale Exemplar verliert die Felder des Benutzers
@@ -72,9 +72,12 @@ test.describe('USR-15 Formasyon alarmı: Einstellungen und Chart-Menü', () => {
     await openFormationTab(page);
     await page.getByTestId('settings-fa-form-ABCD').click();
     await page.getByTestId('settings-fa-event-target').click();
+    // FRM-85: Stop ist ohne Wahl aus und geht mit einem Klick in den Worker
+    await expect(page.getByTestId('settings-fa-event-stop')).toHaveAttribute('aria-pressed', 'false');
+    await page.getByTestId('settings-fa-event-stop').click();
     await page.locator('#settings-fa-sound').click();
     await expect.poll(() => (worker.userPrefs.admin.formation_alarm as { forms: string[] }).forms).toEqual(['GAR', 'BAT']);
-    expect(worker.userPrefs.admin.formation_alarm).toMatchObject({ events: { valid: true, target: false }, sound: true });
+    expect(worker.userPrefs.admin.formation_alarm).toMatchObject({ events: { valid: true, target: false, stop: true }, sound: true });
 
     // Im Chart zeigt das Menü denselben Stand
     await page.goto(`/chart?account=${DEMO_ID}`);

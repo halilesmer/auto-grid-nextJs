@@ -13,7 +13,7 @@ import type { Trade } from '../../src/lib/formation/types';
 
 const frm = (name: string, body: () => void) => test(name, { tag: '@FRM-82' }, body);
 
-const rule = (over: Partial<AlarmRule> = {}): AlarmRule => ({ events: { watch: false, valid: true, target: true }, system: false, sound: false, telegram: false, tfs: { ...ALL_TFS }, ...over });
+const rule = (over: Partial<AlarmRule> = {}): AlarmRule => ({ events: { watch: false, valid: true, target: true, stop: false }, system: false, sound: false, telegram: false, tfs: { ...ALL_TFS }, ...over });
 const rowsOf = (mask: number) => parseRows({ A: { rows: { EURUSD: mask } } }).rules['A|EURUSD'];
 
 frm('Maske: Bit 9 ist Telegram, gesetzt = an; alte Werte (unter 512) lesen den Kanal als aus', () => {

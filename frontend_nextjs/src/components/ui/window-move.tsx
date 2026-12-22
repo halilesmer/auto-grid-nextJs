@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { GripVertical } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useT } from '@/i18n';
-import { clampOffset, loadWindowOffset, saveWindowOffset, type WindowOffset } from '@/lib/windowPosition';
+import { clampOffset, fitOffsetX, loadWindowOffset, saveWindowOffset, type WindowOffset } from '@/lib/windowPosition';
 import { Tooltip } from './tooltip';
 
 /**
@@ -99,6 +99,12 @@ interface Options {
   anchored?: boolean;
 }
 
+/** Öğeye şu an uygulanmış kayma. Yeniden açılan panel yeni bir öğedir ve kaymasını henüz almamıştır; hatırlanan değer burada yanıltır */
+function appliedShift(el: HTMLElement): WindowOffset {
+  const [dx, dy] = el.style.translate.split(' ').map(parseFloat);
+  return { dx: dx || 0, dy: dy || 0 };
+}
+
 export function useMovableWindow({ elRef, windowId, kind, active, getParent, anchored = false }: Options) {
   const [offset, setOffset] = useState<WindowOffset>({ dx: 0, dy: 0 });
   const offsetRef = useRef(offset);
@@ -121,9 +127,18 @@ export function useMovableWindow({ elRef, windowId, kind, active, getParent, anc
     const h = el.offsetHeight;
     // Animasyon sırasında ölçek 1 değildir; başlığın alt kenarı pencere yüksekliğiyle sınırlı alınır
     const headerBottom = hr ? Math.min(h, hr.bottom - er.top + el.scrollTop) : Math.min(h, 56);
-    const base = anchored ? { baseLeft: er.left - offsetRef.current.dx, baseTop: er.top - offsetRef.current.dy } : {};
+    const shift = anchored ? appliedShift(el) : null;
+    const base = shift ? { baseLeft: er.left - shift.dx, baseTop: er.top - shift.dy } : {};
     return clampOffset(want, { vw, vh, w: el.offsetWidth, h, headerBottom, mode: kind === 'question' ? 'full' : 'header', ...base });
   }, [elRef, kind, anchored]);
+
+  /** Bağlı pencerenin açılış yeri: kayma yatayda ekrana sığdırılır (1222-A1.5); ortalanan pencerelerde kayma olduğu gibi kalır */
+  const fit = useCallback((want: WindowOffset): WindowOffset => {
+    const el = elRef.current;
+    if (!anchored || !el) return want;
+    const baseLeft = el.getBoundingClientRect().left - appliedShift(el).dx;
+    return { dx: fitOffsetX(want.dx, { vw: document.documentElement.clientWidth, w: el.offsetWidth, baseLeft }), dy: want.dy };
+  }, [elRef, anchored]);
 
   const apply = useCallback((next: WindowOffset) => {
     offsetRef.current = next;
@@ -132,8 +147,8 @@ export function useMovableWindow({ elRef, windowId, kind, active, getParent, anc
 
   const place = useCallback(() => {
     if (!enabled()) return apply({ dx: 0, dy: 0 });
-    apply(clamp(rawRef.current ?? { dx: 0, dy: 0 }));
-  }, [apply, clamp]);
+    apply(clamp(rawRef.current ?? fit({ dx: 0, dy: 0 })));
+  }, [apply, clamp, fit]);
 
   // Açılış: hatırlanan konum (pencere) ya da açan pencerenin ortası (soru), sonra kurala göre içeri çekilir
   useLayoutEffect(() => {
@@ -144,7 +159,10 @@ export function useMovableWindow({ elRef, windowId, kind, active, getParent, anc
     if (!elRef.current) return;
     if (!initRef.current) {
       initRef.current = true;
-      if (kind === 'window') rawRef.current = windowId ? loadWindowOffset(windowId) : null;
+      if (kind === 'window') {
+        const saved = windowId ? loadWindowOffset(windowId) : null;
+        rawRef.current = saved && enabled() ? fit(saved) : saved;
+      }
       else {
         const parent = getParentRef.current?.();
         if (parent) {
@@ -154,7 +172,7 @@ export function useMovableWindow({ elRef, windowId, kind, active, getParent, anc
       }
     }
     place();
-  }, [active, elRef, kind, windowId, place]);
+  }, [active, elRef, kind, windowId, place, fit]);
 
   // Tarayıcı penceresi ya da içerik boyutu değişince kural yeniden uygulanır
   useEffect(() => {
@@ -184,9 +202,9 @@ export function useMovableWindow({ elRef, windowId, kind, active, getParent, anc
   const center = useCallback(() => {
     if (!enabled()) return;
     rawRef.current = null;
-    apply(clamp({ dx: 0, dy: 0 }));
+    apply(clamp(fit({ dx: 0, dy: 0 })));
     if (kind === 'window' && windowId) saveWindowOffset(windowId, null);
-  }, [apply, clamp, kind, windowId]);
+  }, [apply, clamp, fit, kind, windowId]);
 
   const onPointerDown = useCallback((e: ReactPointerEvent<HTMLElement>) => {
     const el = elRef.current;

@@ -44,21 +44,23 @@ export const DEFAULT_ROWS: AlarmRows = { enabled: [], rules: {}, favoritesEnable
  * Bit n der Maske = Feld n. Gespeichertes Format: die Reihenfolge bleibt, auch wenn die Matrix ihre Spalten umstellt.
  * Bit 0–4: Stufen und Kanäle, gesetzt = an. Bit 5–8 (1215-A1): M15, H1, H4, D1, gesetzt = AUS. So lesen alte Werte (0–31)
  * alle vier Zeiteinheiten als an. Bit 9 (FRM-82): Telegram, gesetzt = an; alte Werte (< 512) lesen es als aus.
+ * Bit 10 (FRM-85): Stufe „Stop“, gesetzt = an; alte Werte (< 1024) lesen sie als aus.
  */
 const BITS: readonly AlarmField[] = ['watch', 'valid', 'target', 'system', 'sound'];
 const TF_BIT_OFFSET = BITS.length;
 const TELEGRAM_BIT = TF_BIT_OFFSET + ALARM_TFS.length;
-const NO_RULE: AlarmRule = { events: { watch: false, valid: false, target: false }, system: false, sound: false, telegram: false, tfs: { ...ALL_TFS } };
+const STOP_BIT = TELEGRAM_BIT + 1;
+const NO_RULE: AlarmRule = { events: { watch: false, valid: false, target: false, stop: false }, system: false, sound: false, telegram: false, tfs: { ...ALL_TFS } };
 
 const toMask = (rule: AlarmRule) => {
   const stages = BITS.reduce((mask, field, i) => (getField(rule, field) ? mask | (1 << i) : mask), 0);
   const withTfs = ALARM_TFS.reduce((mask, tf, i) => (rule.tfs[tf] ? mask : mask | (1 << (TF_BIT_OFFSET + i))), stages);
-  return rule.telegram ? withTfs | (1 << TELEGRAM_BIT) : withTfs;
+  return withTfs | (rule.telegram ? 1 << TELEGRAM_BIT : 0) | (rule.events.stop ? 1 << STOP_BIT : 0);
 };
 const fromMask = (mask: number) => {
   const stages = BITS.reduce((rule, field, i) => setField(rule, field, (mask & (1 << i)) !== 0), NO_RULE);
   const withTfs = ALARM_TFS.reduce((rule, tf, i) => setField(rule, tf, (mask & (1 << (TF_BIT_OFFSET + i))) === 0), stages);
-  return { ...withTfs, telegram: (mask & (1 << TELEGRAM_BIT)) !== 0 };
+  return { ...withTfs, events: { ...withTfs.events, stop: (mask & (1 << STOP_BIT)) !== 0 }, telegram: (mask & (1 << TELEGRAM_BIT)) !== 0 };
 };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

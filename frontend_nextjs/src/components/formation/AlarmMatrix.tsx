@@ -16,8 +16,8 @@ import { cn } from '@/lib/utils';
 
 type Alarm = ReturnType<typeof useFormationAlarm>;
 
-/** Spalten: Kapsam | Hepsi | Takip | Zorunlu şartlar | Hedef | Bildirim | Ses | Telegram | M15 | H1 | H4 | D1 (Entwurf V05, 1215-A1; Telegram FRM-83) */
-const COLUMNS = 'grid-cols-[minmax(7rem,1fr)_3.4rem_3.6rem_3.6rem_3.6rem_3.6rem_3.6rem_3.8rem_3.2rem_3.2rem_3.2rem_3.2rem]';
+/** Spalten: Kapsam | Hepsi | Takip | Zorunlu şartlar | Hedef | Stop | Bildirim | Ses | Telegram | M15 | H1 | H4 | D1 (Entwurf V05, 1215-A1; Telegram FRM-83, Stop FRM-85) */
+const COLUMNS = 'grid-cols-[minmax(7rem,1fr)_3.4rem_3.6rem_3.6rem_3.6rem_3.6rem_3.6rem_3.6rem_3.8rem_3.2rem_3.2rem_3.2rem_3.2rem]';
 
 /** Kontrollkästchen der Matrix: drei Zustände (an, teils als Strich, aus); `hint` ist Pflicht (hooks/RULES.md §5) */
 function MatrixCheck({
@@ -89,6 +89,7 @@ const FIELD_KEY = {
   watch: 'watch',
   valid: 'valid',
   target: 'target',
+  stop: 'stop',
   system: 'system',
   sound: 'sound',
   telegram: 'telegram',
@@ -375,10 +376,10 @@ export function AlarmMatrix({ alarm }: { alarm: Alarm }) {
         )}
       </div>
       <div className="alarm-scroll overflow-x-auto rounded-lg border border-border" role="group" aria-label={t('formation.alarm.matrix.list')}>
-        <div className={cn('grid min-w-[45.8rem] items-stretch', COLUMNS)}>
+        <div className={cn('grid min-w-[49.4rem] items-stretch', COLUMNS)}>
           <span />
           <span />
-          <span className="col-span-3 px-1 pt-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('formation.alarm.group.stages')}</span>
+          <span className="col-span-4 px-1 pt-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('formation.alarm.group.stages')}</span>
           <span className="col-span-3 border-l border-border px-1 pt-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('formation.alarm.group.channels')}</span>
           <Tooltip content={t('formation.alarm.group.tfs.hint')} role="presentation" className="col-span-4 border-l border-border px-1 pt-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-primary">
             <span>{t('formation.alarm.group.tfs')}</span>

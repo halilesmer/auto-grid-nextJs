@@ -27,7 +27,7 @@ export interface AlarmPersonal {
 
 export const DEFAULT_PERSONAL: AlarmPersonal = {
   active: true,
-  prefs: { events: { watch: false, valid: true, target: true }, forms: SCAN_FORMATIONS, system: false, sound: false, telegram: false, tfs: { ...ALL_TFS } },
+  prefs: { events: { watch: false, valid: true, target: true, stop: false }, forms: SCAN_FORMATIONS, system: false, sound: false, telegram: false, tfs: { ...ALL_TFS } },
 };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -39,8 +39,8 @@ export function parsePersonal(v: unknown): AlarmPersonal {
   return {
     active: v.active !== false,
     prefs: {
-      // Ältere Werte kennen „Takip“ nicht: aus, damit das Update keine neuen Meldungen auslöst
-      events: { watch: events.watch === true, valid: events.valid !== false, target: events.target !== false },
+      // Ältere Werte kennen „Takip“ und „Stop“ (FRM-85) nicht: aus, damit das Update keine neuen Meldungen auslöst
+      events: { watch: events.watch === true, valid: events.valid !== false, target: events.target !== false, stop: events.stop === true },
       forms: Array.isArray(v.forms) ? SCAN_FORMATIONS.filter((form) => (v.forms as unknown[]).includes(form)) : SCAN_FORMATIONS,
       system: v.system === true,
       sound: v.sound === true,

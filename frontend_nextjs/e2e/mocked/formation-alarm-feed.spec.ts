@@ -65,6 +65,15 @@ test.describe('FRM-84 Meldungen vom Worker', () => {
     expect(calls.some((c) => c.query.get('since') === '3' && c.query.get('account') === DEMO_ID)).toBe(true);
   });
 
+  for (const count of [1, 5])
+    test(`Mit einem Stop darunter fragt die Karte beim Öffnen nicht nach dem Einstieg (${count})`, { tag: '@FRM-85' }, async ({ page, worker }) => {
+      for (let i = 0; i < count; i++) worker.seedAlarm(DEMO_ID, { symbol: 'EURUSD', form: 'GAR', tf: 'H4', events: [i === 0 ? 'stop' : 'valid'] });
+      await init(page, {}, 0);
+      await page.goto(URL);
+      await expect(page.getByText(msg('formation.alarm.notice.since.stop', { count }))).toBeVisible();
+      await expect(page.getByText(msg('formation.alarm.notice.since', { count }))).toHaveCount(0);
+    });
+
   test('Ein zweites Gerät sieht denselben Verlauf und dieselbe Live-Meldung wie das erste', { tag: '@FRM-84' }, async ({ page, worker, browser }) => {
     const { MockWorker } = await import('../fixtures/mock-worker');
     const other = await browser.newContext();
