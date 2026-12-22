@@ -85,17 +85,17 @@ export function expectedD(c: Candidate, form: ScanFormation, after?: { time: num
 }
 
 /**
- * Offener Handel mit Zielpfeil (1218-A6): Trendfortsetzung, Kopf-Schulter und 2618. `target` ist das Ziel (TDF: Z-TDF-09, OBO: Z-OBO-05, 2618: `trade.tp1`); null sonst.
+ * Offener Handel mit Zielpfeil (1218-A6, Libra 1222-A3): Trendfortsetzung, Kopf-Schulter, 2618 und Libra. `target` ist das Ziel (TDF: Z-TDF-09, OBO: Z-OBO-05, 2618 und Libra: `trade.tp1`); null sonst.
  * Eine Quelle für den Zielpfeil und für die Messlinie, die er ersetzt (TDF, OBO). Der Pfeil beginnt am Kurs, nicht an einem Strukturpunkt (`goalSpot`).
  */
 export function openTargetOf(c: Candidate, form: ScanFormation): { target: number } | null {
   const trade = c.trade;
-  if ((form !== 'TDF' && form !== 'OBO' && form !== '2618') || c.verdict !== 'valid' || trade?.entry === null || trade?.entry === undefined) return null;
+  if ((form !== 'TDF' && form !== 'OBO' && form !== '2618' && form !== 'LIB') || c.verdict !== 'valid' || trade?.entry === null || trade?.entry === undefined) return null;
   // Ohne Stand kein Handel (1214-A2.1/A2.3.1/A14.2.1: Ziel hinter dem Einstieg, Kopf zu kurz), also kein Zielpfeil.
-  // Flagge: nach TP1 läuft der Handel weiter zur Masthöhe; Kopf-Schulter und 2618 haben nur ein Ziel, also nur `open`
+  // Flagge: nach TP1 läuft der Handel weiter zur Masthöhe; Kopf-Schulter, 2618 und Libra haben nur ein Ziel, also nur `open`
   const kind = trade.status?.kind;
   if (kind !== 'open' && !(form === 'TDF' && kind === 'tp1')) return null;
-  if (form === '2618') return trade.tp1 === null || trade.tp1 === undefined ? null : { target: trade.tp1 };
+  if (form === '2618' || form === 'LIB') return trade.tp1 === null || trade.tp1 === undefined ? null : { target: trade.tp1 };
   const targetId = form === 'TDF' ? 'Z-TDF-09' : 'Z-OBO-05';
   const target = c.drawings.find((d) => d.id === targetId)?.anchors[0]?.price;
   return target === undefined ? null : { target };

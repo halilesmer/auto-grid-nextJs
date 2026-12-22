@@ -11,7 +11,7 @@
  *
  * Formationen, deren Endpunkt nicht D ist (CDT, LIB, OBO, TDF, 2618; `pendingEntryOf`), kennen nur `wait`, `near` und `signal` (CDT: Zone berührt, Einstieg wartet; kein Pfeil).
  * Ihren Ring mit Namen und Notiz (`marker`) zeichnet dieses Modell, bei den Harmoniken zeichnet ihn `drawingLayout.ts`. Ungültig bleibt den Harmoniken, der offene Handel auch (außer TDF, unten).
- * Offener Handel (TDF, OBO, 2618; 1218-A6): Zustand `open` mit Pfeil vom Kurs an der letzten Kerze zum Ring am Ziel, `GOAL_AHEAD_BARS` Kerzen rechts davon (`goal`), ohne Etikett.
+ * Offener Handel (TDF, OBO, 2618, Libra; 1218-A6, 1222-A3): Zustand `open` mit Pfeil vom Kurs an der letzten Kerze zum Ring am Ziel, `GOAL_AHEAD_BARS` Kerzen rechts davon (`goal`), ohne Etikett.
  * Der Pfeil geht schräg (waagerecht 30 % des senkrechten Wegs) vom Kurs zum Ring (1208-A3.4).
  */
 import { ARROW_SLANT, goalSpot, openTargetOf, ringSpot } from './drawingLayout';
@@ -119,6 +119,8 @@ export interface EntryTag {
 export interface DArrowModel {
   state: DArrowState;
   side: Side;
+  /** Zielpfeil bei erfülltem Veto (1222-A3): grau, gepunktet und blass, auch bei eigener Pfeilfarbe und Linienart */
+  veto?: boolean;
   /** D-Niveau: Linie über den Chart, Beschriftung links */
   level: { y: number; /** Nur schräge Linie (Nacken, Flagge): Höhe bei `x1` und `x2`, Knick an der letzten Kerze, `y` gilt am Ring */ y1?: number; y2?: number; mid?: { x: number; y: number }; x1: number; x2: number; label: string; strength: 'strong' | 'faint'; /** Kesikli (fiyat gelmeden) */ dashed?: boolean; /** Senkrechte Verschiebung der Schrift, wenn sie sonst eine andere überdeckt (`separateLabels`) */ labelDy?: number; /** Waagerechte Verschiebung der Schrift entlang der Linie, rechts der Pille (1216-A2.1) */ labelDx?: number } | null;
   /** Ring am Endpunkt mit Name und Notiz; nur Formationen, deren Endpunkt nicht D ist */
@@ -244,7 +246,9 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
     const tail = Math.min(TAIL_GAP, len / 4);
     const tip = Math.min(TIP_GAP, len / 2);
     const left = Math.max(0, (side === 'buy' ? open.target - fromPrice : fromPrice - open.target) / pip);
-    const badgeText = o.pips ? text('formation.dArrow.goal', { pips: pips(left) }) : null;
+    // 1222-A3: erfülltes Veto (A40.2) → grau, gepunktet, blass, „veto“ im Abzeichen; das Urteil und das Ziel bleiben
+    const veto = c.checks.some((k) => k.veto && k.state === 'met');
+    const badgeText = o.pips ? text(veto ? 'formation.dArrow.goalVeto' : 'formation.dArrow.goal', { pips: pips(left) }) : null;
     const w = badgeText ? badgeText.length * CHAR_PX + 18 : 0;
     const badge = badgeText
       ? {
@@ -256,9 +260,10 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
           text: badgeText,
         }
       : null;
-    const arrowColor = o.arrowColor === 'gray' ? COLOR.muted : COLOR[side];
+    const arrowColor = veto || o.arrowColor === 'gray' ? COLOR.muted : COLOR[side];
     return {
       state: 'open',
+      veto,
       side,
       level: null,
       arrow: { x1: sx + tail * ux, y1: sy + tail * uy, x2: gx - tip * ux, y2: gy - tip * uy, color: arrowColor },
