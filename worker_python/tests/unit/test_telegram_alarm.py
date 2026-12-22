@@ -208,6 +208,32 @@ def test_three_notices_of_one_turn_go_one_by_one(h):
     assert [r["payload"]["kind"] for r in queued()] == ["notice"] * 3
 
 
+@pytest.mark.feature("FRM-85")
+def test_the_summary_marks_a_stop(h, tg):  # noqa: F811
+    """FRM-85: in der Sammelmeldung ist ein Stop keine „yeni formasyon“; seine Zeile nennt ihn."""
+    link_admin()
+    base = {"form": "ABCD", "tf": "H1", "side": "buy", "channels": {"telegram": True}}
+    notices = [{**base, "symbol": s, "events": ["stop"] if s == "EURUSD" else ["valid"]} for s in ("AUDUSD", "EURUSD", "GBPUSD", "USDJPY")]
+    now = time.time()
+    tdb._transaction(lambda conn: tdb.enqueue_notices(conn, "admin", [1, 2, 3, 4], notices, "Demo", 0, now, "turn"))
+    tdb.release_held(now)
+    pl = queued()[0]["payload"]
+    assert [it["events"] for it in pl["items"]] == [["valid"], ["stop"], ["valid"], ["valid"]]
+    bot = tb.TelegramBot(formatter=lambda job: h.svc.call("format", **job), locale_fn=lambda uid: "tr")
+    assert bot.process_outbox_once(now + 10) == 1
+    lines = tg.sent(CHAT)[-1]["text"].splitlines()
+    assert lines[0] == "4 formasyon bildirimi"
+    assert [x.endswith("· Stop oldu") for x in lines if " · H1" in x] == [False, True, False, False]
+
+
+@pytest.mark.feature("FRM-85")
+@pytest.mark.parametrize("locale,title", [("tr", "Formasyon stop oldu: EURUSD"), ("en", "Formation stopped out: EURUSD"), ("de", "Formation ausgestoppt: EURUSD")])
+def test_format_of_a_stop_notice(service, locale, title):
+    out = service.call("format", kind="notice", locale=locale, notice={**NOTICE, "events": ["stop"]}, trade={"entry": 1.1, "stop": 1.095})
+    lines = out["text"].splitlines()
+    assert lines[0] == title and lines[-1] == "Stop: 1.095"
+
+
 def test_held_rows_of_an_interrupted_turn_are_released_later():
     tdb.new_code("admin", "c-1", now=NOW)
     tdb.consume_code("c-1", CHAT, NOW)

@@ -20,6 +20,15 @@ import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { legSummary } from '@/lib/formation/trdPath';
 import { cn } from '@/lib/utils';
 
+/** Farbe des Stufen-Etiketts im Verlauf: Stop rot (FRM-85), gültig grün, sonst gelb */
+const EVENT_LOOK: Record<ReturnType<typeof eventName>, string> = {
+  stop: 'border-danger/40 bg-danger/10 text-danger',
+  valid: 'border-success/40 bg-success/10 text-success',
+  both: 'border-success/40 bg-success/10 text-success',
+  target: 'border-warning/40 bg-warning/10 text-warning',
+  watch: 'border-warning/40 bg-warning/10 text-warning',
+};
+
 type Alarm = ReturnType<typeof useFormationAlarm>;
 
 const REST_STATUS = { none: 'formation.alarm.status.rest.none', gone: 'formation.alarm.status.rest.gone', checking: 'formation.alarm.status.checking' } as const satisfies Record<string, MessageKey>;
@@ -95,7 +104,7 @@ function HistoryList({ alarm }: { alarm: Alarm }) {
                 </span>
                 <span className="text-xs text-muted-foreground tabular-nums">{when(entry.at)}</span>
                 <span className="col-span-2 flex flex-wrap items-center gap-1.5 text-xs">
-                  <span className={cn('inline-flex h-[18px] items-center rounded-[5px] border px-1.5', entry.events.includes('valid') ? 'border-success/40 bg-success/10 text-success' : 'border-warning/40 bg-warning/10 text-warning')}>
+                  <span className={cn('inline-flex h-[18px] items-center rounded-[5px] border px-1.5', EVENT_LOOK[event])}>
                     {t(`formation.alarm.history.event.${event}` as MessageKey)}
                   </span>
                   <span className={cn('inline-flex items-center gap-0.5', buy ? 'text-success' : 'text-danger')}>
@@ -165,7 +174,7 @@ export function FormationAlarmMenu({ alarm, pastView = false, loading = false }:
       size="icon-sm"
       align="left"
       className="max-lg:mr-1"
-      panelClassName="w-[760px] max-w-[calc(100vw-1rem)]"
+      panelClassName="w-[880px] max-w-[calc(100vw-1rem)]"
       movableId="formation-alarm"
       triggerProps={{ 'data-testid': 'formation-alarm', 'data-enabled': String(active), 'data-keep': '', disabled: pastView || barLoading, ...(barLoading ? { 'aria-busy': true } : {}) }}
     >

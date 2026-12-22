@@ -125,6 +125,35 @@ def test_first_seen_is_silent_then_one_notice_per_transition(h):
     assert [n["events"] for n in h.notices()] == [["target"], ["valid"]]
 
 
+@pytest.mark.feature("FRM-85")
+def test_the_stop_of_an_entered_trade_is_one_notice(h):
+    """FRM-85: Stop am offenen Handel = eine Meldung mit dem Stop, der auslöste; ohne gewählte Stufe keine."""
+    def traded(kind):
+        base = hit("ABCD", "H1", "valid", ["A", "B", "C", "D"])
+        return {**base, "candidate": {**base["candidate"], "trade": {"entry": 1.1, "stop": 1.09, "tp1": 1.12, "status": {"kind": kind, "stopNow": 1.095}}}}
+
+    h.prefs["admin"] = {"formation_alarm_rows": FAV_ROWS, "formation_alarm": {"events": {"valid": True, "target": True, "stop": True}}}
+    h.hits = [traded("open")]
+    h.run()
+    h.next_slot()
+    h.hits = [traded("stopped")]
+    h.run()
+    h.next_slot()
+    h.run()
+    got = h.notices()
+    assert [n["events"] for n in got] == [["stop"]] and got[0]["trade"] == {"entry": 1.1, "stop": 1.095, "target": 1.12}
+
+
+@pytest.mark.feature("FRM-85")
+def test_the_stop_stage_is_off_without_a_choice(h):
+    base = hit("ABCD", "H1", "valid", ["A", "B", "C", "D"])
+    for kind in ("open", "stopped"):
+        h.hits = [{**base, "candidate": {**base["candidate"], "trade": {"entry": 1.1, "stop": 1.09, "status": {"kind": kind, "stopNow": 1.09}}}}]
+        h.run()
+        h.next_slot()
+    assert h.notices() == []
+
+
 @pytest.mark.feature("FRM-84")
 def test_a_notice_goes_to_the_sink_with_the_written_entry_after_the_commit(h):
     """FRM-84: nach dem Schreiben bekommt die Senke (WebSocket) genau die geschriebenen Einträge; ein Fehler der Senke stoppt die Suche nicht."""

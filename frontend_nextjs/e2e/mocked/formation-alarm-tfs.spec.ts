@@ -1,6 +1,6 @@
 /**
  * Formationsalarm: Zeiteinheiten in der Matrix und verschiebbares Fenster (Plan 1215-A1).
- * FRM-74 Zeiteinheiten-Spalten, Erbe und Kopie, „Hepsi“ unberührt, Fenster 760 px, gleiche Höhe, Verschieben
+ * FRM-74 Zeiteinheiten-Spalten, Erbe und Kopie, „Hepsi“ unberührt, Fenster 880 px, gleiche Höhe, Verschieben
  */
 import type { Locator, Page } from '@playwright/test';
 import { parseRows } from '../../src/lib/formation/alarmRows';
@@ -91,11 +91,11 @@ test.describe('FRM-74 Zeiteinheiten im Formationsalarm', () => {
     await expect(page.getByTestId('alarm-dead-EURUSD')).toHaveCount(0);
   });
 
-  test('Fenster 760 px; Geschichte und Einstellungen gleich hoch', { tag: '@FRM-74' }, async ({ page, worker }) => {
+  test('Fenster 880 px; Geschichte und Einstellungen gleich hoch', { tag: '@FRM-74' }, async ({ page, worker }) => {
     await open(page, worker, 'history');
     const p = panel(page);
     const history = await stableBox(p);
-    expect(Math.round(history.width)).toBe(760);
+    expect(Math.round(history.width)).toBe(880);
     await page.getByTestId('formation-alarm-panel').getByRole('tab', { name: msg('formation.alarm.tab.settings') }).click();
     const settings = await stableBox(p);
     expect(Math.round(settings.height)).toBe(Math.round(history.height));
@@ -107,6 +107,8 @@ test.describe('FRM-74 Zeiteinheiten im Formationsalarm', () => {
     await open(page, worker);
     const p = panel(page);
     const start = await stableBox(p);
+    // Ohne gemerkten Platz gleitet das Fenster ganz ins Bild (1222-A1.5); die gemerkte Position zählt ab dem Platz unter der Glocke
+    const home = await p.evaluate((el) => parseFloat(el.style.translate) || 0);
     const grip = p.locator('[data-window-grip]');
     // Von der Statuszeile (leere Stelle) ziehen
     const spot = { x: start.x + start.width - 40, y: start.y + 40 };
@@ -120,7 +122,7 @@ test.describe('FRM-74 Zeiteinheiten im Formationsalarm', () => {
     expect(Math.abs(moved.y - (start.y + 80))).toBeLessThanOrEqual(2);
     // Der Tippen am Ende schließt nicht, das Menü bleibt offen
     await expect(p).toBeVisible();
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('grid-robot-window-positions') ?? '{}')['formation-alarm'])).toEqual({ dx: -120, dy: 80 });
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('grid-robot-window-positions') ?? '{}')['formation-alarm'])).toEqual({ dx: home - 120, dy: 80 });
     // Doppelklick auf den Tutamak: zurück unter die Glocke (nicht in die Mitte)
     await grip.dblclick();
     const back = await stableBox(p);

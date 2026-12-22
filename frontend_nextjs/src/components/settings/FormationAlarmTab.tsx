@@ -47,6 +47,7 @@ export default function FormationAlarmTab() {
           <ChipToggle testId="settings-fa-event-watch" pressed={prefs.events.watch} label={t('formation.alarm.event.watch')} hint={t('formation.alarm.event.watch.hint')} onClick={() => alarm.setEvent('watch', !prefs.events.watch)} />
           <ChipToggle testId="settings-fa-event-valid" pressed={prefs.events.valid} label={t('formation.alarm.event.valid')} hint={t('formation.alarm.event.valid.hint')} onClick={() => alarm.setEvent('valid', !prefs.events.valid)} />
           <ChipToggle testId="settings-fa-event-target" pressed={prefs.events.target} label={t('formation.alarm.event.target')} hint={t('formation.alarm.event.target.hint')} onClick={() => alarm.setEvent('target', !prefs.events.target)} />
+          <ChipToggle testId="settings-fa-event-stop" pressed={prefs.events.stop} label={t('formation.alarm.event.stop')} hint={t('formation.alarm.event.stop.hint')} onClick={() => alarm.setEvent('stop', !prefs.events.stop)} />
         </div>
       </SettingsRow>
 

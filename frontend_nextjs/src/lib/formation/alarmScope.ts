@@ -7,8 +7,8 @@ import type { AlarmPrefs } from './alarmPersonal';
 
 export const FAVORITES_ROW = 'favorites';
 
-/** Die Spalten der Matrix in ihrer Reihenfolge: drei Stufen, dann drei Kanäle (Telegram seit FRM-83, hinter „Ses“) */
-export const RULE_FIELDS = ['watch', 'valid', 'target', 'system', 'sound', 'telegram'] as const;
+/** Die Spalten der Matrix in ihrer Reihenfolge: vier Stufen (Stop seit FRM-85, hinter „Hedef“), dann drei Kanäle (Telegram seit FRM-83, hinter „Ses“) */
+export const RULE_FIELDS = ['watch', 'valid', 'target', 'stop', 'system', 'sound', 'telegram'] as const;
 export type RuleField = (typeof RULE_FIELDS)[number];
 
 /** Die Zeiteinheiten-Spalten (1215-A1): hinter den Kanälen; „Hepsi“ (`RULE_FIELDS`) berührt sie nie */
@@ -31,7 +31,7 @@ export function setField(rule: AlarmRule, field: AlarmField, on: boolean): Alarm
   return field === 'system' || field === 'sound' || field === 'telegram' ? { ...rule, [field]: on } : { ...rule, events: { ...rule.events, [field]: on } };
 }
 
-/** Die Stufe „Hepsi“: alle sechs Felder gesetzt, keins gesetzt oder ein Teil (mixed) */
+/** Die Stufe „Hepsi“: alle sieben Felder gesetzt, keins gesetzt oder ein Teil (mixed) */
 export type AllState = 'all' | 'none' | 'mixed';
 
 export function allState(rules: readonly AlarmRule[], locked: readonly RuleField[] = []): AllState {
@@ -53,7 +53,7 @@ export function parseRule(value: unknown): AlarmRule | null {
   const v = value as { events?: Record<string, unknown>; system?: unknown; sound?: unknown; telegram?: unknown };
   const events = typeof v.events === 'object' && v.events !== null ? v.events : {};
   // Alte Einträge kennen keine Zeiteinheiten: alle vier an (1215-A1)
-  return { events: { watch: events.watch === true, valid: events.valid === true, target: events.target === true }, system: v.system === true, sound: v.sound === true, telegram: v.telegram === true, tfs: { ...ALL_TFS } };
+  return { events: { watch: events.watch === true, valid: events.valid === true, target: events.target === true, stop: events.stop === true }, system: v.system === true, sound: v.sound === true, telegram: v.telegram === true, tfs: { ...ALL_TFS } };
 }
 
 export interface RuleSources {

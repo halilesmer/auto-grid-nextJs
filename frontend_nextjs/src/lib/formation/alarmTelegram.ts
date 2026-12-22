@@ -34,14 +34,14 @@ export interface TelegramJob {
   appUrl?: string;
   entryId?: number;
   /** `many` (A3.8): jede Meldung der Sammelmeldung mit ihrer Verlaufs-Nr. (die Zeile trägt den Link) */
-  items?: { symbol: string; form: ScanFormation; side: 'buy' | 'sell'; tf: string; entry?: number }[];
+  items?: { symbol: string; form: ScanFormation; side: 'buy' | 'sell'; tf: string; entry?: number; events?: AlarmEvent[] }[];
   /** Ausfall (A3.9): Sekunden der Brokerzeit (Beginn des letzten guten M15-Abschnitts, Rückkehr-Abschnitt) und Zahl der gescheiterten Abschnitte */
   last_ok?: number;
   until?: number;
   failures?: number;
 }
 
-/** Handelsblock eines Treffers (A1.5): Einstieg, Stop, Ziel (TP1); nur Werte, die es gibt */
+/** Handelsblock eines Treffers (A1.5): Einstieg, Stop, Ziel (TP1); nur Werte, die es gibt; nach einem Stop der Stop, der auslöste (`stopNow`, kann nachgezogen sein; am Docht der Not-SL) */
 export interface NoticeTrade {
   entry?: number;
   stop?: number;
@@ -59,7 +59,10 @@ export function noticeTrade(hit: ScanHit | undefined): NoticeTrade | null {
   if (!trade || trade.blocked) return null;
   const out: NoticeTrade = {};
   if (num(trade.entry)) out.entry = trade.entry;
-  if (num(trade.stop)) out.stop = trade.stop;
+  const ended = trade.status?.kind === 'stopped' ? trade.status : null;
+  // Docht am Not-SL (`stopBy: wick`): der Handel endete am Not-SL, sonst am Schluss-Stop, der zuletzt galt
+  const stop = ended ? ((ended.stopBy === 'wick' ? trade.emergencyStop : null) ?? ended.stopNow) : trade.stop;
+  if (num(stop)) out.stop = stop;
   if (num(trade.tp1)) out.target = trade.tp1;
   return Object.keys(out).length > 0 ? out : null;
 }
@@ -131,11 +134,13 @@ export function formatTelegram(job: TelegramJob): TelegramMessage {
       const items = Array.isArray(job.items) ? job.items.filter((it) => it && typeof it.symbol === 'string') : [];
       if (items.length > 0) {
         // A3.8: Liste, jede Zeile ein Link. Reiner Text (kein parse_mode): Telegram macht die Adressen selbst antippbar, ein Produktname kann nichts einschleusen
-        const lines = [t('formation.alarm.notice.many', { count })];
+        const stopped = (it: (typeof items)[number]) => Array.isArray(it.events) && it.events.includes('stop');
+        // FRM-85: ein Stop ist keine neue Formation; dann nennt der Titel nur die Zahl der Meldungen
+        const lines = [t(items.some(stopped) ? 'formation.alarm.notice.many.stop' : 'formation.alarm.notice.many', { count })];
         if (name) lines.push(t('formation.alarm.telegram.account', { name }));
         if (Number.isFinite(job.brokerTime)) lines.push(t('formation.alarm.telegram.time', { time: brokerClock(job.brokerTime as number) }));
         for (const it of items.slice(0, LISTED_ITEMS)) {
-          lines.push('', `${it.symbol} · ${t(`formation.form.${it.form}`)} ${t(`formation.side.${it.side}`)} · ${it.tf}`);
+          lines.push('', `${it.symbol} · ${t(`formation.form.${it.form}`)} ${t(`formation.side.${it.side}`)} · ${it.tf}${stopped(it) ? ` · ${t('formation.alarm.history.event.stop')}` : ''}`);
           const url = chartUrl(job.appUrl, it.entry);
           if (url) lines.push(url);
         }

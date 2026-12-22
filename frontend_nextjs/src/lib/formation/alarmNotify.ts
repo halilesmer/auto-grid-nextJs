@@ -79,26 +79,38 @@ interface Line {
   body: string;
   tag: string;
   url: string;
-  kind: 'success' | 'warning' | 'info';
+  kind: 'success' | 'warning' | 'info' | 'error';
   /** Knopf auf der Karte; fehlt bei der Sammelmeldung */
   action: { label: string; hint: string } | null;
 }
 
+function kindOf(notice: AlarmNotice): Line['kind'] {
+  if (notice.events.includes('stop')) return 'error';
+  return notice.events.includes('valid') ? 'success' : 'warning';
+}
+
+/** Farbe der Sammelmeldung: nur Stops rot, gemischt neutral, ohne Stop grün */
+function summaryKind(stopped: number, count: number): Line['kind'] {
+  if (stopped === 0) return 'success';
+  return stopped === count ? 'error' : 'info';
+}
+
 function lines(accountId: string, notices: AlarmNotice[], sinceOpening: boolean): Line[] {
   const overview = formationUrl(accountId);
+  const stopped = notices.filter((notice) => notice.events.includes('stop')).length;
   if (sinceOpening) {
     const count = notices.length;
-    return [{ title: t('formation.alarm.notice.since', { count }), body: summarySymbols(notices), tag: `formation-alarm-since-${accountId}`, url: overview, kind: 'info', action: { label: t('formation.alarm.openFavorites'), hint: t('formation.alarm.openFavorites.hint') } }];
+    return [{ title: t(stopped > 0 ? 'formation.alarm.notice.since.stop' : 'formation.alarm.notice.since', { count }), body: summarySymbols(notices), tag: `formation-alarm-since-${accountId}`, url: overview, kind: 'info', action: { label: t('formation.alarm.openFavorites'), hint: t('formation.alarm.openFavorites.hint') } }];
   }
   if (notices.length > MAX_SINGLE_NOTICES) {
-    return [{ title: t('formation.alarm.notice.many', { count: notices.length }), body: summarySymbols(notices), tag: `formation-alarm-many-${accountId}`, url: overview, kind: 'success', action: null }];
+    return [{ title: t(stopped > 0 ? 'formation.alarm.notice.many.stop' : 'formation.alarm.notice.many', { count: notices.length }), body: summarySymbols(notices), tag: `formation-alarm-many-${accountId}`, url: overview, kind: summaryKind(stopped, notices.length), action: null }];
   }
   return notices.map((notice) => ({
     title: t(eventKey(notice, 'notice'), describe(notice)),
     body: t('formation.alarm.system.detail', describe(notice)),
     tag: `${accountId}|${notice.key}`,
     url: formationUrl(accountId, notice),
-    kind: notice.events.includes('valid') ? 'success' : 'warning',
+    kind: kindOf(notice),
     action: { label: t('formation.alarm.show'), hint: t('formation.alarm.show.hint') },
   }));
 }

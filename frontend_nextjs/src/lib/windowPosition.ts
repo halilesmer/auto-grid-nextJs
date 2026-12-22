@@ -35,6 +35,18 @@ export function saveWindowOffset(id: string, offset: WindowOffset | null) {
   }
 }
 
+/** Kenarda bırakılan boşluk (px): düğmeye bağlı pencere açılırken */
+export const EDGE_GAP = 8;
+
+/**
+ * Düğmeye bağlı pencere (zil) açılırken yatayda tamamen ekranda durur (1222-A1.5): sağdan taşan kısım kadar sola kayar. Ekrandan genişse sol
+ * kenar görünür kalır. Yalnız açılış ve geri getirme içindir; sürüklerken pencere kenardan taşabilir (`clampOffset`, `header`).
+ */
+export function fitOffsetX(dx: number, c: { vw: number; w: number; baseLeft: number }): number {
+  const max = c.vw - EDGE_GAP - c.w - c.baseLeft;
+  return Math.round(Math.max(EDGE_GAP - c.baseLeft, Math.min(dx, max)));
+}
+
 export interface ClampInput {
   /** Görünür alan (px) */
   vw: number; vh: number;

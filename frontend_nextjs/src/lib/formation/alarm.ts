@@ -4,12 +4,13 @@
  * nie ein Zustand, der weiter besteht. Ein Treffer ist durch Symbol, Formation, Zeiteinheit, Richtung und die
  * Zeiten seiner Punkte ohne den Zielpunkt bestimmt; der Zielpunkt gehört nicht zum Schlüssel, weil er erst später erscheint.
  * Dritter Übergang „Takip“ (FRM-51): die Formation tritt in Takip ein (`watchesHit`) und ist noch nicht gültig.
+ * Vierter Übergang „Stop“ (FRM-85): der eingegangene Handel einer gültigen Formation endet am Stop (`stoppedOut`).
  */
 import { FINAL_POINT, watchesHit, type ScanFormation, type ScanHit } from './scan';
 import type { Side } from './types';
 
-export type AlarmEvent = 'watch' | 'valid' | 'target';
-export const ALARM_EVENTS: readonly AlarmEvent[] = ['watch', 'valid', 'target'];
+export type AlarmEvent = 'watch' | 'valid' | 'target' | 'stop';
+export const ALARM_EVENTS: readonly AlarmEvent[] = ['watch', 'valid', 'target', 'stop'];
 
 /**
  * Kanäle einer Meldung: Systemmeldung des Browsers und Ton (die Karte in der App gibt es immer).
@@ -43,8 +44,9 @@ export interface AlarmSettings {
   channels?: AlarmChannels;
 }
 
-/** Name der Meldung für Texte: beide Stufen „gültig“ und „Zielpunkt“ → both, sonst die wichtigste Stufe */
+/** Name der Meldung für Texte: ein Stop geht vor (der Handel ist zu Ende); beide Stufen „gültig“ und „Zielpunkt“ → both, sonst die wichtigste Stufe */
 export function eventName(events: readonly AlarmEvent[]): 'both' | AlarmEvent {
+  if (events.includes('stop')) return 'stop';
   if (events.includes('valid') && events.includes('target')) return 'both';
   if (events.includes('target')) return 'target';
   if (events.includes('valid')) return 'valid';
@@ -57,6 +59,8 @@ export interface Seen {
   target: boolean;
   /** In Takip gewesen. Fehlt in Ständen von vor FRM-51: dann gilt der Stand der nächsten Suche still als bekannt (keine Meldungsflut) */
   watch?: boolean;
+  /** Am Stop geendet. Fehlt in Ständen von vor FRM-85: dann gilt der Stand der nächsten Suche still als bekannt */
+  stop?: boolean;
 }
 
 export type AlarmMemory = Record<string, Seen>;
@@ -93,6 +97,15 @@ export function finalPointReached(hit: ScanHit): boolean {
 }
 
 /**
+ * Der Handel endete am Stop (FRM-85). Nur ein Handel einer gültigen Formation; „İşlem yok“ (`blocked`) ist kein Handel. Rest am Einstieg nach TP1
+ * (`breakeven`) ist kein Verlust und zählt nicht. Die Suche zeigt einen beendeten Handel genau bis zum Schluss der nächsten Kerze seiner Zeiteinheit (1120-A42.1).
+ */
+export function stoppedOut(hit: ScanHit): boolean {
+  const { verdict, trade } = hit.candidate;
+  return verdict === 'valid' && !trade?.blocked && trade?.status?.kind === 'stopped';
+}
+
+/**
  * `baseline` true (Produkt ohne gemerkten Stand, z. B. gerade eingeschaltet) merkt den Stand still.
  * Abgewählte Ereignisse und Formationen werden ebenfalls gemerkt, damit späteres Einschalten nichts nachmeldet.
  * Ungültige Treffer lösen nichts aus; ein Treffer, der verschwindet, bleibt im Speicher (ein Flackern meldet nicht erneut).
@@ -114,10 +127,13 @@ export function evaluateAlarm(
     const watching = watchesHit(hit);
     // Alter Stand ohne `watch`: der heutige Zustand gilt als schon bekannt; erst ein späterer Eintritt in Takip meldet
     const beforeWatch = known ? (known.watch ?? watching) : false;
+    const stopped = stoppedOut(hit);
+    const beforeStop = known ? (known.stop ?? stopped) : false;
     const now: Seen = {
       valid: before.valid || hit.candidate.verdict === 'valid',
       target: before.target || finalPointReached(hit),
       watch: beforeWatch || watching,
+      stop: beforeStop || stopped,
     };
     touched[key] = now;
     // Abgewählte Formation oder Zeiteinheit: der Treffer ist gemerkt (oben), wird aber nicht gemeldet; spätere Auswahl meldet nichts nach
@@ -126,6 +142,7 @@ export function evaluateAlarm(
     if (watching && !beforeWatch && !before.valid && settings.events.watch) events.push('watch');
     if (now.valid && !before.valid && settings.events.valid) events.push('valid');
     if (now.target && !before.target && settings.events.target) events.push('target');
+    if (stopped && !beforeStop && settings.events.stop) events.push('stop');
     if (events.length > 0) notices.push({ key, symbol, form: hit.form, tf: hit.tf, side: hit.candidate.side, events, channels: settings.channels ?? NO_CHANNELS });
   }
   // Berührte Schlüssel wandern ans Ende, so bleiben beim Kürzen die jüngsten
