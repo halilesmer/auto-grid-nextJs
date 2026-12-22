@@ -11,17 +11,23 @@
  *   prepare { trend?, rules? } -> { trend, rules, key }  (the raw user settings as the browser reads them: sanitized; key = trend fingerprint + rules suffix, FRM-81)
  *   evaluate { accountId, symbol, prefs: { formation_alarm?, formation_alarm_rows? }, favoriteSymbols, hits, memory } -> { ruled, notices, memory }
  *     (FRM-81: the browser's `compareAlarm`; FRM-82: a notice gets `trade` {entry?, stop?, target?} from its hit; memory null = no remembered state = silent baseline; no row applies = ruled false, nothing changes)
+ *     `enteredStops` (FRM-86): trade keys the user entered and watches with "İşlemdekiler" Stop; the stage "stop" of such a trade is not reported a second time
+ *   enteredPlan { prefs, accounts: [{ id, favorites, serverNow, offsetSec }], links: { [markKey]: accountId }, marks } -> { marks: [{ key, candidates: [{ accountId, rule, from, to }] }] }
+ *     (FRM-86: which account, row and candles apply to each entered trade)
+ *   enteredCheck { tf, serverNow, pages, items: [{ mark, seen, rule }] } -> { bars, settled, results: [{ key, seen, notice } | null] }  (FRM-86, `enteredAlarm.ts`)
  *   format { kind, locale, notice?, accountName?, brokerTime?, trade?, appUrl?, entryId? } -> { text, button }  (FRM-82: Telegram text in the language of the user, `alarmTelegram.ts`)
  *   scan  { symbol, to, trend?, rules?, pages: { [tf]: page[] } } -> { hits, gap, ms, at, digits }  (pages = answers of get_rates, in order)
  * Nothing here may import the browser API, `@/store/*`, `@/i18n` (index) or entryRuleSwitch.ts.
  */
 import { ratesWindow, TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import { mergePages, type RatesPage } from '@/lib/analysis/rateColumns';
-import { evaluateAlarm, type AlarmMemory } from '@/lib/formation/alarm';
+import { evaluateAlarm, hitKey, type AlarmMemory, type AlarmRule } from '@/lib/formation/alarm';
 import { parsePersonal } from '@/lib/formation/alarmPersonal';
 import { parseRows } from '@/lib/formation/alarmRows';
 import { effectiveRule } from '@/lib/formation/alarmScope';
 import { formatTelegram, withTrades, type TelegramJob } from '@/lib/formation/alarmTelegram';
+import { candidatesOf, checkEntered, settled, type EnteredAccount, type EnteredSeen } from '@/lib/formation/enteredAlarm';
+import { tradeKeyOf, type EnteredMark } from '@/lib/formation/enteredTrade';
 import { rulesKeySuffix, sanitizeFormationRules } from '@/lib/formation/rules';
 import type { ScanHit } from '@/lib/formation/scan';
 import { sanitizeTrendSettings, trendFingerprint } from '@/lib/formation/trdPath';
@@ -104,8 +110,40 @@ export function evaluate(job: Job) {
   // No row applies for the product: nothing is compared, the remembered state stays
   if (!rule) return { ruled: false, notices: [], memory: known ?? {} };
   const result = evaluateAlarm(symbol, hits, known ?? {}, { events: rule.events, tfs: rule.tfs, forms: personal.prefs.forms, channels: { system: rule.system, sound: rule.sound, telegram: rule.telegram } }, known === undefined);
+  // FRM-86: the user's own trade reports its stop as "İşlemdekiler"; the stage stays silent for it
+  const mine = new Set(Array.isArray(job.enteredStops) ? (job.enteredStops as string[]) : []);
+  const own = new Set(hits.filter((hit) => mine.has(tradeKeyOf(hit, symbol) ?? '')).map((hit) => hitKey(symbol, hit)));
+  const notices = result.notices.map((n) => (own.has(n.key) ? { ...n, events: n.events.filter((e) => e !== 'stop') } : n)).filter((n) => n.events.length > 0);
   // FRM-82 (A1.5): each notice carries the trade block of its hit (entry, stop, target) when it has one
-  return { ruled: true, notices: withTrades(symbol, hits, result.notices), memory: result.memory };
+  return { ruled: true, notices: withTrades(symbol, hits, notices), memory: result.memory };
+}
+
+function enteredPlan(job: Job) {
+  const accounts = need(Array.isArray(job.accounts), 'accounts', job.accounts as EnteredAccount[]);
+  const marks = need(Array.isArray(job.marks), 'marks', job.marks as EnteredMark[]);
+  const links = (typeof job.links === 'object' && job.links !== null ? job.links : {}) as Record<string, string>;
+  const raw = (typeof job.prefs === 'object' && job.prefs !== null ? job.prefs : {}) as Record<string, unknown>;
+  const { prefs } = parsePersonal(raw.formation_alarm);
+  const rows = parseRows(raw.formation_alarm_rows);
+  return {
+    marks: marks.map((mark) => ({ key: mark.key, candidates: candidatesOf(mark, accounts, rows, prefs, links[mark.key] ?? null) })),
+  };
+}
+
+function enteredCheck(job: Job) {
+  const tf = need(typeof job.tf === 'string' && (CANDLE_TIMEFRAMES as readonly string[]).includes(job.tf) && job.tf !== 'M5', 'tf', job.tf as Exclude<CandleTimeframe, 'M5'>);
+  const now = need(Number.isFinite(job.serverNow), 'serverNow', job.serverNow as number);
+  const pages = need(Array.isArray(job.pages), 'pages', job.pages as RatesPage[]);
+  const items = need(Array.isArray(job.items), 'items', job.items as { mark: EnteredMark; seen: EnteredSeen | null; rule: AlarmRule }[]);
+  const { bars } = mergePages(pages, TIMEFRAME_SEC[tf]);
+  return {
+    bars: bars.length,
+    settled: settled(tf, bars, now),
+    results: items.map(({ mark, seen, rule }) => {
+      const result = checkEntered(mark, bars, now, seen, rule);
+      return result && { key: mark.key, ...result };
+    }),
+  };
 }
 
 function handle(job: Job): Record<string, unknown> {
@@ -120,6 +158,10 @@ function handle(job: Job): Record<string, unknown> {
       return prepare(job);
     case 'evaluate':
       return evaluate(job);
+    case 'enteredPlan':
+      return enteredPlan(job);
+    case 'enteredCheck':
+      return enteredCheck(job);
     case 'format':
       return { ...formatTelegram(job as unknown as TelegramJob) };
     default:

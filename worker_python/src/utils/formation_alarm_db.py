@@ -4,6 +4,7 @@
 - `memory`: kullanıcı + `hesap|ürün` için tarayıcıdaki `AlarmMemory` (JSON) ve o hafızanın ait olduğu trend/kural parmak izi.
 - `history`: bildirim geçmişi; kullanıcı + hesap başına son 100 kayıt (tarayıcıdaki HISTORY_LIMIT).
 - `outage`: kullanıcı + hesap için mumları okunamayan ardışık M15 dilimi sayısı, son sayılan dilim ve durum (`ok` / `stopped`).
+- `entered_memory` (FRM-86): kullanıcı + işlem anahtarı için girilen işlemde bildirilmiş TP1/TP2/Stop (JSON, `EnteredSeen`).
 - `tg_*` (FRM-82, Faz 2): Telegram bağlantısı, bağlama kodu (yalnız hash), yoklama offset'i ve giden kuyruk. Mantığı `telegram_db.py`'dedir;
   tablolar burada durur, çünkü bildirim kuyruğa hafıza ve geçmişle AYNI işlemde yazılır (`extra` geri çağrısı): çökme bildirimi kaybettirmez.
 Hafıza ile bildirimler aynı işlemde yazılır: yeniden başlatmada aynı bildirim ikinci kez çıkmaz.
@@ -17,7 +18,7 @@ from typing import Any
 
 from src.utils.paths import get_formation_alarm_db_path, safe_user_id
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 HISTORY_LIMIT = 100  # tarayıcıdaki HISTORY_LIMIT (alarmHistory.ts)
 
 _write_lock = threading.RLock()  # RLock: `_transaction` tutarken ilk `_connect` şemayı aynı kilitle kurar
@@ -30,6 +31,13 @@ CREATE TABLE IF NOT EXISTS memory (
     data TEXT NOT NULL,
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (user_id, scope)
+);
+CREATE TABLE IF NOT EXISTS entered_memory (
+    user_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, key)
 );
 CREATE TABLE IF NOT EXISTS history (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -167,6 +175,25 @@ def get_memory(user_id: str, scope: str, fingerprint: str) -> dict | None:
     return _read(run)
 
 
+def _write_notices(conn, uid: str, account_id: str, notices: list[dict], batch: str, at: int, extra) -> None:
+    """Geçmiş satırları, `extra(conn, ids)` ve hesap başına sınır; çağıranın işlemi içinde."""
+    ids: list[int] = []
+    for n in notices:
+        cur = conn.execute(
+            "INSERT INTO history (user_id, account_id, key, symbol, form, tf, side, events, channels, at, batch, trade) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (uid, account_id, n["key"], n["symbol"], n["form"], n["tf"], n["side"], _json(n["events"]), _json(n["channels"]), at, batch, _json(n["trade"]) if n.get("trade") else None),
+        )
+        ids.append(int(cur.lastrowid))
+    if extra is not None:
+        extra(conn, ids)
+    if notices:
+        conn.execute(
+            "DELETE FROM history WHERE user_id = ? AND account_id = ? AND id NOT IN "
+            "(SELECT id FROM history WHERE user_id = ? AND account_id = ? ORDER BY id DESC LIMIT ?)",
+            (uid, account_id, uid, account_id, HISTORY_LIMIT),
+        )
+
+
 def save_result(user_id: str, account_id: str, scope: str, fingerprint: str, memory: dict, notices: list[dict], batch: str, at_ms: int | None = None, extra=None) -> int:
     """Hafıza ve bildirimler tek işlemde. Dönen: yazılan bildirim sayısı.
     `extra(conn, ids)` (FRM-82): aynı işlemde çalışır, `ids` = yazılan geçmiş kayıtlarının numaraları (Telegram kuyruğu için)."""
@@ -179,24 +206,39 @@ def save_result(user_id: str, account_id: str, scope: str, fingerprint: str, mem
             "ON CONFLICT (user_id, scope) DO UPDATE SET fingerprint = excluded.fingerprint, data = excluded.data, updated_at = excluded.updated_at",
             (uid, scope, fingerprint, _json(memory), at),
         )
-        ids: list[int] = []
-        for n in notices:
-            cur = conn.execute(
-                "INSERT INTO history (user_id, account_id, key, symbol, form, tf, side, events, channels, at, batch, trade) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (uid, account_id, n["key"], n["symbol"], n["form"], n["tf"], n["side"], _json(n["events"]), _json(n["channels"]), at, batch, _json(n["trade"]) if n.get("trade") else None),
-            )
-            ids.append(int(cur.lastrowid))
-        if extra is not None:
-            extra(conn, ids)
-        if notices:
-            conn.execute(
-                "DELETE FROM history WHERE user_id = ? AND account_id = ? AND id NOT IN "
-                "(SELECT id FROM history WHERE user_id = ? AND account_id = ? ORDER BY id DESC LIMIT ?)",
-                (uid, account_id, uid, account_id, HISTORY_LIMIT),
-            )
+        _write_notices(conn, uid, account_id, notices, batch, at, extra)
         return len(notices)
 
     return _transaction(run)
+
+
+# ---------------------------------------------------------------------- girilen işlemler (FRM-86)
+def get_entered_memory(user_id: str) -> dict[str, dict]:
+    """İşlem anahtarı → bildirilmiş ya da sessizce hatırlanmış olaylar (`EnteredSeen`)."""
+    uid = safe_user_id(user_id)
+    return _read(lambda conn: {r["key"]: json.loads(r["data"]) for r in conn.execute("SELECT key, data FROM entered_memory WHERE user_id = ?", (uid,))})
+
+
+def save_entered(user_id: str, account_id: str, key: str, seen: dict, notices: list[dict], extra=None) -> None:
+    """Bir işlemin hafızası ve bildirimi tek işlemde: yeniden başlatma bildirimi ne kaybeder ne tekrarlar."""
+    uid = safe_user_id(user_id)
+    at = _now_ms()
+
+    def run(conn):
+        conn.execute(
+            "INSERT INTO entered_memory (user_id, key, data, updated_at) VALUES (?,?,?,?) "
+            "ON CONFLICT (user_id, key) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
+            (uid, key, _json(seen), at),
+        )
+        _write_notices(conn, uid, account_id, notices, "single", at, extra)
+
+    _transaction(run)
+
+
+def drop_entered_memory(user_id: str, keys: list[str]) -> None:
+    uid = safe_user_id(user_id)
+    if keys:
+        _transaction(lambda conn: conn.executemany("DELETE FROM entered_memory WHERE user_id = ? AND key = ?", [(uid, k) for k in keys]))
 
 
 def prune_memory(user_id: str, account_id: str, keep_scopes: set[str]) -> int:

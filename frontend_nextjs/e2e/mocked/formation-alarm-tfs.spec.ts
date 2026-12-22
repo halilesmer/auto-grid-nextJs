@@ -1,6 +1,6 @@
 /**
  * Formationsalarm: Zeiteinheiten in der Matrix und verschiebbares Fenster (Plan 1215-A1).
- * FRM-74 Zeiteinheiten-Spalten, Erbe und Kopie, „Hepsi“ unberührt, Fenster 880 px, gleiche Höhe, Verschieben
+ * FRM-74 Zeiteinheiten-Spalten, Erbe und Kopie, „Hepsi“ unberührt, Fenster 970 px, gleiche Höhe, Verschieben
  */
 import type { Locator, Page } from '@playwright/test';
 import { parseRows } from '../../src/lib/formation/alarmRows';
@@ -91,11 +91,11 @@ test.describe('FRM-74 Zeiteinheiten im Formationsalarm', () => {
     await expect(page.getByTestId('alarm-dead-EURUSD')).toHaveCount(0);
   });
 
-  test('Fenster 880 px; Geschichte und Einstellungen gleich hoch', { tag: '@FRM-74' }, async ({ page, worker }) => {
+  test('Fenster 970 px; Geschichte und Einstellungen gleich hoch', { tag: '@FRM-74' }, async ({ page, worker }) => {
     await open(page, worker, 'history');
     const p = panel(page);
     const history = await stableBox(p);
-    expect(Math.round(history.width)).toBe(880);
+    expect(Math.round(history.width)).toBe(970);
     await page.getByTestId('formation-alarm-panel').getByRole('tab', { name: msg('formation.alarm.tab.settings') }).click();
     const settings = await stableBox(p);
     expect(Math.round(settings.height)).toBe(Math.round(history.height));

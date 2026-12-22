@@ -74,6 +74,19 @@ test.describe('FRM-84 Meldungen vom Worker', () => {
       await expect(page.getByText(msg('formation.alarm.notice.since', { count }))).toHaveCount(0);
     });
 
+  for (const [event, label] of [['myTp1', 'success'], ['myTp2', 'success'], ['myStop', 'danger']] as const) {
+    test(`Meldung eines eigenen Handels (${event}): eigene Karte, Etikett im Verlauf, bei mehreren eine Sammelkarte beim Öffnen`, { tag: '@FRM-86' }, async ({ page, worker }) => {
+      worker.seedAlarm(DEMO_ID, { symbol: 'EURUSD', form: 'GAR', tf: 'H4', events: [event] });
+      await init(page, {}, 0);
+      await page.goto(URL);
+      await expect(page.getByText(msg('formation.alarm.notice.since.mine', { count: 1 }))).toBeVisible();
+      await page.getByTestId('formation-alarm').click();
+      const item = page.getByTestId('formation-alarm-history-item').first().getByText(msg(`formation.alarm.history.event.${event}`));
+      await expect(item).toBeVisible();
+      await expect(item).toHaveClass(new RegExp(`text-${label}`));
+    });
+  }
+
   test('Ein zweites Gerät sieht denselben Verlauf und dieselbe Live-Meldung wie das erste', { tag: '@FRM-84' }, async ({ page, worker, browser }) => {
     const { MockWorker } = await import('../fixtures/mock-worker');
     const other = await browser.newContext();

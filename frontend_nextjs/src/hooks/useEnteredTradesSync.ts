@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { ratesWindow, TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import { openTradeMarks, statusUpdateOf } from '@/lib/formation/enteredTrade';
-import { isEnded, recheck } from '@/lib/formation/history';
+import { isEnded, recheckLive } from '@/lib/formation/history';
 import { heldOpenByPosition } from '@/lib/formation/mt5Match';
 import { LOAD_DAYS } from '@/lib/formation/requests';
-import { brokerToday, DAY_SEC, dayStart } from '@/lib/serverTime';
+import { brokerNow, brokerToday, DAY_SEC, dayStart } from '@/lib/serverTime';
 import { loadAll } from '@/hooks/useMarketRates';
 import { useEnteredMt5Store } from '@/store/useEnteredMt5Store';
 import { useEnteredTradesStore } from '@/store/useEnteredTradesStore';
@@ -16,8 +16,8 @@ const SLOT_SEC = 15 * 60;
 
 /**
  * „İşleme girdim“ (FRM-77): liest die Kennzeichen vom Worker (beim Öffnen und bei jedem Fokus) und rechnet den Stand jedes offenen Handels mit
- * `recheck` nach: beim Öffnen des Reiters und in jedem M15-Takt. Die Kerzen kommen vom gewählten Konto; ein Symbol, das der Broker anders nennt, liefert keinen Stand
- * (der Handel bleibt dann so, wie er geschrieben wurde). Der Worker nimmt Stände nur vorwärts an.
+ * `recheckLive` nach: beim Öffnen des Reiters und in jedem M15-Takt. Die Kerzen kommen vom gewählten Konto; ein Symbol, das der Broker anders nennt, liefert keinen Stand
+ * (der Handel bleibt dann so, wie er geschrieben wurde). Ein Schluss-Stop zählt erst mit dem Schluss der Kerze (`recheckLive`, FRM-86). Der Worker nimmt Stände nur vorwärts an.
  */
 export function useEnteredTradesSync({ accountId, offsetSec, tabOpen }: { accountId: string | null; offsetSec: number | null; tabOpen: boolean }) {
   const marks = useEnteredTradesStore((s) => s.marks);
@@ -65,7 +65,7 @@ export function useEnteredTradesSync({ accountId, offsetSec, tabOpen }: { accoun
             const res = await loadAll(accountId, { symbol, timeframe: tf, from: win.from, to: win.to, clean: true }, signal);
             if (res.bars.length === 0) continue;
             for (const m of list) {
-              const next = recheck(m.trade!, res.bars);
+              const next = recheckLive(m.trade!, res.bars, brokerNow(offsetSec));
               const update = next && statusUpdateOf(m, next, res.digits);
               if (update) updates.push(update);
             }
