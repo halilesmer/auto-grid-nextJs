@@ -10,9 +10,10 @@ import type { AlarmPrefs } from './alarmPersonal';
 import type { AlarmRows } from './alarmRows';
 import { favoritesRule, reportsMine } from './alarmScope';
 import type { NoticeTrade } from './alarmTelegram';
-import type { EnteredMark } from './enteredTrade';
+import { filledAtOf, fillOf, isEntered, orderKeyOf, recordOfHit, type EnteredMark } from './enteredTrade';
 import { recheckLive, TAIL_SETTLE_SEC, type HistoryRecord } from './history';
 import { LOAD_DAYS } from './requests';
+import type { ScanHit } from './scan';
 import { rerun, type TradeStatusKind } from './tradeStatus';
 
 /** Was ein Stand erreicht hat. Rest am Einstieg nach TP1 ist kein Verlust und keine eigene Meldung; das dritte Ziel hat keine Spalte */
@@ -59,18 +60,56 @@ export interface EnteredCandidate {
  */
 export function candidatesOf(mark: EnteredMark, accounts: readonly EnteredAccount[], rows: AlarmRows, prefs: AlarmPrefs, linked: string | null): EnteredCandidate[] {
   const trade = mark.trade!;
+  return rankedAccounts(mark.symbol, accounts, rows, prefs, linked).map(({ account, rule }) => {
+    const end = dayStart(brokerToday(account.offsetSec, (account.serverNow - account.offsetSec) * 1000)) + DAY_SEC;
+    const win = ratesWindow(trade.entry_time - LOAD_DAYS[trade.tf] * DAY_SEC, end, TIMEFRAME_SEC[trade.tf]);
+    return { accountId: account.id, rule, from: win.from, to: win.to };
+  });
+}
+
+/** Konten, deren Suche einen Emir beobachtet (1222-A6.2): dieselbe Reihenfolge, nur Zeilen mit gewähltem „İşlemdekiler“ */
+export const orderAccountsOf = (mark: EnteredMark, accounts: readonly EnteredAccount[], rows: AlarmRows, prefs: AlarmPrefs, linked: string | null): string[] =>
+  rankedAccounts(mark.symbol, accounts, rows, prefs, linked).filter((x) => reportsMine(x.rule)).map((x) => x.account.id);
+
+function rankedAccounts(symbol: string, accounts: readonly EnteredAccount[], rows: AlarmRows, prefs: AlarmPrefs, linked: string | null): { account: EnteredAccount; rule: AlarmRule }[] {
   const ranked = accounts.flatMap((account) => {
     if (linked !== null && account.id !== linked) return [];
-    const scope = `${account.id}|${mark.symbol}`;
+    const scope = `${account.id}|${symbol}`;
     const own = rows.enabled.includes(scope);
     if (!own && !rows.favoritesEnabled.includes(account.id)) return [];
     const rule = own ? (rows.rules[scope] ?? favoritesRule(prefs)) : favoritesRule(prefs);
-    const unfavored = account.favorites.includes(mark.symbol) ? 1 : 2;
-    const end = dayStart(brokerToday(account.offsetSec, (account.serverNow - account.offsetSec) * 1000)) + DAY_SEC;
-    const win = ratesWindow(trade.entry_time - LOAD_DAYS[trade.tf] * DAY_SEC, end, TIMEFRAME_SEC[trade.tf]);
-    return [{ rank: (reportsMine(rule) ? 0 : 10) + (own ? 0 : unfavored), value: { accountId: account.id, rule, from: win.from, to: win.to } }];
+    const unfavored = account.favorites.includes(symbol) ? 1 : 2;
+    return [{ rank: (reportsMine(rule) ? 0 : 10) + (own ? 0 : unfavored), account, rule }];
   });
-  return ranked.sort((a, b) => a.rank - b.rank || a.value.accountId.localeCompare(b.value.accountId)).map((x) => x.value);
+  return ranked.sort((a, b) => a.rank - b.rank || a.account.id.localeCompare(b.account.id));
+}
+
+export interface OrderState {
+  key: string;
+  /** `null`: die Suche zeigt die Formation vor dem Einstieg */
+  trade: HistoryRecord | null;
+  filledAt: number | null;
+}
+
+/**
+ * Stand der markierten Emir in einem Suchergebnis (1222-A6.2): gefüllt nach derselben Regel wie im Browser (`fillOf`: gleiche Punkte, Einstieg = Emir-Preis)
+ * oder noch wartend. Ein Emir, dessen Formation die Suche nicht zeigt, fehlt. Der Handel beginnt offen: Ziele und Stop rechnet `checkEntered` aus den Kerzen,
+ * der Stand des Treffers kennt die laufende Kerze nicht.
+ */
+export function orderStates(symbol: string, hits: readonly ScanHit[], orders: readonly EnteredMark[]): OrderState[] {
+  const out = new Map<string, OrderState>();
+  for (const hit of hits) {
+    const filled = fillOf(hit, symbol, orders);
+    const trade = filled && recordOfHit(hit, symbol);
+    if (filled && trade) {
+      const open: HistoryRecord = { ...trade, status: 'open', big_open: false, reentry_open: false, end_time: null, stop_by: null, result_r: null, checked_to: trade.valid_at };
+      out.set(filled.key, { key: filled.key, trade: open, filledAt: filledAtOf(hit) });
+    } else if (!isEntered(hit.candidate)) {
+      const key = orderKeyOf(hit, symbol);
+      if (!out.has(key) && orders.some((m) => m.key === key)) out.set(key, { key, trade: null, filledAt: null });
+    }
+  }
+  return [...out.values()];
 }
 
 /**

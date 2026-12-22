@@ -446,3 +446,289 @@ def test_raw_candles_without_the_rollover_data_wait(h):
     h.worker._get_rates = lambda *a, **k: {**real(*a, **k), "clean_missing": [{"from": ENTRY + 5 * H1, "to": ENTRY + 6 * H1, "reason": "syncing"}] if a[2] == "H1" else []}
     h.run()
     assert h.events() == []
+
+
+# --- 1222-A6.2: ein markierter Emir füllt sich, während die Seite zu ist
+
+ORDER_KEY = "LIB|H1|EURUSD|buy|A:1000@1|B:1900@2"
+RUN = {"entryTime": ENTRY, "side": "buy", "entry": 1.1, "stop": 1.09, "emergencyStop": 1.08, "fixed": {"tp1": 1.12, "tp2": 1.14}}
+
+
+def order(symbol="EURUSD", price=1.1, uid="admin"):
+    return marks.upsert(uid, {"kind": "order", "state": "entered", "source": "card", "marked_at": ENTRY, "order_key": ORDER_KEY.replace("EURUSD", symbol),
+                              "symbol": symbol, "form": "LIB", "tf": "H1", "side": "buy", "order_price": price})
+
+
+
+def order_hit(h, filled, kind="open", entry=1.1):
+    """Treffer vor dem Einstieg (`filled` False) oder danach; der Schlüssel des Emirs kommt aus denselben Punkten."""
+    base = hit("LIB", "H1", "valid", ["A", "B"])
+    status = {"kind": kind, "stopNow": 1.09, "entryTime": ENTRY, "run": {**RUN, "entry": entry}} if filled else {"kind": "waiting"}
+    trade = {"entry": entry, "stop": 1.09, "tp1": 1.12, "tp2": 1.14, "status": status, **({"entryIdx": 3} if filled else {})}
+    h.hits = [{**base, "candidate": {**base["candidate"], "trade": trade}}]
+
+
+def reach_tp1(h):
+    h.candle(5, 1.121, 1.1, 1.12)
+    h.now = ENTRY + 6 * H1 + 5
+
+
+def test_an_order_that_fills_while_the_page_is_closed_reports_like_a_trade(h):
+    order()
+    order_hit(h, False)
+    h.run()
+    order_hit(h, True)
+    h.next_slot()
+    h.run()
+    h.run()
+    assert h.events() == []
+    reach_tp1(h)
+    h.run()
+    h.run(h.new_worker())
+    assert h.events() == [["myTp1"]]
+    assert h.notices()[0]["trade"] == {"entry": 1.1, "target": 1.12}
+    left = marks.list_marks("admin")
+    assert [m["kind"] for m in left] == ["order"]  # der Worker schreibt das Kennzeichen nicht
+
+
+def test_fill_and_target_between_two_scans_are_not_lost(h):
+    order()
+    order_hit(h, False)
+    h.run()
+    order_hit(h, True, "tp1")
+    reach_tp1(h)
+    h.run()
+    h.run()
+    assert h.events() == [["myTp1"]]
+
+
+def test_an_order_first_seen_filled_starts_silent(h):
+    order()
+    order_hit(h, True)
+    reach_tp1(h)
+    h.run()
+    h.run()
+    assert h.events() == []
+
+
+def test_the_browser_takes_over_the_fill_without_a_second_notice(h):
+    order()
+    order_hit(h, False)
+    h.run()
+    order_hit(h, True)
+    reach_tp1(h)
+    h.run()
+    h.run()
+    assert h.events() == [["myTp1"]]
+    marks.fill("admin", ORDER_KEY, record(), ENTRY + H1)
+    h.next_hour()
+    h.run()
+    h.run()
+    assert h.events() == [["myTp1"]]
+    assert db.get_entered_orders("admin") == {}
+
+
+@pytest.mark.parametrize("how", ["delete", "price", "declined"])
+def test_an_order_that_is_no_longer_mine_is_silent(h, how):
+    order()
+    order_hit(h, False)
+    h.run()
+    order_hit(h, True)
+    h.next_slot()
+    h.run()
+    h.run()
+    if how == "delete":
+        marks.delete("admin", ORDER_KEY)
+    elif how == "price":
+        marks.set_order_price("admin", ORDER_KEY, 1.095)
+    else:
+        marks.upsert("admin", {"kind": "trade", "state": "declined", "source": "card", "marked_at": ENTRY, "order_key": None, "trade": record()})
+    reach_tp1(h)
+    h.run()
+    h.run()
+    assert h.events() == []
+
+
+def test_an_entry_at_another_price_is_not_my_order(h):
+    order(price=1.095)
+    order_hit(h, False)
+    h.run()
+    order_hit(h, True)
+    reach_tp1(h)
+    h.run()
+    h.run()
+    assert h.events() == []
+
+
+def test_an_order_on_a_product_without_a_row_is_searched_and_stays_out_of_the_stages(h):
+    h.traded = {"GBPUSD"}
+    h.prefs["admin"]["formation_alarm"] = {**alarm(**MINE), "events": {"valid": True, "target": True, "stop": True, **MINE}}
+    order("GBPUSD")
+    order_hit(h, False)
+    h.run()
+    calls = h.scan_calls
+    h.now += 30
+    h.run()
+    assert h.scan_calls == calls  # einmal je M15-Abschnitt
+    order_hit(h, True)
+    h.next_slot()
+    h.run()
+    reach_tp1(h)
+    h.run()
+    h.run()
+    assert [n["events"] for n in h.notices() if n["symbol"] == "GBPUSD"] == [["myTp1"]]
+
+
+def test_without_a_chosen_column_no_extra_product_is_searched(h):
+    h.prefs["admin"]["formation_alarm"] = alarm()
+    h.run()
+    base = h.scan_calls
+    order("GBPUSD")
+    order_hit(h, False)
+    h.next_slot()
+    h.run()
+    assert h.scan_calls == base + 1 and db.get_entered_orders("admin") == {}
+
+
+def test_an_unknown_product_of_an_order_is_no_outage_and_the_next_account_searches(h):
+    h.traded = {"GBPUSD"}
+    h.favorites = {ACC: [], ACC2: []}
+    h.accounts[1]["owner"] = "admin"
+    h.accounts_path.write_text(__import__("json").dumps(h.accounts), encoding="utf-8")
+    h.prefs["admin"]["formation_alarm_rows"] = {ACC: {"fav": True}, ACC2: {"fav": True}}
+    real = h.get_rates
+
+    def rates(account, symbol, tf, a, b, *args, **kw):
+        out = real(account, symbol, tf, a, b, *args, **kw)
+        return {**out, **{k: [] for k in "tohlcs"}, "missing": [{"from": a, "to": b, "reason": "error", "detail": "[SYMBOL] ?"}]} if account["id"] == ACC else out
+
+    h.worker._get_rates = rates
+    order("GBPUSD")
+    order_hit(h, False)
+    h.run()
+    h.now += 30
+    h.run()
+    assert list(db.get_entered_orders("admin").values()) == [None]
+    for _ in range(4):
+        h.next_slot()
+        h.run()
+    assert db.get_outage("admin", ACC)["failures"] == 0
+
+
+def test_a_failed_order_check_does_not_stop_the_stages(h):
+    h.prefs["admin"]["formation_alarm"] = {**alarm(**MINE), "events": {"valid": True, "target": False, **MINE}}
+    order()
+    real = h.svc.call
+
+    def call(cmd, **fields):
+        if cmd == "orderFills":
+            raise RuntimeError("boom")
+        return real(cmd, **fields)
+
+    h.svc.call = call
+    h.hits = [hit("ABCD", "H1", "forming", ["A", "B", "C"])]
+    h.run()
+    h.hits = [hit("ABCD", "H1", "valid", ["A", "B", "C"])]
+    h.next_slot()
+    h.run()
+    assert h.events() == [["valid"]]
+
+
+def test_a_new_order_is_searched_at_once_and_only_once_in_the_running_quarter(h):
+    """Das Produkt ist in diesem Abschnitt schon durchsucht: der neue Emir wird trotzdem sofort gesucht, sonst wäre seine Füllung bis zum nächsten Abschnitt ein stilles erstes Sehen."""
+    order_hit(h, False)
+    h.run()
+    order()
+    calls = h.scan_calls
+    for _ in range(3):
+        h.now += 30
+        h.run()
+    assert h.scan_calls == calls + 1 and db.get_entered_orders("admin") == {ORDER_KEY: None}
+    marks.set_order_price("admin", ORDER_KEY, 1.095)
+    h.now += 30
+    h.run()
+    assert h.scan_calls == calls + 1  # der wartende Emir ist schon bekannt
+
+
+def test_an_order_whose_formation_is_not_shown_is_not_searched_again_every_turn(h):
+    h.run()
+    order()
+    calls = h.scan_calls
+    for _ in range(3):
+        h.now += 30
+        h.run()
+    assert h.scan_calls == calls + 1
+
+
+@pytest.mark.parametrize("ended", [False, True])
+def test_the_browser_writes_the_fill_before_the_worker_and_the_target_still_comes(h, ended):
+    order()
+    order_hit(h, False)
+    h.run()
+    trade = record()
+    marks.fill("admin", ORDER_KEY, trade, ENTRY + H1)
+    if ended:
+        h.candle(5, 1.1, 1.085, 1.086)
+        h.now = ENTRY + 6 * H1 + 5
+        marks.apply_status("admin", [{"key": trade["key"], "status": "stopped", "big_open": False, "reentry_open": False, "checked_to": ENTRY + 6 * H1, "end_time": ENTRY + 5 * H1}])
+    else:
+        reach_tp1(h)
+    h.run()
+    h.run()
+    assert h.events() == ([["myStop"]] if ended else [["myTp1"]])
+
+
+def test_an_order_is_searched_with_the_candles_of_every_broker(h):
+    """Der Schlüssel des Emirs trägt die Preise der Punkte: nur die Kerzen seines Brokers zeigen ihn."""
+    h.traded = {"GBPUSD"}
+    h.favorites = {ACC: [], ACC2: []}
+    h.accounts[1].update(owner="admin", server="Other")
+    h.accounts_path.write_text(__import__("json").dumps(h.accounts), encoding="utf-8")
+    h.prefs["admin"]["formation_alarm_rows"] = {ACC: {"fav": True}, ACC2: {"fav": True}}
+    seen = []
+    real = h.get_rates
+
+    def rates(account, symbol, *args, **kw):
+        seen.append((account["id"], symbol))
+        return real(account, symbol, *args, **kw)
+
+    h.worker._get_rates = rates
+    order("GBPUSD")
+    h.run()
+    assert {(ACC, "GBPUSD"), (ACC2, "GBPUSD")} <= set(seen)
+
+
+@pytest.mark.parametrize("how", ["switch", "column"])
+def test_an_order_that_fills_while_the_alarm_is_off_is_not_reported_later(h, how):
+    order()
+    order_hit(h, False)
+    h.run()
+    assert db.get_entered_orders("admin") == {ORDER_KEY: None}
+    on = h.prefs["admin"]["formation_alarm"]
+    h.prefs["admin"]["formation_alarm"] = {**on, "active": False} if how == "switch" else alarm()
+    h.next_slot()
+    h.run()
+    assert db.get_entered_orders("admin") == {}
+    h.prefs["admin"]["formation_alarm"] = on
+    order_hit(h, True)
+    reach_tp1(h)
+    h.run()
+    h.run()
+    assert h.events() == []
+
+
+def test_a_fill_seen_before_the_alarm_was_off_is_silent_when_the_browser_takes_over(h):
+    order()
+    order_hit(h, False)
+    h.run()
+    order_hit(h, True)
+    h.next_slot()
+    h.run()
+    h.prefs["admin"]["formation_alarm"]["active"] = False
+    h.run()
+    h.prefs["admin"]["formation_alarm"]["active"] = True
+    marks.fill("admin", ORDER_KEY, record(), ENTRY + H1)
+    reach_tp1(h)
+    h.run()
+    h.run()
+    assert h.events() == []
