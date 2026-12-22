@@ -187,13 +187,21 @@ class FormationAlarmWorker:
         return _read(account_id)
 
     def _clock(self, account_id: str, server: str, now: float) -> tuple[float, int]:
-        """Broker saati ve farkı; ölçüm yoksa gerçek zaman (fark 0; M15 sınırı tam saat farklarında aynı kalır)."""
+        """Broker saati ve farkı; ölçüm yoksa gerçek zaman (fark 0; M15 sınırı tam saat farklarında aynı kalır).
+
+        Önce kayıttaki uzlaşı (`consensus_broker_offset`): `/clock` belleği ve son kayıt satırı piyasa kapalıyken bayat tick'ten
+        gelebilir (VPS 2026-12-20: −34,5 sa, alarm 34 sa hafta sonu aralığını okudu). Kayıt yoksa `_clock_now`."""
         if self._clock_fn is not None:
             out = self._clock_fn(account_id, server)
         else:
             from src.api.market import _clock_now
+            from src.utils.market_db import MarketDbUnavailable, consensus_broker_offset
 
-            out = _clock_now(account_id, server)
+            try:
+                offset = consensus_broker_offset(server) if server else None
+            except MarketDbUnavailable:
+                offset = None
+            out = (time.time() + offset, offset) if offset is not None else _clock_now(account_id, server)
         if out[0] is None or out[1] is None:
             return now, 0
         return float(out[0]), int(out[1])

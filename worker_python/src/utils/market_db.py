@@ -699,6 +699,34 @@ def last_broker_offset(server: str, max_age_sec: int) -> int | None:
     return int(row[0]) if row else None
 
 
+CONSENSUS_WINDOW_SEC = 7 * 86400
+CONSENSUS_RECENT_SEC = 86400
+CONSENSUS_RANGE = (-12 * 3600, 14 * 3600)  # olası broker farkı (market.py OFFSET_RANGE)
+
+
+def consensus_broker_offset(server: str, now: float | None = None) -> int | None:
+    """Kayıtta son 7 günde en sık görülen fark; son 24 saatte tam 1 saat farklı bir değer baskınsa o (yaz saati).
+
+    Piyasa kapalıyken bayat tick her yarım saatte ~4 dk "güvenilir" görünür ve yanlış bir fark yazar (VPS 2026-12-20: −34,5 sa).
+    Böyle bir değer yalnız kısa bir patlamadır; gerçek fark günlerce görülür. En son satıra bakan `last_broker_offset` buna kanar."""
+    now = time.time() if now is None else now
+
+    def mode(since: float) -> int | None:
+        with reading() as conn:
+            row = conn.execute(
+                "SELECT offset_sec FROM broker_offset_log WHERE server=? AND observed_utc>=? AND offset_sec BETWEEN ? AND ? "
+                "GROUP BY offset_sec ORDER BY COUNT(*) DESC, MAX(observed_utc) DESC LIMIT 1",
+                (server, int(now - since), *CONSENSUS_RANGE),
+            ).fetchone()
+        return int(row[0]) if row else None
+
+    week = mode(CONSENSUS_WINDOW_SEC)
+    if week is None:
+        return None
+    day = mode(CONSENSUS_RECENT_SEC)
+    return day if day is not None and abs(day - week) == 3600 else week
+
+
 def log_broker_offset(server: str, observed_utc: float, offset_sec: int):
     with writing() as conn:
         conn.execute("INSERT INTO broker_offset_log VALUES (?,?,?)", (server, int(observed_utc), int(offset_sec)))
