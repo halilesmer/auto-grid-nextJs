@@ -286,16 +286,16 @@
   },
   "ANA-18": {
     "e2e": {
-      "datum": "2026-11-16",
+      "datum": "2026-12-22",
       "status": "passed",
       "tests": 1
     }
   },
   "ANA-19": {
     "e2e": {
-      "datum": "2026-12-15",
+      "datum": "2026-12-22",
       "status": "passed",
-      "tests": 2
+      "tests": 24
     }
   },
   "ANA-20": {
@@ -349,7 +349,7 @@
   },
   "ANA-27": {
     "e2e": {
-      "datum": "2026-11-24",
+      "datum": "2026-12-22",
       "status": "passed",
       "tests": 13
     }
@@ -1230,9 +1230,9 @@
   },
   "FRM-20": {
     "e2e": {
-      "datum": "2026-12-13",
+      "datum": "2026-12-22",
       "status": "passed",
-      "tests": 28
+      "tests": 4
     }
   },
   "FRM-21": {
@@ -2126,9 +2126,9 @@
   },
   "UI-07": {
     "e2e": {
-      "datum": "2026-12-17",
+      "datum": "2026-12-22",
       "status": "passed",
-      "tests": 1
+      "tests": 2
     }
   },
   "UI-08": {
