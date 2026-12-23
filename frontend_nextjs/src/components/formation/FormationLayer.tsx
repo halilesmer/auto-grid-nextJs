@@ -687,7 +687,8 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
     if (entryOn && shown.candidate.verdict === 'valid' && trade?.entry != null && !specs.some((sp) => sp.kind === 'entry')) specs.push({ kind: 'entry', price: trade.entry, color: entryColor });
     for (const level of tradeAxisLevels(shown.candidate)) {
       const role = level.kind === 'stop' ? formationStyle.stop : formationStyle.takeProfit;
-      if (role.visible) specs.push({ kind: level.kind, price: level.price, color: role.color || (level.kind === 'stop' ? 'var(--danger)' : 'var(--success)') });
+      // 1223-A1: etiket çizgi anahtarına bağlı değil (çizgisiz grafikte de fiyat okunur); yalnız `entry.axis` kapatır
+      specs.push({ kind: level.kind, price: level.price, color: role.color || (level.kind === 'stop' ? 'var(--danger)' : 'var(--success)') });
     }
     return specs;
   }, [entry.axis, dArrowModel, shown, formationStyle]);
