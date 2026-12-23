@@ -87,12 +87,29 @@ export interface AlarmNotice {
 /** Höchstzahl gemerkter Treffer je Symbol; ältere fallen heraus */
 export const MEMORY_LIMIT = 200;
 
+/**
+ * Punkte, die zu keiner Identität gehören, obwohl sie nicht der Zielpunkt sind: der Einstieg E der Libra steht vor der Berührung an der laufenden
+ * Kerze (libChecks.ts) und wandert mit jeder neuen; im Schlüssel meldete er dieselbe Libra jede Kerze neu (1223-A1.2).
+ */
+const MOVING_POINTS: Partial<Record<ScanFormation, readonly string[]>> = { LIB: ['E'] };
+
 export function hitKey(symbol: string, hit: ScanHit): string {
   const last = FINAL_POINT[hit.form];
+  const moving = MOVING_POINTS[hit.form] ?? [];
   const anchors = Object.entries(hit.candidate.points)
-    .filter(([name]) => name !== last)
+    .filter(([name]) => name !== last && !moving.includes(name))
     .map(([, anchor]) => anchor.time);
   return [symbol, hit.form, hit.tf, hit.candidate.side, anchors.join('-')].join('|');
+}
+
+/** Alte Schlüssel desselben Treffers aus der Zeit, als der wandernde Punkt noch dazugehörte (er stand am Ende: `<Schlüssel>-<Zeit>`) */
+const legacyKeys = (key: string, hit: ScanHit, memory: AlarmMemory): string[] => (MOVING_POINTS[hit.form] ? Object.keys(memory).filter((k) => k.startsWith(`${key}-`)) : []);
+
+/** Mehrere gemerkte Stände desselben Treffers zu einem: was einer schon kennt, gilt als bekannt */
+function mergeSeen(all: readonly Seen[]): Seen | undefined {
+  if (all.length === 0) return undefined;
+  const any = (field: 'watch' | 'stop') => (all.every((x) => x[field] === undefined) ? undefined : all.some((x) => x[field] === true));
+  return { valid: all.some((x) => x.valid), target: all.some((x) => x.target), watch: any('watch'), stop: any('stop') };
 }
 
 /**
@@ -128,10 +145,13 @@ export function evaluateAlarm(
 ): { notices: AlarmNotice[]; memory: AlarmMemory } {
   const notices: AlarmNotice[] = [];
   const touched: AlarmMemory = {};
+  const replaced = new Set<string>();
   for (const hit of hits) {
     if (hit.candidate.verdict === 'invalid') continue;
     const key = hitKey(symbol, hit);
-    const known = touched[key] ?? memory[key];
+    const legacy = legacyKeys(key, hit, memory);
+    for (const k of legacy) replaced.add(k);
+    const known = touched[key] ?? memory[key] ?? mergeSeen(legacy.map((k) => memory[k]));
     const before = known ?? { valid: false, target: false };
     const watching = watchesHit(hit);
     // Alter Stand ohne `watch`: der heutige Zustand gilt als schon bekannt; erst ein späterer Eintritt in Takip meldet
@@ -156,7 +176,7 @@ export function evaluateAlarm(
   }
   // Berührte Schlüssel wandern ans Ende, so bleiben beim Kürzen die jüngsten
   const merged: AlarmMemory = { ...memory };
-  for (const key of Object.keys(touched)) delete merged[key];
+  for (const key of [...Object.keys(touched), ...replaced]) delete merged[key];
   Object.assign(merged, touched);
   const keys = Object.keys(merged);
   const kept = keys.length > MEMORY_LIMIT ? keys.slice(keys.length - MEMORY_LIMIT) : keys;

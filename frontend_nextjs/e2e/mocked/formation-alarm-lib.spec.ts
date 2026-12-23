@@ -139,6 +139,39 @@ frm51('Takip: abgewählt meldet nichts, wird aber gemerkt; gültig löst Takip n
   expect(valid.notices.map((n) => n.events)).toEqual([['valid']]);
 });
 
+/* ——— Libra (1223-A1.2): der Einstieg E steht vor der Berührung an der laufenden Kerze und wandert mit jeder neuen ——— */
+
+function libra(opts: { e: number | null; verdict?: Verdict; required?: number; touched?: boolean; p3?: number }): ScanHit {
+  const points: Record<string, { time: number; price: number }> = { P1: pt(0), P2: pt(2), C: pt(1), P3: pt(opts.p3 ?? 3) };
+  if (opts.touched) points.K = pt(opts.e ?? 9);
+  if (opts.e !== null) points.E = pt(opts.e);
+  return { form: 'LIB', tf: 'H1', candidate: { code: 'LIB', side: 'sell', tf: 'H1', points, checks: met(opts.required ?? 3), drawings: [], verdict: opts.verdict ?? 'forming' } };
+}
+const libraOn: AlarmSettings = { ...settings, events: { ...NO_EVENTS, watch: true, valid: true, target: true }, forms: ['LIB'] };
+
+frm51('Libra: der wandernde Einstieg meldet dieselbe Formation nicht erneut', () => {
+  const first = run([libra({ e: 4 })], {}, false, libraOn);
+  expect(first.notices.map((n) => n.events)).toEqual([['watch']]);
+  const nextCandle = run([libra({ e: 5 })], first.memory, false, libraOn);
+  expect(nextCandle.notices).toEqual([]);
+  expect(run([libra({ e: null })], nextCandle.memory, false, libraOn).notices).toEqual([]);
+  // gültig und berührt: je Übergang eine Meldung, danach Ruhe
+  const valid = run([libra({ e: 6, verdict: 'valid' })], nextCandle.memory, false, libraOn);
+  expect(valid.notices.map((n) => n.events)).toEqual([['valid']]);
+  const touched = run([libra({ e: 7, verdict: 'valid', touched: true })], valid.memory, false, libraOn);
+  expect(touched.notices.map((n) => n.events)).toEqual([['target']]);
+  // ein anderer P3 ist eine andere Formation
+  expect(run([libra({ e: 7, p3: 5 })], touched.memory, false, libraOn).notices.map((n) => n.events)).toEqual([['watch']]);
+});
+
+frm51('Libra: ein Speicher mit alten Schlüsseln (mit Einstieg) meldet nach dem Update nichts nach', () => {
+  const base = hitKey('EURUSD', libra({ e: null }));
+  const old = { [`${base}-${pt(4).time}`]: { valid: false, target: false, watch: true, stop: false }, [`${base}-${pt(5).time}`]: { valid: true, target: false, watch: true, stop: false } };
+  const next = run([libra({ e: 6, verdict: 'valid' })], old, false, libraOn);
+  expect(next.notices).toEqual([]);
+  expect(next.memory).toEqual({ [base]: { valid: true, target: false, watch: true, stop: false } });
+});
+
 frm51('Alter Speicher ohne watch: kein Meldungsschwall; erst ein späterer Eintritt meldet', () => {
   const key = hitKey('EURUSD', watched(3));
   // Alter Stand: gesehen, aber ohne Feld watch
