@@ -79,15 +79,17 @@ async function serve(worker: MockWorker, c: Case) {
 /** Bugünkü görünüm (D oku 1201-A1.8): kutu, işlem yönü renkli ok, son kapanıştan ölçüm, D? en uç noktada; bu spec bu ayar takımıyla eski beş durumu denetler, yeni varsayılanlar formation-entry-ui.spec.ts'te */
 const TODAY_ENTRY = { status: 'pill', arrowColor: 'side', from: 'close', dq: 'extreme' } as const;
 
-async function open(page: Page, worker: MockWorker, c: Case) {
+async function open(page: Page, worker: MockWorker, c: Case, formationStyle?: object) {
   const f = await serve(worker, c);
   await seedFixtureTrend(page, trendOf(f.bars), true);
-  await page.addInitScript((entry) => {
+  await page.addInitScript(([entry, style]) => {
     const key = 'grid-robot-analysis-prefs';
     const v = JSON.parse(localStorage.getItem(key) ?? '{"state":{},"version":0}');
-    v.state = { ...v.state, entrySettings: entry };
+    v.state = { ...v.state, entrySettings: entry, ...(style ? { formationStyle: style } : {}) };
+    // Sürüm 0 kaydında stil atılır (migrate): stil tohumlanıyorsa sürüm 1
+    if (style) v.version = 1;
     localStorage.setItem(key, JSON.stringify(v));
-  }, TODAY_ENTRY);
+  }, [TODAY_ENTRY, formationStyle ?? null] as const);
   await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&form=${c.form ?? 'BUT'}&tf=H4`);
   await expect(page.getByTestId('chart-topbar')).toBeVisible();
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
@@ -145,6 +147,15 @@ test.describe('FRM-49 D-Pfeil auf der Seite', () => {
     await expect(overlay).toHaveAttribute('data-axis-levels', /entry:[\d.]+\|stop:[\d.]+\|target:[\d.]+\|target:[\d.]+/);
     await page.mouse.move(5, 5);
     await page.screenshot({ path: test.info().outputPath('formation-axis-levels.png') });
+  });
+
+  // 1223-A1: etiket çizgi anahtarına bağlı değil; yalnız „Fiyatları eksende göster“ kapatır
+  test('stop ve hedef çizgileri kapalıyken eksen etiketleri durur', { tag: '@FRM-87' }, async ({ page, worker }) => {
+    const off = { color: '', style: 'solid', width: 1, visible: false };
+    await open(page, worker, CASES.find((c) => c.state === 'done')!, { stop: off, takeProfit: off });
+    await expect(page.getByTestId('formation-overlay')).toHaveAttribute('data-axis-levels', /entry:[\d.]+\|stop:[\d.]+\|target:[\d.]+\|target:[\d.]+/);
+    await page.mouse.move(5, 5);
+    await page.screenshot({ path: test.info().outputPath('formation-axis-levels-lines-off.png') });
   });
 
   // 1208-A4.1, 1216-A6: das Abzeichen einer gültigen Formation („Butterfly ✓“) steht in der Karte des Giriş-Schilds und lässt sich mit ihr nach allen Seiten ziehen
