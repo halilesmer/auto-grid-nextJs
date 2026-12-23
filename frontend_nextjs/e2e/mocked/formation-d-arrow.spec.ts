@@ -136,6 +136,15 @@ test.describe('FRM-49 D-Pfeil auf der Seite', () => {
     });
   }
 
+  // 1222-B1: Stop ve hedef etiketleri eksende (canvas; fiyatlar overlay'in `data-axis-levels` alanında)
+  test('eksende giriş, stop ve hedef etiketi', { tag: '@FRM-87' }, async ({ page, worker }) => {
+    await open(page, worker, CASES.find((c) => c.state === 'done')!);
+    const overlay = page.getByTestId('formation-overlay');
+    await expect(overlay).toHaveAttribute('data-axis-levels', /entry:[\d.]+\|stop:[\d.]+\|target:[\d.]+\|target:[\d.]+/);
+    await page.mouse.move(5, 5);
+    await page.screenshot({ path: test.info().outputPath('formation-axis-levels.png') });
+  });
+
   // 1208-A4.1, 1216-A6: das Abzeichen einer gültigen Formation („Butterfly ✓“) steht in der Karte des Giriş-Schilds und lässt sich mit ihr nach allen Seiten ziehen
   test('Abzeichen „✓“ in der Karte: nach allen Seiten ziehen, gestrichelter Bağ zur Linie', { tag: '@FRM-49' }, async ({ page, worker }) => {
     await open(page, worker, CASES.find((c) => c.state === 'done')!);

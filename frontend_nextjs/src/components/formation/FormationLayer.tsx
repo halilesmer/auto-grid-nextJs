@@ -1,17 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ISeriesPrimitive, Time } from 'lightweight-charts';
 import { TIMEFRAME_SEC, type Bar } from '@/lib/analysis/candles';
 import { useFormat, useLocale, useT } from '@/i18n';
 import { kPointOf, layoutDArrow, type DArrowModel, type KPoint } from '@/lib/formation/dArrow';
 import { CARD_HEAD_H, CARD_R, CHAR_PX, TAG_AUTO, nudgeTag, pillWidth, placeTag, separateLabels, type TagOffset, type TextWidth } from '@/lib/formation/labelFit';
 import { ruleText } from '@/lib/formation/ruleTexts';
+import { tradeAxisLevels } from '@/lib/formation/axisLevels';
 import { pipOf } from '@/lib/formation/xabcd';
 import { Tooltip } from '@/components/ui/tooltip';
 import { layoutDrawings, layoutExpectedD, type DLayout, type DrawingGroup, type Prim, type Tone } from '@/lib/formation/drawingLayout';
 import type { PillInfo } from '@/lib/formation/enteredTrade';
-import { FINAL_POINT, UPPER_TIMEFRAME, type ScanHit } from '@/lib/formation/scan';
+import { UPPER_TIMEFRAME, type ScanHit } from '@/lib/formation/scan';
 import type { ContextTimeframe } from '@/lib/formation/params';
 import { captureChart, type ChartPicture } from '@/lib/formation/shotImage';
 import type { ChartScene } from '@/components/analysis/chart/ChartCore';
@@ -668,29 +669,35 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
     return () => cancelAnimationFrame(frame);
   }, [running, appearance]);
 
-  // A1.1: Giriş fiyatı (bBreak: B de; işlem açıkken: stop ve hedefler) fiyat ekseninde etiket; Farbe wird für Canvas aufgelöst, beim Abbau entfernt
+  // A1.1 + 1222-B1: Giriş fiyatı (bBreak: B de), stop ve hedefler fiyat ekseninde etiket (stop/hedef giriş beklenirken de, her formasyonda); renk canvas için çözülür, kaldırılırken silinir
   const dArrowModel = overlay.dArrow;
-  const trade = shown?.candidate.trade;
-  const axisKey = entry.axis ? [dArrowModel?.entryPrice ?? null, dArrowModel?.bPrice ?? null, trade?.entry ?? null, trade?.stop ?? null, trade?.tp1 ?? null, trade?.tp2 ?? null, dArrowModel?.state].join('|') : '';
+  const axisSpecs = useMemo(() => {
+    if (!entry.axis) return [];
+    const specs: { kind: 'entry' | 'b' | 'stop' | 'target'; price: number; color: string }[] = [];
+    const m = dArrowModel;
+    const trade = shown?.candidate.trade;
+    const entryColor = formationStyle.entry.color || 'var(--info)';
+    const entryOn = formationStyle.entry.visible;
+    if (m && m.state !== 'invalid' && m.state !== 'open' && m.entryPrice != null && entryOn) specs.push({ kind: 'entry', price: m.entryPrice, color: entryColor });
+    if (m?.bPrice != null) specs.push({ kind: 'b', price: m.bPrice, color: 'var(--warning)' });
+    if (!shown) return specs;
+    if (entryOn && shown.candidate.verdict === 'valid' && trade?.entry != null && !specs.some((sp) => sp.kind === 'entry')) specs.push({ kind: 'entry', price: trade.entry, color: entryColor });
+    for (const level of tradeAxisLevels(shown.candidate)) {
+      const role = level.kind === 'stop' ? formationStyle.stop : formationStyle.takeProfit;
+      if (role.visible) specs.push({ kind: level.kind, price: level.price, color: role.color || (level.kind === 'stop' ? 'var(--danger)' : 'var(--success)') });
+    }
+    return specs;
+  }, [entry.axis, dArrowModel, shown, formationStyle]);
+  const axisKey = axisSpecs.map((sp) => `${sp.kind}:${sp.price}:${sp.color}`).join('|');
   useEffect(() => {
     if (!axisKey || !visible) return;
     const { candles } = binding;
     const read = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name);
-    const specs: { price: number; color: string }[] = [];
-    const m = dArrowModel;
-    const entryOn = formationStyle.entry.visible;
-    if (m && m.state !== 'invalid' && m.state !== 'open' && m.entryPrice != null && entryOn) specs.push({ price: m.entryPrice, color: formationStyle.entry.color || 'var(--info)' });
-    if (m?.bPrice != null) specs.push({ price: m.bPrice, color: 'var(--warning)' });
-    const open = !!shown && FINAL_POINT[shown.form] === 'D' && trade?.entry != null && shown.candidate.verdict === 'valid';
-    if (open && trade) {
-      if (entryOn) specs.push({ price: trade.entry!, color: formationStyle.entry.color || 'var(--info)' });
-      if (trade.stop != null && formationStyle.stop.visible) specs.push({ price: trade.stop, color: formationStyle.stop.color || 'var(--danger)' });
-      for (const tp of formationStyle.takeProfit.visible ? [trade.tp1, trade.tp2] : []) if (tp != null) specs.push({ price: tp, color: formationStyle.takeProfit.color || 'var(--success)' });
-    }
-    const lines = specs.map(sp => candles.createPriceLine({ price: sp.price, color: canvasColor(sp.color, read), lineVisible: false, axisLabelVisible: true, title: '' }));
+    const lines = axisSpecs.map((sp) => candles.createPriceLine({ price: sp.price, color: canvasColor(sp.color, read), lineVisible: false, axisLabelVisible: true, title: '' }));
     return () => { for (const l of lines) { try { candles.removePriceLine(l); } catch { /* Chart wurde schon abgebaut */ } } };
+    // axisSpecs her çizimde yeni bir dizi olabilir; içeriği axisKey taşır
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [binding, axisKey, visible, formationStyle.entry.color, formationStyle.entry.visible, formationStyle.stop.color, formationStyle.stop.visible, formationStyle.takeProfit.color, formationStyle.takeProfit.visible, shown]);
+  }, [binding, axisKey, visible]);
 
   const activeSet = active ? new Set(active) : null;
   return (
@@ -704,6 +711,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
     <svg
       ref={overlayRef}
       data-testid="formation-overlay"
+      data-axis-levels={visible ? axisSpecs.map((sp) => `${sp.kind}:${sp.price}`).join('|') : ''}
       className="absolute left-0 top-0 z-10 overflow-hidden"
       width={overlay.width}
       height={overlay.height}
