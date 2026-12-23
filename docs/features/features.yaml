@@ -1955,6 +1955,15 @@ kategorien:
           - "Playwright-Test e2e/mocked/chart-candles-no-frame-wait.spec.ts (@UI-37) ausführen."
         erwartet: "Ohne Animationsframe geht die Kerzenanfrage trotzdem hinaus; nach einem Kontowechsel keine Kerzenanfrage mit einem Symbol, das nur in der Liste des vorigen Kontos steht."
 
+      - id: UI-38
+        titel: "Suche in den Chart-Einstellungen"
+        beschreibung: "1223-B1 (Entwurf „Grafik ayarları · arama“, Halil 2026-12-23): oben im linken Menü der Grafik ayarları steht das Feld „Ayarlarda ara“. Es sucht in allen Bereichen (auch Auto Grid katmanları) in Bereichs-, Gruppen-, Einstellungs- und Optionsnamen; Groß/klein und türkische Zeichen zählen nicht (cizgi = çizgi). Einstellungen mit Farbfeld findet auch „renk“. Passt ein Bereichs- oder Gruppenname, stehen alle seine Einstellungen da. Die Treffer stehen mit ihren echten Bedienelementen unter Bereich und Gruppe (Änderungen wirken wie sonst, Uygula speichert, İptal verwirft); „Sıfırla alle“ ist während der Suche ausgeblendet. Links zeigt jeder Bereich die Trefferzahl. „Göster“ schließt die Suche, öffnet den Bereich und hebt die Einstellung kurz hervor. Ohne Treffer steht ein Leerzustand. Escape leert erst die Suche, das nächste schließt das Fenster."
+        code: [frontend_nextjs/src/components/chart-workspace/SettingsDialog.tsx, frontend_nextjs/src/components/chart-workspace/SettingsSearch.tsx, frontend_nextjs/src/lib/chart-workspace/settingsSearch.ts, frontend_nextjs/src/components/formation/FormationLineTable.tsx, frontend_nextjs/src/components/formation/FormationEntryBlock.tsx, frontend_nextjs/src/components/chart-workspace/ContextOverlays.tsx, frontend_nextjs/e2e/mocked/chart-settings-search.spec.ts]
+        tiers: [e2e, manuell]
+        pruefung:
+          - "/chart öffnen, Grafik ayarları → in „Ayarlarda ara“ nacheinander „cizgi“, „renk“, „pip“ eingeben; bei einem Treffer „Göster“ drücken."
+        erwartet: Die Tests @UI-38 bestehen. Die Treffer passen zum Wort, „Göster“ führt zur Einstellung, İptal verwirft Änderungen aus der Trefferliste.
+
   # ---------------------------------------------------------------------------
   - id: ANA
     titel: Analyse (Chart, Statistik, Backtest)

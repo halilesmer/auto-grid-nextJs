@@ -1,5 +1,6 @@
 'use client';
 
+import { Highlight } from '@/components/chart-workspace/SettingsSearch';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ContextMenuItem, ContextMenuLabel } from '@/components/ui/context-menu';
@@ -30,7 +31,7 @@ export function EntryOptionRows({ keys, variant }: { keys: (keyof EntrySettings)
           return variant === 'menu' ? (
             <ContextMenuItem key={key} checked={on} keepOpen hint={t(hintOf(key))} onSelect={() => set({ [key]: !on })}>{t(label(key))}</ContextMenuItem>
           ) : (
-            <Checkbox key={key} label={t(label(key))} hint={t(hintOf(key))} checked={on} onChange={checked => set({ [key]: checked })} />
+            <Checkbox key={key} label={<Highlight text={t(label(key))} />} hint={t(hintOf(key))} checked={on} onChange={checked => set({ [key]: checked })} />
           );
         }
         return variant === 'menu' ? (
@@ -42,10 +43,10 @@ export function EntryOptionRows({ keys, variant }: { keys: (keyof EntrySettings)
           </div>
         ) : (
           <div key={key} role="group" aria-label={t(label(key))} className="flex flex-col gap-1">
-            <Tooltip content={t(hintOf(key))}><span tabIndex={0} className="cursor-help text-xs text-muted-foreground">{t(label(key))}</span></Tooltip>
+            <Tooltip content={t(hintOf(key))}><span tabIndex={0} className="cursor-help text-xs text-muted-foreground"><Highlight text={t(label(key))} /></span></Tooltip>
             <div className="flex flex-wrap gap-1.5">
               {choices.map(c => (
-                <Button key={c} size="sm" variant={value === c ? 'primary' : 'outline'} aria-pressed={value === c} hint={t(hintOf(key))} onClick={() => set({ [key]: c })}>{t(choiceLabel(key, c))}</Button>
+                <Button key={c} size="sm" variant={value === c ? 'primary' : 'outline'} aria-pressed={value === c} hint={t(hintOf(key))} onClick={() => set({ [key]: c })}><span><Highlight text={t(choiceLabel(key, c))} /></span></Button>
               ))}
             </div>
           </div>
