@@ -1,7 +1,41 @@
-# Search in the chart settings (UI-38, 1223-B1)
+---
+date: 2026-12-23
+author: Claude
+type: feature
+status: open
+pr: []
+features: [UI-38]
+areas: [frontend]
+---
 
-Halil asked for a search box for all headings of the chart settings. He approved the clickable design on 2026-12-23: box at the top of the left menu, results with the real controls, hit counts per section, a "Göster" button.
+# Search box in the chart settings
 
-- Each section filters itself. `SettingsSearchContext` (`components/chart-workspace/SettingsSearch.tsx`) gives the query. A new block in "Auto Grid katmanları" must read `filter` and put each result in a `SearchItem`; a block that does not do this shows all its content in each search.
-- The dialog reads the hit counts from the `data-search-item` elements. It does not keep a second list of settings.
-- Do not wrap a text input in `Tooltip`. A text input has `:focus-visible` after each focus, so the tooltip stays open while the user types, covers the results and takes the first Escape. Use `InfoHint` in a `data-tooltip-scope` container.
+## Request
+
+Halil asked for a search box for all headings of the chart settings (1223-B1). He approved the clickable design on 2026-12-23.
+
+## Solution
+
+| File | Change |
+|---|---|
+| `components/chart-workspace/SettingsDialog.tsx` | Search box in the left menu, results, hit counts, empty state, "Göster" |
+| `components/chart-workspace/SettingsSearch.tsx` | `SettingsSearchContext`, `SearchItem`, `Highlight` |
+| `lib/chart-workspace/settingsSearch.ts` | Match without regard to case and Turkish letters |
+| `FormationLineTable`, `FormationEntryBlock`, `ContextOverlays` | Each section filters itself |
+
+## Why
+
+Each section filters itself, because the dialog gets these sections as ready components. The dialog reads the hit counts from the `data-search-item` elements. Thus it does not keep a second list of settings.
+
+## Verification
+
+`scripts/features/precheck.sh`: OK, e2e ran=6843 passed=6843 failed=0.
+
+## Open points
+
+- [ ] Halil: examine the search in the browser.
+
+## Lessons
+
+- A new block in "Auto Grid katmanları" must read `filter` and put each result in a `SearchItem`. Else it shows all its content in each search.
+- Do not wrap a text input in `Tooltip`. The tooltip stays open while the user types and takes the first Escape. Use `InfoHint` in a `data-tooltip-scope` container.
