@@ -38,7 +38,31 @@ The rollover mark uses the median spread of the same broker day, and a candle M5
 | Same replies, old and new code (hash of the JSON) | identical for H1, H4, D1 |
 | First request after a worker start | as slow as before (0.10 / 0.25 / 1.41 s) |
 
+## Gain on the live worker (2026-12-23, local time)
+Worker v0.7.941 (before) and v0.7.942 (with PR 903, restart at about 01:35), read-only GET requests from localhost:3000, DEMO account. The load average of the Mac was 20 to 72 (tests of other sessions), so the times in the browser are upper values.
+
+Single requests, XAUUSD, quiet worker, first two samples (the third came from a short memory in both versions):
+
+| Timeframe | clean, before | clean, after |
+|---|---|---|
+| H1 | 0.47, 0.35 s | 0.17, 0.21 s |
+| H4 | 0.94, 1.03 s | 0.17, 0.20 s |
+| D1 | 3.77, 2.81 s | 0.16, 0.16 s |
+
+Raw candle request of the chart (XAUUSD H4, a different end time each time):
+
+| State | Request time |
+|---|---|
+| quiet, 01:53, 8 samples | median 212 ms, 87 to 497 ms |
+| scan active, 02:00 to 02:01, 40 samples | median 163 ms, 129 to 695 ms |
+| before, scan active, 2026-12-22 22:30 and 22:33 | 1794, 3103 ms |
+
+- During the scan the chart request is now as fast as in a quiet minute.
+- Limit of the comparison: on the evening of 2026-12-22 at least two browsers did the scan (110 to 498 s of reads per minute). In the night the scan was smaller. With the old code the scans at 01:15 and 01:30 had 28 and 40 s of reads in two minutes, with the new code 24 s at 01:45 and 38 s at 02:00 (full hour, more requests). So this sum shows no clear gain, and a part of the difference to the evening can come from the smaller scan.
+- After the restart the worker filled the memory from 01:35 to 01:37 (131 s of reads in 3 minutes).
+- The full wait from the menu click to the candles was not measured again.
+
 ## Limits
 - The memory is empty after a worker restart, so the first scan is as slow as before.
-- The gain on the VPS and for the chart is not measured yet.
+- The gain with more than one open browser (evening, app open) is not measured.
 - The browsers still send the same number of requests (option B was not selected).
