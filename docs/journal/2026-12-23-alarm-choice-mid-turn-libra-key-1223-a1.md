@@ -3,7 +3,7 @@ date: 2026-12-23
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [906]
 features: [FRM-81, FRM-52]
 areas: [worker, frontend, tests, docs]
 ---
@@ -32,6 +32,7 @@ The owner cleared "Takip" in the alarm table. "Takip" notices still came 1 to 2 
 ## Verification
 - Before the repair: 5 new worker tests and 2 new Libra tests failed. After it, all passed.
 - `scripts/features/precheck.sh` on base 782b0835: OK, worker 1583 passed and 1 skipped, e2e 6815 passed, 0 failed, 2 flaky (UI-07 `tooltips.spec.ts:323`, NWS-02 `news-card.spec.ts:248`; no alarm code).
+- After the rebase onto a09400f7: 110 worker alarm tests, 42 alarm lib tests, catalog check and tsc passed. The full e2e run was not repeated locally.
 
 ## Open points
 - [ ] Not verified on the VPS: after the update, clear a stage during a turn, and look for a repeated H1 Libra after a new candle.
