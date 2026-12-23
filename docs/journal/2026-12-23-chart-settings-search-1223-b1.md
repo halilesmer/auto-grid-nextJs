@@ -3,7 +3,7 @@ date: 2026-12-23
 author: Claude
 type: feature
 status: open
-pr: []
+pr: [909]
 features: [UI-38]
 areas: [frontend]
 ---
