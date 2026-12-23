@@ -24,7 +24,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-from src.utils import paths
+from src.utils import clean_days, paths
 
 DB_FILENAME = "market.sqlite"
 BUSY_TIMEOUT_SEC = 10
@@ -430,6 +430,7 @@ def restore(backup_file: str):
             dst.close()
             src.close()
         _ready_paths.discard(path)
+        clean_days.clear()
 
 
 # --------------------------------------------------------------------------- aralıklar
@@ -545,7 +546,15 @@ def store_rates(source: str, symbol: str, timeframe: int, bars: list[dict], segm
                     x, y, {"source": source, "symbol": symbol, "timeframe": timeframe, "state": state,
                            "checked_at": checked_at}, merge_key="state",
                 )
+    if timeframe == 300:  # FRM-73: gemerkte saubere Kerzen dieser Tage gelten nicht mehr (nach dem COMMIT)
+        clean_days.forget(clean_scope(source, symbol), [(int(r["time"]), int(r["time"]) + 300) for r in bars]
+                          + [(x, y) for x, y, _ in segments])
     return True
+
+
+def clean_scope(source: str, symbol: str) -> tuple:
+    """Schlüssel für `clean_days`: dieselbe Reihe in einer anderen Datenbankdatei ist eine andere."""
+    return db_path(), source, symbol
 
 
 def read_rates(source: str, symbol: str, timeframe: int, a: int, b: int, limit: int,
