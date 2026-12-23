@@ -3,7 +3,7 @@ date: 2026-12-22
 author: Claude
 type: perf
 status: done
-pr: []
+pr: [903]
 features: [FRM-73]
 areas: [worker, tests]
 ---
