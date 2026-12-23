@@ -8,6 +8,7 @@ Kural özeti:
 - Açılış anahtarı: ortam değişkeni `FORMATION_ALARM_WORKER` (1/true/yes/on). Varsayılan KAPALI.
 - İş listesi: yönetici + `users_store` kullanıcıları; her biri için `formation_alarm` (`active`), `formation_alarm_rows` (ürün satırları,
   "Favoriler"), `analysis_trend`, `formation_rules`. Okunamayan tercih ya da kapalı alarm: o kullanıcı için tarama yok.
+- Seçim (aşamalar, kanallar, zaman dilimleri, satırlar) her ürünün değerlendirmesinden önce yeniden okunur: tur sürerken yapılan değişiklik sıradaki üründen geçerlidir (1223-A1.1).
 - Her turda `can_access_account` (A1.9): erişimi olmayan hesap satırı atlanır. Kullanıcı başına en çok 50 ürün (A1.7); fazlası atlanır, durumda görünür.
 - Tekilleştirme: aynı hesap + ürün + trend/kural ayarı bir kez taranır, sonuç her kullanıcıya ayrı `evaluate`. Mumlar zaman dilimi önbelleğinden
   (`scanCadence` mantığı: yeni mumu başlamayan zaman dilimi yeniden okunmaz; M5 M15 takvimiyle).
@@ -435,6 +436,17 @@ class FormationAlarmWorker:
         self._tl.svc = None
         return self._svc()
 
+    def _current_prefs(self, user: _User) -> dict | None:
+        """Kullanıcının seçimi değerlendirmeden hemen önce yeniden okunur (1223-A1.1): bir tur 2 dakika sürebilir, tur başındaki seçimle
+        kapatılmış bir aşama kalan ürünlerde hâlâ bildirilirdi. `None`: alarm kapatılmış ya da dosya okunamıyor. `user` değişmez (iki iş parçacığı okur)."""
+        prefs = self._prefs(user.uid)
+        if prefs is None:
+            return None
+        alarm = prefs.get("formation_alarm")
+        if isinstance(alarm, dict) and alarm.get("active") is False:
+            return None
+        return {"formation_alarm": alarm, "formation_alarm_rows": prefs.get("formation_alarm_rows")}
+
     def _do_group(self, svc, account: dict, acc_id: str, symbol: str, pkey: str, members: list, clk: tuple, preps: dict, note, now: float) -> None:
         from src.utils.scan_service import ScanServiceError
 
@@ -476,7 +488,10 @@ class FormationAlarmWorker:
                         self._done[(u.uid, acc_id, symbol)] = slot
                     continue
                 note(u.uid, acc_id, True)
-                out = svc.call("evaluate", accountId=acc_id, symbol=symbol, prefs=u.prefs, favoriteSymbols=u.favorites.get(acc_id, []), hits=scan["hits"], memory=memories[u.uid], enteredStops=u.entered_stops)
+                prefs = self._current_prefs(u)
+                if prefs is None:
+                    continue  # kapatıldı ya da okunamadı: bildirim yok, hafıza korunur, ürün bu dilimde bitmiş sayılmaz
+                out = svc.call("evaluate", accountId=acc_id, symbol=symbol, prefs=prefs, favoriteSymbols=u.favorites.get(acc_id, []), hits=scan["hits"], memory=memories[u.uid], enteredStops=u.entered_stops)
                 if out["ruled"]:
                     notices = out["notices"]
                     batch = "many" if len(notices) > MAX_SINGLE_NOTICES else "single"
