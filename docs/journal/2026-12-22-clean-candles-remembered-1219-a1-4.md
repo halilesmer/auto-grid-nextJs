@@ -54,7 +54,7 @@ Raw candle request of the chart (XAUUSD H4, a different end time each time):
 | State | Request time |
 |---|---|
 | quiet, 01:53, 8 samples | median 212 ms, 87 to 497 ms |
-| scan active, 02:00 to 02:01, 40 samples | median 163 ms, 129 to 695 ms |
+| scan active, 02:00 to 02:01, 40 samples | median 164 ms, 129 to 695 ms |
 | before, scan active, 2026-12-22 22:30 and 22:33 | 1794, 3103 ms |
 
 - During the scan the chart request is now as fast as in a quiet minute.
