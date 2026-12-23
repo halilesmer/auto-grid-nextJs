@@ -1,29 +1,34 @@
 'use client';
 
 import { useResetConfirm } from '@/components/ResetConfirm';
-import { useId, useState, type ReactNode } from 'react';
-import { AlignLeft, CandlestickChart, Check, ChevronDown, Layers, Paintbrush, RotateCcw, Ruler, type LucideIcon } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { AlignLeft, CandlestickChart, Check, ChevronDown, Layers, Paintbrush, RotateCcw, Ruler, Search, X, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DropdownMenu, DropdownMenuGroup, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { InputField } from '@/components/ui/InputField';
-import { Modal } from '@/components/ui/modal';
+import { claimEscape, Modal } from '@/components/ui/modal';
 import { Switch } from '@/components/ui/switch';
-import { FieldLabel, Tooltip } from '@/components/ui/tooltip';
+import { FieldLabel, InfoHint, Tooltip } from '@/components/ui/tooltip';
 import { useT, type MessageKey } from '@/i18n';
 import { COLOR_KEYS, DEFAULT_APPEARANCE, OPTIONS, SETTINGS_LAYOUT, type Appearance, type Section, type SettingKey, type SettingRow } from '@/lib/chart-workspace/settings';
 import { isDefaultDockLayout } from '@/lib/chart-workspace/dock';
+import { matchesSearch, normalizeSearch } from '@/lib/chart-workspace/settingsSearch';
 import { cn } from '@/lib/utils';
 import { useChartWorkspaceStore } from '@/store/useChartWorkspaceStore';
 import { appearanceColors } from './runtime';
+import { Highlight, searchItemClass, SettingsSearchContext, ShowButton } from './SettingsSearch';
 import { handleDecimalKeyDown, handleDecimalPaste } from '@/components/ui/NumberInput';
 
 function settingMax(k: SettingKey) { if (k === 'fontSize') return 24; return k === 'opacity' ? 100 : 35; }
 export const fieldClass = 'w-full min-w-0 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground';
 const optionKeys: Record<string, MessageKey> = Object.fromEntries(['auto', 'linear', 'log', 'percent', 'right', 'left', 'solid', 'dashed', 'dotted', 'none', 'off', 'weak', 'strong', 'close', 'open', 'high', 'low', 'chart', 'free', 'setup'].map(k => [k, `cw.option.${k}`])) as Record<string, MessageKey>;
+type Translate = ReturnType<typeof useT>;
+function optionLabel(t: Translate, name: MessageKey, v: string): string { if (name === 'cw.lineMenu') return t(`cw.lineMenu.${v}` as MessageKey); if (name === 'cw.timeframe') { if (v === '0') return t('cw.option.chart'); return ({ '60': 'M1', '300': 'M5', '900': 'M15', '1800': 'M30', '3600': 'H1', '14400': 'H4', '86400': 'D1' } as Record<string, string>)[v] ?? v; } if (v === 'free' || v === 'setup') return t(`cw.${v}`); if (optionKeys[v]) return t(optionKeys[v]); return v;
+}
 function useOptionLabel(name: MessageKey) {
   const t = useT();
-  return (v: string): string => { if (name === 'cw.lineMenu') return t(`cw.lineMenu.${v}` as MessageKey); if (name === 'cw.timeframe') { if (v === '0') return t('cw.option.chart'); return ({ '60': 'M1', '300': 'M5', '900': 'M15', '1800': 'M30', '3600': 'H1', '14400': 'H4', '86400': 'D1' } as Record<string, string>)[v] ?? v; } if (v === 'free' || v === 'setup') return t(`cw.${v}`); if (optionKeys[v]) return t(optionKeys[v]); return v; };
+  return (v: string) => optionLabel(t, name, v);
 }
 export function Choice({ name, value, options, onChange }: { name: MessageKey; value: string; options: readonly string[]; onChange: (v: string) => void }) {
   const t = useT(), label = useOptionLabel(name);
@@ -73,6 +78,38 @@ export function SettingsDialog({ initialSection = 'symbol', toolbarResettable = 
   const [template, setTemplate] = useState<string>(initialAppearance.preset);
   const [name, setName] = useState('');
   const toolbarAuto = isDefaultDockLayout(s.dockLayout);
+  // Arama (UI-38): sorgu varken bütün bölümler çizilir, her biri kendini süzer
+  const [text, setText] = useState('');
+  const query = normalizeSearch(text.trim());
+  const [flash, setFlash] = useState('');
+  const [counts, setCounts] = useState<Partial<Record<Section, number>> | null>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const searching = query !== '';
+  // Sonuç sayıları ekrandakinden okunur: katman tabloları kendi süzmesini yapar
+  useEffect(() => {
+    const host = pane.current;
+    if (!host || !searching) return;
+    const count = () => setCounts(Object.fromEntries(Array.from(host.querySelectorAll<HTMLElement>('[data-search-section]'), el => [el.dataset.searchSection, el.querySelectorAll('[data-search-item]').length])));
+    const observer = new MutationObserver(count);
+    observer.observe(host, { childList: true, subtree: true });
+    const frame = requestAnimationFrame(count);
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+  }, [searching, query]);
+  useEffect(() => {
+    if (!flash) return;
+    const item = pane.current?.querySelector(`[data-search-item="${flash}"]`);
+    item?.scrollIntoView({ block: 'center' });
+    // „Göster“ verschwindet mit der Suche: der Fokus geht auf das erste Bedienelement der Einstellung
+    item?.querySelector<HTMLElement>('input, select, button')?.focus({ preventScroll: true });
+    const timer = setTimeout(() => setFlash(''), 1800);
+    return () => clearTimeout(timer);
+  }, [flash]);
+  const search = (value: string) => { setText(value); setFlash(''); if (!value.trim()) setCounts(null); if (pane.current) pane.current.scrollTop = 0; };
+  const clearSearch = () => { search(''); searchInput.current?.focus(); };
+  const show = (target: string, id: string) => { setText(''); setCounts(null); setSection(target as Section); setFlash(id); };
+  const searchKey = (e: KeyboardEvent<HTMLDivElement>) => { if (e.key === 'Escape' && text) { claimEscape(e); search(''); } };
+  const total = counts ? Object.values(counts).reduce((sum, n) => sum + n, 0) : null;
   const cancel = () => { s.setPreview(null); rollbackOverlays(); onClose(); };
   const change = (key: SettingKey, value: string | number | boolean) => {
     const next = { ...saved, [key]: value };
@@ -96,22 +133,64 @@ export function SettingsDialog({ initialSection = 'symbol', toolbarResettable = 
     if (k === 'opacity') return <RowRange key={k} name={key} value={Number(a[k])} onChange={v => change(k, v)} />;
     return <RowNumber key={k} name={key} value={Number(a[k])} min={k === 'fontSize' ? 10 : 0} max={settingMax(k)} onChange={v => change(k, v)} />;
   };
+  const rowTexts = ({ key, extras = [] }: SettingRow) => [key, ...extras].flatMap(k => [
+    t(`cw.${k}` as MessageKey),
+    ...(COLOR_KEYS.has(k) ? [t('lineStyle.color')] : []),
+    ...(OPTIONS[k] ?? []).map(v => optionLabel(t, `cw.${k}` as MessageKey, v)),
+  ]);
   const rowView = ({ key: k, extras = [], nested }: SettingRow) => {
     const key = `cw.${k}` as MessageKey, hint = t(`${key}.hint` as MessageKey), val = a[k];
-    return <div key={k} className={cn('flex min-h-10 flex-wrap items-center justify-end gap-x-2 gap-y-1', nested && 'pl-7')}>
-      {typeof val === 'boolean' ? <Checkbox className="min-w-32 flex-1" label={t(key)} hint={hint} checked={val} onChange={v => change(k, v)} /> : <FieldLabel className="min-w-32 flex-1 text-sm text-foreground" label={t(key)} hint={hint} />}
+    const label = <Highlight text={t(key)} />;
+    return <div key={k} data-search-item={k} className={cn(searchItemClass(flash === k), 'flex min-h-10 flex-wrap items-center justify-end gap-x-2 gap-y-1', nested && 'pl-7')}>
+      {typeof val === 'boolean' ? <Checkbox className="min-w-32 flex-1" label={label} hint={hint} checked={val} onChange={v => change(k, v)} /> : <FieldLabel className="min-w-32 flex-1 text-sm text-foreground" label={label} hint={hint} />}
+      <ShowButton id={k} name={t(key)} />
       {typeof val !== 'boolean' && control(k)}
       {extras.map(control)}
     </div>;
   };
+  // Bölüm ya da grup adı eşleşirse altındaki her şey listelenir
+  const groupViews = (id: Exclude<Section, 'overlays'>) => SETTINGS_LAYOUT[id].map(group => {
+    const whole = matchesSearch(query, t(`cw.${id}`), t(`cw.group.${group.id}`));
+    const rows = group.rows.filter(row => available(row.key) && (whole || matchesSearch(query, ...rowTexts(row))));
+    return rows.length > 0 && <section key={group.id} className="mb-5 last:mb-0"><h4 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground"><Highlight text={t(`cw.group.${group.id}`)} /></h4>{rows.map(rowView)}</section>;
+  });
+  const sectionView = (id: Section) => (id === 'overlays' ? overlayContent : groupViews(id));
   const chooseTemplate = (v: string) => { setTemplate(v); s.setPreview(s.templates[v] ?? { ...DEFAULT_APPEARANCE, border: v === 'classic', preset: v === 'classic' ? 'classic' : 'auto' }); };
   const templateLabel = (v: string) => (v === 'auto' || v === 'classic' ? t(`cw.${v}`) : v);
   const templateHint = (v: string) => (v === 'auto' || v === 'classic' ? t(`cw.${v}.hint`) : t('cw.template.hint'));
   return <Modal windowId="chart-settings" open onClose={cancel} title={t('cw.settings')} className="flex h-[min(640px,90dvh)] max-w-3xl flex-col">
-    <div className="-mx-6 -mb-6 flex min-h-0 flex-1 flex-col border-t border-border" data-testid="chart-workspace-settings">
+    <div className="-mx-6 -mb-6 flex min-h-0 flex-1 flex-col border-t border-border" data-testid="chart-workspace-settings" onKeyDown={searchKey}>
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-        <nav className="flex shrink-0 gap-2 overflow-x-auto border-b border-border p-3 sm:w-56 sm:flex-col sm:overflow-x-visible sm:border-b-0 sm:border-r" aria-label={t('cw.settings')}>{sections.map(tab => { const Icon = SECTION_ICONS[tab]; return <Button key={tab} variant="ghost" wrapperClassName="shrink-0 sm:w-full" className={cn('h-10 w-full justify-start gap-3 px-3 text-sm', tab === section && 'bg-accent font-semibold text-foreground')} aria-pressed={tab === section} hint={t(`cw.${tab}.hint`)} onClick={() => setSection(tab)}><Icon className="size-[18px] shrink-0" aria-hidden="true" />{t(`cw.${tab}`)}</Button>; })}</nav>
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-4">{section === 'overlays' ? overlayContent : SETTINGS_LAYOUT[section].map(group => <section key={group.id} className="mb-5 last:mb-0"><h4 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t(`cw.group.${group.id}`)}</h4>{group.rows.filter(row => available(row.key)).map(rowView)}</section>)}</div>
+        <nav className="flex shrink-0 gap-2 overflow-x-auto border-b border-border p-3 sm:w-56 sm:flex-col sm:overflow-x-visible sm:border-b-0 sm:border-r" aria-label={t('cw.settings')}>
+          <span data-tooltip-scope className="relative flex w-48 shrink-0 items-center sm:mb-1 sm:w-full">
+            <Search className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" aria-hidden="true" />
+            <input ref={searchInput} type="search" aria-label={t('cw.search')} placeholder={t('cw.search')} className={cn(fieldClass, 'h-10 pl-8 pr-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden')} value={text} onChange={e => search(e.target.value)} />
+            {!text && <span className="absolute right-2.5 flex"><InfoHint hint={t('cw.search.hint')} /></span>}
+            {text && <Button size="icon-sm" variant="ghost" wrapperClassName="absolute right-1" hint={t('cw.search.clear.hint')} aria-label={t('cw.search.clear')} onClick={clearSearch}><X className="size-4" aria-hidden="true" /></Button>}
+          </span>
+          {sections.map(tab => {
+            const Icon = SECTION_ICONS[tab], active = !searching && tab === section, found = searching ? counts?.[tab] ?? 0 : 0;
+            return <Button key={tab} variant="ghost" wrapperClassName="shrink-0 sm:w-full" className={cn('h-10 w-full justify-start gap-3 px-3 text-sm', active && 'bg-accent font-semibold text-foreground', searching && !found && 'opacity-50')} aria-pressed={active} hint={t(`cw.${tab}.hint`)} onClick={() => { if (!searching) setSection(tab); else pane.current?.querySelector(`[data-search-section="${tab}"]`)?.scrollIntoView({ block: 'start' }); }}><Icon className="size-[18px] shrink-0" aria-hidden="true" />{t(`cw.${tab}`)}{found > 0 && <span className="ml-auto rounded-full bg-primary/20 px-1.5 text-xs tabular-nums text-foreground" aria-hidden="true">{found}</span>}{found > 0 && <span className="sr-only">, {t('cw.search.count', { n: found })}</span>}</Button>;
+          })}
+        </nav>
+        <div ref={pane} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-4">
+          <SettingsSearchContext.Provider value={{ query, filter: query, flash, show, section }}>
+            <p role="status" data-testid="settings-search-count" className={searching ? 'mb-3 text-xs text-muted-foreground' : 'sr-only'}>{searching && total !== null ? t('cw.search.count', { n: total }) : ''}</p>
+            {searching ? <>
+              {total === 0 && <div data-testid="settings-search-empty" className="flex flex-col items-center gap-2 py-12 text-center">
+                <strong className="text-sm text-foreground">{t('cw.search.none', { q: text.trim() })}</strong>
+                <span className="text-sm text-muted-foreground">{t('cw.search.noneHelp')}</span>
+                <Button size="sm" variant="outline" hint={t('cw.search.clear.hint')} onClick={clearSearch}>{t('cw.search.clear')}</Button>
+              </div>}
+              {sections.map(id => <SettingsSearchContext.Provider key={id} value={{ query, filter: matchesSearch(query, t(`cw.${id}`)) ? '' : query, flash, show, section: id }}>
+                <div data-search-section={id} className="mb-4 [&:not(:has([data-search-item]))]:hidden">
+                  <h3 className="mb-3 border-b border-border pb-1.5 text-sm font-semibold text-foreground"><Highlight text={t(`cw.${id}`)} /></h3>
+                  {sectionView(id)}
+                </div>
+              </SettingsSearchContext.Provider>)}
+            </> : sectionView(section)}
+          </SettingsSearchContext.Provider>
+        </div>
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3">
         <DropdownMenu label={t('cw.template')} hint={t('cw.template.hint')} side="top" align="left" size="sm" panelClassName="max-h-[70dvh] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto" icon={<span className="inline-flex items-center gap-2">{t('cw.template')}<ChevronDown className="size-3.5" aria-hidden="true" /></span>}>

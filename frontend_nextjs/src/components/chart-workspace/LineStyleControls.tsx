@@ -19,6 +19,13 @@ const COLORS: { value: string; key: MessageKey }[] = [
 const TYPES: LineKind[] = ['solid', 'dashed', 'dotted'];
 const WIDTHS: LineWidth[] = [1, 2, 3, 4];
 
+/** Arama (UI-38): bir çizgi kartında görünen bütün ayar ve seçenek adları */
+export const lineControlTexts = (t: ReturnType<typeof useT>): string[] => [
+  t('lineStyle.color'), t('lineStyle.type'), t('lineStyle.width'), t('lineStyle.custom'),
+  t('lineStyle.auto.theme'), t('lineStyle.auto.candle'), t('formation.line.table.visible'),
+  ...COLORS.map(c => t(c.key)), ...TYPES.map(kind => t(`lineStyle.type.${kind}` as MessageKey)),
+];
+
 const pill = 'inline-flex h-7 min-w-8 cursor-pointer items-center justify-center rounded-md border border-muted-foreground/50 px-2 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 interface Props {
