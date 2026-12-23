@@ -114,7 +114,7 @@ test.describe('FRM-49 Giriş çizgisi ve D oku: varsayılanlar', () => {
     expect(m.arrow).toBeNull();
   });
 
-  frm('işlem açık: yalnız etiket “açık · +pip”; giriş fiyatı işlemin girişi', () => {
+  frm('işlem açık: etiket “açık · +pip” ve hedef oku (1222-A3.4); giriş fiyatı işlemin girişi', () => {
     const r = setup('GAR', 'gar-buy-h4-01', '2025-11-17T12:00');
     expect(r.candidate.verdict).toBe('valid');
     const m = r.arrow({}, r.candidate.trade!.entry! + 23.1 * r.pip)!;
@@ -123,7 +123,8 @@ test.describe('FRM-49 Giriş çizgisi ve D oku: varsayılanlar', () => {
     expect(m.tag!.main).toBe('▲ AL girişi');
     expect(m.entryPrice).toBe(r.candidate.trade!.entry);
     expect(m.level).toBeNull();
-    expect(m.arrow).toBeNull();
+    expect(m.arrow).not.toBeNull();
+    expect(m.goal!.y).toBeCloseTo(r.y(r.candidate.trade!.tp1!), 6);
   });
 
   frm('eski görünüm (opts yok): D hedefi çizgisi, renkli ok, kutu; etiket yok', () => {

@@ -178,7 +178,8 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, h
   const dist = style.distance;
   const hitStyle = { pointerEvents: toolActive || onDrawing ? ('none' as const) : ('stroke' as const) };
   const tipContent = <span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{tip.title}</b>{tip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{tip.meta}</span></span>;
-  const tagTip = <span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{tip.title}</b>{tip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{tip.meta}</span>{'\n\n'}<span className="text-muted-foreground">{t('formation.dArrow.tag.move.hint')}</span>{entered?.hint && <>{'\n\n'}<span className="text-muted-foreground">{entered.hint}</span></>}</span>;
+  const cardTip = model.tagInfo ?? tip;
+  const tagTip = <span className="block max-w-72 whitespace-pre-line text-xs"><b className="mb-0.5 block">{cardTip.title}</b>{cardTip.body}{'\n\n'}<span className="font-mono text-muted-foreground">{cardTip.meta}</span>{'\n\n'}<span className="text-muted-foreground">{t('formation.dArrow.tag.move.hint')}</span>{entered?.hint && <>{'\n\n'}<span className="text-muted-foreground">{entered.hint}</span></>}</span>;
   // A1.1: giriş çizgisi: Farbe, Dicke und Typ aus der Rolle; fiyat gelmeden kesikli (Ayar „Fiyat gelmeden kesikli“)
   // FRM-78: ein gekennzeichneter Handel hat eine dicke dunkle Linie; nur solange das Kennzeichen besteht, die Stileinstellung des Nutzers bleibt unberührt
   const marked = !!entered?.marked && !invalid;
@@ -190,8 +191,10 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, h
   const baseWidth = faint || invalid ? 1 : entry.width;
   const levelWidth = marked ? MARKED_LINE_WIDTH : baseWidth;
   const showLevel = level && (invalid || entry.visible);
-  const arrowColor = dist.color || arrow?.color;
-  const arrowDash = dist.style === 'dashed' ? '6 5' : dashOf(dist.style);
+  // 1222-A3: bei Veto gewinnen Grau, Punktierung und Blässe über die eigenen Einstellungen, ohne Laufanimation
+  const arrowColor = model.veto ? arrow?.color : dist.color || arrow?.color;
+  const styleDash = dist.style === 'dashed' ? '6 5' : dashOf(dist.style);
+  const arrowDash = model.veto ? '1 6' : styleDash;
   const showTag = tag && opts.status !== 'none';
   const showPill = opts.status === 'pill' && model.state !== 'open';
   return (
@@ -250,8 +253,8 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, h
         const p1 = [arrow.x2 - head * Math.cos(a - 0.45), arrow.y2 - head * Math.sin(a - 0.45)];
         const p2 = [arrow.x2 - head * Math.cos(a + 0.45), arrow.y2 - head * Math.sin(a + 0.45)];
         return (
-          <g data-testid="formation-d-arrow-line" data-x1={Math.round(arrow.x1)} data-y1={Math.round(arrow.y1)} data-x2={Math.round(arrow.x2)} data-y2={Math.round(arrow.y2)} data-head={head} data-color={arrowColor}>
-            <line x1={arrow.x1} y1={arrow.y1} x2={arrow.x2 - Math.cos(a) * head * 0.8} y2={arrow.y2 - Math.sin(a) * head * 0.8} stroke={arrowColor} strokeWidth={dist.width} strokeDasharray={arrowDash} strokeLinecap="round" className={arrowDash ? 'd-arrow-flow' : undefined} />
+          <g data-testid="formation-d-arrow-line" data-x1={Math.round(arrow.x1)} data-y1={Math.round(arrow.y1)} data-x2={Math.round(arrow.x2)} data-y2={Math.round(arrow.y2)} data-head={head} data-color={arrowColor} opacity={model.veto ? 0.55 : undefined}>
+            <line x1={arrow.x1} y1={arrow.y1} x2={arrow.x2 - Math.cos(a) * head * 0.8} y2={arrow.y2 - Math.sin(a) * head * 0.8} stroke={arrowColor} strokeWidth={dist.width} strokeDasharray={arrowDash} strokeLinecap="round" className={arrowDash && !model.veto ? 'd-arrow-flow' : undefined} />
             <polygon points={`${arrow.x2},${arrow.y2} ${p1.join(',')} ${p2.join(',')}`} fill={arrowColor} />
             {arrowLabel && <text data-testid="formation-d-arrow-pips" x={arrowLabel.x} y={arrowLabel.y} textAnchor="end" fontSize={11} fontWeight={700} fill={arrowColor} {...halo}>{arrowLabel.text}</text>}
             <line x1={arrow.x1} y1={arrow.y1} x2={arrow.x2} y2={arrow.y2} stroke="transparent" strokeWidth={14} style={hitStyle} data-testid="distance-hit" onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'distance')} onDoubleClick={e => onMenu('double', e, 'distance')} />

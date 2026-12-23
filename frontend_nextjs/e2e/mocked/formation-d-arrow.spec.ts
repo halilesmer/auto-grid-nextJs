@@ -47,7 +47,7 @@ const CASES: Case[] = [
   { state: 'invalidGarDeep', form: 'GAR', fixture: 'gar-buy-h4-02', iso: '2025-10-16T04:00', expect: { state: 'invalid', level: 'faint', arrow: false, reason: true, reasonArrow: false, word: 'fazla', pill: /^Geçersiz/ } },
   { state: 'invalidBat', form: 'BAT', fixture: 'bat-bad-h4-01', iso: '2025-10-20T20:00', expect: { state: 'invalid', level: 'faint', arrow: false, reason: true, reasonArrow: false, word: 'eksik', pill: /^Geçersiz/ } },
   { state: 'invalidBatDeep', form: 'BAT', fixture: 'bat-buy-h4-01', iso: '2025-10-15T04:00', expect: { state: 'invalid', level: 'faint', arrow: false, reason: true, reasonArrow: false, word: 'fazla', pill: /^Geçersiz/ } },
-  // D gebildet: kein Pfeil; mit offenem Handel zeigt das Statusschild „açık · pip“ (D oku 1201-A1.2)
+  // D gebildet: kein Pfeil zum D; mit offenem Handel zeigt der Zielpfeil (1222-A3) zum Ziel und zeigt das Statusschild „açık · pip“ (D oku 1201-A1.2)
   // Butterfly mit RSI am D im Extrem: Einstieg an der Berührung (1209-A16.1)
   { state: 'done', fixture: 'but-sell-h4-01', iso: '2026-02-19T08:00', expect: { state: 'open' } },
 ];
@@ -106,7 +106,9 @@ test.describe('FRM-49 D-Pfeil auf der Seite', () => {
         await expect(page.getByTestId('formation-d-level')).toHaveCount(0);
       } else if (e.state === 'open') {
         await expect(root).toHaveAttribute('data-state', 'open');
-        await expect(page.getByTestId('formation-d-arrow-line')).toHaveCount(0);
+        // 1222-A3: der offene Handel zeigt den Zielpfeil; das Statusschild bleibt
+        await expect(page.getByTestId('formation-d-arrow-line')).toHaveCount(1);
+        await expect(page.getByTestId('formation-goal-badge')).toBeVisible();
         await expect(page.getByTestId('formation-d-level')).toHaveCount(0);
         await expect(page.getByTestId('formation-d-tag')).toHaveAttribute('data-sub', /^açık · [+−]\d+,\d pip$/);
         await page.screenshot({ path: test.info().outputPath(`formation-d-arrow-${c.state}.png`) });

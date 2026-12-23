@@ -237,8 +237,8 @@ export function separateLabels(model0: DArrowModel, badges: readonly DBadge[], h
     b.by += freeShift(rectOf(b), [...fixed, ...others], height, 12);
   });
   const badgeRects = out.map(rectOf);
-  // Der Zielpfeil hat weder Etikett noch Kasten
-  if (goal) return { model, badges: out };
+  // Der Zielpfeil ohne Etikett (nicht bei den Harmoniken) hat auch keinen Kasten
+  if (goal && !model.tag) return { model, badges: out };
 
   // Durum etiketi (A1.2) pill'in yerini alır; seine Stelle bestimmt `placeTag` (1215-A6), auch beim Ziehen mit denselben Hindernissen.
   // Die Niveau-Schrift hat keinen Bağ und bleibt darum zuerst nah an ihrer Linie; die Pille weicht der gezeichneten Schrift aus.

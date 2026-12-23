@@ -324,6 +324,9 @@ test.describe('UI-07 Hinweise: Verhalten', () => {
     await dashboard.open(DEMO_ID);
     await openSetup(dashboard.zone());
     const hint = fieldHint(dashboard.zone(), msg('zone.field.gridStep'));
+    // Erst scrollen und das scroll-Ereignis abwarten: kommt es erst nach dem Klick an, schließt es den Hinweis (Scrollen des Ankers)
+    await hint.scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     await hint.click();
     await expect(page.getByRole('tooltip')).toContainText(msg('zone.field.gridStep.hint'));
     // Ein zweiter Klick lässt ihn offen; erst das Verlassen schließt
