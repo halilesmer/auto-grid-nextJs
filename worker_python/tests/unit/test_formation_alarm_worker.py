@@ -336,6 +336,62 @@ def test_unreadable_prefs_and_inactive_alarm_scan_nothing(h):
     assert h.scan_calls == 0
 
 
+def _change_during_scan(h, change):
+    """Der Benutzer speichert, während das Produkt gerade gesucht wird (die Runde hat ihre Einstellungen schon gelesen)."""
+    real = h.svc.call
+
+    def call(cmd, **fields):
+        out = real(cmd, **fields)
+        if cmd == "scan":
+            change()
+        return out
+
+    h.svc.call = call
+    return lambda: setattr(h.svc, "call", real)
+
+
+def _alarm(**events):
+    return {"active": True, "events": {"watch": False, "valid": True, "target": True, **events}}
+
+
+@pytest.mark.parametrize(
+    "prefs",
+    [
+        {"formation_alarm": _alarm(valid=False), "formation_alarm_rows": FAV_ROWS},  # Stufe abgewählt
+        {"formation_alarm": {**_alarm(), "active": False}, "formation_alarm_rows": FAV_ROWS},  # Hauptschalter aus
+        {"formation_alarm": _alarm(), "formation_alarm_rows": {}},  # Zeile „Favoriler“ aus
+        None,  # Datei gerade nicht lesbar
+    ],
+    ids=["stage", "switch", "row", "unreadable"],
+)
+def test_a_choice_changed_during_the_turn_counts_at_once(h, prefs):
+    """1223-A1.1: Eine Runde dauert bis zu 2 Minuten; eine Abwahl gilt ab dem nächsten Produkt, nicht erst ab der nächsten Runde."""
+    h.prefs["admin"] = {"formation_alarm": _alarm(), "formation_alarm_rows": FAV_ROWS}
+    h.hits = [hit("ABCD", "H1", "forming", ["A", "B", "C"])]
+    h.run()
+    h.next_slot()
+    h.hits = [hit("ABCD", "H1", "valid", ["A", "B", "C"])]
+    _change_during_scan(h, lambda: h.prefs.update(admin=prefs))
+    h.run()
+    assert h.notices() == []
+
+
+def test_unreadable_prefs_during_the_turn_only_delay_the_notice(h):
+    good = {"formation_alarm": _alarm(), "formation_alarm_rows": FAV_ROWS}
+    h.prefs["admin"] = good
+    h.hits = [hit("ABCD", "H1", "forming", ["A", "B", "C"])]
+    h.run()
+    h.next_slot()
+    h.hits = [hit("ABCD", "H1", "valid", ["A", "B", "C"])]
+    restore = _change_during_scan(h, lambda: h.prefs.update(admin=None))
+    h.run()
+    assert h.notices() == []
+    restore()
+    h.prefs["admin"] = good
+    h.run()  # nächste Kontrolle im selben Abschnitt
+    assert [n["events"] for n in h.notices()] == [["valid"]]
+
+
 def test_switch_off_starts_no_thread(monkeypatch):
     monkeypatch.delenv("FORMATION_ALARM_WORKER", raising=False)
     assert fa.start_if_enabled() is None
