@@ -1,5 +1,6 @@
 'use client';
 
+import { useInPhoneSheet } from '@/components/ui/phone-sheet';
 import { useResetConfirm } from '@/components/ResetConfirm';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { AlignLeft, CandlestickChart, Check, ChevronDown, Layers, Paintbrush, RotateCcw, Ruler, Search, X, type LucideIcon } from 'lucide-react';
@@ -64,7 +65,8 @@ export function RowColor({ name, value, onChange, empty = false, role }: { name:
   // Der Produktions-Build kürzt CSS-Farben (#ffffff → #fff); input[type=color] kennt nur die Langform.
   const long = value.replace(/^#([\da-f])([\da-f])([\da-f])$/i, '#$1$1$2$2$3$3');
   const t = useT(), safe = /^#[\da-f]{6}$/i.test(long) ? long : '#808080';
-  return <Tooltip content={t(`${name}.hint` as MessageKey)}><span data-empty={empty || undefined} className="relative block size-8 rounded-md border border-muted-foreground/50 p-1 focus-within:ring-2 focus-within:ring-ring"><span className="block size-full rounded-sm" style={empty ? { backgroundImage: 'repeating-linear-gradient(45deg, var(--card) 0 4px, var(--border) 4px 8px)' } : { backgroundColor: safe }} /><input aria-label={t(name)} role={role} className="absolute inset-0 size-full cursor-pointer opacity-0" type="color" value={safe} onChange={e => onChange(e.target.value)} /></span></Tooltip>;
+  const inSheet = useInPhoneSheet();
+  return <Tooltip content={t(`${name}.hint` as MessageKey)}><span data-empty={empty || undefined} className={cn('relative block rounded-md border border-muted-foreground/50 p-1 focus-within:ring-2 focus-within:ring-ring', inSheet ? 'size-10' : 'size-8')}><span className="block size-full rounded-sm" style={empty ? { backgroundImage: 'repeating-linear-gradient(45deg, var(--card) 0 4px, var(--border) 4px 8px)' } : { backgroundColor: safe }} /><input aria-label={t(name)} role={role} className="absolute inset-0 size-full cursor-pointer opacity-0" type="color" value={safe} onChange={e => onChange(e.target.value)} /></span></Tooltip>;
 }
 
 const SECTION_ICONS: Record<Section, LucideIcon> = { symbol: CandlestickChart, status: AlignLeft, scales: Ruler, canvas: Paintbrush, overlays: Layers };

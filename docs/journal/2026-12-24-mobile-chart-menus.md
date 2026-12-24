@@ -1,0 +1,45 @@
+---
+date: 2026-12-24
+author: Claude
+type: plan
+status: open
+pr: []
+features: [UI-39]
+areas: [frontend]
+---
+
+# Phone layout of /chart: menus and panels as bottom sheets (1224-A18.2)
+
+## Request
+Step A18.2 of plan 1224-A18 (see `2026-12-24-mobile-chart-frame.md`): on a phone, menus and panels open as in design B.
+
+## Solution
+| Part | Change |
+|---|---|
+| `ui/phone-sheet.tsx` (new) | The one sheet: classes, header with title and X, body that scrolls, `safe-area-inset-bottom`, close on a press outside, close on a width change. Active only while the phone frame is on the screen (`usePhoneFrameStore.mounted`). |
+| `ui/context-menu.tsx`, `ui/dropdown-menu.tsx`, `DrawingContextMenu.tsx` | Same menu, drawn as a sheet. Portal to `body` (or the full-screen element). Rows 44 px. |
+| `FloatingCard.tsx` | On the phone a sheet; the tabs scroll sideways. |
+| `phone/PhoneParts.tsx` | Notices and app menu are sheets. |
+| `AppNav.tsx`, `HeaderMenu.tsx`, `NewsButton.tsx`, `SettingsButton.tsx` | App menu as in `mApp`: status, pages, tools, news and settings, connection and stop. |
+| `LineStyleControls.tsx`, `RowColor` | Larger colour, type and width fields in a sheet. |
+
+## Rules of the sheets
+- A menu that opens from a sheet (connection, colour) is a sheet above it. It stays in the DOM of the first sheet, so a press in it is not "outside".
+- A menu in a modal window stays at its trigger, as before.
+- A menu with a heading equal to its title shows the title once.
+- A width change closes a menu sheet. A height change does not (address bar of the phone).
+
+## Differences from the design
+| Design | Page |
+|---|---|
+| Own content for each menu | The content is the content of the web menus. Only the frame, the row height and the app menu are new. |
+| Warnings sheet with "Broker UTC+2" and "no open warning" | Only the notices of the page. |
+| Card with fixed short content | The card is as high as its content, at most the window less 52 px. It covers the buttons behind it; close it with X or a press outside. |
+
+## Lessons
+- A drawing with a point to the right of the latest candle is not shown (open point of A18.1). A test that draws on the phone must use points to the left of it, above the RSI pane.
+- Hidden sheets stay in the DOM (app menu). A test must use the visible close button.
+
+## Open points
+- [ ] Steps A18.3 to A18.5.
+- [ ] Check on a real phone (safe area, address bar).
