@@ -163,7 +163,7 @@ export function SettingsDialog({ initialSection = 'symbol', toolbarResettable = 
   return <Modal windowId="chart-settings" open onClose={cancel} title={t('cw.settings')} className="flex h-[min(640px,90dvh)] max-w-3xl flex-col">
     <div className="-mx-6 -mb-6 flex min-h-0 flex-1 flex-col border-t border-border" data-testid="chart-workspace-settings" onKeyDown={searchKey}>
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-        <nav className="flex shrink-0 gap-2 overflow-x-auto border-b border-border p-3 sm:w-56 sm:flex-col sm:overflow-x-visible sm:border-b-0 sm:border-r" aria-label={t('cw.settings')}>
+        <nav className="flex shrink-0 gap-2 overflow-x-auto border-b border-border p-3 sm:w-56 sm:flex-col sm:overflow-x-visible sm:border-b-0 sm:border-r phone:sm:overflow-y-auto" aria-label={t('cw.settings')}>
           <span data-tooltip-scope className="relative flex w-48 shrink-0 items-center sm:mb-1 sm:w-full">
             <Search className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" aria-hidden="true" />
             <input ref={searchInput} type="search" aria-label={t('cw.search')} placeholder={t('cw.search')} className={cn(fieldClass, 'h-10 pl-8 pr-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden')} value={text} onChange={e => search(e.target.value)} />

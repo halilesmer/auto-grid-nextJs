@@ -297,6 +297,10 @@ test('Große Fenster passen: Einstellungen, Indikatoren und Alarm-Tabelle rollen
     await chartReady(page);
     await test.step(`Arbeitsbereich ${width}`, async () => {
       await page.getByTestId('workspace-settings').click();
+      // Seitenliste und Fußleiste überlappen sich nicht (quer ist das Fenster niedrig)
+      const hidden = await page.getByTestId('chart-workspace-settings').locator('nav').evaluate((nav) =>
+        nav.scrollHeight > nav.clientHeight + 1 && getComputedStyle(nav).overflowY === 'visible');
+      expect(hidden, 'die Seitenliste läuft ohne Rollen über die Fußleiste').toBe(false);
       await reachable(page.locator('[role="dialog"][aria-modal="true"]').last());
     });
     await test.step(`Indikatoren ${width}`, async () => {
@@ -304,4 +308,25 @@ test('Große Fenster passen: Einstellungen, Indikatoren und Alarm-Tabelle rollen
       await reachable(page.locator('[role="dialog"][aria-modal="true"]').last());
     });
   }
+});
+
+test('Gruppenblatt: eine Überschrift ohne „▸“; App-Menü: „Haber“ füllt seine Spalte; Alarm-Einstellungen passen', TAG, async ({ page, worker }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, worker);
+  await chartReady(page);
+  await page.getByRole('button', { name: msg('cw.rail.linesMenu'), exact: true }).click();
+  const title = msg('cw.rail.linesMenu').replace(' ▸', '');
+  await expect(sheet(page).getByText(title, { exact: true }).locator('visible=true')).toHaveCount(1);
+  await expect(sheet(page)).not.toContainText('▸');
+  await closeX(page).click();
+
+  await openAppMenu(page);
+  const widths = await Promise.all(['news-button', 'settings-open'].map(async (id) => (await page.getByTestId(id).locator('visible=true').boundingBox())!.width));
+  expect(Math.abs(widths[0] - widths[1])).toBeLessThanOrEqual(1);
+  await closeX(page).click();
+
+  await trigger(page, 'alarm').click();
+  await sheet(page).getByRole('tab', { name: msg('formation.alarm.tab.settings'), exact: true }).click();
+  await expectSheet(page);
+  expect(await sheet(page).evaluate((el) => [...el.querySelectorAll<HTMLElement>('*')].filter((n) => n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).overflowX === 'hidden' && !n.classList.contains('truncate') && !n.classList.contains('sr-only')).map((n) => n.className))).toEqual([]);
 });

@@ -189,7 +189,7 @@ export function DropdownMenu({
   const panel = <AnimatePresence>
         {open && sheet && (
           <MenuPanel key="sheet" panelRef={panelRef} popover={false} className={cn(PHONE_SHEET, 'z-[58]')} role="dialog" aria-label={label} data-phone-sheet="" data-phone-tools="">
-            <PhoneSheetHeader title={<span className="block truncate">{label}</span>} onClose={() => setOpen(false)} />
+            <PhoneSheetHeader title={<span className="block truncate">{label.replace(/\s*▸$/, '')}</span>} onClose={() => setOpen(false)} />
             <div className={PHONE_SHEET_BODY}>
               <PhoneSheetProvider value><CloseContext.Provider value={() => setOpen(false)}>{children}</CloseContext.Provider></PhoneSheetProvider>
             </div>

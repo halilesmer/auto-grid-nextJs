@@ -131,6 +131,7 @@ function NewsButtonInner({ inline }: { /** Telefon (UI-39): Zeile im App-Menü; 
       <Button
         variant="outline"
         size="sm"
+        wrapperClassName={inline ? 'w-full' : undefined}
         hint={t('news.button.hint')}
         aria-label={t('news.button')}
         aria-expanded={open}
