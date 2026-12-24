@@ -38,6 +38,7 @@ export const SCAN_LIGHT_SPECS: readonly string[] = [
   'chart-formation-eye.spec.ts', // 1215-A1: small fixtures, one per test
   'chart-formation-more.spec.ts',
   'chart-formation-toggle.spec.ts',
+  'chart-phone-touch.spec.ts', // 1224-A18.3: one small H4 fixture; the tests on formation lines wait for the page search
   'chart-header.spec.ts',
   'chart-one-chart.spec.ts',
   'chart-running-candle-gap.spec.ts', // 0.7–0.9 s on the Mac, one worker (2026-12-07, 1207-C1)

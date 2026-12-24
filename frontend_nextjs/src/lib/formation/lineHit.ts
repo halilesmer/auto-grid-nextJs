@@ -4,9 +4,11 @@
  */
 export const FORMATION_LINE_HITS = '[data-testid="line-hit"], [data-testid="entry-hit"], [data-testid="distance-hit"]';
 
-export function nearestFormationLine(root: Element, p: { x: number; y: number }): { el: Element | null; distance: number } {
+/** `accept` lässt Linien aus, die nicht zählen sollen */
+export function nearestFormationLine(root: Element, p: { x: number; y: number }, accept: (el: Element) => boolean = () => true): { el: Element | null; distance: number } {
   let el: Element | null = null, distance = Infinity;
   for (const hit of root.querySelectorAll(FORMATION_LINE_HITS)) {
+    if (!accept(hit)) continue;
     const points = hit.getAttribute('points')?.split(' ').map((q) => q.split(',').map(Number))
       ?? [['x1', 'y1'], ['x2', 'y2']].map((names) => names.map((n) => Number(hit.getAttribute(n))));
     for (let i = 1; i < points.length; i++) {

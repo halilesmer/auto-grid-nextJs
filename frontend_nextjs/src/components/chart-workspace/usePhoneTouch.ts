@@ -53,9 +53,9 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
     let canvas: HTMLCanvasElement | null = null;
     let param: MouseEventParams<Time> | null = null;
     let fingers = 0, touchEndAt = -Infinity, sending = false;
-    let start: TouchPoint = { x: 0, y: 0 }, kind: TouchKind | null = null, target: Element | null = null;
+    let start: TouchPoint = { x: 0, y: 0 }, kind: TouchKind | null = null, target: Element | null = null, pointerId = 0;
     let heldDrawing = false, replayed = false, menuOpened = false;
-    let lastOwn: Element | null = null, stolen: Element | null = null;
+    let lastOwn: Element | null = null, firstOwn: Element | null = null, stolen: Element | null = null;
     let highlighted: string | null = null;
     let timers: number[] = [];
 
@@ -142,7 +142,10 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
     const around = (p: TouchPoint, radius: number) => radius === 0 ? [p] : Array.from({ length: 8 }, (_, i) => ({ x: p.x + radius * Math.cos((i * Math.PI) / 4), y: p.y + radius * Math.sin((i * Math.PI) / 4) }));
     const formationAt = (p: TouchPoint) => {
       const svg = surface.querySelector('[data-testid="formation-overlay"]');
-      return svg && svg.getClientRects().length ? nearestFormationLine(surface, panePoint(p)) : { el: null, distance: Infinity };
+      if (!svg?.getClientRects().length) return { el: null, distance: Infinity };
+      // Wie mit der Maus: zusätzlich gezeigte Formationen sind nicht anklickbar, und was am Rand des Kerzenbereichs abgeschnitten ist, liegt nicht unter dem Finger
+      const prices = paneAt(p)?.index === candles.getPane().paneIndex();
+      return nearestFormationLine(surface, panePoint(p), (el) => !el.closest('[data-added-drawing]') && (prices || !el.closest('[clip-path]')));
     };
     const resolve = (at: TouchPoint, own: Element | null): Hit => {
       if (own) return { type: 'own', key: own, el: own, at };
@@ -177,6 +180,12 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
       if (!onAxis) hover({ x: -9999, y: -9999 });
       return opened;
     };
+    /** Zwei Tipps meinen dieselbe Karte oder denselben Ring; neu gezeichnet ist es ein anderes Element mit demselben Namen */
+    const sameOwn = (a: Element | null, b: Element | null) => {
+      const name = (el: Element | null) => el?.closest('[data-testid]')?.getAttribute('data-testid') ?? null;
+      return a === b || (name(a) !== null && name(a) === name(b));
+    };
+    const secondOwn = (time: number) => kind === 'own' && touch.secondTap(start, time, 'own') && sameOwn(lastOwn, target);
     const openDouble = (first: TouchPoint, at: TouchPoint, own: Element | null) => {
       const hit = resolve(at, own);
       if (hit.type === 'empty' || (hit.type !== 'own' && resolve(first, null).key !== hit.key)) return;
@@ -189,10 +198,10 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
     };
 
     /** Wie ein Klick der Maus: wählt die Zeichnung unter dem Finger, ins Leere wählt ab, eine Zelle der gewählten Tabelle öffnet sich */
-    const replayDown = () => dispatch(chart.chartElement(), new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: start.x, clientY: start.y, button: 0, buttons: 1, pointerType: 'touch', isPrimary: true }));
+    const replayDown = () => dispatch(chart.chartElement(), new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: start.x, clientY: start.y, button: 0, buttons: 1, pointerId, pointerType: 'touch', isPrimary: true }));
     const tapDrawing = () => {
       replayDown();
-      dispatch(chart.chartElement(), new PointerEvent('pointerup', { bubbles: true, clientX: start.x, clientY: start.y, button: 0, pointerType: 'touch', isPrimary: true }));
+      dispatch(chart.chartElement(), new PointerEvent('pointerup', { bubbles: true, clientX: start.x, clientY: start.y, button: 0, pointerId, pointerType: 'touch', isPrimary: true }));
     };
     /** Ein Tipp hebt die Zeichnung hervor, zu der die Linie gehört (wie das Überfahren mit der Maus); der nächste nimmt es zurück */
     const highlight = (el: Element | null) => {
@@ -222,7 +231,7 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
           run(touch.menuDone(opened));
           if (c.kind === 'chart') restore();
         } else if (c.type === 'tap') {
-          if (c.kind === 'own') lastOwn = target;
+          if (c.kind === 'own') { firstOwn = lastOwn; lastOwn = target; }
           if (c.kind === 'chart') {
             tapDrawing();
             const line = formationAt(c.at);
@@ -231,6 +240,7 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
         } else if (c.type === 'double') {
           // Mit einem Werkzeug beendet der Doppeltipp eine Linie mit freier Punktzahl
           if (c.kind === 'tool') dispatch(chart.chartElement(), click('dblclick', c.at));
+          else if (c.kind === 'own' && !sameOwn(firstOwn, target)) continue;
           else if (c.kind !== 'axis') { openDouble(c.first, c.at, c.kind === 'own' ? target : null); leave(); }
         }
       }
@@ -238,6 +248,13 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
     const stopTimers = () => { timers.forEach((id) => window.clearTimeout(id)); timers = []; };
 
     // --- Ereignisse
+    /** Finger auf dem Chart; ein Daumen, der auf einer Taste daneben liegt, zählt nicht mit */
+    const onSurface = (e: TouchEvent) => [...e.touches].filter((f) => f.target === target || surface.contains(f.target as Node));
+    /** Der Chart bekommt diesen Druck nicht; offene Karten und Listen schließen aber bei einem Druck daneben und hören am Dokument darauf */
+    const hidePress = (e: PointerEvent) => {
+      e.stopPropagation();
+      dispatch(surface, new PointerEvent('pointerdown', { bubbles: true, clientX: e.clientX, clientY: e.clientY, button: 0, buttons: 1, pointerId: e.pointerId, pointerType: 'touch', isPrimary: e.isPrimary }));
+    };
     const kindOf = (el: Element): TouchKind | null => {
       if (el.closest(CONTROLS)) return null;
       if (manager.current?.tool() != null) return 'tool';
@@ -248,21 +265,23 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
     const onPointerDown = (e: PointerEvent) => {
       if (sending) return;
       if (e.pointerType !== 'touch') { host.removeAttribute(TOUCH_ATTRIBUTE); kind = null; return; }
-      if (!e.isPrimary) { if (kind && kind !== 'tool') e.stopPropagation(); return; }
+      // Der erste Finger auf dem Chart, auch wenn ein anderer schon auf einer Taste liegt
+      if (!e.isPrimary && fingers) { if (kind && kind !== 'tool') e.stopPropagation(); return; }
+      pointerId = e.pointerId;
       start = { x: e.clientX, y: e.clientY }; target = e.target as Element; replayed = false; menuOpened = false;
       kind = kindOf(target);
       if (!kind || kind === 'tool') return;
       const under = kind === 'chart' ? drawingUnder(manager.current, panePoint(start)) : null;
       heldDrawing = !touch.crosshair && under !== null && !!manager.current?.selection().includes(under);
       // Zeichnungen bekommen den Druck erst, wenn feststeht, dass er ein Tipp oder ein Ziehen ist: ein Langdruck ließe sonst die Auswahl fallen
-      if (kind === 'chart' || touch.crosshair || (kind === 'own' && touch.secondTap(start, e.timeStamp, 'own'))) e.stopPropagation();
+      if (kind === 'chart' || touch.crosshair || secondOwn(e.timeStamp)) hidePress(e);
     };
     const onPointerMove = (e: PointerEvent) => {
       if (sending || e.pointerType !== 'touch' || !kind || kind === 'tool') return;
       if (touch.crosshair || menuOpened) e.stopPropagation();
     };
     const onTouchStart = (e: TouchEvent) => {
-      fingers = e.touches.length;
+      fingers = onSurface(e).length;
       host.setAttribute(TOUCH_ATTRIBUTE, '');
       if (!kind) return;
       if (fingers > 1) { stopTimers(); touch.pinch(); return; }
@@ -282,24 +301,26 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
     };
     const onTouchMove = (e: TouchEvent) => {
       if (!kind || fingers > 1) return;
-      const f = e.touches[0], at = { x: f.clientX, y: f.clientY };
+      const f = onSurface(e)[0];
+      if (!f) return;
+      const at = { x: f.clientX, y: f.clientY };
       const commands = touch.move(at);
       if (commands.length) stopTimers();
       if (commands.some((c) => c.type === 'pan') && heldDrawing && !replayed) {
         // Eine gewählte Zeichnung wird gezogen; die Bibliothek nimmt dem Chart dafür das Schieben ab
         replayed = true;
         replayDown();
-        dispatch(chart.chartElement(), new PointerEvent('pointermove', { bubbles: true, clientX: at.x, clientY: at.y, buttons: 1, pointerType: 'touch', isPrimary: true }));
+        dispatch(chart.chartElement(), new PointerEvent('pointermove', { bubbles: true, clientX: at.x, clientY: at.y, buttons: 1, pointerId, pointerType: 'touch', isPrimary: true }));
       }
       run(commands);
       if (touch.crosshair || menuOpened || kind === 'tool' || heldDrawing) { e.stopPropagation(); if (e.cancelable) e.preventDefault(); }
     };
     const onTouchEnd = (e: TouchEvent) => {
-      fingers = e.touches.length;
+      fingers = onSurface(e).length;
       touchEndAt = performance.now();
       if (!kind || fingers) return;
       stopTimers();
-      const wasOpen = touch.crosshair, second = kind === 'own' && touch.secondTap(start, e.timeStamp, 'own');
+      const wasOpen = touch.crosshair, second = secondOwn(e.timeStamp);
       // Kein Klick auf das, was inzwischen unter dem Finger liegt (Menü, Blatt); der Chart selbst braucht das Ereignis, um loszulassen
       if ((wasOpen || menuOpened || second || kind !== 'own') && e.cancelable) e.preventDefault();
       const commands = touch.up(e.timeStamp);
@@ -336,6 +357,8 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
       dispatch(el, click('dblclick', start));
     };
 
+    const onWindowCancel = () => { stolen = null; };
+
     const active = { capture: true, passive: false } as const;
     surface.addEventListener('pointerdown', onPointerDown, true);
     surface.addEventListener('pointermove', onPointerMove, true);
@@ -348,6 +371,7 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
     window.addEventListener('focusout', onFocusOut, true);
     window.addEventListener('touchstart', onWindowStart, active);
     window.addEventListener('touchend', onWindowEnd, active);
+    window.addEventListener('touchcancel', onWindowCancel, true);
     chart.subscribeCrosshairMove(onCrosshair);
     closeCrosshair.current = () => run(touch.close());
     // Tasten ein- oder ausgeblendet, Telefon gedreht: das Kreuz bleibt an seiner Stelle im Chart
@@ -373,6 +397,7 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
       window.removeEventListener('focusout', onFocusOut, true);
       window.removeEventListener('touchstart', onWindowStart, active);
       window.removeEventListener('touchend', onWindowEnd, active);
+      window.removeEventListener('touchcancel', onWindowCancel, true);
       if (!binding.isDisposed()) { chart.unsubscribeCrosshairMove(onCrosshair); if (touch.crosshair) leave(); }
       host.removeAttribute(TOUCH_ATTRIBUTE);
       for (const name of ['touch-action', 'user-select', '-webkit-user-select', '-webkit-touch-callout']) surface.style.removeProperty(name);

@@ -6,15 +6,16 @@ import { useDrawingPriority } from '@/components/chart-workspace/drawingPriority
 /**
  * Tracks whether the main button (or a finger) is pressed on `host`. A press ends on release, on `pointercancel`, when a move
  * shows that no button is held any more, on the context menu (it can swallow the release) and when the window loses focus.
- * A right click does not count: it draws nothing.
+ * A right click does not count: it draws nothing. The press is read at the window: the phone chart hides a finger from `host` until it
+ * is a tap or a drag (UI-39, `usePhoneTouch`).
  */
 export function watchPointerPressed(host: HTMLElement): { pressed: () => boolean; dispose: () => void } {
   const down = new Set<number>();
-  const onDown = (e: PointerEvent) => { if (e.button === 0) down.add(e.pointerId); };
+  const onDown = (e: PointerEvent) => { if (e.button === 0 && host.contains(e.target as Node)) down.add(e.pointerId); };
   const onEnd = (e: PointerEvent) => { down.delete(e.pointerId); };
   const onMove = (e: PointerEvent) => { if (e.pointerType === 'mouse' && e.buttons === 0) down.delete(e.pointerId); };
   const onClear = () => down.clear();
-  host.addEventListener('pointerdown', onDown, true);
+  window.addEventListener('pointerdown', onDown, true);
   host.addEventListener('contextmenu', onClear, true);
   window.addEventListener('pointerup', onEnd, true);
   window.addEventListener('pointercancel', onEnd, true);
@@ -23,7 +24,7 @@ export function watchPointerPressed(host: HTMLElement): { pressed: () => boolean
   return {
     pressed: () => down.size > 0,
     dispose: () => {
-      host.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointerdown', onDown, true);
       host.removeEventListener('contextmenu', onClear, true);
       window.removeEventListener('pointerup', onEnd, true);
       window.removeEventListener('pointercancel', onEnd, true);

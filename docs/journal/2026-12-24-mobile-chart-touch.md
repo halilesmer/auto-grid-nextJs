@@ -46,3 +46,27 @@ Third step of the plan 1224-A18 (see `2026-12-24-mobile-chart-frame.md`). A fing
 - The hit areas of the formation lines (14 px) took the touch away from the chart. With a coarse pointer in the phone layout they let it through, and the controller measures the distance itself. A mouse keeps the old behaviour.
 - The chart library follows the finger only in the pane where the touch started. After the crosshair opens, the controller moves it with mouse events, so it can go into the RSI pane.
 - iPhones send no `contextmenu`. Android sends one of its own. The controller ignores the one of the browser during a touch and 700 ms after it, thus there is one menu only.
+- A hidden press must still reach the document: cards that close on a press beside them (`FormationStrip`, `FormationAsOf`) listen there. The controller sends the hidden `pointerdown` again on the frame of the chart.
+
+## Findings of the review
+| Finding | Correction | Test |
+|---|---|---|
+| `touches` counts all fingers on the screen. A thumb on a button beside the chart blocked long press, double tap and crosshair. After an early lift a menu opened without a finger. | Only fingers on the chart count. | yes |
+| The hidden `pointerdown` did not close the open card "Tablo". | See above. | yes |
+| Lines of formations that the eye adds are not clickable with the mouse, but a long press opened their menu. | They do not count. | yes |
+| Lines that the edge of the price pane cuts off counted below it. | They do not count there. | no |
+| `watchPointerPressed` did not see the finger, thus the scale could change during a touch. | It reads the press at the window. | desktop only |
+| Two fingers on the product list opened the alarm menu. | A second finger stops the long press. | yes |
+| No test did a zoom with two fingers while the crosshair was open. | The code was correct. The test does it now. | yes |
+| One tap on the D ring and one on the D card counted as a double tap. | The two taps must have the same element. | no |
+| A cancelled second tap on a sheet above the D card stayed stored. | `touchcancel` clears it. | no |
+
+## Lessons
+- `Input.dispatchTouchEvent` of type `touchEnd`: the points in the list are the ones that go up. An empty list lifts all.
+- Chromium sends no `touchmove` for the first 15 px. Tests move 20 px or more.
+- On a busy computer a hold of 330 ms in a test becomes more than 500 ms. Tests wait for the row or the menu, and the browser measures the times (`recordTimes`). Send a touch and its first move together.
+- Do not put a copy of a build into the worktree root: Tailwind reads all files that git does not ignore, and the CSS breaks.
+- `chart-trend-menu.spec.ts`, "Bei aktivem Zeichenwerkzeug öffnet kein Menü", also fails on the code before this change when the computer is busy (3 of 8; 12 of 12 pass on a quiet computer, before and after this change). This change does not correct it.
+
+## Open
+- Real iPhone and Android: not tested. WebKit was not measured. The manual checks are in the catalog (UI-39).

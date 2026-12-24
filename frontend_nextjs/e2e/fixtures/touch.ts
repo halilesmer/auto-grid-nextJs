@@ -18,7 +18,9 @@ export class Finger {
   }
   down(...points: Pt[]) { return this.send('touchStart', points); }
   move(...points: Pt[]) { return this.send('touchMove', points); }
-  up(...left: Pt[]) { return this.send('touchEnd', left); }
+  up() { return this.send('touchEnd', []); }
+  /** Nur der zweite Finger hebt ab, der erste bleibt liegen */
+  liftSecond(p: Pt) { return this.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ ...p, id: 1 }] }); }
   cancel() { return this.send('touchCancel', []); }
 
   /** Beide Ereignisse gehen zusammen hinaus: dazwischen liegt keine Laufzeit zum Browser, nur der Zeitstempel sagt 40 ms */

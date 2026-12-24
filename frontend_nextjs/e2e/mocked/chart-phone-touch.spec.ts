@@ -215,8 +215,9 @@ test.describe('Langdruck öffnet das Menü des Rechtsklicks', () => {
   });
 
   test('Browser meldet selbst einen Rechtsklick (Android): trotzdem ein einziges Menü', TAG, async ({ page, worker }) => {
+    // Vor der Seite angemeldet: zählt auch, was die Seite danach verschluckt
+    await page.addInitScript(() => { const w = window as unknown as { native: number }; w.native = 0; window.addEventListener('contextmenu', (e) => { if (e.isTrusted) w.native++; }, true); });
     const finger = await openFormation(page, worker);
-    await page.evaluate(() => { const w = window as unknown as { native: number }; w.native = 0; window.addEventListener('contextmenu', (e) => { if (e.isTrusted) w.native++; }, true); });
     await finger.nativeLongPress(await onLine(page, 'line-hit', 'zigzag'));
     await expect(lineMenu(page)).toBeVisible();
     await page.waitForTimeout(300);
@@ -232,11 +233,56 @@ test.describe('Langdruck öffnet das Menü des Rechtsklicks', () => {
     expect(await page.evaluate(() => (window as unknown as { native: number }).native), 'der Browser hat keinen eigenen Rechtsklick gemeldet').toBeGreaterThan(0);
   });
 
-  test('Mausklick rechts öffnet das Menü auch bei Telefonbreite', TAG, async ({ page, worker }) => {
+  test('Mausklick rechts öffnet das Menü auch bei Telefonbreite, auf einer Formationslinie deren Menü', TAG, async ({ page, worker }) => {
     await openFormation(page, worker);
-    const p = await emptyPoint(page);
+    const p = await emptyPoint(page), line = await onLine(page, 'line-hit', 'zigzag');
+    await page.mouse.move(p.x, p.y);
     await page.mouse.click(p.x, p.y, { button: 'right' });
     await expect(alarmMenu(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(alarmMenu(page)).toHaveCount(0);
+    await page.mouse.move(line.x, line.y, { steps: 3 });
+    await page.mouse.click(line.x, line.y, { button: 'right' });
+    await expect(lineMenu(page)).toBeVisible();
+    await expect(menus(page)).toHaveCount(1);
+  });
+
+  test('Ein Daumen, der auf einer Taste liegt, zählt nicht: Langdruck geht, frühes Abheben öffnet nichts', TAG, async ({ page, worker }) => {
+    const finger = await openFormation(page, worker);
+    const p = await emptyPoint(page), thumb = await center(page.getByTestId('phone-toggle'));
+    await finger.down(thumb);
+    await Promise.all([finger.down(thumb, p), finger.liftSecond(p)]);
+    await page.waitForTimeout(700);
+    await expect(row(page)).toHaveCount(0);
+    await expect(menus(page)).toHaveCount(0);
+    await finger.down(thumb, p);
+    await expect(alarmMenu(page)).toBeVisible();
+    await finger.cancel();
+    await expect(menus(page)).toHaveCount(1);
+  });
+
+  test('Eine mit dem Auge dazu gezeigte Formation ist nicht anklickbar: auf ihrer Linie öffnet das Menü des leeren Charts', TAG, async ({ page, worker }) => {
+    const finger = await openFormation(page, worker);
+    // Nur die dazu gezeigte bleibt im Chart: die gewählte ist ausgeblendet
+    const eyes = page.locator('[data-testid^="formation-eye-"][aria-pressed="false"]:visible');
+    const added = page.locator('[data-added-drawing]');
+    for (let i = 0; i < await eyes.count() && !(await added.locator('[data-testid="line-hit"]').count()); i++) await eyes.nth(i).click();
+    await expect(added.locator('[data-testid="line-hit"]').first()).toBeAttached();
+    await page.locator('[data-testid="formation-eye-BUT"]').click();
+    await expect(page.locator('[data-drawing]')).toHaveCount(0);
+    await finger.press(await onLine(page, 'line-hit'), 620);
+    await expect(alarmMenu(page)).toBeVisible();
+    await expect(menus(page)).toHaveCount(1);
+  });
+
+  test('Ein Tipp auf den Chart schließt die offene Karte „Tablo“', TAG, async ({ page, worker }) => {
+    const finger = await openFormation(page, worker);
+    await page.getByTestId('formation-strip-button').click();
+    const card = page.getByTestId('formation-strip-card');
+    await expect(card).toBeVisible();
+    const b = await box(chart(page)), c = await box(card);
+    await finger.tap({ x: b.x + 40, y: Math.max(c.y + c.height + 30, b.y + 60) });
+    await expect(card).toHaveCount(0);
   });
 
   test('Schieben, zweiter Finger und abgebrochene Berührung öffnen kein Menü', TAG, async ({ page, worker }) => {
@@ -307,6 +353,8 @@ test.describe('Doppeltipp öffnet das Menü des Doppelklicks', () => {
     await expect(lineMenu(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await set('double');
+    // Das Fenster hat die Maus bedient; nach ihr trifft die erste Berührung noch die Trefferfläche der Linie
+    await finger.tap(await emptyPoint(page)); await page.waitForTimeout(400);
     await finger.press(p, 620); await page.waitForTimeout(200);
     await expect(menus(page)).toHaveCount(0);
     // Kein Menü: das Fadenkreuz bleibt offen, ein kurzer Tipp schließt es
@@ -432,10 +480,11 @@ test.describe('Artı imleç', () => {
 
   test('Zwei Finger zoomen, auch bei offenem Kreuz; weder Menü noch neues Kreuz', TAG, async ({ page, worker }) => {
     const finger = await openFormation(page, worker);
-    const p = await emptyPoint(page);
+    const p = await emptyPoint(page), b = await box(chart(page));
     const span = async () => { const [a, z] = (await logical(page))!.split(',').map(Number); return z - a; };
     const pinch = async () => {
-      const a = { x: p.x - 30, y: p.y }, z = { x: p.x + 30, y: p.y };
+      // Beide Finger liegen auf der Zeichenfläche, auch der linke (daneben sind Tasten)
+      const a = { x: b.x + 70, y: p.y }, z = { x: b.x + 130, y: p.y };
       await Promise.all([finger.down(a), finger.down(a, z)]);
       for (let i = 1; i <= 8; i++) { await finger.move({ x: a.x - i * 4, y: a.y }, { x: z.x + i * 4, y: z.y }); await page.waitForTimeout(16); }
       await finger.up();
@@ -445,6 +494,17 @@ test.describe('Artı imleç', () => {
     await expect.poll(span).toBeLessThan(wide * 0.9);
     await expect(menus(page)).toHaveCount(0);
     await expect(row(page)).toHaveCount(0);
+    // Bei offenem Kreuz ebenso; das Kreuz bleibt stehen, und danach folgt es wieder einem Finger
+    await openCrosshair(page, finger, p);
+    const before = await span();
+    await pinch();
+    await expect.poll(span).toBeLessThan(before * 0.9);
+    await expect(menus(page)).toHaveCount(0);
+    await expect(row(page)).toHaveCount(1);
+    const x = Number(await row(page).getAttribute('data-x')), view = await logical(page);
+    await finger.drag(p, { x: p.x + 40, y: p.y });
+    await expect.poll(async () => Number(await row(page).getAttribute('data-x'))).toBeGreaterThan(x + 30);
+    expect(await logical(page)).toBe(view);
   });
 });
 
@@ -491,19 +551,31 @@ test.describe('Fiyat satırı', () => {
 
   test('Rechts der letzten Kerze steht der leere Zustand; Hinweise und Namen rücken unter die Zeile', TAG, async ({ page, worker }) => {
     const finger = await openFormation(page, worker);
+    // Ein Indikator im Kerzenbereich: sein Name steht oben im Chart
+    await page.getByRole('button', { name: msg('cw.indicators'), exact: true }).click();
+    await page.getByRole('button', { name: '+ SMA', exact: true }).first().click();
+    await page.keyboard.press('Escape');
+    const name = page.locator('[data-indicator-row]').filter({ hasText: 'SMA' }).first();
+    await expect(name).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const nameTop = (await box(name)).y;
     const b = await box(chart(page)), p = { x: b.x + b.width * 0.3, y: b.y + b.height * 0.4 };
     await openCrosshair(page, finger, p);
     await expect(row(page)).toHaveAttribute('data-empty', 'false');
+    const covered = await box(row(page));
+    await expect.poll(async () => (await box(name)).y).toBeGreaterThanOrEqual(covered.y + covered.height);
     // Ganz nach rechts: dort ist keine Kerze mehr
     await finger.drag(p, { x: b.x + b.width - 60, y: p.y });
     await expect(row(page)).toHaveAttribute('data-empty', 'true');
     await expect(row(page)).toHaveText(msg('analysis.chart.noData'));
     await expect(page.getByTestId('phone-ohlc-open')).toHaveCount(0);
     const bar = await box(row(page));
-    for (const id of ['phone-notices']) {
-      const chip = page.getByTestId(id);
-      if (await chip.count()) await expect.poll(async () => (await box(chip)).y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
-    }
+    await expect.poll(async () => (await box(page.getByTestId('phone-notices'))).y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+    // Kreuz zu: der Name steht wieder an seinem Platz
+    await page.waitForTimeout(400);
+    await finger.tap(p);
+    await expect(row(page)).toHaveCount(0);
+    await expect.poll(async () => (await box(name)).y).toBeCloseTo(nameTop, 0);
   });
 
   test('Tasten aus: das Preisschild der Achse bleibt unter der orangen Taste', TAG, async ({ page, worker }) => {
@@ -644,6 +716,9 @@ test('Produktliste: Langdruck auf eine Zeile öffnet das Alarm-Menü des Produkt
   await expect(option).toBeVisible();
   const p = await center(option.locator('.font-mono').first());
   await finger.startMove(p, { x: p.x, y: p.y + 25 }); await page.waitForTimeout(650); await finger.cancel();
+  await expect(alarmMenu(page)).toHaveCount(0);
+  // Zwei Finger ebenso wenig
+  await Promise.all([finger.down(p), finger.down(p, { x: p.x + 40, y: p.y })]); await page.waitForTimeout(650); await finger.cancel();
   await expect(alarmMenu(page)).toHaveCount(0);
   expect(new URL(page.url()).search).not.toContain('XAU');
   expect(before).not.toBe('');

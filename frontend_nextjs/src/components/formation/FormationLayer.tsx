@@ -488,8 +488,16 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
     return () => window.removeEventListener('pointermove', onMove, true);
   }, [priority]);
   // UI-39: auf dem Telefon führt `usePhoneTouch` die Berührung und misst selbst, welche Linie sie trifft. Die Trefferflächen der Linien
-  // lassen sie zum Chart durch, sonst könnte man ihn dort weder schieben noch das Fadenkreuz öffnen. Mit einer Maus bleibt es beim Alten.
-  const byTouch = useMediaQuery('(pointer: coarse)') && phoneFrame;
+  // lassen sie zum Chart durch, sonst könnte man ihn dort weder schieben noch das Fadenkreuz öffnen. Eine Maus trifft sie wie immer, auch am Telefon.
+  const [mouse, setMouse] = useState(false);
+  useEffect(() => {
+    if (!phoneFrame) return;
+    const onPointer = (e: PointerEvent) => setMouse(e.pointerType === 'mouse');
+    window.addEventListener('pointermove', onPointer, true);
+    window.addEventListener('pointerdown', onPointer, true);
+    return () => { window.removeEventListener('pointermove', onPointer, true); window.removeEventListener('pointerdown', onPointer, true); };
+  }, [phoneFrame]);
+  const byTouch = useMediaQuery('(pointer: coarse)') && phoneFrame && !mouse;
   const clipId = `formation-price-clip-${useId().replace(/:/g, '')}`;
   const overlayRef = useRef<SVGSVGElement>(null);
   const badgesRef = useRef<SVGSVGElement>(null);
