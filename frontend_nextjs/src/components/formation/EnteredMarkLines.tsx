@@ -6,8 +6,23 @@ import { useFormat, useT, type MessageKey } from '@/i18n';
 import { mt5ResultOf } from '@/lib/formation/mt5Match';
 import { useEnteredMt5Store } from '@/store/useEnteredMt5Store';
 import { useEnteredTradesStore } from '@/store/useEnteredTradesStore';
-import type { PillInfo } from '@/lib/formation/enteredTrade';
+import { resultShownOf, type EnteredMark, type PillInfo } from '@/lib/formation/enteredTrade';
 import type { ScanHit } from '@/lib/formation/scan';
+
+/** Ergebnis eines Ausstiegs in Pip (bzw. Preisabstand), mit Trennzeichen davor */
+export function ExitResult({ mark }: { mark: EnteredMark }) {
+  const t = useT();
+  const format = useFormat();
+  const shown = resultShownOf(mark);
+  if (!shown) return null;
+  const value = format.number(shown.value, { maximumFractionDigits: shown.unit === 'pips' ? 1 : 5, signDisplay: 'exceptZero' });
+  return (
+    <>
+      {' · '}
+      <span className={`font-mono tabular-nums ${shown.value < 0 ? 'text-danger' : 'text-success'}`}>{shown.unit === 'pips' ? t('entered.result.pips', { n: value }) : t('formation.trade.away.price', { n: value })}</span>
+    </>
+  );
+}
 
 /** Zeilen des Kennzeichens über dem Handelsblock (FRM-77): wann und wie markiert, Stand des Emirs, Warnung bei ungültigem Kandidaten */
 export function EnteredMarkLines({ hit, info, digits, price }: { hit: ScanHit; info: PillInfo; digits: number | null; price: number | null }) {
@@ -34,7 +49,7 @@ export function EnteredMarkLines({ hit, info, digits, price }: { hit: ScanHit; i
   const mt5 = accounts && marks ? mt5ResultOf(mark.key, accounts, links, marks) : null;
   const link = mt5 ? links.find((l) => l.key !== null && (l.key === mark.key || l.key === mark.order_key)) : undefined;
   // B1: ein von MT5 selbst gebundenes Kennzeichen zeigt den Streifen mit der Meldung und „Yanlış eşleşme“; ein von Hand gesetztes behält die Zeile unten
-  const found = mark.source === 'mt5' && mt5 && link;
+  const found = mark.source === 'mt5' && mt5 && !mt5.closed && link;
   const wrong = (
     <Button size="sm" variant="ghost" className="h-auto px-0 py-0 text-[11px] text-primary underline-offset-2 hover:bg-transparent hover:underline" hint={t('entered.mt5.wrong.hint')} data-testid="entered-mt5-wrong" onClick={() => link && void useEnteredMt5Store.getState().unlink(link.account_id, link.ticket)}>{t('entered.mt5.wrong')}</Button>
   );
@@ -43,14 +58,20 @@ export function EnteredMarkLines({ hit, info, digits, price }: { hit: ScanHit; i
       {found && (
         <div className="mb-1 flex flex-col gap-1 rounded-lg border border-primary/40 bg-primary/10 px-2.5 py-2 text-foreground" role="status" data-testid="entered-mt5-found">
           <span>{t('entered.mt5.found', { text: t('entered.mt5.found.text', { symbol: mt5.symbol, side: t(`formation.side.${mt5.side}` as MessageKey), lot: format.number(mt5.volume), time: format.mt5DateTime(mt5.time), price: p(mt5.price) }) })}</span>
-          {!mt5.closed && <span>{wrong}</span>}
+          <span>{wrong}</span>
         </div>
       )}
       {lines.map((line) => <span key={line}>{line}</span>)}
+      {info.state === 'out' && mark.exit && (
+        <span data-testid="entered-mark-exit">
+          {t('entered.mark.exit', { time: format.mt5DateTime(mark.exit.time), price: p(mark.exit.price) })}
+          {!mt5?.closed && <ExitResult mark={mark} />}
+        </span>
+      )}
       {mt5 && link && (
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="entered-mt5-row">
           <span>{[t('entered.mt5.row', { lot: format.number(mt5.volume) }), mt5.accountName, mt5.closed ? t('entered.mt5.closed') : null].filter((x) => x !== null).join(' · ')}</span>
-          {info.state === 'in' && <span className={`font-mono tabular-nums ${mt5.profit < 0 ? 'text-danger' : 'text-success'}`} data-testid="entered-mt5-profit">{t('entered.mt5.profit', { profit: format.number(mt5.profit, { maximumFractionDigits: 2, signDisplay: 'exceptZero' }), currency: mt5.currency })}</span>}
+          {(info.state === 'in' || info.state === 'out') && <span className={`font-mono tabular-nums ${mt5.profit < 0 ? 'text-danger' : 'text-success'}`} data-testid="entered-mt5-profit">{t('entered.mt5.profit', { profit: format.number(mt5.profit, { maximumFractionDigits: 2, signDisplay: 'exceptZero' }), currency: mt5.currency })}</span>}
           {!mt5.closed && !found && wrong}
         </span>
       )}

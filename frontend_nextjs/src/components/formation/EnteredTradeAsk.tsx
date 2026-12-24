@@ -4,7 +4,11 @@ import { useState } from 'react';
 import { ContextMenu, ContextMenuItem, ContextMenuLabel, ContextMenuSeparator } from '@/components/ui/context-menu';
 import type { Balloon, useEnteredCard } from '@/hooks/useEnteredCard';
 import { useFormat, useT, type MessageKey } from '@/i18n';
+import { mt5ResultOf } from '@/lib/formation/mt5Match';
 import type { ScanHit } from '@/lib/formation/scan';
+import { useEnteredMt5Store } from '@/store/useEnteredMt5Store';
+import { useEnteredTradesStore } from '@/store/useEnteredTradesStore';
+import { ExitResult } from './EnteredMarkLines';
 
 type Card = ReturnType<typeof useEnteredCard>;
 
@@ -32,6 +36,10 @@ export function EnteredTradeAsk({ balloon, symbol, digits, card }: { balloon: Ba
   const { hit, info } = balloon;
   const { actions, resultNow } = card;
   const mark = info.mark;
+  const accounts = useEnteredMt5Store((s) => s.accounts);
+  const links = useEnteredMt5Store((s) => s.links);
+  const marks = useEnteredTradesStore((s) => s.marks);
+  const mt5 = mark && accounts && marks ? mt5ResultOf(mark.key, accounts, links, marks) : null;
   // FRM-78: im Chart ist es ein Menü mit den Wahlmöglichkeiten des Ballons (ein Schlüssel, dieselben Aktionen); „Hayır“ gibt es nur in der Karte
   const chart = balloon.source === 'chart';
   const conditions = <ContextMenuItem hint={t('entered.menu.conditions.hint')} onSelect={() => actions.showConditions()}>{t('entered.menu.conditions')}</ContextMenuItem>;
@@ -83,10 +91,11 @@ export function EnteredTradeAsk({ balloon, symbol, digits, card }: { balloon: Ba
     title = t('entered.mark.waiting', { price: price(mark.order_price ?? 0) });
     body = <ContextMenuItem tone="danger" hint={t('entered.orderCancel.hint')} onSelect={() => setConfirm('delete')} keepOpen>{t('entered.orderCancel')}</ContextMenuItem>;
   } else if (mark) {
-    title = t('entered.pill.in');
+    const out = info.state === 'out';
+    title = t(out ? 'entered.exited.title' : 'entered.pill.in');
     body = (
       <>
-        <ContextMenuItem hint={t('entered.exit.hint')} onSelect={() => void actions.exit(mark)} disabled={mark.kind !== 'trade' || resultNow === null}>{t('entered.exit')}</ContextMenuItem>
+        {out ? chart && conditions : <ContextMenuItem hint={t('entered.exit.hint')} onSelect={() => void actions.exit(mark)} disabled={mark.kind !== 'trade' || resultNow === null}>{t('entered.exit')}</ContextMenuItem>}
         {mark.from_fill ? (
           <ContextMenuItem tone="danger" hint={t('entered.notFilled.hint')} onSelect={() => void actions.unfill(mark)}>{t('entered.notFilled')}</ContextMenuItem>
         ) : (
@@ -100,7 +109,7 @@ export function EnteredTradeAsk({ balloon, symbol, digits, card }: { balloon: Ba
 
   // Aktueller Stand: Abstand zum Einstieg (Emir) oder Ergebnis (Handel)
   let now: string | null = null;
-  if (resultNow && !confirm) {
+  if (resultNow && !confirm && info.state !== 'out') {
     if (info.state === 'order' || info.state === 'moved' || (info.state === 'ask' && info.phase === 'before')) {
       now = resultNow.pips === null ? t('entered.mark.distance.price', { price: price(resultNow.distance) }) : t('entered.mark.distance', { pips: format.number(Math.abs(resultNow.pips), { maximumFractionDigits: 1 }) });
     } else {
@@ -113,6 +122,13 @@ export function EnteredTradeAsk({ balloon, symbol, digits, card }: { balloon: Ba
       <p className="px-2 pt-1 text-sm font-semibold" data-testid="entered-balloon-title">{title}</p>
       <Subtitle hit={hit} symbol={symbol} digits={digits} />
       {now && <p className="px-2 pb-1.5 text-xs text-muted-foreground" data-testid="entered-balloon-now">{now}</p>}
+      {info.state === 'out' && mark?.exit && !confirm && (
+        <p className="px-2 pb-1.5 text-xs text-muted-foreground" data-testid="entered-balloon-exit">
+          {t('entered.mark.exitPrice', { price: price(mark.exit.price) })}
+          {mt5?.closed ? <>{' · '}<span className={mt5.profit < 0 ? 'text-danger' : 'text-success'}>{t('entered.mt5.profit', { profit: format.number(mt5.profit, { maximumFractionDigits: 2, signDisplay: 'exceptZero' }), currency: mt5.currency })}</span></> : <ExitResult mark={mark} />}
+          {' · '}{format.mt5DateTime(mark.exit.time)}
+        </p>
+      )}
       <ContextMenuSeparator />
       {body}
     </ContextMenu>

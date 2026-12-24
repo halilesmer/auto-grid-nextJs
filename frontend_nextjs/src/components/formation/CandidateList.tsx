@@ -55,6 +55,7 @@ function EnteredPillBody({ info, hit, price }: { info: PillInfo; hit: ScanHit; p
   if (info.state === 'ask') return <VerdictPill verdict={hit.candidate.verdict} />;
   if (info.state === 'order') return <span data-testid="entered-pill-body" className={cn(cls, 'border-dashed border-foreground bg-card text-foreground')}>{mt5 ? t('entered.pill.mt5Order') : t('entered.pill.order', { price: price ?? '' })}</span>;
   if (info.state === 'in') return <span data-testid="entered-pill-body" className={cn(cls, 'border-foreground bg-foreground text-background')}>{mt5 ? t('entered.pill.mt5In') : t('entered.pill.in')}</span>;
+  if (info.state === 'out') return <span data-testid="entered-pill-body" className={cn(cls, 'border-border bg-muted text-muted-foreground')}>{t('entered.result.exit')}</span>;
   return <span data-testid="entered-pill-body" className={cn(cls, 'border-warning/40 bg-warning/10 text-warning')}>{t('entered.pill.moved')}</span>;
 }
 
@@ -62,7 +63,7 @@ function EnteredPillBody({ info, hit, price }: { info: PillInfo; hit: ScanHit; p
 function EnteredPill({ info, hit, price, keys, onClick }: { info: PillInfo; hit: ScanHit; price: string | null; keys: { order: string; trade: string | null }; onClick: (rect: DOMRect) => void }) {
   const t = useT();
   const mt5 = useEnteredMt5Store((s) => linkOfMark(info.mark, s.links) !== null);
-  const hint = { ask: t('entered.pill.ask.hint'), order: t(mt5 ? 'entered.pill.mt5Order.hint' : 'entered.pill.order.hint'), in: t(mt5 ? 'entered.pill.mt5In.hint' : 'entered.pill.in.hint'), moved: t('entered.pill.moved.hint') }[info.state];
+  const hint = { ask: t('entered.pill.ask.hint'), order: t(mt5 ? 'entered.pill.mt5Order.hint' : 'entered.pill.order.hint'), in: t(mt5 ? 'entered.pill.mt5In.hint' : 'entered.pill.in.hint'), out: t('entered.pill.out.hint'), moved: t('entered.pill.moved.hint') }[info.state];
   return (
     <Tooltip content={hint} role="presentation">
       <button

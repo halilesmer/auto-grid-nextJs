@@ -178,6 +178,39 @@ test('Ausstiege eines Handels: „Yanlış işaretledim“ mit Bestätigung, „
   await expect(page.getByTestId('entered-count')).toHaveCount(0);
 });
 
+test('Nach „İşlemden çıktım“ zeigen Pille, Karte, Menü und Chart „çıktınız“ mit Ergebnis', { tag: '@FRM-77' }, async ({ page, worker }) => {
+  await show(page, worker, 'open');
+  await page.getByTestId('entered-pill').click();
+  await balloon(page).getByRole('menuitem', { name: msg('entered.ask.yes') }).click();
+  await expect(page.getByTestId('entered-pill')).toHaveAttribute('data-state', 'in');
+  await page.getByTestId('entered-pill').click();
+  await balloon(page).getByRole('menuitem', { name: msg('entered.exit') }).click();
+  await expect.poll(() => marks(worker)[0]?.ended).toBe(true);
+  await expect.soft(page.getByTestId('entered-pill')).not.toHaveText(msg('entered.pill.in'));
+  await expect.soft(page.getByTestId('formation-d-tag')).not.toHaveAttribute('data-main', msg('entered.tag.in'));
+  await expect.soft(page.getByTestId('entered-pill')).toHaveAttribute('data-state', 'out');
+  await expect.soft(page.getByTestId('entered-pill')).toHaveText(msg('entered.result.exit'));
+  await expect.soft(page.getByTestId('formation-d-tag')).toHaveAttribute('data-main', msg('entered.result.exit'));
+  await expect.soft(page.locator('[data-testid="formation-overlay"] line[data-role="entry"]').first()).not.toHaveAttribute('data-marked', 'true');
+  await openCardTab(page, 'conditions');
+  await expect.soft(page.getByTestId('entered-mark-exit')).toContainText('107');
+  await page.getByTestId('entered-pill').click();
+  await expect.soft(balloon(page).getByTestId('entered-balloon-title')).toHaveText(msg('entered.exited.title'));
+  await expect.soft(balloon(page).getByTestId('entered-balloon-exit')).toContainText('107');
+  await expect.soft(balloon(page).getByTestId('entered-balloon-now')).toHaveCount(0);
+  await expect(balloon(page).getByRole('menuitem', { name: msg('entered.exit') })).toHaveCount(0);
+  await expect(balloon(page).getByRole('menuitem')).toHaveText([msg('entered.wrong')]);
+  await page.keyboard.press('Escape');
+  // im Menü des Chart zusätzlich „Koşulları göster“
+  await page.getByTestId('formation-d-tag-pill').click();
+  const menu = page.getByTestId('entered-menu');
+  await expect(menu.getByRole('menuitem')).toHaveText([msg('entered.menu.conditions'), msg('entered.wrong')]);
+  // „Yanlış işaretledim“ löscht den Ausstieg mit: die Frage kommt wieder
+  await menu.getByRole('menuitem', { name: msg('entered.wrong') }).click();
+  await menu.getByRole('menuitem', { name: msg('entered.confirm.yes') }).click();
+  await expect(page.getByTestId('entered-pill')).toHaveAttribute('data-state', 'ask');
+});
+
 test('Geçmiş-Filter „Girdiklerim“ zeigt auch geleerte Kennzeichen', { tag: '@FRM-77' }, async ({ page, worker }) => {
   await show(page, worker, 'open');
   worker.state.favorites[DEMO_ID] = ['EURUSD'];
