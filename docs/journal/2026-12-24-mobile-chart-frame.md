@@ -3,7 +3,7 @@ date: 2026-12-24
 author: Claude
 type: plan
 status: open
-pr: []
+pr: [911]
 features: [UI-39]
 areas: [frontend]
 ---
@@ -65,7 +65,7 @@ The columns and the bottom bar are portals outside the element of the chart work
 - Failing test first: `chart-phone-frame.spec.ts`, 15 of 16 tests failed before the code. After the code and the review: 22 passed (`scripts/features/run.sh UI-39`).
 - Desktop and tablet (1440 × 900, 1024 × 768, 768 × 1024) compared with `main` by screenshot: 36 to 47 pixels are different, all in the animated goal arrow. Two shots of the same build differ by the same number.
 - Phone (360 × 740, 390 × 844, 430 × 932, 844 × 390, 375 × 553) compared with the design by eye.
-- Full precheck: PRECHECK_RESULT
+- Full precheck: the first run had 11 failures, all in tests that looked for the old phone layout. After the change of these tests: PRECHECK OK, 6872 e2e tests, 0 failed. One test was flaky (`backtest-exact-range.spec.ts:30`, a page that this change does not touch).
 
 ## Old tests of the phone size
 The tests that measured `/chart` below 640 px or in landscape now test the same function at its new place.
