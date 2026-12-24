@@ -506,6 +506,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
   const shown = selectedHidden ? null : hit;
   const enteredInfo = shown ? (entered?.info ?? null) : null;
   const markedText = enteredInfo?.state === 'in' ? t('entered.tag.in') : null;
+  const exitedText = enteredInfo?.state === 'out' ? t('entered.result.exit') : null;
   const [overlay, setOverlay] = useState<{ width: number; height: number; left: number; priceHeight: number; groups: DrawingGroup[]; extras: { id: string; side: 'buy' | 'sell'; groups: DrawingGroup[] }[]; asOfX: number | null; d: DLayout; dArrow: DArrowModel | null; kPoint: KPoint | null }>({ width: 0, height: 0, left: 0, priceHeight: 0, groups: [], extras: [], asOfX: null, d: NO_D, dArrow: null, kPoint: null });
 
   useEffect(() => {
@@ -565,7 +566,9 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
         live: liveRef.current,
       });
       // FRM-78: die Karte eines gekennzeichneten Handels trägt „işlemdesiniz“ (die Breite folgt dem Text, darum vor `separateLabels`)
-      const dArrow = dArrowBase?.tag && markedText ? { ...dArrowBase, tag: { ...dArrowBase.tag, main: markedText, color: 'var(--foreground)', border: 'var(--foreground)' } } : dArrowBase;
+      const tagText = markedText ?? exitedText;
+      const tagColor = markedText ? 'var(--foreground)' : 'var(--muted-foreground)';
+      const dArrow = dArrowBase?.tag && tagText ? { ...dArrowBase, tag: { ...dArrowBase.tag, main: tagText, sub: markedText ? dArrowBase.tag.sub : '', color: tagColor, border: tagColor } } : dArrowBase;
       const d = layoutExpectedD({
         items: [...(shown ? [{ id: selectedId, form: shown.form, candidate: shown.candidate }] : []), ...others.filter((o) => o.tf === tf && o.candidate !== shown?.candidate).map((o) => ({ id: `${o.form}-${o.tf}`, form: o.form, candidate: o.candidate }))],
         selectedId,
@@ -664,7 +667,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
     // ChartCore baut den Chart beim Unmount vor diesem Effekt ab
     const unregister = binding.onDispose(dispose);
     return () => { unregister(); dispose(); };
-  }, [binding, rsi, bars, points, shown, tf, others, atr, symbol, locale, t, number, onPriceBottom, entry, rules, markedText, dateTime]);
+  }, [binding, rsi, bars, points, shown, tf, others, atr, symbol, locale, t, number, onPriceBottom, entry, rules, markedText, exitedText, dateTime]);
 
   // Die Preisachse kann sich mit der laufenden Kerze oder den Einstellungen ändern: Zeichnungen folgen im nächsten Frame
   useEffect(() => {
@@ -772,7 +775,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
           </Tooltip>
         </foreignObject>
       )}
-      {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} opts={entry} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} onDrawing={onDrawing} height={overlay.priceHeight} tagOffset={tagShift[tagKey] ?? TAG_AUTO} onTagOffset={onTagOffset} entered={enteredInfo && entered ? { marked: enteredInfo.state === 'in', hint: t(({ ask: 'entered.pill.ask.hint', order: 'entered.pill.order.hint', in: 'entered.pill.in.hint', moved: 'entered.pill.moved.hint' } as const)[enteredInfo.state]), onOpen: entered.onOpen } : undefined} />}
+      {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} opts={entry} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} onDrawing={onDrawing} height={overlay.priceHeight} tagOffset={tagShift[tagKey] ?? TAG_AUTO} onTagOffset={onTagOffset} entered={enteredInfo && entered ? { marked: enteredInfo.state === 'in', hint: t(({ ask: 'entered.pill.ask.hint', order: 'entered.pill.order.hint', in: 'entered.pill.in.hint', out: 'entered.pill.out.hint', moved: 'entered.pill.moved.hint' } as const)[enteredInfo.state]), onOpen: entered.onOpen } : undefined} />}
       {overlay.d.bands.map((b, i) => (
         <g key={`band-${i}`} data-testid="formation-d-band">
           <rect x={b.x} y={b.top} width={Math.max(0, overlay.width - b.x)} height={Math.max(2, b.bottom - b.top)} fill="var(--info)" fillOpacity={0.14} stroke="var(--info)" strokeDasharray="6 5" />

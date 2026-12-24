@@ -124,7 +124,8 @@ export function movedOf(hit: ScanHit, mark: EnteredMark | undefined): { from: nu
   return { from: mark.order_price, to };
 }
 
-export type PillState = 'ask' | 'order' | 'in' | 'moved';
+/** `out`: der Nutzer ist aus dem Handel heraus (selbst ausgestiegen oder die MT5-Position ist zu, `exit` gesetzt), die Formation läuft noch */
+export type PillState = 'ask' | 'order' | 'in' | 'out' | 'moved';
 
 export interface PillInfo {
   state: PillState;
@@ -144,7 +145,7 @@ export function pillOf(hit: ScanHit, symbol: string, marks: readonly EnteredMark
   const entered = isEntered(c);
   const tk = tradeKeyOf(hit, symbol);
   const tradeMark = tk ? marks.find((m) => m.kind === 'trade' && m.key === tk) : undefined;
-  if (tradeMark && tradeMark.state === 'entered') return { state: 'in', phase: 'after', mark: tradeMark, moved: null };
+  if (tradeMark && tradeMark.state === 'entered') return { state: tradeMark.exit ? 'out' : 'in', phase: 'after', mark: tradeMark, moved: null };
   const order = marks.find((m) => m.kind === 'order' && m.state === 'entered' && m.key === orderKeyOf(hit, symbol));
   if (order) {
     // Der Emir ist gefüllt, sobald die Füllung geschrieben ist; bis dahin zeigt die Karte schon „işlemdesiniz“
