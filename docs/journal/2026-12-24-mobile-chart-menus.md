@@ -36,6 +36,12 @@ Step A18.2 of plan 1224-A18 (see `2026-12-24-mobile-chart-frame.md`): on a phone
 | Warnings sheet with "Broker UTC+2" and "no open warning" | Only the notices of the page. |
 | Card with fixed short content | The card is as high as its content, at most the window less 52 px. It covers the buttons behind it; close it with X or a press outside. |
 
+## Verification
+- `chart-phone-menus.spec.ts` (@UI-39) measures the sheets at 360×740, 390×844, 844×390 and 375×553.
+- Phone screenshots compared with design B. Found and repaired: the side list of the chart settings ran over the footer in landscape; a tool group showed its title twice, with "▸"; "News" did not fill its column.
+- Desktop (1440) and tablet (768) screenshots compared with the base commit: no difference from this change.
+- Three older phone tests changed because of the design: the card sheet covers the right rail (close with X), a tool submenu is a full-width sheet, the range panel is found by `data-phone-sheet`.
+
 ## Lessons
 - A drawing with a point to the right of the latest candle is not shown (open point of A18.1). A test that draws on the phone must use points to the left of it, above the RSI pane.
 - Hidden sheets stay in the DOM (app menu). A test must use the visible close button.
