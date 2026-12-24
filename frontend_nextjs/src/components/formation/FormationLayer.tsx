@@ -568,7 +568,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       // FRM-78: die Karte eines gekennzeichneten Handels trägt „işlemdesiniz“ (die Breite folgt dem Text, darum vor `separateLabels`)
       const tagText = markedText ?? exitedText;
       const tagColor = markedText ? 'var(--foreground)' : 'var(--muted-foreground)';
-      const dArrow = dArrowBase?.tag && tagText ? { ...dArrowBase, tag: { ...dArrowBase.tag, main: tagText, color: tagColor, border: tagColor } } : dArrowBase;
+      const dArrow = dArrowBase?.tag && tagText ? { ...dArrowBase, tag: { ...dArrowBase.tag, main: tagText, sub: markedText ? dArrowBase.tag.sub : '', color: tagColor, border: tagColor } } : dArrowBase;
       const d = layoutExpectedD({
         items: [...(shown ? [{ id: selectedId, form: shown.form, candidate: shown.candidate }] : []), ...others.filter((o) => o.tf === tf && o.candidate !== shown?.candidate).map((o) => ({ id: `${o.form}-${o.tf}`, form: o.form, candidate: o.candidate }))],
         selectedId,

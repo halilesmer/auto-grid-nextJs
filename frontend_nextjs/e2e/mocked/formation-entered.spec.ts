@@ -191,6 +191,8 @@ test('Nach „İşlemden çıktım“ zeigen Pille, Karte, Menü und Chart „ç
   await expect.soft(page.getByTestId('entered-pill')).toHaveAttribute('data-state', 'out');
   await expect.soft(page.getByTestId('entered-pill')).toHaveText(msg('entered.result.exit'));
   await expect.soft(page.getByTestId('formation-d-tag')).toHaveAttribute('data-main', msg('entered.result.exit'));
+  // kein „açık · pip“ hinter „çıktınız“: der Stand der Formation gehört nicht mehr zum Nutzer
+  await expect.soft(page.getByTestId('formation-d-tag')).toHaveAttribute('data-sub', '');
   await expect.soft(page.locator('[data-testid="formation-overlay"] line[data-role="entry"]').first()).not.toHaveAttribute('data-marked', 'true');
   await openCardTab(page, 'conditions');
   await expect.soft(page.getByTestId('entered-mark-exit')).toContainText('107');
