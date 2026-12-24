@@ -11,6 +11,8 @@ import { lineMenuAllows, type LineMenuTrigger } from '@/lib/chart-workspace/line
 import type { Appearance } from '@/lib/chart-workspace/settings';
 import { IndicatorLineMenu } from './IndicatorLineMenu';
 import { useToolGrace } from './drawingPriority';
+import { CHART_DOUBLE_TAP_EVENT, touchOwnsDouble, type ChartDoubleTap } from './touchEvents';
+import { usePhoneFrameStore } from '@/store/usePhoneFrameStore';
 import { isOscillator, isSystemRsi, legendValueOptions, type Indicator, type Value } from '@/lib/chart-workspace/indicators';
 import { lineTarget, nextSelection, type DrawingPriority } from '@/lib/chart-workspace/hover';
 import { isSystemPane, type SystemPaneId } from '@/lib/chart-workspace/paneOrder';
@@ -102,6 +104,8 @@ const MaximizeIcon = ({ size = 16 }: { size?: number }) => <svg width={size} hei
 export function IndicatorLegend({ binding, renderer, manager, indicators, latest, names, favorites, sideOf, maximizedPaneId, alarmsAvailable, atLimit, overlayLayout, showNames, showParams, showValues, lineMenuMode, textStyle, actions, systemPanes = NO_SYSTEM, paneOrder }: Props) {
   const t = useT(), fmt = useFormat();
   const wrapper = useRef<HTMLDivElement>(null);
+  // UI-39: on the phone the price row of the crosshair covers the top of the chart; the names of the price pane move below it
+  const crosshairRow = usePhoneFrameStore(s => s.crosshairRow);
   const [layout, setLayout] = useState<Layout>(NO_LAYOUT);
   const [hover, setHover] = useState<{ time: number | null; values: Map<string, Value> | null; pane: number | null; line: string | null }>({ time: null, values: null, pane: null, line: null });
   const [selected, setSelected] = useState<string | null>(null);
@@ -153,17 +157,21 @@ export function IndicatorLegend({ binding, renderer, manager, indicators, latest
     const onContext = (event: MouseEvent) => open('context', event.clientX, event.clientY, event);
     const onDouble = (param: MouseEventParams<Time>) => {
       latestParam = param;
+      if (touchOwnsDouble(binding.host)) return;
       // `param.point` is relative to the pane under the pointer; the viewport position comes from the DOM event (same as the trend menu)
       const source = param.sourceEvent;
       if (param.point && source) open('double', source.clientX, source.clientY);
     };
+    const onDoubleTap = (event: Event) => { const { clientX, clientY } = (event as ChartDoubleTap).detail; open('double', clientX, clientY); };
     binding.host.addEventListener('contextmenu', onContext);
+    binding.host.addEventListener(CHART_DOUBLE_TAP_EVENT, onDoubleTap);
     chart.subscribeDblClick(onDouble);
     chart.subscribeCrosshairMove(onMove);
     chart.subscribeClick(onClick);
     return () => {
       cancelAnimationFrame(frame);
       binding.host.removeEventListener('contextmenu', onContext);
+      binding.host.removeEventListener(CHART_DOUBLE_TAP_EVENT, onDoubleTap);
       if (!binding.isDisposed()) { chart.unsubscribeCrosshairMove(onMove); chart.unsubscribeClick(onClick); chart.unsubscribeDblClick(onDouble); }
     };
   }, [binding, renderer, manager, lineMenuMode]);
@@ -335,7 +343,7 @@ export function IndicatorLegend({ binding, renderer, manager, indicators, latest
   return <div ref={wrapper} data-testid="oscillator-controls" className="pointer-events-none absolute inset-0 z-[51]">
     {lineMenu && menuIndicator && <IndicatorLineMenu x={lineMenu.x} y={lineMenu.y} indicator={menuIndicator} label={names.get(menuIndicator.id) ?? menuIndicator.kind} actions={actions} alarmsAvailable={alarmsAvailable} atLimit={atLimit} favorite={favorites.includes(menuIndicator.kind)} onClose={closeLineMenu} />}
     <div data-testid="workspace-indicator-values" className="contents">
-      {[...stacks.entries()].sort(([a], [b]) => a - b).map(([paneIndex, stack]) => <div key={paneIndex} style={{ top: (layout.tops[paneIndex] ?? 0) + (paneIndex === 0 ? 4 + layout.priceInset : OSC_LEGEND_TOP_PX), right: layout.scaleWidth + 10 }}
+      {[...stacks.entries()].sort(([a], [b]) => a - b).map(([paneIndex, stack]) => <div key={paneIndex} style={{ top: (layout.tops[paneIndex] ?? 0) + (paneIndex === 0 ? 4 + layout.priceInset + crosshairRow : OSC_LEGEND_TOP_PX), right: layout.scaleWidth + 10 }}
         className={`group/stack absolute ${overlayLayout ? 'left-14' : 'left-1'} flex flex-col items-start gap-0.5`}>
         {stack.price.map(indicator => row(indicator, paneIndex))}
         {stack.panes.map(paneId => <div key={paneId} className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-x-1">

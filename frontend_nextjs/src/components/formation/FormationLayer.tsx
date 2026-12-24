@@ -23,6 +23,9 @@ import { canvasColor, dashOf, type FormationLineRole, type FormationStyle } from
 import type { EntrySettings } from '@/lib/formation/entrySettings';
 import { MARK_OF_ROLE, type EntryMark } from '@/lib/formation/entryOptions';
 import { lineMenuAllows } from '@/lib/chart-workspace/lineMenu';
+import { nearestFormationLine } from '@/lib/formation/lineHit';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { usePhoneFrameStore } from '@/store/usePhoneFrameStore';
 import { FormationEntryMenu, FormationLineMenu } from './FormationLineMenu';
 import { useDrawingPriority } from '@/components/chart-workspace/drawingPriority';
 
@@ -140,22 +143,6 @@ function PrimView({ prim, side, style, onMenu, toolActive, marked = false }: { p
   }
 }
 
-
-/** Abstand von `p` zur nächsten klickbaren Formationslinie (Overlay-Koordinaten = Pane-Pixel) */
-function lineDistance(root: Element, p: { x: number; y: number }): number {
-  let best = Infinity;
-  for (const el of root.querySelectorAll('[data-testid="line-hit"], [data-testid="entry-hit"], [data-testid="distance-hit"]')) {
-    const points = el.getAttribute('points')?.split(' ').map((q) => q.split(',').map(Number))
-      ?? [['x1', 'y1'], ['x2', 'y2']].map((names) => names.map((n) => Number(el.getAttribute(n))));
-    for (let i = 1; i < points.length; i++) {
-      const [ax, ay] = points[i - 1], [bx, by] = points[i];
-      const dx = bx - ax, dy = by - ay;
-      const t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / (dx * dx + dy * dy || 1)));
-      best = Math.min(best, Math.hypot(p.x - ax - t * dx, p.y - ay - t * dy));
-    }
-  }
-  return best;
-}
 
 /** Giriş çizgisi: waagerecht eine Linie; entlang Nacken- oder Flaggenlinie in zwei Stücken mit Knick an der letzten Kerze */
 function LevelPath({ level, ...props }: { level: NonNullable<DArrowModel['level']> } & React.SVGProps<SVGElement>) {
@@ -447,6 +434,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
   const locale = useLocale();
   const { number, dateTime } = useFormat();
   const { binding, rsi } = scene;
+  const phoneFrame = usePhoneFrameStore(s => s.mounted);
   const appearance = useChartWorkspaceStore(s => s.preview ?? s.appearance);
   const formationStyle = useAnalysisPrefsStore(s => s.formationStyle);
   const entry = useAnalysisPrefsStore(s => s.entrySettings);
@@ -494,11 +482,14 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       const box = svg.getBoundingClientRect();
       const p = { x: e.clientX - box.left, y: e.clientY - box.top };
       const drawing = priority().drawingDistanceAt?.(p) ?? null;
-      setOnDrawing(drawing !== null && drawing <= lineDistance(svg.parentElement!, p));
+      setOnDrawing(drawing !== null && drawing <= nearestFormationLine(svg.parentElement!, p).distance);
     };
     window.addEventListener('pointermove', onMove, true);
     return () => window.removeEventListener('pointermove', onMove, true);
   }, [priority]);
+  // UI-39: auf dem Telefon führt `usePhoneTouch` die Berührung und misst selbst, welche Linie sie trifft. Die Trefferflächen der Linien
+  // lassen sie zum Chart durch, sonst könnte man ihn dort weder schieben noch das Fadenkreuz öffnen. Mit einer Maus bleibt es beim Alten.
+  const byTouch = useMediaQuery('(pointer: coarse)') && phoneFrame;
   const clipId = `formation-price-clip-${useId().replace(/:/g, '')}`;
   const overlayRef = useRef<SVGSVGElement>(null);
   const badgesRef = useRef<SVGSVGElement>(null);
@@ -755,7 +746,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
           onWheel={forwardWheel}
         >
           {g.prims.map((p, i) => (
-            <PrimView key={i} prim={p} side={shown?.candidate.side ?? 'buy'} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive || onDrawing} marked={enteredInfo?.state === 'in'} />
+            <PrimView key={i} prim={p} side={shown?.candidate.side ?? 'buy'} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive || onDrawing || byTouch} marked={enteredInfo?.state === 'in'} />
           ))}
         </g>
       ))}
@@ -775,7 +766,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
           </Tooltip>
         </foreignObject>
       )}
-      {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} opts={entry} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} onDrawing={onDrawing} height={overlay.priceHeight} tagOffset={tagShift[tagKey] ?? TAG_AUTO} onTagOffset={onTagOffset} entered={enteredInfo && entered ? { marked: enteredInfo.state === 'in', hint: t(({ ask: 'entered.pill.ask.hint', order: 'entered.pill.order.hint', in: 'entered.pill.in.hint', out: 'entered.pill.out.hint', moved: 'entered.pill.moved.hint' } as const)[enteredInfo.state]), onOpen: entered.onOpen } : undefined} />}
+      {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} opts={entry} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} onDrawing={onDrawing || byTouch} height={overlay.priceHeight} tagOffset={tagShift[tagKey] ?? TAG_AUTO} onTagOffset={onTagOffset} entered={enteredInfo && entered ? { marked: enteredInfo.state === 'in', hint: t(({ ask: 'entered.pill.ask.hint', order: 'entered.pill.order.hint', in: 'entered.pill.in.hint', out: 'entered.pill.out.hint', moved: 'entered.pill.moved.hint' } as const)[enteredInfo.state]), onOpen: entered.onOpen } : undefined} />}
       {overlay.d.bands.map((b, i) => (
         <g key={`band-${i}`} data-testid="formation-d-band">
           <rect x={b.x} y={b.top} width={Math.max(0, overlay.width - b.x)} height={Math.max(2, b.bottom - b.top)} fill="var(--info)" fillOpacity={0.14} stroke="var(--info)" strokeDasharray="6 5" />

@@ -4,6 +4,7 @@ import { useResetConfirm } from '@/components/ResetConfirm';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { IChartApi, MouseEventParams, Time } from 'lightweight-charts';
 import { useDrawingPriority, useToolGrace } from '@/components/chart-workspace/drawingPriority';
+import { CHART_DOUBLE_TAP_EVENT, touchOwnsDouble, type ChartDoubleTap } from '@/components/chart-workspace/touchEvents';
 import { LineStyleControls } from '@/components/chart-workspace/LineStyleControls';
 import { TrendSettingsPanel } from '@/components/chart-workspace/TrendSettingsPanel';
 import { ContextMenu, ContextMenuItem, ContextMenuLabel, ContextMenuSeparator } from '@/components/ui/context-menu';
@@ -94,18 +95,26 @@ export function TrendLineMenuHost({ chart, host, lineMenu }: HostProps) {
     };
     const onDouble = (param: MouseEventParams<Time>) => {
       overLine.current = !!param.point && isTrend(param);
+      if (touchOwnsDouble(host)) return;
       const source = param.sourceEvent;
       if (!source || !allowed('double')) return;
       setMenu({ x: source.clientX, y: source.clientY });
     };
+    const onDoubleTap = (event: Event) => {
+      if (!allowed('double')) return;
+      const { clientX, clientY } = (event as ChartDoubleTap).detail;
+      setMenu({ x: clientX, y: clientY });
+    };
     chart.subscribeCrosshairMove(onMove);
     chart.subscribeDblClick(onDouble);
     host.addEventListener('contextmenu', onContext);
+    host.addEventListener(CHART_DOUBLE_TAP_EVENT, onDoubleTap);
     return () => {
       overLine.current = false;
       chart.unsubscribeCrosshairMove(onMove);
       chart.unsubscribeDblClick(onDouble);
       host.removeEventListener('contextmenu', onContext);
+      host.removeEventListener(CHART_DOUBLE_TAP_EVENT, onDoubleTap);
     };
   }, [chart, host]);
 

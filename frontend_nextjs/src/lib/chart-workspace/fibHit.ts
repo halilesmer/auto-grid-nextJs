@@ -52,6 +52,11 @@ export function drawingDistance(manager: unknown, p: Pt): number | null {
   return level ? Math.abs(level.y - p.y) : null;
 }
 
+/** Kennung der obersten Zeichnung unter `p` (Pane-Pixel), auch in der Fläche eines Fibonacci; sonst null */
+export function drawingUnder(manager: unknown, p: Pt): string | null {
+  return (internalsOf(manager)?.hitTopmost(p) as HitResult | null | undefined)?.drawing.id ?? null;
+}
+
 export function extendFibHit(manager: DrawingManager): boolean {
   const m = internalsOf(manager);
   if (!m) {

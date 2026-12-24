@@ -37,6 +37,7 @@ import { cn } from '@/lib/utils';
 import { DockSurface } from './dock/DockSurface';
 import { PhoneSlot, useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
 import { PhoneButton } from '@/components/chart-page/phone/PhoneButton';
+import { PhoneTouchLayer } from '@/components/chart-page/phone/PhoneTouchLayer';
 import { DrawingPriorityContext, useToolGrace } from './drawingPriority';
 import { useMagnetCrosshair } from './useMagnetCrosshair';
 import { FibSettingsDialog, SaveTemplateModal } from './FibSettingsDialog';
@@ -639,6 +640,7 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
         {(appearance.title || appearance.timeframe || (appearance.countdown && remaining !== null)) && <div style={statusStyle} className={`${overlayLayout ? 'absolute bottom-2 left-[60px] z-10 rounded bg-card phone:bottom-auto phone:left-1 phone:top-1' : ''} px-2 py-1 text-xs text-muted-foreground`}>{appearance.title ? context.symbol : ''}{appearance.timeframe ? ` ${TIMEFRAME_LABEL[timeframeSec] ?? fmt.number(timeframeSec)}` : ''}{appearance.countdown && remaining !== null ? ` · ${fmt.number(remaining, { maximumFractionDigits: 0 })}s` : ''}</div>}
         <IndicatorLegend key={context.key} binding={binding} renderer={renderer} manager={manager} indicators={effectiveIndicators} latest={lastValues} names={names} favorites={state.favorites} sideOf={sideOf} maximizedPaneId={maximizedPaneId} alarmsAvailable={alarmsAvailable} atLimit={doc.indicators.length >= 20} overlayLayout={overlayLayout} showNames={appearance.names} showParams={appearance.params} showValues={appearance.values} lineMenuMode={appearance.lineMenu} textStyle={statusStyle} actions={oscillatorActions} systemPanes={systemModels} paneOrder={paneOrder} />
         <DrawingPriorityContext.Provider value={drawingPriority}>{children}</DrawingPriorityContext.Provider>
+        {phone && binding && !binding.isDisposed() && <PhoneTouchLayer key={context.key} binding={binding} manager={manager} bars={bars} digits={digits} toolActive={tool !== null} />}
         {appearance.navigation && !overlayLayout && <div className="flex justify-center gap-1 py-1">{[-1, 1, 0].map(n => <Button key={n} size="sm" variant="ghost" hint={t(zoomHint(n))} onClick={() => { if (!binding) return; const scale = binding.chart.timeScale(), range = scale.getVisibleLogicalRange(); if (!n) resetView(binding); else if (range) { const mid = (range.from + range.to) / 2, half = (range.to - range.from) / (n > 0 ? 2.5 : 1.6); scale.setVisibleLogicalRange({ from: mid - half, to: mid + half }); } }}>{zoomLabel(n, t('cw.fit'))}</Button>)}</div>}
       </div>
     </div>

@@ -58,6 +58,10 @@ export default defineArea(
     'phone.buttons.show.hint': 'Bütün butonları yeniden gösterir. Seçim bu cihazda hatırlanır.',
     'phone.notices.count': '{count} uyarı',
     'phone.notices.info': 'Bilgi',
+    'phone.ohlc.open': 'Aç',
+    'phone.ohlc.high': 'Yük',
+    'phone.ohlc.low': 'Düş',
+    'phone.ohlc.close': 'Kap',
     'phone.notices.hint': 'Grafikle ilgili uyarıları ve bilgileri açar ya da kapatır.',
   },
   {
@@ -116,6 +120,10 @@ export default defineArea(
     'phone.buttons.show.hint': 'Shows all buttons again. The choice is remembered on this device.',
     'phone.notices.count': 'Warnings: {count}',
     'phone.notices.info': 'Info',
+    'phone.ohlc.open': 'Open',
+    'phone.ohlc.high': 'High',
+    'phone.ohlc.low': 'Low',
+    'phone.ohlc.close': 'Close',
     'phone.notices.hint': 'Opens or closes the warnings and notes about the chart.',
   },
   {
@@ -174,6 +182,10 @@ export default defineArea(
     'phone.buttons.show.hint': 'Zeigt alle Tasten wieder. Die Wahl bleibt auf diesem Gerät.',
     'phone.notices.count': 'Warnungen: {count}',
     'phone.notices.info': 'Info',
+    'phone.ohlc.open': 'Auf',
+    'phone.ohlc.high': 'Hoch',
+    'phone.ohlc.low': 'Tief',
+    'phone.ohlc.close': 'Zu',
     'phone.notices.hint': 'Öffnet oder schließt die Warnungen und Hinweise zum Chart.',
   },
 );

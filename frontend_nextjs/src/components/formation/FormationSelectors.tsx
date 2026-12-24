@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type MouseEvent } from 'react';
+import { useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import { Bell, Flag } from 'lucide-react';
 
 import { AccountOption, filterAccount, getAccountKey } from '@/components/account/components';
@@ -9,6 +9,7 @@ import { useSymbolAlarmMenu } from '@/components/formation/SymbolAlarmMenu';
 import { Combobox, ComboboxAutocomplete } from '@/components/ui/combobox';
 import { InfoHint, Tooltip } from '@/components/ui/tooltip';
 import { useFavorites } from '@/hooks/useFavorites';
+import { useLongPress } from '@/hooks/useLongPress';
 import { useSymbolDetails } from '@/hooks/useSymbolDetails';
 import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
 import { useBarLoading } from '@/components/chart-page/ChartTopBarLoading';
@@ -48,6 +49,11 @@ export function FavoriteFlag({ symbol, active, onToggle }: { symbol: string; act
       </button>
     </Tooltip>
   );
+}
+
+/** Listeneintrag mit Alarm-Menü: Rechtsklick, auf dem Telefon Langdruck (UI-39) */
+function AlarmRow({ onMenu, touch, children }: { onMenu: (event: MouseEvent) => void; touch: boolean; children: ReactNode }) {
+  return <div className={cn('flex items-center gap-1.5', touch && 'select-none [-webkit-touch-callout:none]')} {...useLongPress(onMenu, touch)}>{children}</div>;
 }
 
 /** Eigene Suche statt SymbolAutoComplete (geteilt, ohne Platz für die Fahne): übernommen wird nur ein Listeneintrag, Abbruch stellt das Produkt wieder her. */
@@ -97,7 +103,7 @@ function SymbolSearch({ value, details, favorites, onChange, onRestore, onAlarmM
         }}
         renderItem={(s) => (
           <div className="flex flex-col">
-            <div className="flex items-center gap-1.5" onContextMenu={(e) => onAlarmMenu(s.name, e)}>
+            <AlarmRow onMenu={(e) => onAlarmMenu(s.name, e)} touch={phone}>
               <span className="font-mono text-xs font-semibold text-foreground">{s.name}</span>
               {hasAlarm(s.name) && (
                 <Tooltip content={t('formation.alarm.own.badge.hint')} role="presentation">
@@ -107,7 +113,7 @@ function SymbolSearch({ value, details, favorites, onChange, onRestore, onAlarmM
                 </Tooltip>
               )}
               <FavoriteFlag symbol={s.name} active={favorites.isFavorite(s.name)} onToggle={() => favorites.toggle(s.name)} />
-            </div>
+            </AlarmRow>
             {s.description && <span className="line-clamp-1 text-[10px] text-muted-foreground">{s.description}</span>}
           </div>
         )}
