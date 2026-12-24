@@ -12,6 +12,8 @@ import NewsButton from '@/components/news/NewsButton';
 import HeaderMenu from './HeaderMenu';
 import SettingsButton from '@/components/settings/SettingsButton';
 import ToolsNav from './ToolsNav';
+import { VERSION } from '@/app/version';
+import { usePhoneFrameStore } from '@/store/usePhoneFrameStore';
 
 const LINKS: {
   href: string;
@@ -73,6 +75,44 @@ function NavLinks({ layout }: { layout: 'row' | 'panel' }) {
 }
 
 /**
+ * App-Menü der Telefon-Anordnung von /chart (UI-39): derselbe Inhalt wie die App-Leiste (Start, Nachrichten, Einstellungen, Verbindung mit Bot stoppen)
+ * und das ☰-Menü mit den Seiten, untereinander. Steht im Seitenelement des Charts, damit es auch im Vollbild da ist. Nur im Browser gezeichnet,
+ * deshalb darf die Version hier aus dem JS-Paket kommen.
+ */
+export function AppMenuPanel({ onNavigate }: { onNavigate: () => void }) {
+  const t = useT();
+  return (
+    <nav data-testid="app-nav" tabIndex={-1} aria-label={t('phone.menu')} className="outline-none w-64 max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-popover shadow-2xl">
+      <div className="flex items-center gap-2 border-b border-border p-2">
+        <HomeLink version={VERSION} />
+        <div className="ml-auto flex items-center gap-1.5"><NewsButton /><SettingsButton /><HeaderMenu /></div>
+      </div>
+      <div data-testid="nav-menu-panel" className="max-h-[calc(100dvh-7rem)] space-y-0.5 overflow-y-auto p-1.5" onClick={(e) => { if ((e.target as Element).closest('a')) onNavigate(); }}>
+        <NavLinks layout="panel" />
+        <ToolsNav layout="panel" />
+      </div>
+    </nav>
+  );
+}
+
+function HomeLink({ version }: { version: string }) {
+  const t = useT();
+  return (
+    <Tooltip content={t('nav.home.hint', { version })}>
+      <Link href="/" className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+        <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-[0_0_24px_-6px_var(--primary)]">
+          <Grid3x3 size={16} strokeWidth={2.5} />
+        </span>
+        <span className="flex flex-col leading-none">
+          <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground">Grid Robot</span>
+          <span data-testid="app-nav-version" className="mt-0.5 font-mono text-[10px] text-muted-foreground">{version}</span>
+        </span>
+      </Link>
+    </Tooltip>
+  );
+}
+
+/**
  * Auf /chart schwebt die Navigation nur unter lg; ab lg gilt überall die Desktop-Kopfzeile.
  * `version` kommt vom Root-Layout (Server), nicht aus dem JS-Paket: läuft im Browser älteres oder neueres JS als auf dem
  * Server (Dev-Server, während main vorgespult wird), stimmt die Hydration trotzdem (1215-A1.1, UI-33).
@@ -80,6 +120,9 @@ function NavLinks({ layout }: { layout: 'row' | 'panel' }) {
 export default function AppNav({ version }: { version: string }) {
   const t = useT();
   const chartWorkspace = usePathname() === '/chart';
+  // Telefon-Anordnung (UI-39): das Menü steht als AppMenuPanel im Chart
+  const phoneFrame = usePhoneFrameStore((s) => s.mounted);
+  if (chartWorkspace && phoneFrame) return null;
 
   return (
     <nav data-testid="app-nav" className={cn(
@@ -87,17 +130,7 @@ export default function AppNav({ version }: { version: string }) {
       chartWorkspace && 'max-lg:fixed max-lg:left-3 max-lg:right-3 max-lg:top-3 max-lg:h-12 max-lg:rounded-xl max-lg:border max-lg:bg-background/90 max-lg:shadow-lg sm:max-lg:left-1/2 sm:max-lg:right-auto sm:max-lg:w-max sm:max-lg:max-w-[calc(100%-6rem)] sm:max-lg:-translate-x-1/2',
     )}>
       <div className={cn('mx-auto flex h-full max-w-[1400px] items-center gap-4', chartWorkspace ? 'px-3 lg:px-8' : 'px-4 md:px-8')}>
-        <Tooltip content={t('nav.home.hint', { version })}>
-          <Link href="/" className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-[0_0_24px_-6px_var(--primary)]">
-              <Grid3x3 size={16} strokeWidth={2.5} />
-            </span>
-            <span className="flex flex-col leading-none">
-              <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground">Grid Robot</span>
-              <span data-testid="app-nav-version" className="mt-0.5 font-mono text-[10px] text-muted-foreground">{version}</span>
-            </span>
-          </Link>
-        </Tooltip>
+        <HomeLink version={version} />
 
         {chartWorkspace && <span className="hidden text-sm font-medium sm:block lg:hidden">{t('nav.chart')}</span>}
         <div className="hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex">

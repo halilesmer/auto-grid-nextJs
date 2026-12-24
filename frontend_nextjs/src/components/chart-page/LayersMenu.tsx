@@ -2,6 +2,8 @@
 
 import type { ReactNode } from 'react';
 import { Layers } from 'lucide-react';
+import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
+import { PHONE_BUTTON, PhoneFace } from '@/components/chart-page/phone/PhoneButton';
 import { DropdownMenu } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
 import { useT } from '@/i18n';
@@ -27,7 +29,7 @@ export function LayersMenu({ contextKey, timeframe, rsi, modeTitle, children, fo
   formationLayers?: ReactNode;
   setupLayers?: ReactNode;
 }) {
-  const t = useT();
+  const t = useT(), phone = useInPhoneFrame();
   const showTrend = useAnalysisPrefsStore(s => s.showTrend), setShowTrend = useAnalysisPrefsStore(s => s.setShowTrend);
   const showPauses = useAnalysisPrefsStore(s => s.showPauses), showGaps = useAnalysisPrefsStore(s => s.showGaps), setPref = useAnalysisPrefsStore(s => s.setPref);
   const trendAvailable = contextTimeframe(timeframe) !== null;
@@ -37,13 +39,14 @@ export function LayersMenu({ contextKey, timeframe, rsi, modeTitle, children, fo
       label={t('cw.layers')}
       hint={t('cw.layers.hint')}
       // Dar kapta (30rem altı, 375 px) ve başlıktaki üst şeritte (71rem ve üstü) yalnız simge; ad aria-label'da kalır (1105-A5.8, UI-16)
-      icon={<span className="inline-flex items-center gap-1.5 text-xs"><Layers size={15} aria-hidden="true" /><span className="@max-[30rem]/formation-main:sr-only group-data-[zone=row1]/tb:sr-only">{t('cw.layers')}</span></span>}
+      icon={phone ? <PhoneFace id="layers" icon={<Layers aria-hidden="true" />} /> : <span className="inline-flex items-center gap-1.5 text-xs"><Layers size={15} aria-hidden="true" /><span className="@max-[30rem]/formation-main:sr-only group-data-[zone=row1]/tb:sr-only">{t('cw.layers')}</span></span>}
       variant="ghost"
       size="xs"
       align="left"
+      className={phone ? 'min-w-0 flex-1 basis-0' : undefined}
       // Liegt die Gruppe unten (untere Leiste oder untere Hälfte des Charts, DockPackage data-menu=up), geht das Menü nach oben auf (UI-16)
       panelClassName="w-72 max-w-[calc(100vw-16px)] max-h-[70dvh] overflow-y-auto group-data-[menu=up]/tb:top-auto group-data-[menu=up]/tb:bottom-full group-data-[menu=up]/tb:mt-0 group-data-[menu=up]/tb:mb-2 group-data-[menu=up]/tb:max-h-[min(70dvh,max(12rem,calc(100dvh-24rem)))]"
-      triggerProps={{ 'data-testid': 'layers-button' }}
+      triggerProps={{ 'data-testid': 'layers-button', ...(phone ? { className: PHONE_BUTTON.bar, wrapperClassName: 'w-full' } : {}) }}
     >
       <div className="grid gap-1 p-3" data-testid="layers-menu">
         <p className="text-xs font-semibold text-foreground">{t('cw.layers')}</p>

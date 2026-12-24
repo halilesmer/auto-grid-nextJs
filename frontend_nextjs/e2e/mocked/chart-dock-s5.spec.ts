@@ -78,14 +78,17 @@ for (const [w, h] of [[375, 812], [280, 640]] as const) {
   });
 }
 
-// --- Döndürme: 375×812 → 812×375 → 375×812, yeniden yüklemeden ---
-test('Döndürme 375×812 → 812×375 → 375×812: düzen değişir, açık tutamaç menüsü kapanır, yatay kaydırma yok', { tag: BOTH }, async ({ page }) => {
+// --- Döndürme: yeniden yüklemeden. Telefon iki yönde de aynı çerçeve (UI-39); paketler tablet genişliğinde (812×600) ---
+test('Döndürme 375×812 → 812×375 telefon düzeninde kalır; 812×600 paket düzeni, telefona dönünce açık tutamaç menüsü kapanır, yatay kaydırma yok', { tag: BOTH }, async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await go(page, FORMATION);
   await expectPhone(page, 'dikey');
   expect(await scrollW(page)).toBeLessThanOrEqual(375);
   await page.setViewportSize({ width: 812, height: 375 });
-  await expectPackages(page, 'yatay');
+  await expectPhone(page, 'yatay');
+  expect(await scrollW(page)).toBeLessThanOrEqual(812);
+  await page.setViewportSize({ width: 812, height: 600 });
+  await expectPackages(page, 'geniş');
   expect(await scrollW(page)).toBeLessThanOrEqual(812);
   await handle(page, 'symbol').click();
   await expect(page.getByTestId('dock-move-row1')).toBeVisible();
@@ -94,42 +97,40 @@ test('Döndürme 375×812 → 812×375 → 375×812: düzen değişir, açık tu
   await expect(page.getByTestId('dock-move-row1')).toHaveCount(0);
   await expect(page.getByRole('menu')).toHaveCount(0);
   expect(await scrollW(page)).toBeLessThanOrEqual(375);
-  await page.setViewportSize({ width: 812, height: 375 });
-  await expectPackages(page, 'tekrar yatay');
+  await page.setViewportSize({ width: 812, height: 600 });
+  await expectPackages(page, 'tekrar geniş');
   expect(await wrapOrder(page, 'row1')).toEqual(['symbol', 'account', 'actions']);
 });
 
-// --- Yatay telefon boyutları ---
+// --- Yatay telefon boyutları: telefon çerçevesi (UI-39, eskiden paket düzeni) ---
+/** Üstteki tuşların bittiği yer: eskiden uygulama çubuğu 64 px + başlık en çok 66 px = 130 px; çerçevede uygulama çubuğu yok, iki sıra tuş var */
+const MAX_CHART_TOP = 92;
 for (const [w, h] of [[667, 375], [740, 360], [812, 375], [844, 390], [932, 430]] as const) {
   for (const [name, url] of MODES) {
-    test(`Yatay ${w} × ${h} ${name}: Satır 1 tek satır, kaydırma yok, başlık en çok 66 px, hesap çapası açık, menüler kesilmez`, { tag: BOTH }, async ({ page }) => {
+    test(`Yatay ${w} × ${h} ${name}: üstte iki sıra, kaydırma yok, grafik en geç ${MAX_CHART_TOP} px'te başlar, hesap açık, menüler kesilmez`, { tag: BOTH }, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
       await go(page, url);
-      await expectPackages(page, `${w}`);
+      await expectPhone(page, `${w}`);
       expect(await scrollW(page)).toBeLessThanOrEqual(w);
-      const centers = await row(page, 'row1').locator('> [data-dock-wrap]').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }));
-      expect(Math.max(...centers) - Math.min(...centers), 'Satır 1 merkezleri').toBeLessThanOrEqual(4);
-      const barH = await page.evaluate(() => document.querySelector('[data-testid="chart-topbar"]')!.getBoundingClientRect().height);
-      expect(barH, 'başlık').toBeLessThanOrEqual(66);
-      const bad = await row(page, 'row1').evaluate(r => {
-        const b = r.getBoundingClientRect(), out: string[] = [];
-        for (const wrap of r.querySelectorAll<HTMLElement>(':scope > [data-dock-wrap]')) {
-          const x = wrap.getBoundingClientRect();
-          if (x.left < b.left - 0.5 || x.right > b.right + 0.5) out.push(`${wrap.dataset.dockWrap}: satır dışı sol ${Math.round((x.left - b.left) * 10) / 10} sağ ${Math.round((b.right - x.right) * 10) / 10}`);
-          for (const el of wrap.querySelectorAll<HTMLElement>('*')) {
-            const c = el.getBoundingClientRect();
-            if (c.width === 0 || c.height === 0 || el.closest('[hidden]')) continue;
-            if (c.left < x.left - 0.5 || c.right > x.right + 0.5) { out.push(`${wrap.dataset.dockWrap}: ${el.tagName} taşar`); break; }
-          }
+      const barBottom = await page.getByTestId('chart-topbar').evaluate(e => e.getBoundingClientRect().bottom);
+      expect(barBottom, 'üstteki tuşların alt kenarı').toBeLessThanOrEqual(MAX_CHART_TOP);
+      // Üstteki her öğe kendi sırasının içinde (formasyon sırası kendi içinde kayar: onun kutusu sayılır)
+      const bad = await page.getByTestId('chart-topbar').evaluate(bar => {
+        const b = bar.getBoundingClientRect(), out: string[] = [];
+        for (const el of bar.querySelectorAll<HTMLElement>('button, input, [role=combobox]')) {
+          const c = (el.closest<HTMLElement>('[data-testid=formation-forms]') ?? el).getBoundingClientRect();
+          if (c.width === 0 || c.height === 0) continue;
+          if (c.left < b.left - 0.5 || c.right > b.right + 0.5 || c.top < b.top - 0.5 || c.bottom > b.bottom + 0.5) out.push(el.getAttribute('aria-label') ?? el.tagName);
         }
         return out;
       });
       expect(bad).toEqual([]);
-      const covered = await page.getByTestId('dock-account').evaluate(a => {
+      const account = page.getByRole('combobox', { name: msg('account.select.aria') });
+      const covered = await account.evaluate(a => {
         const c = a.getBoundingClientRect(), y = c.top + c.height / 2;
         return [c.left + 2, c.right - 2].map(x => { const e = document.elementFromPoint(x, y); return !e || !a.contains(e); });
       });
-      expect(covered, 'hesap çapasının [sol, sağ] kenarı örtülü').toEqual([false, false]);
+      expect(covered, 'hesap seçicinin [sol, sağ] kenarı örtülü').toEqual([false, false]);
       // Hesap menüsü kesilmeden açılır: listenin alt kenarı üstte durur ve pencerenin içinde kalır
       await page.getByRole('combobox', { name: msg('account.select.aria') }).click();
       const list = page.getByRole('listbox').first();
@@ -138,12 +139,7 @@ for (const [w, h] of [[667, 375], [740, 360], [812, 375], [844, 390], [932, 430]
       expect(lb.y + lb.height, 'hesap listesi pencerenin içinde').toBeLessThanOrEqual(h);
       expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[role=listbox]') !== null, { x: lb.x + lb.width / 2, y: lb.y + lb.height - 4 }), 'hesap listesinin alt kenarı üstte').toBe(true);
       await page.keyboard.press('Escape');
-      // 667 px'te Zeitraum, Formasyon eylemleri (data-keep) yüzünden ok menüsüne girer: o zaman menüdeki düğmeden açılır
-      let trigger = page.getByTestId('range-trigger').first();
-      if (!(await trigger.isVisible())) {
-        await pkg(page, 'actions').getByTestId('dock-more').click();
-        trigger = page.getByTestId('dock-more-menu').getByTestId('range-trigger');
-      }
+      const trigger = page.getByTestId('range-trigger').first();
       await trigger.click();
       // Dış panel (kayan kutu) pencerenin içinde kalır; içerik 490 px yüksekliğinde, panel içinde kayar
       const panel = page.getByTestId('range-panel').locator('xpath=ancestor::*[contains(@class,"z-50")][1]');
@@ -172,16 +168,17 @@ const visibleItems = (page: Page, id: string) => page.locator(`[data-dock-pkg="$
   return { items: items.length, keptVisible: items.every(i => i.hasAttribute('data-keep') || i.querySelector('[data-keep]') !== null), arrow: !(content.querySelector<HTMLElement>('[data-dock-more]')?.hidden ?? true) };
 });
 
-test('580 × 375 Formation: Satır 1 taşmaz, Ürün kutusu açığı kadar daralır, çapa 812 px ile aynı genişlikte', { tag: BOTH }, async ({ page }) => {
+test('656 × 800, Satır 1\'de dört paket: Satır 1 taşmaz, Ürün kutusu açığı kadar daralır, çapa 812 px ile aynı genişlikte', { tag: BOTH }, async ({ page }) => {
   const loops: string[] = [];
   page.on('console', m => { if (m.text().includes('ResizeObserver loop')) loops.push(m.text()); });
   page.on('pageerror', e => { if (e.message.includes('ResizeObserver loop')) loops.push(e.message); });
-  await page.setViewportSize({ width: 812, height: 375 });
+  // 640 px altı telefon çerçevesidir (UI-39): üç paketle satır orada artık sıkışmaz, bu yüzden Düzen paketi de Satır 1'de
+  await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({ version: 1, dockLayout: { row1: ['symbol', 'account', 'actions', 'edit'], row2: ['timeframes', 'formations'], bottom: ['view', 'indicators', 'window'], free: {}, pos: {} } })), storageKey);
+  await page.setViewportSize({ width: 812, height: 800 });
   await go(page, FORMATION);
   const anchor812 = (await page.getByTestId('dock-account').boundingBox())!.width;
   expect(await boxWidth(page)).toBe(176);
-  // Seitenleiste şeridi U4-4b'de kalktı (40 px): satır 627 px'te hâlâ sığıyor (kutu 176), Ürün kutusu 580 px'te daralır (eskiden 620)
-  await page.setViewportSize({ width: 580, height: 375 });
+  await page.setViewportSize({ width: 656, height: 800 });
   await expect.poll(async () => (await boxWidth(page)) < 176).toBe(true);
   const measure = () => row(page, 'row1').evaluate(r => ({ scroll: r.scrollWidth, client: r.clientWidth, row: r.getBoundingClientRect().width, sum: [...r.querySelectorAll(':scope > [data-dock-wrap]')].reduce((s, w) => s + w.getBoundingClientRect().width, 0), n: r.querySelectorAll(':scope > [data-dock-wrap]').length }));
   // Yerleşim yaklaşık bir saniyede oturur (kutu önce 158, sonra 174 px): oturmuş durum ölçülür
@@ -201,12 +198,12 @@ test('580 × 375 Formation: Satır 1 taşmaz, Ürün kutusu açığı kadar dara
   });
   expect(covered).toEqual([false, false]);
   // 812 px'e geri: Ürün kutusu 176'ya döner (yeniden yüklemeden)
-  await page.setViewportSize({ width: 812, height: 375 });
+  await page.setViewportSize({ width: 812, height: 800 });
   await expect.poll(() => boxWidth(page)).toBe(176);
   expect(loops, 'ResizeObserver loop uyarısı').toEqual([]);
 });
 
-for (const [w, h] of [[720, 800], [740, 360], [812, 375], [1024, 800], [1440, 900]] as const) {
+for (const [w, h] of [[720, 800], [740, 500], [812, 500], [1024, 800], [1440, 900]] as const) {
   for (const [name, url] of MODES) {
     test(`Ürün kutusu ${w} × ${h} ${name}: tam 176 px, sembol seçici kutuyu doldurur`, { tag: BOTH }, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
@@ -220,27 +217,40 @@ for (const [w, h] of [[720, 800], [740, 360], [812, 375], [1024, 800], [1440, 90
   }
 }
 
-// --- 30rem sınırı: kap genişliği 479 px telefon, 480 px paket düzeni ---
+// --- Sınır: 639 px telefon çerçevesi, 640 px paket düzeni; yatayda 480 px telefon, 481 px paket düzeni (UI-39) ---
 for (const [name, url] of MODES) {
-  test(`30rem sınırı ${name}: kap 479 px sabit telefon düzeni, 480 px paket düzeni (yatay yükseklik)`, { tag: BOTH }, async ({ page }) => {
-    await page.setViewportSize({ width: 600, height: 375 });
+  test(`Telefon sınırı ${name}: 639 px ve 480 px yükseklik telefon düzeni, 640 px ve 481 px yükseklik paket düzeni`, { tag: BOTH }, async ({ page }) => {
+    await page.setViewportSize({ width: 639, height: 800 });
     await go(page, url);
-    const pad = await page.evaluate(() => innerWidth - document.querySelector('[data-testid="formation-main"]')!.getBoundingClientRect().width);
+    for (const [w, h, phone] of [[639, 800, true], [640, 800, false], [812, 480, true], [812, 481, false]] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      await (phone ? expectPhone : expectPackages)(page, `${w} × ${h}`);
+      expect(await scrollW(page)).toBeLessThanOrEqual(w);
+    }
+  });
+
+  // Kabın 30rem sınırı kalır: 640 px ve üstünde ona yalnız büyük yazıyla varılır (24 px: 30rem = 720 px)
+  test(`30rem sınırı ${name}, 24 px yazı: kap 719 px sabit düzen, 720 px paket düzeni`, { tag: BOTH }, async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 800 });
+    await go(page, url);
+    await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; });
     const container = () => page.evaluate(() => document.querySelector('[data-testid="formation-main"]')!.getBoundingClientRect().width);
-    await page.setViewportSize({ width: Math.round(479 + pad), height: 375 });
-    await expect.poll(container).toBe(479);
-    await expectPhone(page, '479');
-    expect(await scrollW(page)).toBeLessThanOrEqual(479 + pad);
-    await page.setViewportSize({ width: Math.round(480 + pad), height: 375 });
-    await expect.poll(container).toBe(480);
-    await expectPackages(page, '480');
-    expect(await scrollW(page)).toBeLessThanOrEqual(480 + pad);
+    const pad = 800 - await container();
+    await page.setViewportSize({ width: Math.round(719 + pad), height: 800 });
+    await expect.poll(container).toBe(719);
+    await expectPhone(page, '719');
+    expect(await scrollW(page)).toBeLessThanOrEqual(719 + pad);
+    await page.setViewportSize({ width: Math.round(720 + pad), height: 800 });
+    await expect.poll(container).toBe(720);
+    await expectPackages(page, '720');
+    expect(await scrollW(page)).toBeLessThanOrEqual(720 + pad);
   });
 }
 
 // --- Dokunmatik: CDP Input.dispatchTouchEvent (fare olayları değil) ---
 test.describe('dokunmatik', () => {
-  test.use({ viewport: { width: 812, height: 375 }, hasTouch: true });
+  // Tablet boyutu: telefonda (UI-39) sürüklenecek paket yok
+  test.use({ viewport: { width: 812, height: 600 }, hasTouch: true });
   type Pt = { x: number; y: number };
   const touch = async (cdp: CDPSession, points: Pt[]) => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [points[0]] });
@@ -309,7 +319,7 @@ test.describe('dokunmatik', () => {
   });
 
   // A5.4.1: dokunma dikdörtgeni başka paketin etkileşimli öğesine binmez; kendi paketinin ilk öğesine binişi ölçülen değerde durur
-  for (const [w, h] of [[667, 375], [740, 360], [812, 375]] as const) {
+  for (const [w, h] of [[667, 500], [740, 500], [812, 500]] as const) {
     for (const [name, url] of MODES) {
       test(`(f) ${w} × ${h} ${name}: tutamak dokunma dikdörtgeni başka paketin etkileşimli öğesine binmez`, { tag: BOTH }, async ({ page }) => {
         await page.setViewportSize({ width: w, height: h });

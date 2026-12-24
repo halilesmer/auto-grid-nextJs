@@ -27,6 +27,16 @@ async function noOverflow(page: Page) {
   expect(size.scrollHeight).toBeLessThanOrEqual(size.innerHeight);
 }
 
+/** Telefon (UI-39): der Chart füllt genau die Fläche zwischen den vier Leisten, ohne Lücke und ohne Überdeckung */
+async function fillsPhoneFrame(page: Page) {
+  const rect = (id: string) => page.getByTestId(id).evaluate(el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; });
+  const top = await rect('chart-topbar'), left = await rect('phone-left'), right = await rect('phone-right'), bottom = await rect('phone-bottom');
+  await expect.poll(async () => {
+    const c = await rect('analysis-chart');
+    return Math.max(Math.abs(c.left - left.right), Math.abs(c.right - right.left), Math.abs(c.top - top.bottom), Math.abs(c.bottom - bottom.top));
+  }, { message: 'Abstand zwischen Chart und Leisten' }).toBeLessThanOrEqual(1);
+}
+
 for (const viewport of VIEWPORTS) {
   test.describe(`UI-10 ${viewport.width} px`, () => {
     test.use({ viewport });
@@ -49,6 +59,8 @@ for (const viewport of VIEWPORTS) {
       const surface = await page.getByTestId('formation-surface').boundingBox();
       const box = await chart.boundingBox();
       expect(surface && box).toBeTruthy();
+      if (viewport.width < 640) await fillsPhoneFrame(page);
+      else {
       // links bleibt die 52 px breite Zeichenleiste (Entwurf)
       expect(box!.width).toBeGreaterThanOrEqual(surface!.width - 52 - 2);
       // Chart plus Reserven (Werkzeugkarte, zugeklappte Setup-Karte) füllen die Fläche unter der Kopfleiste (UI-12).
@@ -62,12 +74,13 @@ for (const viewport of VIEWPORTS) {
       expect(vars.floating).toBeLessThanOrEqual(cardHeight + 4 + 4);
       const reserve = vars.workspace + vars.floating;
       expect(box!.height + reserve).toBeGreaterThanOrEqual(surface!.height - 2);
+      }
 
       // Kopfleiste: Symbol, Zeiteinheit, Bereich; die Setup-Schalter stehen im Menü „Ebenen“ (keine Legendenzeile mehr)
       const topbar = page.getByTestId('chart-topbar');
       await expect(topbar.getByTestId('formation-symbol')).toBeVisible();
       await expect(topbar.getByTestId('timeframe-H1')).toBeVisible();
-      await expect(topbar.getByTestId('range-trigger')).toBeVisible();
+      await expect((viewport.width < 640 ? page : topbar).getByTestId('range-trigger')).toBeVisible();
       await expect(topbar.getByTestId('chart-key')).toHaveCount(0);
       await page.getByTestId('layers-button').click();
       await expect(page.getByTestId('layers-menu').getByTestId('layers-group-setup').getByRole('switch')).toHaveCount(7);
@@ -101,17 +114,18 @@ for (const viewport of VIEWPORTS) {
       await noOverflow(page);
       // The open panel narrows the chart (1107-A21.22): close it again, the checks below are about the full-width bar
       if (await page.getByTestId('chart-rail').isVisible()) await page.getByTestId('chart-rail-card').click();
-      else await noSetupCard.getByRole('button', { name: msg('chart.card.collapse'), exact: true }).click();
+      else await noSetupCard.getByRole('button', { name: msg(viewport.width < 640 ? 'chart.card.close' : 'chart.card.collapse'), exact: true }).click();
 
       const surface = await page.getByTestId('formation-surface').boundingBox();
       const box = await chart.boundingBox();
       expect(surface && box).toBeTruthy();
+      if (viewport.width < 640) await fillsPhoneFrame(page);
       // links bleibt die 52 px breite Zeichenleiste (Entwurf)
-      expect(box!.width).toBeGreaterThanOrEqual(surface!.width - 52 - 2);
+      else expect(box!.width).toBeGreaterThanOrEqual(surface!.width - 52 - 2);
 
       const topbar = page.getByTestId('chart-topbar');
       await expect(topbar.getByTestId('timeframe-H1')).toBeVisible();
-      await expect(topbar.getByTestId('range-trigger')).toBeVisible();
+      await expect((viewport.width < 640 ? page : topbar).getByTestId('range-trigger')).toBeVisible();
       // Seit UI-23 hat die Kopfleiste keine Reiter Chart/Statistik mehr; die Statistik ist ein Menüpunkt (/stats)
       await expect(topbar.getByRole('tab')).toHaveCount(0);
     });

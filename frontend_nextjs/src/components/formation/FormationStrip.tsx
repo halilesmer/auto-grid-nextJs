@@ -135,7 +135,7 @@ export function FormationStripCard({ symbol, rows, totals, onPick, onClose, anch
     return () => document.removeEventListener('pointerdown', down);
   }, [anchorRef, onClose]);
   return (
-    <section ref={cardRef} style={pos ? { left: pos.left, top: pos.top, maxHeight: `calc(100vh - ${pos.top}px - 12px)` } : { visibility: 'hidden' }} aria-label={t('formation.strip.title', { symbol })} data-testid="formation-strip-card" className="fixed z-50 w-max max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-border bg-card text-card-foreground shadow-xl">
+    <section ref={cardRef} style={pos ? { left: pos.left, top: pos.top, maxHeight: `calc(100vh - ${pos.top}px - 12px)` } : { visibility: 'hidden' }} aria-label={t('formation.strip.title', { symbol })} data-testid="formation-strip-card" className="fixed z-50 phone:z-[56] w-max max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-border bg-card text-card-foreground shadow-xl">
       <header className="flex items-center justify-between gap-6 border-b border-border px-4 py-2">
         <span className="text-sm"><b>{symbol}</b> <span className="text-muted-foreground">· {t('formation.strip.button')}</span></span>
         <Tooltip content={t('formation.strip.close.hint')} role="presentation">

@@ -120,6 +120,8 @@ for (const width of [1280, 375]) {
     await page.goto(URL);
     await drawFib(page);
     await page.setViewportSize({ width, height: width === 375 ? 812 : 1000 });
+    // Telefon-Anordnung (UI-39): die in der breiten Ansicht offene Karte liegt dort über der unteren Leiste; X schließt sie
+    if (width === 375) await page.getByTestId('chart-floating-card').getByRole('button', { name: msg('chart.card.close'), exact: true }).click();
     const panel = await openDrawings(page);
     await panel.getByTestId('drawing-objects').getByRole('button', { name: msg('cw.tool.fib-retracement'), exact: true }).click();
     await panel.getByTestId('fib-open-settings').click();

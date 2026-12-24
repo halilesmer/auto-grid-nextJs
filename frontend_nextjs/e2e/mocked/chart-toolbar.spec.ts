@@ -176,7 +176,8 @@ for (const width of [1440, 375]) for (const theme of ['light', 'dark']) {
     await page.addInitScript(value => localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
     await page.goto(URL);
     const rail = page.getByTestId('drawing-toolbar'); await expect(rail).toBeVisible();
-    await expect(rail).toHaveCSS('width', '52px');
+    // Telefon-Anordnung (UI-39): Spalte von 60 px mit Rand, die Tasten tragen Namen
+    await expect(rail).toHaveCSS('width', width === 375 ? '59px' : '52px');
     const trigger = page.getByRole('button', { name: msg('cw.rail.fibMenu'), exact: true });
     await trigger.focus(); await page.keyboard.press('Enter'); await page.keyboard.press('ArrowDown');
     await expect(page.getByTestId('tool-gann-fan')).toBeFocused();
@@ -185,7 +186,7 @@ for (const width of [1440, 375]) for (const theme of ['light', 'dark']) {
     await page.getByRole('button', { name: msg('cw.rail.fibMenu'), exact: true }).click();
     await expect(page.getByTestId('tool-fib-retracement')).toBeVisible();
     const bounds = await page.getByTestId('tool-fib-retracement').boundingBox();
-    expect(bounds?.x).toBeGreaterThanOrEqual(52);
+    expect(bounds?.x).toBeGreaterThanOrEqual(width === 375 ? 59 : 52);
     expect((bounds?.x ?? 0) + (bounds?.width ?? 0)).toBeLessThanOrEqual(width);
     await page.screenshot({ path: test.info().outputPath(`toolbar-${width}-${theme}.png`) });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

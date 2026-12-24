@@ -10,6 +10,7 @@ import { Combobox, ComboboxAutocomplete } from '@/components/ui/combobox';
 import { InfoHint, Tooltip } from '@/components/ui/tooltip';
 import { useFavorites } from '@/hooks/useFavorites';
 import { useSymbolDetails } from '@/hooks/useSymbolDetails';
+import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
 import { useBarLoading } from '@/components/chart-page/ChartTopBarLoading';
 import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
@@ -17,6 +18,8 @@ import type { SymbolDetail } from '@/store/types';
 
 // Das Eingabefeld-Aussehen von .input-s wird für die flachen Leisten-Knöpfe bewusst überschrieben.
 const flatTrigger = 'h-[30px]! min-h-0! border-0! bg-transparent! px-2! text-xs! shadow-none! hover:bg-accent!';
+/** Telefon-Anordnung (UI-39): 34 px hohe Taste mit Rahmen */
+const phoneTrigger = 'h-[34px]! min-h-0! rounded-lg! border! border-border! bg-muted! text-[10px]! shadow-none!';
 const popup = 'min-w-60 [&_input]:text-xs [&_li]:text-xs';
 
 /** Fahne wie bei TradingView: Klick setzt oder entfernt den Favoriten, ohne das Produkt zu wählen oder die Liste zu schließen. */
@@ -58,7 +61,7 @@ function SymbolSearch({ value, details, favorites, onChange, onRestore, onAlarmM
   onAlarmMenu: (symbol: string, event: MouseEvent) => void;
   hasAlarm: (symbol: string) => boolean;
 }) {
-  const t = useT();
+  const t = useT(), phone = useInPhoneFrame();
   const [text, setText] = useState(value);
   const query = text.trim().toLowerCase();
   const items = useMemo(
@@ -112,7 +115,7 @@ function SymbolSearch({ value, details, favorites, onChange, onRestore, onAlarmM
         emptyMessage={t('zone.symbol.empty')}
         placeholder={t('zone.symbol.placeholder')}
         aria-label={t('formation.symbol')}
-        className={cn(flatTrigger, 'rounded-full! bg-accent! pl-3! pr-7! font-mono font-semibold placeholder:font-sans placeholder:font-normal')}
+        className={cn(phone ? cn(phoneTrigger, 'pl-2! pr-6!') : cn(flatTrigger, 'rounded-full! bg-accent! pl-3! pr-7!'), 'font-mono font-semibold placeholder:font-sans placeholder:font-normal')}
       />
     </>
   );
@@ -126,6 +129,8 @@ export function FormationSymbolSelect({ accountId, value, onChange, className }:
   className?: string;
 }) {
   const t = useT();
+  // Telefon-Anordnung (UI-39): der Favorit hat eine eigene Taste daneben (PhoneFavorite), an der Stelle der Fahne steht das (i)
+  const phone = useInPhoneFrame();
   const details = useSymbolDetails(accountId);
   const favorites = useFavorites(accountId);
   const alarmMenu = useSymbolAlarmMenu(accountId);
@@ -134,7 +139,7 @@ export function FormationSymbolSelect({ accountId, value, onChange, className }:
   const current = details[(value ?? '').toUpperCase()]?.name ?? value ?? '';
 
   return (
-    <div className={cn('flex min-w-0 flex-1 items-center gap-1 @max-[30rem]/formation-main:w-34 @max-[30rem]/formation-main:max-w-[42%] @max-[30rem]/formation-main:flex-none lg:w-44 lg:flex-none', className)}>
+    <div className={phone ? 'relative flex min-w-0 flex-1 items-center' : cn('flex min-w-0 flex-1 items-center gap-1 @max-[30rem]/formation-main:w-34 @max-[30rem]/formation-main:max-w-[42%] @max-[30rem]/formation-main:flex-none lg:w-44 lg:flex-none', className)}>
       {/* Der Hinweis sitzt am (i): ein Tooltip am Eingabefeld läge beim Tippen über der Liste */}
       <div
         className="relative min-w-0 flex-1 [&_[data-slot=autocomplete-content]]:right-auto [&_[data-slot=autocomplete-content]]:min-w-60"
@@ -160,13 +165,13 @@ export function FormationSymbolSelect({ accountId, value, onChange, className }:
           hasAlarm={alarmMenu.has}
         />
         {alarmMenu.node}
-        {value && details[value.toUpperCase()] && (
+        {!phone && value && details[value.toUpperCase()] && (
           <span className="absolute right-2.5 top-1/2 -translate-y-1/2">
             <FavoriteFlag symbol={current} active={favorites.isFavorite(current)} onToggle={() => favorites.toggle(current)} />
           </span>
         )}
       </div>
-      <InfoHint hint={t('formation.symbol.hint')} />
+      {phone ? <span className="absolute right-1 top-1/2 -translate-y-1/2"><InfoHint hint={t('formation.symbol.hint')} /></span> : <InfoHint hint={t('formation.symbol.hint')} />}
     </div>
   );
 }
@@ -180,7 +185,7 @@ export function FormationAccountSelect({ accounts, value, onChange, className, l
   value: string | null;
   onChange: (id: string) => void;
 }) {
-  const t = useT();
+  const t = useT(), phone = useInPhoneFrame();
   const barLoading = useBarLoading(loading);
   const env = accounts.find((account) => String(account.id) === value)?.env_type;
   if (barLoading) {
@@ -193,8 +198,8 @@ export function FormationAccountSelect({ accounts, value, onChange, className, l
     );
   }
   return (
-    <Tooltip content={t('account.label.hint')} className={cn('min-w-0 flex-1 lg:w-44 lg:flex-none', className)}>
-      <div className="flex w-full min-w-0 items-center gap-1">
+    <Tooltip content={t('account.label.hint')} className={phone ? cn('min-w-0', value ? 'w-[72px] shrink-0 short:min-[640px]:w-32' : 'flex-1') : cn('min-w-0 flex-1 lg:w-44 lg:flex-none', className)}>
+      <div className="relative flex w-full min-w-0 items-center gap-1">
         <div className="min-w-0 flex-1">
           <Combobox
             items={accounts}
@@ -207,13 +212,13 @@ export function FormationAccountSelect({ accounts, value, onChange, className, l
             placeholder={t('account.select.placeholder')}
             searchPlaceholder={t('account.select.search')}
             emptyMessage={t('account.select.empty')}
-            className={flatTrigger}
-            popupClassName={popup}
+            className={phone ? cn(phoneTrigger, 'gap-0.5! px-1.5!', env && 'pb-3.5!') : flatTrigger}
+            popupClassName={phone ? cn(popup, value && 'left-auto') : popup}
             aria-label={t('account.select.aria')}
           />
         </div>
         {env && (
-          <span className={cn('shrink-0 rounded px-1 text-[10px] font-semibold leading-[14px]', env === 'LIVE' ? 'bg-danger/15 text-danger' : 'bg-info/15 text-info')} data-testid="formation-account-env">
+          <span className={cn('shrink-0 rounded px-1 font-semibold', phone ? 'pointer-events-none absolute bottom-1 left-1.5 text-[8px] leading-[11px]' : 'text-[10px] leading-[14px]', env === 'LIVE' ? 'bg-danger/15 text-danger' : 'bg-info/15 text-info')} data-testid="formation-account-env">
             {env}
           </span>
         )}

@@ -3,6 +3,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Clock, X } from 'lucide-react';
+import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
+import { PHONE_BUTTON, PhoneFace } from '@/components/chart-page/phone/PhoneButton';
 import { Button } from '@/components/ui/button';
 import { InputField } from '@/components/ui/InputField';
 import { useFormat, useT, type MessageKey } from '@/i18n';
@@ -65,6 +67,7 @@ export function FormationAsOf({ pastAt, now, onChange, float = false, disabledHi
   const t = useT();
   const format = useFormat();
   const compact = useCompact();
+  const phone = useInPhoneFrame();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'live' | 'past'>('live');
   const [date, setDate] = useState('');
@@ -156,11 +159,11 @@ export function FormationAsOf({ pastAt, now, onChange, float = false, disabledHi
   const id = float ? 'formation-asof-float' : 'formation-asof';
 
   return (
-    <div className={cn('pointer-events-auto relative flex shrink-0 items-center gap-1', !float && '@min-[91rem]/formation-main:@max-[106rem]/formation-main:hidden', float && 'hidden @min-[91rem]/formation-main:@max-[106rem]/formation-main:flex')} ref={root} data-testid={float ? 'formation-asof-root-float' : 'formation-asof-root'}>
+    <div className={cn('pointer-events-auto relative flex shrink-0 items-center gap-1', !float && !phone && '@min-[91rem]/formation-main:@max-[106rem]/formation-main:hidden', float && 'hidden @min-[91rem]/formation-main:@max-[106rem]/formation-main:flex')} ref={root} data-testid={float ? 'formation-asof-root-float' : 'formation-asof-root'}>
       <Button
-        size="sm"
+        size={phone ? 'xs' : 'sm'}
         variant="outline"
-        className={cn('gap-1.5 px-2 sm:h-7', past && 'border-warning/50 bg-warning/10 text-warning hover:bg-warning/15')}
+        className={cn(phone ? PHONE_BUTTON.text : 'gap-1.5 px-2 sm:h-7', past && 'border-warning/50 bg-warning/10 text-warning hover:bg-warning/15')}
         hint={disabledHint ?? t('formation.asof.menu.hint')}
         disabled={disabledHint !== undefined}
         aria-label={pastAt === null ? t('formation.asof.live') : t('formation.asof.chip', { time: format.mt5DateTime(pastAt) })}
@@ -171,12 +174,14 @@ export function FormationAsOf({ pastAt, now, onChange, float = false, disabledHi
         data-state={past ? 'past' : 'live'}
         onClick={toggle}
       >
-        {pastAt === null ? (
+        {phone && <PhoneFace id="live" icon={<Clock aria-hidden="true" />} text={pastAt === null ? undefined : <span data-testid="formation-asof-text-short">{shortAt(pastAt)}</span>} />}
+        {!phone && pastAt === null && (
           <>
             <span className="size-2 rounded-full bg-success shadow-[0_0_0_3px] shadow-success/20" aria-hidden="true" />
             <span className="sr-only @min-[106rem]/formation-main:not-sr-only">{t('formation.asof.live')}</span>
           </>
-        ) : (
+        )}
+        {!phone && pastAt !== null && (
           <>
             <Clock size={13} aria-hidden="true" />
             <span className="hidden tabular-nums @min-[106rem]/formation-main:inline" data-testid="formation-asof-text">{t('formation.asof.chip', { time: format.mt5DateTime(pastAt) })}</span>

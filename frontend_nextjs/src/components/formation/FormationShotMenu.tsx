@@ -3,6 +3,8 @@
 import { useState, useSyncExternalStore } from 'react';
 import { Camera, Copy, Download, Loader2 } from 'lucide-react';
 import { toast } from '@/components/ui/animated-toast';
+import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
+import { PHONE_BUTTON, PhoneFace } from '@/components/chart-page/phone/PhoneButton';
 import { DropdownMenu, DropdownMenuGroup, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { useT } from '@/i18n';
 
@@ -20,7 +22,7 @@ export function FormationShotMenu({ ready, makeImage, fileName, disabledHint }: 
   /** Gesetzt: der Knopf ist aus (z. B. Zeiteinheit ohne Formationssuche) und der Hinweis nennt den Grund */
   disabledHint?: string;
 }) {
-  const t = useT();
+  const t = useT(), phone = useInPhoneFrame();
   const [busy, setBusy] = useState(false);
   // Die Fähigkeit hängt vom Browser ab: serverseitig gilt „nein“, im Browser der echte Wert
   const copySupported = useSyncExternalStore(noSubscription, canCopyImage, () => false);
@@ -53,17 +55,18 @@ export function FormationShotMenu({ ready, makeImage, fileName, disabledHint }: 
 
   const copy = (image: Promise<Blob>) => navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
 
+  const icon = busy ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />;
   return (
     <DropdownMenu
       label={t('formation.shot.menu')}
       hint={disabledHint ?? t(ready ? 'formation.shot.menu.hint' : 'formation.shot.menu.empty.hint')}
-      icon={busy ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />}
+      icon={phone ? <PhoneFace id="image" icon={icon} /> : icon}
       variant="ghost"
-      size="icon-sm"
+      size={phone ? 'xs' : 'icon-sm'}
       align="left"
-      className="max-lg:mr-1"
+      className={phone ? undefined : 'max-lg:mr-1'}
       panelClassName="w-60"
-      triggerProps={{ disabled: disabledHint !== undefined || !ready || busy, 'data-testid': 'formation-shot', 'data-keep': '' }}
+      triggerProps={{ ...(phone ? { className: PHONE_BUTTON.text } : {}), disabled: disabledHint !== undefined || !ready || busy, 'data-testid': 'formation-shot', 'data-keep': '' }}
     >
       <DropdownMenuGroup>
         <DropdownMenuItem icon={<Download size={14} />} hint={t('formation.shot.download.hint')} data-testid="formation-shot-download" onSelect={() => run(download, 'formation.shot.saved')}>

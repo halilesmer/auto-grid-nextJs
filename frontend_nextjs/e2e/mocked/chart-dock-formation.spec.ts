@@ -55,8 +55,8 @@ test('Formasyonları Satır 1\'e sürükle, yeniden yükle: yer korunur', { tag:
 
 test('Dar pencerede sığmayan formasyonlar ok menüsünde; seçili olan satırda kalır, menüden seçim değişir', { tag: '@UI-17' }, async ({ page, worker }) => {
   void worker;
-  // 520 px'te Satır 2 taşar: 9 zaman dilimi 367 px tutar, formasyonlar paketinin oku şerit altında kalır; 560 px
-  await page.setViewportSize({ width: 560, height: 800 });
+  // 640 px: paket düzeninin en dar penceresi (UI-39); 9 zaman dilimi ~400 px tutar, formasyonlar taşar
+  await page.setViewportSize({ width: 640, height: 800 });
   await open(page);
   // Die Formations-Knöpfe (nur Formen mit Treffer) und damit der Pfeil kommen erst mit dem Ende der Suche. Die kalte Suche über die Mock-Kerzen
   // (D1, H4, H1, M15) dauert im Node-Lauf rund 10 s; unter Last (3 Worker) lag sie über den 7 s der Erwartung (1123-A15, gemessen: nach dem Ende
@@ -81,7 +81,7 @@ test('Dar pencerede sığmayan formasyonlar ok menüsünde; seçili olan satırd
 test('Satır 2 içeriği, satırın dolgusunu (içerik kutusunu) aşmaz; sığmayan düğme ok menüsüne geçer', { tag: '@UI-17' }, async ({ page, worker }) => {
   void worker;
   // Sığdırma satırın dolgu dahil genişliğiyle karşılaştırırsa, son paket sağ dolguya (px-2 = 8 px) taşar; ölçü içerik kutusudur
-  await page.setViewportSize({ width: 640, height: 800 });
+  await page.setViewportSize({ width: 720, height: 800 });
   await open(page);
   const overflow = () => page.evaluate(() => {
     const r = document.querySelector<HTMLElement>('[data-testid="dock-row-row2"]')!, cs = getComputedStyle(r);
@@ -89,7 +89,7 @@ test('Satır 2 içeriği, satırın dolgusunu (içerik kutusunu) aşmaz; sığma
     const kids = [...r.children].filter(c => (c as HTMLElement).matches('.dock-wrap:not(.dock-src)'));
     return Math.max(...kids.map(k => k.getBoundingClientRect().right)) - content;
   });
-  for (let w = 640; w >= 560; w -= 4) {
+  for (let w = 720; w >= 640; w -= 4) {
     await page.setViewportSize({ width: w, height: 800 });
     await page.waitForTimeout(150);
     await expect.poll(overflow, { message: `genişlik ${w}`, timeout: 3000 }).toBeLessThanOrEqual(0.5);

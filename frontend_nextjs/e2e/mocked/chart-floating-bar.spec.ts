@@ -32,7 +32,8 @@ async function drawFib(page: Page, phone = false) {
   const top = (await page.getByTestId('chart-topbar').boundingBox())!;
   // phone: below the strip "running search" (y 274–306 at 375 px), which stays until the search ends (1206-A16 C)
   const y1 = phone ? 320 : top.y + top.height + 90, y2 = y1 + (phone ? 65 : 160);
-  const x1 = phone ? 110 : box.x + box.width * .35, x2 = phone ? 240 : box.x + box.width * .6;
+  // phone (UI-39): the chart starts at x 60 and the latest candle is near x 180; a point right of it hides the drawing (every width, not only the phone)
+  const x1 = phone ? 80 : box.x + box.width * .35, x2 = phone ? 170 : box.x + box.width * .6;
   await page.mouse.click(x1, y1);
   await page.mouse.move((x1 + x2) / 2, (y1 + y2) / 2);
   await page.mouse.click(x2, y2);

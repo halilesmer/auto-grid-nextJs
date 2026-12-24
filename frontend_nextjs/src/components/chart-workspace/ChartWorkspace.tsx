@@ -33,7 +33,10 @@ import { IndicatorDialog } from './IndicatorDialog';
 import { IndicatorLegend, indicatorNames, type OscillatorActions } from './IndicatorLegend';
 import { DrawingToolbar } from './DrawingToolbar';
 import { ChartGestureLayer, type ZoomSnapshot } from './ChartGestureLayer';
+import { cn } from '@/lib/utils';
 import { DockSurface } from './dock/DockSurface';
+import { PhoneSlot, useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
+import { PhoneButton } from '@/components/chart-page/phone/PhoneButton';
 import { DrawingPriorityContext, useToolGrace } from './drawingPriority';
 import { useMagnetCrosshair } from './useMagnetCrosshair';
 import { FibSettingsDialog, SaveTemplateModal } from './FibSettingsDialog';
@@ -95,6 +98,8 @@ interface Props {
 
 export function ChartWorkspace({ context, binding, interactionReady = true, bars, missing, timeframeSec, digits, until, countdownNow, priceClockOffsetSec = null, children, overlays, toolbarActions, viewActions, systemPanes, systemSeries, showRsi = true, className = '', overlayLayout = false, fullscreenOfPage = false }: Props) {
   const t = useT(), fmt = useFormat();
+  // Telefon-Anordnung (UI-39): die Werkzeuge stehen in den Leisten rund um den Chart (PhoneSlot), nicht auf ihm
+  const phone = useInPhoneFrame() && overlayLayout;
   const { confirmReset, resetDialog } = useResetConfirm();
   // Auf /chart (Formation) (overlayLayout) sind die Werkzeuge Pillen wie die Zeitrahmen-Knöpfe der Kopfleiste; „Ansicht zurücksetzen“ und „Indikatoren“ nur als Symbol
   const iconSize = overlayLayout ? 'icon-xs' : 'icon-sm';
@@ -354,8 +359,10 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
     for (const [name, url] of Object.entries(stored.images)) void decodeImage(url).then(img => { if (!disposed) { cacheImage(name, img); m.redraw(); } }).catch(() => { if (!disposed) setError('cw.imageError'); });
     current.current = m.exportJSON(); replay.current.sync(m, live.current.until); undo.current = []; redo.current = [];
     const off = [m.on('selection', ids => { setSelected([...ids]); if (ids[0]) setActiveObject(ids[0]); }), m.on('tool', setTool), m.on('visibility', visible => { const store = useChartWorkspaceStore.getState(); const a = store.appearance; if (!store.preview && a.hideDrawings !== visible) saveAppearance({ ...a, hideDrawings: visible }); }), m.on('gestureEnd', checkpoint), m.on('remove', () => queueMicrotask(() => { if (manager.current === m) checkpoint(); })), m.on('textEdit', drawing => { if (!useChartWorkspaceStore.getState().toolbar[context.key]?.locked) setEditor({ drawing, text: drawing.text ?? '' }); }), m.on('tableEdit', (drawing, cell) => { if (!useChartWorkspaceStore.getState().toolbar[context.key]?.locked) setEditor({ drawing, cell, text: drawing.style.tableCells?.[cell[0]]?.[cell[1]] ?? '' }); })];
-    const deactivate = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) { m.setTool(null); m.select([]); } };
-    const focusOut = (e: FocusEvent) => { if (e.relatedTarget && !root.current?.contains(e.relatedTarget as Node)) { m.setTool(null); m.select([]); } };
+    // Telefon (UI-39): Spalten und untere Leiste liegen außerhalb von root, gehören aber zum Arbeitsbereich
+    const inside = (n: EventTarget | null) => !!root.current?.contains(n as Node) || (n instanceof Element && n.closest('[data-phone-tools]') !== null);
+    const deactivate = (e: PointerEvent) => { if (!inside(e.target)) { m.setTool(null); m.select([]); } };
+    const focusOut = (e: FocusEvent) => { if (e.relatedTarget && !inside(e.relatedTarget)) { m.setTool(null); m.select([]); } };
     const inputFocus = (e: FocusEvent) => { if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) { m.setTool(null); m.select([]); } };
     document.addEventListener('pointerdown', deactivate, true);
     // Kütüphanede gestureStart yok: tıklama anında fare altındaki çizim seçiliyse sürükleme başlar; bırakınca (gestureEnd/pointerup) çubuk döner
@@ -575,6 +582,7 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
       {active.kind === 'table' && <><Button size="sm" hint={t('cw.tableRow.hint')} onClick={() => { manager.current?.tableOp(active.id, 'insert-row'); checkpoint(); }}>{t('cw.tableRow')}</Button><Button size="sm" hint={t('cw.tableColumn.hint')} onClick={() => { manager.current?.tableOp(active.id, 'insert-column'); checkpoint(); }}>{t('cw.tableColumn')}</Button></>}</div>
     </fieldset>}
   </div>;
+  const toggleFullscreen = () => { const target = fullscreenOfPage ? (root.current?.closest<HTMLElement>('[data-chart-page]') ?? root.current) : root.current; if (!target) return; void (document.fullscreenElement ? document.exitFullscreen() : target.requestFullscreen()).catch(() => setError('cw.drawingError')); };
   const statusStyle = appearance.statusBackground && typeof document !== 'undefined' ? { backgroundColor: withAlpha(appearance.statusColor || appearanceColors(appearance).background, appearance.opacity / 100) } : undefined;
   return <div ref={root} inert={!interactionReady} data-testid="chart-workspace" data-context={context.key} className={`${overlayLayout ? 'absolute inset-0' : 'relative isolate'} min-w-0 [&:fullscreen]:overflow-y-auto [&:fullscreen]:bg-card ${className}`} onKeyDown={e => {
     if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return;
@@ -582,7 +590,21 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); history(false); }
   }}>
     {/* Araç grupları (UI-16, 1105-A5.8): Görünüm · Göstergeler · Düzen · Pencere; yerleşim dock/ altında (DockProvider, DockSurface; UI-17) */}
-    <DockSurface host={root} symbol={context.symbol} movable={overlayLayout} bottomRef={setToolbarCard} groups={{
+    {phone ? <PhoneSlot slot="bottom" inert={!interactionReady}>
+      <div className="flex gap-1" data-testid="workspace-toolbar">
+        <PhoneButton kind="bar" id="indicators" wrapperClassName="min-w-0 flex-1 basis-0" icon={<ChartSpline aria-hidden="true" />} hint={t('cw.indicators.hint')} aria-label={t('cw.indicators')} onClick={() => setIndicatorsOpen(true)} />
+        {toolbarActions}
+        {viewActions}
+      </div>
+      <div className="flex gap-1">
+        <PhoneButton kind="bar" id="undo" wrapperClassName="min-w-0 flex-1 basis-0" icon={<Undo2 aria-hidden="true" />} hint={t(historySize.undo ? 'cw.undo.hint' : 'cw.undoEmpty.hint')} aria-label={t('cw.undo')} disabled={locked || !historySize.undo} onClick={() => history(true)} />
+        <PhoneButton kind="bar" id="redo" wrapperClassName="min-w-0 flex-1 basis-0" icon={<Redo2 aria-hidden="true" />} hint={t(historySize.redo ? 'cw.redo.hint' : 'cw.redoEmpty.hint')} aria-label={t('cw.redo')} disabled={locked || !historySize.redo} onClick={() => history(false)} />
+        {appearance.navigation && <PhoneButton kind="bar" id="resetView" wrapperClassName="min-w-0 flex-1 basis-0" icon={<Scan aria-hidden="true" />} hint={t('cw.fit.hint')} aria-label={t('cw.fit')} onClick={() => { if (binding) resetView(binding); }} />}
+        <PhoneButton kind="bar" id="settings" wrapperClassName="min-w-0 flex-1 basis-0" icon={<Settings2 aria-hidden="true" />} hint={t('cw.settings.hint')} aria-label={t('cw.settings')} data-testid="workspace-settings" onClick={() => openSettings()} />
+        {/* Ohne Vollbild-Unterstützung (iPhone) keine tote Taste: die übrigen teilen sich die Reihe */}
+        {document.fullscreenEnabled && <PhoneButton kind="bar" id="fullscreen" wrapperClassName="min-w-0 flex-1 basis-0" text={isFullscreen ? t('phone.fullscreen.exit') : undefined} icon={isFullscreen ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />} hint={t(isFullscreen ? 'analysis.chart.fullscreen.exit.hint' : 'analysis.chart.fullscreen.hint')} aria-label={t(isFullscreen ? 'analysis.chart.fullscreen.exit' : 'analysis.chart.fullscreen')} onClick={toggleFullscreen} />}
+      </div>
+    </PhoneSlot> : <DockSurface host={root} symbol={context.symbol} movable={overlayLayout} bottomRef={setToolbarCard} groups={{
       view: overlayLayout && (appearance.navigation || viewActions) ? <>
         {appearance.navigation && <Button size="icon-xs" variant="ghost" hint={t('cw.fit.hint')} aria-label={t('cw.fit')} onClick={() => { if (binding) resetView(binding); }}><Scan size={15} /></Button>}
         {viewActions}
@@ -599,13 +621,13 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
       </>,
       window: <>
         <Button size={iconSize} variant="ghost" hint={t('cw.settings.hint')} aria-label={t('cw.settings')} data-testid="workspace-settings" onClick={() => openSettings()}><Settings2 size={15} /></Button>
-        <Button size={iconSize} variant="ghost" hint={t(isFullscreen ? 'analysis.chart.fullscreen.exit.hint' : 'analysis.chart.fullscreen.hint')} aria-label={t(isFullscreen ? 'analysis.chart.fullscreen.exit' : 'analysis.chart.fullscreen')} onClick={() => { const target = fullscreenOfPage ? (root.current?.closest<HTMLElement>('[data-chart-page]') ?? root.current) : root.current; if (!target) return; void (document.fullscreenElement ? document.exitFullscreen() : target.requestFullscreen()).catch(() => setError('cw.drawingError')); }}>{isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</Button>
+        <Button size={iconSize} variant="ghost" hint={t(isFullscreen ? 'analysis.chart.fullscreen.exit.hint' : 'analysis.chart.fullscreen.hint')} aria-label={t(isFullscreen ? 'analysis.chart.fullscreen.exit' : 'analysis.chart.fullscreen')} onClick={toggleFullscreen}>{isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</Button>
       </>,
-    }} />
+    }} />}
     {(state.storageError || error) && <Alert tone="warning" title={t(state.storageError ? 'cw.storageError' : error ?? 'cw.drawingError')} />}
     <div className={overlayLayout ? 'contents' : 'relative flex min-w-0 flex-row pl-[52px]'}>
-      <div className={overlayLayout ? 'absolute inset-y-0 left-0 z-20 flex w-[52px]' : 'absolute inset-y-0 left-0 flex w-[52px]'}>
-        <DrawingToolbar tool={tool} gesture={gesture} preferences={preferences} magnet={magnet} keepDrawing={keepDrawing} drawingsVisible={appearance.hideDrawings}
+      <div className={phone ? 'contents' : cn('absolute inset-y-0 left-0 flex w-[52px]', overlayLayout && 'z-20')}>
+        <DrawingToolbar inert={!interactionReady} tool={tool} gesture={gesture} preferences={preferences} magnet={magnet} keepDrawing={keepDrawing} drawingsVisible={appearance.hideDrawings}
           favorites={state.favorites} linked={drawingKey !== context.key} linkAvailable={Boolean(context.syncIdentity)} selected={selected.length > 0} canResetZoom={zoomSnapshot !== null}
           arm={arm} setGesture={setGesture} setPreferences={setPreferences} setFavorites={state.setFavorites}
           setMagnet={value => saveAppearance({ ...appearance, magnet: value })} setKeepDrawing={() => saveAppearance({ ...appearance, keepDrawing: !keepDrawing })}
@@ -614,7 +636,7 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
           resetZoom={() => { if (!binding || !zoomSnapshot) return; binding.chart.timeScale().setVisibleLogicalRange(zoomSnapshot.logical); const scale = binding.candles.priceScale(); scale.setAutoScale(zoomSnapshot.autoScale); if (!zoomSnapshot.autoScale && zoomSnapshot.price) scale.setVisibleRange(zoomSnapshot.price); zoomActive.current = false; setZoomSnapshot(null); }} />
       </div>
       <div className={overlayLayout ? 'contents' : 'relative min-w-0 flex-1'}>
-        {(appearance.title || appearance.timeframe || (appearance.countdown && remaining !== null)) && <div style={statusStyle} className={`${overlayLayout ? 'absolute bottom-2 left-[60px] z-10 rounded bg-card' : ''} px-2 py-1 text-xs text-muted-foreground`}>{appearance.title ? context.symbol : ''}{appearance.timeframe ? ` ${TIMEFRAME_LABEL[timeframeSec] ?? fmt.number(timeframeSec)}` : ''}{appearance.countdown && remaining !== null ? ` · ${fmt.number(remaining, { maximumFractionDigits: 0 })}s` : ''}</div>}
+        {(appearance.title || appearance.timeframe || (appearance.countdown && remaining !== null)) && <div style={statusStyle} className={`${overlayLayout ? 'absolute bottom-2 left-[60px] z-10 rounded bg-card phone:bottom-auto phone:left-1 phone:top-1' : ''} px-2 py-1 text-xs text-muted-foreground`}>{appearance.title ? context.symbol : ''}{appearance.timeframe ? ` ${TIMEFRAME_LABEL[timeframeSec] ?? fmt.number(timeframeSec)}` : ''}{appearance.countdown && remaining !== null ? ` · ${fmt.number(remaining, { maximumFractionDigits: 0 })}s` : ''}</div>}
         <IndicatorLegend key={context.key} binding={binding} renderer={renderer} manager={manager} indicators={effectiveIndicators} latest={lastValues} names={names} favorites={state.favorites} sideOf={sideOf} maximizedPaneId={maximizedPaneId} alarmsAvailable={alarmsAvailable} atLimit={doc.indicators.length >= 20} overlayLayout={overlayLayout} showNames={appearance.names} showParams={appearance.params} showValues={appearance.values} lineMenuMode={appearance.lineMenu} textStyle={statusStyle} actions={oscillatorActions} systemPanes={systemModels} paneOrder={paneOrder} />
         <DrawingPriorityContext.Provider value={drawingPriority}>{children}</DrawingPriorityContext.Provider>
         {appearance.navigation && !overlayLayout && <div className="flex justify-center gap-1 py-1">{[-1, 1, 0].map(n => <Button key={n} size="sm" variant="ghost" hint={t(zoomHint(n))} onClick={() => { if (!binding) return; const scale = binding.chart.timeScale(), range = scale.getVisibleLogicalRange(); if (!n) resetView(binding); else if (range) { const mid = (range.from + range.to) / 2, half = (range.to - range.from) / (n > 0 ? 2.5 : 1.6); scale.setVisibleLogicalRange({ from: mid - half, to: mid + half }); } }}>{zoomLabel(n, t('cw.fit'))}</Button>)}</div>}

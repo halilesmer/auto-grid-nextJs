@@ -5,6 +5,18 @@
 
 /* Handy im Querformat (Höhe bis 30 rem = 480 px, Breite unter lg): die Kopfleisten der Chartseiten sind dort zwei Zeilen hoch (UI-15) */
 @custom-variant short (@media (height <= 30rem) and (width < 64rem));
+/*
+ * Telefon-Anordnung von /chart (UI-39); dieselbe Bedingung wie PHONE_LAYOUT_QUERY in src/hooks/usePhoneLayout.ts.
+ * Zwei Blöcke statt einer Media-Liste mit Komma: die Kurzform wertet nur den ersten Teil der Liste aus (gemessen 2026-12-24).
+ */
+@custom-variant phone {
+  @media (width < 640px) {
+    @slot;
+  }
+  @media (height <= 480px) and (width < 1024px) {
+    @slot;
+  }
+}
 
 /*
  * Zweizeilige Formation-Kopfleiste (UI-15, A13.7): im Querformat des Handys (wie `short`) und ab lg, solange der Container `formation-main`

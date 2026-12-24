@@ -1,6 +1,7 @@
 import { test, expect, type AppLocale } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
 import { openPageMenu } from '../fixtures/header';
+import { openAppMenu } from '../fixtures/phone';
 
 for (const appLocale of ['tr', 'en', 'de'] as AppLocale[]) {
   test.describe(appLocale, () => {
@@ -52,17 +53,22 @@ for (const appLocale of ['tr', 'en', 'de'] as AppLocale[]) {
         await page.setViewportSize({ width, height: 900 });
         // Unter lg stehen die Seitenlinks im ☰-Menü (UI-01), ab lg in der Kopfzeile
         const narrow = width < 1024;
-        await expect(page.getByTestId('nav-menu')).toBeVisible({ visible: narrow });
+        // Telefon-Anordnung (UI-39): keine App-Leiste, dieselben Links stehen hinter der Taste „Menü“
+        const phone = width === 375;
+        await expect(page.getByTestId('nav-menu')).toBeVisible({ visible: narrow && !phone });
         const workspace = (await page.getByTestId('chart-page').boundingBox())!;
         expect(workspace.y).toBe(narrow ? 0 : 56);
         expect(workspace.height).toBe(narrow ? 900 : 844);
-        const linkArea = narrow ? await openPageMenu(page) : nav;
+        if (phone) await openAppMenu(page);
+        let linkArea = nav;
+        if (phone) linkArea = page.getByTestId('app-nav');
+        else if (narrow) linkArea = await openPageMenu(page);
         await expect(linkArea.getByRole('link', { name: msg('nav.backtest', undefined, appLocale), exact: true })).toBeVisible();
         for (const link of await linkArea.locator('a').all()) {
           await expect(link.locator('span').last()).toBeVisible();
         }
         // Bei offenem ☰-Panel zählen dessen Links mit (das Panel liegt im nav-DOM)
-        const problems = await nav.evaluate((element) => {
+        const problems = await (phone ? linkArea : nav).evaluate((element) => {
           const boxes = [...element.querySelectorAll('a, button')]
             .map((control) => control.getBoundingClientRect())
             .filter((box) => box.width > 0 && box.height > 0);
@@ -83,7 +89,7 @@ for (const appLocale of ['tr', 'en', 'de'] as AppLocale[]) {
         if (appLocale === 'de' && (width === 375 || width === 1440)) {
           for (const dark of [false, true]) {
             await page.evaluate((enabled) => document.documentElement.classList.toggle('dark', enabled), dark);
-            await nav.screenshot({ path: `/tmp/grid-formation-nav-${width}-${dark ? 'dark' : 'light'}.png` });
+            await (phone ? page : nav).screenshot({ path: `/tmp/grid-formation-nav-${width}-${dark ? 'dark' : 'light'}.png` });
           }
         }
       }

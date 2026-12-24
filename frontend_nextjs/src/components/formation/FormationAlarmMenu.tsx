@@ -7,6 +7,8 @@ import { WindowGrip } from '@/components/ui/window-move';
 import { AlarmMatrix } from '@/components/formation/AlarmMatrix';
 import AnimatedTabs from '@/components/ui/animated-tabs';
 import { Button } from '@/components/ui/button';
+import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
+import { PHONE_BUTTON, PhoneFace } from '@/components/chart-page/phone/PhoneButton';
 import { DropdownMenu, useDropdownClose } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -133,6 +135,7 @@ function HistoryList({ alarm }: { alarm: Alarm }) {
 export function FormationAlarmMenu({ alarm, pastView = false, loading = false }: { alarm: Alarm; pastView?: boolean; /** Die Kontoliste lädt (1119-A19.1): auf dem Desktop blass und gesperrt */ loading?: boolean }) {
   const t = useT();
   const barLoading = useBarLoading(loading);
+  const phone = useInPhoneFrame();
   let menuHint = t(pastView ? 'formation.alarm.menu.past.hint' : 'formation.alarm.menu.hint');
   if (barLoading) menuHint = t('chart.loading.control.hint');
   const fmt = useFormat();
@@ -172,14 +175,14 @@ export function FormationAlarmMenu({ alarm, pastView = false, loading = false }:
     <DropdownMenu
       label={t('formation.alarm.menu')}
       hint={menuHint}
-      icon={icon}
+      icon={phone ? <PhoneFace id="alarm" icon={icon} /> : icon}
       variant="ghost"
-      size="icon-sm"
+      size={phone ? 'xs' : 'icon-sm'}
       align="left"
-      className="max-lg:mr-1"
+      className={phone ? undefined : 'max-lg:mr-1'}
       panelClassName="w-[970px] max-w-[calc(100vw-1rem)]"
       movableId="formation-alarm"
-      triggerProps={{ 'data-testid': 'formation-alarm', 'data-enabled': String(active), 'data-keep': '', disabled: pastView || barLoading, ...(barLoading ? { 'aria-busy': true } : {}) }}
+      triggerProps={{ ...(phone ? { className: cn(PHONE_BUTTON.top, active && 'text-primary') } : {}), 'data-testid': 'formation-alarm', 'data-enabled': String(active), 'data-keep': '', disabled: pastView || barLoading, ...(barLoading ? { 'aria-busy': true } : {}) }}
     >
       <div className={cn('flex flex-col gap-3 p-3', rest === null && 'lg:h-[min(720px,calc(100dvh-11rem))]')} data-testid="formation-alarm-panel" onScrollCapture={revealScrollbar}>
         <div className="flex flex-col gap-0.5">

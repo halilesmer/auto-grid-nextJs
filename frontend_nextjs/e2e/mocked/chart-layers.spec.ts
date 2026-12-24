@@ -112,14 +112,20 @@ test.describe('UI-11 schmale Breite', () => {
       void worker;
       // The rule is about the chart width: the side bar of the one chart starts open from 1024 px and takes 288 px, so it is closed here
       await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' })));
-      for (const [width, narrow] of [[375, true], [1440, false]] as const) {
+      for (const [width, narrow] of [[375, true], [720, true], [1440, false]] as const) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(url);
         await expect(page.getByTestId('analysis-chart')).toHaveAttribute('data-system-panes', '2');
         const box = (id: string) => page.getByTestId(id).boundingBox().then(b => b!);
         const bottomOf = async (id: string) => { const b = await box(id); return b.y + b.height; };
         const workspaceBottom = await bottomOf('chart-workspace');
-        if (narrow) {
+        if (width === 375) {
+          // Telefon-Anordnung (UI-39): unter dem Chart steht die untere Tastenleiste, die geschlossene Karte nimmt keinen Platz
+          await expect(page.getByTestId('chart-floating-card')).toHaveCount(0);
+          await expect.poll(async () => (await box('phone-bottom')).y - (await bottomOf('analysis-chart'))).toBeGreaterThanOrEqual(0);
+          expect((await box('phone-bottom')).y - (await bottomOf('analysis-chart'))).toBeLessThanOrEqual(24);
+          expect((await box('analysis-chart')).height).toBeGreaterThan(300);
+        } else if (narrow) {
           // Die Fläche endet über der Karte, die Lücke ist klein, und die Fläche ist nicht auf null gefallen
           await expect.poll(async () => (await box('workspace-toolbar')).y - (await bottomOf('analysis-chart'))).toBeGreaterThanOrEqual(0);
           // Die zugeklappte Setup-Karte hat einen eigenen Streifen über den Werkzeugen (--floating-card, UI-12)
