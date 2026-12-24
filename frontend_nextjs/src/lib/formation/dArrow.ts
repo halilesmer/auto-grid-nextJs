@@ -14,7 +14,7 @@
  * Offener Handel (alle Formationen; 1218-A6, 1222-A3): Zustand `open` mit Pfeil vom Kurs an der letzten Kerze zum Ring am Ziel, `GOAL_AHEAD_BARS` Kerzen rechts davon (`goal`), ohne Etikett.
  * Der Pfeil geht schräg (waagerecht 30 % des senkrechten Wegs) vom Kurs zum Ring (1208-A3.4).
  */
-import { ARROW_SLANT, goalSpot, openTargetOf, ringSpot } from './drawingLayout';
+import { ARROW_SLANT, goalSpot, openTargetOf, ringSpot, shortFromY, slantTo, waitsForB, type ArrowLine } from './drawingLayout';
 import { ENTRY_FIB, entryLevelOf, fibLevel, pendingEntryOf, type PendingEntry } from './entryLevel';
 import type { EntrySettings } from './entrySettings';
 import { CHAR_PX, TAG_H } from './labelFit';
@@ -31,8 +31,6 @@ export const MIN_REASON_ARROW_PX = 30;
 
 /** Regeln einer Formation, an denen der Pfeil hängt; was fehlt, bleibt ohne Zeichnung (bei Ungültig nur der Hinweis) */
 interface FormRules {
-  /** Pflicht „eine Kerze schließt jenseits von B“ */
-  bBreak?: string;
   /** B-Tiefe: je Regel die Zeichnung mit dem Fib X → A, die Stelle der Stufe in `levels` und die Art (`min` = B muss mindestens bis dorthin, `max` = B darf nicht darüber hinaus) */
   bDepth?: DepthRule[];
 }
@@ -46,7 +44,7 @@ interface DepthRule {
 }
 
 const RULES: Partial<Record<ScanFormation, FormRules>> = {
-  BUT: { bBreak: 'BUT-06', bDepth: [{ rule: 'BUT-02', drawing: 'Z-BUT-01', level: 0, leg: 'XA', kind: 'min' }] },
+  BUT: { bDepth: [{ rule: 'BUT-02', drawing: 'Z-BUT-01', level: 0, leg: 'XA', kind: 'min' }] },
   // Gartley: B bis 0,618 (GAR-03), nicht tiefer als 0,786 (GAR-15); D an der AB-Ausdehnung (GAR-05)
   GAR: {
     bDepth: [
@@ -61,8 +59,8 @@ const RULES: Partial<Record<ScanFormation, FormRules>> = {
       { rule: 'BAT-14', drawing: 'Z-BAT-02', level: 1, leg: 'XA', kind: 'max' },
     ],
   },
-  CRB: { bBreak: 'CRB-05', bDepth: [{ rule: 'CRB-06', drawing: 'Z-CRB-01', level: 0, leg: 'XA', kind: 'min' }] },
-  CYP: { bBreak: 'CYP-15', bDepth: [{ rule: 'CYP-03', drawing: 'Z-CYP-01', level: 0, leg: 'XA', kind: 'min' }] },
+  CRB: { bDepth: [{ rule: 'CRB-06', drawing: 'Z-CRB-01', level: 0, leg: 'XA', kind: 'min' }] },
+  CYP: { bDepth: [{ rule: 'CYP-03', drawing: 'Z-CYP-01', level: 0, leg: 'XA', kind: 'min' }] },
 };
 
 export interface DArrowInput {
@@ -123,8 +121,8 @@ export interface DArrowModel {
   veto?: boolean;
   /** D-Niveau: Linie über den Chart, Beschriftung links */
   level: { y: number; /** Nur schräge Linie (Nacken, Flagge): Höhe bei `x1` und `x2`, Knick an der letzten Kerze, `y` gilt am Ring */ y1?: number; y2?: number; mid?: { x: number; y: number }; x1: number; x2: number; label: string; strength: 'strong' | 'faint'; /** Kesikli (fiyat gelmeden) */ dashed?: boolean; /** Senkrechte Verschiebung der Schrift, wenn sie sonst eine andere überdeckt (`separateLabels`) */ labelDy?: number; /** Waagerechte Verschiebung der Schrift entlang der Linie, rechts der Pille (1216-A2.1) */ labelDx?: number } | null;
-  /** Ring am Endpunkt mit Name und Notiz; nur Formationen, deren Endpunkt nicht D ist */
-  marker?: { x: number; y: number; label: string; labelY: number; note: string | null; noteY: number; anchor: 'middle' | 'end' } | null;
+  /** Ring am Endpunkt mit Name und Notiz; nur Formationen, deren Endpunkt nicht D ist. `arrow` (Einstieg wartet, kein Abstandspfeil): kurzer schräger Pfeil auf die Kante statt des Rings (1224-A20.13) */
+  marker?: { x: number; y: number; arrow: ArrowLine | null; label: string; labelY: number; note: string | null; noteY: number; anchor: 'middle' | 'end' } | null;
   /** Pfeil vom letzten Schluss zum Ziel (D-Ring oder B) */
   arrow: { x1: number; y1: number; x2: number; y2: number; color: string } | null;
   /** Pip yazısı okun yanında */
@@ -148,7 +146,7 @@ export interface DArrowModel {
     lineLabel: string;
     fill: { y: number; h: number };
     /** Pfeil von B zum Niveau und seine Beschriftung; null, wenn der Abstand für Pfeil und Schrift zu kurz ist (dann steht „n pip eksik“ in `lineLabel`) */
-    arrow: { x: number; y1: number; y2: number } | null;
+    arrow: { x: number; x2: number; y1: number; y2: number } | null;
     /** Schrift links vom Pfeil, rechtsbündig bei `x` (rechts vom Pfeil läge sie am Rand des Charts außerhalb) */
     arrowLabel: { x: number; y: number; text: string } | null;
     /** Richtung von B zum Niveau (+1: Niveau liegt unter B auf dem Bildschirm): Schriften stehen auf den Seiten, die der Strecke ausweichen */
@@ -352,7 +350,8 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
           x2: right,
           lineLabel: long ? levelText : `${levelText} · ${missingText}`,
           fill: { y: Math.min(by, ny), h: gap },
-          arrow: long ? { x: bx + 14, y1: by + dir * 2, y2: ny - dir } : null,
+          // Beginn 2 px hinter B, Spitze 1 px vor der Linie: der senkrechte Weg ist `gap - 3`
+          arrow: long ? { x: bx + 14, x2: Math.max(bx + 14, Math.min(width - 6, bx + 14 + ARROW_SLANT * (gap - 3))), y1: by + dir * 2, y2: ny - dir } : null,
           arrowLabel: long ? { x: bx + 6, y: (by + ny) / 2 + 4, text: missingText } : null,
           dir,
           b: { x: bx, y: by, label: text('formation.dArrow.bAt', { ratio: rB === undefined ? '' : fmtRatio(rB) }).trim() },
@@ -398,8 +397,6 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
   if (!spot) return null;
   const { price, x: dx, y: dy, pending } = spot;
   const ratio = dLevel && Math.abs(dLevel.price - price) < 1e-9 ? dLevel.ratio : null;
-  const breakCheck = rules?.bBreak ? c.checks.find((k) => k.id === rules.bBreak) : undefined;
-  const bPending = breakCheck?.state === 'unmet';
   const missingRules = c.checks.filter((k) => k.kind === 'required' && k.state !== 'met' && (harmonic || !k.inactive)).map((k) => ruleName(k.id));
   // CDT: Zone berührt, Einstieg wartet (A3.3): kein Pfeil, kein Rest
   const waiting = pending?.waiting ?? null;
@@ -414,7 +411,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
   const levelLabel = o || !harmonic ? entryLabel : targetLabel(ratio);
   const label = (tx: number, a: { x1: number; y1: number; x2: number; y2: number }, n: number) => (o && arrowText(n) ? { x: (a.x1 + tx) / 2 - 8, y: (a.y1 + a.y2) / 2 + 4, text: arrowText(n)! } : null);
 
-  if (bPending && c.points.B) {
+  if (waitsForB(c, form) && c.points.B) {
     const B = c.points.B;
     const by = y(B.price);
     if (by !== null) {
@@ -452,12 +449,14 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
   const line = waiting ? null : slanted(dx, dy, fromY);
   let state: DArrowState = near ? 'near' : 'wait';
   if (waiting) state = 'signal';
-  // Ring unter dem Kurs: Name und Notiz stehen darunter, sonst darüber
-  const under = dy >= fromY;
+  // Einstieg wartet: kein Abstandspfeil, der kurze Pfeil zeigt die Kante
+  const short = waiting ? slantTo(dx, dy, shortFromY(spot, side)) : null;
+  // Ring unter dem Kurs: Name und Notiz stehen darunter, sonst darüber (beim kurzen Pfeil: auf der Seite, von der er nicht kommt)
+  const under = dy >= (short ? short.y1 : fromY);
   let note: string | null = pending?.how === 'close' ? text('formation.dArrow.note.close') : null;
   if (waiting) note = text(waiting === 'CDT-13' ? 'formation.dArrow.note.reversal' : 'formation.dArrow.note.rsi');
   const edge = dx > width - (note ? note.length * CHAR_PX / 2 + 4 : 16);
-  const marker: DArrowModel['marker'] = pending ? { x: dx, y: dy, label: `${FINAL_POINT[form]}?`, labelY: dy + (under ? 19 : -11), note, noteY: dy + (under ? 33 : -26), anchor: edge ? 'end' : 'middle' } : null;
+  const marker: DArrowModel['marker'] = pending ? { x: dx, y: dy, arrow: short, label: `${FINAL_POINT[form]}?`, labelY: dy + (under ? 19 : -11), note, noteY: dy + (under ? 33 : -26), anchor: edge ? 'end' : 'middle' } : null;
   // Giriş çizgisi: waagerecht auf dem Niveau; bei Nacken- und Flaggenlinie entlang der Linie
   const level: DArrowModel['level'] = lineVisible ? { y: dy, x1: levelX1, x2: width - 6, label: levelLabel, strength: 'strong', dashed: true } : null;
   // Linie des Etiketts: das Niveau; bei Nacken- und Flaggenlinie deren Verlauf, auch wenn sie erst mit dem Handel gezeichnet wird

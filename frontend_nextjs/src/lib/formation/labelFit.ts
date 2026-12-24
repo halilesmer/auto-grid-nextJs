@@ -219,7 +219,9 @@ export function separateLabels(model0: DArrowModel, badges: readonly DBadge[], h
   }
   if (marker) {
     const centered = (t: string, baseline: number) => textRect(marker.anchor === 'end' ? marker.x : marker.x + (t.length * CHAR_PX) / 2, baseline, t, 'end');
-    fixed.push({ x: marker.x - 6, y: marker.y - 6, w: 12, h: 12 }, centered(marker.label, marker.labelY));
+    // Kurzer Pfeil statt des Rings (1224-A20.13): seine ganze Fläche
+    const a = marker.arrow;
+    fixed.push(a ? { x: a.x1 - 2, y: Math.min(a.y1, a.y2), w: a.x2 - a.x1 + 6, h: Math.abs(a.y2 - a.y1) } : { x: marker.x - 6, y: marker.y - 6, w: 12, h: 12 }, centered(marker.label, marker.labelY));
     if (marker.note) fixed.push(centered(marker.note, marker.noteY));
   }
 
