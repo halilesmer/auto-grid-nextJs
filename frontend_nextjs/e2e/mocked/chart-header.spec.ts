@@ -1,7 +1,8 @@
 /**
  * UI-15 Kopfleiste in Statistik und im Querformat: Die Statistik von /chart hat keinen alten Seitentitel („Analiz“, Untertitel) mehr,
  * sondern dieselbe Kopfleiste wie der Chart (seit 1107-A21 ohne Modus-Umschalter, siehe UI-22). Auf dem Handy im Querformat
- * (Höhe bis 480 px, Breite unter 1024 px) ist die Kopfleiste in jedem Modus höchstens 66 px hoch (zwei Zeilen).
+ * (Höhe bis 480 px, Breite unter 1024 px) beginnt der Chart spätestens bei 92 px: zwei Reihen Tasten, keine App-Leiste (UI-39; davor
+ * 64 px App-Leiste + 66 px Kopfleiste = 130 px).
  * Entwurf freigegeben am 2026-11-04 (Artifact „Ein Chart Kopfleiste“). Plan: docs/journal/2026-11-01-unified-chart-page.md, „Open points after U3“.
  */
 import { readFileSync } from 'node:fs';
@@ -17,7 +18,8 @@ test.beforeEach(({ page }) => seedFixtureTrend(page, fixtureTrend('gar-buy-h4-01
 
 const STATS = `/stats?account=${DEMO_ID}&zone=${ZONE_ID}`;
 const SIZES = [[1440, 900], [375, 812], [812, 375]] as const;
-const MAX_BAR = 66;
+/** Unterkante der Tasten oben im Querformat (UI-39) */
+const MAX_BOTTOM = 92;
 
 /** Sichtbare Überschriften: ein sr-only-Titel (1 px) zählt nicht */
 const visibleHeadings = (page: Page) => page.evaluate(() => [...document.querySelectorAll('h1')].filter(h => h.getBoundingClientRect().width > 2).map(h => h.textContent));
@@ -60,28 +62,19 @@ const BARS = [
 
 test.describe('UI-15 Kopfleiste im Querformat', () => {
   for (const { name, url, bar } of BARS) {
-    test(`812 × 375, ${name}: die Kopfleiste ist höchstens ${MAX_BAR} px hoch`, { tag: '@UI-15' }, async ({ page, worker }) => {
+    test(`812 × 375, ${name}: die Kopfleiste endet spätestens bei ${MAX_BOTTOM} px`, { tag: '@UI-15' }, async ({ page, worker }) => {
       worker.state.settings[DEMO_ID] = { LOOP_INTERVAL_SECONDS: 2, SYMBOLS: groupZones([makeZone({ symbol: 'EURUSD' })]) };
       await page.setViewportSize({ width: 812, height: 375 });
       await page.goto(url);
       const el = page.getByTestId(bar);
       await expect(el).toBeVisible();
-      await expect.poll(() => el.evaluate(e => e.getBoundingClientRect().height), { message: 'Höhe der Kopfleiste' }).toBeLessThanOrEqual(MAX_BAR);
+      await expect.poll(() => el.evaluate(e => e.getBoundingClientRect().bottom), { message: 'Unterkante der Kopfleiste' }).toBeLessThanOrEqual(MAX_BOTTOM);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(812);
       await expect(page.locator('[data-testid^="chart-mode"]')).toHaveCount(0);
-      if (name !== 'Formation') {
-        // Satır 1 dar (satır 796 px): plan 1106-A4.10 sırası: önce araçlar, en son Zeitraum ok menüsüne girer.
-        // Der Modus-Schalter ist weg (UI-22), die Reiter Chart/Statistik auch (UI-23): Aksiyonlar bleiben Zeitraum + Werkzeuge.
-        const actions = page.locator('[data-dock-pkg="actions"]');
-        await expect(actions.getByTestId('range-trigger')).toBeVisible();
-        await expect(page.getByTestId('chart-topbar').getByRole('tab')).toHaveCount(0);
-        // Steht der Lizenzknopf im ok-Menü, ist er dort der einzige Eintrag ohne Reiter (plan 1106-A4.14)
-        if (await actions.getByTestId('dock-more').isVisible()) {
-          await actions.getByTestId('dock-more').click();
-          const items = page.getByTestId('dock-more-menu').locator('button:visible, [role=tab]:visible');
-          expect(await items.evaluateAll(b => b.map(x => `${x.getAttribute('role') ?? 'button'}:${x.getAttribute('aria-label') ?? x.textContent?.trim()}`))).toEqual([`button:${msg('analysis.license')}`]);
-        } else await expect(actions.getByRole('button', { name: msg('analysis.license') })).toBeVisible();
-      }
+      // Zeitraum und Lizenz haben in der Telefon-Anordnung immer eine eigene Taste (kein Pfeil-Menü), Reiter gibt es keine
+      await expect(page.getByTestId('range-trigger')).toBeVisible();
+      await expect(page.getByTestId('chart-page').getByRole('button', { name: msg('analysis.license') })).toBeVisible();
+      await expect(page.getByTestId('chart-topbar').getByRole('tab')).toHaveCount(0);
     });
   }
 
@@ -92,9 +85,10 @@ test.describe('UI-15 Kopfleiste im Querformat', () => {
       await page.goto(BARS[2].url);
       const bar = page.getByTestId('chart-topbar');
       await expect(bar).toBeVisible();
-      // S4 (A4.5): iki yönlü, kesin gözlem: Querformat-Leiste uygulanırsa Zeitraum tetikleyicisi 28 px'e kısılır, uygulanmazsa sınırsızdır
-      await expect.poll(() => page.getByTestId('range-trigger').locator('xpath=ancestor::button[1]').evaluate(e => getComputedStyle(e).maxHeight)).toBe(short ? '28px' : 'none');
-      if (short) await expect.poll(() => bar.evaluate(e => e.getBoundingClientRect().height)).toBeLessThanOrEqual(MAX_BAR);
+      // İki yönlü, kesin gözlem: yatay telefonda çerçeve (turuncu tuş, alt çubuk) vardır, ötekilerde paket düzeni durur
+      await expect(page.getByTestId('phone-toggle')).toHaveCount(short ? 1 : 0);
+      await expect(page.getByTestId('dock-row-row1')).toHaveCount(short ? 0 : 1);
+      if (short) await expect.poll(() => bar.evaluate(e => e.getBoundingClientRect().bottom)).toBeLessThanOrEqual(MAX_BOTTOM);
     });
   }
 
@@ -192,20 +186,21 @@ test.describe('UI-15 Formation mit Ergebniszeile im Querformat', () => {
   }
 
   const height = (page: Page) => page.getByTestId('chart-topbar').evaluate(e => e.getBoundingClientRect().height);
+  const bottom = (page: Page) => page.getByTestId('chart-topbar').evaluate(e => e.getBoundingClientRect().bottom);
 
-  test('812 × 375, Formation ohne Favoriten: Formationszeile sichtbar, Kopfleiste höchstens 66 px', { tag: '@UI-15' }, async ({ page, worker }) => {
+  test('812 × 375, Formation ohne Favoriten: Formationszeile sichtbar, Kopfleiste endet spätestens bei 92 px', { tag: '@UI-15' }, async ({ page, worker }) => {
     await open(page, worker, []);
     await expect(page.getByTestId('formation-form-GAR')).toBeVisible();
-    await expect.poll(() => height(page)).toBeLessThanOrEqual(MAX_BAR);
+    await expect.poll(() => bottom(page)).toBeLessThanOrEqual(MAX_BOTTOM);
   });
 
-  test('812 × 375, Formation mit Favoriten: Ergebniszeile sichtbar, Kopfleiste höchstens 66 px', { tag: '@UI-15' }, async ({ page, worker }) => {
+  test('812 × 375, Formation mit Favoriten: Ergebniszeile sichtbar, Kopfleiste endet spätestens bei 92 px', { tag: '@UI-15' }, async ({ page, worker }) => {
     await open(page, worker, ['EURUSD', 'GBPUSD']);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-favorites-scan-ms', /^\d+$/);
     await expect(page.getByTestId('formation-form-GAR')).toBeVisible();
     await expect(page.getByTestId('timeframe-select')).toBeVisible();
     await expect(page.getByTestId('formation-forms')).toHaveCSS('flex-wrap', 'nowrap');
-    await expect.poll(() => height(page)).toBeLessThanOrEqual(MAX_BAR);
+    await expect.poll(() => bottom(page)).toBeLessThanOrEqual(MAX_BOTTOM);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(812);
   });
 
@@ -220,39 +215,39 @@ test.describe('UI-15 Formation mit Ergebniszeile im Querformat', () => {
 
   const rect = (page: Page, id: string) => page.getByTestId(id).first().evaluate(e => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; });
 
-  /** Querformat (A8.2): Zeiteinheiten links in Zeile 2 vor der Formationsliste, Symbolfeld zeigt den Namen ganz, kein Seitenscroll */
-  async function expectRow2(page: Page, tfId: string, formsId: string, tfLastId = tfId) {
-    const tf = { ...(await rect(page, tfId)), right: (await rect(page, tfLastId)).right };
-    const forms = await rect(page, formsId);
-    const sel = await rect(page, 'chart-topbar-row1');
-    expect(tf.top, 'Zeiteinheiten unter Zeile 1').toBeGreaterThanOrEqual(sel.bottom - 1);
-    expect(Math.abs(forms.top - tf.top), 'Formationen in derselben Zeile wie die Zeiteinheiten').toBeLessThanOrEqual(4);
-    const status = await rect(page, 'formation-status-chip');
-    expect(status.top, 'Werkzeuge in Zeile 1').toBeLessThan(sel.bottom);
+  /** Querformat (UI-39): zwei Reihen. Oben Produkt und Konto, darunter Zeiteinheiten und Formationen; das Symbolfeld zeigt den Namen ganz, kein Seitenscroll */
+  async function expectTwoRows(page: Page) {
+    const row1 = await rect(page, 'chart-topbar-row1');
+    const tf = await rect(page, 'timeframe-select');
+    const forms = await rect(page, 'formation-forms');
     const bar = await rect(page, 'chart-topbar');
-    expect(status.right, 'Werkzeuge ragen nicht aus der Leiste').toBeLessThanOrEqual(bar.right + 1);
-    expect(tf.right, 'Zeiteinheiten links vor den Formationen').toBeLessThanOrEqual(forms.left + 1);
-    expect(tf.left).toBeLessThan(40);
+    const rows = new Set(await page.getByTestId('chart-topbar').evaluate(el => [...el.querySelectorAll('button, [role=combobox]')].filter(b => b.getBoundingClientRect().width > 0).map(b => { const r = b.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 20); })));
+    expect(rows.size, 'Reihen der Kopfleiste').toBe(2);
+    for (const [name, r] of [['Zeile 1', row1], ['Zeiteinheiten', tf], ['Formationen', forms]] as const) {
+      expect(r.left, name).toBeGreaterThanOrEqual(bar.left - 1);
+      expect(r.right, `${name} ragt nicht aus der Leiste`).toBeLessThanOrEqual(bar.right + 1);
+    }
+    expect(tf.right <= forms.left + 1 || forms.right <= tf.left + 1 || tf.bottom <= forms.top + 1 || forms.bottom <= tf.top + 1, 'Zeiteinheiten und Formationen überdecken sich nicht').toBe(true);
     const input = page.getByTestId('formation-symbol').locator('input');
     await expect(input).toHaveValue(/EURUSD/);
     expect(await input.evaluate(e => e.scrollWidth <= e.clientWidth + 1), 'Symbolfeld abgeschnitten').toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(812);
-    await expect.poll(() => height(page)).toBeLessThanOrEqual(MAX_BAR);
+    await expect.poll(() => bottom(page)).toBeLessThanOrEqual(MAX_BOTTOM);
   }
 
-  test('812 × 375, Formation mit Favoriten: Zeiteinheiten links in Zeile 2, Symbolfeld und Konto ganz', { tag: '@UI-15' }, async ({ page, worker }) => {
+  test('812 × 375, Formation mit Favoriten: zwei Reihen, Symbolfeld und Konto ganz', { tag: '@UI-15' }, async ({ page, worker }) => {
     await open(page, worker, ['EURUSD', 'GBPUSD']);
     await expect(page.getByTestId('formation-form-GAR')).toBeVisible();
-    await expectRow2(page, 'timeframe-M1', 'formation-forms', 'timeframe-MN');
+    await expectTwoRows(page);
     await expect(page.getByTestId('timeframe-select')).toHaveCount(1);
     const select = page.getByRole('combobox', { name: msg('account.select.aria') });
     await expect(select).toContainText(ACCOUNT_NAME);
   });
 
-  test('812 × 375, Formation ohne Favoriten: D1–M15 links in Zeile 2 vor der Formationsliste', { tag: '@UI-15' }, async ({ page, worker }) => {
+  test('812 × 375, Formation ohne Favoriten: zwei Reihen, Zeiteinheiten neben der Formationsliste', { tag: '@UI-15' }, async ({ page, worker }) => {
     await open(page, worker, []);
     await expect(page.getByTestId('formation-form-GAR')).toBeVisible();
-    await expectRow2(page, 'timeframe-M1', 'formation-forms', 'timeframe-MN');
+    await expectTwoRows(page);
     await expect(page.getByTestId('timeframe-D1')).toHaveCount(1);
   });
 
@@ -303,7 +298,11 @@ test.describe('UI-15 Formation mit Ergebniszeile im Querformat', () => {
   const tabOrderBreaks = (page: Page) => page.getByTestId('chart-topbar').evaluate((bar) => {
     const items = [...bar.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
       .filter(e => !(e as HTMLButtonElement).disabled && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().height > 0)
-      .map(e => ({ id: e.dataset.testid ?? e.getAttribute('aria-label') ?? e.tagName, r: e.getBoundingClientRect() }));
+      .map(e => {
+        // Die Formationsreihe des Telefons scrollt in sich: was rechts herausgescrollt ist, liegt am rechten Rand der Reihe, nicht unter den Tasten daneben
+        const r = e.getBoundingClientRect(), row = e.closest('[data-testid=formation-forms]')?.getBoundingClientRect();
+        return { id: e.dataset.testid ?? e.getAttribute('aria-label') ?? e.tagName, r: row && r.left > row.right ? new DOMRect(row.right, r.top, r.width, r.height) : r };
+      });
     // Gleiche Zeile: Mitten höchstens 8 px auseinander. Sichtreihenfolge: erst weiter unten = später, in der Zeile weiter rechts = später.
     const breaks: string[] = [];
     const cy = (r: DOMRect) => r.top + r.height / 2;
@@ -340,7 +339,10 @@ test.describe('UI-15 Formation mit Ergebniszeile im Querformat', () => {
   });
 });
 
-/** Handy 375 px: das Ziel (Symbol bzw. Setup) hat Inhaltsbreite (höchstens 42 %), das Konto bekommt den Rest (Entwurf C, 2026-11-04) */
+/**
+ * Handy 375 px: das Produkt bekommt den Rest der Zeile und steht ganz da, das Konto ist eine schmale Taste (freigegebener Entwurf 1224-A18, 2026-12-24;
+ * er ersetzt Entwurf C vom 2026-11-04 mit breitem Konto). Der volle Kontoname steht in der Liste.
+ */
 test.describe('UI-15 Konto und Ziel in Zeile 1 auf dem Handy', () => {
   const LONG_NAME = 'Beispielkonto Demo Hedge Handy';
 
@@ -356,7 +358,7 @@ test.describe('UI-15 Konto und Ziel in Zeile 1 auf dem Handy', () => {
     ['Frei', `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`, 'chart-topbar', 'formation-symbol'],
     ['Setup', `/chart?account=${DEMO_ID}&zone=${ZONE_ID}&tf=H1`, 'chart-topbar', 'formation-symbol'],
   ] as const) {
-    test(`375 × 812, ${name}: das Konto ist breiter als das Ziel, das Ziel höchstens 42 % der Zeile`, { tag: '@UI-15' }, async ({ page, worker }) => {
+    test(`375 × 812, ${name}: das Produkt steht ganz da und ist breiter als das Konto, die Liste zeigt den vollen Kontonamen`, { tag: '@UI-15' }, async ({ page, worker }) => {
       await open(page, worker, url);
       const account = page.getByRole('combobox', { name: msg('account.select.aria') });
       await expect(account).toBeVisible();
@@ -370,8 +372,15 @@ test.describe('UI-15 Konto und Ziel in Zeile 1 auf dem Handy', () => {
       }), [target, msg('account.select.aria')] as const);
       // Innenbreite der Leiste: 8 px Rand je Seite
       const row = barWidth - 16;
-      expect(targetWidth, 'Ziel ≤ 42 % der Zeile').toBeLessThanOrEqual(row * 0.42 + 1);
-      expect(accountWidth, 'Konto breiter als das Ziel').toBeGreaterThan(targetWidth);
+      expect(accountWidth, 'Konto ≤ 42 % der Zeile').toBeLessThanOrEqual(row * 0.42 + 1);
+      expect(accountWidth, 'Konto bleibt gut zu treffen').toBeGreaterThanOrEqual(64);
+      expect(targetWidth, 'Produkt breiter als das Konto').toBeGreaterThan(accountWidth);
+      const input = page.getByTestId(target).locator('input');
+      expect(await input.evaluate(e => e.scrollWidth <= e.clientWidth + 1), 'Produktname abgeschnitten').toBe(true);
+      await account.click();
+      const option = page.getByRole('option').filter({ hasText: LONG_NAME });
+      await expect(option).toBeVisible();
+      expect(await option.evaluate(el => [el, ...el.querySelectorAll('*')].every(n => n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).overflowX === 'visible')), 'Kontoname in der Liste abgeschnitten').toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
     });
   }

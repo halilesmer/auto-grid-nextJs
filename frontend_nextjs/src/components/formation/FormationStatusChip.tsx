@@ -2,6 +2,8 @@
 
 import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, Clock, Minus, X } from 'lucide-react';
 import { EndedPill, endedOf, VerdictPill } from '@/components/formation/CandidateList';
+import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
+import { PHONE_BUTTON, PhoneFace } from '@/components/chart-page/phone/PhoneButton';
 import { Button } from '@/components/ui/button';
 import { useFormat, useT, type MessageKey } from '@/i18n';
 import type { ScanHit } from '@/lib/formation/scan';
@@ -22,7 +24,7 @@ const VERDICT_ICON: Record<Verdict, { icon: typeof Check; tone: string }> = {
  * darunter nur als Symbol; Seite, Urteil und Zähler stehen dann im Namen (aria-label) und im Hinweis.
  */
 export function FormationStatusChip({ hit, open, onToggle }: { hit: ScanHit | null; open: boolean; onToggle: () => void }) {
-  const t = useT();
+  const t = useT(), phone = useInPhoneFrame();
   const format = useFormat();
   const score = hit ? checkScore(hit.candidate) : null;
   const buy = hit?.candidate.side === 'buy';
@@ -37,9 +39,9 @@ export function FormationStatusChip({ hit, open, onToggle }: { hit: ScanHit | nu
   const VerdictIcon = hit ? VERDICT_ICON[hit.candidate.verdict] : null;
   return (
     <Button
-      size="sm"
+      size={phone ? 'xs' : 'sm'}
       variant="ghost"
-      className="gap-1 px-1.5 text-foreground sm:h-7 sm:px-1.5"
+      className={phone ? cn(PHONE_BUTTON.text, open && 'bg-accent') : 'gap-1 px-1.5 text-foreground sm:h-7 sm:px-1.5'}
       hint={summary ? t(open ? 'formation.status.close.hint' : 'formation.status.open.hint', { summary }) : t('formation.status.empty.hint')}
       aria-label={summary ? `${t('formation.conditions')}: ${summary}` : t('formation.conditions')}
       aria-expanded={open}
@@ -63,6 +65,7 @@ export function FormationStatusChip({ hit, open, onToggle }: { hit: ScanHit | nu
               {format.number(ended.r, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' })}
             </span>
           ) : null}
+          {phone && <PhoneFace id="conditions" icon={null} />}
           <span className="hidden items-center gap-1 @min-[79rem]/formation-main:inline-flex" data-testid="status-full">
             {ended && EndedIcon ? (
               <EndedPill ended={ended} testId="status-ended" />
@@ -73,9 +76,15 @@ export function FormationStatusChip({ hit, open, onToggle }: { hit: ScanHit | nu
           </span>
         </>
       ) : (
-        <span>{t('formation.conditions')}</span>
+        <EmptyFace phone={phone} />
       )}
-      {open ? <ChevronRight size={13} aria-hidden="true" /> : <ChevronLeft size={13} aria-hidden="true" />}
+      {!phone && (open ? <ChevronRight size={13} aria-hidden="true" /> : <ChevronLeft size={13} aria-hidden="true" />)}
     </Button>
   );
+}
+
+/** Ohne Formation: nur das Wort „Bedingungen“ */
+function EmptyFace({ phone }: { phone: boolean }) {
+  const t = useT();
+  return phone ? <PhoneFace id="conditions" icon={null} /> : <span>{t('formation.conditions')}</span>;
 }

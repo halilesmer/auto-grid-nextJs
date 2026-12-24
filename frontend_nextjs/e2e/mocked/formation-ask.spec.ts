@@ -134,16 +134,15 @@ test.describe('FRM-48 Formationssuche von Hand', () => {
     await expect(page.getByTestId('favorites-scan-stop')).toHaveCount(0);
   });
 
-  test('Telefon bleibt vorerst wie vorher: Ergebnis als Meldung unten mit „Göster“, kein Abzeichen', { tag: '@FRM-48' }, async ({ page, worker }) => {
+  test('Telefon (UI-39): Ergebnis als Abzeichen in der Formationsreihe wie auf dem Desktop, keine Meldung über der unteren Leiste', { tag: '@FRM-48' }, async ({ page, worker }) => {
     void worker;
-    // Halil 2026-11-17: „telefonlar icin UI tarafini simdi yapmayalim“
+    // 1224-A18.1: die Meldung läge 8 s über der unteren Leiste; das Ergebnis steht jetzt auch hier in der Formationsreihe
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(URL);
     await page.getByTestId('formation-scan').click();
-    await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, SCAN_WAIT);
-    const done = page.getByRole('status').filter({ hasText: msg('formation.ask.done', { symbol: 'EURUSD' }) });
-    await expect(done).toHaveCount(1);
-    await expect(found(page)).toHaveCount(0);
+    await expect(found(page)).toBeVisible(SCAN_WAIT);
+    await expect(found(page)).toHaveCount(1);
+    await expect(page.getByRole('button', { name: msg('ui.dismiss'), exact: true })).toHaveCount(0);
     expect(await noOverflow(page)).toBe(true);
   });
 

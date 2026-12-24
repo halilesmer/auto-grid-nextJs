@@ -22,8 +22,8 @@ const box = async (page: Page, id: string) => (await page.locator(`[data-dock-wr
 
 test('Dar pencerede ok görünür; menüdeki düğme çalışır ve ipucu taşır', { tag: '@UI-17' }, async ({ page, worker }) => {
   void worker;
-  // 520 px'te alt çubuk dört paketin en küçük genişliğine sığmıyor (Seitenleiste şeridi 40 px yer tutuyor): 600 px
-  await page.setViewportSize({ width: 600, height: 800 });
+  // 640 px paket düzeninin en dar penceresidir (UI-39: altında telefon çerçevesi); alt çubuk burada da taşar
+  await page.setViewportSize({ width: 640, height: 800 });
   await open(page);
   // Görünüm paketinde tek düğme var (gizlenmez, ok yok); Göstergeler paketinde ok çıkar
   const more = group(page, 'indicators').getByTestId('dock-more');
@@ -149,7 +149,8 @@ test('Tutamaç menüsü: Boşluğu kapat, Sola al, Sağa al ve Yerleşimi sıfı
 // R2-05: serbest paket alt çubuğun üstüne binmez (alt sınır = çubuğun üstü)
 const overlap = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
   Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
-for (const width of [1100, 375]) {
+// 640 px: paket düzeninin en dar penceresi. Telefonda (UI-39) paket yok; kayıtlı serbest yerin orada sonuçsuz kaldığını chart-toolbar-groups ölçer
+for (const width of [1100, 640]) {
   test(`Serbest paket alt çubuğa binmez (${width} px)`, { tag: '@UI-17' }, async ({ page, worker }) => {
     void worker;
     await page.setViewportSize({ width, height: 800 });
@@ -160,9 +161,9 @@ for (const width of [1100, 375]) {
     await open(page);
     const card = (await page.getByTestId('workspace-toolbar').boundingBox())!;
     const win = await box(page, 'window');
-    // Serbest paket (geniş pencerede) çubuğun üstünde ya da çubuğun içinde (telefonda düzen sabit); iki paket kutusu hiçbir yerde örtüşmez
+    // Serbest paket çubuğun üstünde durur; iki paket kutusu hiçbir yerde örtüşmez
     for (const id of ['view', 'indicators', 'edit']) expect(overlap(win, await box(page, id)), `${id} ↔ window`).toBe(0);
-    if (width > 480) expect(win.y + win.height).toBeLessThanOrEqual(card.y + 0.5);
+    expect(win.y + win.height).toBeLessThanOrEqual(card.y + 0.5);
   });
 }
 

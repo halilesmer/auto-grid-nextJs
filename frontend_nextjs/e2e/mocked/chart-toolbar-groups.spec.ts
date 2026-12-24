@@ -139,14 +139,18 @@ test('"Yerleşimi sıfırla" ayarlar diyaloğunda ve tutamaç menüsünde varsay
 test('Sığmayan serbest grup alt çubuğa düşer, kayıt kalır; pencere büyüyünce yerine döner', { tag: '@UI-16' }, async ({ page, worker }) => {
   void worker;
   await open(page);
-  await handle(page, 'indicators').click();
+  // Telefon düzeninde (640 px altı, UI-39) paket yok; paketli en dar grafik iki açık panelle çıkar (1110 − 616 = 494 px). Orada zaman dilimi paketi sığmaz
+  await expect(page.getByTestId('chart-panel')).toHaveCount(1);
+  await page.getByTestId('chart-rail-favorites').click();
+  await expect(page.getByTestId('chart-panel')).toHaveCount(2);
+  await handle(page, 'timeframes').click();
   await page.getByTestId('dock-move-free').click();
-  await expect(group(page, 'indicators')).toHaveAttribute('data-zone', 'free');
-  await page.setViewportSize({ width: 280, height: 640 });
-  await expect(row(page, 'bottom').locator('[data-dock-pkg="indicators"]')).toBeVisible();
-  expect((await stored(page)).free.indicators).toBeTruthy();
+  await expect(group(page, 'timeframes')).toHaveAttribute('data-zone', 'free');
+  await page.setViewportSize({ width: 1110, height: 640 });
+  await expect(row(page, 'bottom').locator('[data-dock-pkg="timeframes"]')).toBeVisible();
+  expect((await stored(page)).free.timeframes).toBeTruthy();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(group(page, 'indicators')).toHaveAttribute('data-zone', 'free');
+  await expect(group(page, 'timeframes')).toHaveAttribute('data-zone', 'free');
 });
 
 test.describe('375 px', () => {
@@ -158,14 +162,18 @@ test.describe('375 px', () => {
       const raw = JSON.parse(localStorage.getItem(key) || '{"version":1}');
       localStorage.setItem(key, JSON.stringify({ ...raw, version: 1, dockLayout: layout }));
     }, [storageKey, { row1: ['edit', 'account'], row2: [], bottom: ['view', 'indicators'], free: { window: { x: 0.9, y: 0.9 } }, pos: {} }] as const);
-    await open(page);
-    await expect(page.getByTestId('workspace-toolbar')).toHaveAttribute('data-strip', 'bottom');
+    await page.goto(URL);
+    await expect(page.getByTestId('phone-bottom')).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
-    for (const id of ['indicators', 'edit', 'window']) {
-      const box = (await group(page, id).boundingBox())!;
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(375);
+    // UI-39: keine Pakete und keine Griffe; die Tasten der Gruppen (Göstergeler, Düzen, Pencere) stehen an ihrem festen Platz
+    await expect(page.locator('[data-dock-pkg], [data-dock-handle]')).toHaveCount(0);
+    for (const key of ['cw.indicators', 'cw.undo', 'cw.redo', 'analysis.chart.fullscreen'] as const) {
+      const button = page.getByTestId('chart-page').getByRole('button', { name: msg(key), exact: true });
+      await expect(button).toHaveCount(1);
+      const box = (await button.boundingBox())!;
+      expect(box.x, key).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, key).toBeLessThanOrEqual(375);
     }
     expect((await stored(page)).row1).toContain('edit');
   });

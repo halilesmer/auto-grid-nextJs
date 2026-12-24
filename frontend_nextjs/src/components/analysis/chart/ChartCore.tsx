@@ -44,6 +44,7 @@ import {
 import { TrendLineMenuHost } from './TrendLineMenu';
 import { OlderEdgeMark } from './OlderEdgeMark';
 import { LatestBarButton } from './LatestBarButton';
+import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
 import { DrawingToolBridge, watchPointerPressed } from './drawingBusy';
 
 /** Höchstzahl der Schenkel in `data-trend-segments` */
@@ -922,6 +923,8 @@ export function ChartCore({
       : allNotes;
   // Menü der Trendlinie (Rechtsklick/Doppelklick auf die Linie); im Arbeitsbereich, damit es das aktive Zeichenwerkzeug kennt
   const trendMenu = scene && !scene.binding.isDisposed() ? <TrendLineMenuHost chart={scene.binding.chart} host={scene.binding.host} lineMenu={appearance.lineMenu} /> : null;
+  // Telefon-Anordnung (UI-39): die Leisten stehen neben der Fläche, der Chart füllt sie ganz
+  const phoneFrame = useInPhoneFrame();
   const hostAttributes = {
     ref: containerRef,
     tabIndex: 0,
@@ -940,11 +943,11 @@ export function ChartCore({
     <DrawingToolBridge toolRef={toolRef} />
     {overlayLayout ? (
       // Eigener Stapelkontext: die Canvases des Charts tragen z-index
-      <div ref={surfaceRef} {...surfaceProps} className="absolute top-0 bottom-[calc(var(--workspace-card,0px)+var(--floating-card,0px))] left-[52px] right-0 isolate overflow-hidden bg-card @min-[71rem]/formation-main:bottom-0">
+      <div ref={surfaceRef} {...surfaceProps} className={phoneFrame ? 'absolute inset-0 isolate overflow-hidden bg-card' : 'absolute top-0 bottom-[calc(var(--workspace-card,0px)+var(--floating-card,0px))] left-[52px] right-0 isolate overflow-hidden bg-card @min-[71rem]/formation-main:bottom-0'}>
         <div {...hostAttributes} className="absolute inset-0" />
         {hoverNotes.length > 0 && (
           // Unten links über der Statuszeile: oben stehen die Hinweise der Seite
-          <div className="pointer-events-none absolute bottom-9 left-[60px] z-10 flex max-w-[60%] flex-col gap-0.5 rounded bg-card/90 px-2 py-1 font-mono text-[11px] text-foreground" data-testid="chart-legend">
+          <div className="pointer-events-none absolute bottom-9 left-[60px] phone:left-2 z-10 flex max-w-[60%] flex-col gap-0.5 rounded bg-card/90 px-2 py-1 font-mono text-[11px] text-foreground" data-testid="chart-legend">
             {hoverNotes.map((n, i) => (
               <span key={i} data-testid="chart-legend-note">{n}</span>
             ))}

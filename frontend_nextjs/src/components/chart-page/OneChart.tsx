@@ -2,7 +2,7 @@
 
 import { systemRsiOf } from '@/lib/chart-workspace/oscStandard';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { PanelRight } from 'lucide-react';
+import { Bookmark, LayoutList, PanelRight } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { TimeframeSelect } from '@/components/analysis/chart/TimeframeSelect';
@@ -26,6 +26,8 @@ import { useEnteredTradesStore } from '@/store/useEnteredTradesStore';
 import type { FormationBar } from '@/lib/formation/types';
 import { ChartSideRail } from '@/components/chart-page/ChartSideRail';
 import { ChartTopBar, type ChartChrome } from '@/components/chart-page/ChartTopBar';
+import { PhoneButton } from '@/components/chart-page/phone/PhoneButton';
+import { PhoneFavorite, PhoneTopBar } from '@/components/chart-page/phone/PhoneTopBar';
 import { ChartView } from '@/components/chart-page/ChartView';
 import { NoSetupNote, SetupOverview, SetupSwitches, SetupTrades } from '@/components/chart/SetupCardTabs';
 import { useChartOverlays } from '@/components/chart-workspace/ContextOverlays';
@@ -33,8 +35,8 @@ import { useDock } from '@/components/chart-workspace/dock/DockProvider';
 import { FormationDrawingsToggle } from '@/components/chart-workspace/FormationDrawingsToggle';
 import { TrendToggle } from '@/components/chart-workspace/TrendToggle';
 import { FavoritesAddButton, FavoritesScanAllButton, FavoritesSidebar } from '@/components/formation/FavoritesSidebar';
-import { FormationActions } from '@/components/formation/FormationActions';
-import { FormationScanControl } from '@/components/chart-page/FormationScanControl';
+import { FormationActions, type ActionPart } from '@/components/formation/FormationActions';
+import { FormationScanControl, PhoneScanButton, StaleMark } from '@/components/chart-page/FormationScanControl';
 import { FormationAsOf, FormationAsOfSteps, useCompact } from '@/components/formation/FormationAsOf';
 import { FormationConditions } from '@/components/formation/FormationConditions';
 import { FavoritesForms, FavoritesModes, FavoritesTimeframes } from '@/components/formation/FormationFavoritesBar';
@@ -54,6 +56,7 @@ import { Button } from '@/components/ui/button';
 import { useChartParams } from '@/hooks/useChartParams';
 import { useFavorites } from '@/hooks/useFavorites';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { usePhoneLayout } from '@/hooks/usePhoneLayout';
 import { useFormationAlarm } from '@/hooks/useFormationAlarm';
 import { useChartAlarmMenu } from '@/components/formation/SymbolAlarmMenu';
 import { scanTrendKey } from '@/lib/formation/scanMemory';
@@ -63,7 +66,7 @@ import { manualScope, manualSymbolKey, MANUAL_TFS, tfState, type TfState } from 
 import { marksOf, useManualScanStore } from '@/store/useManualScanStore';
 import { useFormationScan } from '@/hooks/useFormationScan';
 import { useFavoritesView } from '@/hooks/useFavoritesView';
-import { useFormationSidebar, type CardTab } from '@/hooks/useFormationSidebar';
+import { useFormationSidebar } from '@/hooks/useFormationSidebar';
 import { useMarketRates } from '@/hooks/useMarketRates';
 import { useSetupLayers } from '@/hooks/useSetupLayers';
 import { useSignalBars } from '@/hooks/useSignalBars';
@@ -132,7 +135,6 @@ interface OneChartProps {
   onFitted?: (seq: number) => void;
 }
 
-/** Liest den Telefon-Modus des Docks (nur unter dem DockProvider bekannt) und gibt ihn im Layout-Effekt, also vor dem Anstrich, an OneChart weiter */
 /** Hinweis „Formationssuche nur auf D1/H4/H1/M15“: Karte mit X; wechselt man den Zeitrahmen und kommt zurück, ist sie wieder da (neu eingehängt) */
 function OffTfNotice({ text }: { text: string }) {
   const [hidden, setHidden] = useState(false);
@@ -145,6 +147,8 @@ function OffTfNotice({ text }: { text: string }) {
   );
 }
 
+/** Liest den Telefon-Modus des Docks (nur unter dem DockProvider bekannt) und gibt ihn im Layout-Effekt, also vor dem Anstrich, an OneChart weiter */
+
 function DockPhone({ onChange }: { onChange: (phone: boolean) => void }) {
   const phone = useDock()?.phone ?? false;
   useLayoutEffect(() => onChange(phone), [phone, onChange]);
@@ -155,7 +159,7 @@ function DockPhone({ onChange }: { onChange: (phone: boolean) => void }) {
 const FOUND_MS = 8000;
 const EMPTY_NOTE = { searching: 'chart.formation.searching', none: 'chart.formation.noneTf', off: 'chart.formation.notSearched' } as const satisfies Record<EmptyNote['state'], MessageKey>;
 
-/** Ergebnis als Meldung (8 s, „Göster“ öffnet die Formationskarte): nur noch auf dem Telefon, bis dessen Darstellung entschieden ist */
+/** Ergebnis als Meldung (8 s, „Göster“ öffnet die Formationskarte): nur bei schmalem Dock außerhalb der Telefon-Anordnung (1024–1095 px mit zwei offenen Panels, große Schrift) */
 /** Result of a manual search of the chart: all candidates and the ones on the searched timeframe */
 interface FoundResult {
   count: number;
@@ -178,12 +182,12 @@ function announceToast(symbol: string, result: FoundResult, onShow: () => void) 
 function emptyNoteState(
   state: TfState,
   scan: { error: string | null; scanAt: number | null; loading: boolean },
-  /** Telefon: wie vor 1117 („keine Formation“, sobald nicht geladen wird); dort ist noch nichts entschieden */
-  phone: boolean,
+  /** Schmales Dock: wie vor 1117 („keine Formation“, sobald nicht geladen wird) */
+  narrowDock: boolean,
 ): EmptyNote['state'] | null {
   if (state === 'none') return null;
   if (state === 'scanning') return 'searching';
-  if (phone) return scan.loading ? null : 'none';
+  if (narrowDock) return scan.loading ? null : 'none';
   return scan.error ? null : 'none';
 }
 
@@ -314,10 +318,12 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     if (urlForm !== null) useManualScanStore.getState().request(symbolKeyOfScan, [contextTf], true);
   }, [symbolKeyOfScan, contextTf, urlForm]);
   // A search of the chart ended: the marks of this request get the time of the result (a failure takes them back), and the result shows for 8 s
-  const [scanResult, setScanResult] = useState<(FoundResult & { key: string }) | null>(null);
-  // Telefon (Dock-Kap unter 30 rem) bleibt vorerst wie vorher: Meldung unten statt Abzeichen, alter Hinweis (Halil 2026-11-17: „telefonlar icin UI tarafini simdi yapmayalim“).
+  const phoneLayout = usePhoneLayout();
+  // Schmales Dock (Kap unter 30 rem) außerhalb der Telefon-Anordnung, z. B. 1024 px mit zwei offenen Panels: Ergebnis als Meldung statt Abzeichen.
   // Der DockProvider liegt in ChartPage, also unter diesem Bauteil: DockPhone meldet den Wert von dort herauf (vor dem ersten Anstrich)
-  const [phone, setPhone] = useState(false);
+  const [dockPhone, setDockPhone] = useState(false);
+  const narrowDock = dockPhone && !phoneLayout;
+  const [scanResult, setScanResult] = useState<(FoundResult & { key: string }) | null>(null);
   const pendingChart = useManualScanStore((st) => (symbolKeyOfScan ? st.chartPending[symbolKeyOfScan] === true : false));
   const hitsRef = useRef(scan.hits);
   useEffect(() => { hitsRef.current = scan.hits; });
@@ -337,20 +343,20 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     store.refresh(symbolKeyOfScan, scan.scanAt);
     const tfNow = asked[0];
     const result = { count: hitsCount(hitsRef.current, {}), tf: tfNow, tfCount: hitsCount(hitsRef.current, { tf: tfNow }) };
-    if (phone) announceToast(scanSymbol, result, () => sidebar.showCard('conditions'));
+    if (narrowDock) announceToast(scanSymbol, result, () => sidebar.showCard('conditions'));
     else setScanResult({ ...result, key: symbolKeyOfScan });
     // A favorite shows the result in the favorites panel, too (live only)
     if (pastAt === null && accountId && favorites.isFavorite(scanSymbol)) useFavoritesScanStore.getState().putTf(accountId, scanSymbol, asked, formedHits(hitsRef.current), scan.scanAt, null);
-  }, [symbolKeyOfScan, scanSymbol, pendingChart, chartTrigger, scan.settledTrigger, scan.scanAt, scan.loading, scan.error, phone, pastAt, accountId, favorites, sidebar]);
+  }, [symbolKeyOfScan, scanSymbol, pendingChart, chartTrigger, scan.settledTrigger, scan.scanAt, scan.loading, scan.error, narrowDock, pastAt, accountId, favorites, sidebar]);
   useEffect(() => {
     if (!scanResult) return;
     const timer = setTimeout(() => setScanResult(null), FOUND_MS);
     return () => clearTimeout(timer);
   }, [scanResult]);
-  const foundNow = !phone && scanResult && scanResult.key === symbolKeyOfScan ? scanResult : null;
+  const foundNow = !narrowDock && scanResult && scanResult.key === symbolKeyOfScan ? scanResult : null;
   // 1117-C1.1 A, seit 1218-A1 je Zeiteinheit: „keine Formation“ erst nach einer fertigen Suche; davor „wird gesucht“, ohne Suche der Suchknopf
   const stateNow: TfState = contextTf ? tfStates[contextTf] : 'none';
-  const emptyState = emptyNoteState(stateNow, scan, phone);
+  const emptyState = emptyNoteState(stateNow, scan, narrowDock);
   // Only the searched timeframes show their candidates (the context of the higher ones is loaded but not shown)
   const shownTfs = useMemo(() => new Set(MANUAL_TFS.filter((x) => tfStates[x] === 'done' || tfStates[x] === 'stale' || (tfStates[x] === 'scanning' && (symMarks[x]?.savedAt ?? 0) > 0))), [tfStates, symMarks]);
   const hits = useMemo(() => scan.hits.filter((h) => shownTfs.has(h.tf)), [scan.hits, shownTfs]);
@@ -674,7 +680,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     if (next === form && tf === contextTf && formHidden) setHide(false);
   };
 
-
+  // Telefon-Anordnung (UI-39, 1224-A18): dieselben Bauteile, andere Plätze (PhoneTopBar, Spalten und untere Leiste in ChartPage).
   const symbolSelect = (
     <FormationSymbolSelect
       // The slot of the top bar already limits the width on the phone; a second 42 % would leave no room for the name
@@ -687,8 +693,9 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       }}
     />
   );
-  const formationActions = (
+  const formationActions = (parts?: readonly ActionPart[]) => (
     <FormationActions
+      parts={parts}
       {...(formationTf ? {} : { enabled: false as const, disabledHint: { asOf: t('formation.asof.offTf.hint'), shot: t('formation.shot.offTf.hint') } })}
       showAsOf
       pastAt={pastAt}
@@ -736,7 +743,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
         emptyNote={emptyState ? { state: emptyState, text: t(EMPTY_NOTE[emptyState]) } : undefined}
         optionHint={({ form: name, count }) => t('formation.form.optionTf.hint', { form: name, count })}
       />
-      {scanSymbol && <FormationScanControl state={stateNow} symbol={scanSymbol} tf={contextTf} lastAt={symMarks[contextTf]?.savedAt || null} onSearch={() => searchTfs([contextTf])} />}
+      {phoneLayout && stateNow === 'stale' && <StaleMark />}
+      {!phoneLayout && scanSymbol && <FormationScanControl state={stateNow} symbol={scanSymbol} tf={contextTf} lastAt={symMarks[contextTf]?.savedAt || null} onSearch={() => searchTfs([contextTf])} />}
     </>
   ) : (
     <>
@@ -747,26 +755,26 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
 
   const notices = (
     <>
-      <DockPhone onChange={setPhone} />
+      <DockPhone onChange={setDockPhone} />
       {offsetSec !== null && (
-        <ChartNotice>
+        <ChartNotice info>
           <Badge tone="info" hint={t('analysis.clock.badge.hint')} data-testid="broker-clock">{t('analysis.clock.badge', { offset: formatOffset(offsetSec) })}</Badge>
         </ChartNotice>
       )}
       {chrome.notices}
       {pastAt !== null && (
-        <ChartNotice>
+        <ChartNotice info={!scan.hasGaps}>
           <Badge tone="warning" hint={t('formation.asof.menu.hint')} data-testid="formation-asof-notice">{t('formation.asof.notice', { time: format.mt5DateTime(pastAt) })}</Badge>
           {scan.hasGaps && <Badge tone="warning" hint={t('formation.asof.menu.hint')} data-testid="formation-asof-gap">{t('formation.asof.gap')}</Badge>}
         </ChartNotice>
       )}
       {!formationTf && (
-        <ChartNotice>
+        <ChartNotice info>
           <OffTfNotice text={t('chart.formation.offTf')} />
         </ChartNotice>
       )}
       {!urlSymbol && zones && (
-        <ChartNotice>
+        <ChartNotice info>
           <DismissibleAlert tone="info" title={t('formation.noSymbol.title')}>{t('formation.noSymbol.text')}</DismissibleAlert>
         </ChartNotice>
       )}
@@ -802,11 +810,11 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       )}
       {ratesData && data && (
         // Warnings only: the first page of "Tümü" gets no note (1216-A2.2), the left edge shows the loading; the area around lets clicks through to the chart
-        <div className="pointer-events-none w-full max-w-md">
+        <div data-notice="warn" className="pointer-events-none w-full max-w-md">
           <DataQualityBanner missing={dailyMissing ?? data.missing} dbFull={ratesData.dbFull} loadedFrom={ratesData.from} calendar={calendar !== null} limit={d1.data?.older === 'limit'} />
         </div>
       )}
-      {d1.loading && <p className="rounded-lg bg-background/95 p-2 text-sm text-muted-foreground">{t('analysis.chart.loading')}</p>}
+      {d1.loading && <p data-notice="info" className="rounded-lg bg-background/95 p-2 text-sm text-muted-foreground">{t('analysis.chart.loading')}</p>}
     </>
   );
 
@@ -885,9 +893,14 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     />
   );
 
+  const shownData = shown ?? data;
+  const stripButton = <StripButton buttonRef={stripBtnRef} open={stripOpen} total={stripTotal} onToggle={() => setStripOpen((v) => !v)} />;
+  const timeframeSelect = <TimeframeSelect value={timeframe} onChange={onTimeframe} options={CHART_TIMEFRAMES} counts={tfCounts} states={tfStates} trailing={phoneLayout ? undefined : stripButton} />;
+  // Der Broker schreibt manche Namen anders als die Adresse (EURUSDm): der Favorit trägt den Brokernamen
+  const favoriteName = details[(urlSymbol ?? '').toUpperCase()]?.name ?? null;
+  const drawn = shownData && accepted && mergedKey === contextKey;
   // Floating group: on the phone only with a past moment, else up to 106 rem container (in the band with the switch)
   const floatingGroup = compact ? (pastAt !== null && 'flex') || 'hidden' : 'flex @min-[106rem]/formation-main:hidden';
-  const shownData = shown ?? data;
   let finalPoint = 'none';
   if (hit) finalPoint = hit.candidate.points[FINAL_POINT[hit.form]] ? 'done' : 'open';
 
@@ -897,19 +910,37 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       testId="chart-page"
       pageProps={{ 'data-scan-ms': pendingChart ? '' : (scan.scanMs ?? ''), 'data-scan-runs': scan.scanRuns, 'data-rates-ready': scan.ratesReady ? 'true' : 'false', 'data-scan-memory': scan.fromMemory ? 'true' : 'false', 'data-favorites-scan-ms': favoritesScanMs ?? '' }}
       panelCount={wide ? ((sidebar.cardOpen ? 1 : 0) + (sidebar.favoritesOpen ? 1 : 0)) as 0 | 1 | 2 : 0}
-      topBar={
+      topBar={phoneLayout ? (
+        <PhoneTopBar
+          account={chrome.account}
+          symbol={symbolSelect}
+          favorite={<PhoneFavorite symbol={favoriteName} active={favoriteName !== null && favorites.isFavorite(favoriteName)} onToggle={() => { if (favoriteName) favorites.toggle(favoriteName); }} />}
+          alarm={formationActions(['alarm'])}
+          timeframes={<>{timeframeSelect}<PhoneScanButton state={stateNow} symbol={scanSymbol} tf={contextTf} lastAt={(contextTf && symMarks[contextTf]?.savedAt) || null} onSearch={() => { if (contextTf) searchTfs([contextTf]); }} />{stripButton}</>}
+          forms={forms}
+          conditions={formationActions(['conditions'])}
+          range={chrome.range}
+          moment={<>{formationActions(['asOf', 'shot'])}<LicenseInfo /></>}
+        />
+      ) : (
         <ChartTopBar
           account={chrome.account}
           target={symbolSelect}
-          timeframes={<TimeframeSelect value={timeframe} onChange={onTimeframe} options={CHART_TIMEFRAMES} counts={tfCounts} states={tfStates} trailing={<StripButton buttonRef={stripBtnRef} open={stripOpen} total={stripTotal} onToggle={() => setStripOpen((v) => !v)} />} />}
+          timeframes={timeframeSelect}
           forms={forms}
           range={chrome.range}
-          tools={<>{formationActions}<LicenseInfo /></>}
+          tools={<>{formationActions()}<LicenseInfo /></>}
         />
+      )}
+      phoneRight={
+        <>
+          <PhoneButton kind="side" id="favorites" icon={<Bookmark aria-hidden="true" />} wrapperClassName="w-full" active={sidebar.open && sidebar.tab === 'favorites'} hint={t('chart.card.favorites.hint')} aria-expanded={sidebar.open && sidebar.tab === 'favorites'} data-testid="phone-favorites" onClick={() => { if (sidebar.open && sidebar.tab === 'favorites') sidebar.close(); else sidebar.selectTab('favorites'); }} />
+          <PhoneButton kind="side" id="card" icon={<LayoutList aria-hidden="true" />} wrapperClassName="w-full" active={sidebar.open && sidebar.tab !== 'favorites'} hint={t('chart.card.open.hint')} aria-label={t('chart.card.open')} aria-expanded={sidebar.open && sidebar.tab !== 'favorites'} data-testid="chart-card-open" onClick={() => { if (sidebar.open && sidebar.tab !== 'favorites') sidebar.close(); else sidebar.selectTab(sidebar.cardTab); }} />
+        </>
       }
       surface={
         <div className="absolute inset-0" data-testid="free-chart-panel" data-alarm-symbol={accepted ?? ''} onContextMenu={chartAlarm.onContextMenu}>
-          {shownData && accepted && mergedKey === contextKey && (
+          {drawn && (
             <ChartView
               key={contextKey}
               workspace={{ key: contextKey, symbol: accepted, view: 'free', systemRsi: true, syncIdentity: { source, account: accountId, symbol: accepted } }}
@@ -970,19 +1001,19 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
           <EnteredBindWindow item={bindItem} onClose={() => setBindItem(null)} digitsOf={(symbol) => (scanSymbol?.toUpperCase() === symbol.toUpperCase() ? scan.digits : null)} />
           {enteredCard.balloon && scanSymbol && <EnteredTradeAsk balloon={enteredCard.balloon} symbol={scanSymbol} digits={scan.digits} card={enteredCard} />}
           <FormationHistoryWindow open={historyOpen} onClose={() => setHistoryOpen(false)} accountId={accountId} symbols={favorites.symbols} offsetSec={offsetSec} onPick={openHistoryRow} />
-          <ChartOverlays notices={notices}>{!wide && card}</ChartOverlays>
+          <ChartOverlays notices={notices} empty={!drawn}>{!wide && card}</ChartOverlays>
           {stripOpen && accepted && <FormationStripCard symbol={accepted} rows={stripData} totals={stripTotals} onPick={pickStripCell} onClose={() => setStripOpen(false)} anchorRef={stripBtnRef} />}
           {/* Phone: the card starts closed; this button opens it (board 4). It sits outside the dock, so it does not take room from the tool packages */}
-          <div className="pointer-events-auto absolute right-3 top-[calc(var(--chart-top,0px)+0.5rem)] z-[51] lg:hidden"><Button size="icon-sm" variant="outline" className="bg-background" hint={t('chart.card.open.hint')} aria-label={t('chart.card.open')} aria-expanded={sidebar.open} data-testid="chart-card-open" onClick={() => sidebar.setOpen(!sidebar.open)}><PanelRight size={15} aria-hidden="true" /></Button></div>
+          {!phoneLayout && <div className="pointer-events-auto absolute right-3 top-[calc(var(--chart-top,0px)+0.5rem)] z-[51] lg:hidden"><Button size="icon-sm" variant="outline" className="bg-background" hint={t('chart.card.open.hint')} aria-label={t('chart.card.open')} aria-expanded={sidebar.open} data-testid="chart-card-open" onClick={() => sidebar.setOpen(!sidebar.open)}><PanelRight size={15} aria-hidden="true" /></Button></div>}
           {formationTf && (
             // Schwebende Gruppe: unter 106 rem Container (und auf dem Handy) die Schritte, im Band 91 bis 106 rem auch der Schalter (UI-15)
-            <div className={cn('pointer-events-none absolute bottom-3 right-16 z-20 items-center gap-1', floatingGroup)} data-testid="formation-asof-floating">
+            <div className={cn('pointer-events-none absolute bottom-3 right-16 phone:bottom-[calc(var(--stage-bottom,0px)+0.75rem)] phone:right-[calc(var(--stage-right,0px)+4rem)] z-20 items-center gap-1', floatingGroup)} data-testid="formation-asof-floating">
               <FormationAsOf float pastAt={pastAt} now={now} onChange={setAt} />
               <FormationAsOfSteps float pastAt={pastAt} tfSec={tfSec} now={now} onChange={setAt} />
             </div>
           )}
           {formationTf && hit && !formHidden && (
-            <ul className={`pointer-events-none absolute max-lg:mt-(--chart-top) left-[64px] right-20 z-10 hidden w-fit max-w-[calc(100%-6rem)] flex-wrap gap-x-3 gap-y-1 rounded-lg border border-border bg-background/90 px-3 py-2 text-[11px] text-muted-foreground min-[900px]:flex ${priceBottom > 0 ? '' : 'invisible'}`} style={{ top: priceBottom - 8, transform: 'translateY(-100%)' }} data-testid="formation-legend">
+            <ul className={`pointer-events-none absolute max-lg:mt-(--chart-top) left-[64px] phone:left-[calc(var(--stage-left,0px)+0.5rem)] right-20 z-10 hidden w-fit max-w-[calc(100%-6rem)] flex-wrap gap-x-3 gap-y-1 rounded-lg border border-border bg-background/90 px-3 py-2 text-[11px] text-muted-foreground min-[900px]:flex ${priceBottom > 0 ? '' : 'invisible'}`} style={{ top: priceBottom - 8, transform: 'translateY(-100%)' }} data-testid="formation-legend">
               {drawsZigzag(hit.candidate) && <li>{t('formation.legend.zigzag', { points: Object.entries(hit.candidate.points).sort(([, a], [, b]) => a.time - b.time).map(([name]) => name).join('–') })}</li>}
               <li>{t('formation.legend.ratio')}</li>
               {/* 1218-A6.5: 2618, Trendfortsetzung und Kopf-Schulter haben den Zielpfeil statt „Zielpunkt / letzte Strecke“ */}

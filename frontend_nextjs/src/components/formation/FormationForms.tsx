@@ -1,6 +1,7 @@
 'use client';
 
 import { ChevronDown, CircleDashed, Clock, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
 import { DropdownMenu, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT, type MessageKey } from '@/i18n';
@@ -69,7 +70,7 @@ export function FormationForms({
   /** Eigener Hinweistext je Namensknopf (der Standard sagt „über alle Zeiteinheiten“, was mit `onlyWithHits` nicht gilt) */
   optionHint?: (params: { form: string; count: number }) => string;
 }) {
-  const t = useT();
+  const t = useT(), phone = useInPhoneFrame();
   if (!onlyWithHits) return <FormButtons names={SCAN_FORMATIONS} hits={hits} form={form} onForm={onForm} eyeOn={eyeOn} onEye={onEye} optionHint={optionHint} />;
   // A candidate is any analysis of the formation on `tf`, also an invalid or a forming one without badge: the conditions explain why it fails
   const candidates = SCAN_FORMATIONS.filter((x) => hits.some((h) => h.form === x && h.tf === tf));
@@ -98,17 +99,17 @@ export function FormationForms({
           align="left"
           panelClassName="w-64 p-1.5"
           floating
-          triggerProps={{ 'data-testid': 'formation-forms-more', className: cn(segment, idle, 'h-6 gap-0.5 rounded-[5px] px-1.5 text-xs') }}
+          triggerProps={{ 'data-testid': 'formation-forms-more', className: phone ? cn(PHONE_CHIP, 'px-2 text-[10px]') : cn(segment, idle, 'h-6 gap-0.5 rounded-[5px] px-1.5 text-xs') }}
           icon={
             <>
-              {counted.length === 0 && <span>{t('formation.forms.candidates')}</span>}
+              {!phone && counted.length === 0 && <span>{t('formation.forms.candidates')}</span>}
               {restEyes > 0 && (
                 <span className="mr-0.5 inline-flex items-center gap-0.5 text-primary" data-testid="formation-more-eyes">
                   <Eye size={12} aria-hidden="true" />
                   <span className="tabular-nums text-[11px]">{restEyes}</span>
                 </span>
               )}
-              <span className="tabular-nums text-[11px]">{rest.length}</span>
+              {phone ? <span>{t('formation.forms.more', { count: rest.length })}</span> : <span className="tabular-nums text-[11px]">{rest.length}</span>}
               <ChevronDown size={13} aria-hidden="true" />
             </>
           }
@@ -154,6 +155,9 @@ export function FormationForms({
   );
 }
 
+/** Telefon-Anordnung (UI-39): 34 px hohe Taste mit Rahmen */
+const PHONE_CHIP = 'h-[34px] shrink-0 gap-0.5 rounded-lg border border-border bg-muted text-foreground';
+
 /** Zustandsfarbe (1113-A4): grün gültig, amber im Aufbau/nah dran, sonst primär */
 const STATE_ICON = { forming: Clock, near: CircleDashed } as const;
 const STATE_TEXT = { valid: 'text-success', forming: 'text-warning', near: 'text-warning', none: 'text-primary' } as const;
@@ -179,7 +183,7 @@ function FormButtons({
   onEye: (form: ScanFormation) => void;
   optionHint?: (params: { form: string; count: number }) => string;
 }) {
-  const t = useT();
+  const t = useT(), phone = useInPhoneFrame();
   return (
     <>
       {names.map((x) => {
@@ -202,7 +206,7 @@ function FormButtons({
         if (selected) underline = cn('h-0.5', STATE_LINE[tone]);
         else if (on) underline = 'h-0.5 bg-muted-foreground';
         return (
-          <span key={x} className="relative inline-flex h-6 shrink-0 items-center" data-testid={`formation-chip-${x}`} data-eye={on ? 'on' : 'off'} data-selected={selected ? 'true' : 'false'}>
+          <span key={x} className={cn('relative inline-flex shrink-0 items-center', phone ? cn(PHONE_CHIP, 'flex-[1_0_auto] justify-center') : 'h-6')} data-testid={`formation-chip-${x}`} data-eye={on ? 'on' : 'off'} data-selected={selected ? 'true' : 'false'}>
             <Tooltip content={t(on ? 'formation.forms.eye.hide.hint' : 'formation.forms.eye.show.hint', { form: name })} role="presentation">
               <button
                 type="button"
@@ -210,7 +214,7 @@ function FormButtons({
                 aria-label={t(on ? 'formation.forms.eye.hide' : 'formation.forms.eye.show', { form: name })}
                 data-testid={`formation-eye-${x}`}
                 onClick={() => onEye(x)}
-                className={cn('inline-flex size-[22px] cursor-pointer items-center justify-center rounded-[5px] transition-colors hover:bg-accent', on ? STATE_TEXT[tone] : 'text-muted-foreground')}
+                className={cn('inline-flex cursor-pointer items-center justify-center rounded-[5px] transition-colors hover:bg-accent', phone ? 'h-8 w-7' : 'size-[22px]', on ? STATE_TEXT[tone] : 'text-muted-foreground')}
               >
                 <EyeIcon size={13} aria-hidden="true" />
               </button>
@@ -225,7 +229,7 @@ function FormButtons({
                 data-hidden={selected && !on ? '' : undefined}
                 data-testid={`formation-form-${x}`}
                 onClick={() => onForm(x)}
-                className={cn('inline-flex h-6 cursor-pointer items-center gap-1 rounded-[5px] px-1.5 text-xs transition-colors hover:bg-accent hover:text-foreground', selected ? 'font-semibold text-foreground' : 'text-muted-foreground')}
+                className={cn('inline-flex cursor-pointer items-center gap-1 rounded-[5px] transition-colors', phone ? 'h-8 pl-0.5 pr-2 text-[10px]' : 'h-6 px-1.5 text-xs', ' hover:bg-accent hover:text-foreground', selected ? 'font-semibold text-foreground' : 'text-muted-foreground')}
               >
                 {StateIcon && <StateIcon size={12} className={cn('shrink-0', STATE_TEXT[tone])} aria-hidden="true" />}
                 {name}

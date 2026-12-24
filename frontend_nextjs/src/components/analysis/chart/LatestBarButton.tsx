@@ -87,7 +87,7 @@ export function LatestBarButton({ binding }: { binding: ChartBinding | null }) {
   return (
     <div
       ref={box}
-      className={cn('absolute right-20 z-[54] transition-opacity motion-reduce:transition-none', paneBottom === null && 'bottom-24', paneBottom !== null && '-translate-y-full', !away && 'pointer-events-none opacity-0')}
+      className={cn('absolute right-20 phone:left-2 phone:right-auto z-[54] transition-opacity motion-reduce:transition-none', paneBottom === null && 'bottom-24', paneBottom !== null && '-translate-y-full', !away && 'pointer-events-none opacity-0')}
       style={paneBottom === null ? undefined : { top: paneBottom - PANE_GAP_PX }}
       data-testid="chart-latest-bar-box"
     >

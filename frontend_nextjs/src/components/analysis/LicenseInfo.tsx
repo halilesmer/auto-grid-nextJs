@@ -1,6 +1,8 @@
 'use client';
 
 import { ExternalLink, Info } from 'lucide-react';
+import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
+import { PHONE_BUTTON, PhoneFace } from '@/components/chart-page/phone/PhoneButton';
 import { DropdownMenu } from '@/components/ui/dropdown-menu';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
@@ -10,13 +12,14 @@ const TRADINGVIEW_NOTICE = 'TradingView Lightweight Charts™\nCopyright (с) 20
 
 /** Lizenzhinweis der Chart-Bibliothek (Info-Symbol im Kopf der Analyse-Seite). */
 export function LicenseInfo() {
-  const t = useT();
+  const t = useT(), phone = useInPhoneFrame();
   return (
     <DropdownMenu
       label={t('analysis.license')}
       hint={t('analysis.license.hint')}
-      icon={<Info size={15} />}
-      size="icon-sm"
+      icon={phone ? <PhoneFace id="license" icon={<Info aria-hidden="true" />} /> : <Info size={15} />}
+      size={phone ? 'xs' : 'icon-sm'}
+      triggerProps={phone ? { className: PHONE_BUTTON.top } : undefined}
       variant="ghost"
       panelClassName="w-80"
     >

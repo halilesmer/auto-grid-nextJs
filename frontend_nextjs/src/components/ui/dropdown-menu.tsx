@@ -34,7 +34,7 @@ interface DropdownMenuProps {
   variant?: ButtonProps['variant'];
   size?: ButtonProps['size'];
   align?: 'left' | 'right';
-  side?: 'bottom' | 'top' | 'right';
+  side?: 'bottom' | 'top' | 'right' | 'left';
   /** Klassen des Auslöser-Wrappers (z. B. Reihenfolge/Abstand in einer Leiste). */
   className?: string;
   /** Klassen des aufgeklappten Panels (z. B. Breite). */
@@ -71,7 +71,8 @@ export function DropdownMenu({
   triggerProps,
   children,
 }: DropdownMenuProps) {
-  const popover = side === 'right' || floating;
+  const beside = side === 'right' || side === 'left';
+  const popover = beside || floating;
   const [open, setOpen] = useState(false);
   const [placementRevision, setPlacementRevision] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
@@ -101,14 +102,15 @@ export function DropdownMenu({
     if (!open || !panel) return;
     if (movable) return; // verschiebbar: die Position gehört `useMovableWindow`
     panel.style.translate = '';
-    if (side === 'right') {
+    if (beside) {
       const trigger = ref.current?.getBoundingClientRect();
       if (!trigger) return;
       if (!panel.matches(':popover-open')) panel.showPopover();
       panel.style.position = 'fixed'; panel.style.margin = '0'; panel.style.right = 'auto'; panel.style.bottom = 'auto';
       panel.style.maxHeight = `${window.innerHeight - 16}px`; panel.style.overflowY = 'auto';
-      panel.style.width = `${Math.min(288, window.innerWidth - trigger.right - 12)}px`;
-      panel.style.left = `${trigger.right + 4}px`;
+      const width = Math.min(288, side === 'right' ? window.innerWidth - trigger.right - 12 : trigger.left - 12);
+      panel.style.width = `${width}px`;
+      panel.style.left = `${side === 'right' ? trigger.right + 4 : trigger.left - width - 4}px`;
       panel.style.top = `${Math.max(8, Math.min(trigger.top, window.innerHeight - panel.offsetHeight - 8))}px`;
     } else if (floating) {
       const trigger = ref.current?.getBoundingClientRect();
@@ -119,7 +121,7 @@ export function DropdownMenu({
       panel.style.top = side === 'top' ? `${trigger.top - panel.offsetHeight - 8}px` : `${trigger.bottom + 8}px`;
     }
     // Panel höher als der Platz zwischen Auslöser und Fensterrand (Handy im Querformat): auf den freien Platz kürzen, innen scrollen (UI-17 S5)
-    if (fitHeight && side !== 'right') {
+    if (fitHeight && !beside) {
       panel.style.maxHeight = ''; panel.style.overflowY = '';
       const trigger = ref.current?.getBoundingClientRect();
       if (trigger) {
@@ -133,7 +135,7 @@ export function DropdownMenu({
     if (right > window.innerWidth - margin) dx = window.innerWidth - margin - right;
     if (left + dx < margin) dx = margin - left;
     if (dx) panel.style.translate = `${Math.round(dx)}px 0`;
-  }, [open, side, align, floating, fitHeight, placementRevision, movable]);
+  }, [open, side, beside, align, floating, fitHeight, placementRevision, movable]);
 
   useEffect(() => {
     if (!open) return;

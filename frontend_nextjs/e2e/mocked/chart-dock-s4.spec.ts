@@ -77,13 +77,14 @@ for (const [name, url] of [['Formation', FORMATION], ['Setup', SETUP], ['Frei', 
 }
 
 test('(c) Dar pencerede aksiyonlar ok menüsünde; menüdeki düğme ipucu taşır ve çalışır', { tag: '@UI-17' }, async ({ page }) => {
-  await page.setViewportSize({ width: 520, height: 800 });
+  // 640 px: paket düzeninin en dar penceresi (UI-39: altında telefon çerçevesi)
+  await page.setViewportSize({ width: 640, height: 800 });
   await go(page, FORMATION);
   await expect(pkg(page, 'actions')).toBeVisible();
   const more = pkg(page, 'actions').getByTestId('dock-more');
   await expect(more).toBeVisible();
   await singleLine(page);
-  await noScroll(page, 520);
+  await noScroll(page, 640);
   await more.click();
   const menu = page.getByTestId('dock-more-menu');
   await expect(menu).toBeVisible();
@@ -220,7 +221,8 @@ for (const [name, url] of [['Formation', FORMATION], ['Setup', SETUP], ['Frei', 
 
 // Plan 1106-A4.10 ve A4.17.1: hiçbir paket kutusu Satır 1'in dışına taşmaz, kutunun içindeki görünen öğeler kutunun dışına çıkmaz,
 // ve hesap çapasının içeriği (DEMO işareti dahil) hiçbir şeyin altında kalmaz.
-for (const [w, h] of [[720, 800], [812, 375], [1024, 800], [1176, 800], [1440, 900]] as const) {
+// 812 × 375 telefon çerçevesidir (UI-39): aynı ölçü orada chart-dock-s5 „Yatay“ testlerinde; paketler burada 812 × 600 ile
+for (const [w, h] of [[640, 800], [720, 800], [812, 600], [1024, 800], [1176, 800], [1440, 900]] as const) {
   test(`Satır 1 ${w} × ${h}: paket kutuları satırın, görünen öğeler kutunun içinde; hesap çapası açık (Formation, Setup, Frei)`, { tag: '@UI-17' }, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
     for (const url of [FORMATION, SETUP, FREE]) {

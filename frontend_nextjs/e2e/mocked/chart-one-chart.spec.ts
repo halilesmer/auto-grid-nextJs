@@ -12,6 +12,7 @@ import { msg } from '../fixtures/i18n';
 import { MOCK_API } from '../fixtures/env';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
 import { fixtureTrend, seedFixtureTrend } from '../fixtures/formation-trend';
+import { PHONE_MAIN_TFS } from '../fixtures/phone';
 
 // Formations compute on the user's trend line (FRM-41); the fixture shows its formation with its setting
 test.beforeEach(({ page }) => seedFixtureTrend(page, fixtureTrend('gar-buy-h4-01')));
@@ -50,7 +51,12 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
       await page.setViewportSize(size);
       await open(page, worker, '&symbol=EURUSD');
       const select = page.getByTestId('timeframe-select');
-      await expect(select.locator('[data-testid^="timeframe-"]')).toHaveCount(CHART_TIMEFRAMES.length);
+      if (size.width < 640 || size.height <= 480) {
+        // Telefon (UI-39): vier Zeiteinheiten haben eine Taste, die übrigen fünf stehen im Menü „Diğer“
+        await expect(select.locator('[data-testid^="timeframe-"]')).toHaveCount(PHONE_MAIN_TFS.length);
+        await page.getByTestId('phone-tf-more').click();
+        await expect(page.locator('[data-testid^="timeframe-"]:not([data-testid="timeframe-select"])')).toHaveCount(CHART_TIMEFRAMES.length);
+      } else await expect(select.locator('[data-testid^="timeframe-"]')).toHaveCount(CHART_TIMEFRAMES.length);
       for (const tf of CHART_TIMEFRAMES) await expect(page.getByTestId(`timeframe-${tf}`)).toBeAttached();
       expect(await noOverflow(page)).toBe(true);
     });

@@ -8,6 +8,7 @@ import type { Locator, Page, Route } from '@playwright/test';
 import { DEMO_ID, RUNNING_METRICS, ZONE_ID, expect, makeZone, openSetup, test, type AppLocale, type Dashboard } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
 import { openPageMenu } from '../fixtures/header';
+import { openAppMenu } from '../fixtures/phone';
 
 test.use({ viewport: { width: 375, height: 812 } });
 
@@ -284,6 +285,10 @@ test.describe('Weitere Seiten (de)', () => {
     await expectNoPageOverflow(page);
 
     await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&tf=M15`);
+    // Auf dem Telefon steht die App-Leiste des Charts hinter der Taste „Menü“ (UI-39)
+    await expect(page.getByTestId('chart-topbar')).toBeVisible();
+    await expectNoPageOverflow(page);
+    await openAppMenu(page);
     await expect(page.getByRole('navigation')).toBeVisible();
     await expectNoPageOverflow(page);
   });

@@ -6,6 +6,7 @@
 import type { Page } from '@playwright/test';
 import { DEMO_ID, ZONE_ID, expect, test } from '../fixtures/test';
 import { cardRoot } from '../fixtures/card';
+import { msg } from '../fixtures/i18n';
 import { nowMs } from '../fixtures/mock-worker';
 
 const PAGES = [
@@ -83,19 +84,26 @@ test.describe('UI-12 Kopfleiste bei schmaler Breite', () => {
     });
   }
 
-  test('375 × 812, Setup: die zugeklappte Setup-Karte liegt unter dem untersten Bereich, nicht darüber', { tag: '@UI-12' }, async ({ page, worker }) => {
+  test('375 × 812, Setup: die Karte ist zu und nimmt dem Chart keinen Platz; „Kart“ öffnet sie im Bild, das X schließt sie', { tag: '@UI-12' }, async ({ page, worker }) => {
     void worker;
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(PAGES[1].url);
-    const card = cardRoot(page);
-    await expect(card).toBeVisible();
     await expect(page.getByTestId('analysis-chart')).toHaveAttribute('data-system-panes', '2');
+    // UI-39: kein eingeklappter Streifen mehr; der Chart reicht bis an die untere Leiste
+    const card = cardRoot(page);
+    await expect(card).toHaveCount(0);
     await expect.poll(async () => {
-      const c = (await card.boundingBox())!, chart = (await page.getByTestId('analysis-chart').boundingBox())!;
-      return c.y - (chart.y + chart.height);
-    }).toBeGreaterThanOrEqual(0);
-    const tools = (await page.getByTestId('workspace-toolbar').boundingBox())!, c = (await card.boundingBox())!;
-    expect(c.y + c.height).toBeLessThanOrEqual(tools.y);
+      const bar = (await page.getByTestId('phone-bottom').boundingBox())!, chart = (await page.getByTestId('analysis-chart').boundingBox())!;
+      return Math.abs(bar.y - (chart.y + chart.height));
+    }).toBeLessThanOrEqual(1);
+    await page.getByTestId('chart-card-open').click();
+    await expect(card).toBeVisible();
+    const c = (await card.boundingBox())!;
+    expect(c.x).toBeGreaterThanOrEqual(0);
+    expect(c.x + c.width).toBeLessThanOrEqual(375);
+    expect(c.y + c.height).toBeLessThanOrEqual(812);
+    await card.getByRole('button', { name: msg('chart.card.close'), exact: true }).click();
+    await expect(card).toHaveCount(0);
   });
 
   test('1440 × 900: die Kopfleiste bleibt über dem Chart (Desktop unverändert)', { tag: '@UI-12' }, async ({ page, worker }) => {

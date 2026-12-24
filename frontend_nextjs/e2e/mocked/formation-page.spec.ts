@@ -841,15 +841,19 @@ test.describe('FRM-22 schmale Ansicht', () => {
   test('Bei 375 px ist die Karte zu; die Bedingungen öffnen über dem Chart und lassen sich schließen', { tag: ['@FRM-22', '@FRM-37'] }, async ({ page, worker }) => {
     await openPage(page, worker, `${URL}&form=GAR`);
     const chart = await page.getByTestId('formation-chart').boundingBox();
-    expect(chart!.x).toBe(52);
-    const rail = await page.getByTestId('drawing-toolbar').boundingBox();
+    // UI-39: Tastenspalten links und rechts je 60 px, der Chart dazwischen
+    expect(chart!.x).toBe(60);
+    expect(chart!.width).toBe(375 - 2 * 60);
+    const rail = await page.getByTestId('phone-left').boundingBox();
     expect(rail!.x).toBe(0);
-    expect(rail!.width).toBe(52);
+    expect(rail!.width).toBe(60);
     // Die Kopfleiste steht über dem Chart (UI-12): der Chart beginnt an ihrer Unterkante
     const bar = (await page.getByTestId('chart-topbar').boundingBox())!;
     expect(chart!.y).toBe(bar.y + bar.height);
-    // Chart und Reserve für die Werkzeugkarte füllen den Rest der Seite (UI-11)
-    expect(chart!.y + chart!.height + (await cardReserve(page))).toBe(812);
+    // Chart und untere Leiste füllen den Rest der Seite (UI-11)
+    const tools = (await page.getByTestId('phone-bottom').boundingBox())!;
+    expect(chart!.y + chart!.height).toBe(tools.y);
+    expect(tools.y + tools.height).toBe(812);
     await expect(page.getByTestId('chart-card-tab-conditions')).toHaveCount(0);
     const chip = page.getByTestId('formation-status-chip');
     await expect(chip).toHaveAttribute('aria-expanded', 'false');
@@ -1455,8 +1459,25 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
     expect(stored).toMatchObject({ card: true, favorites: true, tab: 'conditions' });
   });
 
-  test('Unter 1024 px öffnet die schwebende Karte wieder auf ihrem letzten Reiter, auch Favoriten (1201-A1, Mobil bleibt)', { tag: '@FRM-29' }, async ({ page, worker }) => {
+  test('Telefon (UI-39): „Favoriler“ öffnet und schließt die Karte auf Favoriten, „Kart“ auf ihrem letzten Reiter', { tag: '@FRM-29' }, async ({ page, worker }) => {
     await page.setViewportSize({ width: 375, height: 812 });
+    worker.state.favorites[DEMO_ID] = ['EURUSD'];
+    await openPage(page, worker);
+    const favorites = page.getByTestId('phone-favorites'), card = page.getByTestId('chart-card-open');
+    await card.click();
+    await page.getByTestId('chart-card-tab-trades').click();
+    await card.click();
+    await expect(page.getByTestId('chart-card-tab-trades')).toHaveCount(0);
+    await favorites.click();
+    await expect(page.getByTestId('chart-card-tab-favorites')).toHaveAttribute('aria-selected', 'true');
+    await favorites.click();
+    await expect(page.getByTestId('chart-card-tab-favorites')).toHaveCount(0);
+    await card.click();
+    await expect(page.getByTestId('chart-card-tab-trades')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('Unter 1024 px öffnet die schwebende Karte wieder auf ihrem letzten Reiter, auch Favoriten (1201-A1)', { tag: '@FRM-29' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     await openPage(page, worker);
     const toggle = page.getByTestId('chart-card-open');
@@ -2607,16 +2628,6 @@ test.describe('FRM-23 Werkzeugleiste des Charts liegt obenauf', () => {
       test(`Indikatoren und Trend sind nicht verdeckt und überlappen die Kopfleiste nicht (${width}×${height} px${favorites ? ', Favoriten offen' : ''}${closed ? ', Seitenleiste zu' : ''})`, { tag: ['@FRM-23', '@ANA-21'] }, async ({ page, worker }) => {
         if (closed) await storeSidebar(page, { open: false, tab: 'conditions' });
         await openPage(page, worker, `${URL}&form=GAR`);
-        // The toast "search finished" (FRM-48, 1114-A1.6) lies over the bottom edge below sm for 8 s by design; this test checks the header, so close it first.
-        // Since 1117-C1.2 only the phone layout (header below 30 rem) has the toast; the wider layouts show the result as a badge in the formations row
-        if (width < 480) {
-          // Telefon bleibt vorerst wie vorher (Halil 2026-11-17): Meldung statt Abzeichen in der Formationsreihe (FRM-48)
-          await expect(page.getByTestId('formation-found')).toHaveCount(0);
-          const dismiss = page.getByRole('button', { name: msg('ui.dismiss', {}, 'de'), exact: true });
-          await expect(dismiss).toBeVisible();
-          await dismiss.click();
-          await expect(dismiss).toHaveCount(0);
-        }
         if (favorites) {
           await showCardTab(page, 'favorites');
           await expect(page.getByTestId('favorites-panel')).toBeVisible();

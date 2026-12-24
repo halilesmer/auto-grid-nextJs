@@ -1,11 +1,12 @@
 'use client';
 
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, X } from 'lucide-react';
 
 import { CardTitle } from '@/components/chart-page/CardTitle';
 import { Button } from '@/components/ui/button';
 import { Tooltip, type HintContent } from '@/components/ui/tooltip';
+import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
 import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 
@@ -23,6 +24,8 @@ export interface FloatingCardTab {
  */
 export function FloatingCard({ title, form, tabs, defaultOpen = true, open: openProp, onOpenChange, tab: tabProp, onTabChange }: { title: string; /** Formation name beside the title (1112-A1) */ form?: string; tabs: FloatingCardTab[]; /** Gesteuert (ChartCard): Auf/Zu und Reiter kommen von außen und bleiben im Browser */ open?: boolean; onOpenChange?: (open: boolean) => void; tab?: string; onTabChange?: (id: string) => void; /** Ab lg zunächst aufgeklappt; mit false zunächst zu */ defaultOpen?: boolean }) {
   const t = useT();
+  // Telefon-Anordnung (UI-39): zu heißt weg (die Taste „Kart“ rechts öffnet sie); offen liegt sie unten über die ganze Breite
+  const phone = useInPhoneFrame();
   // The user's click wins; until then the card follows the default (open from lg). No search state closes it: the card does not depend on the formation search (1206-A8)
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const open = openProp ?? userOpen ?? (defaultOpen && (typeof window === 'undefined' || window.innerWidth >= 1024));
@@ -42,7 +45,11 @@ export function FloatingCard({ title, form, tabs, defaultOpen = true, open: open
     observer.observe(el);
     window.addEventListener('resize', measure);
     return () => { observer.disconnect(); window.removeEventListener('resize', measure); page.style.removeProperty('--floating-card'); };
-  }, [open]);
+  }, [open, phone]);
+  if (phone && !open) return null;
+  let action: 'close' | 'collapse' | 'expand' = open ? 'collapse' : 'expand';
+  if (phone) action = 'close';
+  const ToggleIcon = { close: X, collapse: ChevronUp, expand: ChevronDown }[action];
   const moveTab = (event: KeyboardEvent, index: number) => {
     const steps: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1 };
     const step = steps[event.key];
@@ -58,9 +65,9 @@ export function FloatingCard({ title, form, tabs, defaultOpen = true, open: open
       aria-label={form ? `${title} · ${form}` : title}
       data-testid="chart-floating-card"
       className={cn(
-        'pointer-events-auto absolute z-[52] flex max-h-[calc(100dvh-var(--chart-top,0px)-9.5rem)] flex-col overflow-hidden rounded-xl border border-border bg-background/97 shadow-lg',
-        'left-[64px] right-3',
-        open ? 'bottom-[8.5rem]' : 'bottom-[calc(var(--workspace-card,6.5rem)+0.25rem)]',
+        'pointer-events-auto absolute flex flex-col overflow-hidden rounded-xl border border-border bg-background/97 shadow-lg',
+        phone ? 'inset-x-2 bottom-2 z-[54] max-h-[calc(100dvh-var(--chart-top,0px)-3.5rem)]' : 'left-[64px] right-3 z-[52] max-h-[calc(100dvh-var(--chart-top,0px)-9.5rem)]',
+        !phone && (open ? 'bottom-[8.5rem]' : 'bottom-[calc(var(--workspace-card,6.5rem)+0.25rem)]'),
       )}
     >
       <div className="flex items-center justify-between gap-2 px-3 py-1.5">
@@ -68,12 +75,12 @@ export function FloatingCard({ title, form, tabs, defaultOpen = true, open: open
         <Button
           size="icon-xs"
           variant="ghost"
-          hint={t(open ? 'chart.card.collapse.hint' : 'chart.card.expand.hint')}
-          aria-label={t(open ? 'chart.card.collapse' : 'chart.card.expand')}
+          hint={t(`chart.card.${action}.hint`)}
+          aria-label={t(`chart.card.${action}`)}
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          <ToggleIcon size={15} />
         </Button>
       </div>
       {open && (

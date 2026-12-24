@@ -332,7 +332,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
       await page.goto(`/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1`);
       const workspace = page.getByTestId('chart-workspace');
       await expect(workspace).toBeVisible();
-      await workspace.getByRole('button', { name: msg('analysis.chart.fullscreen', {}, 'de'), exact: true }).click();
+      // Auf dem Telefon steht die Taste in der unteren Leiste (UI-39)
+      const tools = viewport.width < 640 ? page.getByTestId('phone-bottom') : workspace;
+      await tools.getByRole('button', { name: msg('analysis.chart.fullscreen', {}, 'de'), exact: true }).click();
       await expect.poll(() => page.evaluate(() => document.fullscreenElement?.getAttribute('data-testid'))).toBe('chart-page');
       const before = await page.getByTestId('analysis-chart').screenshot();
       await page.getByTestId('workspace-settings').click();
@@ -347,7 +349,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
       await expect(page.getByRole('dialog')).toHaveCSS('opacity', '1');
       await page.screenshot({ path: test.info().outputPath(`chart-settings-${viewport.width}.png`) });
       await page.getByRole('button', { name: msg('cw.cancel', {}, 'de'), exact: true }).click();
-      await workspace.getByRole('button', { name: msg('analysis.chart.fullscreen.exit', {}, 'de'), exact: true }).click();
+      await tools.getByRole('button', { name: msg('analysis.chart.fullscreen.exit', {}, 'de'), exact: true }).click();
       await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     });
@@ -655,6 +657,8 @@ test.describe('Lejant 375 px (sabit saat)', () => {
 
   test('Lejant 375 px: imleç grafikteyken "—" kesilmez, düğmeler yerinde kalır', { tag: ['@ANA-20', '@UI-08'] }, async ({ page, worker }) => {
     worker.userPrefs.admin = { ...worker.userPrefs.admin, chart_osc_scope: { mode: 'product' } }; // USR-17: the document below is a per-product record
+    // No older candles than the range: the first candle stays the first one after the chart got wider
+    worker.state.ratesSince = Math.floor(Date.parse('2026-11-18T12:00:00Z') / 1000) - 7 * 86400;
     await page.setViewportSize({ width: 375, height: 1000 });
     await page.goto(CHART_URL);
     const controls = page.getByTestId('oscillator-controls');
@@ -676,14 +680,22 @@ test.describe('Lejant 375 px (sabit saat)', () => {
     const triggerX = async () => Promise.all(rows.map(async kind => (await trigger(kind).boundingBox())!.x));
     // Width of the text that does not fit, for each row (the text element and its parts)
     const cut = () => Promise.all(rows.map(kind => value(kind).evaluate(el => Math.max(0, ...[el, ...el.querySelectorAll('*')].map(e => e.scrollWidth - e.clientWidth)))));
+    // The chart opens with the latest candles (1118-A5.1): the chosen range again fits all candles
+    await fitChosenRange(page);
+    // UI-39: between the button columns the chart is 255 px wide; this test measures the whole window width as before (buttons hidden)
+    await page.getByTestId('phone-toggle').click();
     await page.mouse.move(0, 0);
     for (const kind of rows) await expect(value(kind)).toContainText(/\) -?\d/);
     const latest = await triggerX();
-    // The chart opens with the latest candles (1118-A5.1): the chosen range again fits all candles, the first one at the left edge
-    await fitChosenRange(page);
-    await page.mouse.move(0, 0);
     const chart = (await page.getByTestId('analysis-chart').boundingBox())!;
-    await page.mouse.move(chart.x + 8, chart.y + chart.height * 0.3);
+    // The wider chart puts the first candle somewhere right of the left edge: look for it (no value of the indicators there)
+    await expect.poll(async () => {
+      for (let x = chart.x + 4; x < chart.x + chart.width * 0.7; x += 4) {
+        await page.mouse.move(x, chart.y + chart.height * 0.3);
+        if ((await value('RSI').textContent())?.includes('—')) return true;
+      }
+      return false;
+    }, { timeout: 20_000 }).toBe(true);
     for (const kind of rows) await expect(value(kind)).toContainText('—');
     // Name, parameters and "—" fit: nothing of the row is cut, and the buttons stay where they were with the latest value
     expect(await cut()).toEqual([0, 0, 0]);

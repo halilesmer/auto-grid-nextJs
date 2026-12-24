@@ -1,6 +1,7 @@
 'use client';
 
-import { RefreshCw } from 'lucide-react';
+import { Loader2, RefreshCw } from 'lucide-react';
+import { PhoneButton } from '@/components/chart-page/phone/PhoneButton';
 import { ScanIcon } from '@/components/formation/ScanIcon';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -34,11 +35,7 @@ export function FormationScanControl({ state, symbol, tf, lastAt, onSearch }: { 
   const stale = state === 'stale';
   return (
     <>
-      {stale && (
-        <Tooltip content={t('formation.manual.stale.hint')} role="presentation">
-          <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-warning/15 px-2 text-[11px] text-warning" data-testid="formation-stale">{t('formation.manual.stale')}</span>
-        </Tooltip>
-      )}
+      {stale && <StaleMark />}
       <Button
         size="xs"
         variant={stale ? 'primary' : 'outline'}
@@ -50,5 +47,40 @@ export function FormationScanControl({ state, symbol, tf, lastAt, onSearch }: { 
         {t('formation.manual.again')}
       </Button>
     </>
+  );
+}
+
+/** Marke „Neue Kerze · alt“ einer Suche, nach der eine Kerze geschlossen hat */
+export function StaleMark() {
+  const t = useT();
+  return (
+    <Tooltip content={t('formation.manual.stale.hint')} role="presentation">
+      <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-warning/15 px-2 text-[11px] text-warning" data-testid="formation-stale">{t('formation.manual.stale')}</span>
+    </Tooltip>
+  );
+}
+
+/**
+ * „Ara“ in der Telefon-Anordnung (UI-39): dieselbe Suche als feste Taste in der Zeile der Zeiteinheiten; veraltet = gefüllt (die Marke steht in der Formationsreihe).
+ * Ohne Produkt oder außerhalb der Formations-Zeiteinheiten ist sie aus und der Hinweis nennt den Grund.
+ */
+export function PhoneScanButton({ state, symbol, tf, lastAt, onSearch }: { state: TfState; symbol: string | null; tf: string | null; lastAt: number | null; onSearch: () => void }) {
+  const t = useT();
+  if (!symbol || !tf) return <PhoneButton kind="top" id="search" icon={<ScanIcon size={16} />} disabled hint={t('phone.search.off.hint')} data-testid="phone-scan-off" />;
+  if (state === 'scanning') return <PhoneButton kind="top" id="search" icon={<Loader2 aria-hidden="true" className="motion-safe:animate-spin text-primary" />} disabled hint={t('phone.search.scanning.hint')} data-testid="phone-scan-running" />;
+  const last = lastAt ? stampText(lastAt) : t('formation.manual.never');
+  const first = state === 'none', stale = state === 'stale';
+  const again = `${t('formation.manual.again.hint', { symbol, tf, last })}${stale ? `\n${t('formation.manual.stale.line')}` : ''}`;
+  return (
+    <PhoneButton
+      kind="top"
+      id="search"
+      icon={first ? <ScanIcon size={16} /> : <RefreshCw aria-hidden="true" />}
+      className={stale ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90' : 'text-primary'}
+      hint={first ? t('formation.manual.search.hint', { symbol, tf, last }) : again}
+      aria-label={first ? t('formation.manual.search.aria', { symbol, tf }) : t('formation.manual.again')}
+      data-testid={first ? 'formation-scan' : 'formation-rescan'}
+      onClick={onSearch}
+    />
   );
 }

@@ -6,6 +6,8 @@ import { DayPicker, type DateRange } from 'react-day-picker';
 import { de, enUS, tr } from 'date-fns/locale';
 import 'react-day-picker/style.css';
 import { useBarLoading } from '@/components/chart-page/ChartTopBarLoading';
+import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
+import { PHONE_BUTTON, PhoneFace } from '@/components/chart-page/phone/PhoneButton';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, useDropdownClose } from '@/components/ui/dropdown-menu';
 import { InputField } from '@/components/ui/InputField';
@@ -78,6 +80,7 @@ interface DateRangePickerProps {
 export function DateRangePicker({ value, today, onChange, loading = false, focusFrom = false }: DateRangePickerProps) {
   const t = useT();
   const barLoading = useBarLoading(loading);
+  const phone = useInPhoneFrame();
   const range = resolveRange(value, today);
   const label = 'preset' in value ? t(PRESET_KEYS[value.preset]) : rangeText(range, t('analysis.range.all'));
   const detail = 'preset' in value && value.preset !== 'all' ? rangeText(range, '') : null;
@@ -86,17 +89,17 @@ export function DateRangePicker({ value, today, onChange, loading = false, focus
     <DropdownMenu
       label={`${t('analysis.range')}: ${label}`}
       hint={barLoading ? t('chart.loading.control.hint') : t('analysis.range.hint')}
-      triggerProps={barLoading ? { disabled: true, 'aria-busy': true } : undefined}
-      icon={
+      triggerProps={{ ...(barLoading ? { disabled: true, 'aria-busy': true } : {}), ...(phone ? { className: cn(PHONE_BUTTON.text, 'justify-start'), wrapperClassName: 'w-full' } : {}) }}
+      icon={phone ? <span className="contents" data-testid="range-trigger"><PhoneFace id="range" icon={<CalendarDays aria-hidden="true" />} text={label} /></span> :
         <span className="flex min-w-0 items-center gap-2" data-testid="range-trigger">
           <CalendarDays size={14} className="shrink-0" />
           <span className="truncate">{label}</span>
           {detail && <span data-range-detail className="hidden truncate text-xs font-normal text-muted-foreground sm:inline">{detail}</span>}
         </span>
       }
-      size="sm"
+      size={phone ? 'xs' : 'sm'}
       align="left"
-      className="min-w-0 max-w-full"
+      className={phone ? 'min-w-0 flex-1' : 'min-w-0 max-w-full'}
       panelClassName="w-[min(calc(100vw-2rem),36rem)]"
       fitHeight
     >
