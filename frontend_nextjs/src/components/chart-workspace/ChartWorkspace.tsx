@@ -18,7 +18,7 @@ import { useThemeStore } from '@/store';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { isOpenRequestFresh, useSettingsDialogStore } from '@/store/useSettingsDialogStore';
 import { drawingDistance, extendFibHit } from '@/lib/chart-workspace/fibHit';
-import { ReplayDrawingVisibility } from '@/lib/chart-workspace/replayDrawings';
+import { ReplayDrawingVisibility, endsAfter, movedIds } from '@/lib/chart-workspace/replayDrawings';
 import { withAlpha } from '@/lib/chartTheme';
 import type { Appearance, Section } from '@/lib/chart-workspace/settings';
 import { OPEN_SETTINGS_EVENT } from '@/lib/chart-workspace/settingsRequest';
@@ -69,6 +69,8 @@ interface Props {
   timeframeSec: number;
   digits: number | null;
   until: number;
+  /** Moment that the chart shows when it shows the past (Stand, replay): later drawings stay hidden. `null` = live, nothing is hidden */
+  pastUntil?: number | null;
   countdownNow?: number | null;
   /** Broker offset (broker clock − UTC, s) for the clock under the last price label; `null` or missing: no clock (past, backtest, narrow screen, unknown offset) */
   priceClockOffsetSec?: number | null;
@@ -96,7 +98,7 @@ interface Props {
   fullscreenOfPage?: boolean;
 }
 
-export function ChartWorkspace({ context, binding, interactionReady = true, bars, missing, timeframeSec, digits, until, countdownNow, priceClockOffsetSec = null, children, overlays, toolbarActions, viewActions, systemPanes, systemSeries, showRsi = true, className = '', overlayLayout = false, fullscreenOfPage = false }: Props) {
+export function ChartWorkspace({ context, binding, interactionReady = true, bars, missing, timeframeSec, digits, until, pastUntil = null, countdownNow, priceClockOffsetSec = null, children, overlays, toolbarActions, viewActions, systemPanes, systemSeries, showRsi = true, className = '', overlayLayout = false, fullscreenOfPage = false }: Props) {
   const t = useT(), fmt = useFormat();
   // Telefon-Anordnung (UI-39): die Werkzeuge stehen in den Leisten rund um den Chart (PhoneSlot), nicht auf ihm
   const phone = useInPhoneFrame() && overlayLayout;
@@ -108,7 +110,7 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
   const drawingPriority = useCallback(() => ({ toolActive: manager.current?.tool() != null, drawingHovered: manager.current?.hoveredId() != null, drawingDistanceAt: (p: { x: number; y: number }) => drawingDistance(manager.current, p) }), []);
   const toolRecent = useToolGrace(binding?.host ?? null, () => manager.current?.tool() != null);
   const drawingBars = useMemo(() => bars.map(b => ({ ...b, time: b.time as UTCTimestamp })), [bars]);
-  const live = useRef({ drawingBars, until, timeframeSec });
+  const live = useRef({ drawingBars, pastUntil, timeframeSec });
   const replay = useRef(new ReplayDrawingVisibility());
   const documentRef = useRef<ChartDocument>(emptyChartDocument());
   const undo = useRef<string[]>([]), redo = useRef<string[]>([]), current = useRef('[]');
@@ -122,6 +124,8 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
   const originalLocks = useRef(new Map<string, boolean | undefined>());
   const [activeObject, setActiveObject] = useState<string | null>(null);
   const [drawingSnapshot, setDrawingSnapshot] = useState<Drawing[]>([]);
+  // Drawings that the user made or moved in the past view: the replay mask leaves them visible
+  const [keptDrawings, setKeptDrawings] = useState<ReadonlySet<string>>(new Set());
   const [historySize, setHistorySize] = useState({ undo: 0, redo: 0 });
   const [revision, setRevision] = useState(0), [selected, setSelected] = useState<string[]>([]), [tool, setTool] = useState<DrawingKind | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false), [settingsSection, setSettingsSection] = useState<Section>('symbol'), [indicatorsOpen, setIndicatorsOpen] = useState(false);
@@ -261,7 +265,7 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
     observer.observe(host);
     return () => { observer.disconnect(); host.style.removeProperty('--workspace-card'); page?.style.removeProperty('--workspace-card'); };
   }, [overlayLayout, toolbarCard]);
-  useEffect(() => { live.current = { drawingBars, until, timeframeSec }; documentRef.current = doc; });
+  useEffect(() => { live.current = { drawingBars, pastUntil, timeframeSec }; documentRef.current = doc; });
   const saveDocument = useCallback((next: ChartDocument) => {
     const store = useChartWorkspaceStore.getState();
     let product = next;
@@ -325,7 +329,11 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
     const m = manager.current; if (!m) return;
     const snapshot = replay.current.snapshot(m).map(d => originalLocks.current.has(d.id) ? { ...d, locked: originalLocks.current.get(d.id) } : d);
     const json = JSON.stringify(snapshot);
-    replay.current.sync(m, live.current.until);
+    if (live.current.pastUntil !== null) {
+      const moved = movedIds(current.current, snapshot);
+      if (moved.length) setKeptDrawings(replay.current.keep(moved));
+    }
+    replay.current.sync(m, live.current.pastUntil);
     if (json !== current.current) { undo.current = [...undo.current.slice(-99), current.current]; redo.current = []; current.current = json; const used = new Set(snapshot.flatMap(d => d.image ? [d.image.name] : []));
       for (const name of Object.keys(documentRef.current.images)) if ([...undo.current, ...redo.current].some(entry => entry.includes(name))) used.add(name);
       saveDocument({ ...documentRef.current, drawings: json, images: Object.fromEntries(Object.entries(documentRef.current.images).filter(([name]) => used.has(name))) }); }
@@ -357,7 +365,7 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
     catch { queueMicrotask(() => setError('cw.drawingError')); }
     // Restore image bytes before drawing; no remote image URLs are accepted.
     for (const [name, url] of Object.entries(stored.images)) void decodeImage(url).then(img => { if (!disposed) { cacheImage(name, img); m.redraw(); } }).catch(() => { if (!disposed) setError('cw.imageError'); });
-    current.current = m.exportJSON(); replay.current.sync(m, live.current.until); undo.current = []; redo.current = [];
+    current.current = m.exportJSON(); replay.current.sync(m, live.current.pastUntil); undo.current = []; redo.current = [];
     const off = [m.on('selection', ids => { setSelected([...ids]); if (ids[0]) setActiveObject(ids[0]); }), m.on('tool', setTool), m.on('visibility', visible => { const store = useChartWorkspaceStore.getState(); const a = store.appearance; if (!store.preview && a.hideDrawings !== visible) saveAppearance({ ...a, hideDrawings: visible }); }), m.on('gestureEnd', checkpoint), m.on('remove', () => queueMicrotask(() => { if (manager.current === m) checkpoint(); })), m.on('textEdit', drawing => { if (!useChartWorkspaceStore.getState().toolbar[context.key]?.locked) setEditor({ drawing, text: drawing.text ?? '' }); }), m.on('tableEdit', (drawing, cell) => { if (!useChartWorkspaceStore.getState().toolbar[context.key]?.locked) setEditor({ drawing, cell, text: drawing.style.tableCells?.[cell[0]]?.[cell[1]] ?? '' }); })];
     // Telefon (UI-39): Spalten und untere Leiste liegen außerhalb von root, gehören aber zum Arbeitsbereich
     const inside = (n: EventTarget | null) => !!root.current?.contains(n as Node) || (n instanceof Element && n.closest('[data-phone-tools]') !== null);
@@ -453,10 +461,10 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
     const frame = requestAnimationFrame(() => setSample({ scope: chartScope, values }));
     manager.current?.setDrawingsVisible(appearance.hideDrawings);
     manager.current?.setInterval(libraryInterval(timeframeSec));
-    if (manager.current) replay.current.sync(manager.current, until);
+    if (manager.current) replay.current.sync(manager.current, pastUntil);
     manager.current?.redraw();
     return () => cancelAnimationFrame(frame);
-  }, [binding, appearance, digits, effectiveIndicators, bars, missing, timeframeSec, context.symbol, until, theme, revision, preferences.cursor, maximizedPaneId, chartScope, systemModels, paneOrder, doc.paneHeights]);
+  }, [binding, appearance, digits, effectiveIndicators, bars, missing, timeframeSec, context.symbol, until, pastUntil, theme, revision, preferences.cursor, maximizedPaneId, chartScope, systemModels, paneOrder, doc.paneHeights]);
 
   useEffect(() => {
     if (!alarmsAvailable || sample.scope !== chartScope) return;
@@ -490,9 +498,10 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
     binding?.host.focus({ preventScroll: true });
   };
   useEffect(() => { armRef.current = arm; });
-  const active = drawingSnapshot.find(d => d.id === activeObject && d.points.every(p => typeof p.time !== 'number' || p.time <= until));
+  const shownNow = (d: Drawing) => keptDrawings.has(d.id) || !endsAfter(d, pastUntil);
+  const active = drawingSnapshot.find(d => d.id === activeObject && shownNow(d));
   const updateDrawing = (next: Drawing) => { if (locked) return; manager.current?.update(next); checkpoint(); };
-  const drawings = drawingSnapshot.filter(d => d.points.every(p => typeof p.time !== 'number' || p.time <= until));
+  const drawings = drawingSnapshot.filter(shownNow);
   const remaining = countdownNow == null ? null : Math.max(0, timeframeSec - ((countdownNow + elapsed) % timeframeSec));
   const patchIndicators = (change: (indicators: Indicator[]) => Indicator[]) => saveDocument({ ...documentRef.current, indicators: change(documentRef.current.indicators) });
   /** The system RSI is never deleted: removing it switches its layer off (same state as the switch in the layers menu). */

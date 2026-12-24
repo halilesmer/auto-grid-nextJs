@@ -99,6 +99,21 @@ test('Replay-Maske bewahrt die gespeicherte Sichtbarkeit zukünftiger Zeichnunge
   expect(rows.map(r => !!r.hidden)).toEqual([false,false,true]);
   mask.sync(manager, 100);
   expect(mask.snapshot(manager).map(r => !!r.hidden)).toEqual([false,false,true]);
+  // Live chart (null): there is no future to hide, only the user's own flag counts
+  mask.sync(manager, null);
+  expect(rows.map(r => !!r.hidden)).toEqual([false,false,true]);
+  // A drawing that the user made or moved in the past view stays visible there, also after clear() (undo, redo)
+  expect([...mask.keep(['future'])]).toEqual(['future']);
+  mask.clear(); mask.sync(manager, 100);
+  expect(rows.map(r => !!r.hidden)).toEqual([false,false,true]);
+});
+
+test('movedIds: only new drawings and drawings with other points count, not a changed look', { tag: '@ANA-17' }, async () => {
+  const { movedIds } = await import('../../src/lib/chart-workspace/replayDrawings');
+  const { defaultStyleFor } = await import('lightweight-charts-drawing');
+  const line = (id: string, time: number, hidden?: boolean) => ({ id, kind: 'horizontal-line' as const, points: [{ time: time as import('lightweight-charts').UTCTimestamp, price: 10 }] as [{ time: import('lightweight-charts').UTCTimestamp; price: number }], style: defaultStyleFor('horizontal-line'), hidden });
+  const before = JSON.stringify([line('same', 50), line('moved', 50), line('look', 50), line('gone', 50)]);
+  expect(movedIds(before, [line('same', 50), line('moved', 150), line('look', 50, true), line('new', 150)])).toEqual(['moved', 'new']);
 });
 
 test('1119-B1.4: new RSI and EWO start with the rulebook settings (EWO source: close like the trend line, 1125-A1.5); the menu entry sets only the calculation values', { tag: '@ANA-18' }, () => {

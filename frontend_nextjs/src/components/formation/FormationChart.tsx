@@ -93,6 +93,7 @@ export function FormationChart({ accountId, hit, context, scanAt, running, asOf,
       lines={NO_LINES}
       live={null}
       until={scanAt}
+      pastUntil={scanAt}
       runningBar={running}
       priceRange={priceRange}
       trendPath={trendPath}
