@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { AccountDropdown } from '@/components/account/components';
-import { AccountPicker } from '@/components/account/AccountPicker';
 import { useAccounts } from '@/components/account/hooks';
 import { DateRangePicker } from '@/components/analysis/DateRangePicker';
 import { ZoneSelect } from '@/components/analysis/ZoneSelect';
@@ -333,8 +332,6 @@ export function BacktestView() {
   const hasResult = status === 'done' && results && context && runMatches;
 
   const renderBody = () => {
-    // Ohne gewähltes Konto: die Konten als Karten in der Seitenmitte (ACC-15)
-    if (!accountId && accounts.length > 0) return <AccountPicker accounts={accounts} onSelect={setAccount} />;
     if (!accountId) {
       return (
         <Alert tone="info" title={t('analysis.noAccount.title')}>

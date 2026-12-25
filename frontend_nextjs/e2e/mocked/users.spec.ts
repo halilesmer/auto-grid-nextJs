@@ -86,8 +86,7 @@ test.describe('USR Konto-Besitzer im Formular (Admin)', () => {
   test('Admin legt ein Konto für einen Benutzer an, der Besitzer steht in der Liste', { tag: '@USR-03' }, async ({ page, worker, dashboard }) => {
     const anna = worker.addUser('Anna');
     await dashboard.open(null);
-    await dashboard.openAccountMenu();
-    await page.getByRole('button', { name: msg('account.action.add') }).click();
+    await dashboard.openNewAccount();
     const dialog = page.getByRole('dialog');
     await dialog.getByPlaceholder(msg('account.form.name.placeholder')).fill('Annas Demo');
     await dialog.getByPlaceholder(msg('account.form.login.placeholder')).fill('3003');
@@ -108,8 +107,7 @@ test.describe('USR Konto-Besitzer im Formular (Admin)', () => {
 
   test('Ohne Benutzer gibt es keine Besitzer-Auswahl', { tag: '@USR-03' }, async ({ page, dashboard }) => {
     await dashboard.open(null);
-    await dashboard.openAccountMenu();
-    await page.getByRole('button', { name: msg('account.action.add') }).click();
+    await dashboard.openNewAccount();
     await expect(page.getByRole('dialog').getByTestId('account-owner')).toHaveCount(0);
   });
 });
@@ -122,7 +120,7 @@ test.describe('USR Ansicht eines Benutzers', () => {
   });
 
   test('Kontoliste und Verbindungsdialog zeigen nur eigene Konten und die Rolle', { tag: '@USR-08' }, async ({ page, worker, dashboard }) => {
-    await dashboard.open(null);
+    await dashboard.open(DEMO_ID);
     const options = await dashboard.accountOptions();
     await expect(options).toHaveText([/^E2E Demo \(1001\)DEMO$/]);
     await expect(options.filter({ hasText: LIVE_ID })).toHaveCount(0);
@@ -162,6 +160,7 @@ test.describe('USR Ansicht eines Benutzers', () => {
 
   test('Konto anlegen: Besitzer setzt der Worker, das Formular zeigt keine Besitzer-Auswahl', { tag: '@USR-03' }, async ({ page, worker, dashboard }) => {
     await dashboard.open(null);
+    // Ihr einziges Konto ist schon gewählt (ACC-14): „Neues Konto“ steht im Kontomenü
     await dashboard.openAccountMenu();
     await page.getByRole('button', { name: msg('account.action.add') }).click();
     const dialog = page.getByRole('dialog');

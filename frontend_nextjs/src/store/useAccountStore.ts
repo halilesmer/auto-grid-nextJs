@@ -7,6 +7,8 @@ interface AccountState {
   accountsLoaded: boolean;
   selectedAccount: string | null;
   activeAccount: Account | null;
+  /** Die Kontowahl (AccountPicker) steht auf der Seite: noch keine Seite ist offen, das Menü markiert keinen Punkt */
+  pickerShown: boolean;
 
   setAccounts: (accounts: Account[]) => void;
   setSelectedAccount: (accountId: string) => void;
@@ -19,6 +21,7 @@ const initialState = {
   accountsLoaded: false,
   selectedAccount: null,
   activeAccount: null as Account | null,
+  pickerShown: false,
 };
 
 export const useAccountStore = create<AccountState>((set) => ({
@@ -50,5 +53,5 @@ export const useAccountStore = create<AccountState>((set) => ({
 
   setActiveAccount: (account) => set({ activeAccount: account }),
 
-  resetAccount: () => set(initialState),
+  resetAccount: () => set((s) => ({ ...initialState, pickerShown: s.pickerShown })),
 }));

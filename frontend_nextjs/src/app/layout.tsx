@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
+import AccountFormHost from "@/components/account/AccountFormHost";
 import ConnectionDialog from "@/components/connection/ConnectionDialog";
 import ConnectionGate from "@/components/connection/ConnectionGate";
 import FormationAlarmFeed from "@/components/formation/FormationAlarmFeed";
@@ -92,6 +93,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main className="flex-1">
           <ConnectionGate>{children}</ConnectionGate>
         </main>
+        <AccountFormHost />
         <ConnectionDialog />
         <SettingsDialog />
         <Toaster />

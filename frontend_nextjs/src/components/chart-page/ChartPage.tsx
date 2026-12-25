@@ -26,6 +26,8 @@ interface ChartPageProps {
   panelCount: 0 | 1 | 2;
   /** Telefon-Anordnung (UI-39): eigene Tasten über den Zeichenwerkzeugen der rechten Spalte; ohne sie (Chart ohne Konto) gibt es weder Spalten noch untere Leiste */
   phoneRight?: ReactNode;
+  /** Telefon-Anordnung: orange Taste zum Ausblenden der Tasten; ohne sie (Chart ohne Konto) bleibt die Kopfleiste immer stehen */
+  phoneToggle?: boolean;
   /** Attribute für Tests am Seitenelement */
   pageProps?: Record<`data-${string}`, string | number>;
   /** `data-testid` des Seitenelements; Standard `formation-page` (Modus Formation) */
@@ -40,11 +42,11 @@ interface ChartPageProps {
  * Chart die Seite. Der Arbeitsbereich stellt seine Tasten mit `PhoneSlot` in die Leisten. Die Ränder der Chartfläche stehen als `--stage-left/-right/-bottom` bereit.
  * Die Unterkante der Kopfleiste steht als `--chart-top` auf `formation-main`; Hinweise und Karten beginnen darunter.
  */
-export function ChartPage({ title, topBar, surface, notices, floating, panel, panelCount, phoneRight, pageProps, testId = 'formation-page' }: ChartPageProps) {
+export function ChartPage({ title, topBar, surface, notices, floating, panel, panelCount, phoneRight, phoneToggle = true, pageProps, testId = 'formation-page' }: ChartPageProps) {
   const bar = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const phone = usePhoneLayout();
-  const buttons = usePhoneFrameStore((s) => s.buttons);
+  const buttons = usePhoneFrameStore((s) => s.buttons) || !phoneToggle;
   const setMounted = usePhoneFrameStore((s) => s.setMounted);
   const [left, setLeft] = useState<HTMLElement | null>(null);
   const [right, setRight] = useState<HTMLElement | null>(null);
@@ -105,7 +107,7 @@ export function ChartPage({ title, topBar, surface, notices, floating, panel, pa
         {notices}
       </div>
       {floating}
-      {phone && <PhoneToggle />}
+      {phone && phoneToggle && <PhoneToggle />}
       {phone && <PhoneAppMenu />}
       </div>
       {panel}

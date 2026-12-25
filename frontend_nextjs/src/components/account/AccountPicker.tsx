@@ -1,83 +1,105 @@
 'use client';
 
-import { ArrowRight, UserRound } from 'lucide-react';
-import { useEffect, useId } from 'react';
+import { ChevronRight, Plus } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect } from 'react';
 
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
+import { cn } from '@/lib/utils';
 import { usersApi } from '@/services/usersApi';
+import { useAccountFormStore } from '@/store/useAccountFormStore';
+import { useAccountStore } from '@/store/useAccountStore';
 import { useIsAdmin } from '@/store/useAuthStore';
 import { useUsersStore } from '@/store/useUsersStore';
 import type { Account } from './types';
 
+const ROW = 'flex w-full min-w-0 items-center gap-3 rounded-[12px] border border-border px-3 text-left text-foreground transition-[background-color,border-color,box-shadow] duration-150 hover:border-info hover:bg-info/10 hover:ring-3 hover:ring-info/20 focus-visible:border-info focus-visible:bg-info/10 focus-visible:ring-3 focus-visible:ring-info/20 focus-visible:outline-none motion-reduce:transition-none';
+
 /**
- * Kontowahl in der Seitenmitte (ACC-15, Entwurf C): solange kein Konto gewählt ist, zeigen Dashboard, Chart, Statistik und
- * Backtest jedes Konto als Karte. Der Admin sieht den Besitzer (nur wenn es Benutzer gibt, wie AccountOption); ein Benutzer
- * bekommt vom Worker nur seine eigenen Konten. Die ganze Karte ist ein Knopf; Hover und Fokus färben Rahmen und Fläche in `info`.
+ * Kontowahl (ACC-15, Entwurf 1225-A1): solange kein Konto gewählt ist, zeigen Dashboard, Chart, Statistik und Backtest nur diese Seite,
+ * ohne ihre Leisten und ohne markierten Menüpunkt (`pickerShown`). Je Konto eine Zeile: LIVE/DEMO, Name, darunter Nummer (nur neben einem
+ * eigenen Namen), Server und, beim Admin mit Konten verschiedener Besitzer, der Besitzer. Darunter „Neues Konto“ (AccountFormHost).
  */
 export function AccountPicker({ accounts, onSelect }: { accounts: Account[]; onSelect: (accountId: string) => void }) {
   const t = useT();
   const titleId = useId();
   const isAdmin = useIsAdmin();
   const users = useUsersStore((s) => s.users);
+  const openForm = useAccountFormStore((s) => s.open);
 
-  // Chart, Statistik und Backtest laden die Benutzerliste sonst nicht (auf dem Dashboard lädt sie AccountSelector)
+  useLayoutEffect(() => {
+    useAccountStore.setState({ pickerShown: true });
+    return () => useAccountStore.setState({ pickerShown: false });
+  }, []);
+
+  // Chart, Statistik und Backtest laden die Benutzerliste sonst nicht (auf dem Dashboard lädt sie die Seite)
   useEffect(() => {
     if (isAdmin && users.length === 0) usersApi.fetchUsers().catch(() => {});
   }, [isAdmin, users.length]);
 
-  const ownerOf = (account: Account) =>
-    isAdmin && users.length > 0 ? (users.find((u) => u.id === account.owner)?.name ?? t('auth.role.admin')) : null;
+  // Konten ohne (bekannten) Besitzer gehören dem Admin
+  const ownerOf = (account: Account) => users.find((u) => u.id === account.owner);
+  const showOwner = isAdmin && new Set(accounts.map((a) => ownerOf(a)?.id ?? null)).size > 1;
+  const detail = (account: Account) =>
+    [
+      account.account_name.trim() !== String(account.id) && String(account.id),
+      account.server,
+      showOwner && (ownerOf(account)?.name ?? t('auth.role.admin')),
+    ]
+      .filter(Boolean)
+      .join(' · ');
 
   return (
-    <section
-      aria-labelledby={titleId}
-      data-testid="account-picker"
-      className="flex flex-col items-center justify-center gap-5 px-4 py-12 text-center"
-    >
-      <div>
-        <h2 id={titleId} className="text-xl font-semibold text-foreground">
+    <section aria-labelledby={titleId} data-testid="account-picker" className="mx-auto flex w-full max-w-188 flex-col gap-5 px-4 pb-12 pt-12 phone:pb-6 phone:pt-6">
+      <div className="space-y-1">
+        <h2 id={titleId} className="text-2xl font-semibold tracking-tight text-foreground phone:text-xl">
           {t('account.picker.title')}
         </h2>
-        <p className="mx-auto mt-1.5 max-w-xl text-sm text-muted-foreground">
-          {t(isAdmin ? 'account.picker.text.admin' : 'account.picker.text.user')}
-        </p>
+        <p className="text-sm text-muted-foreground">{t('account.picker.text')}</p>
       </div>
-      <ul className="flex w-full max-w-176 flex-wrap justify-center gap-3.5">
-        {accounts.map((account) => {
-          const owner = ownerOf(account);
-          const live = account.env_type === 'LIVE';
-          return (
-            <li key={account.id} className="flex w-55">
-              <Tooltip content={t('account.picker.open.hint')} className="flex w-full">
+      <div className="flex flex-col gap-3 phone:gap-2">
+        <ul className="grid grid-cols-2 gap-3 phone:grid-cols-1 phone:gap-2">
+          {accounts.map((account) => (
+            <li key={account.id} className="flex min-w-0">
+              <Tooltip content={t('account.picker.open.hint')} className="flex w-full min-w-0">
                 <button
                   type="button"
                   data-testid="account-picker-card"
                   data-account-id={String(account.id)}
                   onClick={() => onSelect(String(account.id))}
-                  className="flex w-full flex-col items-start gap-1.5 rounded-xl border border-border bg-card p-4 text-left text-foreground transition-[background-color,border-color,box-shadow] duration-150 hover:border-info hover:bg-info/10 hover:ring-3 hover:ring-info/20 focus-visible:border-info focus-visible:bg-info/10 focus-visible:ring-3 focus-visible:ring-info/20 focus-visible:outline-none motion-reduce:transition-none"
+                  className={cn(ROW, 'min-h-16 bg-card py-2.5')}
                 >
-                  <span className={`text-[11px] font-bold tracking-wide ${live ? 'text-danger' : 'text-info'}`}>
+                  <span
+                    className={cn(
+                      'w-12 shrink-0 rounded-[6px] border py-0.5 text-center text-[11px] font-bold tracking-wide',
+                      account.env_type === 'LIVE' ? 'border-danger bg-danger text-danger-foreground' : 'border-info text-info',
+                    )}
+                  >
                     {account.env_type}
                   </span>
-                  <span className="max-w-full truncate text-base font-semibold">{account.account_name}</span>
-                  <span className="text-xs text-muted-foreground">{t('account.picker.number', { id: account.id })}</span>
-                  {owner && (
-                    <span className="flex max-w-full items-center gap-1.5 text-xs text-muted-foreground" data-testid="account-picker-owner">
-                      <UserRound size={13} aria-hidden="true" className="shrink-0" />
-                      <span className="truncate">{t('account.picker.owner', { name: owner })}</span>
-                    </span>
-                  )}
-                  <span className="mt-auto flex items-center gap-1 pt-2 text-sm font-medium text-primary">
-                    {t('account.picker.open')}
-                    <ArrowRight size={14} aria-hidden="true" />
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="truncate text-base leading-5.5 font-semibold tabular-nums">{account.account_name}</span>
+                    <span className="truncate text-[13px] leading-4.5 text-muted-foreground">{detail(account)}</span>
                   </span>
+                  <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-muted-foreground" />
                 </button>
               </Tooltip>
             </li>
-          );
-        })}
-      </ul>
+          ))}
+        </ul>
+        <Tooltip content={t('account.action.add.hint')} className="flex w-full">
+          <button type="button" data-testid="account-picker-add" onClick={() => openForm('add')} className={cn(ROW, 'min-h-12 py-2 text-sm font-medium')}>
+            <span className="flex w-12 shrink-0 justify-center text-muted-foreground"><Plus size={18} aria-hidden="true" /></span>
+            {t('account.action.add')}
+          </button>
+        </Tooltip>
+      </div>
     </section>
   );
+}
+
+/** Statt der Kontowahl, bis die Kontoliste das erste Mal geantwortet hat: so blitzen die Leisten der Seite nicht auf */
+export function AccountsLoading() {
+  const t = useT();
+  return <p role="status" data-testid="accounts-loading" className="px-4 pt-12 text-center text-sm text-muted-foreground">{t('chart.loading.accounts')}</p>;
 }

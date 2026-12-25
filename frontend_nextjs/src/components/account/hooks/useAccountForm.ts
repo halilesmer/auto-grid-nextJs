@@ -182,7 +182,7 @@ export function useAccountForm({
     } catch (e) {
       const errMsg = saveErrorMessage(e) ?? t('account.form.saveFailed');
       setErrors((prev) => ({ ...prev, general: errMsg }));
-      // Ham hatayı ilet: AccountSelector 409 (duplicate) durumunu buradan tanır
+      // Ham hatayı ilet: AccountFormHost 409 (duplicate) durumunu buradan tanır
       onError?.(e);
     } finally {
       setIsSaving(false);

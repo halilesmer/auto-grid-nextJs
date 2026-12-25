@@ -270,7 +270,7 @@ kategorien:
         code: [worker_python/src/api/accounts.py, worker_python/src/api/models.py, frontend_nextjs/src/components/account/components/AccountForm.tsx, frontend_nextjs/src/components/account/hooks/useAccountForm.ts]
         tiers: [api, e2e]
         pruefung:
-          - „Add new account“ klicken, leer absenden.
+          - „Neues Konto“ klicken (Kontomenü des Dashboards oder unter der Kontowahl), leer absenden.
           - "(Nur mit einem Wegwerf-Konto!) Alle Felder ausfüllen und speichern."
         erwartet: Leeres Formular zeigt Pflichtfeld-Fehler; gültiges Konto erscheint danach im Dropdown.
 
@@ -303,12 +303,12 @@ kategorien:
 
       - id: ACC-06
         titel: Kontoauswahl lädt Einstellungen
-        beschreibung: Auswahl im Dropdown lädt GET /settings/{id} in useSettingsStore; ohne Konto erscheint der Leerzustand „No account selected“.
+        beschreibung: Auswahl im Dropdown lädt GET /settings/{id} in useSettingsStore; ohne Konto steht dort die Kontowahl (ACC-15).
         code: [frontend_nextjs/src/components/account/AccountSelector.tsx, frontend_nextjs/src/store/useSettingsStore.ts, frontend_nextjs/src/app/page.tsx]
         tiers: [e2e, live]
         pruefung:
           - Seite ohne Auswahl öffnen, dann das DEMO-Konto wählen.
-        erwartet: Zuerst Leerzustand, danach erscheinen Zonen und allgemeine Einstellungen des Kontos.
+        erwartet: Zuerst die Kontowahl, danach erscheinen Zonen und allgemeine Einstellungen des Kontos.
 
       - id: ACC-07
         titel: LIVE/DEMO-Kennzeichnung
@@ -389,14 +389,16 @@ kategorien:
         erwartet: Das Konto ist überall schon gewählt; es erscheint weder die Kontoauswahl in der Mitte noch der Platzhalter „Bir hesap seçin“.
 
       - id: ACC-15
-        titel: Kontokarten in der Seitenmitte, solange kein Konto gewählt ist
-        beschreibung: "Ohne gewähltes Konto zeigen Dashboard, Chart, Statistik, Grid-Backtest und Formations-Backtest jedes Konto als Karte in der Mitte (AccountPicker, Entwurf C): LIVE/DEMO, Name, Nummer; der Admin sieht zusätzlich den Besitzer (nur wenn es Benutzer gibt, wie im Dropdown), ein Benutzer sieht nur seine eigenen Konten. Die ganze Karte ist ein Knopf mit Hinweis; Hover und Tastaturfokus färben Rahmen, Fläche und einen Ring in der Farbe info. Ohne Konten bleibt der bisherige Hinweis. Die Kontoauswahl oben und das Kontomenü bleiben unverändert."
-        code: [frontend_nextjs/src/components/account/AccountPicker.tsx, frontend_nextjs/src/app/page.tsx, frontend_nextjs/src/app/chart/page.tsx, frontend_nextjs/src/app/stats/page.tsx, frontend_nextjs/src/components/backtest/BacktestView.tsx, frontend_nextjs/src/components/backtest/formation/FormationBacktest.tsx]
+        titel: Kontowahl als eigene Seite, solange kein Konto gewählt ist
+        beschreibung: "1225-A1. Ohne gewähltes Konto zeigen Dashboard, Chart, Statistik und Backtest nur die Kontowahl (AccountPicker): Steuerleiste, Kopfleiste, Zeitraum und die Backtest-Reiter fehlen (die Glocke der App-Leiste bleibt, UI-40), im Menü ist kein Punkt markiert; die Überschrift steht auf allen vier Seiten 48 px unter der Navigation. Je Konto eine Zeile (zwei Spalten, am Telefon eine): LIVE gefüllt, DEMO umrandet, Name, darunter die Nummer (nur wenn der Name eine andere ist), der Server und beim Admin der Besitzer (nur wenn die Konten verschiedenen Besitzern gehören). Darunter öffnet „Neues Konto“ das Kontoformular (AccountFormHost im Root-Layout). Telefon-Anordnung von /chart: oben nur „Menü“ und der Name der App, keine orange Taste. Nach der Wahl öffnet die Seite, die im Menü gewählt war. Solange die Kontoliste lädt, steht nur „lädt“ da. Kontoliste leer oder unbekanntes Konto in der Adresse: wie bisher mit Leisten und Hinweis."
+        code: [frontend_nextjs/src/components/account/AccountPicker.tsx, frontend_nextjs/src/components/account/AccountFormHost.tsx, frontend_nextjs/src/store/useAccountFormStore.ts, frontend_nextjs/src/components/layout/AppNav.tsx, frontend_nextjs/src/app/page.tsx, frontend_nextjs/src/app/chart/page.tsx, frontend_nextjs/src/app/stats/page.tsx, frontend_nextjs/src/components/backtest/BacktestTabs.tsx, frontend_nextjs/src/components/chart-page/phone/PhoneTopBar.tsx]
         tiers: [e2e]
         pruefung:
-          - Als Admin mit mindestens zwei Konten das Dashboard neu laden; mit der Maus über eine Karte fahren, dann mit Tab auf eine Karte gehen und eine Karte anklicken.
-          - /stats ohne ?account= neu laden und eine Karte anklicken.
-        erwartet: Die Karten stehen in der Mitte, je Karte LIVE/DEMO, Name, Nummer und (Admin mit Benutzern) der Besitzer. Hover und Fokus färben die Karte blau. Der Klick öffnet das Konto; auf /stats steht danach ?account= in der Adresse.
+          - Als Admin mit mindestens zwei Konten das Dashboard neu laden; mit der Maus über eine Zeile fahren, mit Tab auf eine Zeile gehen, dann eine anklicken.
+          - /stats ohne ?account= neu laden und eine Zeile anklicken.
+          - Am Telefon /chart ohne ?account= öffnen, „Menü“ antippen, dann ein Konto wählen.
+          - „Neues Konto“ öffnen und wieder schließen.
+        erwartet: Nur die Kontowahl steht da, kein Menüpunkt ist markiert. Hover und Fokus färben die Zeile blau. Der Klick öffnet das Konto auf der gewählten Seite, Leisten und (am Telefon) die orange Taste sind zurück; auf /stats steht danach ?account= in der Adresse.
 
   # ---------------------------------------------------------------------------
   - id: USR
@@ -1636,7 +1638,7 @@ kategorien:
 
       - id: UI-09
         titel: Kompakte Steuerleiste (Konto, Bot, Intervall)
-        beschreibung: Über den Kennzahlen liegt eine einzige Leiste mit LIVE/DEMO-Badge, Kontoauswahl, Kontomenü (⋯ mit Bot-Log herunterladen, Bearbeiten, Löschen, Neues Konto), Bot-Status mit Start/Neustart/Stopp und Prüfintervall mit Speichern. Das Systemmenü liegt im Kopf-Menü (UI-01), nicht in der Leiste. Bei jeder Breite bleibt die Leiste beim Scrollen direkt unter der Kopfzeile (top = --nav-height); Dropdowns (Kontoliste, ⋯, Kopf-Menü) öffnen als Overlay über Leiste und Inhalt und verschieben die Leiste nicht. Direkt darunter sitzen die Kennzahlen im selben fixierten Bereich; ein Anheften-Knopf (📌 rechts in der Leiste) löst sie, die Wahl bleibt im Browser (Standard ist angeheftet). Bei ungespeicherten Änderungen zeigt die Leiste „Kaydedilmedi · Vazgeç · Kaydet“ (Alle speichern); „Vazgeç“ fragt zuerst nach und stellt dann den zuletzt geladenen Stand wieder her, „Değişiklikleri koru“ lässt die Änderung stehen. Ab etwa 1280 px ist das eine Zeile; schmaler brechen die Gruppen um. Rechts neben ⋯ steht „Sembol Ekle“ (gesperrt, wenn der Bot läuft und MT5 nicht verbunden ist; der Dialog liegt weiter im Zonenbereich). Bei 375 px stehen DEMO, Konto, ⋯, Status und Start in einer Zeile (Status und Start als Symbole); „Sembol Ekle“, Prüfintervall und Anheften-Knopf liegen dort im ⋯-Menü. Nichts läuft horizontal über. Alarme der Bot-Steuerung erscheinen in voller Breite unter der Leiste. Zonen und Log nutzen darunter die volle Breite.
+        beschreibung: Über den Kennzahlen liegt eine einzige Leiste mit LIVE/DEMO-Badge, Kontoauswahl, Kontomenü (⋯ mit Bot-Log herunterladen, Bearbeiten, Löschen, Neues Konto), Bot-Status mit Start/Neustart/Stopp und Prüfintervall mit Speichern. Das Systemmenü liegt im Kopf-Menü (UI-01), nicht in der Leiste. Bei jeder Breite bleibt die Leiste beim Scrollen direkt unter der Kopfzeile (top = --nav-height); Dropdowns (Kontoliste, ⋯, Kopf-Menü) öffnen als Overlay über Leiste und Inhalt und verschieben die Leiste nicht. Direkt darunter sitzen die Kennzahlen im selben fixierten Bereich; ein Anheften-Knopf (📌 rechts in der Leiste) löst sie, die Wahl bleibt im Browser (Standard ist angeheftet). Bei ungespeicherten Änderungen zeigt die Leiste „Kaydedilmedi · Vazgeç · Kaydet“ (Alle speichern); „Vazgeç“ fragt zuerst nach und stellt dann den zuletzt geladenen Stand wieder her, „Değişiklikleri koru“ lässt die Änderung stehen. Ab etwa 1280 px ist das eine Zeile; schmaler brechen die Gruppen um. Rechts neben ⋯ steht „Sembol Ekle“ (gesperrt, wenn der Bot läuft und MT5 nicht verbunden ist; der Dialog liegt weiter im Zonenbereich). Bei 375 px stehen DEMO, Konto, ⋯, Status und Start in einer Zeile (Status und Start als Symbole); „Sembol Ekle“, Prüfintervall und Anheften-Knopf liegen dort im ⋯-Menü. Nichts läuft horizontal über. Alarme der Bot-Steuerung erscheinen in voller Breite unter der Leiste. Zonen und Log nutzen darunter die volle Breite. Ohne gewähltes Konto gibt es keine Leiste, nur die Kontowahl (ACC-15).
         code: [frontend_nextjs/src/app/page.tsx, frontend_nextjs/src/components/BotControls.tsx, frontend_nextjs/src/components/SettingsForm.tsx, frontend_nextjs/src/components/account/components/AccountActions.tsx, frontend_nextjs/src/components/ui/dropdown-menu.tsx, frontend_nextjs/src/hooks/usePinnedMetrics.ts]
         tiers: [e2e]
         pruefung:

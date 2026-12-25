@@ -2045,13 +2045,16 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await seed(page, { favoritesEnabled: [DEMO_ID], account: DEMO_ID });
     await page.goto('/');
     await expect.poll(() => ratesCalls(worker), { timeout: 15_000 }).toBeGreaterThan(0);
-    await expect(page.getByRole('combobox', { name: msg('account.select.aria'), exact: true })).toContainText(msg('account.select.placeholder'));
+    await expect(page.getByTestId('account-picker')).toBeVisible();
   });
+
+  // Ganz ohne Konto zeigt /chart nur die Kontowahl (ACC-15); das Alarm-Menü ohne Konto gibt es bei einem unbekannten Konto in der Adresse
+  const NO_ACCOUNT_URL = '/chart?account=9999';
 
   test('Ohne gewähltes und ohne gemerktes Konto ruht der Alarm und das Menü sagt es', { tag: '@FRM-30' }, async ({ page, worker }) => {
     serveFixture(worker, NOW);
     await seed(page, {});
-    await page.goto('/chart');
+    await page.goto(NO_ACCOUNT_URL);
     await page.getByTestId('formation-alarm').click();
     await expect(page.getByTestId('formation-alarm-status')).toHaveText(msg('formation.alarm.status.rest.none'));
     await expect(page.getByTestId('formation-alarm-rest-note')).toBeVisible();
@@ -2061,7 +2064,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
   test('Ein gemerktes Konto, das es nicht mehr gibt, lässt den Alarm ruhen und das Menü sagt es', { tag: '@FRM-30' }, async ({ page, worker }) => {
     serveFixture(worker, NOW);
     await seed(page, { account: '999999' });
-    await page.goto('/chart');
+    await page.goto(NO_ACCOUNT_URL);
     await page.getByTestId('formation-alarm').click();
     await expect(page.getByTestId('formation-alarm-status')).toHaveText(msg('formation.alarm.status.rest.gone'));
     expect(ratesCalls(worker)).toBe(0);
@@ -2080,7 +2083,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
   test('Ein Alarm-Produkt bleibt nach dem Neuladen ohne Konto auf der Seite im Menü entfernbar', { tag: '@FRM-30' }, async ({ page, worker }) => {
     serveFixture(worker, NOW);
     await seed(page, { account: DEMO_ID, enabled: [`${DEMO_ID}|EURUSD`] });
-    await page.goto('/chart?symbol=EURUSD');
+    await page.goto(`${NO_ACCOUNT_URL}&symbol=EURUSD`);
     await openAlarmSettings(page);
     await page.getByTestId('formation-alarm-extra-EURUSD').click();
     await expect.poll(() => alarmRows(worker).length).toBe(0);
@@ -2095,7 +2098,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     serveFixture(worker, NOW);
     await seed(page, { favoritesEnabled: [DEMO_ID], account: '999999' });
-    await page.goto('/chart');
+    await page.goto(NO_ACCOUNT_URL);
     await page.getByTestId('formation-alarm').click();
     await expect(page.getByTestId('formation-alarm-status')).toHaveText(msg('formation.alarm.status.rest.gone'));
     // Das Konto entsteht, ein anderer Tab merkt es: dieser Tab bekommt nur das storage-Ereignis
