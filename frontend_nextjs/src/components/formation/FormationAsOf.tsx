@@ -249,7 +249,7 @@ export function FormationAsOf({ pastAt, now, onChange, float = false, disabledHi
                   disabled={mode === 'live'}
                   onChange={(e) => setDate(e.target.value)}
                   data-testid="formation-asof-date"
-                  className="h-8 w-full min-w-0 rounded-md border border-border bg-muted px-2 font-mono text-xs"
+                  className="phone:appearance-none h-8 w-full min-w-0 rounded-md border border-border bg-muted px-2 font-mono text-xs"
                 />
               </InputField>
               <InputField label={t('formation.asof.time')} hint={t('formation.asof.time.hint')}>

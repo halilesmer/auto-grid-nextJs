@@ -213,6 +213,52 @@ test('Nach „İşlemden çıktım“ zeigen Pille, Karte, Menü und Chart „ç
   await expect(page.getByTestId('entered-pill')).toHaveAttribute('data-state', 'ask');
 });
 
+test('Nach „Temizle“ bleibt ein verlassener Handel gekennzeichnet: keine neue Frage, auch nach dem Neuladen', { tag: '@FRM-77' }, async ({ page, worker }) => {
+  await show(page, worker, 'open');
+  await page.getByTestId('entered-pill').click();
+  await balloon(page).getByRole('menuitem', { name: msg('entered.ask.yes') }).click();
+  await expect(page.getByTestId('entered-pill')).toHaveAttribute('data-state', 'in');
+  await page.getByTestId('entered-pill').click();
+  await balloon(page).getByRole('menuitem', { name: msg('entered.exit') }).click();
+  await expect(page.getByTestId('entered-pill')).toHaveAttribute('data-state', 'out');
+  await openCardTab(page, 'entered');
+  await page.getByTestId('entered-clear').click();
+  await expect(page.getByTestId('entered-empty')).toBeVisible();
+  await openCardTab(page, 'conditions');
+  await expect(page.getByTestId('entered-pill')).toHaveAttribute('data-state', 'out');
+  await page.reload();
+  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  await openCardTab(page, 'entered');
+  await expect(page.getByTestId('entered-empty')).toBeVisible();
+  await openCardTab(page, 'conditions');
+  await expect(page.getByTestId('entered-pill')).toHaveAttribute('data-state', 'out');
+  await expect(page.getByTestId('entered-mark-exit')).toContainText('107');
+});
+
+test('Stop in der laufenden Kerze: Pille, Karte, Menü und Chart zeigen „bitti“ statt „işlemdesiniz“ und bieten keinen Ausstieg an', { tag: '@FRM-77' }, async ({ page, worker }) => {
+  await show(page, worker, 'open');
+  await page.getByTestId('entered-pill').click();
+  await balloon(page).getByRole('menuitem', { name: msg('entered.ask.yes') }).click();
+  await expect(page.getByTestId('entered-pill')).toHaveAttribute('data-state', 'in');
+  // das Nachrechnen hat den Stop gefunden (`ended` ohne `exit`), die Suche sieht den Handel noch offen
+  const mark = marks(worker)[0];
+  Object.assign(mark.trade!, { status: 'stopped', result_r: -1, end_time: mark.trade!.checked_to, stop_by: 'wick' });
+  Object.assign(mark, { ended: true, result_pips: -120 });
+  await page.reload();
+  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  await openCardTab(page, 'conditions');
+  const done = msg('entered.done', { result: msg('formation.hist.result.stop') });
+  await expect(page.getByTestId('entered-pill')).toHaveAttribute('data-state', 'done');
+  await expect(page.getByTestId('entered-pill')).toHaveText(done);
+  await expect(page.getByTestId('entered-mark-done')).toContainText('120');
+  await expect(page.getByTestId('formation-d-tag')).toHaveAttribute('data-main', done);
+  await expect(page.getByTestId('formation-d-tag')).toHaveAttribute('data-sub', '');
+  await page.getByTestId('entered-pill').click();
+  await expect(balloon(page).getByTestId('entered-balloon-title')).toHaveText(done);
+  await expect(balloon(page).getByTestId('entered-balloon-now')).toHaveCount(0);
+  await expect(balloon(page).getByRole('menuitem')).toHaveText([msg('entered.wrong')]);
+});
+
 test('Geçmiş-Filter „Girdiklerim“ zeigt auch geleerte Kennzeichen', { tag: '@FRM-77' }, async ({ page, worker }) => {
   await show(page, worker, 'open');
   worker.state.favorites[DEMO_ID] = ['EURUSD'];

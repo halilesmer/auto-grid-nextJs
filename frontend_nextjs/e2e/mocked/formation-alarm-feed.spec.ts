@@ -22,6 +22,12 @@ async function init(page: Page, stored: Record<string, unknown>, seen?: number) 
   );
 }
 
+/** Öffnet den Chart und wartet, bis die Seite wirklich da ist: der erste Aufruf auf einem kalten CI-Server braucht länger als die üblichen 7 s (main-Lauf 51743051237) */
+async function openChart(page: Page) {
+  await page.goto(URL);
+  await expect(page.getByTestId('chart-workspace')).toBeVisible({ timeout: 20_000 });
+}
+
 async function openFormationTab(page: Page) {
   await page.getByTestId('settings-open').click();
   await expect(page.getByTestId('settings-dialog')).toBeVisible();
@@ -34,8 +40,7 @@ test.describe('FRM-84 Meldungen vom Worker', () => {
   test('Der gemerkte Stand und der Verlauf im Browser werden einmal gelöscht, die übrigen Felder bleiben', { tag: '@FRM-84' }, async ({ page, worker }) => {
     void worker;
     await init(page, { account: DEMO_ID, memory: { [`${DEMO_ID}|EURUSD`]: { k: { valid: true, target: true } } }, history: { [DEMO_ID]: [{ id: 'h', at: 1, key: 'k', symbol: 'EURUSD', form: 'GAR', tf: 'H4', side: 'buy', events: ['valid'], batch: 'single' }] } });
-    await page.goto(URL);
-    await expect(page.getByTestId('chart-workspace')).toBeVisible();
+    await openChart(page);
     await expect.poll(() => page.evaluate((key) => Object.keys(JSON.parse(localStorage.getItem(key) ?? '{}')).sort().join(','), KEY)).not.toMatch(/memory|history/);
     const kept = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}'), KEY);
     expect(kept.account).toBe(DEMO_ID);
@@ -50,7 +55,7 @@ test.describe('FRM-84 Meldungen vom Worker', () => {
   test('Ein neues Gerät ohne gemerkte Nummer zeigt den alten Verlauf nicht als Meldung, merkt aber die höchste Nummer', { tag: '@FRM-84' }, async ({ page, worker }) => {
     for (let i = 0; i < 3; i++) worker.seedAlarm(DEMO_ID, { symbol: 'EURUSD', form: 'GAR', tf: 'H4', events: ['valid'] });
     await init(page, {});
-    await page.goto(URL);
+    await openChart(page);
     await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), SEEN)).toContain('3');
     await page.waitForTimeout(500);
     await expect(page.getByText(msg('formation.alarm.notice.since', { count: 3 }))).toHaveCount(0);
@@ -59,7 +64,7 @@ test.describe('FRM-84 Meldungen vom Worker', () => {
   test('Beim Öffnen kommen nur Einträge nach der gemerkten Nummer als Karte „seit dem letzten Öffnen“; die Abfrage nennt die Nummer', { tag: '@FRM-84' }, async ({ page, worker }) => {
     for (let i = 0; i < 5; i++) worker.seedAlarm(DEMO_ID, { symbol: 'EURUSD', form: 'GAR', tf: 'H4', events: ['valid'] });
     await init(page, {}, 3);
-    await page.goto(URL);
+    await openChart(page);
     await expect(page.getByText(msg('formation.alarm.notice.since', { count: 2 }))).toBeVisible();
     const calls = worker.callsTo('GET', '/api/me/formation-alarm/history');
     expect(calls.some((c) => c.query.get('since') === '3' && c.query.get('account') === DEMO_ID)).toBe(true);
@@ -69,7 +74,7 @@ test.describe('FRM-84 Meldungen vom Worker', () => {
     test(`Mit einem Stop darunter fragt die Karte beim Öffnen nicht nach dem Einstieg (${count})`, { tag: '@FRM-85' }, async ({ page, worker }) => {
       for (let i = 0; i < count; i++) worker.seedAlarm(DEMO_ID, { symbol: 'EURUSD', form: 'GAR', tf: 'H4', events: [i === 0 ? 'stop' : 'valid'] });
       await init(page, {}, 0);
-      await page.goto(URL);
+      await openChart(page);
       await expect(page.getByText(msg('formation.alarm.notice.since.stop', { count }))).toBeVisible();
       await expect(page.getByText(msg('formation.alarm.notice.since', { count }))).toHaveCount(0);
     });
@@ -78,7 +83,7 @@ test.describe('FRM-84 Meldungen vom Worker', () => {
     test(`Meldung eines eigenen Handels (${event}): eigene Karte, Etikett im Verlauf, bei mehreren eine Sammelkarte beim Öffnen`, { tag: '@FRM-86' }, async ({ page, worker }) => {
       worker.seedAlarm(DEMO_ID, { symbol: 'EURUSD', form: 'GAR', tf: 'H4', events: [event] });
       await init(page, {}, 0);
-      await page.goto(URL);
+      await openChart(page);
       await expect(page.getByText(msg('formation.alarm.notice.since.mine', { count: 1 }))).toBeVisible();
       await page.getByTestId('formation-alarm').click();
       const item = page.getByTestId('formation-alarm-history-item').first().getByText(msg(`formation.alarm.history.event.${event}`));
@@ -97,8 +102,8 @@ test.describe('FRM-84 Meldungen vom Worker', () => {
     worker.seedAlarm(DEMO_ID, { symbol: 'GBPUSD', form: 'ABCD', tf: 'H1', events: ['valid'] });
     await init(page, {}, 1);
     await init(otherPage, {}, 1);
-    await page.goto(URL);
-    await otherPage.goto(URL);
+    await openChart(page);
+    await openChart(otherPage);
     for (const p of [page, otherPage]) await expect(p.locator('html')).toHaveAttribute('data-ws-connected', 'true');
     worker.pushAlarm(DEMO_ID, { symbol: 'EURUSD', form: 'GAR', tf: 'H4', events: ['valid', 'target'] });
     await expect(page.getByText(gartley('EURUSD'))).toBeVisible();
@@ -114,7 +119,7 @@ test.describe('FRM-84 Meldungen vom Worker', () => {
 
   test('Die Meldung bleibt auch nach einem Verbindungsabbruch nicht verloren: der Browser holt sie nach', { tag: '@FRM-84' }, async ({ page, worker }) => {
     await init(page, {}, 0);
-    await page.goto(URL);
+    await openChart(page);
     await expect(page.locator('html')).toHaveAttribute('data-ws-connected', 'true');
     worker.wsRefuse = true;
     worker.dropWebSockets();
@@ -128,7 +133,7 @@ test.describe('FRM-84 Meldungen vom Worker', () => {
   test('Ist die Alarm-Suche des Workers aus, steht in Einstellungen › Formasyon alarmı eine Warnung', { tag: '@FRM-84' }, async ({ page, worker }) => {
     worker.alarm.enabled = false;
     await init(page, { account: DEMO_ID });
-    await page.goto(URL);
+    await openChart(page);
     await openFormationTab(page);
     await expect(page.getByTestId('settings-fa-worker-off')).toContainText(msg('sdlg.fa.workerOff.title'));
     await expect(page.getByTestId('settings-fa-worker-off')).toContainText('FORMATION_ALARM_WORKER');
@@ -137,7 +142,7 @@ test.describe('FRM-84 Meldungen vom Worker', () => {
   test('Läuft die Alarm-Suche des Workers, gibt es keine Warnung', { tag: '@FRM-84' }, async ({ page, worker }) => {
     void worker;
     await init(page, { account: DEMO_ID });
-    await page.goto(URL);
+    await openChart(page);
     await openFormationTab(page);
     await expect(page.getByTestId('settings-fa-worker-off')).toHaveCount(0);
   });

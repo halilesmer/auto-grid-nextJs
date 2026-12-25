@@ -1,6 +1,6 @@
 'use client';
 
-import type { CSSProperties, RefObject } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PHONE_SHEET, PHONE_SHEET_BODY, PhoneSheetHeader, onWidthChange, sheetContainer, useCloseOnOutsidePress, usePhoneSheet, useSheetFocus } from '@/components/ui/phone-sheet';
@@ -67,22 +67,25 @@ export function StripCells({ form, cells, onPick, searched }: {
   );
 }
 
-/** Zeilen Name + Zellen auf einem gemeinsamen Gitter: Namensspalte `max-content`, vier Zellen je 54 px */
-export function StripRows({ rows, onPick, className, searched }: {
+/** Zeilen Name + Zellen auf einem gemeinsamen Gitter: Namensspalte `max-content`, vier Zellen je 54 px, der Rest bleibt leer */
+export function StripRows({ rows, onPick, className, searched, children }: {
   rows: readonly StripRow[];
   onPick: (form: ScanFormation, tf: ContextTimeframe) => void;
   className?: string;
   searched?: Readonly<Partial<Record<ContextTimeframe, boolean>>>;
+  /** Weitere Zeilen auf demselben Gitter (Summe): nur so stehen sie unter den Zellen */
+  children?: ReactNode;
 }) {
   const t = useT();
   return (
-    <div className={cn('grid grid-cols-[max-content_repeat(4,54px)] items-center gap-y-1.5', className)} data-testid="strip-rows">
+    <div className={cn('grid grid-cols-[max-content_repeat(4,54px)_minmax(0,1fr)] items-center gap-y-1.5', className)} data-testid="strip-rows">
       {rows.map((row) => (
         <div key={row.form} className="col-span-full grid grid-cols-subgrid items-center" data-testid={`strip-row-${row.form}`}>
           <span className="pr-4 text-[13px] text-foreground">{t(`formation.form.${row.form}` as MessageKey)}</span>
           <StripCells form={row.form} cells={row.cells} onPick={onPick} searched={searched} />
         </div>
       ))}
+      {children}
     </div>
   );
 }
@@ -167,13 +170,14 @@ export function FormationStripCard({ symbol, rows, totals, onPick, onClose, anch
         <p className="px-4 py-3 text-xs text-muted-foreground" data-testid="formation-strip-empty">{t('formation.strip.empty')}</p>
       ) : (
         <>
-          <StripRows rows={rows} onPick={onPick} className="px-4 py-3" />
-          <div className="grid grid-cols-[max-content_repeat(4,54px)] items-center border-t border-border bg-muted/40 px-4 py-2 text-xs" data-testid="strip-totals">
-            <span className="pr-4 text-muted-foreground">{t('formation.strip.total')}</span>
-            {STRIP_TIMEFRAMES.map((tf) => (
-              <span key={tf} data-testid={`strip-total-${tf}`} className={cn('text-center font-bold tabular-nums', totals[tf] > 0 ? 'text-success' : 'text-muted-foreground/60')}>{totals[tf]}</span>
-            ))}
-          </div>
+          <StripRows rows={rows} onPick={onPick} className="px-4 pt-3">
+            <div className="col-span-full -mx-4 mt-1.5 grid grid-cols-subgrid items-center border-t border-border bg-muted/40 px-4 py-2 text-xs" data-testid="strip-totals">
+              <span className="pr-4 text-muted-foreground">{t('formation.strip.total')}</span>
+              {STRIP_TIMEFRAMES.map((tf) => (
+                <span key={tf} data-testid={`strip-total-${tf}`} className={cn('text-center font-bold tabular-nums', totals[tf] > 0 ? 'text-success' : 'text-muted-foreground/60')}>{totals[tf]}</span>
+              ))}
+            </div>
+          </StripRows>
           <div className="border-t border-border px-4 py-2"><StripLegend /></div>
         </>
       )}
