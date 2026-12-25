@@ -9,6 +9,8 @@ import { parseFixture } from '../../src/lib/formation/fixture';
 import { nearestDistance } from '../../src/lib/chart/trendHit';
 import { chartReady, hideFormationDrawings } from '../fixtures/chart-ready';
 import { groupZones, makeZone } from '../fixtures/data';
+import { atIso } from '../fixtures/formation-point-arrow';
+import { zig } from '../fixtures/formation-rows';
 import { named, seedFixtureTrend, trendOf } from '../fixtures/formation-trend';
 import { msg } from '../fixtures/i18n';
 import { noPriceClock } from '../fixtures/no-price-clock';
@@ -22,6 +24,8 @@ test.setTimeout(60_000);
 const H4 = 14400;
 const NOW = Date.parse('2025-11-19T04:00:00Z') / 1000;
 const but = named('e2e/fixtures/formation/but-buy-h4-02.json', parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/but-buy-h4-02.json', 'utf-8'))));
+const breakc = named('e2e/fixtures/formation/abcd-breakc-h4-01.json', parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/abcd-breakc-h4-01.json', 'utf-8'))));
+const neg = named('e2e/fixtures/formation/abcd-neg-h4-01.json', parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/abcd-neg-h4-01.json', 'utf-8'))));
 const trd = parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/trd-up-d1-01.json', 'utf-8'))).bars;
 
 const chart = (page: Page) => page.getByTestId('analysis-chart');
@@ -58,19 +62,39 @@ const times = (page: Page) => page.evaluate(() => (window as unknown as { times:
 /** Jedes Menü der Seite: es darf nie mehr als eines offen sein */
 const menus = (page: Page) => page.locator('[role="menu"]:visible');
 
+interface FormationCase { form: string; fixture: typeof but; now: number }
 /** Butterfly, die auf D wartet: Linien, Eintrittslinie, Pfeil, Ring und D-Karte stehen im Chart */
-async function openFormation(page: Page, worker: MockWorker) {
+const WAITING: FormationCase = { form: 'BUT', fixture: but, now: NOW };
+
+async function openFormation(page: Page, worker: MockWorker, { form, fixture, now }: FormationCase = WAITING) {
   const eur = worker.state.symbols.find((x) => x.name === 'EURUSD')!;
-  if (!worker.state.symbols.some((x) => x.name === but.symbol)) worker.state.symbols = [...worker.state.symbols, { ...eur, name: but.symbol }];
-  worker.state.settings[DEMO_ID] = { LOOP_INTERVAL_SECONDS: 2, SYMBOLS: groupZones([makeZone({ symbol: but.symbol })]) };
-  const rows = but.bars.filter((b) => b.time + H4 <= NOW).map((b) => [b.time, b.open, b.high, b.low, b.close]);
+  if (!worker.state.symbols.some((x) => x.name === fixture.symbol)) worker.state.symbols = [...worker.state.symbols, { ...eur, name: fixture.symbol }];
+  worker.state.settings[DEMO_ID] = { LOOP_INTERVAL_SECONDS: 2, SYMBOLS: groupZones([makeZone({ symbol: fixture.symbol })]) };
+  const rows = fixture.bars.filter((b) => b.time + H4 <= now).map((b) => [b.time, b.open, b.high, b.low, b.close]);
   const last = rows[rows.length - 1];
-  worker.state.ratesSeries = { D1: [], H4: rows, H1: [], M15: [[NOW - 900, last[4], last[4], last[4], last[4]]] };
+  worker.state.ratesSeries = { D1: [], H4: rows, H1: [], M15: [[now - 900, last[4], last[4], last[4], last[4]]] };
   await noPriceClock(page);
-  await seedFixtureTrend(page, trendOf(but.bars), true);
-  await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&form=BUT&tf=H4`);
+  await seedFixtureTrend(page, trendOf(fixture.bars), true);
+  await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&form=${form}&tf=H4`);
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
-  await expect(page.getByTestId('formation-d-arrow')).toBeVisible();
+  if (form === 'BUT') await expect(page.getByTestId('formation-d-arrow')).toBeVisible();
+  await chartReady(page);
+  return Finger.on(page);
+}
+
+/** Gartley mit offenem Handel (wie formation-entered-chart.spec.ts): ein Tipp auf ihre Karte öffnet „İşleme girdim“ */
+async function openTraded(page: Page, worker: MockWorker) {
+  const first = 1_760_000_000 - (1_760_000_000 % H4);
+  const rows = [...zig([100, 130, 111.46, 122.92, 106.41], [18, 4, 4, 4], 3), [107.5, 108.5, 106.7, 107.5]].map((x, i) => [first + i * H4, x[0], x[1], x[2], x[3]]);
+  const now = first + rows.length * H4;
+  worker.state.settings[DEMO_ID] = { LOOP_INTERVAL_SECONDS: 2, SYMBOLS: groupZones([makeZone({ symbol: 'EURUSD' })]) };
+  worker.state.ratesSeries = { D1: [], H4: rows, H1: [], M15: [[now - 900, 107, 107, 107, 107]] };
+  worker.state.ratesLive = { M15: now - 900 };
+  await noPriceClock(page);
+  await seedFixtureTrend(page);
+  await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&form=GAR&tf=H4`);
+  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  await expect(page.getByTestId('formation-d-tag-pill')).toHaveAttribute('data-clickable', 'true');
   await chartReady(page);
   return Finger.on(page);
 }
@@ -318,15 +342,12 @@ test.describe('Doppeltipp öffnet das Menü des Doppelklicks', () => {
   });
 
   test('D-Karte: ein Tipp öffnet „İşleme girdim“, der Doppeltipp nur das Linienmenü', TAG, async ({ page, worker }) => {
-    const finger = await openFormation(page, worker);
-    const card = page.getByTestId('formation-d-tag-pill');
-    const p = await center(card);
-    if ((await card.getAttribute('data-clickable')) === 'true') {
-      await finger.tap(p);
-      await expect(page.getByTestId('entered-menu')).toBeVisible();
-      await page.keyboard.press('Escape');
-      await page.waitForTimeout(400);
-    }
+    const finger = await openTraded(page, worker);
+    const p = await center(page.getByTestId('formation-d-tag-pill'));
+    await finger.tap(p);
+    await expect(page.getByTestId('entered-menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
     await finger.doubleTap(p, 120);
     await expect(lineMenu(page)).toBeVisible();
     await page.waitForTimeout(300);
@@ -680,7 +701,8 @@ test.describe('Zeichnungen', () => {
     const b = await box(chart(page)), at = { x: b.x + 30, y: b.y + 200 };
     await pickTool(page, 'textMenu', 'text');
     await finger.tap(at);
-    const editor = page.getByRole('dialog');
+    // Das Blatt des Werkzeug-Menüs blendet noch aus: gemeint ist das Fenster
+    const editor = page.locator('[role="dialog"][aria-modal="true"]');
     await expect(editor).toBeVisible();
     await editor.getByRole('textbox').fill('Deneme metni');
     await editor.getByRole('button', { name: msg('cw.apply'), exact: true }).click();
@@ -757,4 +779,147 @@ test('Tablet: Langdruck öffnet weder Preiszeile noch ein zusätzliches Menü de
   await page.waitForTimeout(200);
   await expect(row(page)).toHaveCount(0);
   await expect(menus(page)).toHaveCount(0);
+});
+
+test.describe('Blätter von unten (A18.2) unter dem Finger', () => {
+  const SIZES = [[360, 740], [390, 844], [844, 390], [375, 553]] as const;
+  const sheets = (page: Page) => page.locator('[data-phone-sheet]:visible');
+  const underSheet = (page: Page, p: Pt) => page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-phone-sheet]'), [p.x, p.y]);
+  /** Zählt Klicks und schreibt mit, welche Blätter nacheinander offen waren (leer = keines) */
+  const record = (page: Page) => page.evaluate(() => {
+    const w = window as unknown as { clicks: number; seen: string[] };
+    const open = () => [...document.querySelectorAll<HTMLElement>('[data-phone-sheet]')].filter((x) => x.getClientRects().length).map((x) => x.dataset.testid ?? x.getAttribute('aria-label') ?? '?').join('+');
+    w.clicks = 0; w.seen = [open()];
+    window.addEventListener('click', () => { w.clicks++; }, true);
+    new MutationObserver(() => { const now = open(); if (now !== w.seen[w.seen.length - 1]) w.seen.push(now); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-phone-sheet'] });
+  });
+  const recorded = (page: Page) => page.evaluate(() => { const w = window as unknown as { clicks: number; seen: string[] }; return { clicks: w.clicks, seen: w.seen }; });
+  /** Tiefster Punkt der Zeichenfläche: dort liegt nach 500 ms das Blatt unter dem Finger */
+  const lowPoint = (page: Page): Promise<Pt> => page.evaluate(() => {
+    const r = document.querySelector('[data-testid="analysis-chart"]')!.getBoundingClientRect(), x = r.left + r.width * 0.35;
+    for (let y = r.bottom - 36; y > r.top; y -= 4) if (document.elementFromPoint(x, y) instanceof HTMLCanvasElement) return { x, y };
+    throw new Error('keine Zeichenfläche');
+  });
+
+  for (const [width, height] of SIZES) test(`${width} × ${height}: das neue Blatt liegt unter dem Finger, das Abheben drückt darin nichts und schließt es nicht`, TAG, async ({ page, worker }) => {
+    await page.setViewportSize({ width, height });
+    const finger = await openFormation(page, worker);
+    // Ohne Tasten reicht der Chart bis an den unteren Rand
+    await page.getByTestId('phone-toggle').click();
+    await chartReady(page);
+    const p = await lowPoint(page);
+    for (const native of [false, true]) {
+      await record(page);
+      if (native) await finger.nativeLongPress(p);
+      else {
+        await finger.down(p);
+        await expect(menus(page)).toHaveCount(1);
+        expect(await underSheet(page, p), 'das Blatt reicht nicht bis unter den Finger').toBe(true);
+        await finger.up();
+      }
+      await page.waitForTimeout(500);
+      await expect(menus(page)).toHaveCount(1);
+      await expect(sheets(page)).toHaveCount(1);
+      const { clicks, seen } = await recorded(page);
+      expect(clicks).toBe(0);
+      expect(seen, 'nur ein Menü, einmal geöffnet').toHaveLength(2);
+      await page.keyboard.press('Escape');
+      await expect(menus(page)).toHaveCount(0);
+      await page.waitForTimeout(800);
+    }
+  });
+
+  const PANELS: [string, (page: Page) => Promise<void>][] = [
+    ['Menü einer Taste', (page) => page.locator('button:has([data-phone-label="layers"])').first().click()],
+    ['Karte', (page) => page.getByTestId('chart-card-open').click()],
+    ['App-Menü', (page) => page.getByTestId('phone-menu').click()],
+    ['Hinweise', (page) => page.getByTestId('phone-notices').click()],
+  ];
+  for (const [name, open] of PANELS) test(`Offenes Blatt (${name}): der Druck auf den Chart schließt es, nach 500 ms öffnet das Menü einmal`, TAG, async ({ page, worker }) => {
+    const finger = await openFormation(page, worker);
+    await open(page);
+    await expect(sheets(page)).toHaveCount(1);
+    const p = await emptyPoint(page);
+    await record(page);
+    await finger.down(p);
+    await expect(alarmMenu(page)).toBeVisible();
+    await finger.up();
+    await page.waitForTimeout(400);
+    const { clicks, seen } = await recorded(page);
+    expect(clicks).toBe(0);
+    expect(seen).toHaveLength(3);
+    expect(seen.slice(1)).toEqual(['', 'symbol-alarm-menu']);
+    // Ein kurzer Tipp daneben schließt auch dieses Menü und öffnet keines
+    await finger.tap(p);
+    await expect(sheets(page)).toHaveCount(0);
+  });
+
+  test('D-Karte unter dem Blatt: der zweite Tipp trifft das Blatt, es zählt aber der Doppeltipp auf die Karte', TAG, async ({ page, worker }) => {
+    let covered = 0;
+    for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      const finger = await openTraded(page, worker);
+      const p = await center(page.getByTestId('formation-d-tag-pill'));
+      await finger.tap(p);
+      await expect(page.getByTestId('entered-menu')).toBeVisible();
+      if (await underSheet(page, p)) covered++;
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(500);
+      await record(page);
+      await finger.doubleTap(p, 150);
+      await expect(lineMenu(page)).toBeVisible();
+      await page.waitForTimeout(400);
+      await expect(menus(page)).toHaveCount(1);
+      // Der Klick des ersten Tipps gehört zur Karte; der zweite trifft keine Zeile des Blatts
+      const { clicks, seen } = await recorded(page);
+      expect(clicks, `${width} × ${height}`).toBeLessThanOrEqual(1);
+      expect(seen.at(-1)).toBe('line-menu');
+      expect(worker.state.enteredTrades.admin ?? []).toEqual([]);
+      await page.keyboard.press('Escape');
+    }
+    expect(covered, 'in keiner Größe liegt das Blatt über der Karte').toBeGreaterThan(0);
+  });
+
+  test('Favoriten in der Karte: Langdruck auf eine Zeile öffnet das Alarm-Menü des Produkts; Karte und Produkt bleiben', TAG, async ({ page, worker }) => {
+    worker.state.favorites[DEMO_ID] = ['XAUUSD', 'EURUSD'];
+    const finger = await openFormation(page, worker), url = page.url();
+    await page.getByTestId('phone-favorites').click();
+    const line = page.getByTestId('favorites-row').filter({ hasText: 'XAUUSD' });
+    const p = await center(line.locator('.font-mono').first());
+    await finger.press(p, 620);
+    await expect(alarmMenu(page)).toBeVisible();
+    await page.waitForTimeout(400);
+    await expect(menus(page)).toHaveCount(1);
+    await expect(page.getByTestId('chart-floating-card')).toBeVisible();
+    expect(page.url()).toBe(url);
+  });
+});
+
+test.describe('Schräge Pfeile (FRM-88) unter dem Finger', () => {
+  test('OBO: Langdruck auf die Pfeilspitze am Ziel öffnet das Menü ihrer Linie', TAG, async ({ page, worker }) => {
+    const finger = await openFormation(page, worker, { form: 'OBO', fixture: neg, now: atIso('2025-06-12T04:00') });
+    const tip = await page.locator('[data-drawing="Z-OBO-04"] polygon[data-arrow-head="target"]').evaluate((el) => {
+      const m = (el as SVGGraphicsElement).getScreenCTM()!, [x, y] = el.getAttribute('points')!.split(' ')[0].split(',').map(Number);
+      return { x: x + m.e, y: y + m.f };
+    });
+    expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [tip.x, tip.y]), 'die Spitze liegt nicht im sichtbaren Chart').toMatch(/canvas|line/i);
+    await finger.press(tip, 620);
+    await expect(lineMenu(page)).toBeVisible();
+    await expect(menus(page)).toHaveCount(1);
+  });
+
+  test('Butterfly vor dem B-Bruch: Langdruck auf den Weg zum „D?“ öffnet das Linienmenü', TAG, async ({ page, worker }) => {
+    const finger = await openFormation(page, worker, { form: 'BUT', fixture: breakc, now: atIso('2026-09-11T20:00') });
+    await expect(page.locator('[data-drawing] polygon[data-arrow-head="side"]')).toHaveCount(1);
+    await finger.press(await onLine(page, 'line-hit', 'expected'), 620);
+    await expect(lineMenu(page)).toBeVisible();
+    await expect(menus(page)).toHaveCount(1);
+  });
+
+  test('Abstandspfeil: Langdruck öffnet sein Linienmenü', TAG, async ({ page, worker }) => {
+    const finger = await openFormation(page, worker);
+    await finger.press(await onLine(page, 'distance-hit'), 620);
+    await expect(lineMenu(page)).toBeVisible();
+    await expect(menus(page)).toHaveCount(1);
+  });
 });
