@@ -21,6 +21,17 @@ Close the open points that stayed after the plan 1224-A18.
 | On the phone, help texts of `/chart` said "click". | One text for mouse and finger. | `messages/phoneText.ts` holds the finger text in tr, en and de. `useT()` and `t()` use it while the phone layout is on the screen. The web texts did not change. |
 | `formation-alarm-feed.spec.ts` failed one time in CI on `main`. | The first `/chart` page of a cold server took more than 7 s. | The tests wait up to 20 s for the page (`openChart`). |
 | `chart-trend-menu.spec.ts` failed at times on a busy Mac. | The test measured pixels before the chart scale was at rest. | `chartReady` before the measurement. |
+| Two tests of `formation-d-arrow.spec.ts` passed only at the second try in the full precheck. | The first search did not end in 7 s on a busy Mac. | The test waits up to 20 s for the first search. |
+
+## Findings in Safari (iPhone Air simulator, iOS 27.2)
+Chromium with touch emulation does not show these defects.
+
+| Finding | Cause | Correction |
+|---|---|---|
+| A tap into a text field made the whole page larger. The page stayed large after the keyboard closed. | Safari zooms to a field with a font below 16 px. | `useFixedPageScale` adds `maximum-scale=1` to the viewport in its own `meta`, while the phone layout is on the screen. This `meta` stays the last one: the browser uses the last one, and Next.js adds its own a second time after the load. The font sizes of the design did not change. |
+| Two fingers on the buttons made the whole page larger. The page then moved to the left and right, and the orange button was off the screen (seen by Halil). | iOS ignores `maximum-scale` for two fingers. | `useFixedPageScale` also sets `touch-action: pan-x pan-y` on `<html>`. Two fingers on the chart still zoom the chart. |
+| A long press on a button selected its text. | Safari selects text by default. | `user-select: none` for the buttons of `/chart` and its sheets in the phone layout (`globals.css`). |
+| The lower parts of g, j, y and ç were cut off in the button texts. | Line height 10 px and `overflow: hidden`. | 3 px padding below the text, with an equal negative margin. The buttons did not move. |
 
 ## Rule for new texts
 A new text that says "tıkla", "click" or "Klick" needs a line in `phoneText.ts`. If the text is not on `/chart`, add its key to `NOT_ON_PHONE_CHART` in `chart-phone-text-lib.spec.ts`. The test fails if both are missing.

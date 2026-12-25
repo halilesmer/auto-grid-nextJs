@@ -92,7 +92,8 @@ async function open(page: Page, worker: MockWorker, c: Case, formationStyle?: ob
   }, [TODAY_ENTRY, formationStyle ?? null] as const);
   await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&form=${c.form ?? 'BUT'}&tf=H4`);
   await expect(page.getByTestId('chart-topbar')).toBeVisible();
-  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  // Die erste Suche wartet auf die Kerzen; auf einem ausgelasteten Rechner dauert das länger als die üblichen 7 s (Vorab-Lauf 2026-12-25)
+  await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, { timeout: 20_000 });
 }
 
 test.beforeEach(({ page }) => noPriceClock(page));

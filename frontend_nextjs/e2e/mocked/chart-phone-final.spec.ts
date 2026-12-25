@@ -305,3 +305,41 @@ test('Texte sprechen auf dem Telefon von Tippen, auf dem Desktop von Klicken; si
   if (await empty.count() === 0) await page.getByTestId('chart-rail-favorites').click();
   await expect(empty).toHaveText(msg('formation.fav.empty'));
 });
+
+// Drei Befunde aus Safari im iPhone-Simulator (2026-12-25): Chromium zeigt sie nicht von selbst, darum misst der Test die Ursache
+test('iPhone: die Unterlängen der Tastentexte (g, j, y, ç) sind nicht abgeschnitten', TAG, async ({ page, worker }) => {
+  await open(page, worker);
+  const cut = await page.locator('[data-phone-label]:visible').evaluateAll((labels) => labels.flatMap((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const text = Math.max(...[...range.getClientRects()].map((r) => r.bottom)), box = el.getBoundingClientRect().bottom;
+    return text > box + 0.5 ? [`${el.textContent}: ${(text - box).toFixed(1)} px`] : [];
+  }));
+  expect(cut).toEqual([]);
+});
+
+test('iPhone: ein langer Druck auf eine Taste markiert ihren Text nicht; Felder bleiben markierbar, der Desktop bleibt', TAG, async ({ page, worker }) => {
+  await open(page, worker);
+  const selectable = () => page.locator('[data-chart-page] button:visible, [data-phone-sheet] button:visible').evaluateAll((all) => all.filter((el) => getComputedStyle(el).userSelect !== 'none').map((el) => el.getAttribute('data-testid') ?? el.textContent));
+  expect(await selectable()).toEqual([]);
+  await phoneButton(page, 'layers').tap();
+  await expectSheet(page, sheet(page));
+  expect(await selectable()).toEqual([]);
+  await closeX(page).tap();
+  expect(await page.locator('[data-chart-page] input:visible').first().evaluate((el) => getComputedStyle(el).userSelect)).not.toBe('none');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByTestId('timeframe-H4')).toHaveCSS('user-select', 'auto');
+});
+
+test('Die Seite selbst vergrößert sich nicht (Tipp in ein Feld, zwei Finger auf den Tasten); nach dem Verlassen der Telefon-Anordnung wie vorher', TAG, async ({ page, worker }) => {
+  await open(page, worker);
+  // Gültig ist das letzte `meta`
+  const scale = () => page.evaluate(() => [[...document.querySelectorAll<HTMLMetaElement>('meta[name="viewport"]')].at(-1)!.content, getComputedStyle(document.documentElement).touchAction]);
+  const fixed = ['width=device-width, initial-scale=1, maximum-scale=1', 'pan-x pan-y'];
+  await expect.poll(scale).toEqual(fixed);
+  // Next.js hängt sein eigenes nach dem Laden noch einmal an
+  await page.evaluate(() => { const m = document.createElement('meta'); m.name = 'viewport'; m.content = 'width=device-width, initial-scale=1'; document.head.append(m); });
+  await expect.poll(scale).toEqual(fixed);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(scale).toEqual(['width=device-width, initial-scale=1', 'auto']);
+});
