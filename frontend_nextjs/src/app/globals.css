@@ -194,6 +194,15 @@
     background: var(--background);
   }
 
+  /* Telefon-Anordnung von /chart (UI-39): Safari markiert bei langem Druck sonst den Text der Taste; Felder und Fließtext bleiben markierbar */
+  @variant phone {
+    :is([data-chart-page], [data-phone-sheet]) :is(button, [role="button"], [role="menuitem"], [role="tab"]) {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+  }
+
   /* Arka plan html'de; body şeffaf kalır ki body::before deseni görünsün */
   body {
     color: var(--foreground);

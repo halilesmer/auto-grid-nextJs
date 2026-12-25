@@ -10,12 +10,11 @@ import { enteredTradesApi, type MarkBody, type StatusBody } from '@/services/ent
 interface EnteredTradesState {
   /** Liste „Girdiklerim“ (nicht geleerte Kennzeichen); `null` = noch nicht gelesen */
   marks: EnteredMark[] | null;
-  /** Alle Kennzeichen samt geleerter (Filter „Girdiklerim“ der Geçmiş-Tabelle); `null` = nicht gelesen */
+  /** Alle Kennzeichen samt geleerter: Filter „Girdiklerim“ der Geçmiş-Tabelle, Karte und Chart (ein geleerter Handel bleibt gekennzeichnet); `null` = nicht gelesen */
   all: EnteredMark[] | null;
   /** Der Worker war nicht erreichbar */
   failed: boolean;
   load: (signal?: AbortSignal) => Promise<void>;
-  loadAll: (signal?: AbortSignal) => Promise<void>;
   /** Schreiben: Antwort des Workers ersetzt die Zeile; `false` bei Fehler (Hinweis erscheint) */
   put: (body: MarkBody) => Promise<boolean>;
   fill: (orderKey: string, trade: Parameters<typeof enteredTradesApi.fill>[0]['trade'], filledAt: number) => Promise<boolean>;
@@ -63,14 +62,9 @@ export const useEnteredTradesStore = create<EnteredTradesState>((set, get) => ({
   failed: false,
   load: async (signal) => {
     try {
-      set({ marks: sortNewest(await enteredTradesApi.list('list', signal)), failed: false });
-    } catch {
-      if (!signal?.aborted) set({ failed: true });
-    }
-  },
-  loadAll: async (signal) => {
-    try {
-      set({ all: sortNewest(await enteredTradesApi.list('all', signal)) });
+      // Eine Antwort für beide Listen: Liste und Karte zeigen immer denselben Stand
+      const all = sortNewest(await enteredTradesApi.list('all', signal));
+      set({ all, marks: all.filter((m) => !m.cleared), failed: false });
     } catch {
       if (!signal?.aborted) set({ failed: true });
     }

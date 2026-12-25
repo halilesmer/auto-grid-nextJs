@@ -2,7 +2,7 @@
 date: 2026-12-24
 author: Claude
 type: fix
-status: open
+status: done
 pr: [910]
 features: [FRM-77, FRM-78]
 areas: [frontend]
@@ -36,5 +36,5 @@ The project owner approved the design on 2026-12-24. An exited candidate does no
 - No test on a live account.
 
 ## Open points
-- [ ] After "Temizle" an exited candidate asks again, and "Evet, girdim" then has no effect (old behavior: the list does not return cleared rows).
-- [ ] A mark that the recheck ended (stop or target on the running candle) without `exit` still shows "in the trade" until the scan ends the formation, and "İşlemden çıktım" has no effect (old behavior).
+- [x] (see `2026-12-25-mobile-chart-leftovers.md`) After "Temizle" an exited candidate asks again, and "Evet, girdim" then has no effect (old behavior: the list does not return cleared rows).
+- [x] (see `2026-12-25-mobile-chart-leftovers.md`) A mark that the recheck ended (stop or target on the running candle) without `exit` still shows "in the trade" until the scan ends the formation, and "İşlemden çıktım" has no effect (old behavior).

@@ -161,7 +161,7 @@ export function FormationHistoryWindow({ open, onClose, accountId, symbols, offs
   const [enteredOnly, setEnteredOnly] = useState(false);
   const marks = useEnteredTradesStore((s) => s.all);
   useEffect(() => {
-    if (open) void useEnteredTradesStore.getState().loadAll();
+    if (open) void useEnteredTradesStore.getState().load();
   }, [open]);
   const enteredRows = useMemo(() => enteredHistoryRows(marks ?? []), [marks]);
   const exitKeys = useMemo(() => new Set(enteredRows.filter((e) => e.exit).map((e) => e.mark.key)), [enteredRows]);

@@ -12,6 +12,7 @@ import type { FormedHit } from '../../src/lib/formation/scan';
 import { groupZones, makeZone } from '../fixtures/data';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
 import { named, seedFixtureTrend, trendOf } from '../fixtures/formation-trend';
+import { expectTotalsUnderCells } from '../fixtures/strip-card';
 
 const GAR = named('e2e/fixtures/formation/gar-buy-h4-01.json', parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/gar-buy-h4-01.json', 'utf-8')))).bars;
 const NOW = Date.UTC(2025, 10, 17, 12) / 1000;
@@ -69,6 +70,7 @@ test.describe('FRM-76 Formationsleiste', () => {
     await expect(card.getByTestId('strip-cell-ABCD-H4')).toHaveAttribute('data-state', 'forming');
     await expect(card.getByTestId('strip-cell-GAR-M15')).toHaveAttribute('data-state', 'none');
     await expect(card.getByTestId('strip-total-H4')).toHaveText(/^[1-9]/);
+    await expectTotalsUnderCells(card);
 
     // the card sits centered below the button
     const bb = (await button.boundingBox())!;

@@ -259,7 +259,7 @@ test.describe('UI-07 Hinweise: Abdeckung', () => {
     // 1207-A2: the clock mock with 30 days of history instead of all of it: the same formation buttons, a much shorter search
     worker.state.ratesSince = Math.floor(nowMs() / 1000) - 30 * 86400;
     await page.goto('/chart');
-    await expect(page.getByRole('heading', { name: msg('nav.chart') })).toBeVisible();
+    await expect(page.getByRole('heading', { name: msg('nav.chart'), exact: true })).toBeVisible();
     expect(await unhinted(page)).toEqual([]);
 
     await dashboard.open(DEMO_ID);

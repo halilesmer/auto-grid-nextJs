@@ -32,7 +32,8 @@ export function PhoneFace({ icon, id, text }: { icon: ReactNode; id: PhoneLabelI
   return (
     <>
       {icon}
-      <span data-phone-label={id} className="min-w-0 max-w-full overflow-hidden text-ellipsis whitespace-pre text-center">{text ?? t(`phone.${id}` as MessageKey)}</span>
+      {/* Die Zeile ist so hoch wie die Schrift (10 px): der Rand unten lässt Platz für g, j, y und ç, ohne die Taste zu verschieben */}
+      <span data-phone-label={id} className="-mb-[3px] min-w-0 max-w-full overflow-hidden pb-[3px] text-ellipsis whitespace-pre text-center">{text ?? t(`phone.${id}` as MessageKey)}</span>
     </>
   );
 }

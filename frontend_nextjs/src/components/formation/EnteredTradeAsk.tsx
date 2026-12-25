@@ -5,6 +5,7 @@ import { ContextMenu, ContextMenuItem, ContextMenuLabel, ContextMenuSeparator } 
 import { usePhoneSheet } from '@/components/ui/phone-sheet';
 import type { Balloon, useEnteredCard } from '@/hooks/useEnteredCard';
 import { useFormat, useT, type MessageKey } from '@/i18n';
+import { resultKindOfMark } from '@/lib/formation/enteredTrade';
 import { mt5ResultOf } from '@/lib/formation/mt5Match';
 import type { ScanHit } from '@/lib/formation/scan';
 import { useEnteredMt5Store } from '@/store/useEnteredMt5Store';
@@ -40,7 +41,7 @@ export function EnteredTradeAsk({ balloon, symbol, digits, card }: { balloon: Ba
   const mark = info.mark;
   const accounts = useEnteredMt5Store((s) => s.accounts);
   const links = useEnteredMt5Store((s) => s.links);
-  const marks = useEnteredTradesStore((s) => s.marks);
+  const marks = useEnteredTradesStore((s) => s.all);
   const mt5 = mark && accounts && marks ? mt5ResultOf(mark.key, accounts, links, marks) : null;
   // FRM-78: im Chart ist es ein Menü mit den Wahlmöglichkeiten des Ballons (ein Schlüssel, dieselben Aktionen); „Hayır“ gibt es nur in der Karte
   const chart = balloon.source === 'chart';
@@ -93,8 +94,9 @@ export function EnteredTradeAsk({ balloon, symbol, digits, card }: { balloon: Ba
     title = t('entered.mark.waiting', { price: price(mark.order_price ?? 0) });
     body = <ContextMenuItem tone="danger" hint={t('entered.orderCancel.hint')} onSelect={() => setConfirm('delete')} keepOpen>{t('entered.orderCancel')}</ContextMenuItem>;
   } else if (mark) {
-    const out = info.state === 'out';
-    title = t(out ? 'entered.exited.title' : 'entered.pill.in');
+    const out = info.state === 'out' || info.state === 'done';
+    title = t(info.state === 'out' ? 'entered.exited.title' : 'entered.pill.in');
+    if (info.state === 'done') title = t('entered.done', { result: t(`formation.hist.result.${resultKindOfMark(mark)}` as MessageKey) });
     body = (
       <>
         {out ? chart && conditions : <ContextMenuItem hint={t('entered.exit.hint')} onSelect={() => void actions.exit(mark)} disabled={mark.kind !== 'trade' || resultNow === null}>{t('entered.exit')}</ContextMenuItem>}
@@ -111,7 +113,7 @@ export function EnteredTradeAsk({ balloon, symbol, digits, card }: { balloon: Ba
 
   // Aktueller Stand: Abstand zum Einstieg (Emir) oder Ergebnis (Handel)
   let now: string | null = null;
-  if (resultNow && !confirm && info.state !== 'out') {
+  if (resultNow && !confirm && info.state !== 'out' && info.state !== 'done') {
     if (info.state === 'order' || info.state === 'moved' || (info.state === 'ask' && info.phase === 'before')) {
       now = resultNow.pips === null ? t('entered.mark.distance.price', { price: price(resultNow.distance) }) : t('entered.mark.distance', { pips: format.number(Math.abs(resultNow.pips), { maximumFractionDigits: 1 }) });
     } else {

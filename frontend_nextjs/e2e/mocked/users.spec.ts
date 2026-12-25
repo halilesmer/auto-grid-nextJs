@@ -182,7 +182,7 @@ test.describe('USR Ansicht eines Benutzers', () => {
     // Mit genau einem Konto wählt die Oberfläche es selbst (ACC-14); ohne Wahl gibt es nur bei mehreren Konten
     worker.setOwner(LIVE_ID, worker.state.users[0].id);
     await page.goto('/chart');
-    await expect(page.getByRole('heading', { name: msg('nav.chart') })).toBeVisible();
+    await expect(page.getByRole('heading', { name: msg('nav.chart'), exact: true })).toBeVisible();
     // Kurz warten: die Rolle ist geladen, ein Admin würde jetzt verbinden
     await expect.poll(() => worker.callsTo('GET', '/api/auth/me').length).toBeGreaterThan(0);
     await page.waitForTimeout(500);

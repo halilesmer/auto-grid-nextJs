@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { parseFixture } from '../../src/lib/formation/fixture';
+import { chartReady } from '../fixtures/chart-ready';
 import { groupZones, makeZone } from '../fixtures/data';
 import { named, seedFixtureTrend, trendOf } from '../fixtures/formation-trend';
 import { nearestDistance } from '../../src/lib/chart/trendHit';
@@ -29,6 +30,8 @@ async function open(page: Page, worker: MockWorker) {
   await expect(chart(page)).toHaveAttribute('data-bars', String(bars.length));
   await expect(chart(page)).toHaveAttribute('data-trend', '6');
   await expect(chart(page)).toHaveAttribute('data-trend-segments', /\d/);
+  // Die Tests messen Pixel der Linie: erst, wenn Maßstab und Ausschnitt ruhen, gelten sie auch beim Klick
+  await chartReady(page);
 }
 
 type Segment = { x1: number; y1: number; x2: number; y2: number };

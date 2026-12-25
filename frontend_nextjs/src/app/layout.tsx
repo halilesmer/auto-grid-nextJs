@@ -65,8 +65,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       suppressHydrationWarning
     >
       <head>
-        {/* Tarayıcı eklentileri <head>'e script enjekte edebiliyor; pozisyon kayınca hydration uyarısı çıkmasın */}
-        {/* Eski anahtar adları, depolamayı okuyan her şeyden önce taşınır */}
+        {/* Eski anahtar adları, depolamayı okuyan her şeyden önce taşınır.
+            suppressHydrationWarning: tarayıcı eklentileri <head>'e script enjekte edebiliyor; pozisyon kayınca hydration uyarısı çıkmasın */}
         <script
           dangerouslySetInnerHTML={{ __html: STORAGE_MIGRATION_SCRIPT }}
           suppressHydrationWarning

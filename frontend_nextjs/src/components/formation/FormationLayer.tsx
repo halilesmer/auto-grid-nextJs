@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ISeriesPrimitive, Time } from 'lightweight-charts';
 import { TIMEFRAME_SEC, type Bar } from '@/lib/analysis/candles';
-import { useFormat, useLocale, useT } from '@/i18n';
+import { type MessageKey, useFormat, useLocale, useT } from '@/i18n';
 import { kPointOf, layoutDArrow, type DArrowModel, type KPoint } from '@/lib/formation/dArrow';
 import { CARD_HEAD_H, CARD_R, CHAR_PX, TAG_AUTO, nudgeTag, pillWidth, placeTag, separateLabels, type TagOffset, type TextWidth } from '@/lib/formation/labelFit';
 import { ruleText } from '@/lib/formation/ruleTexts';
@@ -11,7 +11,7 @@ import { tradeAxisLevels } from '@/lib/formation/axisLevels';
 import { pipOf } from '@/lib/formation/xabcd';
 import { Tooltip } from '@/components/ui/tooltip';
 import { HEAD_PX, headPoints, layoutDrawings, layoutExpectedD, shaftOf, slantTo, type ArrowLine, type DLayout, type DrawingGroup, type Prim, type Tone } from '@/lib/formation/drawingLayout';
-import type { PillInfo } from '@/lib/formation/enteredTrade';
+import { resultKindOfMark, type PillInfo } from '@/lib/formation/enteredTrade';
 import { UPPER_TIMEFRAME, type ScanHit } from '@/lib/formation/scan';
 import type { ContextTimeframe } from '@/lib/formation/params';
 import { captureChart, type ChartPicture } from '@/lib/formation/shotImage';
@@ -523,7 +523,8 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
   const shown = selectedHidden ? null : hit;
   const enteredInfo = shown ? (entered?.info ?? null) : null;
   const markedText = enteredInfo?.state === 'in' ? t('entered.tag.in') : null;
-  const exitedText = enteredInfo?.state === 'out' ? t('entered.result.exit') : null;
+  const doneText = enteredInfo?.state === 'done' && enteredInfo.mark ? t('entered.done', { result: t(`formation.hist.result.${resultKindOfMark(enteredInfo.mark)}` as MessageKey) }) : null;
+  const exitedText = enteredInfo?.state === 'out' ? t('entered.result.exit') : doneText;
   const [overlay, setOverlay] = useState<{ width: number; height: number; left: number; priceHeight: number; groups: DrawingGroup[]; extras: { id: string; side: 'buy' | 'sell'; groups: DrawingGroup[] }[]; asOfX: number | null; d: DLayout; dArrow: DArrowModel | null; kPoint: KPoint | null }>({ width: 0, height: 0, left: 0, priceHeight: 0, groups: [], extras: [], asOfX: null, d: NO_D, dArrow: null, kPoint: null });
 
   useEffect(() => {
@@ -793,7 +794,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
           </Tooltip>
         </foreignObject>
       )}
-      {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} opts={entry} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} onDrawing={onDrawing || byTouch} height={overlay.priceHeight} tagOffset={tagShift[tagKey] ?? TAG_AUTO} onTagOffset={onTagOffset} entered={enteredInfo && entered ? { marked: enteredInfo.state === 'in', hint: t(({ ask: 'entered.pill.ask.hint', order: 'entered.pill.order.hint', in: 'entered.pill.in.hint', out: 'entered.pill.out.hint', moved: 'entered.pill.moved.hint' } as const)[enteredInfo.state]), onOpen: entered.onOpen } : undefined} />}
+      {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} opts={entry} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} onDrawing={onDrawing || byTouch} height={overlay.priceHeight} tagOffset={tagShift[tagKey] ?? TAG_AUTO} onTagOffset={onTagOffset} entered={enteredInfo && entered ? { marked: enteredInfo.state === 'in', hint: t(({ ask: 'entered.pill.ask.hint', order: 'entered.pill.order.hint', in: 'entered.pill.in.hint', out: 'entered.pill.out.hint', done: 'entered.pill.done.hint', moved: 'entered.pill.moved.hint' } as const)[enteredInfo.state]), onOpen: entered.onOpen } : undefined} />}
       {overlay.d.bands.map((b, i) => (
         <g key={`band-${i}`} data-testid="formation-d-band">
           <rect x={b.x} y={b.top} width={Math.max(0, overlay.width - b.x)} height={Math.max(2, b.bottom - b.top)} fill="var(--info)" fillOpacity={0.14} stroke="var(--info)" strokeDasharray="6 5" />

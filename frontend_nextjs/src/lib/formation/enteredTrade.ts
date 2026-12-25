@@ -124,8 +124,11 @@ export function movedOf(hit: ScanHit, mark: EnteredMark | undefined): { from: nu
   return { from: mark.order_price, to };
 }
 
-/** `out`: der Nutzer ist aus dem Handel heraus (selbst ausgestiegen oder die MT5-Position ist zu, `exit` gesetzt), die Formation läuft noch */
-export type PillState = 'ask' | 'order' | 'in' | 'out' | 'moved';
+/**
+ * `out`: der Nutzer ist aus dem Handel heraus (selbst ausgestiegen oder die MT5-Position ist zu, `exit` gesetzt), die Formation läuft noch.
+ * `done`: das Nachrechnen fand Stop oder Ziel in der laufenden Kerze (`ended` ohne `exit`), die Suche kennt das Ende erst mit deren Schluss (1224-A17.1).
+ */
+export type PillState = 'ask' | 'order' | 'in' | 'out' | 'done' | 'moved';
 
 export interface PillInfo {
   state: PillState;
@@ -137,6 +140,7 @@ export interface PillInfo {
 
 /**
  * Welcher Zustand und welcher Ballon gilt für diesen Treffer? `null`: kein Kennzeichen und nichts zu fragen (ungültig, im Aufbau, beendet).
+ * `marks` enthält auch geleerte Zeilen: „Temizle“ räumt nur die Liste auf, der Handel bleibt gekennzeichnet (1224-A17.1).
  * Ein gekennzeichneter Treffer behält sein Kennzeichen auch, wenn er nicht mehr gültig ist (Warnung in der Karte); beendete Handel zeigen weiter die Beendet-Marke.
  */
 export function pillOf(hit: ScanHit, symbol: string, marks: readonly EnteredMark[]): PillInfo | null {
@@ -145,7 +149,10 @@ export function pillOf(hit: ScanHit, symbol: string, marks: readonly EnteredMark
   const entered = isEntered(c);
   const tk = tradeKeyOf(hit, symbol);
   const tradeMark = tk ? marks.find((m) => m.kind === 'trade' && m.key === tk) : undefined;
-  if (tradeMark && tradeMark.state === 'entered') return { state: tradeMark.exit ? 'out' : 'in', phase: 'after', mark: tradeMark, moved: null };
+  if (tradeMark && tradeMark.state === 'entered') {
+    const running = tradeMark.ended ? 'done' : 'in';
+    return { state: tradeMark.exit ? 'out' : running, phase: 'after', mark: tradeMark, moved: null };
+  }
   const order = marks.find((m) => m.kind === 'order' && m.state === 'entered' && m.key === orderKeyOf(hit, symbol));
   if (order) {
     // Der Emir ist gefüllt, sobald die Füllung geschrieben ist; bis dahin zeigt die Karte schon „işlemdesiniz“
