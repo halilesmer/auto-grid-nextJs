@@ -3,7 +3,7 @@ date: 2026-12-25
 author: Claude
 type: decision
 status: open
-pr: []
+pr: [916]
 features: [UI-39]
 areas: [frontend]
 ---
