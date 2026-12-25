@@ -39,7 +39,8 @@ Third step of the plan 1224-A18 (see `2026-12-24-mobile-chart-frame.md`). A fing
 | `chart-workspace/usePhoneTouch.ts` | One controller on the chart. It finds the element below the finger and sends the events of the mouse (`contextmenu`, `dblclick`, mouse moves). The menus stay the same components. |
 | `chart-page/phone/PhoneTouchLayer.tsx` | Price row and the price label on the axis. |
 | `lib/formation/lineHit.ts` | Nearest formation line. Moved from `FormationLayer.tsx`. |
-| `hooks/useLongPress.ts` | Long press on a row of a list. |
+| `hooks/useLongPress.ts` | Long press on a row of a list: product list and favorites in the card. |
+| `chart-page/phone/PhoneParts.tsx` | The notices button and list move below the price row. |
 
 ## Why
 - The drawing library acts on `pointerdown`. A long press beside a selected drawing cleared the selection. The controller holds `pointerdown` and sends it again only for a tap, or for a drag of a selected drawing.
@@ -61,7 +62,19 @@ Third step of the plan 1224-A18 (see `2026-12-24-mobile-chart-frame.md`). A fing
 | One tap on the D ring and one on the D card counted as a double tap. | The two taps must have the same element. | no |
 | A cancelled second tap on a sheet above the D card stayed stored. | `touchcancel` clears it. | no |
 
+## With the bottom sheets (PR 914) and the slanted arrows (PR 913)
+| Measured with touch events | Result |
+|---|---|
+| Long press where the new sheet lies below the finger, four screen sizes, also with the `contextmenu` of the browser | One menu, it opens once. The lift presses no row and does not close it. |
+| Long press on the chart while a menu, the card, the app menu or the notices are open | The touch closes the panel. After 500 ms the menu opens once. |
+| Double tap on the D card, the sheet of the first tap covers the card | The second tap counts for the card: the line menu opens, no trade is marked. |
+| Arrow head at the target (head and shoulders), way to "D?", distance arrow | The menu of the line opens. |
+
+- The old D card test skipped its first half: the card of a waiting formation is not clickable. It now uses a Gartley with an open trade.
+- Mutation check: without the block of the browser's own `contextmenu`, and without the rule for the covered D card, a test fails.
+
 ## Lessons
+- A condition `if (clickable)` in a test hides that the test measures nothing. Assert the condition.
 - `Input.dispatchTouchEvent` of type `touchEnd`: the points in the list are the ones that go up. An empty list lifts all.
 - Chromium sends no `touchmove` for the first 15 px. Tests move 20 px or more.
 - On a busy computer a hold of 330 ms in a test becomes more than 500 ms. Tests wait for the row or the menu, and the browser measures the times (`recordTimes`). Send a touch and its first move together.
