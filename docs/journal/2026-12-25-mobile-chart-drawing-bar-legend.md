@@ -48,4 +48,4 @@ Fourth step of the plan 1224-A18 (see `2026-12-24-mobile-chart-frame.md`). The t
 
 ## Open
 - Real iPhone and Android: not tested.
-- The row of the lowest pane covers a part of the TradingView logo.
+- The row of the lowest pane covers a part of the TradingView logo. Fixed by PR 917.

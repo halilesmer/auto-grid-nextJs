@@ -87,6 +87,6 @@ The tests that measured `/chart` below 640 px or in landscape now test the same 
 
 ## Open points
 - [x] Steps A18.2 to A18.5.
-- [ ] A18.4: with the buttons shown, the values of the indicator names are cut (27 to 60 px at 375 px).
+- [x] A18.4: with the buttons shown, the values of the indicator names are cut (27 to 60 px at 375 px). Fixed by PR 916; `chart-phone-legend.spec.ts` at 375 × 553 passes on 2026-12-25 (no row is cut).
 - [x] All widths, also before this change: a drawing with a point to the right of the latest candle disappears at once (`ReplayDrawingVisibility`, `until`). It is saved but not shown. Fixed: `2026-12-24-drawing-right-of-latest-candle.md`.
 - [ ] Check on a real phone (Safari on iPhone and Chrome on Android).
