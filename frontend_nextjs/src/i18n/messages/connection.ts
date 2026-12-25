@@ -47,7 +47,7 @@ export default defineArea(
     'connection.test.detail': 'Teknik bilgi: {detail} · {url}',
     'connection.test.unreachable':
       'Tarayıcı worker’dan hiç yanıt alamadı. Adres doğru mu, VPS’te worker ve tünel (cloudflared) çalışıyor mu? Başka cihazda çalışıyorsa sebep bu bilgisayardaki VPN, proxy, firma ağı ya da reklam engelleyici olabilir.',
-    'connection.test.notWorker': 'Bu adres bir Grid Robot worker’ı gibi yanıt vermiyor.',
+    'connection.test.notWorker': 'Bu adres bir ChartFo worker’ı gibi yanıt vermiyor.',
 
     'connection.disconnect.title': 'Bağlantı kesilsin mi?',
     'connection.disconnect.message':
@@ -56,7 +56,7 @@ export default defineArea(
 
     'connection.gate.title': 'Henüz bir VPS bağlı değil',
     'connection.gate.subtitle':
-      'Grid Robot, Windows VPS’inde çalışan worker’a bağlanır. Bağlandıktan sonra hesapların, bölgelerin ve botların burada görünür.',
+      'ChartFo, Windows VPS’inde çalışan worker’a bağlanır. Bağlandıktan sonra hesapların, bölgelerin ve botların burada görünür.',
     'connection.gate.step1': 'VPS’te worker’ı kur ve başlat (docs/windows_start_guide.md).',
     'connection.gate.step2':
       'Worker adresini ve API anahtarını gir ya da kurulumun verdiği bağlantı linkini aç.',
@@ -114,7 +114,7 @@ export default defineArea(
     'connection.test.detail': 'Technical details: {detail} · {url}',
     'connection.test.unreachable':
       'The browser got no answer at all. Is the address right, and are the worker and the tunnel (cloudflared) running on the VPS? If it works on another device, a VPN, proxy, company network or ad blocker on this computer may be blocking it.',
-    'connection.test.notWorker': 'This address does not answer like a Grid Robot worker.',
+    'connection.test.notWorker': 'This address does not answer like a ChartFo worker.',
 
     'connection.disconnect.title': 'Disconnect?',
     'connection.disconnect.message':
@@ -123,7 +123,7 @@ export default defineArea(
 
     'connection.gate.title': 'No VPS connected yet',
     'connection.gate.subtitle':
-      'Grid Robot connects to the worker running on your Windows VPS. Once connected, your accounts, zones and bots show up here.',
+      'ChartFo connects to the worker running on your Windows VPS. Once connected, your accounts, zones and bots show up here.',
     'connection.gate.step1': 'Install and start the worker on the VPS (docs/windows_start_guide.md).',
     'connection.gate.step2':
       'Enter the worker address and API key, or open the connection link the setup printed.',
@@ -181,7 +181,7 @@ export default defineArea(
     'connection.test.detail': 'Technische Details: {detail} · {url}',
     'connection.test.unreachable':
       'Der Browser hat gar keine Antwort bekommen. Stimmt die Adresse, laufen Worker und Tunnel (cloudflared) auf dem VPS? Klappt es auf einem anderen Gerät, blockiert hier vermutlich VPN, Proxy, Firmennetz oder ein Werbeblocker.',
-    'connection.test.notWorker': 'Diese Adresse antwortet nicht wie ein Grid-Robot-Worker.',
+    'connection.test.notWorker': 'Diese Adresse antwortet nicht wie ein ChartFo-Worker.',
 
     'connection.disconnect.title': 'Verbindung trennen?',
     'connection.disconnect.message':
@@ -190,7 +190,7 @@ export default defineArea(
 
     'connection.gate.title': 'Noch kein VPS verbunden',
     'connection.gate.subtitle':
-      'Grid Robot verbindet sich mit dem Worker auf deinem Windows-VPS. Danach erscheinen hier deine Konten, Zonen und Bots.',
+      'ChartFo verbindet sich mit dem Worker auf deinem Windows-VPS. Danach erscheinen hier deine Konten, Zonen und Bots.',
     'connection.gate.step1': 'Worker auf dem VPS einrichten und starten (docs/windows_start_guide.md).',
     'connection.gate.step2':
       'Worker-Adresse und API-Key eingeben oder den Verbindungs-Link aus der Einrichtung öffnen.',

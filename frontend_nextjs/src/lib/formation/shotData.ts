@@ -1,5 +1,6 @@
 import type { FormationRules } from './rules';
 import type { Locale, MessageKey } from '@/i18n';
+import { APP_NAME } from '@/lib/appName';
 import { ruleText } from './ruleTexts';
 import type { ScanHit } from './scan';
 import type { Check, RuleKind, Verdict } from './types';
@@ -87,7 +88,7 @@ export function buildShotData(input: {
         });
       return rows.length === 0 ? [] : [{ title: t(`formation.group.${kind}` as MessageKey), rows }];
     }),
-    footer: `Grid Robot · ${t('formation.title')}`,
+    footer: `${APP_NAME} · ${t('formation.title')}`,
     legend: legendStates.map((state) => ({ state, label: t(`formation.state.${state}` as MessageKey) })),
   };
 }

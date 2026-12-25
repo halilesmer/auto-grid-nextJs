@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DEMO_ID, ZONE_ID, expect, makeZone, openSetup, test } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
+import * as messages from '../../src/i18n/messages';
 import { openPageMenu, openSettingsWindow, setTheme } from '../fixtures/header';
 import { cardRoot, openOverview } from '../fixtures/card';
 
@@ -178,6 +179,20 @@ test.describe('LOG Logs', () => {
 });
 
 test.describe('UI Oberfläche', () => {
+  test('Produktname ist überall ChartFo (1225-A1.1)', { tag: '@UI-01' }, async ({ page, request }) => {
+    await page.goto('/');
+    await expect(page).toHaveTitle('ChartFo');
+    await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute('content', 'ChartFo');
+    await expect(page.getByRole('navigation').getByText('ChartFo', { exact: true })).toBeVisible();
+    const manifest = await (await request.get('/manifest.json')).json();
+    expect([manifest.name, manifest.short_name]).toEqual(['ChartFo', 'ChartFo']);
+    // Kein Text der Oberfläche nennt noch den alten Produktnamen („Auto Grid“ bleibt der Name der Grid-Strategie)
+    for (const locale of ['tr', 'en', 'de'] as const) {
+      const old = Object.entries(messages[locale]).filter(([, text]) => /grid[ -]?robot/i.test(text)).map(([key]) => key);
+      expect(old, locale).toEqual([]);
+    }
+  });
+
   test('Navigation und Version', { tag: '@UI-01' }, async ({ page }) => {
     await page.goto('/');
     const nav = page.getByRole('navigation');
@@ -241,7 +256,7 @@ test.describe('UI Oberfläche', () => {
       }));
       expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
       // Logo-Text bleibt einzeilig
-      const logo = await nav.getByText('Grid Robot', { exact: true }).boundingBox();
+      const logo = await nav.getByText('ChartFo', { exact: true }).boundingBox();
       expect(logo!.height).toBeLessThan(24);
     });
 
@@ -279,7 +294,7 @@ test.describe('UI Oberfläche', () => {
 
       const manifest = await page.request.get('/manifest.json');
       expect(manifest.ok()).toBe(true);
-      expect(await manifest.json()).toMatchObject({ short_name: 'AutoGrid', display: 'standalone' });
+      expect(await manifest.json()).toMatchObject({ short_name: 'ChartFo', display: 'standalone' });
       for (const icon of ['/icon-192.png', '/icon-512.png']) {
         expect((await page.request.get(icon)).ok(), icon).toBe(true);
       }

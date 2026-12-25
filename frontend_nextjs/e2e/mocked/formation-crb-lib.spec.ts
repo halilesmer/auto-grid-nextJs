@@ -418,6 +418,7 @@ test.describe('CRB: Bedingungen der anderen Variante gelten nicht', () => {
     const c = run({ H4: BASE });
     expect(inactiveIds(c)).toEqual(['CRB-08', 'CRB-09', 'CRB-11']);
     expect(states(c, ['CRB-08', 'CRB-09', 'CRB-11'])).toEqual([N, N, N]);
+    expect(shotOf(c).footer).toBe('ChartFo · formation.title');
   });
 
   test('gültige Deep Crab: Crab-Bedingungen sind inaktiv, CRB-07 bleibt erfüllt', { tag: '@FRM-19' }, () => {

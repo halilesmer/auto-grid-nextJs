@@ -404,7 +404,7 @@ test.describe('ACC Konten', () => {
     await expect(page.getByTestId('phone-toggle')).toHaveCount(0);
     await expect(page.getByTestId('chart-topbar')).toHaveCount(0);
     await expect(page.getByTestId('formation-alarm')).toHaveCount(0);
-    await expect(page.getByTestId('phone-start-bar')).toContainText('Grid Robot');
+    await expect(page.getByTestId('phone-start-bar')).toContainText('ChartFo');
     const [first, second] = [page.getByTestId('account-picker-card').nth(0), page.getByTestId('account-picker-card').nth(1)];
     const [a, b] = [(await first.boundingBox())!, (await second.boundingBox())!];
     expect([a.x, a.width, a.height]).toEqual([16, 358, 64]);
