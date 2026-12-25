@@ -2,8 +2,8 @@
 date: 2026-12-25
 author: Claude
 type: fix
-status: open
-pr: []
+status: done
+pr: [923]
 features: [ACC-15, FRM-30, FRM-48]
 areas: [frontend]
 ---
@@ -44,6 +44,7 @@ Production build, mocked worker, 6 alarm products with 3000 synthetic candles pe
 
 ## Verification
 `formation-scan-thread.spec.ts` failed on the build before the change (no product was sent to a worker).
+The test for an account that is selected before the page arrives also failed before the repair. `precheck.sh`: 7057 of 7058 e2e tests passed, 0 failed, 1 flaky (ANA-27, `chart-workspace.spec.ts:897`, passed on the retry).
 
 ## Open points
 - [ ] The owner clicks through the menu without an account, on the web and on a phone.
