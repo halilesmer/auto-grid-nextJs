@@ -55,9 +55,9 @@ function probeWebSocket(page: Page, url: string, holdMs = 0): Promise<string> {
 
 test.describe('Live (nur lesend)', () => {
   test('Worker erreichbar, Konto und Status im Dashboard', { tag: ['@SYS-01', '@ACC-01'] }, async ({ page, account, dashboard }) => {
-    await dashboard.open(null);
+    await dashboard.open(account.id);
     await expect((await dashboard.accountOptions()).filter({ hasText: `(${account.id})` })).toHaveCount(1);
-    await dashboard.selectAccount(account.id);
+    await dashboard.closeAccountList();
     await expect(page.getByTestId('worker-status')).toContainText(msg('logs.status.online'));
     await expect(page.getByTestId('env-badge')).toHaveText(msg('dashboard.env.demo'));
   });

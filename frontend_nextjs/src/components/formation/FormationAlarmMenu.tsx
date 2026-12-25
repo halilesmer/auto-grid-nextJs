@@ -1,6 +1,5 @@
 'use client';
 
-import { useBarLoading } from '@/components/chart-page/ChartTopBarLoading';
 import { useRef, useState, type UIEvent } from 'react';
 import { Bell, BellOff, TrendingDown, TrendingUp } from 'lucide-react';
 import { WindowGrip } from '@/components/ui/window-move';
@@ -129,16 +128,15 @@ function HistoryList({ alarm }: { alarm: Alarm }) {
 }
 
 /**
- * Glocke in der Kopfleiste neben dem Bild-Knopf: Menü mit Stand des Alarms, den Schaltern „Alle Favoriten“ und „Alarm für
+ * Glocke der App-Leiste (`NavAlarmBell`, UI-40) und Taste der Telefon-Anordnung (`PhoneAlarmBell`): Menü mit Stand des Alarms, den Schaltern „Alle Favoriten“ und „Alarm für
  * <Produkt>“, den weiteren Alarm-Produkten, den Ereignissen, den Formationen und den Kanälen. Das Banner sagt dauerhaft,
  * dass der Alarm auf jeder Seite läuft, solange die App offen ist. Ohne Konto, für das der Alarm sucht, zeigt das Menü nur den Grund der Ruhe.
  */
-export function FormationAlarmMenu({ alarm, pastView = false, loading = false }: { alarm: Alarm; pastView?: boolean; /** Die Kontoliste lädt (1119-A19.1): auf dem Desktop blass und gesperrt */ loading?: boolean }) {
+export function FormationAlarmMenu({ alarm, pastView = false, loading = false }: { alarm: Alarm; pastView?: boolean; /** Die Kontoliste lädt (1119-A19.1): blass und gesperrt; nur die App-Leiste setzt es */ loading?: boolean }) {
   const t = useT();
-  const barLoading = useBarLoading(loading);
   const phone = useInPhoneFrame();
   let menuHint = t(pastView ? 'formation.alarm.menu.past.hint' : 'formation.alarm.menu.hint');
-  if (barLoading) menuHint = t('chart.loading.control.hint');
+  if (loading) menuHint = t('chart.loading.control.hint');
   const fmt = useFormat();
   const [tab, setTab] = useState<'settings' | 'history'>('history');
   // Rollbalken erscheinen beim Scrollen und verschwinden kurz danach (Klasse alarm-scroll)
@@ -177,13 +175,11 @@ export function FormationAlarmMenu({ alarm, pastView = false, loading = false }:
       label={t('formation.alarm.menu')}
       hint={menuHint}
       icon={phone ? <PhoneFace id="alarm" icon={icon} /> : icon}
-      variant="ghost"
+      variant={phone ? 'ghost' : 'outline'}
       size={phone ? 'xs' : 'icon-sm'}
-      align="left"
-      className={phone ? undefined : 'max-lg:mr-1'}
       panelClassName="w-[970px] max-w-[calc(100vw-1rem)]"
       movableId="formation-alarm"
-      triggerProps={{ ...(phone ? { className: cn(PHONE_BUTTON.top, active && 'text-primary') } : {}), 'data-testid': 'formation-alarm', 'data-enabled': String(active), 'data-keep': '', disabled: pastView || barLoading, ...(barLoading ? { 'aria-busy': true } : {}) }}
+      triggerProps={{ ...(phone ? { className: cn(PHONE_BUTTON.top, active && 'text-primary') } : {}), 'data-testid': 'formation-alarm', 'data-enabled': String(active), 'data-keep': '', disabled: pastView || loading, ...(loading ? { 'aria-busy': true } : {}) }}
     >
       <div className={cn('flex flex-col gap-3 p-3', rest === null && 'lg:h-[min(720px,calc(100dvh-11rem))]')} data-testid="formation-alarm-panel" onScrollCapture={revealScrollbar}>
         <div className="flex flex-col gap-0.5">

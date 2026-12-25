@@ -2,14 +2,18 @@
 
 import { Pin, PinOff, Plus, Save, Undo2, UserRound } from 'lucide-react';
 import { selectAccount, useAccountStore, useSettingsStore, useBotRuntimeStore, useSystemStore, useWebSocketManager } from '@/store';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useAccounts } from '@/components/account/hooks';
+import { useAccountSettings } from '@/hooks/useAccountSettings';
+import { usersApi } from '@/services/usersApi';
+import { useIsAdmin } from '@/store/useAuthStore';
 import { useZoneTransfer } from '@/hooks/useZoneTransfer';
 import { closeAllSetupForms } from '@/hooks/useSetupEditState';
 import { usePinnedMetrics } from '@/hooks/usePinnedMetrics';
 import { Alert } from '@/components/ui/alert';
 import { useDashboard } from '@/app/hooks/useDashboard';
 import AccountSelector from '@/components/account/AccountSelector';
-import { AccountPicker } from '@/components/account/AccountPicker';
+import { AccountPicker, AccountsLoading } from '@/components/account/AccountPicker';
 import BotControls from '@/components/BotControls';
 import LogViewer from '@/components/LogViewer';
 import SettingsForm from '@/components/SettingsForm';
@@ -33,6 +37,18 @@ export default function Home() {
   const isRunning = useBotRuntimeStore((s) => s.isRunning);
   const liveData = useBotRuntimeStore((s) => s.liveData);
   const mergeAndSaveSettings = useSettingsStore((s) => s.mergeAndSaveSettings);
+
+  // Konten, Benutzer (nur Admin: Besitzer in Formular und Dropdown) und Einstellungen lädt die Seite: die Steuerleiste fehlt ohne Konto
+  const { fetchAccounts } = useAccounts();
+  const [accountsTried, setAccountsTried] = useState(false);
+  const isAdmin = useIsAdmin();
+  useEffect(() => {
+    void fetchAccounts().then(() => setAccountsTried(true));
+  }, [fetchAccounts]);
+  useEffect(() => {
+    if (isAdmin) usersApi.fetchUsers().catch(() => {});
+  }, [isAdmin]);
+  useAccountSettings(selectedAccount);
 
   // Initialize WebSocket connection when account is selected
   useWebSocketManager(selectedAccount);
@@ -75,6 +91,18 @@ export default function Home() {
   if (symbolsLoading) addSymbolHintKey = 'zone.panel.add.loading.hint';
   if (mt5Missing) addSymbolHintKey = 'zone.panel.add.off.hint';
   const addSymbolHint = t(addSymbolHintKey as 'zone.panel.add.hint');
+
+  // Ohne gewähltes Konto: nur die Kontowahl, ohne Steuerleiste (ACC-15); bis zur ersten Antwort ein schlichtes „lädt“
+  if (!selectedAccount && (accounts.length > 0 || !accountsTried)) {
+    return (
+      <>
+        <h1 className="sr-only">{t('dashboard.title')}</h1>
+        {accounts.length > 0
+          ? <AccountPicker accounts={accounts} onSelect={selectAccount} />
+          : <AccountsLoading />}
+      </>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-3 px-2 py-3 sm:space-y-5 sm:px-4 sm:py-6 md:px-8 md:py-8">
@@ -221,9 +249,8 @@ export default function Home() {
           <LogViewer />
         </>
       )}
-      {/* Ohne gewähltes Konto: die Konten als Karten in der Seitenmitte (ACC-15); ohne Konten der bisherige Hinweis */}
-      {!selectedAccount && accounts.length > 0 && <AccountPicker accounts={accounts} onSelect={selectAccount} />}
-      {!selectedAccount && accounts.length === 0 && (
+      {/* Es gibt noch kein Konto (sonst steht hier die Kontowahl) */}
+      {!selectedAccount && (
         <Card className="flex flex-col items-center justify-center px-6 py-20 text-center">
           <div className="mb-4 flex size-12 items-center justify-center rounded-xl border border-border bg-muted text-muted-foreground">
             <UserRound size={22} />

@@ -43,11 +43,10 @@ test.describe('UI-09 Steuerleiste (Desktop)', () => {
     await page.keyboard.press('Escape');
     await expect(bar.getByRole('button', { name: msg('account.action.add') })).toBeHidden();
 
-    // Ohne Konto bleibt nur „Neues Konto“
+    // Ohne Konto gibt es keine Steuerleiste; „Neues Konto“ steht in der Kontowahl (ACC-15)
     await page.reload();
-    await dashboard.openAccountMenu();
-    await expect(bar.getByRole('button', { name: msg('account.action.add') })).toBeVisible();
-    await expect(bar.getByRole('button', { name: msg('account.action.editTitle') })).toBeHidden();
+    await expect(dashboard.accountPicker.getByTestId('account-picker-add')).toBeVisible();
+    await expect(bar).toHaveCount(0);
   });
 
   test('„Sembol Ekle“ steht in der Leiste neben ⋯ und öffnet den Dialog', { tag: ['@UI-09', '@ZON-20'] }, async ({ page, dashboard }) => {

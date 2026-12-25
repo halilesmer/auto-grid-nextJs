@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountDropdown } from '@/components/account/components';
-import { AccountPicker } from '@/components/account/AccountPicker';
 import { useAccounts } from '@/components/account/hooks';
 import { DateRangePicker, rangeLabel, resolveRange } from '@/components/analysis/DateRangePicker';
 import { Alert } from '@/components/ui/alert';
@@ -24,7 +23,7 @@ import { brokerNow, brokerToday, DAY_SEC, dayStart, rangeBounds } from '@/lib/se
 import type { ApiCursor } from '@/services/formationHistoryApi';
 import { selectAccount, useAccountStore } from '@/store';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
-import { useBacktestFiltersStore } from '@/store/useBacktestFiltersStore';
+import { hasSavedFilters, useBacktestFiltersStore } from '@/store/useBacktestFiltersStore';
 import { useBacktestFormationStore } from '@/store/useBacktestFormationStore';
 import { useFormationHistoryStore } from '@/store/useFormationHistoryStore';
 import { useUserPrefsStore } from '@/store/useUserPrefsStore';
@@ -234,19 +233,10 @@ export function FormationBacktest() {
   const scanReady = prefsSettled && full?.key === fullKey && (symbolSel.kind !== 'fav' || favorites.ready)
     && (request === null || (hasRange && rangeId(applied.range) === request.range));
 
-  // Başka hesabın kayıtlı süzgeci varsa adresteki aralık (öncekinin „Uygula“sı) onu ezmesin
   const selectFormationAccount = (id: string) => {
-    if (id !== accountId) setAccount(id, { dropRange: useBacktestFiltersStore.getState().byAccount[id] !== undefined });
+    if (id !== accountId) setAccount(id, { dropRange: hasSavedFilters(id) });
   };
 
-  // Ohne gewähltes Konto: die Konten als Karten in der Seitenmitte (ACC-15)
-  if (!accountId && accounts.length > 0) {
-    return (
-      <div className="flex flex-col gap-3" data-testid="bt-formation-body">
-        <AccountPicker accounts={accounts} onSelect={selectFormationAccount} />
-      </div>
-    );
-  }
   if (!accountKnown || !accountId) {
     return (
       <div className="flex flex-col gap-3" data-testid="bt-formation-body">

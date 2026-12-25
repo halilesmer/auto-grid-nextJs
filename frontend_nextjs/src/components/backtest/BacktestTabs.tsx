@@ -1,9 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { AccountPicker, AccountsLoading } from '@/components/account/AccountPicker';
+import { useAccounts } from '@/components/account/hooks';
 import AnimatedTabs from '@/components/ui/animated-tabs';
+import { useAnalysisParams } from '@/hooks/useAnalysisParams';
 import { useUrlUpdate } from '@/hooks/useUrlUpdate';
 import { useT } from '@/i18n';
+import { useAccountStore } from '@/store';
+import { hasSavedFilters } from '@/store/useBacktestFiltersStore';
 import { BacktestView } from './BacktestView';
 import { FormationBacktest } from './formation/FormationBacktest';
 
@@ -22,6 +27,28 @@ export function BacktestTabs() {
   const tab: BacktestTab = params.get('tab') === 'grid' ? 'grid' : 'formation';
   const [gridOpened, setGridOpened] = useState(tab === 'grid');
   if (tab === 'grid' && !gridOpened) setGridOpened(true);
+
+  // Ohne gewähltes Konto: nur die Kontowahl, ohne Titel und Reiter (ACC-15)
+  const { accountId: urlAccount, setAccount } = useAnalysisParams();
+  const selected = useAccountStore((s) => s.selectedAccount);
+  const accounts = useAccountStore((s) => s.accounts);
+  const noAccount = !urlAccount && !selected;
+  const { fetchAccounts } = useAccounts();
+  const [accountsTried, setAccountsTried] = useState(false);
+  useEffect(() => {
+    // Mit Konto laden die Reiter die Liste selbst
+    if (noAccount && !accountsTried && useAccountStore.getState().accounts.length === 0) void fetchAccounts().then(() => setAccountsTried(true));
+  }, [noAccount, accountsTried, fetchAccounts]);
+  if (noAccount && (accounts.length > 0 || !accountsTried)) {
+    return (
+      <>
+        <h1 className="sr-only">{t('backtest.title')}</h1>
+        {accounts.length > 0
+          ? <AccountPicker accounts={accounts} onSelect={(id) => setAccount(id, { dropRange: tab === 'formation' && hasSavedFilters(id) })} />
+          : <AccountsLoading />}
+      </>
+    );
+  }
 
   return (
     <div className="w-full">

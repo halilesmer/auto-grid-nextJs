@@ -26,6 +26,8 @@ interface ChartPageProps {
   panelCount: 0 | 1 | 2;
   /** Telefon-Anordnung (UI-39): eigene Tasten über den Zeichenwerkzeugen der rechten Spalte; ohne sie (Chart ohne Konto) gibt es weder Spalten noch untere Leiste */
   phoneRight?: ReactNode;
+  /** Telefon-Anordnung: orange Taste zum Ausblenden der Tasten; ohne sie (Chart ohne Konto) bleibt die Kopfleiste immer stehen */
+  phoneToggle?: boolean;
   /** Attribute für Tests am Seitenelement */
   pageProps?: Record<`data-${string}`, string | number>;
   /** `data-testid` des Seitenelements; Standard `formation-page` (Modus Formation) */
@@ -40,11 +42,11 @@ interface ChartPageProps {
  * Chart die Seite. Der Arbeitsbereich stellt seine Tasten mit `PhoneSlot` in die Leisten. Die Ränder der Chartfläche stehen als `--stage-left/-right/-bottom` bereit.
  * Die Unterkante der Kopfleiste steht als `--chart-top` auf `formation-main`; Hinweise und Karten beginnen darunter.
  */
-export function ChartPage({ title, topBar, surface, notices, floating, panel, panelCount, phoneRight, pageProps, testId = 'formation-page' }: ChartPageProps) {
+export function ChartPage({ title, topBar, surface, notices, floating, panel, panelCount, phoneRight, phoneToggle = true, pageProps, testId = 'formation-page' }: ChartPageProps) {
   const bar = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const phone = usePhoneLayout();
-  const buttons = usePhoneFrameStore((s) => s.buttons);
+  const buttons = usePhoneFrameStore((s) => s.buttons) || !phoneToggle;
   const setMounted = usePhoneFrameStore((s) => s.setMounted);
   const [left, setLeft] = useState<HTMLElement | null>(null);
   const [right, setRight] = useState<HTMLElement | null>(null);
@@ -84,10 +86,10 @@ export function ChartPage({ title, topBar, surface, notices, floating, panel, pa
     <DockProvider>
     <div className="fixed inset-0 z-20 overflow-hidden bg-card phone:bottom-auto phone:h-dvh lg:top-(--nav-height) [&:fullscreen]:top-0" data-chart-page="" {...pageProps} data-testid={testId}>
       <h1 className="sr-only">{title}</h1>
-      {/* Ab lg schiebt die offene Seitenleiste den Chart nach links (w-10 Leiste + w-72 Panel = right-82, bei 16 px Schrift 328 px; zwei Panels = right-154, 616 px), statt ihn zu überdecken; darunter liegt sie über dem Chart. Der Abstand steht in rem wie die beiden Breiten, sonst überdeckt der Chart die Leiste bei größerer Browser-Schrift. Die Leiste ganz rechts bleibt frei, solange es ein Panel gibt; ohne Panel (Setup, Frei) füllt der Chart die ganze Breite. Ab lg liegt `formation-main` über der Seitenleiste (z-70): seine Menüs (Alarm, Bild) ragen sonst unter sie, und die Fläche selbst überlappt sie nicht */}
+      {/* Ab lg schiebt die offene Seitenleiste den Chart nach links (w-10 Leiste + w-72 Panel = right-82, bei 16 px Schrift 328 px; zwei Panels = right-154, 616 px), statt ihn zu überdecken; darunter liegt sie über dem Chart. Der Abstand steht in rem wie die beiden Breiten, sonst überdeckt der Chart die Leiste bei größerer Browser-Schrift. Die Leiste ganz rechts bleibt frei, solange es ein Panel gibt; ohne Panel (Setup, Frei) füllt der Chart die ganze Breite. Ab lg liegt `formation-main` über der Seitenleiste (z-70): seine Menüs (z. B. Bild) ragen sonst unter sie, und die Fläche selbst überlappt sie nicht */}
       <div className={cn('@container/formation-main absolute inset-y-0 left-0 lg:z-[70]', panel ? 'right-10' : 'right-0', panel && panelCount === 1 && 'lg:right-82', panel && panelCount === 2 && 'lg:right-154')} data-testid="formation-main">
       <div className="absolute inset-0 flex flex-col lg:block">
-      <div ref={bar} className={phone ? cn('relative z-[55] shrink-0', !buttons && 'hidden') : 'pointer-events-none relative z-[53] min-w-0 shrink-0 bg-background max-lg:pt-16 [[data-chart-page]:fullscreen_&]:max-lg:pt-0 max-lg:has-[[data-testid=formation-alarm-panel]]:z-[70] lg:absolute lg:left-[52px] lg:right-0 lg:top-0 lg:bg-transparent'}>
+      <div ref={bar} className={phone ? cn('relative z-[55] shrink-0', !buttons && 'hidden') : 'pointer-events-none relative z-[53] min-w-0 shrink-0 bg-background max-lg:pt-16 [[data-chart-page]:fullscreen_&]:max-lg:pt-0 lg:absolute lg:left-[52px] lg:right-0 lg:top-0 lg:bg-transparent'}>
         {topBar}
       </div>
       {/* Dieselbe Hülle in beiden Anordnungen, damit der Chart beim Wechsel der Fenstergröße stehen bleibt; ohne Telefon-Anordnung ist sie unsichtbar */}
@@ -105,7 +107,7 @@ export function ChartPage({ title, topBar, surface, notices, floating, panel, pa
         {notices}
       </div>
       {floating}
-      {phone && <PhoneToggle />}
+      {phone && phoneToggle && <PhoneToggle />}
       {phone && <PhoneAppMenu />}
       </div>
       {panel}

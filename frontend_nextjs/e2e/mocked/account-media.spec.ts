@@ -74,8 +74,7 @@ test.describe('ACC Hesap medyası', () => {
 
   test('Yeni hesapta medya yok, bilgi satırı var', { tag: '@ACC-12' }, async ({ page, worker, dashboard }) => {
     await dashboard.open(null);
-    await dashboard.openAccountMenu();
-    await page.getByRole('button', { name: msg('account.action.add') }).click();
+    await dashboard.openNewAccount();
     const dialog = page.getByRole('dialog').first();
     await expect(dialog.getByTestId('media-section')).toContainText(msg('media.pending'));
     await expect(dialog.getByTestId('media-add')).toHaveCount(0);

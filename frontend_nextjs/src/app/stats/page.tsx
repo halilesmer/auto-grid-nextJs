@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect } from 'react';
 
-import { AccountPicker } from '@/components/account/AccountPicker';
+import { AccountPicker, AccountsLoading } from '@/components/account/AccountPicker';
 import { ChartTopBar } from '@/components/chart-page/ChartTopBar';
 import { FormationAccountSelect } from '@/components/formation/FormationSelectors';
 import { BrokerClockNotice } from '@/components/analysis/BrokerClockNotice';
@@ -19,7 +19,7 @@ import { useT } from '@/i18n';
  */
 function StatsRoot() {
   const t = useT();
-  const { params, accounts, accountId, accountKnown, zones, settingsError, clock, offsetSec, today, bounds } = useChartContext();
+  const { params, accounts, accountsPending, accountId, accountKnown, zones, settingsError, clock, offsetSec, today, bounds } = useChartContext();
   const { zoneId, range, setAccount, setZone, setRange } = params;
 
   // Die Statistik gilt für ein Setup: ohne ?zone= das erste des Kontos
@@ -43,8 +43,6 @@ function StatsRoot() {
   );
 
   const body = () => {
-    // Ohne gewähltes Konto: die Konten als Karten in der Seitenmitte (ACC-15)
-    if (!accountId && accounts.length > 0) return <AccountPicker accounts={accounts} onSelect={setAccount} />;
     if (!accountId) {
       return (
         <Alert tone="info" title={t('analysis.noAccount.title')}>
@@ -63,6 +61,16 @@ function StatsRoot() {
     }
     return <StatsTab key={accountId} accountId={accountId} zones={zones} zoneId={zoneId} range={bounds} offsetSec={offsetSec} clockReady={!clock.loading} />;
   };
+
+  // Ohne gewähltes Konto: nur die Kontowahl, ohne Kopfleiste (ACC-15)
+  if (!accountId && (accounts.length > 0 || accountsPending)) {
+    return (
+      <div data-testid="analysis-page">
+        <h1 className="sr-only">{t('nav.stats')}</h1>
+        {accounts.length > 0 ? <AccountPicker accounts={accounts} onSelect={setAccount} /> : <AccountsLoading />}
+      </div>
+    );
+  }
 
   return (
     <div className="w-full space-y-4 px-0 pb-6 md:pb-8" data-testid="analysis-page">

@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { Menu, Star } from 'lucide-react';
 import { useT } from '@/i18n';
+import { APP_NAME } from '@/lib/appName';
 import { cn } from '@/lib/utils';
 import { usePhoneFrameStore } from '@/store/usePhoneFrameStore';
 import { PhoneButton } from './PhoneButton';
@@ -39,6 +40,16 @@ export function PhoneTopBar({ account, symbol, favorite, alarm, timeframes, form
         </div>
       )}
       <div className={row}>{range}{moment}</div>
+    </div>
+  );
+}
+
+/** Kopfleiste der Kontowahl (ACC-15): nur Menü und Name der App; die übrigen Tasten brauchen ein Konto */
+export function PhoneStartBar() {
+  return (
+    <div className="flex items-center gap-2.5 border-b border-border bg-card p-2" data-testid="phone-start-bar">
+      <MenuButton />
+      <span className="truncate text-sm font-semibold tracking-tight">{APP_NAME}</span>
     </div>
   );
 }

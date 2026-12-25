@@ -9,11 +9,14 @@ import { cn } from '@/lib/utils';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT, type MessageKey } from '@/i18n';
 import { DropdownMenu, DropdownMenuGroup, useDropdownClose } from '@/components/ui/dropdown-menu';
+import { NavAlarmBell } from '@/components/formation/AlarmBell';
 import NewsButton from '@/components/news/NewsButton';
 import HeaderMenu from './HeaderMenu';
 import SettingsButton from '@/components/settings/SettingsButton';
 import ToolsNav from './ToolsNav';
 import { VERSION } from '@/app/version';
+import { APP_NAME } from '@/lib/appName';
+import { useAccountStore } from '@/store/useAccountStore';
 import { usePhoneFrameStore } from '@/store/usePhoneFrameStore';
 import { PHONE_SHEET_BODY, PhoneSheetHeader } from '@/components/ui/phone-sheet';
 
@@ -40,10 +43,12 @@ function NavLinks({ layout }: { layout: 'row' | 'panel' }) {
   const t = useT();
   const close = useDropdownClose();
   const inPanel = layout === 'panel';
+  // Kontowahl (ACC-15): solange kein Konto gewählt ist, ist keine der Seiten offen
+  const pickerShown = useAccountStore((s) => s.pickerShown);
 
   return LINKS.map(({ href, labelKey, hintKey, icon: Icon }) => {
     const label = t(labelKey);
-    const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
+    const active = !pickerShown && (href === '/' ? pathname === '/' : pathname.startsWith(href));
     return (
       <Tooltip key={href} content={t(hintKey)} className={inPanel ? 'w-full' : undefined}>
         <Link
@@ -129,6 +134,7 @@ export default function AppNav({ version }: { version: string }) {
   const chartWorkspace = usePathname() === '/chart';
   // Telefon-Anordnung (UI-39): das Menü steht als AppMenuPanel im Chart
   const phoneFrame = usePhoneFrameStore((s) => s.mounted);
+  const pickerShown = useAccountStore((s) => s.pickerShown);
   if (chartWorkspace && phoneFrame) return null;
 
   return (
@@ -139,13 +145,14 @@ export default function AppNav({ version }: { version: string }) {
       <div className={cn('mx-auto flex h-full max-w-[1400px] items-center gap-4', chartWorkspace ? 'px-3 lg:px-8' : 'px-4 md:px-8')}>
         <HomeLink version={version} />
 
-        {chartWorkspace && <span className="hidden text-sm font-medium sm:block lg:hidden">{t('nav.chart')}</span>}
+        {chartWorkspace && !pickerShown && <span className="hidden text-sm font-medium sm:block lg:hidden">{t('nav.chart')}</span>}
         <div className="hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex">
           <NavLinks layout="row" />
           <ToolsNav layout="row" />
         </div>
 
         <div className="ml-auto flex min-w-0 items-center gap-2 lg:ml-0">
+          <NavAlarmBell />
           <NewsButton />
           <SettingsButton />
           <HeaderMenu />

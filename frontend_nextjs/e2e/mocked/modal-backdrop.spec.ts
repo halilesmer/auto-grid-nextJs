@@ -41,8 +41,7 @@ for (const theme of ['light', 'dark']) {
   test(`UI-21: Kontoformular (<dialog>) ohne Unschärfe und ohne Abdunkeln (${theme})`, { tag: '@UI-21' }, async ({ page, dashboard }) => {
     await setTheme(page, theme);
     await dashboard.open(null);
-    await dashboard.openAccountMenu();
-    await page.getByRole('button', { name: msg('account.action.add') }).click();
+    await dashboard.openNewAccount();
     await expect(page.getByRole('dialog').getByRole('heading', { name: msg('account.dialog.new') })).toBeVisible();
 
     expect(await backdropStyle(page.locator('dialog[open]'), '::backdrop')).toEqual({ color: 'rgba(0, 0, 0, 0)', filter: 'none' });
