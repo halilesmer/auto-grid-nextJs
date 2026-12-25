@@ -12,6 +12,7 @@ import { groupZones, makeZone } from '../fixtures/data';
 import { fixtureTrend, seedFixtureTrend } from '../fixtures/formation-trend';
 import { msg, type Lang } from '../fixtures/i18n';
 import { openAppMenu } from '../fixtures/phone';
+import { expectTotalsUnderCells } from '../fixtures/strip-card';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
 import { Finger } from '../fixtures/touch';
 
@@ -66,6 +67,8 @@ for (const [width, height] of SIZES) {
         if (await part.count()) await part.scrollIntoViewIfNeeded();
       }
       expect(await unreachable(panel)).toEqual([]);
+      // Safari gibt einem Datumsfeld mit eigenem Aussehen seine Eigenbreite: es lag unter dem Zeitfeld (Simulator, 2026-12-25)
+      await expect(panel.getByTestId('formation-asof-date')).toHaveCSS('appearance', 'none');
       await closeX(page).tap();
       await expect(panel).toHaveCount(0);
     });
@@ -74,6 +77,7 @@ for (const [width, height] of SIZES) {
       const card = page.getByTestId('formation-strip-card');
       await expectSheet(page, card);
       await expect(card.getByTestId('strip-totals')).toBeAttached();
+      await expectTotalsUnderCells(card);
       expect(await unreachable(card)).toEqual([]);
       expect((await box(card.locator('[data-testid^="strip-cells-"]').first())).height).toBeGreaterThanOrEqual(39);
       await closeX(page).tap();
