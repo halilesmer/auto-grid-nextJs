@@ -79,6 +79,7 @@ Third step of the plan 1224-A18 (see `2026-12-24-mobile-chart-frame.md`). A fing
 - Mutation check: without the block of the browser's own `contextmenu`, and without the rule for the covered D card, a test fails.
 
 ## Lessons
+- Chromium on macOS sends its own `contextmenu` on a long press, Chromium on Linux (CI) does not. A test that needs this event must send it itself (first CI run of PR 915 was red).
 - A condition `if (clickable)` in a test hides that the test measures nothing. Assert the condition.
 - `Input.dispatchTouchEvent` of type `touchEnd`: the points in the list are the ones that go up. An empty list lifts all.
 - Chromium sends no `touchmove` for the first 15 px. Tests move 20 px or more.

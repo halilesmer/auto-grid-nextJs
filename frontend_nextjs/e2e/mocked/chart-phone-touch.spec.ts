@@ -254,7 +254,27 @@ test.describe('Langdruck öffnet das Menü des Rechtsklicks', () => {
     await finger.nativeLongPress(await center(page.getByTestId('formation-d-tag-pill')));
     await expect(lineMenu(page)).toBeVisible();
     await expect(menus(page)).toHaveCount(1);
-    expect(await page.evaluate(() => (window as unknown as { native: number }).native), 'der Browser hat keinen eigenen Rechtsklick gemeldet').toBeGreaterThan(0);
+    // Chromium auf Linux (CI) meldet beim Langdruck keinen eigenen Rechtsklick; dort misst der nächste Test, der ihn selbst schickt
+    if (process.platform !== 'linux') expect(await page.evaluate(() => (window as unknown as { native: number }).native), 'der Browser hat keinen eigenen Rechtsklick gemeldet').toBeGreaterThan(0);
+  });
+
+  test('Rechtsklick des Browsers während des Langdrucks, vor und nach unserem Menü: es bleibt bei einem Menü', TAG, async ({ page, worker }) => {
+    const finger = await openFormation(page, worker);
+    /** Wie Android: `contextmenu` an das Element unter dem Finger; true, wenn die Seite es verschluckt hat */
+    const browserMenu = (p: Pt) => page.evaluate(([x, y]) => !document.elementFromPoint(x, y)!.dispatchEvent(new PointerEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2, pointerType: 'touch' })), [p.x, p.y]);
+    for (const [p, id] of [[await onLine(page, 'line-hit', 'zigzag'), 'line-menu'], [await emptyPoint(page), 'symbol-alarm-menu'], [await center(page.getByTestId('formation-d-tag-pill')), 'line-menu']] as const) {
+      await finger.hold(p, 300);
+      expect(await browserMenu(p)).toBe(true);
+      await expect(page.getByTestId(id)).toBeVisible();
+      expect(await browserMenu(p)).toBe(true);
+      await finger.up();
+      await page.waitForTimeout(200);
+      await expect(page.getByTestId(id)).toBeVisible();
+      await expect(menus(page)).toHaveCount(1);
+      await page.keyboard.press('Escape');
+      await expect(menus(page)).toHaveCount(0);
+      await page.waitForTimeout(800);
+    }
   });
 
   test('Mausklick rechts öffnet das Menü auch bei Telefonbreite, auf einer Formationslinie deren Menü', TAG, async ({ page, worker }) => {

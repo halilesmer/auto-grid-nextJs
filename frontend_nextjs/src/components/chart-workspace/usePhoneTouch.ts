@@ -333,7 +333,7 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
     const onTouchCancel = () => { fingers = 0; touchEndAt = performance.now(); stopTimers(); touch.cancel(); };
     /** Der Browser meldet bei einer Berührung manchmal selbst Rechts- und Doppelklick (Android): sie kämen zusätzlich zu unseren */
     const onNative = (e: MouseEvent) => {
-      if (sending || !e.isTrusted || !surface.contains(e.target as Node)) return;
+      if (sending || !surface.contains(e.target as Node)) return;
       if (!fingers && performance.now() - touchEndAt > AFTER_TOUCH_MS) return;
       if ((e.target as Element).closest(CONTROLS)) return;
       e.preventDefault(); e.stopImmediatePropagation();
