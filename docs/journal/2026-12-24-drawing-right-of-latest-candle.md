@@ -3,7 +3,7 @@ date: 2026-12-24
 author: Claude
 type: fix
 status: done
-pr: []
+pr: [912]
 features: [ANA-17, BKT-07]
 areas: [frontend]
 ---
