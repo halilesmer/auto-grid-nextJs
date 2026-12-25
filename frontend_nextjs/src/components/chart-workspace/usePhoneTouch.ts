@@ -311,6 +311,8 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
       if (commands.some((c) => c.type === 'pan') && heldDrawing && !replayed) {
         // Eine gewählte Zeichnung wird gezogen; die Bibliothek nimmt dem Chart dafür das Schieben ab
         replayed = true;
+        // Erst „überfahren“: die schwebende Leiste verschwindet beim Ziehen nur, wenn die Zeichnung unter dem Zeiger bekannt ist (wie mit der Maus)
+        hover(start);
         replayDown();
         dispatch(chart.chartElement(), new PointerEvent('pointermove', { bubbles: true, clientX: at.x, clientY: at.y, buttons: 1, pointerId, pointerType: 'touch', isPrimary: true }));
       }

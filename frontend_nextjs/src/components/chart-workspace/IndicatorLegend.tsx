@@ -5,7 +5,8 @@ import type { DrawingManager } from 'lightweight-charts-drawing';
 import type { MouseEventParams, Time } from 'lightweight-charts';
 import { ArrowDown, ArrowLeftRight, ArrowUp, Bell, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, FunctionSquare, Info, ListTree, MoreHorizontal, Plus, Settings2, Star, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { DropdownMenu, DropdownMenuGroup, DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuGroup, DropdownMenuItem, useDropdownClose } from '@/components/ui/dropdown-menu';
+import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
 import { useFormat, useT, type MessageKey } from '@/i18n';
 import { lineMenuAllows, type LineMenuTrigger } from '@/lib/chart-workspace/lineMenu';
 import type { Appearance } from '@/lib/chart-workspace/settings';
@@ -85,12 +86,12 @@ interface Props {
   paneOrder?: readonly string[];
 }
 
-interface Layout { tops: readonly number[]; paneOf: Readonly<Record<string, number | null>>; priceInset: number; scaleWidth: number }
-const NO_LAYOUT: Layout = { tops: [], paneOf: {}, priceInset: 0, scaleWidth: 0 };
+interface Layout { tops: readonly number[]; paneOf: Readonly<Record<string, number | null>>; priceInset: number; priceHeight: number; heights: readonly number[]; scaleWidth: number }
+const NO_LAYOUT: Layout = { tops: [], paneOf: {}, priceInset: 0, priceHeight: 0, heights: [], scaleWidth: 0 };
 const NO_SYSTEM: readonly SystemPaneModel[] = [];
 /** Height of the chart's own OHLC line at the top of the price pane (not shown on the formation page), so the price legend sits below it. */
 export const OHLC_LINE_PX = 20;
-const sameLayout = (a: Layout, b: Layout) => a.priceInset === b.priceInset && a.scaleWidth === b.scaleWidth && a.tops.length === b.tops.length && a.tops.every((top, i) => top === b.tops[i]) && Object.keys(b.paneOf).every(id => a.paneOf[id] === b.paneOf[id]);
+const sameLayout = (a: Layout, b: Layout) => a.priceInset === b.priceInset && a.priceHeight === b.priceHeight && a.heights.length === b.heights.length && a.heights.every((h, i) => h === b.heights[i]) && a.scaleWidth === b.scaleWidth && a.tops.length === b.tops.length && a.tops.every((top, i) => top === b.tops[i]) && Object.keys(b.paneOf).every(id => a.paneOf[id] === b.paneOf[id]);
 /** Buttons stay hidden until the row or its stack gets the mouse or the keyboard focus; touch screens have no hover, so they always show. */
 const REVEAL = 'opacity-0 transition-opacity has-[[aria-expanded=true]]:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:opacity-100';
 const REVEAL_PANE = 'opacity-0 transition-opacity group-hover/stack:opacity-100 group-focus-within/stack:opacity-100 [@media(hover:none)]:opacity-100';
@@ -98,14 +99,36 @@ const REVEAL_PANE = 'opacity-0 transition-opacity group-hover/stack:opacity-100 
 const PANE_TILE = 'size-[34px] rounded-[5px] border-2 border-[#464646] bg-black text-[#dbdbdb] hover:bg-black hover:text-white';
 /** 1119-B1.5: in an oscillator pane the legend row fits the 22 px strip above the chart (OSC_LEGEND_PX); the pane tiles stay 34 px (UI-11) */
 const COMPACT_BUTTON = 'size-5';
+/** UI-39: on the phone a legend row is one button of 34 px (color mark, name, value), lower in a lower pane so two panes' rows do not overlap */
+const PHONE_ROW = 'h-auto min-h-[var(--legend-row,34px)] w-auto min-w-0 max-w-full justify-start gap-1.5 whitespace-normal rounded-md bg-card/88 px-1.5 py-0.5 text-left text-[10px] leading-3 font-normal';
+/** Room below the price rows for the button to the latest candle (UI-26): 28 px and its 8 px gap */
+const LATEST_BUTTON_ROOM_PX = 40;
+const PHONE_PANE_ACTION = 'h-auto min-h-11 w-full min-w-0 flex-col gap-0.5 whitespace-normal rounded-lg px-1 py-1 text-center text-[11px] leading-3 font-normal';
 /** Vergrößern als abgerundeter Rahmen wie in der Vorlage, ohne Pfeile. */
 const MaximizeIcon = ({ size = 16 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3.5" /></svg>;
+
+/** The buttons of a pane at the foot of the row menu on the phone; the same actions as the tiles in the chart */
+function PaneMenuGroup({ paneId, name, collapsed, maximized, first, last, actions }: { paneId: string; name: string; collapsed: boolean; maximized: boolean; first: boolean; last: boolean; actions: OscillatorActions }) {
+  const t = useT(), close = useDropdownClose();
+  const button = (action: string, hint: MessageKey, aria: MessageKey, label: MessageKey, icon: ReactNode, run: () => void, disabled = false, span = 'col-span-2', expanded?: boolean) =>
+    <div className={`${span} flex min-w-0`}><Button variant="ghost" wrapperClassName="w-full" className={PHONE_PANE_ACTION} data-pane-action={action} aria-expanded={expanded} hint={t(hint)} aria-label={t(aria, { indicator: name })} disabled={disabled} onClick={() => { close(); run(); }}>{icon}<span>{t(label)}</span></Button></div>;
+  return <DropdownMenuGroup className="grid grid-cols-6 gap-1">
+    {button('collapse', collapsed ? 'cw.paneExpand.hint' : 'cw.paneCollapse.hint', collapsed ? 'cw.paneExpand' : 'cw.paneCollapse', collapsed ? 'phone.pane.expand' : 'phone.pane.collapse', collapsed ? <ChevronsUpDown size={16} /> : <ChevronsDownUp size={16} />, () => actions.toggleCollapsed(paneId), false, 'col-span-2', !collapsed)}
+    {button('maximize', maximized ? 'cw.paneRestore.hint' : 'cw.paneMaximize.hint', maximized ? 'cw.paneRestore' : 'cw.paneMaximize', maximized ? 'phone.pane.restore' : 'phone.pane.maximize', <MaximizeIcon />, () => actions.toggleMaximized(paneId))}
+    {button('remove', 'cw.paneRemove.hint', 'cw.paneRemoveNamed', 'phone.pane.remove', <Trash2 size={16} />, () => actions.removePane(paneId))}
+    {button('up', first ? 'phone.pane.up.off.hint' : 'cw.paneUp.hint', 'cw.paneUp', 'phone.pane.up', <ArrowUp size={16} />, () => actions.movePane(paneId, -1), first, 'col-span-3')}
+    {button('down', last ? 'phone.pane.down.off.hint' : 'cw.paneDown.hint', 'cw.paneDown', 'phone.pane.down', <ArrowDown size={16} />, () => actions.movePane(paneId, 1), last, 'col-span-3')}
+  </DropdownMenuGroup>;
+}
 
 export function IndicatorLegend({ binding, renderer, manager, indicators, latest, names, favorites, sideOf, maximizedPaneId, alarmsAvailable, atLimit, overlayLayout, showNames, showParams, showValues, lineMenuMode, textStyle, actions, systemPanes = NO_SYSTEM, paneOrder }: Props) {
   const t = useT(), fmt = useFormat();
   const wrapper = useRef<HTMLDivElement>(null);
   // UI-39: on the phone the price row of the crosshair covers the top of the chart; the names of the price pane move below it
   const crosshairRow = usePhoneFrameStore(s => s.crosshairRow);
+  // UI-39: on the phone the rows are shown with the buttons around the chart only
+  const phone = useInPhoneFrame() && overlayLayout;
+  const phoneButtons = usePhoneFrameStore(s => s.buttons);
   const [layout, setLayout] = useState<Layout>(NO_LAYOUT);
   const [hover, setHover] = useState<{ time: number | null; values: Map<string, Value> | null; pane: number | null; line: string | null }>({ time: null, values: null, pane: null, line: null });
   const [selected, setSelected] = useState<string | null>(null);
@@ -208,6 +231,8 @@ export function IndicatorLegend({ binding, renderer, manager, indicators, latest
       const next: Layout = {
         priceInset: overlayLayout ? Math.round((binding.defaultMargins?.().top ?? 0) * priceHeight) : OHLC_LINE_PX,
         // The pane buttons sit at the right edge, 10 px left of the right price scale
+        priceHeight: Math.round(priceHeight),
+        heights: binding.chart.panes().map(pane => Math.round(pane.getHTMLElement()?.getBoundingClientRect().height ?? 0)),
         scaleWidth: Math.round(binding.chart.priceScale('right').width()),
         tops: binding.chart.panes().map(pane => (pane.getHTMLElement()?.getBoundingClientRect().top ?? origin) - origin),
         paneOf: Object.fromEntries(paneIds.map(id => [id, renderer.current?.paneIndexOf(id) ?? null])),
@@ -259,6 +284,20 @@ export function IndicatorLegend({ binding, renderer, manager, indicators, latest
     </span>
   </div>;
 
+  const paneState = (paneId: string) => {
+    const system = systemOf(paneId), members = indicators.filter(item => item.paneId === paneId), order = paneIds.indexOf(paneId);
+    return { name: paneName(paneId), collapsed: system ? system.collapsed : members[0].paneCollapsed, maximized: maximizedPaneId === paneId, first: order === 0, last: order === paneIds.length - 1 };
+  };
+  const paneMenu = (paneId: string) => <PaneMenuGroup paneId={paneId} actions={actions} {...paneState(paneId)} />;
+
+  const phoneRow = ({ key, attributes, label, visible, emphasis, color, text, menu }: { key: string; attributes: Record<string, string | boolean | undefined>; label: string; visible: boolean; emphasis?: 'selected' | 'hover'; color: string | undefined; text: ReactNode; menu: ReactNode }) =>
+    <div key={key} {...attributes} data-testid="legend-row" data-phone-tools="" data-visible={visible} data-emphasis={emphasis} className="pointer-events-auto flex min-w-0 max-w-full">
+      <DropdownMenu label={t('cw.indicatorActions', { indicator: label })} hint={t('cw.indicatorActions.hint')} variant="ghost" size="icon-xs" className="flex min-w-0 max-w-full" triggerProps={{ wrapperClassName: 'min-w-0 max-w-full shrink', className: `${PHONE_ROW}${emphasis ? ' ring-1 ring-primary' : ''}` }} panelClassName="w-64"
+        icon={<><span aria-hidden="true" className={`h-0.5 w-3 shrink-0 rounded-full ${color ? '' : 'bg-primary'}`} style={color ? { background: color } : undefined} />{text}{!visible && <EyeOff size={12} className="shrink-0" aria-hidden="true" />}</>}>
+        {menu}
+      </DropdownMenu>
+    </div>;
+
   const row = (indicator: Indicator, paneIndex: number) => {
     const label = names.get(indicator.id) ?? indicator.kind, favorite = favorites.includes(indicator.kind), side = sideOf(indicator) === 'left' ? 'right' : 'left';
     let emphasis: 'selected' | 'hover' | undefined;
@@ -270,6 +309,28 @@ export function IndicatorLegend({ binding, renderer, manager, indicators, latest
     const prefix = `${showNames ? indicator.kind : ''}${showParams && drawn ? paramsText(indicator, t) : ''}`;
     // The formation page does not scroll and its chart ends at the bottom edge, so the menu opens upwards below the price pane there.
     const menuPanelClass = overlayLayout && paneIndex > 0 ? 'bottom-full top-auto mb-2 mt-0 max-h-[40dvh] w-64 overflow-y-auto' : 'w-64';
+    const menu = <>
+      <DropdownMenuGroup>
+        <DropdownMenuItem icon={indicator.visible ? <EyeOff size={15} /> : <Eye size={15} />} hint={t(indicator.visible ? 'cw.indicatorHide.hint' : 'cw.indicatorShow.hint')} onSelect={() => actions.toggleVisible(indicator)}>{t(indicator.visible ? 'cw.indicatorHide' : 'cw.indicatorShow', { indicator: label })}</DropdownMenuItem>
+        <DropdownMenuItem icon={<Settings2 size={15} />} hint={t('cw.indicatorSettings.hint')} onSelect={() => actions.openSettings(indicator)}>{t('cw.indicatorSettings')}</DropdownMenuItem>
+        {isOscillator(indicator) && <DropdownMenuItem icon={<ArrowLeftRight size={15} />} hint={t('cw.indicatorScale.hint')} onSelect={() => actions.switchScale(indicator)}>{t('cw.indicatorScale', { side: t(side === 'left' ? 'cw.option.left' : 'cw.option.right') })}</DropdownMenuItem>}
+        {isOscillator(indicator) && paneIds.filter(id => id !== indicator.paneId && !isSystemPane(id)).map(id => <DropdownMenuItem key={id} icon={<ListTree size={15} />} hint={t('cw.indicatorMovePane.hint')} onSelect={() => actions.moveToPane(indicator, id)}>{t('cw.indicatorMovePane', { pane: paneName(id) })}</DropdownMenuItem>)}
+        {isOscillator(indicator) && members.length > 1 && <DropdownMenuItem icon={<Plus size={15} />} hint={t('cw.indicatorNewPane.hint')} onSelect={() => actions.moveToPane(indicator, null)}>{t('cw.indicatorNewPane')}</DropdownMenuItem>}
+        {alarmsAvailable && isOscillator(indicator) && <DropdownMenuItem icon={<Bell size={15} />} hint={t('cw.indicatorAlarm.hint')} onSelect={() => actions.openAlarm(indicator)}>{t('cw.indicatorAlarm')}</DropdownMenuItem>}
+        <DropdownMenuItem icon={<Star size={15} />} hint={t('cw.indicatorFavorite.hint')} onSelect={() => actions.toggleFavorite(indicator)}>{t(favorite ? 'cw.indicatorUnfavorite' : 'cw.indicatorFavorite')}</DropdownMenuItem>
+        <DropdownMenuItem icon={<Copy size={15} />} hint={t(atLimit ? 'cw.indicatorCopyLimit.hint' : 'cw.indicatorCopy.hint')} disabled={atLimit} onSelect={() => actions.copy(indicator)}>{t('cw.indicatorCopy')}</DropdownMenuItem>
+      </DropdownMenuGroup>
+      <DropdownMenuGroup>
+        <DropdownMenuItem icon={<Info size={15} />} hint={t('cw.indicatorInfo.hint')} onSelect={() => actions.openInfo(indicator, false)}>{t('cw.indicatorInfo')}</DropdownMenuItem>
+        <DropdownMenuItem icon={<FunctionSquare size={15} />} hint={t('cw.indicatorSource.hint')} onSelect={() => actions.openInfo(indicator, true)}>{t('cw.indicatorSource')}</DropdownMenuItem>
+        <DropdownMenuItem icon={<Trash2 size={15} />} hint={system ? t('cw.legend.hideLayer.hint') : t('cw.remove.hint')} tone="danger" onSelect={() => actions.remove(indicator)}>{system ? t('cw.legend.hideLayer', { layer: label }) : t('cw.remove')}</DropdownMenuItem>
+      </DropdownMenuGroup>
+    </>;
+    if (phone) return phoneRow({
+      key: indicator.id, attributes: { 'data-indicator-row': indicator.kind, ...(system ? { 'data-system-row': 'rsi' } : {}), 'data-drawn': drawn }, label, visible: indicator.visible, emphasis, color: indicator.color,
+      text: <span data-indicator-value={indicator.kind} style={textStyle} className={`min-w-0 whitespace-pre-wrap break-words font-mono ${drawn ? 'text-muted-foreground' : `text-muted-foreground/60 ${indicator.visible ? 'line-through' : ''}`}`}>{[prefix, value].filter(Boolean).join(' ') || label}</span>,
+      menu: <>{menu}{isOscillator(indicator) && paneMenu(indicator.paneId)}</>,
+    });
     return rowShell({
       compact: paneIndex > 0, key: indicator.id, attributes: { 'data-indicator-row': indicator.kind, ...(system ? { 'data-system-row': 'rsi' } : {}) }, hot: hover.pane === paneIndex, label, visible: indicator.visible, drawn, emphasis,
       // When the row does not fit (phone), the reserved space of the value gets smaller first: name and parameters stay, "—" is not cut, and a
@@ -282,21 +343,7 @@ export function IndicatorLegend({ binding, renderer, manager, indicators, latest
       onToggleVisible: () => actions.toggleVisible(indicator), settings: () => actions.openSettings(indicator), remove: () => actions.remove(indicator),
       removeLabel: system ? t('cw.legend.hideLayer', { layer: label }) : t('cw.legend.remove', { indicator: label }), removeHint: system ? t('cw.legend.hideLayer.hint') : t('cw.legend.remove.hint'),
       menu: <DropdownMenu label={t('cw.indicatorActions', { indicator: label })} hint={t('cw.indicatorActions.hint')} icon={<MoreHorizontal size={14} />} size="icon-xs" variant="ghost" triggerProps={paneIndex > 0 ? { className: COMPACT_BUTTON } : undefined} panelClassName={menuPanelClass}>
-          <DropdownMenuGroup>
-            <DropdownMenuItem icon={indicator.visible ? <EyeOff size={15} /> : <Eye size={15} />} hint={t(indicator.visible ? 'cw.indicatorHide.hint' : 'cw.indicatorShow.hint')} onSelect={() => actions.toggleVisible(indicator)}>{t(indicator.visible ? 'cw.indicatorHide' : 'cw.indicatorShow', { indicator: label })}</DropdownMenuItem>
-            <DropdownMenuItem icon={<Settings2 size={15} />} hint={t('cw.indicatorSettings.hint')} onSelect={() => actions.openSettings(indicator)}>{t('cw.indicatorSettings')}</DropdownMenuItem>
-            {isOscillator(indicator) && <DropdownMenuItem icon={<ArrowLeftRight size={15} />} hint={t('cw.indicatorScale.hint')} onSelect={() => actions.switchScale(indicator)}>{t('cw.indicatorScale', { side: t(side === 'left' ? 'cw.option.left' : 'cw.option.right') })}</DropdownMenuItem>}
-            {isOscillator(indicator) && paneIds.filter(id => id !== indicator.paneId && !isSystemPane(id)).map(id => <DropdownMenuItem key={id} icon={<ListTree size={15} />} hint={t('cw.indicatorMovePane.hint')} onSelect={() => actions.moveToPane(indicator, id)}>{t('cw.indicatorMovePane', { pane: paneName(id) })}</DropdownMenuItem>)}
-            {isOscillator(indicator) && members.length > 1 && <DropdownMenuItem icon={<Plus size={15} />} hint={t('cw.indicatorNewPane.hint')} onSelect={() => actions.moveToPane(indicator, null)}>{t('cw.indicatorNewPane')}</DropdownMenuItem>}
-            {alarmsAvailable && isOscillator(indicator) && <DropdownMenuItem icon={<Bell size={15} />} hint={t('cw.indicatorAlarm.hint')} onSelect={() => actions.openAlarm(indicator)}>{t('cw.indicatorAlarm')}</DropdownMenuItem>}
-            <DropdownMenuItem icon={<Star size={15} />} hint={t('cw.indicatorFavorite.hint')} onSelect={() => actions.toggleFavorite(indicator)}>{t(favorite ? 'cw.indicatorUnfavorite' : 'cw.indicatorFavorite')}</DropdownMenuItem>
-            <DropdownMenuItem icon={<Copy size={15} />} hint={t(atLimit ? 'cw.indicatorCopyLimit.hint' : 'cw.indicatorCopy.hint')} disabled={atLimit} onSelect={() => actions.copy(indicator)}>{t('cw.indicatorCopy')}</DropdownMenuItem>
-          </DropdownMenuGroup>
-          <DropdownMenuGroup>
-            <DropdownMenuItem icon={<Info size={15} />} hint={t('cw.indicatorInfo.hint')} onSelect={() => actions.openInfo(indicator, false)}>{t('cw.indicatorInfo')}</DropdownMenuItem>
-            <DropdownMenuItem icon={<FunctionSquare size={15} />} hint={t('cw.indicatorSource.hint')} onSelect={() => actions.openInfo(indicator, true)}>{t('cw.indicatorSource')}</DropdownMenuItem>
-            <DropdownMenuItem icon={<Trash2 size={15} />} hint={system ? t('cw.legend.hideLayer.hint') : t('cw.remove.hint')} tone="danger" onSelect={() => actions.remove(indicator)}>{system ? t('cw.legend.hideLayer', { layer: label }) : t('cw.remove')}</DropdownMenuItem>
-          </DropdownMenuGroup>
+          {menu}
         </DropdownMenu>,
     });
   };
@@ -304,16 +351,24 @@ export function IndicatorLegend({ binding, renderer, manager, indicators, latest
   // No settings gear: the 7 and the 5/35 belong to the formation rules
   const systemRow = (pane: SystemPaneModel, paneIndex: number) => {
     const menuPanelClass = overlayLayout && paneIndex > 0 ? 'bottom-full top-auto mb-2 mt-0 max-h-[70dvh] w-64 overflow-y-auto' : 'w-64';
+    const menu = <>
+      <DropdownMenuGroup>
+        <DropdownMenuItem icon={pane.hidden ? <Eye size={15} /> : <EyeOff size={15} />} hint={t(pane.hidden ? 'cw.indicatorShow.hint' : 'cw.indicatorHide.hint')} onSelect={() => actions.toggleSystemVisible(pane.id)}>{t(pane.hidden ? 'cw.indicatorShow' : 'cw.indicatorHide', { indicator: pane.label })}</DropdownMenuItem>
+        <DropdownMenuItem icon={<Trash2 size={15} />} hint={t('cw.legend.hideLayer.hint')} tone="danger" onSelect={() => actions.removePane(pane.id)}>{t('cw.legend.hideLayer', { layer: pane.label })}</DropdownMenuItem>
+      </DropdownMenuGroup>
+    </>;
+    if (phone) return phoneRow({
+      key: pane.id, attributes: { 'data-system-row': pane.id }, label: pane.label, visible: !pane.hidden, color: undefined,
+      text: <span style={textStyle} className={`min-w-0 break-words font-mono ${pane.hidden ? 'text-muted-foreground/60' : 'text-muted-foreground'}`}>{pane.label}</span>,
+      menu: <>{menu}{paneMenu(pane.id)}</>,
+    });
     return rowShell({
       compact: paneIndex > 0, key: pane.id, attributes: { 'data-system-row': pane.id }, hot: hover.pane === paneIndex, label: pane.label, visible: !pane.hidden, drawn: !pane.hidden,
       text: <span style={textStyle} className={`min-w-0 truncate rounded px-1 font-mono text-[11px] ${pane.hidden ? 'text-muted-foreground/60' : 'text-muted-foreground'}`}>{pane.label}</span>,
       onToggleVisible: () => actions.toggleSystemVisible(pane.id), remove: () => actions.removePane(pane.id),
       removeLabel: t('cw.legend.hideLayer', { layer: pane.label }), removeHint: t('cw.legend.hideLayer.hint'),
       menu: <DropdownMenu label={t('cw.indicatorActions', { indicator: pane.label })} hint={t('cw.indicatorActions.hint')} icon={<MoreHorizontal size={14} />} size="icon-xs" variant="ghost" triggerProps={paneIndex > 0 ? { className: COMPACT_BUTTON } : undefined} panelClassName={menuPanelClass}>
-        <DropdownMenuGroup>
-          <DropdownMenuItem icon={pane.hidden ? <Eye size={15} /> : <EyeOff size={15} />} hint={t(pane.hidden ? 'cw.indicatorShow.hint' : 'cw.indicatorHide.hint')} onSelect={() => actions.toggleSystemVisible(pane.id)}>{t(pane.hidden ? 'cw.indicatorShow' : 'cw.indicatorHide', { indicator: pane.label })}</DropdownMenuItem>
-          <DropdownMenuItem icon={<Trash2 size={15} />} hint={t('cw.legend.hideLayer.hint')} tone="danger" onSelect={() => actions.removePane(pane.id)}>{t('cw.legend.hideLayer', { layer: pane.label })}</DropdownMenuItem>
-        </DropdownMenuGroup>
+        {menu}
       </DropdownMenu>,
     });
   };
@@ -339,18 +394,38 @@ export function IndicatorLegend({ binding, renderer, manager, indicators, latest
   stackAt(0).price.push(...indicators.filter(item => !isOscillator(item)));
   for (const paneId of paneIds) stackAt(layout.paneOf[paneId] ?? 0).panes.push(paneId);
 
+  // Phone: a maximized pane hides the other panes, their rows go with them
+  const maximizedIndex = phone && maximizedPaneId !== null ? layout.paneOf[maximizedPaneId] : null;
+  const paneTop = (paneIndex: number) => {
+    if (paneIndex === 0) return 4 + layout.priceInset + crosshairRow;
+    // Phone: a maximized pane starts at the top of the chart, below the symbol line and the price row
+    if (paneIndex === maximizedIndex) return 8 + OHLC_LINE_PX + crosshairRow;
+    // Phone: the row of a collapsed pane (32 px) uses the pane from its top edge
+    return phone ? 0 : OSC_LEGEND_TOP_PX;
+  };
+  let legendLeft = overlayLayout ? 'left-14' : 'left-1';
+  if (phone) legendLeft = 'left-1.5';
+  let shownStacks = [...stacks.entries()].sort(([a], [b]) => a - b);
+  if (maximizedIndex != null) shownStacks = shownStacks.filter(([index]) => index === maximizedIndex);
+  if (phone && !phoneButtons) shownStacks = [];
+
   const menuIndicator = lineMenu ? indicators.find(item => item.id === lineMenu.id) : undefined;
   return <div ref={wrapper} data-testid="oscillator-controls" className="pointer-events-none absolute inset-0 z-[51]">
     {lineMenu && menuIndicator && <IndicatorLineMenu x={lineMenu.x} y={lineMenu.y} indicator={menuIndicator} label={names.get(menuIndicator.id) ?? menuIndicator.kind} actions={actions} alarmsAvailable={alarmsAvailable} atLimit={atLimit} favorite={favorites.includes(menuIndicator.kind)} onClose={closeLineMenu} />}
     <div data-testid="workspace-indicator-values" className="contents">
-      {[...stacks.entries()].sort(([a], [b]) => a - b).map(([paneIndex, stack]) => <div key={paneIndex} style={{ top: (layout.tops[paneIndex] ?? 0) + (paneIndex === 0 ? 4 + layout.priceInset + crosshairRow : OSC_LEGEND_TOP_PX), right: layout.scaleWidth + 10 }}
-        className={`group/stack absolute ${overlayLayout ? 'left-14' : 'left-1'} flex flex-col items-start gap-0.5`}>
-        {stack.price.map(indicator => row(indicator, paneIndex))}
-        {stack.panes.map(paneId => <div key={paneId} className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-x-1">
-          {systemOf(paneId) ? systemRow(systemOf(paneId)!, paneIndex) : indicators.filter(item => item.paneId === paneId).map(indicator => row(indicator, paneIndex))}
-          {paneControls(paneId, paneIndex, hover.pane === paneIndex)}
-        </div>)}
-      </div>)}
+      {shownStacks.map(([paneIndex, stack]) => {
+        const top = (layout.tops[paneIndex] ?? 0) + paneTop(paneIndex);
+        // Phone: many names stay inside the price pane and scroll
+        const scroll = phone && paneIndex === 0 && layout.priceHeight > 0;
+        return <div key={paneIndex} data-legend-pane={paneIndex} style={{ top, right: layout.scaleWidth + 10, ...(phone && paneIndex > 0 && layout.heights[paneIndex] ? { '--legend-row': `${Math.min(34, layout.heights[paneIndex])}px` } as CSSProperties : {}), ...(scroll ? { maxHeight: Math.max(34, layout.priceHeight - paneTop(0) - LATEST_BUTTON_ROOM_PX) } : {}) }}
+          className={`group/stack absolute ${legendLeft} flex flex-col items-start gap-0.5 ${scroll ? 'overflow-y-auto [&>*]:shrink-0' : ''}`}>
+          {stack.price.map(indicator => row(indicator, paneIndex))}
+          {stack.panes.map(paneId => <div key={paneId} className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-x-1">
+            {systemOf(paneId) ? systemRow(systemOf(paneId)!, paneIndex) : indicators.filter(item => item.paneId === paneId).map(indicator => row(indicator, paneIndex))}
+            {!phone && paneControls(paneId, paneIndex, hover.pane === paneIndex)}
+          </div>)}
+        </div>;
+      })}
     </div>
   </div>;
 }

@@ -156,8 +156,10 @@ async function emptyPoint(page: Page): Promise<Pt> {
     const pts = el.getAttribute('points')?.split(' ').map((q) => q.split(',').map(Number)) ?? [['x1', 'y1'], ['x2', 'y2']].map((n) => n.map((k) => Number(el.getAttribute(k))));
     return pts.slice(1).map((q, i) => ({ x1: pts[i][0] + m.e, y1: pts[i][1] + m.f, x2: q[0] + m.e, y2: q[1] + m.f }));
   }));
+  // Nur im Kursbereich: in einem Oszillator-Bereich steht rechts der letzten Kerze kein Wert
+  const price = (await page.getByTestId('chart-workspace').locator('table').first().locator('tr').first().boundingBox())!;
   let best = { x: 0, y: 0, gap: -1 };
-  for (let y = b.y + 50; y < b.y + b.height * 0.6; y += 12) for (let x = b.x + 20; x < b.x + b.width - 90; x += 12) {
+  for (let y = b.y + 50; y < Math.min(b.y + b.height * 0.6, price.y + price.height - 4); y += 12) for (let x = b.x + 20; x < b.x + b.width - 90; x += 12) {
     const free = await page.evaluate(([px, py]) => document.elementFromPoint(px, py) instanceof HTMLCanvasElement, [x, y]);
     const gap = free ? nearestDistance([...segs, ...lines], x, y) : -1;
     if (gap > best.gap) best = { x, y, gap };

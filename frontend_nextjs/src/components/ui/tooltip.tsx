@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { useT } from '@/i18n';
 import { effectiveDelayMs, effectiveHoldMs } from '@/lib/userPrefs';
 import { useTooltipPrefsStore } from '@/store/useTooltipPrefsStore';
+import { usePhoneFrameStore } from '@/store/usePhoneFrameStore';
 
 /**
  * Hinweis-Bausteine (Regel: hooks/RULES.md §5): jede Einstellung, jedes Feld, jeder Button
@@ -139,6 +140,9 @@ export function Tooltip({ content, side = 'top', clickOpens = false, openDelayMs
   const onPointerOver = (e: ReactPointerEvent<HTMLSpanElement>) => {
     rest.onPointerOver?.(e);
     if (e.pointerType === 'touch') return;
+    // UI-39: after a tap the browser keeps a "mouse" at that spot; what appears below it (bottom sheet, drawing bar) would show its hint.
+    // Phone layout on a screen without hover only: tablet and desktop stay as they are.
+    if (usePhoneFrameStore.getState().mounted && window.matchMedia('(hover: none)').matches) return;
     // pointerover bubbelt von Kindern und kommt bei Layoutwechseln erneut: nur das erste nach dem Betreten zählt,
     // sonst öffnet ein Hinweis nach Klick oder Escape wieder, obwohl der Zeiger die Fläche nie verlassen hat
     if (pointerInsideRef.current) return;
