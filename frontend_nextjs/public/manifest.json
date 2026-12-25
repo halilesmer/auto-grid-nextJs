@@ -1,6 +1,6 @@
 {
-  "name": "Auto Grid Bot",
-  "short_name": "AutoGrid",
+  "name": "ChartFo",
+  "short_name": "ChartFo",
   "description": "Algoritmik Ticaret Botu Dashboard",
   "start_url": "/",
   "display": "standalone",

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion } from 'motion/react';
 import { BarChart3, CandlestickChart, FlaskConical, Grid3x3, LayoutDashboard, Menu, type LucideIcon } from 'lucide-react';
+import { APP_NAME } from '@/lib/brand';
 import { cn } from '@/lib/utils';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT, type MessageKey } from '@/i18n';
@@ -110,7 +111,7 @@ function HomeLink({ version }: { version: string }) {
           <Grid3x3 size={16} strokeWidth={2.5} />
         </span>
         <span className="flex flex-col leading-none">
-          <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground">Grid Robot</span>
+          <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground">{APP_NAME}</span>
           <span data-testid="app-nav-version" className="mt-0.5 font-mono text-[10px] text-muted-foreground">{version}</span>
         </span>
       </Link>
