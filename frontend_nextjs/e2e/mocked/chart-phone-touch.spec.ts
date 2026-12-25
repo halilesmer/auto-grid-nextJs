@@ -143,7 +143,7 @@ async function emptyPoint(page: Page): Promise<Pt> {
   return best;
 }
 
-const drawings = (page: Page) => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').documents ?? {}).flatMap((d) => JSON.parse((d as { drawings: string }).drawings || '[]')) as { id: string; kind: string; points: { price: number }[] }[]);
+const drawings = (page: Page) => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').documents ?? {}).flatMap((d) => JSON.parse((d as { drawings: string }).drawings || '[]')) as { id: string; kind: string; points: { price: number; time: number }[] }[]);
 async function pickTool(page: Page, group: 'fibMenu' | 'linesMenu' | 'textMenu', kind: string) {
   await page.getByRole('button', { name: msg(`cw.rail.${group}`), exact: true }).click();
   await page.getByTestId(`tool-${kind}`).click();
@@ -629,6 +629,31 @@ test.describe('Zeichnungen', () => {
     await expect(menus(page)).toHaveCount(0);
     await expect(row(page)).toHaveCount(0);
     await expect(page.getByTestId('fib-dialog')).toHaveCount(0);
+  });
+
+  test('Rechts der letzten Kerze: ein Tipp setzt dort den Punkt, die Linie bleibt und nimmt Tipp und Langdruck an; das Kreuz geht auch dorthin', TAG, async ({ page, worker }) => {
+    const finger = await openFree(page, worker);
+    const b = await box(chart(page)), last = Number((await chart(page).getAttribute('data-last-bar'))!.split(':')[0]);
+    const a = { x: b.x + 70, y: b.y + 230 }, z = { x: b.x + 186, y: b.y + 250 };
+    await pickTool(page, 'linesMenu', 'trend-line');
+    await finger.tap(a); await page.waitForTimeout(80); await finger.tap(z);
+    await expect.poll(async () => (await drawings(page)).length).toBe(1);
+    expect(Math.max(...(await drawings(page))[0].points.map((p) => p.time)), 'der zweite Punkt liegt nicht rechts der letzten Kerze').toBeGreaterThan(last);
+    await page.waitForTimeout(500);
+    // Auf der Linie, rechts der letzten Kerze
+    const on = { x: z.x - 6, y: z.y - (6 * (z.y - a.y)) / (z.x - a.x) };
+    await finger.tap({ x: a.x, y: b.y + 60 });
+    await expectSelected(page, false);
+    await page.waitForTimeout(400);
+    await finger.tap(on);
+    await expectSelected(page, true);
+    await page.waitForTimeout(400);
+    await finger.press(on, 620);
+    await expect(page.getByTestId('drawing-context-menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    await openCrosshair(page, finger, { x: z.x, y: b.y + 60 });
+    await expect(row(page)).toHaveAttribute('data-empty', 'true');
   });
 
   test('Fibonacci: Langdruck öffnet das Zeichnungsmenü, Doppeltipp das Fenster', TAG, async ({ page, worker }) => {
