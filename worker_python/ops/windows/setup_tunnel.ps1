@@ -147,4 +147,4 @@ if ($SkipRestart) {
 }
 
 Step 'Fertig'
-Write-Host '    Tunnel-Watchdog (AutoGrid-Tunnel) prueft ab jetzt den Dienst; vps.ps1 status meldet ihn unter "cloudflared".'
+Write-Host '    Tunnel-Watchdog (Aufgabe ChartFo-Tunnel) prueft ab jetzt den Dienst; vps.ps1 status meldet ihn unter "cloudflared".'

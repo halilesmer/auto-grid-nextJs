@@ -7,6 +7,7 @@
 import type { Page, Route } from '@playwright/test';
 import { expect, test, type MockWorker } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
+import * as messages from '../../src/i18n/messages';
 
 type SystemTab = 'status' | 'update' | 'restart' | 'logs';
 
@@ -353,7 +354,7 @@ test.describe('VPS und System: Selbstheilung', () => {
     await expect(heal).toContainText(msg('vps.tile.selfHeal.lastReboot', { time: '' }).trim());
   });
 
-  test('ohne Aufgabe AutoGrid-Tunnel: „nicht eingerichtet“', { tag: '@VPS-10' }, async ({ page, worker }) => {
+  test('ohne Tunnel-Aufgabe: „nicht eingerichtet“', { tag: '@VPS-10' }, async ({ page, worker }) => {
     void worker;
     await mockVps(page);
     await openSystem(page);
@@ -707,4 +708,14 @@ test.describe('VPS und System: Korrekturen (1115-A10)', () => {
     await expect(page.getByTestId('sys-restart-tunnel')).toBeEnabled();
     await expect(page.getByTestId('sys-restart-reboot')).toBeEnabled();
   });
+});
+
+// Auf dem VPS steht je nach Umstellung der alte oder der neue Aufgaben- und Dienstname (1225-A1.4): Texte nennen die Aufgabe
+test('kein Oberflächentext nennt einen alten Aufgaben- oder Dienstnamen', { tag: '@VPS-01' }, () => {
+  const old = Object.entries({ tr: messages.tr, en: messages.en, de: messages.de }).flatMap(([lang, dict]) =>
+    Object.entries(dict as Record<string, string>)
+      .filter(([, text]) => /AutoGrid|ChartFo-(Start|Update|Tunnel)/.test(text))
+      .map(([key]) => `${lang}:${key}`),
+  );
+  expect(old).toEqual([]);
 });

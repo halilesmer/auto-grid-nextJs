@@ -357,7 +357,7 @@ def _take_over_stale_lock(path, judged_content):
 
 
 def _acquire_update_lock():
-    """Süreçler arası kilit (O_EXCL dosya): /system/update, auto-updater ve AutoGrid-Update görevi
+    """Süreçler arası kilit (O_EXCL dosya): /system/update, auto-updater ve güncelleme görevi
     ayrı süreçlerdir. Sahibi ölmüş ya da çok eski kilit geçersizdir ve yeniden alınır."""
     global _held_lock_token
     path = get_update_lock_path()

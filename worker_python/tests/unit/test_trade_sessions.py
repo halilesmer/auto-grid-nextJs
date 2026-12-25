@@ -1,4 +1,4 @@
-"""BKT-21: Handelsseiten des Brokers (autogrid_trade_sessions.json aus dem MQL5-Export) für den Backtest."""
+"""BKT-21: Handelsseiten des Brokers (chartfo_trade_sessions.json aus dem MQL5-Export, alter Name autogrid_…) für den Backtest."""
 import json
 
 import pytest
@@ -92,11 +92,28 @@ def test_aenderung_der_datei_wird_neu_gelesen(tmp_path):
 
 @pytest.mark.feature("BKT-21")
 def test_standardpfad_kommt_aus_umgebung_oder_appdata(monkeypatch, tmp_path):
-    monkeypatch.setenv("AUTOGRID_TRADE_SESSIONS_FILE", str(tmp_path / "x.json"))
-    assert trade_sessions.default_path() == tmp_path / "x.json"
+    monkeypatch.delenv("CHARTFO_TRADE_SESSIONS_FILE", raising=False)
+    monkeypatch.setenv("AUTOGRID_TRADE_SESSIONS_FILE", str(tmp_path / "alt.json"))
+    assert trade_sessions.default_path() == tmp_path / "alt.json"
+    monkeypatch.setenv("CHARTFO_TRADE_SESSIONS_FILE", str(tmp_path / "neu.json"))
+    assert trade_sessions.default_path() == tmp_path / "neu.json"
+    monkeypatch.delenv("CHARTFO_TRADE_SESSIONS_FILE")
     monkeypatch.delenv("AUTOGRID_TRADE_SESSIONS_FILE")
     monkeypatch.setenv("APPDATA", str(tmp_path / "AppData"))
     path = trade_sessions.default_path()
-    assert path is not None and path.name == "autogrid_trade_sessions.json" and "Common" in path.parts
+    assert path is not None and path.name == "chartfo_trade_sessions.json" and "Common" in path.parts
     monkeypatch.delenv("APPDATA")
     assert trade_sessions.default_path() is None
+
+
+@pytest.mark.feature("BKT-21")
+def test_standardpfad_nimmt_die_alte_datei_nur_ohne_neue(monkeypatch, tmp_path):
+    monkeypatch.delenv("CHARTFO_TRADE_SESSIONS_FILE", raising=False)
+    monkeypatch.delenv("AUTOGRID_TRADE_SESSIONS_FILE", raising=False)
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    files = tmp_path / "MetaQuotes" / "Terminal" / "Common" / "Files"
+    files.mkdir(parents=True)
+    (files / "autogrid_trade_sessions.json").write_text("{}", encoding="utf-8")
+    assert trade_sessions.default_path().name == "autogrid_trade_sessions.json"
+    (files / "chartfo_trade_sessions.json").write_text("{}", encoding="utf-8")
+    assert trade_sessions.default_path().name == "chartfo_trade_sessions.json"

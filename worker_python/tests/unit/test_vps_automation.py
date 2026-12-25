@@ -5,6 +5,7 @@ VPS-08 Bootstrap-Skript (frisches VPS, Verbindungs-Link) ·
 VPS-10 Tunnel-Watchdog (Selbstheilung: Cloudflare-Tunnel prüfen, Dienst neu starten, Reboot)."""
 import asyncio
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -489,7 +490,7 @@ def test_windows_skripte():
     ["ops/windows/vps.ps1", "ops/windows/setup_vps.ps1", "ops/windows/bootstrap.ps1",
      "ops/windows/bootstrap-user.ps1", "ops/windows/connect-link.ps1", "ops/windows/tunnel_watchdog.ps1",
      "ops/windows/setup_tunnel.ps1", "cleanup_old_instances.ps1",
-     "start.bat", "run_uvicorn_watchdog.bat"],
+     "ops/windows/rename_tasks.ps1", "start.bat", "run_uvicorn_watchdog.bat"],
 )
 def test_windows_skripte_sind_ascii(script):
     # PowerShell 5.1 liest .ps1 ohne BOM als ANSI; Umlaute würden Strings/Parser zerstören
@@ -505,7 +506,7 @@ def test_vps_skript_ruft_im_ssh_kontext_kein_git_auf():
     # update-local läuft nur in der Aufgabe und bricht mit Adminrechten ab
     assert "Test-Elevated" in code and "self_updater update" in code
     setup = Path(WORKER_ROOT, "ops/windows/setup_vps.ps1").read_text(encoding="ascii")
-    assert "-RunLevel Limited" in setup and "AutoGrid-Start" in setup and "AutoGrid-Update" in setup
+    assert "-RunLevel Limited" in setup and "ChartFo-Start" in setup and "ChartFo-Update" in setup
 
 
 @pytest.mark.feature("VPS-05")
@@ -681,7 +682,7 @@ def test_setup_vps_publickey_ist_optional():
     assert "[string]$PublicKey = ''" in setup
     assert "if ($PublicKey) {" in setup
     # Rechte-relevante Schritte laufen unabhaengig vom SSH-Schluessel weiter
-    assert "-RunLevel Limited" in setup and "AutoGrid-Start" in setup and "AutoGrid-Update" in setup
+    assert "-RunLevel Limited" in setup and "ChartFo-Start" in setup and "ChartFo-Update" in setup
 
 
 # --------------------------------------------------------------------------- VPS-10
@@ -725,7 +726,7 @@ def test_tunnel_watchdog_bremst_reboots_und_bleibt_ohne_adminprozesse():
     assert not re.search(r"&\s*git|git\s+(pull|fetch|reset|checkout|clone)", code, re.IGNORECASE)
     assert "Start-Process" not in code
     # -DryRun ändert nichts
-    assert "if ($DryRun) { return }" in code and "if (-not $DryRun) { Start-AutoGrid }" in code
+    assert "if ($DryRun) { return }" in code and "if (-not $DryRun) { Start-WorkerTask }" in code
 
 
 @pytest.mark.feature("VPS-10")
@@ -749,7 +750,7 @@ def test_tunnel_watchdog_meldet_fehlende_sitzung_ohne_reboot():
     branch = main[main.index("if ($localError -and -not (Test-UserSession))"):main.index("if (Test-UpdateRunning)")]
     assert "$state.last_result = 'no-session'" in branch and "$state.failures = $state.failures + 1" in branch
     assert "Save-State $state" in branch and "exit 0" in branch
-    assert "Invoke-Heal" not in branch and "Start-AutoGrid" not in branch and "shutdown" not in branch
+    assert "Invoke-Heal" not in branch and "Start-WorkerTask" not in branch and "shutdown" not in branch
     # Log hoechstens stuendlich (alle 12 Pruefungen)
     assert "$state.failures -eq 1 -or $state.failures % 12 -eq 0" in branch
 
@@ -772,7 +773,7 @@ def test_tunnel_watchdog_sendet_alarm_ping_ohne_url_im_log():
 @pytest.mark.feature("VPS-10")
 def test_setup_legt_tunnel_aufgabe_an_und_vps_status_meldet_sie():
     setup = _ps_code("ops/windows/setup_vps.ps1")
-    assert "'AutoGrid-Tunnel'" in setup and "tunnel_watchdog.ps1" in setup
+    assert "'ChartFo-Tunnel'" in setup and "tunnel_watchdog.ps1" in setup
     assert "-RepetitionInterval (New-TimeSpan -Minutes 5)" in setup
     assert "-RunLevel Highest" in setup and "SkipTunnelWatchdog" in setup
     # 1117-A1.3: Watchdog auch ohne Sitzung (S4U); AutoGrid-Start braucht die Sitzung (Interactive)
@@ -855,7 +856,7 @@ def test_setup_vps_ruft_setup_tunnel_nur_mit_vorhandenem_dienst():
     assert "SkipCloudflared" in setup
     assert "Get-Service -Name 'cloudflared'" in setup and "setup_tunnel.ps1" in setup
     # Reihenfolge: nach dem Anlegen der Aufgabe AutoGrid-Tunnel
-    assert setup.index("'AutoGrid-Tunnel'") < setup.index("setup_tunnel.ps1")
+    assert setup.index("'ChartFo-Tunnel'") < setup.index("setup_tunnel.ps1")
 
 
 @pytest.mark.feature("VPS-10")
@@ -931,3 +932,94 @@ def test_worker_lauscht_standardmaessig_nur_lokal(monkeypatch):
     monkeypatch.setenv("WORKER_HOST", "0.0.0.0")
     assert main.resolve_worker_host() == "0.0.0.0"
     assert 'host=resolve_worker_host()' in Path(WORKER_ROOT, "main.py").read_text(encoding="utf-8")
+
+
+# --------------------------------------------------------------------------- 1225-A1.4: Aufgabennamen
+JOBS = ("Start", "Update", "Tunnel")
+
+
+def _function(code, name):
+    start = code.index(f"function {name}")
+    return code[start:code.index("\n}", start)]
+
+
+@pytest.mark.feature("VPS-10")
+@pytest.mark.parametrize("script, jobs", [("vps.ps1", JOBS), ("tunnel_watchdog.ps1", ("Start",))])
+def test_skripte_loesen_neuen_und_alten_aufgabennamen_auf(script, jobs):
+    """Nach dem Merge laeuft der Code sofort auf dem VPS, die Aufgaben heissen dort noch AutoGrid-*."""
+    code = _ps_code(f"ops/windows/{script}")
+    for job in jobs:
+        assert f"Resolve-TaskName '{job}'" in code
+    body = _function(code, "Resolve-TaskName")
+    assert '"ChartFo-$job"' in body and '"AutoGrid-$job"' in body
+    # neu nur, wenn angelegt und nicht deaktiviert; sonst alt; fehlt beides, nennt der Fehler den neuen Namen
+    assert "'Disabled'" in body
+    assert body.rstrip().endswith("return $new")
+
+
+@pytest.mark.feature("VPS-10")
+def test_watchdog_erkennt_update_unter_beiden_namen():
+    body = _function(_ps_code("ops/windows/tunnel_watchdog.ps1"), "Test-UpdateRunning")
+    assert "'ChartFo-Update'" in body and "'AutoGrid-Update'" in body
+
+
+@pytest.mark.feature("VPS-08")
+def test_setup_deaktiviert_alte_aufgabe_erst_nach_dem_anlegen():
+    """Sonst liefen bei der Anmeldung zwei Worker und zwei Watchdogs."""
+    setup = _ps_code("ops/windows/setup_vps.ps1")
+    for job in JOBS:
+        register = setup.index(f"Register-ScheduledTask -TaskName 'ChartFo-{job}'")
+        assert register < setup.index(f"Disable-OldTask 'AutoGrid-{job}'")
+    assert "Disable-ScheduledTask" in _function(setup, "Disable-OldTask")
+    assert "Unregister-ScheduledTask" not in setup
+    bootstrap = _ps_code("ops/windows/bootstrap.ps1")
+    assert "'ChartFo-Bootstrap'" in bootstrap and "Start-ScheduledTask -TaskName 'ChartFo-Start'" in bootstrap
+    assert "AutoGrid-" not in bootstrap
+
+
+@pytest.mark.feature("VPS-08")
+def test_rename_tasks_prueft_erst_und_loescht_nichts():
+    code = _ps_code("ops/windows/rename_tasks.ps1")
+    assert Path(WORKER_ROOT, "ops/windows/rename_tasks.ps1").read_text(encoding="ascii").startswith(
+        "#Requires -RunAsAdministrator")
+    assert "[switch]$DryRun" in code and "[switch]$Rollback" in code
+    for forbidden in ("Unregister-ScheduledTask", "Start-ScheduledTask", "Stop-ScheduledTask", "Stop-Process",
+                      "Restart-Service", "shutdown", "schtasks"):
+        assert forbidden not in code
+    body = _function(code, "Rename-Job")
+    export = body.index("Export-ScheduledTask -TaskName $old")
+    register = body.index("Register-ScheduledTask -TaskName $new -Xml")
+    compare = body.index("Get-TaskDefinition $new")
+    disable_old = body.index("Disable-ScheduledTask -TaskName $old")
+    assert export < register < compare < disable_old
+    # ungleich: neue Aufgabe deaktivieren, alte bleibt, Abbruch
+    mismatch = body[compare:disable_old]
+    assert "Disable-ScheduledTask -TaskName $new" in mismatch and "throw " in mismatch
+    definition = _function(code, "Get-TaskDefinition")
+    for node in ("Principals", "Triggers", "Actions"):
+        assert node in definition
+    rollback = _function(code, "Undo-Job")
+    assert rollback.index("Enable-ScheduledTask -TaskName $old") < rollback.index("Disable-ScheduledTask -TaskName $new")
+    # laufendes Update: vor jeder Aenderung abbrechen
+    main = code[code.index("\ntry {"):]
+    assert main.index("Test-UpdateRunning") < main.index("Undo-Job $job") and main.index("Test-UpdateRunning") < main.index("Rename-Job $job")
+
+
+@pytest.mark.feature("VPS-08")
+def test_powershell_skripte_sind_syntaktisch_gueltig():
+    """Ein Syntaxfehler in tunnel_watchdog.ps1 stoppte auf dem VPS die Selbstheilung. Laeuft in CI (pwsh)."""
+    shell = shutil.which("pwsh") or shutil.which("powershell")
+    if shell is None:
+        pytest.skip("pwsh nicht installiert")
+    scripts = sorted(Path(WORKER_ROOT, "ops/windows").glob("*.ps1")) + [Path(WORKER_ROOT, "cleanup_old_instances.ps1")]
+    command = (
+        "$bad = @(); foreach ($f in ($env:PS_FILES -split [IO.Path]::PathSeparator)) { "
+        "$tokens = $null; $errors = $null; "
+        "[void][System.Management.Automation.Language.Parser]::ParseFile($f, [ref]$tokens, [ref]$errors); "
+        "foreach ($e in $errors) { $bad += \"$($f):$($e.Extent.StartLineNumber) $($e.Message)\" } }; "
+        "$bad; if ($bad.Count) { exit 1 }"
+    )
+    env = {**os.environ, "PS_FILES": os.pathsep.join(str(s) for s in scripts)}
+    res = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", command],
+                         capture_output=True, text=True, env=env, timeout=120)
+    assert res.returncode == 0, res.stdout + res.stderr

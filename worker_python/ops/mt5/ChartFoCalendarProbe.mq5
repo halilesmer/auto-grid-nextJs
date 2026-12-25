@@ -1,8 +1,8 @@
 //+------------------------------------------------------------------+
-//| AutoGridCalendarProbe.mq5  (NWS-Probe, plan 1107-A16 S1a)        |
+//| ChartFoCalendarProbe.mq5  (NWS-Probe, plan 1107-A16 S1a)        |
 //| Einmaliger Test: liefert der MT5-Wirtschaftskalender dieses      |
 //| Terminals Daten, und laeuft er in einem Dienst (service)?        |
-//| Schreibt Common\Files\autogrid_calendar_probe.json:              |
+//| Schreibt Common\Files\chartfo_calendar_probe.json:              |
 //|  - Kopf: Server, Zeiten (Server/GMT/lokal), Anzahl, Fehlercodes  |
 //|  - Ereignisse [jetzt-24h, jetzt+7d] mit Titel, Land, Waehrung,   |
 //|    Wichtigkeit, Zeit (Serverzeit), actual/forecast/prev/revised, |
@@ -17,7 +17,7 @@
 #property service
 #property strict
 
-input string FileName = "autogrid_calendar_probe.json";
+input string FileName = "chartfo_calendar_probe.json";
 
 string Q(const string s)
   {
@@ -51,7 +51,7 @@ void OnStart()
    int h = FileOpen(FileName, FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON);
    if(h == INVALID_HANDLE)
      {
-      Print("AutoGridCalendarProbe: Datei nicht zu oeffnen, Fehler ", GetLastError());
+      Print("ChartFoCalendarProbe: Datei nicht zu oeffnen, Fehler ", GetLastError());
       return;
      }
 
@@ -127,7 +127,7 @@ void OnStart()
                       ",\"last_count\":" + IntegerToString(last_count) +
                       ",\"change_id\":" + IntegerToString((long)change_id) + "}");
    FileClose(h);
-   Print("AutoGridCalendarProbe: ", written, "/", total, " Ereignisse, change_id ", change_id,
+   Print("ChartFoCalendarProbe: ", written, "/", total, " Ereignisse, change_id ", change_id,
          ", Fehler history=", err_history, " last=", err_last,
          " nach Common\\Files\\", FileName, " geschrieben.");
   }

@@ -13,7 +13,7 @@ type TFn = (key: MessageKey, params?: Record<string, string | number>) => string
 // Aufgabe läuft alle 5 min; deutlich älter = deaktiviert, keine Sitzung oder Skriptfehler
 const SELF_HEAL_STALE_MINUTES = 15;
 
-// Tunnel-Watchdog (AutoGrid-Tunnel): eingerichtet? prüft er noch? letzte Prüfung ok oder wie oft in Folge fehlgeschlagen?
+// Tunnel-Watchdog (Aufgabe ChartFo-Tunnel): eingerichtet? prüft er noch? letzte Prüfung ok oder wie oft in Folge fehlgeschlagen?
 export function selfHealState(status: VpsStatus, t: TFn): string {
   if (!status.tasks.tunnel?.exists) return t('vps.tile.selfHeal.missing');
   const wd = status.tunnel_watchdog;

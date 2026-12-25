@@ -33,7 +33,7 @@ function isBotOrMt5(p: VpsElevatedProcess) {
 }
 
 /**
- * Warnung, wenn AutoGrid-Prozesse auf dem VPS mit Administratorrechten laufen (alte Aufgabe mit
+ * Warnung, wenn ChartFo-Prozesse auf dem VPS mit Administratorrechten laufen (alte Aufgabe mit
  * „höchsten Rechten“, start.bat per „Als Administrator ausführen“). Der normale Worker kann sie
  * weder sehen noch beenden: alte Neustart-Schleifen laufen neben den neuen weiter und starten
  * Worker/Bots wieder mit Adminrechten. Nur vps.ps1 (per SSH erhöht) kann sie beenden.

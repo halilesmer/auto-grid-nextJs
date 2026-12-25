@@ -1,4 +1,4 @@
-"""NWS-01: Wirtschaftskalender aus der MQL5-Dienstdatei (autogrid_calendar.json)."""
+"""NWS-01: Wirtschaftskalender aus der MQL5-Dienstdatei (chartfo_calendar_<lang>.json, alter Name chartfo_calendar_<lang>.json)."""
 import json
 import os
 
@@ -39,8 +39,8 @@ def with_lang(lang, titles=None, **head):
     return doc
 
 
-def put(directory, lang, doc, age=0):
-    path = directory / f"autogrid_calendar_{lang}.json"
+def put(directory, lang, doc, age=0, prefix="chartfo"):
+    path = directory / f"{prefix}_calendar_{lang}.json"
     path.write_text(json.dumps(doc), encoding="utf-8")
     if age:
         t = os.path.getmtime(path) - age
@@ -79,7 +79,7 @@ def test_filter(cal):
 
 @pytest.mark.feature("NWS-01")
 def test_stale_nach_fuenf_minuten(cal):
-    now = os.path.getmtime(cal / "autogrid_calendar_de.json")
+    now = os.path.getmtime(cal / "chartfo_calendar_de.json")
     assert ec.load_events(cal, now=now + 60)["stale"] is False
     assert ec.load_events(cal, now=now + 301)["stale"] is True
 
@@ -131,7 +131,7 @@ def test_alle_dateien_bayat_stale_true(tmp_path):
 def test_datei_ohne_lang_feld_zaehlt_nicht(tmp_path):
     probe = json.loads(json.dumps(DOC))
     probe["events"][0]["title"] = "Probe-Titel"
-    (tmp_path / "autogrid_calendar_probe.json").write_text(json.dumps(probe), encoding="utf-8")
+    (tmp_path / "chartfo_calendar_probe.json").write_text(json.dumps(probe), encoding="utf-8")
     put(tmp_path, "de", with_lang("de"))
     res = ec.load_events(tmp_path)
     assert res["languages"] == ["de"]
@@ -143,7 +143,7 @@ def test_cp1252_und_steuerzeichen(tmp_path):
     doc = with_lang("de")
     doc["events"][0]["title"] = "Erstanträge\nauf Hilfe"
     text = json.dumps(doc, ensure_ascii=False).replace("\\n", "\n")  # rohes Zeilenende im String
-    (tmp_path / "autogrid_calendar_de.json").write_bytes(text.encode("cp1252"))
+    (tmp_path / "chartfo_calendar_de.json").write_bytes(text.encode("cp1252"))
     res = ec.load_events(tmp_path)
     assert res["available"]
     assert any(e["title"] == "Erstanträge\nauf Hilfe" for e in res["events"])
@@ -153,5 +153,34 @@ def test_cp1252_und_steuerzeichen(tmp_path):
 def test_datei_fehlt_oder_kaputt(tmp_path):
     assert ec.load_events(tmp_path / "nein") == {
         "events": [], "languages": [], "stale": True, "available": False, "source": "mt5", "generated_at": None}
-    (tmp_path / "autogrid_calendar_de.json").write_text("{halb", encoding="utf-8")
+    (tmp_path / "chartfo_calendar_de.json").write_text("{halb", encoding="utf-8")
     assert ec.load_events(tmp_path)["available"] is False
+
+
+@pytest.mark.feature("NWS-01")
+@pytest.mark.parametrize("prefix", ["chartfo", "autogrid"])
+def test_alter_und_neuer_dateiname_werden_allein_gelesen(tmp_path, prefix):
+    put(tmp_path, "de", with_lang("de"), prefix=prefix)
+    res = ec.load_events(tmp_path)
+    assert res["available"] and [e["id"] for e in res["events"]] == [2, 1, 3]
+
+
+@pytest.mark.feature("NWS-01")
+@pytest.mark.parametrize("newer, older", [("chartfo", "autogrid"), ("autogrid", "chartfo")])
+def test_beide_namen_einer_sprache_nur_die_neueste_zaehlt(tmp_path, newer, older):
+    stale = with_lang("de", {1: "alter Titel"})
+    stale["events"].append({**stale["events"][0], "value_id": 99, "title": "nur alt"})
+    put(tmp_path, "de", stale, age=60, prefix=older)
+    put(tmp_path, "de", with_lang("de"), prefix=newer)
+    res = ec.load_events(tmp_path)
+    assert [e["id"] for e in res["events"]] == [2, 1, 3]
+    assert res["languages"] == ["de"]
+    assert {e["id"]: e["titles"] for e in res["events"]}[1] == {"de": "CPI m/m"}
+
+
+@pytest.mark.feature("NWS-01")
+def test_umgebung_neuer_name_vor_altem(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTOGRID_CALENDAR_DIR", str(tmp_path / "alt"))
+    assert ec.default_dir() == tmp_path / "alt"
+    monkeypatch.setenv("CHARTFO_CALENDAR_DIR", str(tmp_path / "neu"))
+    assert ec.default_dir() == tmp_path / "neu"

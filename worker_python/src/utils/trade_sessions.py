@@ -1,8 +1,8 @@
 """Brokerin haftalık işlem seansları (BKT-21): MQL5 betiğinin yazdığı dosyadan okunur.
 
 MT5 Python API'si seans bilgisi vermez (SymbolInfoSessionTrade yalnız MQL5'te var). Bu yüzden
-`ops/mt5/AutoGridTradeSessions.mq5` bir kez çalıştırılır ve ortak `Files` klasörüne
-`autogrid_trade_sessions.json` yazar. Dosya yoksa ya da geçersizse `None` döner; backtest o zaman
+`ops/mt5/ChartFoTradeSessions.mq5` bir kez çalıştırılır ve ortak `Files` klasörüne
+`chartfo_trade_sessions.json` yazar (yoksa eski `autogrid_trade_sessions.json` okunur). Dosya yoksa ya da geçersizse `None` döner; backtest o zaman
 seansı bilmeden, eskisi gibi çalışır.
 
 Biçim: {"version": 1, "server": "...", "symbols": {"XAUUSD": [[[from_s, to_s], ...] x 7]}}
@@ -13,8 +13,10 @@ import logging
 import os
 from pathlib import Path
 
-FILE_NAME = "autogrid_trade_sessions.json"
-ENV_FILE = "AUTOGRID_TRADE_SESSIONS_FILE"
+FILE_NAME = "chartfo_trade_sessions.json"
+FILE_NAME_OLD = "autogrid_trade_sessions.json"
+ENV_FILE = "CHARTFO_TRADE_SESSIONS_FILE"
+ENV_FILE_OLD = "AUTOGRID_TRADE_SESSIONS_FILE"
 DAY_SECONDS = 86400
 
 log = logging.getLogger(__name__)
@@ -31,12 +33,14 @@ def reset_cache() -> None:
 
 def default_path() -> Path | None:
     """Ortam değişkeni, yoksa %APPDATA%\\MetaQuotes\\Terminal\\Common\\Files; ikisi de yoksa None."""
-    env = os.environ.get(ENV_FILE)
+    env = os.environ.get(ENV_FILE) or os.environ.get(ENV_FILE_OLD)
     if env:
         return Path(env)
     appdata = os.environ.get("APPDATA")
     if appdata:
-        return Path(appdata) / "MetaQuotes" / "Terminal" / "Common" / "Files" / FILE_NAME
+        files = Path(appdata) / "MetaQuotes" / "Terminal" / "Common" / "Files"
+        new, old = files / FILE_NAME, files / FILE_NAME_OLD
+        return old if old.exists() and not new.exists() else new
     return None
 
 

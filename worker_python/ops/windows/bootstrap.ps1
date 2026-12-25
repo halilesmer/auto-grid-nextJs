@@ -64,7 +64,7 @@ function Test-RealCommand($name) {
 $ScriptDir = $PSScriptRoot
 if (-not $ScriptDir) {
     Step 'Begleitskripte herunterladen (per "irm | iex" gestartet)'
-    $ScriptDir = Join-Path $env:TEMP 'autogrid-bootstrap-scripts'
+    $ScriptDir = Join-Path $env:TEMP 'chartfo-bootstrap-scripts'
     New-Item -ItemType Directory -Force -Path $ScriptDir | Out-Null
     $rawBase = 'https://raw.githubusercontent.com/halilesmer/auto-grid-nextJs/main/worker_python/ops/windows'
     foreach ($file in @('bootstrap-user.ps1', 'setup_vps.ps1', 'connect-link.ps1')) {
@@ -140,14 +140,14 @@ if ($vcInstalled) {
 Step 'Repo, Python-Umgebung, API-Schluessel (als normaler Benutzer, das dauert etwas)'
 $account = "$env:USERDOMAIN\$User"
 
-$resultFile = Join-Path $env:TEMP "autogrid-bootstrap-result-$([guid]::NewGuid().ToString('N')).json"
+$resultFile = Join-Path $env:TEMP "chartfo-bootstrap-result-$([guid]::NewGuid().ToString('N')).json"
 Remove-Item $resultFile -Force -ErrorAction SilentlyContinue
 
 if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) {
     throw "Keine angemeldete Desktop-Sitzung fuer $account gefunden - per RDP anmelden und erneut ausfuehren."
 }
 
-$taskName = 'AutoGrid-Bootstrap'
+$taskName = 'ChartFo-Bootstrap'
 $principal = New-ScheduledTaskPrincipal -UserId $account -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew
@@ -181,8 +181,8 @@ if ($SkipAutoLogon) { $setupArgs += '-SkipAutoLogon' }
 & (Join-Path $ScriptDir 'setup_vps.ps1') @setupArgs
 
 # --------------------------------------------------------------------------- 6. Worker starten
-Step 'Worker starten (Aufgabe AutoGrid-Start)'
-Start-ScheduledTask -TaskName 'AutoGrid-Start'
+Step 'Worker starten (Aufgabe ChartFo-Start)'
+Start-ScheduledTask -TaskName 'ChartFo-Start'
 
 $workerKey = [Environment]::GetEnvironmentVariable('WORKER_API_KEY', 'User')
 $workerUp = $false
