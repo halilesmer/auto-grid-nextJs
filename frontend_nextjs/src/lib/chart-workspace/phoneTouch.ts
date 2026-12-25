@@ -40,14 +40,16 @@ export class PhoneTouch {
   /** Das Fadenkreuz stand schon, als der Finger kam: ein kurzer Tipp schließt nur */
   private wasOpen = false;
   private menuTried = false;
+  /** Der Finger liegt auf einer gewählten Zeichnung und kann sie ziehen: dort öffnet kein Fadenkreuz */
+  private grip = false;
   private last: { at: TouchPoint; time: number; kind: TouchKind } | null = null;
 
   /** Ein Finger drückt, und noch ist offen, was daraus wird */
   get pressing() { return this.step === 'press'; }
 
-  down(at: TouchPoint, time: number, kind: TouchKind) {
+  down(at: TouchPoint, time: number, kind: TouchKind, grip = false) {
     this.step = 'press'; this.start = at; this.since = time; this.kind = kind;
-    this.wasOpen = this.crosshair; this.menuTried = false;
+    this.wasOpen = this.crosshair; this.menuTried = false; this.grip = grip;
   }
 
   /** Ein zweiter Finger: zoomen, sonst nichts */
@@ -70,7 +72,7 @@ export class PhoneTouch {
       this.menuTried = true; this.last = null;
       return [{ type: 'menu', at: this.start, kind: this.kind }];
     }
-    if (held >= CROSSHAIR_MS && this.kind === 'chart' && !this.crosshair) {
+    if (held >= CROSSHAIR_MS && this.kind === 'chart' && !this.crosshair && !this.grip) {
       this.crosshair = true; this.last = null;
       return [{ type: 'open', at: this.start }];
     }

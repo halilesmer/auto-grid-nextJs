@@ -30,6 +30,19 @@ test('Basılı tutma: 240 ms’de imleç, 500 ms’de menü; menü açılınca i
   expect(m.crosshair).toBe(false);
 });
 
+test('Seçili çizimin üstünde imleç açılmaz: beklenip kaydırılınca çizim sürüklenir, 500 ms’de menü gelir', TAG, () => {
+  const m = new PhoneTouch();
+  m.down(A, 0, 'chart', true);
+  expect(kinds(m.tick(300))).toEqual([]);
+  expect(kinds(m.move(at(20)))).toEqual(['pan']);
+  m.up(400);
+  m.down(A, 1000, 'chart', true);
+  expect(kinds(m.tick(1500))).toEqual(['menu']);
+  // Sonraki dokunuş yeniden sıradan
+  m.menuDone(true); m.up(1600); m.down(A, 3000, 'chart');
+  expect(kinds(m.tick(3250))).toEqual(['open']);
+});
+
 test('Menü açılmadıysa (ayar kapalı) imleç açık kalır ve parmağı izler', TAG, () => {
   const m = new PhoneTouch();
   m.down(A, 0, 'chart'); m.tick(240); m.tick(500);

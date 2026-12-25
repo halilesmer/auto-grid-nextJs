@@ -51,9 +51,15 @@ export function FavoriteFlag({ symbol, active, onToggle }: { symbol: string; act
   );
 }
 
-/** Listeneintrag mit Alarm-Menü: Rechtsklick, auf dem Telefon Langdruck (UI-39) */
-function AlarmRow({ onMenu, touch, children }: { onMenu: (event: MouseEvent) => void; touch: boolean; children: ReactNode }) {
-  return <div className={cn('flex items-center gap-1.5', touch && 'select-none [-webkit-touch-callout:none]')} {...useLongPress(onMenu, touch)}>{children}</div>;
+/** Listeneintrag mit Alarm-Menü: Rechtsklick auf die erste Zeile; auf dem Telefon Langdruck auf den ganzen Eintrag (UI-39) */
+function AlarmRow({ onMenu, touch, description, children }: { onMenu: (event: MouseEvent) => void; touch: boolean; description?: string; children: ReactNode }) {
+  const menu = useLongPress(onMenu, touch);
+  return (
+    <div className={cn('flex flex-col', touch && 'select-none [-webkit-touch-callout:none]')} {...(touch ? menu : {})}>
+      <div className="flex items-center gap-1.5" onContextMenu={touch ? undefined : menu.onContextMenu}>{children}</div>
+      {description && <span className="line-clamp-1 text-[10px] text-muted-foreground">{description}</span>}
+    </div>
+  );
 }
 
 /** Eigene Suche statt SymbolAutoComplete (geteilt, ohne Platz für die Fahne): übernommen wird nur ein Listeneintrag, Abbruch stellt das Produkt wieder her. */
@@ -102,20 +108,17 @@ function SymbolSearch({ value, details, favorites, onChange, onRestore, onAlarmM
           commit(text);
         }}
         renderItem={(s) => (
-          <div className="flex flex-col">
-            <AlarmRow onMenu={(e) => onAlarmMenu(s.name, e)} touch={phone}>
-              <span className="font-mono text-xs font-semibold text-foreground">{s.name}</span>
-              {hasAlarm(s.name) && (
-                <Tooltip content={t('formation.alarm.own.badge.hint')} role="presentation">
-                  <span role="img" aria-label={t('formation.alarm.own.badge')} data-testid="symbol-row-alarm">
-                    <Bell size={11} className="text-primary" />
-                  </span>
-                </Tooltip>
-              )}
-              <FavoriteFlag symbol={s.name} active={favorites.isFavorite(s.name)} onToggle={() => favorites.toggle(s.name)} />
-            </AlarmRow>
-            {s.description && <span className="line-clamp-1 text-[10px] text-muted-foreground">{s.description}</span>}
-          </div>
+          <AlarmRow onMenu={(e) => onAlarmMenu(s.name, e)} touch={phone} description={s.description}>
+            <span className="font-mono text-xs font-semibold text-foreground">{s.name}</span>
+            {hasAlarm(s.name) && (
+              <Tooltip content={t('formation.alarm.own.badge.hint')} role="presentation">
+                <span role="img" aria-label={t('formation.alarm.own.badge')} data-testid="symbol-row-alarm">
+                  <Bell size={11} className="text-primary" />
+                </span>
+              </Tooltip>
+            )}
+            <FavoriteFlag symbol={s.name} active={favorites.isFavorite(s.name)} onToggle={() => favorites.toggle(s.name)} />
+          </AlarmRow>
         )}
         showEmpty={query.length > 0 && Object.keys(details).length > 0}
         emptyMessage={t('zone.symbol.empty')}

@@ -23,6 +23,7 @@ import { canvasColor, dashOf, type FormationLineRole, type FormationStyle } from
 import type { EntrySettings } from '@/lib/formation/entrySettings';
 import { MARK_OF_ROLE, type EntryMark } from '@/lib/formation/entryOptions';
 import { lineMenuAllows } from '@/lib/chart-workspace/lineMenu';
+import { isFinger } from '@/components/chart-workspace/touchEvents';
 import { nearestFormationLine } from '@/lib/formation/lineHit';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { usePhoneFrameStore } from '@/store/usePhoneFrameStore';
@@ -509,7 +510,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
   const [mouse, setMouse] = useState(false);
   useEffect(() => {
     if (!phoneFrame) return;
-    const onPointer = (e: PointerEvent) => setMouse(e.pointerType === 'mouse');
+    const onPointer = (e: PointerEvent) => setMouse(!isFinger(e));
     window.addEventListener('pointermove', onPointer, true);
     window.addEventListener('pointerdown', onPointer, true);
     return () => { window.removeEventListener('pointermove', onPointer, true); window.removeEventListener('pointerdown', onPointer, true); };

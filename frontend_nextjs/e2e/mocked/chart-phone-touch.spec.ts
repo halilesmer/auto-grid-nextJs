@@ -497,6 +497,23 @@ test.describe('Artı imleç', () => {
     await finger.drag(on, { x: on.x, y: on.y + 40 });
     await expect.poll(async () => (await drawings(page))[0].points[0].price).not.toBe(before);
     expect(await logical(page)).toBe(view);
+    // Erst ruhig halten, dann ziehen (genaues Verschieben): die Zeichnung geht mit, es kommt kein Fadenkreuz dazwischen
+    const from = { x: on.x, y: on.y + 40 };
+    let moved = false;
+    for (let attempt = 0; attempt < 4 && !moved; attempt++) {
+      const price = (await drawings(page))[0].points[0].price;
+      await page.waitForTimeout(500);
+      await finger.hold(from, 300);
+      const held = { row: await row(page).count(), menu: await menus(page).count() };
+      await finger.slide(from, { x: from.x, y: from.y - 40 }); await finger.up();
+      expect(held.row).toBe(0);
+      // Ausgelasteter Rechner: aus dem Halten wurde ein Langdruck; schließen und noch einmal
+      if (held.menu || await menus(page).count()) { await page.keyboard.press('Escape'); continue; }
+      await expect.poll(async () => (await drawings(page))[0].points[0].price).toBeGreaterThan(price);
+      moved = true;
+    }
+    expect(moved).toBe(true);
+    expect(await logical(page)).toBe(view);
   });
 
   test('Zwei Finger zoomen, auch bei offenem Kreuz; weder Menü noch neues Kreuz', TAG, async ({ page, worker }) => {
@@ -757,6 +774,12 @@ test('Produktliste: Langdruck auf eine Zeile öffnet das Alarm-Menü des Produkt
   await expect(alarmMenu(page)).toBeVisible();
   await expect(menus(page)).toHaveCount(1);
   await page.keyboard.press('Escape');
+  // Auch die Beschreibung in der zweiten Zeile gehört zum Eintrag
+  await input.click();
+  await input.fill('XAU');
+  await finger.press(await center(option.locator('.line-clamp-1')), 620);
+  await expect(alarmMenu(page)).toBeVisible();
+  await page.keyboard.press('Escape');
   // Mehr als 10 px Weg (Liste rollen) und ein kurzer Druck öffnen es nicht
   await input.click();
   await input.fill('XAU');
@@ -878,6 +901,18 @@ test.describe('Blätter von unten (A18.2) unter dem Finger', () => {
       await page.keyboard.press('Escape');
     }
     expect(covered, 'in keiner Größe liegt das Blatt über der Karte').toBeGreaterThan(0);
+  });
+
+  test('D-Karte unter dem Blatt: Wischen im Blatt gleich nach dem Tipp öffnet kein Linienmenü', TAG, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    const finger = await openTraded(page, worker);
+    const p = await center(page.getByTestId('formation-d-tag-pill'));
+    await finger.tap(p);
+    await finger.drag(p, { x: p.x, y: p.y - 60 });
+    expect(await underSheet(page, p)).toBe(true);
+    await page.waitForTimeout(400);
+    await expect(lineMenu(page)).toHaveCount(0);
+    await expect(page.getByTestId('entered-menu')).toBeVisible();
   });
 
   test('Favoriten in der Karte: Langdruck auf eine Zeile öffnet das Alarm-Menü des Produkts; Karte und Produkt bleiben', TAG, async ({ page, worker }) => {

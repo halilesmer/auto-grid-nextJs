@@ -30,6 +30,7 @@ Third step of the plan 1224-A18 (see `2026-12-24-mobile-chart-frame.md`). A fing
 | Path of more than 10 px, second finger, cancel | No menu, no crosshair, no tap. |
 | Drag while the crosshair is open | Moves the crosshair by the same path. The chart does not move. |
 | Short tap while the crosshair is open | Closes only the crosshair. |
+| Finger on a selected drawing | It drags the drawing, also after a rest. No crosshair. After 500 ms the menu. |
 | Tool active | The touch goes to the tool. No menu, no crosshair. |
 
 ## Solution
@@ -60,6 +61,10 @@ Third step of the plan 1224-A18 (see `2026-12-24-mobile-chart-frame.md`). A fing
 | Two fingers on the product list opened the alarm menu. | A second finger stops the long press. | yes |
 | No test did a zoom with two fingers while the crosshair was open. | The code was correct. The test does it now. | yes |
 | One tap on the D ring and one on the D card counted as a double tap. | The two taps must have the same element. | no |
+| A finger that rested on a selected drawing and then moved dragged the crosshair, not the drawing. | No crosshair opens on a selected drawing (in the area of a Fibonacci it does). | yes |
+| A pen on an Android phone had neither the menus of the browser nor those of the controller. | On Android a pen counts as a finger. | no |
+| A swipe on the sheet immediately after a tap on the D card opened the line menu. | More than 10 px or 500 ms is not a second tap. | yes |
+| A long press on the description of a product did nothing. | On the phone the full entry counts. | yes |
 | A cancelled second tap on a sheet above the D card stayed stored. | `touchcancel` clears it. | no |
 
 ## With the bottom sheets (PR 914) and the slanted arrows (PR 913)
@@ -82,4 +87,5 @@ Third step of the plan 1224-A18 (see `2026-12-24-mobile-chart-frame.md`). A fing
 - `chart-trend-menu.spec.ts`, "Bei aktivem Zeichenwerkzeug öffnet kein Menü", also fails on the code before this change when the computer is busy (3 of 8; 12 of 12 pass on a quiet computer, before and after this change). This change does not correct it.
 
 ## Open
+- A pen on an Android phone: not tested, the browser of the tests cannot send it.
 - Real iPhone and Android: not tested. WebKit was not measured. The manual checks are in the catalog (UI-39).

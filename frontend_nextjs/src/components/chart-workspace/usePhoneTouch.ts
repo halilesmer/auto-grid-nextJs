@@ -5,9 +5,9 @@ import { CrosshairMode, type MouseEventParams, type Time } from 'lightweight-cha
 import type { DrawingManager } from 'lightweight-charts-drawing';
 import { TREND_PATH_ID } from '@/components/analysis/chart/primitives';
 import { drawingDistance, drawingUnder } from '@/lib/chart-workspace/fibHit';
-import { CROSSHAIR_MS, LONG_PRESS_MS, PhoneTouch, type TouchCommand, type TouchKind, type TouchPoint } from '@/lib/chart-workspace/phoneTouch';
+import { CROSSHAIR_MS, LONG_PRESS_MS, PhoneTouch, SLOP_PX, type TouchCommand, type TouchKind, type TouchPoint } from '@/lib/chart-workspace/phoneTouch';
 import { nearestFormationLine } from '@/lib/formation/lineHit';
-import { CHART_DOUBLE_TAP_EVENT, TOUCH_ATTRIBUTE } from './touchEvents';
+import { CHART_DOUBLE_TAP_EVENT, TOUCH_ATTRIBUTE, isFinger } from './touchEvents';
 import type { ChartBinding } from './runtime';
 
 /** Offenes Fadenkreuz: Ort ab der linken oberen Ecke des Charts, Bereich unter ihm und die Zeit der Kerze (null: dort ist keine) */
@@ -54,8 +54,8 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
     let param: MouseEventParams<Time> | null = null;
     let fingers = 0, touchEndAt = -Infinity, sending = false;
     let start: TouchPoint = { x: 0, y: 0 }, kind: TouchKind | null = null, target: Element | null = null, pointerId = 0;
-    let heldDrawing = false, replayed = false, menuOpened = false;
-    let lastOwn: Element | null = null, firstOwn: Element | null = null, stolen: Element | null = null;
+    let heldDrawing = false, grip = false, replayed = false, menuOpened = false;
+    let lastOwn: Element | null = null, firstOwn: Element | null = null, stolen: Element | null = null, stolenAt = 0;
     let highlighted: string | null = null;
     let timers: number[] = [];
 
@@ -264,7 +264,7 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
     };
     const onPointerDown = (e: PointerEvent) => {
       if (sending) return;
-      if (e.pointerType !== 'touch') { host.removeAttribute(TOUCH_ATTRIBUTE); kind = null; return; }
+      if (!isFinger(e)) { host.removeAttribute(TOUCH_ATTRIBUTE); kind = null; return; }
       // Der erste Finger auf dem Chart, auch wenn ein anderer schon auf einer Taste liegt
       if (!e.isPrimary && fingers) { if (kind && kind !== 'tool') e.stopPropagation(); return; }
       pointerId = e.pointerId;
@@ -273,11 +273,13 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
       if (!kind || kind === 'tool') return;
       const under = kind === 'chart' ? drawingUnder(manager.current, panePoint(start)) : null;
       heldDrawing = !touch.crosshair && under !== null && !!manager.current?.selection().includes(under);
+      // Nur auf der Zeichnung selbst; in der Fläche eines Fibonacci öffnet das Fadenkreuz wie überall
+      grip = heldDrawing && drawingDistance(manager.current, panePoint(start)) !== null;
       // Zeichnungen bekommen den Druck erst, wenn feststeht, dass er ein Tipp oder ein Ziehen ist: ein Langdruck ließe sonst die Auswahl fallen
       if (kind === 'chart' || touch.crosshair || secondOwn(e.timeStamp)) hidePress(e);
     };
     const onPointerMove = (e: PointerEvent) => {
-      if (sending || e.pointerType !== 'touch' || !kind || kind === 'tool') return;
+      if (sending || !isFinger(e) || !kind || kind === 'tool') return;
       if (touch.crosshair || menuOpened) e.stopPropagation();
     };
     const onTouchStart = (e: TouchEvent) => {
@@ -286,11 +288,11 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
       if (!kind) return;
       if (fingers > 1) { stopTimers(); touch.pinch(); return; }
       crossStart = cross;
-      touch.down(start, e.timeStamp, kind);
+      touch.down(start, e.timeStamp, kind, grip);
       const el = target;
       // Verschwindet das Element unter dem Finger (neu gezeichnet), erreicht sein `touchend` die Fläche nicht mehr
       if (kind === 'own') el?.addEventListener('touchend', (end) => { if (!surface.contains(el)) onTouchEnd(end as TouchEvent); }, { once: true, passive: false });
-      if (kind === 'tool' || touch.crosshair) {
+      if (kind === 'tool' || touch.crosshair || grip) {
         // Der Chart sieht diese Berührung nicht: er schöbe sich oder öffnete sein eigenes Kreuz. Ohne Vorgabe des Browsers folgt auch kein Klick
         e.stopPropagation(); e.preventDefault();
       }
@@ -344,14 +346,16 @@ export function usePhoneTouch(binding: ChartBinding | null, manager: RefObject<D
     const onWindowStart = (e: TouchEvent) => {
       const f = e.touches[0];
       if (e.touches.length > 1 || !lastOwn?.isConnected || surface.contains(e.target as Node) || !touch.secondTap({ x: f.clientX, y: f.clientY }, e.timeStamp, 'own')) return;
-      stolen = lastOwn; start = { x: f.clientX, y: f.clientY };
+      stolen = lastOwn; stolenAt = e.timeStamp; start = { x: f.clientX, y: f.clientY };
       e.preventDefault(); e.stopImmediatePropagation();
     };
     const onWindowEnd = (e: TouchEvent) => {
       if (!stolen) return;
-      const el = stolen;
+      const el = stolen, f = e.changedTouches[0];
       stolen = null; touch.forgetTap();
       e.preventDefault(); e.stopImmediatePropagation();
+      // Gewischt oder gehalten: das galt dem Blatt und ist kein zweiter Tipp
+      if (Math.hypot(f.clientX - start.x, f.clientY - start.y) > SLOP_PX || e.timeStamp - stolenAt >= LONG_PRESS_MS) return;
       // Ein Druck neben das Blatt schließt es
       dispatch(surface, new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
       dispatch(el, click('dblclick', start));
