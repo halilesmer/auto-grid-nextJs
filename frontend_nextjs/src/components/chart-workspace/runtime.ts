@@ -10,6 +10,7 @@ import { aggregateIndicatorBars, calculateIndicator, isOscillator, SYSTEM_RSI_ID
 import { orderPanes, presentPanes, type SystemPaneId } from '@/lib/chart-workspace/paneOrder';
 import { valueAtTime } from '@/lib/chart-workspace/hover';
 import type { Appearance } from '@/lib/chart-workspace/settings';
+import { usePhoneFrameStore } from '@/store/usePhoneFrameStore';
 
 /** Stored indicator color for the canvas: `var(--muted-foreground)` (gray swatch) becomes the theme's real color; '' stays '' (role color) */
 export const ownColor = (color: string) => canvasColor(color, name => (typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue(name)));
@@ -200,6 +201,10 @@ const COLLAPSED_PANE_PX = 32;
 const OSCILLATOR_PANE_PART = 0.4;
 /** On a small screen the oscillator panes give way, so the price pane keeps this height (UI-12). */
 const MIN_PRICE_PANE_PX = 150;
+/** Phone layout (UI-39): an open oscillator pane stays higher than a collapsed one; in landscape the price pane gives way. */
+const PHONE_MIN_OSC_PX = 36;
+/** Phone layout: the oscillator minimum only applies while the price pane keeps this height */
+const PHONE_MIN_PRICE_PANE_PX = 100;
 /** Height of the time axis below the last pane */
 const TIME_AXIS_PX = 28;
 /** Ratio against 1 for the other panes; the chart keeps its own minimum pane height. */
@@ -555,6 +560,8 @@ export class IndicatorRenderer {
     const savedSum = [...saved].reduce((sum, [index, part]) => collapsed.has(index) ? sum : sum + part, 0);
     let part = OSCILLATOR_PANE_PART;
     if (room > MIN_PRICE_PANE_PX && open.length && room / (1 + savedSum + part * open.length) < MIN_PRICE_PANE_PX) part = Math.max(0.05, (room / MIN_PRICE_PANE_PX - 1 - savedSum) / open.length);
+    // Read from the store: the phone frame is on the screen only on /chart at phone size; tablet and desktop do not change
+    if (usePhoneFrameStore.getState().mounted && (room - open.length * PHONE_MIN_OSC_PX) / (1 + savedSum) >= PHONE_MIN_PRICE_PANE_PX) part = Math.max(part, PHONE_MIN_OSC_PX / ((room - open.length * PHONE_MIN_OSC_PX) / (1 + savedSum)));
     for (const index of open) panes[index].setStretchFactor(base * part);
     for (const [index, value] of saved) if (!collapsed.has(index)) panes[index].setStretchFactor(base * value);
   }

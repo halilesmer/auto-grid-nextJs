@@ -124,7 +124,7 @@ function SymbolSearch({ value, details, favorites, onChange, onRestore, onAlarmM
         emptyMessage={t('zone.symbol.empty')}
         placeholder={t('zone.symbol.placeholder')}
         aria-label={t('formation.symbol')}
-        className={cn(phone ? cn(phoneTrigger, 'pl-2! pr-6!') : cn(flatTrigger, 'rounded-full! bg-accent! pl-3! pr-7!'), 'font-mono font-semibold placeholder:font-sans placeholder:font-normal')}
+        className={cn(phone ? cn(phoneTrigger, 'pl-2! pr-6! max-[379px]:pl-1! max-[379px]:pr-4!') : cn(flatTrigger, 'rounded-full! bg-accent! pl-3! pr-7!'), 'font-mono font-semibold placeholder:font-sans placeholder:font-normal')}
       />
     </>
   );
@@ -207,7 +207,7 @@ export function FormationAccountSelect({ accounts, value, onChange, className, l
     );
   }
   return (
-    <Tooltip content={t('account.label.hint')} className={phone ? cn('min-w-0', value ? 'w-[72px] shrink-0 short:min-[640px]:w-32' : 'flex-1') : cn('min-w-0 flex-1 lg:w-44 lg:flex-none', className)}>
+    <Tooltip content={t('account.label.hint')} className={phone ? cn('min-w-0', value ? 'w-[72px] shrink-0 max-[379px]:w-16 short:min-[640px]:w-32' : 'flex-1') : cn('min-w-0 flex-1 lg:w-44 lg:flex-none', className)}>
       <div className="relative flex w-full min-w-0 items-center gap-1">
         <div className="min-w-0 flex-1">
           <Combobox

@@ -1,7 +1,9 @@
 'use client';
 
-import type { RefObject } from 'react';
+import type { CSSProperties, RefObject } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { PHONE_SHEET, PHONE_SHEET_BODY, PhoneSheetHeader, onWidthChange, sheetContainer, useCloseOnOutsidePress, usePhoneSheet, useSheetFocus } from '@/components/ui/phone-sheet';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT, type MessageKey } from '@/i18n';
 import type { ContextTimeframe } from '@/lib/formation/params';
@@ -111,9 +113,11 @@ export function FormationStripCard({ symbol, rows, totals, onPick, onClose, anch
   anchorRef: RefObject<HTMLElement | null>;
 }) {
   const t = useT();
+  const phone = usePhoneSheet();
   const cardRef = useRef<HTMLElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
+    if (phone) return;
     const place = () => {
       const a = anchorRef.current?.getBoundingClientRect();
       const w = cardRef.current?.offsetWidth ?? 0;
@@ -124,8 +128,18 @@ export function FormationStripCard({ symbol, rows, totals, onPick, onClose, anch
     place();
     window.addEventListener('resize', place);
     return () => window.removeEventListener('resize', place);
-  }, [anchorRef, rows.length]);
+  }, [anchorRef, rows.length, phone]);
+  // Telefon-Anordnung (UI-39): Blatt von unten; X, Tipp daneben, Escape und Drehen schließen
+  useSheetFocus(phone, cardRef, () => anchorRef.current?.querySelector('button'));
   useEffect(() => {
+    if (!phone) return;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } };
+    window.addEventListener('keydown', key);
+    const offWidth = onWidthChange(onClose);
+    return () => { window.removeEventListener('keydown', key); offWidth(); };
+  }, [phone, onClose]);
+  useEffect(() => {
+    if (phone) return;
     const down = (e: PointerEvent) => {
       const n = e.target as Node;
       if (cardRef.current?.contains(n) || anchorRef.current?.contains(n)) return;
@@ -133,17 +147,22 @@ export function FormationStripCard({ symbol, rows, totals, onPick, onClose, anch
     };
     document.addEventListener('pointerdown', down);
     return () => document.removeEventListener('pointerdown', down);
-  }, [anchorRef, onClose]);
-  return (
-    <section ref={cardRef} style={pos ? { left: pos.left, top: pos.top, maxHeight: `calc(100vh - ${pos.top}px - 12px)` } : { visibility: 'hidden' }} aria-label={t('formation.strip.title', { symbol })} data-testid="formation-strip-card" className="fixed z-50 phone:z-[56] w-max max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-border bg-card text-card-foreground shadow-xl">
-      <header className="flex items-center justify-between gap-6 border-b border-border px-4 py-2">
-        <span className="text-sm"><b>{symbol}</b> <span className="text-muted-foreground">· {t('formation.strip.button')}</span></span>
+  }, [anchorRef, onClose, phone]);
+  useCloseOnOutsidePress(phone, cardRef, onClose, '[data-testid="formation-strip-button"]');
+  const title = <><b>{symbol}</b> <span className="text-muted-foreground">· {t('formation.strip.button')}</span></>;
+  let style: CSSProperties | undefined = pos ? { left: pos.left, top: pos.top, maxHeight: `calc(100vh - ${pos.top}px - 12px)` } : { visibility: 'hidden' };
+  if (phone) style = undefined;
+  const card = (
+    <section ref={cardRef} tabIndex={phone ? -1 : undefined} style={style} role={phone ? 'dialog' : undefined} aria-label={t('formation.strip.title', { symbol })} data-testid="formation-strip-card" data-phone-sheet={phone ? '' : undefined} data-phone-tools={phone ? '' : undefined} className={phone ? cn(PHONE_SHEET, 'pointer-events-auto z-[58]') : 'fixed z-50 w-max max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-border bg-card text-card-foreground shadow-xl'}>
+      {phone ? <PhoneSheetHeader title={title} closeLabel={t('formation.strip.close')} closeTestId="formation-strip-close" closeHint={t('formation.strip.close.hint')} onClose={onClose} /> : <header className="flex items-center justify-between gap-6 border-b border-border px-4 py-2">
+        <span className="text-sm">{title}</span>
         <Tooltip content={t('formation.strip.close.hint')} role="presentation">
           <button type="button" aria-label={t('formation.strip.close')} data-testid="formation-strip-close" onClick={onClose} className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
           </button>
         </Tooltip>
-      </header>
+      </header>}
+      <div className={phone ? cn(PHONE_SHEET_BODY, 'px-0 [&_[role=group]]:h-10') : 'contents'}>
       {rows.length === 0 ? (
         <p className="px-4 py-3 text-xs text-muted-foreground" data-testid="formation-strip-empty">{t('formation.strip.empty')}</p>
       ) : (
@@ -158,6 +177,8 @@ export function FormationStripCard({ symbol, rows, totals, onPick, onClose, anch
           <div className="border-t border-border px-4 py-2"><StripLegend /></div>
         </>
       )}
+      </div>
     </section>
   );
+  return phone ? createPortal(card, sheetContainer()) : card;
 }

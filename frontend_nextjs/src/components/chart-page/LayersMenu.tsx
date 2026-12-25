@@ -5,6 +5,7 @@ import { Layers } from 'lucide-react';
 import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
 import { PHONE_BUTTON, PhoneFace } from '@/components/chart-page/phone/PhoneButton';
 import { DropdownMenu } from '@/components/ui/dropdown-menu';
+import { NotInSheet } from '@/components/ui/phone-sheet';
 import { Switch } from '@/components/ui/switch';
 import { useT } from '@/i18n';
 import { contextTimeframe } from '@/hooks/useTrendPath';
@@ -49,7 +50,7 @@ export function LayersMenu({ contextKey, timeframe, rsi, modeTitle, children, fo
       triggerProps={{ 'data-testid': 'layers-button', ...(phone ? { className: PHONE_BUTTON.bar, wrapperClassName: 'w-full' } : {}) }}
     >
       <div className="grid gap-1 p-3" data-testid="layers-menu">
-        <p className="text-xs font-semibold text-foreground">{t('cw.layers')}</p>
+        <NotInSheet><p className="text-xs font-semibold text-foreground">{t('cw.layers')}</p></NotInSheet>
         <p className="mb-1 text-[11px] text-muted-foreground">{t('cw.layers.shared')}</p>
         <div className="grid gap-2.5">
           <Switch id="layer-trend" label={t('cw.layerTrend')} hint={t(trendAvailable ? 'cw.layerTrend.hint' : 'cw.trend.unavailable.hint')} checked={showTrend && trendAvailable} disabled={!trendAvailable} onChange={setShowTrend} />

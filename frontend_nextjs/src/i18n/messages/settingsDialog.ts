@@ -66,6 +66,10 @@ export default defineArea(
     'sdlg.hold.help': 'Özel değer {min}–{max} sn. Enter ya da alandan çıkış kaydeder.',
     'sdlg.hold.error': 'Geçersiz: {min}–{max} sn arasında bir sayı gir.',
     'sdlg.try': 'Üstüne gel ve dene',
+    'sdlg.try.phone': 'Dokun ve dene',
+    'sdlg.delay.desc.phone': '(i) simgesine dokununca açıklama hemen açılır; bu süre yalnız fareli ekranlarda etkilidir.',
+    'sdlg.hold.desc.phone': 'Açılan ipucu bu süre dolunca kendiliğinden kapanır. “Dokunana kadar” seçilince başka yere dokunana kadar açık kalır.',
+    'sdlg.hold.pointer.phone': 'Dokunana kadar',
     'sdlg.try.text': 'Bu bir deneme ipucudur. Gecikme ve görünme süresi ayarlarına göre açılır ve kapanır.',
 
     'sdlg.conn.status': 'Durum',
@@ -369,6 +373,10 @@ export default defineArea(
     'sdlg.hold.help': 'Custom value {min}–{max} s. Enter or leaving the field saves.',
     'sdlg.hold.error': 'Not valid: enter a number from {min} to {max} s.',
     'sdlg.try': 'Hover to try',
+    'sdlg.try.phone': 'Tap to try',
+    'sdlg.delay.desc.phone': 'Tapping the (i) icon opens a hint at once; this delay only applies to screens with a mouse.',
+    'sdlg.hold.desc.phone': 'An open hint closes by itself after this time. “Until you tap” keeps it open until you tap somewhere else.',
+    'sdlg.hold.pointer.phone': 'Until you tap',
     'sdlg.try.text': 'This is a test hint. It opens and closes with your delay and display time settings.',
 
     'sdlg.conn.status': 'Status',
@@ -672,6 +680,10 @@ export default defineArea(
     'sdlg.hold.help': 'Eigener Wert {min}–{max} s. Enter oder Verlassen des Feldes speichert.',
     'sdlg.hold.error': 'Ungültig: Zahl von {min} bis {max} s eingeben.',
     'sdlg.try': 'Darüberfahren und testen',
+    'sdlg.try.phone': 'Antippen und testen',
+    'sdlg.delay.desc.phone': 'Das Antippen des (i)-Symbols öffnet einen Hinweis sofort; diese Verzögerung gilt nur auf Bildschirmen mit Maus.',
+    'sdlg.hold.desc.phone': 'Ein offener Hinweis schließt sich nach dieser Zeit von selbst. „Bis zum Tippen“ hält ihn offen, bis du woandershin tippst.',
+    'sdlg.hold.pointer.phone': 'Bis zum Tippen',
     'sdlg.try.text': 'Das ist ein Test-Hinweis. Er geht mit deiner Verzögerung und Anzeigedauer auf und zu.',
 
     'sdlg.conn.status': 'Status',

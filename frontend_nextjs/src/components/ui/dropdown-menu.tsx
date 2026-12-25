@@ -6,7 +6,7 @@ import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { cn } from '@/lib/utils';
 import { Button, type ButtonProps } from './button';
 import { WindowControlsProvider, useMovableWindow } from './window-move';
-import { PHONE_SHEET, PHONE_SHEET_BODY, PhoneSheetHeader, PhoneSheetProvider, onWidthChange, sheetContainer, sheetRow, useInPhoneSheet, usePhoneSheet } from './phone-sheet';
+import { PHONE_SHEET, PHONE_SHEET_BODY, PhoneSheetHeader, PhoneSheetProvider, onWidthChange, sheetContainer, sheetRow, useInPhoneSheet, usePhoneSheet, useSheetFocus } from './phone-sheet';
 import { Tooltip, type HintContent } from './tooltip';
 
 const CloseContext = createContext<() => void>(() => {});
@@ -19,7 +19,7 @@ const inOtherDialog = (target: EventTarget | null, own: Element | null) => {
 };
 
 /** Das Panel selbst. Beim Schließen läuft die Ausblend-Animation (~320 ms); in dieser Zeit nimmt es keine Zeigerereignisse mehr an, sonst fängt ein schon geschlossenes Panel Klicks auf darunterliegende Bedienelemente ab (plan 1106-A4.16.2). */
-function MenuPanel({ panelRef, popover, className, children, ...rest }: { panelRef: React.RefObject<HTMLDivElement | null>; popover: boolean; className: string; children: ReactNode } & Pick<HTMLAttributes<HTMLDivElement>, 'role' | 'aria-label' | 'onPointerDown' | 'onDoubleClick'> & { 'data-phone-sheet'?: string; 'data-phone-tools'?: string }) {
+function MenuPanel({ panelRef, popover, className, children, ...rest }: { panelRef: React.RefObject<HTMLDivElement | null>; popover: boolean; className: string; children: ReactNode } & Pick<HTMLAttributes<HTMLDivElement>, 'role' | 'aria-label' | 'onPointerDown' | 'onDoubleClick'> & { 'data-phone-sheet'?: string; 'data-phone-tools'?: string; tabIndex?: number }) {
   const present = useIsPresent();
   return (
     <motion.div {...rest} ref={panelRef} data-dropdown-panel popover={popover ? 'manual' : undefined} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className={cn(className, !present && 'pointer-events-none')}>
@@ -97,6 +97,7 @@ export function DropdownMenu({
   const movable = movableId !== undefined && wide;
   const move = useMovableWindow({ elRef: panelRef, windowId: movableId, kind: 'window', active: open && movable, anchored: true });
   const movedTo = move.style.translate;
+  useSheetFocus(open && sheet, panelRef, () => ref.current?.querySelector('button'));
   // Position des verschiebbaren Panels: `translate` imperativ, wie die Randkorrektur unten (die Einblend-Animation setzt `transform`)
   useLayoutEffect(() => {
     if (movable && panelRef.current) panelRef.current.style.translate = movedTo === 'none' ? '' : movedTo;
@@ -190,7 +191,7 @@ export function DropdownMenu({
 
   const panel = <AnimatePresence>
         {open && sheet && (
-          <MenuPanel key="sheet" panelRef={panelRef} popover={false} className={cn(PHONE_SHEET, 'z-[58]')} role="dialog" aria-label={label} data-phone-sheet="" data-phone-tools="">
+          <MenuPanel key="sheet" panelRef={panelRef} popover={false} className={cn(PHONE_SHEET, 'z-[58]')} tabIndex={-1} role="dialog" aria-label={label} data-phone-sheet="" data-phone-tools="">
             <PhoneSheetHeader title={<span className="block truncate">{label.replace(/\s*▸$/, '')}</span>} onClose={() => setOpen(false)} />
             <div className={PHONE_SHEET_BODY}>
               <PhoneSheetProvider value><CloseContext.Provider value={() => setOpen(false)}>{children}</CloseContext.Provider></PhoneSheetProvider>

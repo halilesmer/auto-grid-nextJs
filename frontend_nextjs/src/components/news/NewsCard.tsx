@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { CircleAlert, Info, WifiOff } from 'lucide-react';
+import { NotInSheet } from '@/components/ui/phone-sheet';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useFormat, useT, type MessageKey } from '@/i18n';
 import {
@@ -143,7 +144,7 @@ export default function NewsCard({ nowMs, connected, derivedCurrencies, onRetry 
 
   const header = (
     <div className="flex flex-wrap items-center gap-1.5 px-2.5 pb-1.5 pt-2">
-      <b className="text-xs">{t('news.title')}</b>
+      <NotInSheet><b className="text-xs">{t('news.title')}</b></NotInSheet>
       {connected && (
         <Tooltip content={t('news.source.hint')}>
           <span tabIndex={0} className="rounded-md border border-border bg-muted px-1.5 text-[10px] leading-4 text-muted-foreground">{t('news.source')}</span>

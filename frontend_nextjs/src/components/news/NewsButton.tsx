@@ -9,7 +9,7 @@ import { useNewsCurrencies } from '@/hooks/useNewsCurrencies';
 import { isSoon, minutesUntil, nextEvent } from '@/lib/news';
 import { cn } from '@/lib/utils';
 import { useConnectionStore } from '@/store/useConnectionStore';
-import { PhoneSheetHeader } from '@/components/ui/phone-sheet';
+import { PhoneSheetHeader, PhoneSheetProvider, useSheetFocus } from '@/components/ui/phone-sheet';
 import { useNewsStore } from '@/store/useNewsStore';
 import NewsCard from './NewsCard';
 import { useDuration } from './NewsRow';
@@ -122,6 +122,8 @@ function NewsButtonInner({ inline }: { /** Telefon (UI-39): Zeile im App-Menü; 
     };
   }, [open, inline]);
 
+  useSheetFocus(open && inline, panelRef, () => wrapRef.current?.querySelector('button'));
+
   const next = connected && available && !failed ? nextEvent(events, nowMs) : null;
   const soon = !!next && isSoon(next, nowMs) && !stale;
   const dim = !connected || !available || failed || stale;
@@ -160,12 +162,13 @@ function NewsButtonInner({ inline }: { /** Telefon (UI-39): Zeile im App-Menü; 
           aria-label={t('news.title')}
           data-testid="news-card"
           data-phone-sheet={inline ? '' : undefined}
+          tabIndex={inline ? -1 : undefined}
           className={cn(inline && '[&]:rounded-b-none [&]:rounded-t-2xl', 'fixed inset-auto m-0 flex flex-col overflow-hidden rounded-xl border border-border bg-popover p-0 text-[11px] leading-snug text-popover-foreground shadow-[0_22px_56px_rgb(0_0_0/.42),0_4px_14px_rgb(0_0_0/.28)]')}
         >
           {inline && <PhoneSheetHeader title={t('news.title')} onClose={() => setOpen(false)} />}
           {/* Blatt: alles unter dem Kopf rollt (quer ist es niedrig) */}
           <div className={inline ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]' : 'contents'} data-testid="news-scroll">
-            <NewsCard nowMs={nowMs} connected={connected} derivedCurrencies={derived} onRetry={() => void refresh()} />
+            <PhoneSheetProvider value={inline}><NewsCard nowMs={nowMs} connected={connected} derivedCurrencies={derived} onRetry={() => void refresh()} /></PhoneSheetProvider>
           </div>
         </div>
       )}

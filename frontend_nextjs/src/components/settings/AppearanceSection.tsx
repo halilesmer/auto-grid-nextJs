@@ -2,7 +2,7 @@
 
 import { Eye } from 'lucide-react';
 import { Tooltip } from '@/components/ui/tooltip';
-import { LOCALES, LOCALE_NAMES, useFormat, useLocale, useT } from '@/i18n';
+import { LOCALES, LOCALE_NAMES, useFormat, useLocale, useT, type MessageKey } from '@/i18n';
 import type { ThemePreference } from '@/lib/theme';
 import {
   DELAY_MAX_MS,
@@ -13,6 +13,7 @@ import {
   type TooltipDelayMode,
   type TooltipHoldMode,
 } from '@/lib/userPrefs';
+import { usePhoneFrameStore } from '@/store/usePhoneFrameStore';
 import { useThemeStore } from '@/store/useThemeStore';
 import { useTooltipPrefsStore } from '@/store/useTooltipPrefsStore';
 import { changeLocale, changeTheme, useUserPrefsStore } from '@/store/useUserPrefsStore';
@@ -22,6 +23,8 @@ const secs = (ms: number) => ms / 1000;
 
 export default function AppearanceSection() {
   const t = useT();
+  // Phone layout of /chart (UI-39): texts for the finger, and a tap opens the test hint (there is no hover)
+  const phone = usePhoneFrameStore((s) => s.mounted), finger = phone ? '.phone' : '';
   const locale = useLocale();
   const theme = useThemeStore((s) => s.theme);
   const delay = useTooltipPrefsStore((s) => s.delay);
@@ -40,7 +43,7 @@ export default function AppearanceSection() {
     change(
       'tooltip_hold',
       { mode, ms },
-      () => ({ name: t('sdlg.hold'), value: mode === 'pointer' ? t('sdlg.hold.pointer') : secText(ms) }),
+      () => ({ name: t('sdlg.hold'), value: mode === 'pointer' ? t(`sdlg.hold.pointer${finger}` as MessageKey) : secText(ms) }),
     );
 
   const limits = (min: number, max: number) => ({ min: secs(min), max: secs(max) });
@@ -75,7 +78,7 @@ export default function AppearanceSection() {
         />
       </SettingsRow>
 
-      <SettingsRow label={t('sdlg.delay')} desc={t('sdlg.delay.desc')} prefKey="tooltip_delay" isNew testId="row-tooltip-delay">
+      <SettingsRow label={t('sdlg.delay')} desc={t(`sdlg.delay.desc${finger}` as MessageKey)} prefKey="tooltip_delay" isNew testId="row-tooltip-delay">
         <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
           <Segmented<TooltipDelayMode>
             ariaLabel={t('sdlg.delay')}
@@ -101,7 +104,7 @@ export default function AppearanceSection() {
         </div>
       </SettingsRow>
 
-      <SettingsRow label={t('sdlg.hold')} desc={t('sdlg.hold.desc')} prefKey="tooltip_hold" isNew testId="row-tooltip-hold">
+      <SettingsRow label={t('sdlg.hold')} desc={t(`sdlg.hold.desc${finger}` as MessageKey)} prefKey="tooltip_hold" isNew testId="row-tooltip-hold">
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
             <Segmented<TooltipHoldMode>
@@ -110,7 +113,7 @@ export default function AppearanceSection() {
               value={hold.mode}
               onChange={(mode) => void setHold(mode, hold.ms)}
               options={[
-                { value: 'pointer', label: t('sdlg.hold.pointer'), hint: t('sdlg.hold.pointer.hint') },
+                { value: 'pointer', label: t(`sdlg.hold.pointer${finger}` as MessageKey), hint: t(`sdlg.hold.pointer.hint${finger}` as MessageKey) },
                 { value: 'custom', label: t('sdlg.hold.custom'), hint: t('sdlg.hold.custom.hint') },
               ]}
             />
@@ -121,19 +124,19 @@ export default function AppearanceSection() {
               parse={(text) => parseSeconds(text, HOLD_MIN_MS, HOLD_MAX_MS)}
               onCommit={(ms) => void setHold('custom', ms)}
               ariaLabel={t('sdlg.hold.input')}
-              hint={t('sdlg.hold.input.hint')}
+              hint={t(`sdlg.hold.input.hint${finger}` as MessageKey)}
               help={t('sdlg.hold.help', limits(HOLD_MIN_MS, HOLD_MAX_MS))}
               error={t('sdlg.hold.error', limits(HOLD_MIN_MS, HOLD_MAX_MS))}
             />
           </div>
-          <Tooltip content={t('sdlg.try.text')} className="self-start">
+          <Tooltip content={t('sdlg.try.text')} clickOpens={phone} className="self-start">
             <button
               type="button"
               data-testid="settings-try"
               className="inline-flex min-h-11 cursor-default items-center gap-2 rounded-lg border border-dashed border-border px-3.5 text-[13px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-9"
             >
               <Eye size={15} aria-hidden="true" />
-              {t('sdlg.try')}
+              {t(`sdlg.try${finger}` as MessageKey)}
             </button>
           </Tooltip>
         </div>
