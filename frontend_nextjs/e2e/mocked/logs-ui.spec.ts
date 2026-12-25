@@ -200,7 +200,7 @@ test.describe('UI Oberfläche', () => {
 
     await nav.getByRole('link', { name: msg('nav.chart') }).click();
     await expect(page).toHaveURL(/\/chart$/);
-    await expect(page.getByRole('heading', { name: msg('nav.chart') })).toBeVisible();
+    await expect(page.getByRole('heading', { name: msg('nav.chart'), exact: true })).toBeVisible();
     await expect(page.getByTestId('nav-menu')).toBeHidden();
     await expect(nav.getByRole('link', { name: msg('nav.chart') })).toHaveAttribute('aria-current', 'page');
     await expect(nav.getByRole('link', { name: msg('nav.dashboard') })).not.toHaveAttribute('aria-current', 'page');
