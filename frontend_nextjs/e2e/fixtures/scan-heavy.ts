@@ -38,6 +38,7 @@ export const SCAN_LIGHT_SPECS: readonly string[] = [
   'chart-formation-strip.spec.ts', // 1216-A12: one H4 fixture, one UI test
   'chart-formation-eye.spec.ts', // 1215-A1: small fixtures, one per test
   'chart-formation-more.spec.ts',
+  'chart-phone-menus.spec.ts', // 1224-A18.2: one test waits, one H4 fixture, 0.1 s on the Mac, one worker (2026-12-25)
   'chart-formation-toggle.spec.ts',
   'chart-header.spec.ts',
   'chart-one-chart.spec.ts',

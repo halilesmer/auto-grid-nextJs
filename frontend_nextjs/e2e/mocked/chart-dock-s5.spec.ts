@@ -141,12 +141,12 @@ for (const [w, h] of [[667, 375], [740, 360], [812, 375], [844, 390], [932, 430]
       await page.keyboard.press('Escape');
       const trigger = page.getByTestId('range-trigger').first();
       await trigger.click();
-      // Dış panel (kayan kutu) pencerenin içinde kalır; içerik 490 px yüksekliğinde, panel içinde kayar
-      const panel = page.getByTestId('range-panel').locator('xpath=ancestor::*[contains(@class,"z-50")][1]');
+      // Alttan açılan panel (UI-39, 1224-A18.2) pencerenin içinde kalır; içerik ondan uzun, panelin gövdesi içinde kayar
+      const panel = page.getByTestId('range-panel').locator('xpath=ancestor::*[@data-phone-sheet][1]');
       const box = (await panel.boundingBox())!;
       expect(box.height).toBeGreaterThan(100);
       expect(box.y + box.height, `Zeitraum paneli pencerenin içinde (y ${Math.round(box.y)}, yükseklik ${Math.round(box.height)})`).toBeLessThanOrEqual(h);
-      const scroll = await panel.evaluate(e => ({ client: e.clientHeight, full: e.scrollHeight, overflowY: getComputedStyle(e).overflowY }));
+      const scroll = await panel.locator(':scope > div').last().evaluate(e => ({ client: e.clientHeight, full: e.scrollHeight, overflowY: getComputedStyle(e).overflowY }));
       expect(scroll.overflowY).toBe('auto');
       expect(scroll.full, 'içerik panelden uzun, içinde kayar').toBeGreaterThan(scroll.client);
       // Panelin en altındaki alana kaydırınca görünür ve pencerenin içinde durur

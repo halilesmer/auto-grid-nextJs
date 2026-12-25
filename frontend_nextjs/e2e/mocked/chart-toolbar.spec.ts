@@ -186,7 +186,8 @@ for (const width of [1440, 375]) for (const theme of ['light', 'dark']) {
     await page.getByRole('button', { name: msg('cw.rail.fibMenu'), exact: true }).click();
     await expect(page.getByTestId('tool-fib-retracement')).toBeVisible();
     const bounds = await page.getByTestId('tool-fib-retracement').boundingBox();
-    expect(bounds?.x).toBeGreaterThanOrEqual(width === 375 ? 59 : 52);
+    // Telefon (UI-39, 1224-A18.2): das Untermenü ist ein Blatt von unten über die ganze Breite, nicht mehr neben der Spalte
+    expect(bounds?.x).toBeGreaterThanOrEqual(width === 375 ? 0 : 52);
     expect((bounds?.x ?? 0) + (bounds?.width ?? 0)).toBeLessThanOrEqual(width);
     await page.screenshot({ path: test.info().outputPath(`toolbar-${width}-${theme}.png`) });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

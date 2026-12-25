@@ -176,10 +176,14 @@ test('„Favoriler“ und „Kart“ öffnen dieselbe Karte auf ihrem Reiter; de
   await open(page, worker);
   await page.getByTestId('phone-favorites').click();
   await expect(page.getByTestId('chart-card-tab-favorites')).toHaveAttribute('aria-selected', 'true');
+  // Das Blatt (A18.2) liegt über den Tasten der rechten Spalte: erst schließen, dann die andere Taste
+  const card = page.getByTestId('chart-floating-card');
+  await card.getByTestId('phone-sheet-close').click();
+  await expect(card).toHaveCount(0);
   await page.getByTestId('chart-card-open').click();
   await expect(page.getByTestId('chart-card-tab-conditions')).toHaveAttribute('aria-selected', 'true');
-  await page.getByTestId('chart-card-open').click();
-  await expect(page.getByTestId('chart-floating-card')).toHaveCount(0);
+  await card.getByTestId('phone-sheet-close').click();
+  await expect(card).toHaveCount(0);
   const star = page.getByTestId('phone-favorite'), was = await star.getAttribute('aria-pressed');
   await star.click();
   await expect(star).toHaveAttribute('aria-pressed', was === 'true' ? 'false' : 'true');

@@ -9,6 +9,7 @@ import { useNewsCurrencies } from '@/hooks/useNewsCurrencies';
 import { isSoon, minutesUntil, nextEvent } from '@/lib/news';
 import { cn } from '@/lib/utils';
 import { useConnectionStore } from '@/store/useConnectionStore';
+import { PhoneSheetHeader } from '@/components/ui/phone-sheet';
 import { useNewsStore } from '@/store/useNewsStore';
 import NewsCard from './NewsCard';
 import { useDuration } from './NewsRow';
@@ -29,7 +30,7 @@ function useNow(ms: number) {
   return now;
 }
 
-function NewsButtonInner() {
+function NewsButtonInner({ inline }: { /** Telefon (UI-39): Zeile im App-Menü; die Karte ist ein Blatt von unten */ inline: boolean }) {
   const t = useT();
   const locale = useLocale();
   const dur = useDuration();
@@ -82,6 +83,10 @@ function NewsButtonInner() {
       } catch {
         /* popover API yok: fixed kalır */
       }
+      if (inline) {
+        panel.style.cssText = `left:0;right:0;bottom:0;top:auto;width:100%;max-width:100%;max-height:min(35rem,${window.innerHeight - 52}px)`;
+        return;
+      }
       const a = anchor.getBoundingClientRect();
       const width = Math.min(PANEL_WIDTH, window.innerWidth - 16);
       const left = Math.max(8, Math.min(a.right - width, window.innerWidth - width - 8));
@@ -94,7 +99,7 @@ function NewsButtonInner() {
     place();
     window.addEventListener('resize', place);
     return () => window.removeEventListener('resize', place);
-  }, [open]);
+  }, [open, inline]);
 
   useEffect(() => {
     if (!open) return;
@@ -108,13 +113,14 @@ function NewsButtonInner() {
       setOpen(false);
       wrapRef.current?.querySelector('button')?.focus();
     };
-    document.addEventListener('mousedown', onDown);
+    const press = inline ? 'pointerdown' : 'mousedown';
+    document.addEventListener(press, onDown, inline);
     window.addEventListener('keydown', onKey, true);
     return () => {
-      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener(press, onDown, inline);
       window.removeEventListener('keydown', onKey, true);
     };
-  }, [open]);
+  }, [open, inline]);
 
   const next = connected && available && !failed ? nextEvent(events, nowMs) : null;
   const soon = !!next && isSoon(next, nowMs) && !stale;
@@ -122,10 +128,11 @@ function NewsButtonInner() {
   const label = next ? `${next.currency ?? ''} ${dur(minutesUntil(next, nowMs))}` : t('news.button');
 
   return (
-    <div className="relative shrink-0" ref={wrapRef} data-testid="news-wrap">
+    <div className={cn('relative', inline ? 'min-w-0' : 'shrink-0')} ref={wrapRef} data-testid="news-wrap">
       <Button
         variant="outline"
         size="sm"
+        wrapperClassName={inline ? 'w-full' : undefined}
         hint={t('news.button.hint')}
         aria-label={t('news.button')}
         aria-expanded={open}
@@ -134,14 +141,15 @@ function NewsButtonInner() {
         data-dim={dim ? 'true' : undefined}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          'relative px-2 text-[11px] tabular-nums max-sm:size-7 max-sm:px-0 sm:px-2.5',
+          'relative px-2 text-[11px] tabular-nums',
+          inline ? 'h-11 w-full justify-start gap-2 text-sm' : 'max-sm:size-7 max-sm:px-0 sm:px-2.5',
           soon && 'border-warning/55 bg-warning/15 text-warning hover:bg-warning/20',
           dim && 'text-muted-foreground opacity-70',
         )}
       >
         <CalendarClock size={15} aria-hidden="true" />
         {/* lg–xl: nur Symbol, sonst drängt die Geri-sayım (z. B. „USD 19 sa 45 dk“) die Menüpunkte zusammen (UI-23, 1024 px) */}
-        <span className="hidden sm:inline lg:hidden xl:inline" data-testid="news-button-label">{label}</span>
+        <span className={inline ? 'truncate' : 'hidden sm:inline lg:hidden xl:inline'} data-testid="news-button-label">{label}</span>
         {soon && <span data-testid="news-dot" className="absolute -right-0.5 -top-0.5 size-2 rounded-full border-2 border-background bg-warning" />}
       </Button>
       {open && (
@@ -151,17 +159,22 @@ function NewsButtonInner() {
           role="dialog"
           aria-label={t('news.title')}
           data-testid="news-card"
-          className="fixed inset-auto m-0 flex flex-col overflow-hidden rounded-xl border border-border bg-popover p-0 text-[11px] leading-snug text-popover-foreground shadow-[0_22px_56px_rgb(0_0_0/.42),0_4px_14px_rgb(0_0_0/.28)]"
+          data-phone-sheet={inline ? '' : undefined}
+          className={cn(inline && '[&]:rounded-b-none [&]:rounded-t-2xl', 'fixed inset-auto m-0 flex flex-col overflow-hidden rounded-xl border border-border bg-popover p-0 text-[11px] leading-snug text-popover-foreground shadow-[0_22px_56px_rgb(0_0_0/.42),0_4px_14px_rgb(0_0_0/.28)]')}
         >
-          <NewsCard nowMs={nowMs} connected={connected} derivedCurrencies={derived} onRetry={() => void refresh()} />
+          {inline && <PhoneSheetHeader title={t('news.title')} onClose={() => setOpen(false)} />}
+          {/* Blatt: alles unter dem Kopf rollt (quer ist es niedrig) */}
+          <div className={inline ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]' : 'contents'} data-testid="news-scroll">
+            <NewsCard nowMs={nowMs} connected={connected} derivedCurrencies={derived} onRetry={() => void refresh()} />
+          </div>
         </div>
       )}
     </div>
   );
 }
 
-export default function NewsButton() {
+export default function NewsButton({ inline = false }: { inline?: boolean } = {}) {
   const pathname = usePathname();
   if (HIDDEN_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null;
-  return <NewsButtonInner />;
+  return <NewsButtonInner inline={inline} />;
 }

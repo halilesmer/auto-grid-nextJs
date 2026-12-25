@@ -1,10 +1,12 @@
 'use client';
 
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { cn } from '@/lib/utils';
 import { Button, type ButtonProps } from './button';
 import { WindowControlsProvider, useMovableWindow } from './window-move';
+import { PHONE_SHEET, PHONE_SHEET_BODY, PhoneSheetHeader, PhoneSheetProvider, onWidthChange, sheetContainer, sheetRow, useInPhoneSheet, usePhoneSheet } from './phone-sheet';
 import { Tooltip, type HintContent } from './tooltip';
 
 const CloseContext = createContext<() => void>(() => {});
@@ -17,7 +19,7 @@ const inOtherDialog = (target: EventTarget | null, own: Element | null) => {
 };
 
 /** Das Panel selbst. Beim Schließen läuft die Ausblend-Animation (~320 ms); in dieser Zeit nimmt es keine Zeigerereignisse mehr an, sonst fängt ein schon geschlossenes Panel Klicks auf darunterliegende Bedienelemente ab (plan 1106-A4.16.2). */
-function MenuPanel({ panelRef, popover, className, children, ...rest }: { panelRef: React.RefObject<HTMLDivElement | null>; popover: boolean; className: string; children: ReactNode } & Pick<HTMLAttributes<HTMLDivElement>, 'role' | 'aria-label' | 'onPointerDown' | 'onDoubleClick'>) {
+function MenuPanel({ panelRef, popover, className, children, ...rest }: { panelRef: React.RefObject<HTMLDivElement | null>; popover: boolean; className: string; children: ReactNode } & Pick<HTMLAttributes<HTMLDivElement>, 'role' | 'aria-label' | 'onPointerDown' | 'onDoubleClick'> & { 'data-phone-sheet'?: string; 'data-phone-tools'?: string }) {
   const present = useIsPresent();
   return (
     <motion.div {...rest} ref={panelRef} data-dropdown-panel popover={popover ? 'manual' : undefined} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className={cn(className, !present && 'pointer-events-none')}>
@@ -76,6 +78,11 @@ export function DropdownMenu({
   const [open, setOpen] = useState(false);
   const [placementRevision, setPlacementRevision] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
+  // Telefon-Anordnung (UI-39): Blatt von unten. Nicht in einem Fenster: dort bleibt die Auswahlliste am Auslöser
+  const phone = usePhoneSheet();
+  const nested = useInPhoneSheet();
+  const [inModal, setInModal] = useState(false);
+  const sheet = phone && !inModal;
   const panelRef = useRef<HTMLDivElement>(null);
   // Verschieben nur auf breiten Bildschirmen (13–26 Zoll); schmal bleibt die Randkorrektur unten wie bisher
   const [wide, setWide] = useState(false);
@@ -102,6 +109,7 @@ export function DropdownMenu({
     if (!open || !panel) return;
     if (movable) return; // verschiebbar: die Position gehört `useMovableWindow`
     panel.style.translate = '';
+    if (sheet) return;
     if (beside) {
       const trigger = ref.current?.getBoundingClientRect();
       if (!trigger) return;
@@ -135,7 +143,7 @@ export function DropdownMenu({
     if (right > window.innerWidth - margin) dx = window.innerWidth - margin - right;
     if (left + dx < margin) dx = margin - left;
     if (dx) panel.style.translate = `${Math.round(dx)}px 0`;
-  }, [open, side, beside, align, floating, fitHeight, placementRevision, movable]);
+  }, [open, side, beside, align, floating, fitHeight, placementRevision, movable, sheet]);
 
   useEffect(() => {
     if (!open) return;
@@ -148,7 +156,7 @@ export function DropdownMenu({
       // Im Textfeld und in der Auswahlliste des Panels bleiben Pos1/Ende und Pfeile beim Cursor
       // Der Tutamak des verschiebbaren Panels hat eigene Pfeil- und Pos1-Tasten
       if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) && !(e.target instanceof Element && e.target.closest('[data-window-grip]')) && (ref.current?.contains(document.activeElement) || panelRef.current?.contains(document.activeElement))) {
-        const buttons = Array.from(panelRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
+        const buttons = Array.from(panelRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled):not([data-testid="phone-sheet-close"])') ?? []);
         const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
         let next = (current + (e.key === 'ArrowUp' ? -1 : 1) + buttons.length) % buttons.length;
         if (e.key === 'Home') next = 0;
@@ -166,18 +174,30 @@ export function DropdownMenu({
     const onScroll = (event: Event) => { if (popover && !panelRef.current?.contains(event.target as Node)) setPlacementRevision(n => n + 1); };
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onScroll);
-    document.addEventListener('mousedown', onDown);
+    const offWidth = sheet ? onWidthChange(() => setOpen(false)) : undefined;
+    // Blatt: `pointerdown`, denn nach einem Fingertipp auf den Chart kommt kein `mousedown`
+    const press = sheet ? 'pointerdown' : 'mousedown';
+    document.addEventListener(press, onDown, sheet);
     window.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onScroll);
-      document.removeEventListener('mousedown', onDown);
+      offWidth?.();
+      document.removeEventListener(press, onDown, sheet);
       window.removeEventListener('keydown', onKey, true);
     };
-  }, [open, popover]);
+  }, [open, popover, sheet]);
 
   const panel = <AnimatePresence>
-        {open && (
+        {open && sheet && (
+          <MenuPanel key="sheet" panelRef={panelRef} popover={false} className={cn(PHONE_SHEET, 'z-[58]')} role="dialog" aria-label={label} data-phone-sheet="" data-phone-tools="">
+            <PhoneSheetHeader title={<span className="block truncate">{label.replace(/\s*▸$/, '')}</span>} onClose={() => setOpen(false)} />
+            <div className={PHONE_SHEET_BODY}>
+              <PhoneSheetProvider value><CloseContext.Provider value={() => setOpen(false)}>{children}</CloseContext.Provider></PhoneSheetProvider>
+            </div>
+          </MenuPanel>
+        )}
+        {open && !sheet && (
           <MenuPanel
             panelRef={panelRef}
             popover={popover}
@@ -200,14 +220,18 @@ export function DropdownMenu({
         {...triggerProps}
         variant={variant}
         size={size}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (!open) setInModal(ref.current?.closest('[aria-modal="true"]') != null);
+          setOpen(!open);
+        }}
         hint={hint}
         aria-label={label}
         aria-expanded={open}
       >
         {icon}
       </Button>
-      {panel}
+      {/* Außerhalb der Leisten (eigene Ebene): sonst liegt das Blatt unter Chart und Spalten */}
+      {sheet && !nested && typeof document !== 'undefined' ? createPortal(panel, sheetContainer()) : panel}
     </div>
   );
 }
@@ -245,6 +269,7 @@ export function DropdownMenuItem({
   'data-testid': testId,
 }: DropdownMenuItemProps) {
   const close = useContext(CloseContext);
+  const inSheet = useInPhoneSheet();
   return (
     <Tooltip content={hint} className="w-full">
       <button
@@ -256,7 +281,9 @@ export function DropdownMenuItem({
         disabled={disabled}
         aria-label={ariaLabel}
         data-testid={testId}
+        data-menu-item=""
         className={cn(
+          sheetRow(inSheet),
           'flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition disabled:cursor-not-allowed disabled:opacity-40',
           tone === 'danger'
             ? 'text-danger hover:bg-danger/10'

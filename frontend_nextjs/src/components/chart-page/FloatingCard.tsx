@@ -1,12 +1,13 @@
 'use client';
 
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp, X } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 
 import { CardTitle } from '@/components/chart-page/CardTitle';
 import { Button } from '@/components/ui/button';
 import { Tooltip, type HintContent } from '@/components/ui/tooltip';
 import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
+import { PHONE_SHEET, PhoneSheetHeader, PhoneSheetProvider, useCloseOnOutsidePress } from '@/components/ui/phone-sheet';
 import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 
@@ -24,7 +25,7 @@ export interface FloatingCardTab {
  */
 export function FloatingCard({ title, form, tabs, defaultOpen = true, open: openProp, onOpenChange, tab: tabProp, onTabChange }: { title: string; /** Formation name beside the title (1112-A1) */ form?: string; tabs: FloatingCardTab[]; /** Gesteuert (ChartCard): Auf/Zu und Reiter kommen von außen und bleiben im Browser */ open?: boolean; onOpenChange?: (open: boolean) => void; tab?: string; onTabChange?: (id: string) => void; /** Ab lg zunächst aufgeklappt; mit false zunächst zu */ defaultOpen?: boolean }) {
   const t = useT();
-  // Telefon-Anordnung (UI-39): zu heißt weg (die Taste „Kart“ rechts öffnet sie); offen liegt sie unten über die ganze Breite
+  // Telefon-Anordnung (UI-39): zu heißt weg (die Taste „Kart“ rechts öffnet sie); offen ist sie ein Blatt von unten (UI-39), ein Tipp daneben schließt
   const phone = useInPhoneFrame();
   // The user's click wins; until then the card follows the default (open from lg). No search state closes it: the card does not depend on the formation search (1206-A8)
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
@@ -46,10 +47,11 @@ export function FloatingCard({ title, form, tabs, defaultOpen = true, open: open
     window.addEventListener('resize', measure);
     return () => { observer.disconnect(); window.removeEventListener('resize', measure); page.style.removeProperty('--floating-card'); };
   }, [open, phone]);
+  // „Favoriler“, „Kart“ und „Koşullar“ schalten selbst um
+  useCloseOnOutsidePress(phone && open, card, () => setOpen(false), '[data-testid="phone-favorites"], [data-testid="chart-card-open"], [data-testid="formation-status-chip"]');
   if (phone && !open) return null;
-  let action: 'close' | 'collapse' | 'expand' = open ? 'collapse' : 'expand';
-  if (phone) action = 'close';
-  const ToggleIcon = { close: X, collapse: ChevronUp, expand: ChevronDown }[action];
+  const action: 'collapse' | 'expand' = open ? 'collapse' : 'expand';
+  const ToggleIcon = { collapse: ChevronUp, expand: ChevronDown }[action];
   const moveTab = (event: KeyboardEvent, index: number) => {
     const steps: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1 };
     const step = steps[event.key];
@@ -64,29 +66,33 @@ export function FloatingCard({ title, form, tabs, defaultOpen = true, open: open
       ref={card}
       aria-label={form ? `${title} · ${form}` : title}
       data-testid="chart-floating-card"
-      className={cn(
-        'pointer-events-auto absolute flex flex-col overflow-hidden rounded-xl border border-border bg-background/97 shadow-lg',
-        phone ? 'inset-x-2 bottom-2 z-[54] max-h-[calc(100dvh-var(--chart-top,0px)-3.5rem)]' : 'left-[64px] right-3 z-[52] max-h-[calc(100dvh-var(--chart-top,0px)-9.5rem)]',
-        !phone && (open ? 'bottom-[8.5rem]' : 'bottom-[calc(var(--workspace-card,6.5rem)+0.25rem)]'),
+      data-phone-sheet={phone ? '' : undefined}
+      className={phone ? cn('pointer-events-auto z-[58]', PHONE_SHEET) : cn(
+        'pointer-events-auto absolute left-[64px] right-3 z-[52] flex max-h-[calc(100dvh-var(--chart-top,0px)-9.5rem)] flex-col overflow-hidden rounded-xl border border-border bg-background/97 shadow-lg',
+        open ? 'bottom-[8.5rem]' : 'bottom-[calc(var(--workspace-card,6.5rem)+0.25rem)]',
       )}
     >
-      <div className="flex items-center justify-between gap-2 px-3 py-1.5">
-        <CardTitle title={title} form={form} className="min-w-0 text-xs" />
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          hint={t(`chart.card.${action}.hint`)}
-          aria-label={t(`chart.card.${action}`)}
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          <ToggleIcon size={15} />
-        </Button>
-      </div>
+      {phone ? (
+        <PhoneSheetHeader title={<CardTitle title={title} form={form} className="min-w-0 text-[15px]" />} closeLabel={t('chart.card.close')} closeHint={t('chart.card.close.hint')} onClose={() => setOpen(false)} />
+      ) : (
+        <div className="flex items-center justify-between gap-2 px-3 py-1.5">
+          <CardTitle title={title} form={form} className="min-w-0 text-xs" />
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            hint={t(`chart.card.${action}.hint`)}
+            aria-label={t(`chart.card.${action}`)}
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            <ToggleIcon size={15} />
+          </Button>
+        </div>
+      )}
       {open && (
-        <>
+        <PhoneSheetProvider value={phone}>
           {tabs.length > 1 && (
-            <div role="tablist" aria-label={title} className="flex gap-0.5 border-t border-border px-2 pt-1.5">
+            <div role="tablist" aria-label={title} className={cn('flex gap-0.5 border-t border-border px-2 pt-1.5', phone && 'shrink-0 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')}>
               {tabs.map((x, index) => (
                 <Tooltip key={x.id} content={x.hint} role="presentation">
                   <button
@@ -100,7 +106,8 @@ export function FloatingCard({ title, form, tabs, defaultOpen = true, open: open
                     onKeyDown={(event) => moveTab(event, index)}
                     onClick={() => setTabId(x.id)}
                     className={cn(
-                      'inline-flex h-7 cursor-pointer items-center rounded-md px-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      'inline-flex h-7 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-md px-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      phone && 'h-9',
                       x.id === tab.id ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
                     )}
                   >
@@ -110,10 +117,10 @@ export function FloatingCard({ title, form, tabs, defaultOpen = true, open: open
               ))}
             </div>
           )}
-          <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-tab-${tab.id}`} className="min-h-0 overflow-auto border-t border-border p-3">
+          <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-tab-${tab.id}`} className={cn('min-h-0 overflow-auto border-t border-border p-3', phone && 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
             {tab.content}
           </div>
-        </>
+        </PhoneSheetProvider>
       )}
     </aside>
   );
