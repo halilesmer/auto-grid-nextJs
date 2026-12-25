@@ -147,7 +147,7 @@ test('Es ist immer nur ein Blatt offen: Karte, Menü, App-Menü und Hinweise lö
   await openAppMenu(page);
   await expect(sheet(page)).toHaveCount(1);
   await expectSheet(page);
-  await expect(sheet(page)).toContainText('Grid Robot');
+  await expect(sheet(page)).toContainText('ChartFo');
   await closeX(page).click();
   await expect(page.getByTestId('app-nav')).toBeHidden();
   await openNotices(page);

@@ -169,7 +169,7 @@ const existingHints = defineArea(
     'logs.status.hint': 'Worker’a erişim durumu ve son güncelleme zamanı.',
 
     // --- Gezinme ---
-    'nav.home.hint': 'Grid Robot {version}. Ana sayfaya gider.',
+    'nav.home.hint': 'ChartFo {version}. Ana sayfaya gider.',
     'nav.dashboard.hint': 'Ana sayfa: hesap, bölgeler, bot kontrolü ve loglar.',
     'nav.chart.hint': 'Grafik sayfası: formasyonlar, setup katmanları ve ürün grafiği tek grafikte.',
     'nav.stats.hint': 'İstatistik sayfası: bir setup\'ın gerçek işlemlerinden metrikler, eğriler ve sembol/setup dağılımı.',
@@ -934,7 +934,7 @@ const existingHints = defineArea(
     'logs.status.hint': 'Reachability of the worker and time of the last update.',
 
     // --- Navigation ---
-    'nav.home.hint': 'Grid Robot {version}. Goes to the home page.',
+    'nav.home.hint': 'ChartFo {version}. Goes to the home page.',
     'nav.dashboard.hint': 'Home page: account, zones, bot control and logs.',
     'nav.chart.hint': 'Chart page: formations, setup layers and the product chart in one chart.',
     'nav.stats.hint': 'Statistics page: metrics, curves and a breakdown per symbol and setup from the real trades of a setup.',
@@ -1699,7 +1699,7 @@ const existingHints = defineArea(
     'logs.status.hint': 'Erreichbarkeit des Workers und Zeitpunkt der letzten Aktualisierung.',
 
     // --- Navigation ---
-    'nav.home.hint': 'Grid Robot {version}. Geht zur Startseite.',
+    'nav.home.hint': 'ChartFo {version}. Geht zur Startseite.',
     'nav.dashboard.hint': 'Startseite: Konto, Zonen, Bot-Steuerung und Logs.',
     'nav.chart.hint': 'Chartseite: Formationen, Setup-Ebenen und Produkt-Chart in einem Chart.',
     'nav.stats.hint': 'Statistikseite: Kennzahlen, Kurven und Aufteilung je Symbol und Setup aus den echten Trades eines Setups.',

@@ -1,4 +1,4 @@
-# Windows Schnellstart-Anleitung (Auto Grid Bot)
+# Windows Schnellstart-Anleitung (ChartFo)
 
 Dieses System benötigt **2 aktive Konsolenfenster** sowie MetaTrader 5 im Hintergrund.
 

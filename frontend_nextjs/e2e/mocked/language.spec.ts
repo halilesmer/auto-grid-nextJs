@@ -19,7 +19,7 @@ test.describe('UI Sprache', () => {
     await setLanguage(page, 'en');
     await expect(html).toHaveAttribute('lang', 'en');
     await expect(page.getByText(msg('account.picker.title', undefined, 'en'))).toBeVisible();
-    await expect(page.getByRole('link', { name: msg('nav.chart', undefined, 'en') })).toBeVisible();
+    await expect(page.getByRole('link', { name: msg('nav.chart', undefined, 'en'), exact: true })).toBeVisible();
 
     await setLanguage(page, 'de');
     await expect(html).toHaveAttribute('lang', 'de');

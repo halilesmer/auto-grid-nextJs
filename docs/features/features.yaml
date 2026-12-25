@@ -1,4 +1,4 @@
-# Auto Grid – Funktionskatalog (einzige Quelle der Wahrheit)
+# ChartFo – Funktionskatalog (einzige Quelle der Wahrheit)
 #
 # Aus dieser Datei wird docs/features/FEATURES.md erzeugt:
 #   worker_python/.venv/bin/python scripts/features/update_checklist.py
@@ -1556,15 +1556,15 @@ kategorien:
     features:
       - id: UI-01
         titel: Navigation und Kopf-Menü
-        beschreibung: Die normale Kopfzeile ist bei jeder Breite einzeilig und 56 px hoch (CSS-Variable --nav-height in globals.css; die fixierte Steuerleiste nutzt sie als Abstand nach oben). Logo mit Version, ab lg (1024 px) die Seitenlinks mit animierter Markierung, rechts das Zahnrad für das Kopf-Menü; unter lg öffnet ☰ die Seitenlinks als Overlay-Panel. Das Kopf-Menü bündelt Verbindung (SYS-09), Sprache (UI-05), Design (UI-02) und System (Systeminfo, Zeile „Geliştirme panelini aç“ nur auf localhost (SYS-15), „Check for Updates“ nur für Admin, Herunterfahren; UPD-01/03). Das Panel liegt über Steuerleiste und Inhalt und verschiebt nichts; Auswahl von Sprache oder Design lässt es offen, Escape schließt es. Update- und Herunterfahren-Dialog funktionieren auf jeder Seite. Auf Formasyon bleibt die schwebende Kopfzeile unter 1024 px 48 px hoch; ab 1024 px gilt auch dort die normale Desktopleiste. In der Telefon-Anordnung von /chart (UI-39) steht dieselbe Navigation hinter der Taste „Menü“.
-        code: [frontend_nextjs/src/components/layout/AppNav.tsx, frontend_nextjs/src/components/layout/HeaderMenu.tsx, frontend_nextjs/src/hooks/useSystemActions.ts, frontend_nextjs/src/components/ui/dropdown-menu.tsx, frontend_nextjs/src/app/globals.css]
+        beschreibung: Die normale Kopfzeile ist bei jeder Breite einzeilig und 56 px hoch (CSS-Variable --nav-height in globals.css; die fixierte Steuerleiste nutzt sie als Abstand nach oben). Logo mit Produktname ChartFo (src/lib/appName.ts; früher „Grid Robot“, 1225-A1.1) und Version, ab lg (1024 px) die Seitenlinks mit animierter Markierung, rechts das Zahnrad für das Kopf-Menü; unter lg öffnet ☰ die Seitenlinks als Overlay-Panel. Das Kopf-Menü bündelt Verbindung (SYS-09), Sprache (UI-05), Design (UI-02) und System (Systeminfo, Zeile „Geliştirme panelini aç“ nur auf localhost (SYS-15), „Check for Updates“ nur für Admin, Herunterfahren; UPD-01/03). Das Panel liegt über Steuerleiste und Inhalt und verschiebt nichts; Auswahl von Sprache oder Design lässt es offen, Escape schließt es. Update- und Herunterfahren-Dialog funktionieren auf jeder Seite. Auf Formasyon bleibt die schwebende Kopfzeile unter 1024 px 48 px hoch; ab 1024 px gilt auch dort die normale Desktopleiste. In der Telefon-Anordnung von /chart (UI-39) steht dieselbe Navigation hinter der Taste „Menü“.
+        code: [frontend_nextjs/src/components/layout/AppNav.tsx, frontend_nextjs/src/lib/appName.ts, frontend_nextjs/public/manifest.json, frontend_nextjs/src/components/layout/HeaderMenu.tsx, frontend_nextjs/src/hooks/useSystemActions.ts, frontend_nextjs/src/components/ui/dropdown-menu.tsx, frontend_nextjs/src/app/globals.css]
         tiers: [e2e]
         pruefung:
           - Zwischen Dashboard und Formasyon wechseln.
           - Rechts in der Kopfzeile das Menü öffnen, Sprache und Design wählen, Escape drücken.
           - Auf /chart im Menü „Check for Updates“ wählen.
           - Bei 375px Breite öffnen und ☰ antippen.
-        erwartet: Aktiver Link ist markiert, Version entspricht VERSION. Die Kopfzeile bleibt einzeilig; das Menü liegt über dem Inhalt, ohne ihn zu verschieben, und zeigt Verbindung, Sprache, Design und System. Bei 375px kein horizontales Scrollen, „Grid Robot“ bricht nicht um, ☰ zeigt alle Seitenlinks.
+        erwartet: Aktiver Link ist markiert, Version entspricht VERSION. Die Kopfzeile bleibt einzeilig; das Menü liegt über dem Inhalt, ohne ihn zu verschieben, und zeigt Verbindung, Sprache, Design und System. Bei 375px kein horizontales Scrollen, der Produktname „ChartFo“ bricht nicht um, ☰ zeigt alle Seitenlinks.
 
       - id: UI-02
         titel: Theme hell / dunkel / System
