@@ -28,12 +28,13 @@ The project owner selected option A on 2026-12-25: the bell is in the app bar, t
 - `AlarmBell.tsx`: `NavAlarmBell` (app bar, from 640 px) and `PhoneAlarmBell` (phone layout of `/chart`, unchanged place).
 - `useChartBellStore`: the chart page gives the bell its account, the past view and the load state. The bell stays disabled in the past view and while the account list loads, as before.
 - `FormationStatusChip` is now a phone component. On the desktop, the tab "Koşullar" of the card shows the same data.
+- `AlarmMatrix` (`AddPicker`): the product list in the store can belong to the previous account, because the bell is now also on pages that do not load the list. The picker uses the list only if `symbolsAccount` is the account of the alarm. If not, it loads the list again.
 
 ## Effect
 On the desktop, the direction, verdict and rule counts are not visible while the card is closed.
 
 ## Verification
-`e2e/mocked/alarm-bell-nav.spec.ts` (`@UI-40`): three tests failed before the change and pass after it. The phone test passed before and after.
+`e2e/mocked/alarm-bell-nav.spec.ts` (`@UI-40`): three tests failed before the change and pass after it. The phone test passed before and after. The test for the account change on `/stats` failed before the change in `AddPicker`.
 
 ## Open points
 - [ ] Visual check by the project owner on the live page.

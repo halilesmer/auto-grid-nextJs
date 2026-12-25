@@ -2005,7 +2005,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
       Notification.requestPermission = () => new Promise(() => {});
     });
     await page.goto(`/chart?account=${DEMO_ID}`);
-    // Erst der Chart des Kontos: ein Panel, das in der Ladeleiste (ohne Konto) geöffnet wird, geht beim Wechsel verloren (UI-15, 1119-A9.1)
+    // Erst der Chart des Kontos: solange die Kontoliste lädt, ist die Glocke gesperrt (UI-15, 1119-A9.1)
     await expect(page.getByTestId('timeframe-select')).toBeVisible();
     await openAlarmSettings(page);
     await page.getByRole('switch', { name: msg('formation.alarm.favorites') }).click();
@@ -2384,8 +2384,8 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
 
   const history = () => ({ at: Date.UTC(2025, 10, 16, 9, 30), key: 'k1', symbol: 'EURUSD', form: 'GAR', tf: 'H4', side: 'buy', events: ['valid'], batch: 'single' });
   const openHistory = async (page: Page) => {
-    // Erst der Chart des Kontos: davor steht die Seite ohne Konto (NoAccountChart) mit eigenem Alarm-Knopf. Ein dort geöffnetes Panel
-    // hat keine Reiter und geht beim Wechsel zum Chart verloren (CI PR 603, Journal 2026-11-17-formation-scan-status-badge)
+    // Erst der Chart des Kontos: davor steht die Seite ohne Konto (NoAccountChart), die Glocke ist beim Laden gesperrt
+    // und ihr Panel hat ohne Konto keine Reiter (CI PR 603, Journal 2026-11-17-formation-scan-status-badge)
     await expect(page.getByTestId('timeframe-H4')).toBeVisible();
     await page.getByTestId('formation-alarm').click();
     await page.getByRole('tab', { name: new RegExp(`^${msg('formation.alarm.tab.history')}`) }).click();
@@ -2398,7 +2398,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     worker.seedAlarm(DEMO_ID, { ...history(), events: ['valid'] });
     await seed(page, { favoritesEnabled: [DEMO_ID], forms: [] });
     await page.goto(`/chart?account=${DEMO_ID}`);
-    // Erst der Chart des Kontos: ein Panel, das in der Ladeleiste (ohne Konto) geöffnet wird, geht beim Wechsel verloren (UI-15, 1119-A9.1)
+    // Erst der Chart des Kontos: solange die Kontoliste lädt, ist die Glocke gesperrt (UI-15, 1119-A9.1)
     await expect(page.getByTestId('timeframe-select')).toBeVisible();
     await page.getByTestId('formation-alarm').click();
     await expect(page.getByRole('tab', { name: new RegExp(`^${msg('formation.alarm.tab.history')}`) })).toHaveAttribute('aria-selected', 'true');

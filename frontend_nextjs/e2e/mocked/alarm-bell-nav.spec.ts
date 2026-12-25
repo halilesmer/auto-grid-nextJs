@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { groupZones, makeZone } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
-import { DEMO_ID, expect, test, type MockWorker } from '../fixtures/test';
+import { DEMO_ID, LIVE_ID, expect, test, type MockWorker } from '../fixtures/test';
 
 const CHART = `/chart?account=${DEMO_ID}&symbol=EURUSD`;
 const bell = (page: Page) => page.getByTestId('formation-alarm');
@@ -63,6 +63,25 @@ test.describe('UI-40 Glocke in der App-Leiste', () => {
     await page.getByTestId('app-nav').getByRole('link', { name: msg('nav.stats'), exact: true }).click();
     await expect(page).toHaveURL(/\/stats/);
     await expect(bell(page)).toBeEnabled();
+  });
+
+  test('Kontowechsel außerhalb des Charts: das + der Alarm-Tabelle bietet die Produkte des neuen Kontos an', { tag: '@UI-40' }, async ({ page, worker }) => {
+    seed(worker);
+    worker.state.symbolsByAccount[LIVE_ID] = worker.state.symbols.filter((s) => s.name === 'EURUSD').map((s) => ({ ...s, name: 'GBPUSDm' }));
+    await page.goto(CHART);
+    await expect(page.getByTestId('timeframe-select')).toBeVisible();
+    await expect.poll(() => worker.callsTo('GET', new RegExp(`/symbols/${DEMO_ID}$`)).length).toBeGreaterThan(0);
+    await page.getByTestId('app-nav').getByRole('link', { name: msg('nav.stats'), exact: true }).click();
+    await expect(page.getByTestId('stats-tab')).toBeVisible();
+    await page.getByRole('combobox', { name: msg('account.select.aria') }).click();
+    await page.getByRole('option', { name: /E2E Live/ }).click();
+    await expect(page).toHaveURL(new RegExp(`account=${LIVE_ID}`));
+    await bell(page).click();
+    await page.getByTestId('formation-alarm-panel').getByRole('tab', { name: msg('formation.alarm.tab.settings') }).click();
+    await page.getByTestId('alarm-add').click();
+    await page.getByTestId('alarm-add-menu-extras').click();
+    await expect(page.getByTestId('alarm-add-option-GBPUSDm')).toBeVisible();
+    await expect(page.getByTestId('alarm-add-option-XAUUSD')).toHaveCount(0);
   });
 
   test('Telefon: im Chart steht die Glocke weiter in den Tastenzeilen, „Koşullar“ bleibt; andere Seiten sind unverändert', { tag: '@UI-40' }, async ({ page, worker }) => {
