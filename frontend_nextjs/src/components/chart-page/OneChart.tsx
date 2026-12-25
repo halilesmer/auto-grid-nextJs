@@ -952,6 +952,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
               data={shownData}
               timeframeSec={tfSec}
               until={pastAt ?? (calendar ? barEnd(calendar, shownData.bars.at(-1)?.time ?? 0) : undefined)}
+              pastUntil={pastAt}
               digits={ratesData?.digits ?? null}
               viewKey={viewKey}
               fitOnce={fitOnce}
