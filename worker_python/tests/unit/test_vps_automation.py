@@ -1023,3 +1023,19 @@ def test_powershell_skripte_sind_syntaktisch_gueltig():
     res = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", command],
                          capture_output=True, text=True, env=env, timeout=120)
     assert res.returncode == 0, res.stdout + res.stderr
+
+
+@pytest.mark.feature("VPS-08")
+def test_rename_tasks_meldet_erfolg_nur_mit_genau_einem_aktiven_namen_je_aufgabe():
+    """Beide Namen deaktiviert = kein Worker beim Anmelden, kein Watchdog: nie als Erfolg melden."""
+    code = _ps_code("ops/windows/rename_tasks.ps1")
+    body = _function(code, "Rename-Job")
+    disabled = body[body.index("if (-not (Test-Enabled $oldTask))"):body.index("Export-ScheduledTask -TaskName $old")]
+    # "bereits umgestellt" nur, wenn die neue aktiv ist; sonst Abbruch mit Hinweis auf -Rollback
+    assert disabled.index("if (Test-Enabled $newTask)") < disabled.index("bereits umgestellt")
+    assert "throw " in disabled and "-Rollback" in disabled
+    check = _function(code, "Test-ExactlyOneActive")
+    assert "Test-Enabled" in check and "-ne 1" in check
+    main = code[code.index("\ntry {"):]
+    assert main.index("Rename-Job $job") < main.index("Test-ExactlyOneActive") < main.index("$code = 0")
+    assert "-not $DryRun" in main[:main.index("$code = 0")]

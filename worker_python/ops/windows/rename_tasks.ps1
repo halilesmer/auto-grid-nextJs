@@ -54,9 +54,17 @@ function Rename-Job($job) {
         Write-Host "$job : keine Aufgabe $old - nichts zu tun."
         return
     }
-    if (-not (Test-Enabled $oldTask) -and $newTask) {
-        Write-Host "$job : bereits umgestellt ($old ist deaktiviert)."
-        return
+    if (-not (Test-Enabled $oldTask)) {
+        if (Test-Enabled $newTask) {
+            Write-Host "$job : bereits umgestellt ($old ist deaktiviert)."
+            return
+        }
+        $message = "$job : weder $old noch $new ist aktiv. rename_tasks.ps1 -Rollback aktiviert $old wieder."
+        if ($DryRun) {
+            Write-Host $message
+            return
+        }
+        throw $message
     }
     if ($DryRun) {
         Write-Host "$job : wuerde $new aus $old anlegen, vergleichen und danach $old deaktivieren."
@@ -99,6 +107,17 @@ function Undo-Job($job) {
     Write-Host "$job : $old wieder aktiv."
 }
 
+function Test-ExactlyOneActive {
+    # Erfolg nur, wenn je Aufgabe genau ein Name aktiv ist (keiner = kein Start/Watchdog, zwei = doppelt)
+    foreach ($job in $Jobs) {
+        $active = @(@("AutoGrid-$job", "ChartFo-$job") | Where-Object { Test-Enabled (Get-Task $_) })
+        if ($active.Count -ne 1) {
+            throw ("$job : $($active.Count) aktive Aufgaben statt genau einer. -Rollback aktiviert die alte wieder; " +
+                'fehlt die Aufgabe ganz, setup_vps.ps1 ausfuehren.')
+        }
+    }
+}
+
 try {
     if (Test-UpdateRunning) {
         throw 'Ein Update laeuft. Nichts geaendert - in ein paar Minuten erneut ausfuehren.'
@@ -106,6 +125,7 @@ try {
     foreach ($job in $Jobs) {
         if ($Rollback) { Undo-Job $job } else { Rename-Job $job }
     }
+    if (-not $DryRun) { Test-ExactlyOneActive }
     $code = 0
 } catch {
     # Fehlertexte von Windows koennen Konto oder Pfade nennen: ausblenden
