@@ -1,4 +1,4 @@
-# Grid Robot — Kurallar (hook'ların denetlediği)
+# ChartFo — Kurallar (hook'ların denetlediği)
 
 Etiketler: **[otomatik]** = hook engeller veya uyarır · **[elle]** = hook denetlemez, sorumluluk sende/Claude'da.
 Kural eklemek için §6'daki prosedüre bak.

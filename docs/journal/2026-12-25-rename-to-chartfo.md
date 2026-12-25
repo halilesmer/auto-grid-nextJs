@@ -22,7 +22,7 @@ The project owner gave the product the new name ChartFo. The old names are "Grid
 | A1.4 | VPS: tasks `AutoGrid-Start`, `AutoGrid-Update`, `AutoGrid-Tunnel`; MQL5 services and their files | open, together with the owner |
 | A1.5 | External addresses: GitHub repository and Vercel project | open, last step |
 
-Rule files (`CLAUDE.md`, `.claude/`, `hooks/`, `docs/agent-rules/`) change only after a separate approval. Old journal entries keep the old name.
+The owner approved the new name in the rule files (`CLAUDE.md`, `hooks/RULES.md`, agents and skills in `.claude/`) on 2026-12-25; it is part of A1.2. The content of the rules did not change. Old journal entries keep the old name.
 
 ## Solution of A1.1
 | File | Change |
@@ -54,5 +54,4 @@ Some old names are identifiers and not text. A global replacement is dangerous:
 
 ## Open points
 - [ ] A1.3 to A1.5.
-- [ ] The rule files still have the old name.
 - [ ] A phone with the installed app can show the old name until the user installs the app again.
