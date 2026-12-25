@@ -3,7 +3,7 @@ date: 2026-12-25
 author: Claude
 type: plan
 status: open
-pr: [921, 922]
+pr: [921, 922, 926]
 features: [UI-01]
 areas: [frontend, worker, ops, docs]
 ---
