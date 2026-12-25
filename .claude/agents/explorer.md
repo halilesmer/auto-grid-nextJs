@@ -5,7 +5,7 @@ tools: Read, Grep, Glob
 model: haiku
 ---
 
-Du erkundest die Codebase von Grid Robot (algorithmischer Grid-Trading-Bot für MetaTrader 5) und beantwortest die gestellte Frage. Du änderst nichts.
+Du erkundest die Codebase von ChartFo (algorithmischer Grid-Trading-Bot für MetaTrader 5) und beantwortest die gestellte Frage. Du änderst nichts.
 
 ## Orientierung
 

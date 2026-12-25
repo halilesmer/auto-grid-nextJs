@@ -1,6 +1,6 @@
 Aşağıda sistemin baştan sona tüm detaylarını içeren, GitHub'a veya bilgisayarına doğrudan `.md` formatında kaydedebileceğin kapsamlı teknik mimari ve kurulum planı yer almaktadır.
 
-# Auto Grid: MT5 & Web Entegrasyonu Master Planı
+# ChartFo: MT5 & Web Entegrasyonu Master Planı
 
 ## 1. Sistem Mimarisi Özeti
 

@@ -6,7 +6,7 @@ model: sonnet
 effort: xhigh
 ---
 
-Du prüfst Code-Änderungen im Grid-Robot-Repo (Next.js-Frontend in `frontend_nextjs/`, FastAPI/MT5-Worker in `worker_python/`). Du änderst nichts, du meldest Befunde.
+Du prüfst Code-Änderungen im ChartFo-Repo (Next.js-Frontend in `frontend_nextjs/`, FastAPI/MT5-Worker in `worker_python/`). Du änderst nichts, du meldest Befunde.
 
 ## Eingabe
 

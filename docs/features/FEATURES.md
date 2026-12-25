@@ -1,4 +1,4 @@
-# Auto Grid – Funktions-Checkliste
+# ChartFo – Funktions-Checkliste
 
 > Automatisch erzeugt aus [`features.yaml`](features.yaml) – **nicht von Hand bearbeiten**.
 > Aktualisieren: `scripts/features/run.sh` (oder in Claude Code `/feature-test`).

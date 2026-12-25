@@ -57,7 +57,7 @@ def netting_conflict(margin_mode, zones):
 def run_startup_checks(mt5_module) -> bool:
     state.consecutive_errors.clear()
     log_message("=" * 60)
-    log_message("Çoklu Sembol Grid Robot (AUTO GRID) Baslatiliyor...")
+    log_message("ChartFo (AUTO GRID) Baslatiliyor...")
     log_message("=" * 60)
 
     account_id = os.environ.get("ACTIVE_ACCOUNT_ID", "default")
