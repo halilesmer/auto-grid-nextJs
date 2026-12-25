@@ -43,6 +43,9 @@ A new text that says "tıkla", "click" or "Klick" needs a line in `phoneText.ts`
 - The three new `@UI-39` tests failed on the build without the Safari corrections: letters cut off, button text selectable, no `maximum-scale`.
 - In the simulator, with the corrections added to the page of the old build: the page scale stays 1.000 after a tap into the field "Nesne adı" and with two fingers on the buttons. The page does not move to the side.
 
+- Full precheck with the Safari corrections: `PRECHECK OK`, 7063 e2e tests ran, 0 failed, 1 passed at the second try (`formation-history-ui.spec.ts:291`, the history did not load in 7 s on a busy Mac).
+- The same build in the simulator, without additions: page scale 1.000 at the load, after a tap into the symbol field (10 px font) and after two fingers on the buttons. "Grafik" hides the buttons and "Butonlar" shows them again.
+
 ## Known limit
 In the state `done` the trade block below can show the trade as open until the scan candle closes. The block comes from the scan, not from the mark.
 
