@@ -4,7 +4,7 @@
  */
 export interface WindowOffset { dx: number; dy: number }
 
-export const STORAGE_KEY = 'grid-robot-window-positions';
+export const STORAGE_KEY = 'chartfo-window-positions';
 /** Başlığın yatayda ekranda kalması gereken en az genişlik (A2.5). */
 export const MIN_VISIBLE = 140;
 

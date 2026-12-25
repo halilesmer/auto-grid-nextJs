@@ -98,9 +98,9 @@ function SymbolField({ symbol, symbolDetails, validateSymbol, onRenameSymbol }: 
   );
 }
 
-const COLLAPSED_KEY = 'grid-robot-symbol-collapsed';
+const COLLAPSED_KEY = 'chartfo-symbol-collapsed';
 
-const COLLAPSED_EVENT = 'grid-robot-symbol-collapsed-change';
+const COLLAPSED_EVENT = 'chartfo-symbol-collapsed-change';
 
 /** Rohwert aus localStorage; ohne Speicher (privates Fenster, gesperrt) null, dann sind alle Karten offen. */
 function readCollapsedRaw(): string | null {

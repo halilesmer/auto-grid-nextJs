@@ -17,7 +17,7 @@ type Pref = { templates: Record<string, Record<string, number | string>> };
 const KEY = 'analysis_trend_templates';
 const bars = parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/trd-up-d1-01.json', 'utf-8'))).bars;
 const D1_SERIES = bars.map((b) => [b.time, b.open, b.high, b.low, b.close]);
-const PREFS_KEY = 'grid-robot-analysis-prefs';
+const PREFS_KEY = 'chartfo-analysis-prefs';
 
 test.describe('ANA-30 Trend-Vorlagen: Daten', () => {
   test('Lesen säubert jeden Eintrag, schreibt unverändert und bleibt weit unter 8 KB', { tag: '@ANA-30' }, () => {

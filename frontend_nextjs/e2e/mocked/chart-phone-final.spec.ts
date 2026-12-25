@@ -128,7 +128,7 @@ test('Drehen schließt „Stand“ und die Tabelle; ein Tipp daneben und Escape 
 
 for (const lang of ['tr', 'en', 'de'] as Lang[]) {
   test(`${lang}: jedes Blatt nennt seinen Titel nur einmal`, TAG, async ({ page, worker }) => {
-    await page.addInitScript((l) => localStorage.setItem('grid-robot-locale', JSON.stringify({ state: { locale: l }, version: 0 })), lang);
+    await page.addInitScript((l) => localStorage.setItem('chartfo-locale', JSON.stringify({ state: { locale: l }, version: 0 })), lang);
     await open(page, worker, 360, 740);
     for (const [id, key] of [['alarm', 'formation.alarm.menu'], ['layers', 'cw.layers'], ['license', 'analysis.license']] as const) {
       await phoneButton(page, id).tap();

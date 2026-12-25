@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { CONTEXT_TIMEFRAMES, type ContextTimeframe } from '@/lib/formation/params';
 import type { FavoritesMode } from '@/lib/formation/scan';
 
-const STORAGE_KEY = 'grid-robot-favorites-view';
+const STORAGE_KEY = 'chartfo-favorites-view';
 
 /**
  * Ansicht der Favoriten (FRM-29, FRM-51, 1207-A2): welche Treffer zählen („Zorunlu şartlar“, „Takip“ oder alle) und ein Zeitraum als Filter.

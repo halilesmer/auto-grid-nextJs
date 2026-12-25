@@ -5,7 +5,7 @@ export type CardTab = 'conditions' | 'favorites' | 'overview' | 'trades' | 'ente
 export type SidebarTab = CardTab;
 export const CARD_TABS: readonly CardTab[] = ['conditions', 'favorites', 'overview', 'trades', 'entered'];
 
-const STORAGE_KEY = 'grid-robot-formation-sidebar';
+const STORAGE_KEY = 'chartfo-formation-sidebar';
 /** Ab dieser Breite (Tailwind `lg`) schiebt die offene Leiste den Chart; darunter läge kein Chart mehr daneben */
 const WIDE_QUERY = '(min-width: 1024px)';
 

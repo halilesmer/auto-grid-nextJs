@@ -13,7 +13,7 @@ import { confirmReset } from '../fixtures/reset';
 
 const bars = parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/trd-up-d1-01.json', 'utf-8'))).bars;
 const D1_SERIES = bars.map((b) => [b.time, b.open, b.high, b.low, b.close]);
-const PREFS_KEY = 'grid-robot-analysis-prefs';
+const PREFS_KEY = 'chartfo-analysis-prefs';
 
 /**
  * Die Anfragen des Charts und des Zugs. Die Formationssuche (UI-22: sie läuft auf jeder Zeiteinheit) holt daneben D1, H4, H1 und M15 mit ihrem festen

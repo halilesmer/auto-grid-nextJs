@@ -18,7 +18,7 @@ async function open(page: Page, worker: MockWorker) {
   });
   worker.state.ratesSeries = { D1: rows(86_400), H4: rows(14_400), H1: rows(3600), M15: rows(900) };
   await page.addInitScript(([id, symbols]) => {
-    localStorage.setItem('grid-robot-formation-alarm', JSON.stringify({ enabled: symbols.map((s) => `${id}|${s}`), rules: {}, favoritesEnabled: [], account: id }));
+    localStorage.setItem('chartfo-formation-alarm', JSON.stringify({ enabled: symbols.map((s) => `${id}|${s}`), rules: {}, favoritesEnabled: [], account: id }));
     const probe = window as unknown as Probe;
     probe.__scans = [];
     const post = Worker.prototype.postMessage as (this: Worker, message: unknown, options?: unknown) => void;

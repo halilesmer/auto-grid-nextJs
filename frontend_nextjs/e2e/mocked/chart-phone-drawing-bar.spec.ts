@@ -20,7 +20,7 @@ const bar = (page: Page) => page.getByTestId('drawing-floating-toolbar');
 const box = async (locator: Locator) => (await locator.boundingBox())!;
 
 async function stored(page: Page) {
-  return page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').documents ?? {})
+  return page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}').documents ?? {})
     .flatMap((d) => JSON.parse((d as { drawings: string }).drawings || '[]')) as { kind: string; locked?: boolean; style: { width?: number } }[]);
 }
 

@@ -8,7 +8,7 @@ import { CARD_TABS, type CardTab } from '@/hooks/useFormationSidebar';
 
 /**
  * Die eine Karte des Charts (1107-A21.4): Seitenleiste und Setup-Karte in einem. Reiter Bedingungen, Favoriten, Genel bakış, İşlemler.
- * Auf/Zu und Reiter kommen von `useFormationSidebar` (Speicher `grid-robot-formation-sidebar`); ab lg ist die Karte beim ersten Besuch offen, darunter zu (UI-10).
+ * Auf/Zu und Reiter kommen von `useFormationSidebar` (Speicher `chartfo-formation-sidebar`); ab lg ist die Karte beim ersten Besuch offen, darunter zu (UI-10).
  */
 export function ChartCard({ title, form, open, onOpenChange, tab, onTab, conditions, favorites, overview, trades, entered, enteredCount }: {
   title: string;

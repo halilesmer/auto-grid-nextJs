@@ -14,8 +14,8 @@ test.use({ fakeNow: '2026-11-17T15:20:00Z' });
 test.beforeEach(({ worker }) => { worker.state.ratesSince = Date.parse('2026-11-17T15:20:00Z') / 1000 - 30 * 86400; });
 test.setTimeout(90_000);
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d&form=ABCD`;
-const KEY = 'grid-robot-chart-workspaces-v1';
-test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
+const KEY = 'chartfo-chart-workspaces-v1';
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
 
 type Fib = Record<string, unknown> & { kind: string };
 async function stored(page: Page) {

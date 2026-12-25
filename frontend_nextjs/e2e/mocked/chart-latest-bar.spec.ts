@@ -7,7 +7,7 @@ import { chartReady, hideFormationDrawings } from '../fixtures/chart-ready';
 // The mock candles and the formation lines on them follow the clock. From 21:00 UTC on 2026-11-17 a formation line sat where the drag
 // started; its hit area took the press, so the chart did not scroll (main run 44175274756). A fixed clock gives the same chart on every run.
 test.use({ fakeNow: '2026-11-17T15:20:00Z' });
-test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
 
 /** A y where the topmost element at three x values is a chart canvas (no overlay such as a formation line hit area takes the press). */
 const freeY = (page: Page, x: number, fromY: number, toY: number) => page.evaluate(([px, a, b]) => {

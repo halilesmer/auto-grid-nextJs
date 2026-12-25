@@ -11,7 +11,7 @@ import { newIndicator } from '../../src/lib/chart-workspace/indicators';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Pref = any;
-const WS = 'grid-robot-chart-workspaces-v1';
+const WS = 'chartfo-chart-workspaces-v1';
 const url = (symbol: string) => `/chart?account=${DEMO_ID}&symbol=${symbol}&tf=H1&range=last7`;
 const openChart = async (page: Page, symbol = 'EURUSD') => {
   await page.goto(url(symbol));
@@ -21,7 +21,7 @@ const openChart = async (page: Page, symbol = 'EURUSD') => {
  * Kişisel tercihler (`GET /me/prefs`) uygulandı. Öncesinde uygulama standarttaki değişikliği reddeder ("yüklenmedi" bildirimi) ve kayıtlı mod
  * sonra gelir; lejanttaki tıklama etkisiz kalır (1116-A35). Uygulama sahip anahtarını tercihlerle aynı görevde yazar.
  */
-const prefsLoaded = (page: Page) => page.waitForFunction(() => localStorage.getItem('grid-robot-chart-prefs-owner') !== null);
+const prefsLoaded = (page: Page) => page.waitForFunction(() => localStorage.getItem('chartfo-chart-prefs-owner') !== null);
 const openSettings = async (page: Page) => {
   await page.getByTestId('settings-open').click();
   await page.getByTestId('settings-nav-chart').click();

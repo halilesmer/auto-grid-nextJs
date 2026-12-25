@@ -6,8 +6,8 @@ import type { Page } from '@playwright/test';
 import { DEMO_ID, expect, test } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
 
-const KEY = 'grid-robot-formation-alarm';
-const PIN_KEY = 'grid-robot-metrics-pinned';
+const KEY = 'chartfo-formation-alarm';
+const PIN_KEY = 'chartfo-metrics-pinned';
 const seedLocal = (page: Page, entries: Record<string, string>) =>
   page.addInitScript((e) => {
     // nur beim ersten Laden: nach der Übernahme darf der Eintrag nicht wiederkommen

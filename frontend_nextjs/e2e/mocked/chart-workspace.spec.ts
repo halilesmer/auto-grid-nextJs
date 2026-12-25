@@ -12,7 +12,7 @@ import { confirmReset } from '../fixtures/reset';
 
 // These tests are about the chart itself. The side bar of the one chart starts open from 1024 px and takes 288 px (1107-A21, U4-4a): closed, the chart has its old width
 // `range=7d` was no preset: it fell back to the default range (30 days), which is "All" since 1107-A21. The tests mean seven days: `range=last7`.
-test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
 
 /** Die Formationssuche (UI-22) läuft auf jeder Zeiteinheit und holt D1, H4, H1 und M15 mit festem Zeitraum (`formationRequests`); das sind keine Anfragen des Charts */
 const isScanQuery = (query: string) => {
@@ -61,7 +61,7 @@ test('Chart-Vorschau: Abbrechen, Anwenden und Neuladen', { tag: '@ANA-19' }, asy
   await page.getByRole('button', { name: msg('cw.apply'), exact: true }).click();
   // S7.1: the look is a user preference (one for every symbol). It reaches the worker and the local cache; reload only after the write, or the reload loses it.
   await expect.poll(() => (worker.userPrefs.admin?.chart_appearance as { appearance?: { names?: boolean } } | undefined)?.appearance?.names).toBe(false);
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').appearance?.names)).toBe(false);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}').appearance?.names)).toBe(false);
   await page.reload();
   await expect(page.getByTestId('workspace-indicator-values')).not.toContainText('EWO');
 });
@@ -71,12 +71,12 @@ test('Bestehende Darstellung aus dem Browser wird zur Darstellung des Benutzers'
   await page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
-    localStorage.setItem('grid-robot-chart-workspaces-v1', JSON.stringify({ version: 3, appearance: { background: '#123456' }, documents: {} }));
+    localStorage.setItem('chartfo-chart-workspaces-v1', JSON.stringify({ version: 3, appearance: { background: '#123456' }, documents: {} }));
   });
   await page.goto(`/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=last7`);
   await expect(page.getByTestId('chart-workspace')).toBeVisible();
   await expect.poll(() => (worker.userPrefs.admin?.chart_appearance as { appearance?: { background?: string } } | undefined)?.appearance?.background).toBe('#123456');
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').appearance?.background)).toBe('#123456');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}').appearance?.background)).toBe('#123456');
 });
 
 test('Vorlagenmenü speichert eine Vorlage, setzt zurück und lädt sie wieder', { tag: '@ANA-19' }, async ({ page, worker }) => {
@@ -108,9 +108,9 @@ test('Zurückgesetzte Darstellung bleibt je Symbol gespeichert, der Zoom nicht (
   const url = (symbol: string) => `/chart?account=${DEMO_ID}&symbol=${symbol}&tf=H1&range=last7`;
   // S7.1: the look is one user preference for every symbol (local cache at the root). 1118-A5.1 = B: the zoom is not stored,
   // each opening shows the latest candles at the default bar spacing (before: the zoom stayed in the symbol document)
-  const look = () => page.evaluate(() => JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').appearance?.background);
+  const look = () => page.evaluate(() => JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}').appearance?.background);
   const readDocument = (key: string) => page.evaluate(contextKey => {
-    const state = JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}');
+    const state = JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}');
     return state.documents?.[contextKey] ?? null;
   }, key);
   await page.goto(url('EURUSD'));
@@ -197,7 +197,7 @@ test('Neue Kerze und Größenänderung speichern keinen Zoom, ein Zeitrahmenwech
   const chart = page.getByTestId('chart-workspace');
   await expect(chart).toBeVisible();
   const key = (await chart.getAttribute('data-context'))!;
-  const zoom = () => page.evaluate(contextKey => JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').documents?.[contextKey]?.visibleTime ?? null, key);
+  const zoom = () => page.evaluate(contextKey => JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}').documents?.[contextKey]?.visibleTime ?? null, key);
   const rangeOf = () => page.getByTestId('analysis-chart').getAttribute('data-visible-range');
   await expect.poll(rangeOf).toBeTruthy();
   await page.setViewportSize({ width: 900, height: 700 });
@@ -311,12 +311,12 @@ test('Zeichnen, Rückgängig, Wiederholen, Bearbeiten und Neuladen', { tag: ['@A
   await page.getByRole('dialog').getByRole('spinbutton', { name: msg('cw.width'), exact: true }).fill('3');
   await expect(page.getByRole('dialog').getByRole('spinbutton', { name: msg('cw.width'), exact: true })).toHaveValue('3');
   await page.keyboard.press('Escape');
-  const drawings = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').documents).map(d => (d as { drawings: string }).drawings));
+  const drawings = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}').documents).map(d => (d as { drawings: string }).drawings));
   await page.getByTestId('timeframe-H4').click();
   // H4 is the default timeframe now: it leaves the URL
   await expect(page).not.toHaveURL(/tf=H1/);
   await expect(page.getByTestId('timeframe-H4')).toHaveAttribute('aria-checked', 'true');
-  expect(await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').documents).map(d => (d as { drawings: string }).drawings))).toEqual(drawings);
+  expect(await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}').documents).map(d => (d as { drawings: string }).drawings))).toEqual(drawings);
   await page.reload();
   await openDrawings(workspace);
   await page.getByRole('dialog').getByRole('button', { name: msg('cw.tool.horizontal-line'), exact: true }).click();
@@ -375,7 +375,7 @@ test('Speicherfehler wird angezeigt und die aktuelle Sitzung bleibt bedienbar', 
   void worker;
   await page.addInitScript(() => {
     const original = Storage.prototype.setItem;
-    Storage.prototype.setItem = function(key, value) { if (key.startsWith('grid-robot-chart-workspaces')) throw new DOMException('Synthetic quota', 'QuotaExceededError'); return original.call(this, key, value); };
+    Storage.prototype.setItem = function(key, value) { if (key.startsWith('chartfo-chart-workspaces')) throw new DOMException('Synthetic quota', 'QuotaExceededError'); return original.call(this, key, value); };
   });
   await page.goto(`/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1`);
   await expect(page.getByRole('alert').filter({ hasText: msg('cw.storageError') })).toBeVisible();
@@ -395,7 +395,7 @@ test.describe('ohne Formationssuche', () => {
     await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&tf=H1`);
     const values = page.getByTestId('workspace-indicator-values');
     await expect(values).toContainText('EWO');
-    const savedNames = () => page.evaluate(() => JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').appearance?.names);
+    const savedNames = () => page.evaluate(() => JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}').appearance?.names);
     const toggleNames = async () => {
       await page.getByTestId('workspace-settings').click();
       const modal = page.getByTestId('chart-workspace-settings');
@@ -437,15 +437,15 @@ test('Lokales Bild bleibt getrennt gespeichert und überlebt Löschen/Rückgäng
   await page.locator('input[type=file][accept="image/png,image/jpeg,image/webp"]').setInputFiles({ name: 'local-test.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8X8AAAAASUVORK5CYII=', 'base64') });
   const workspace = page.getByTestId('chart-workspace');
   // addImage places and selects the image at the pane centre immediately.
-  await expect.poll(() => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').documents ?? {}).some(d => JSON.parse((d as { drawings: string }).drawings).some((drawing: { kind: string }) => drawing.kind === 'image')))).toBe(true);
+  await expect.poll(() => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}').documents ?? {}).some(d => JSON.parse((d as { drawings: string }).drawings).some((drawing: { kind: string }) => drawing.kind === 'image')))).toBe(true);
   await openDrawings(workspace);
   await page.getByRole('dialog').getByRole('button', { name: msg('cw.tool.image'), exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: msg('cw.remove'), exact: true }).click();
   await page.keyboard.press('Escape');
   await workspace.getByRole('button', { name: msg('cw.undo'), exact: true }).click();
-  await expect.poll(() => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').documents ?? {}).some(d => JSON.parse((d as { drawings: string }).drawings).some((drawing: { kind: string }) => drawing.kind === 'image')))).toBe(true);
+  await expect.poll(() => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}').documents ?? {}).some(d => JSON.parse((d as { drawings: string }).drawings).some((drawing: { kind: string }) => drawing.kind === 'image')))).toBe(true);
   const images = await page.evaluate(() => {
-    const key = 'grid-robot-chart-workspaces-v1';
+    const key = 'chartfo-chart-workspaces-v1';
     const data = JSON.parse(localStorage.getItem(key) || '{}');
     return { metadata: JSON.stringify(data), assets: Object.keys(localStorage).filter(k => k.startsWith(`${key}-image-`)) };
   });
@@ -471,10 +471,10 @@ async function openOscillatorChart(page: Page) {
   // UI-18: the system RSI is an indicator of its own now. These tests are about user panes, so they start from a document with
   // the layer RSI off and a user RSI(14) + EWO (the former default); the system RSI stays at the start of the stored list and is left out by `storedDocument`.
   await page.evaluate(key => {
-    const state = JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{"version":2}');
+    const state = JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{"version":2}');
     state.version = 2;
     state.documents = { ...state.documents, [key]: { drawings: '[]', images: {}, alarms: [], overlays: { rsi: false }, indicators: [{ id: 'user-rsi', kind: 'RSI' }, { id: 'user-ewo', kind: 'EWO' }] } };
-    localStorage.setItem('grid-robot-chart-workspaces-v1', JSON.stringify(state));
+    localStorage.setItem('chartfo-chart-workspaces-v1', JSON.stringify(state));
   }, context);
   await page.reload();
   await expect(controls).toBeVisible();
@@ -483,7 +483,7 @@ async function openOscillatorChart(page: Page) {
   return { controls, context };
 }
 const storedDocument = (page: Page, key: string) => page.evaluate(k => {
-  const state = JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}');
+  const state = JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}');
   return state.documents[k] as { indicators: StoredIndicator[]; alarms: StoredAlarm[] };
 }, key).then(doc => ({ ...doc, indicators: doc.indicators.filter(item => item.id !== 'system-rsi') }));
 /** Height of the price pane and of each user pane in pixels, price pane first. Lightweight Charts draws one table row per pane. No system pane is left since the Wave pane was removed (UI-11); the filter below keeps the hook for a future one. */
@@ -686,10 +686,10 @@ test.describe('Lejant 375 px (sabit saat)', () => {
     // MACD and EWO: their rows with the latest value are wider than the legend at 375 px (measured 2 and 16 px, journal 2026-11-17-ana20-legend-shift-ana19-toast)
     const rows = ['RSI', 'EWO', 'MACD'] as const;
     await page.evaluate(([key, kinds]) => {
-      const state = JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{"version":2}');
+      const state = JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{"version":2}');
       state.version = 2;
       state.documents = { ...state.documents, [key]: { drawings: '[]', images: {}, alarms: [], overlays: { rsi: false }, indicators: kinds.map(kind => ({ id: `user-${kind.toLowerCase()}`, kind })) } };
-      localStorage.setItem('grid-robot-chart-workspaces-v1', JSON.stringify(state));
+      localStorage.setItem('chartfo-chart-workspaces-v1', JSON.stringify(state));
     }, [context, rows] as const);
     await page.reload();
     await expect(controls).toBeVisible();
@@ -788,10 +788,10 @@ test('Bereichseinstellungen und Alarme bleiben im Chart-Kontext; alte Dokumente 
 
   // Stand vor ANA-20: keine Bereichsfelder, keine Alarme.
   await page.evaluate(key => {
-    const state = JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1')!);
+    const state = JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1')!);
     const legacy = { id: 'legacy-macd', kind: 'MACD', visible: true, period: 12, slow: 26, signal: 9 };
     state.documents[key] = { drawings: '[]', indicators: [legacy], images: {}, overlays: {} };
-    localStorage.setItem('grid-robot-chart-workspaces-v1', JSON.stringify(state));
+    localStorage.setItem('chartfo-chart-workspaces-v1', JSON.stringify(state));
   }, context);
   await page.goto(CHART_URL);
   await expect(controls.getByRole('button', { name: msg('cw.indicatorActions', { indicator: 'MACD' }) })).toBeVisible();

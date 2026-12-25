@@ -6,9 +6,9 @@ import { msg } from '../fixtures/i18n';
 // 1110-A4.8 (S3): levels of a Fib retracement outside the 0–1 band must be selectable and deletable.
 // lightweight-charts-drawing 0.6.2 hit-tests only the box between the two handles.
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
-const storageKey = 'grid-robot-chart-workspaces-v1';
+const storageKey = 'chartfo-chart-workspaces-v1';
 test.setTimeout(60_000);
-test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
 
 type Stored = { id: string; kind: string; locked?: boolean };
 const stored = (page: Page) => page.evaluate((key) => {

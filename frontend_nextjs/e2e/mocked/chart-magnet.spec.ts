@@ -4,7 +4,7 @@ import { chartReady, hideFormationDrawings } from '../fixtures/chart-ready';
 import { msg } from '../fixtures/i18n';
 
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
-const storageKey = 'grid-robot-chart-workspaces-v1';
+const storageKey = 'chartfo-chart-workspaces-v1';
 test.setTimeout(60_000);
 
 async function storedPoints(page: Page) {

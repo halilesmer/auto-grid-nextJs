@@ -58,7 +58,7 @@ frm('Ein erneutes Lesen ohne Entwurf lässt Entwurf und Angewendetes gleich; ein
   await store.persist.rehydrate();
   expect(store.getState().trendDraft).toBe(store.getState().trend);
   // Ein anderer Tab hat 2 gespeichert, dieser Tab hat keinen Entwurf: beide folgen
-  const key = 'grid-robot-analysis-prefs';
+  const key = 'chartfo-analysis-prefs';
   const saved = JSON.parse(localStorage.getItem(key) ?? '{}');
   saved.state = { ...(saved.state ?? {}), trend: { ...(saved.state?.trend ?? {}), minSize: 2 } };
   localStorage.setItem(key, JSON.stringify(saved));

@@ -5,7 +5,7 @@ import { msg } from '../fixtures/i18n';
 import { openDrawings } from '../fixtures/chart-dialog';
 
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
-const storageKey = 'grid-robot-chart-workspaces-v1';
+const storageKey = 'chartfo-chart-workspaces-v1';
 test.setTimeout(60_000);
 /** Höhe einer Linie: `offset` zählt ab der Unterkante der Kopfleiste (UI-10: der Chart füllt die Seite, die Kopfleiste liegt auf ihm) */
 async function lineY(page: Page, offset: number) {
@@ -132,7 +132,7 @@ test('Sichtbarkeit und Indikatorlöschung wirken nur auf die eigenen Indikatoren
   await expect(page.getByTestId('workspace-indicator-values')).not.toContainText('EWO');
   // The store writes through a browser lock, asynchronously. Reload only after the write, or the reload loses it.
   const key = await page.getByTestId('chart-workspace').getAttribute('data-context');
-  await expect.poll(() => page.evaluate(contextKey => JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').documents?.[contextKey!]?.indicators?.length, key)).toBe(1); // the system RSI stays (UI-18)
+  await expect.poll(() => page.evaluate(contextKey => JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}').documents?.[contextKey!]?.indicators?.length, key)).toBe(1); // the system RSI stays (UI-18)
   await page.reload();
   await expect(page.getByTestId('workspace-indicator-values')).not.toContainText('EWO');
 });
@@ -173,7 +173,7 @@ for (const width of [1440, 375]) for (const theme of ['light', 'dark']) {
   test(`Werkzeugleiste ${width}px ${theme}: Menüs, Fokus und Vollbild`, { tag: ['@ANA-17', '@UI-07', '@UI-08'] }, async ({ page, worker }) => {
     void worker;
     await page.setViewportSize({ width, height: 812 });
-    await page.addInitScript(value => localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
+    await page.addInitScript(value => localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
     await page.goto(URL);
     const rail = page.getByTestId('drawing-toolbar'); await expect(rail).toBeVisible();
     // Telefon-Anordnung (UI-39): Spalte von 60 px mit Rand, die Tasten tragen Namen

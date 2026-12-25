@@ -19,7 +19,7 @@ test.beforeEach(({ page }) => seedFixtureTrend(page, fixtureTrend('gar-buy-h4-01
 
 const NOW = Date.UTC(2025, 10, 17, 12) / 1000;
 const fixtureBars = parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/gar-buy-h4-01.json', 'utf-8'))).bars;
-const WORKSPACE_KEY = 'grid-robot-chart-workspaces-v1';
+const WORKSPACE_KEY = 'chartfo-chart-workspaces-v1';
 
 /** EURUSD with one setup and the H4 candles of the formation fixture */
 function serve(worker: MockWorker) {
@@ -345,7 +345,7 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await open(page, worker, '&symbol=EURUSD');
     await expect(cardTab(page, 'conditions')).toBeVisible();
     await page.setViewportSize({ width: 1023, height: 768 });
-    await page.evaluate(() => localStorage.removeItem('grid-robot-formation-sidebar'));
+    await page.evaluate(() => localStorage.removeItem('chartfo-formation-sidebar'));
     await page.reload();
     await expect(page.getByTestId('analysis-chart')).toHaveAttribute('data-bars', /^[1-9]\d*$/);
     await expect(page.getByTestId('chart-floating-card')).toBeVisible();
@@ -357,7 +357,7 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     for (const panel of ['open', 'closed'] as const) {
       test(`Panel und Leiste überdecken Chart und Preisachse nicht (${width} px, ${panel})`, { tag: '@UI-22' }, async ({ page, worker }) => {
         await page.setViewportSize({ width, height: 768 });
-        await page.addInitScript((open) => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open, tab: 'conditions' })), panel === 'open');
+        await page.addInitScript((open) => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open, tab: 'conditions' })), panel === 'open');
         // Long prices make the price scale wide (the defect of A21.21 must stay fixed)
         serve(worker);
         worker.state.ratesSeries!.H4 = worker.state.ratesSeries!.H4.map(([t, o, h, l, c]) => [t, o * 1e7, h * 1e7, l * 1e7, c * 1e7]);
@@ -400,14 +400,14 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await cardTab(page, 'trades').click();
     await expect(page.getByTestId('chart-card-overview')).toHaveCount(0);
     await expect(cardTab(page, 'trades')).toHaveAttribute('aria-selected', 'true');
-    expect(JSON.parse(await page.evaluate(() => localStorage.getItem('grid-robot-formation-sidebar') ?? 'null')).tab).toBe('trades');
+    expect(JSON.parse(await page.evaluate(() => localStorage.getItem('chartfo-formation-sidebar') ?? 'null')).tab).toBe('trades');
     await page.reload();
     await expect(cardTab(page, 'trades')).toHaveAttribute('aria-selected', 'true');
   });
 
   test('Telefon: der Statuschip öffnet die zugeklappte Karte auf Bedingungen', { tag: '@UI-22' }, async ({ page, worker }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'overview' })));
+    await page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'overview' })));
     await open(page, worker, '&symbol=EURUSD&form=GAR');
     await expect(cardTab(page, 'conditions')).toHaveCount(0);
     await page.getByTestId('formation-status-chip').click();

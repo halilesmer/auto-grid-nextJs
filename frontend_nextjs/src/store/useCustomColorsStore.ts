@@ -3,7 +3,7 @@ import { CUSTOM_COLORS_MAX } from '@/lib/userPrefs';
 
 export { CUSTOM_COLORS_MAX };
 /** Eski (USR-12 öncesi) cihaz önbelleği: değerler bir kez kullanıcı tercihlerine taşınır, sonra bu anahtar silinir. */
-export const CUSTOM_COLORS_STORAGE_KEY = 'grid-robot-custom-colors-v1';
+export const CUSTOM_COLORS_STORAGE_KEY = 'chartfo-custom-colors-v1';
 
 interface CustomColorsState {
   /** Kullanıcının „+“ ile eklediği renkler (`#rrggbb`), eklenme sırasıyla */

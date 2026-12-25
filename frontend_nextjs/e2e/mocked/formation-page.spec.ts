@@ -216,7 +216,7 @@ async function showLegend(page: Page) {
 
 /** Stand der Seitenleiste vor dem ersten Laden setzen (sonst gilt der Startwert des ersten Besuchs) */
 async function storeSidebar(page: Page, state: { open: boolean; tab: 'conditions' | 'favorites' | 'overview' | 'trades' }) {
-  await page.addInitScript((value) => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify(value)), state);
+  await page.addInitScript((value) => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify(value)), state);
 }
 
 /** Die Karte (U4-4b, ab lg Leiste + Panel seit 1107-A21.22): bei Bedarf öffnen und den Reiter wählen; Favoriten sind ab lg ein eigenes Panel */
@@ -515,7 +515,7 @@ test.describe('FRM-20 Chart-Overlay und Hover', () => {
 
   for (const theme of ['light', 'dark']) {
     test(`ABCD im Aufbau: erwartetes D rechts der letzten Kerze mit Abzeichen, 375 px ohne Querscroll (${theme})`, { tag: '@FRM-44' }, async ({ page, worker }) => {
-      await page.addInitScript((value) => localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
+      await page.addInitScript((value) => localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
       await openPage(page, worker, `${URL}&form=ABCD`, FORMING_NOW);
       const overlay = page.getByTestId('formation-overlay');
       await expect(overlay.locator('text', { hasText: 'D?' })).toHaveCount(1);
@@ -549,7 +549,7 @@ test.describe('FRM-20 Chart-Overlay und Hover', () => {
   for (const theme of ['light', 'dark']) {
     test(`Formationslinien: Zickzack grau und gestrichelt, D?-Ring in der Richtungsfarbe (${theme})`, { tag: '@FRM-46' }, async ({ page, worker }) => {
       await page.addInitScript((value) => {
-        localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme: value }, version: 0 }));
+        localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme: value }, version: 0 }));
       }, theme);
       // openPage legt einen alten Speicherstand (Version 0, nur Trend) an: ohne Stilfelder gilt die Vorgabe
       await openPage(page, worker, `${URL}&form=ABCD`, FORMING_NOW);
@@ -575,7 +575,7 @@ test.describe('FRM-20 Chart-Overlay und Hover', () => {
     await seedFixtureTrend(page, trendOf(fixtureBars), true);
     // Nach dem Trend-Seed: Stilfelder in denselben Speicherstand schreiben (Version 1)
     await page.addInitScript(() => {
-      const key = 'grid-robot-analysis-prefs';
+      const key = 'chartfo-analysis-prefs';
       const style = { zigzag: { color: '#ff00ff', style: 'solid', width: 4, visible: true }, expected: { color: '', style: 'dotted', width: 2, visible: false } };
       const saved = JSON.parse(localStorage.getItem(key) ?? '{"state":{}}');
       localStorage.setItem(key, JSON.stringify({ state: { ...saved.state, formationStyle: style }, version: 1 }));
@@ -631,7 +631,7 @@ test.describe('FRM-20 Ansicht des Formations-Charts', () => {
   // 1118-A5.1 = B (Halil, 2026-11-18, like TradingView): each opening shows the latest candles at the default bar spacing; the
   // zoom is not stored. Replaces the decision of 2026-10-31 (all candles, zoom stored per product).
   const range = (page: Page) => page.getByTestId('formation-chart').getAttribute('data-visible-range');
-  const storedViews = (page: Page) => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').documents ?? {}).filter((d) => !!(d as { visibleTime?: unknown }).visibleTime).length);
+  const storedViews = (page: Page) => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}').documents ?? {}).filter((d) => !!(d as { visibleTime?: unknown }).visibleTime).length);
   /** The chart rounds a view by at most one candle (14400 s) */
   const sameView = async (page: Page, expected: string | null) => {
     const [from, to] = (await range(page) ?? '0,0').split(',').map(Number), [wantFrom, wantTo] = (expected ?? '0,0').split(',').map(Number);
@@ -904,7 +904,7 @@ test.describe('FRM-23 seitenfüllender Arbeitsbereich', () => {
 
   for (const theme of ['dark', 'light']) {
     test(`Chart und Bedienelemente bleiben innerhalb der Seite (${theme})`, { tag: '@FRM-23' }, async ({ page, worker }) => {
-      await page.addInitScript((value) => localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
+      await page.addInitScript((value) => localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
       // 1100 px: der Chartbereich ist schmaler als 71 rem, die Werkzeuge stehen als Karte unten (UI-11)
       await page.setViewportSize({ width: 1100, height: 900 });
       await openPage(page, worker, `${URL}&form=GAR`);
@@ -1455,7 +1455,7 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
     await expect(page.locator('[data-panel="favorites"]')).toHaveCount(1);
     await expect(page.locator('[data-panel="card"]')).toHaveCount(0);
     await page.getByTestId('chart-rail-card').click();
-    const stored = JSON.parse((await page.evaluate(() => localStorage.getItem('grid-robot-formation-sidebar')))!);
+    const stored = JSON.parse((await page.evaluate(() => localStorage.getItem('chartfo-formation-sidebar')))!);
     expect(stored).toMatchObject({ card: true, favorites: true, tab: 'conditions' });
   });
 
@@ -1568,7 +1568,7 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
   });
 
   test('Ein gespeicherter Stand vor Takip (onlyValid aus) gilt als beide Knöpfe los', { tag: '@FRM-51' }, async ({ page, worker }) => {
-    await page.addInitScript(() => localStorage.setItem('grid-robot-favorites-view', JSON.stringify({ allTimeframes: false, onlyValid: false })));
+    await page.addInitScript(() => localStorage.setItem('chartfo-favorites-view', JSON.stringify({ allTimeframes: false, onlyValid: false })));
     await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);
     await expect(page.getByTestId('fav-only-valid')).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByTestId('fav-watch')).toHaveAttribute('aria-pressed', 'false');
@@ -1604,7 +1604,7 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
     test.setTimeout(90_000);
     worker.state.ratesErrorSymbols = ['GBPUSD'];
     // 1218-A1: only products with the bell are searched by themselves (the next check retries them)
-    await page.addInitScript(([key, value]) => localStorage.setItem(key as string, JSON.stringify(value)), ['grid-robot-formation-alarm', { enabled: [`${DEMO_ID}|GBPUSD`], rules: {}, favoritesEnabled: [] }] as const);
+    await page.addInitScript(([key, value]) => localStorage.setItem(key as string, JSON.stringify(value)), ['chartfo-formation-alarm', { enabled: [`${DEMO_ID}|GBPUSD`], rules: {}, favoritesEnabled: [] }] as const);
     await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);
     await expect(page.locator('[data-testid="favorites-row"][data-symbol="GBPUSD"]').getByTestId('favorites-row-gap')).toBeVisible();
     worker.state.ratesErrorSymbols = [];
@@ -1723,7 +1723,7 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
 });
 
 test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', () => {
-  const KEY = 'grid-robot-formation-alarm';
+  const KEY = 'chartfo-formation-alarm';
   const ALARM_URL = `/chart?account=${DEMO_ID}&tf=M15`;
   const gartley = (symbol: string) => msg('formation.alarm.notice.both', { form: msg('formation.form.GAR'), side: msg('formation.side.buy'), symbol, tf: 'H4', point: 'D' });
   const ratesCalls = (worker: MockWorker) => worker.callsTo('GET', /\/market\/.*\/rates$/).length;
@@ -1947,7 +1947,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     serveFixture(worker, NOW);
     // Das Gerät hat die Nummer 1 zuletzt gesehen; vier Meldungen entstanden danach im Worker
     await seed(page, { favoritesEnabled: [DEMO_ID] });
-    await page.addInitScript(([key, json]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, json); }, ['grid-robot-formation-alarm-seen', JSON.stringify({ [`admin|${DEMO_ID}`]: 1 })] as const);
+    await page.addInitScript(([key, json]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, json); }, ['chartfo-formation-alarm-seen', JSON.stringify({ [`admin|${DEMO_ID}`]: 1 })] as const);
     for (const form of ['ABCD', 'GAR', 'BAT', 'CRB', 'CYP']) worker.seedAlarm(DEMO_ID, { symbol: 'EURUSD', form, tf: 'H4', events: ['valid'], channels: { system: true } });
     await page.goto(ALARM_URL);
     await expect(page.getByText(msg('formation.alarm.notice.since', { count: 4 }))).toBeVisible();
@@ -2268,7 +2268,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     // auch die Suche der Seite selbst muss fertig sein: sonst kann sie unter Last nach der Favoriten-Suche enden und die Ausgangswerte unten verschieben
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
     const putsBefore = await scanPuts(page);
-    const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('grid-robot-analysis-prefs') ?? '{}').state?.trend?.minSize as number | undefined);
+    const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('chartfo-analysis-prefs') ?? '{}').state?.trend?.minSize as number | undefined);
     const applied = await stored();
     await expect(page.getByTestId('trend-confirm')).toHaveCount(0);
     await page.getByTestId('trend-settings').click();
@@ -2296,14 +2296,14 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await expect.poll(() => scanPuts(page), { timeout: 15_000 }).toBeGreaterThan(putsBefore);
   });
 
-  const storedTrend = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('grid-robot-analysis-prefs') ?? '{}').state?.trend as { minSize: number; changeCloses: number });
+  const storedTrend = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('chartfo-analysis-prefs') ?? '{}').state?.trend as { minSize: number; changeCloses: number });
 
   // 1107-A21.8: Entwurf und Bestätigung gelten auf jeder Zeiteinheit (vorher nur in Formation; Setup und Frei wendeten sofort an, R1-03, R1-10)
   test('FRM-42 (A21.8): Entwurf und Bestätigung gelten auf jeder Zeiteinheit; ein Wechsel der Zeiteinheit lässt den Entwurf stehen', { tag: '@FRM-42' }, async ({ page, worker }) => {
     serveFixture(worker, NOW);
     await page.addInitScript(([key, trend]) => {
       localStorage.setItem(key, JSON.stringify({ state: { trend, showTrend: true }, version: 1 }));
-    }, ['grid-robot-analysis-prefs', trendOf(fixtureBars)] as const);
+    }, ['chartfo-analysis-prefs', trendOf(fixtureBars)] as const);
     await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&tf=H1`);
     await expect(page.getByTestId('chart-topbar')).toBeVisible();
     const applied = await storedTrend(page);
@@ -2722,7 +2722,7 @@ test.describe('FRM-23 Werkzeugleiste des Charts liegt obenauf', () => {
   for (const { font, width } of [{ font: 16, width: 1440 }, { font: 20, width: 1920 }, { font: 16, width: 1176 }]) {
     test(`Werkzeug-Pakete in Zeile 1 überlappen die Kopfleiste nicht (${font} px Schrift, ${width} px)`, { tag: ['@FRM-23', '@UI-17'] }, async ({ page, worker }) => {
       await page.addInitScript(() => {
-        const key = 'grid-robot-chart-workspaces-v1', raw = JSON.parse(localStorage.getItem(key) || '{"version":1}');
+        const key = 'chartfo-chart-workspaces-v1', raw = JSON.parse(localStorage.getItem(key) || '{"version":1}');
         localStorage.setItem(key, JSON.stringify({ ...raw, version: 1, dockLayout: { row1: ['view', 'indicators', 'edit', 'window', 'account'], row2: [], bottom: [], free: {}, pos: {} } }));
       });
       await page.setViewportSize({ width, height: 900 });

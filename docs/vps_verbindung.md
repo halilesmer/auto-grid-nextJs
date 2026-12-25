@@ -1,6 +1,6 @@
 # Mit dem VPS-Worker verbinden (Web-UI)
 
-Adresse und API-Key des Workers werden nicht im Build gespeichert, sondern einmal pro Browser im Dialog **„VPS verbinden“ / „Connect to VPS“** eingegeben (`localStorage`, Key `grid-robot-connection`). Sie gehen direkt vom Browser zum Worker, nie über den Vercel-Server.
+Adresse und API-Key des Workers werden nicht im Build gespeichert, sondern einmal pro Browser im Dialog **„VPS verbinden“ / „Connect to VPS“** eingegeben (`localStorage`, Key `chartfo-connection`). Sie gehen direkt vom Browser zum Worker, nie über den Vercel-Server.
 
 ## Wo stehen die Werte?
 

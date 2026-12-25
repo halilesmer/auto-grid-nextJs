@@ -121,7 +121,7 @@ function DeadNote({ rule, rowKey }: { rule: AlarmRule; rowKey: string }) {
 }
 
 type Section = 'favorites' | 'extras';
-const SECTIONS_KEY = 'grid-robot-alarm-sections';
+const SECTIONS_KEY = 'chartfo-alarm-sections';
 
 /** Auf- und zugeklappte Bereiche bleiben im Browser gespeichert (1207-A1) */
 function useClosedSections() {

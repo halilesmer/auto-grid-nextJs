@@ -7,7 +7,7 @@ import { DEMO_ID, test, expect } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
 
 const CHART_URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
-const STORE_KEY = 'grid-robot-chart-workspaces-v1';
+const STORE_KEY = 'chartfo-chart-workspaces-v1';
 // The mock candles follow the time of day (sine curve), so the RSI line moves in the pane with the clock. With the real clock the
 // search below needed 32 to 246 mouse steps, and at 07:13 UTC two searches took more than the 30 s test limit. The fixed clock keeps the line at one place.
 test.use({ fakeNow: '2026-11-20T12:00:00Z' });
@@ -235,7 +235,7 @@ test('Altes Dokument ohne lineStyle zeichnet die Linie durchgezogen', { tag: '@A
 for (const theme of ['light', 'dark']) {
   test(`Menü im Bild (${theme})`, { tag: '@ANA-24' }, async ({ page, worker }) => {
     void worker;
-    await page.addInitScript(value => localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
+    await page.addInitScript(value => localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
     await openChart(page);
     await rightClickRsi(page);
     await expect(menu(page)).toBeVisible();

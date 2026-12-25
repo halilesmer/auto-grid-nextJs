@@ -83,7 +83,7 @@ async function open(page: Page, worker: MockWorker, c: Case, formationStyle?: ob
   const f = await serve(worker, c);
   await seedFixtureTrend(page, trendOf(f.bars), true);
   await page.addInitScript(([entry, style]) => {
-    const key = 'grid-robot-analysis-prefs';
+    const key = 'chartfo-analysis-prefs';
     const v = JSON.parse(localStorage.getItem(key) ?? '{"state":{},"version":0}');
     v.state = { ...v.state, entrySettings: entry, ...(style ? { formationStyle: style } : {}) };
     // Sürüm 0 kaydında stil atılır (migrate): stil tohumlanıyorsa sürüm 1

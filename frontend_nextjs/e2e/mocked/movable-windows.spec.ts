@@ -67,7 +67,7 @@ test('Konum yenilemeden sonra aynı kalır; kayıt pencere kimliğiyle tutulur',
   await dragBy(page, await emptySpot(dialog), -150, 40);
   const moved = await boxOf(dialog);
   expect(Math.abs(moved.x - (start.x - 150))).toBeLessThanOrEqual(2);
-  const stored = await page.evaluate(() => localStorage.getItem('grid-robot-window-positions'));
+  const stored = await page.evaluate(() => localStorage.getItem('chartfo-window-positions'));
   expect(stored).toContain('chart-settings');
 
   const saved = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.entries(localStorage))));
@@ -105,7 +105,7 @@ test('Başlığa çift tık ortalar ve kaydı siler; tutamak oklarla hareket ede
   const centered = await boxOf(dialog);
   expect(Math.abs(centered.x - start.x)).toBeLessThanOrEqual(2);
   expect(Math.abs(centered.y - start.y)).toBeLessThanOrEqual(2);
-  expect(await page.evaluate(() => localStorage.getItem('grid-robot-window-positions') ?? '{}')).not.toContain('chart-settings');
+  expect(await page.evaluate(() => localStorage.getItem('chartfo-window-positions') ?? '{}')).not.toContain('chart-settings');
 
   const grip = dialog.getByRole('button', { name: msg('ui.window.move'), exact: true });
   await grip.focus();
@@ -154,7 +154,7 @@ test('Sıfırlama sorusu açan pencerenin ortasında ve tamamen ekranda açılı
   await expect(question).toHaveCount(0);
   await expect(dialog).toBeVisible();
   expect(await boxOf(dialog)).toEqual(parent);
-  expect(await page.evaluate(() => localStorage.getItem('grid-robot-window-positions'))).toContain('chart-settings');
+  expect(await page.evaluate(() => localStorage.getItem('chartfo-window-positions'))).toContain('chart-settings');
 });
 
 test('Araç çubuğunu sıfırla da önce sorar; onaylayınca uygulanır', { tag: '@UI-32' }, async ({ page, worker }) => {

@@ -44,7 +44,7 @@ for (const viewport of VIEWPORTS) {
     test('Setup-Modus: Chart füllt die Seite, Steuerungen in Kopfleiste und schwebender Karte', { tag: '@UI-10' }, async ({ page, worker }) => {
       void worker; // installiert den gemockten Worker
       // The side bar of the one chart starts open from 1024 px (UI-22) and crowds the top bar: closed, the controls stand in the bar as before
-      await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' })));
+      await page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' })));
       await page.goto(SETUP);
       const chart = page.getByTestId('analysis-chart');
       await expect(chart).toBeVisible();
@@ -99,7 +99,7 @@ for (const viewport of VIEWPORTS) {
 
     test('Freier Modus: Chart füllt die Seite, Steuerungen in der Kopfleiste', { tag: '@UI-10' }, async ({ page, worker }) => {
       void worker;
-      await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' })));
+      await page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' })));
       await page.goto(FREE);
       const chart = page.getByTestId('analysis-chart');
       await expect(chart).toBeVisible();

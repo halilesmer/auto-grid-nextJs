@@ -97,7 +97,7 @@ test.describe('FRM-55 Geçmiş', () => {
     worker.formationHistoryGetDelayMs = 4000;
     const old = { ...ended, status: 'tp1', ended: undefined, updated_at: undefined, end_time: null, result_r: null };
     await page.addInitScript(([account, set, row]) => {
-      localStorage.setItem('grid-robot-formation-history', JSON.stringify({ state: { caches: { [account]: { sets: [], byKey: { [set]: { rows: [row], cursors: [], fetchedAt: 1 } } } } }, version: 1 }));
+      localStorage.setItem('chartfo-formation-history', JSON.stringify({ state: { caches: { [account]: { sets: [], byKey: { [set]: { rows: [row], cursors: [], fetchedAt: 1 } } } } }, version: 1 }));
     }, [DEMO_ID, SET, old] as const);
     await open(page, worker);
     await expect(page.getByTestId('fav-only-valid')).toHaveAttribute('aria-pressed', 'true');
@@ -241,7 +241,7 @@ test.describe('FRM-55 Geçmiş', () => {
     // Worker fällt aus, keine Kopie: Fehler, nicht „leer“
     worker.overrides.set(`GET /api/formation-history/${DEMO_ID}/sets`, { status: 500, body: { detail: 'down' } });
     worker.overrides.set(`GET /api/formation-history/${DEMO_ID}`, { status: 500, body: { detail: 'down' } });
-    await page.evaluate(() => localStorage.removeItem('grid-robot-formation-history'));
+    await page.evaluate(() => localStorage.removeItem('chartfo-formation-history'));
     await page.reload();
     await openCardTab(page, 'favorites');
     await toggle(page);

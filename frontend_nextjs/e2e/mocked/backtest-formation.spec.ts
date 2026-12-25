@@ -185,7 +185,7 @@ test.describe('BKT Formation-Reiter', () => {
 
   test('Symbol: Hepsi zählt alle gespeicherten Produkte; ein gemerktes Produkt wird gewählt und mit × gelöscht', { tag: '@BKT-35' }, async ({ page, worker }) => {
     seed(worker);
-    await page.addInitScript((acc) => localStorage.setItem('grid-robot-bt-formation', JSON.stringify({ state: { recent: { [acc]: ['GBPUSD', 'AUDUSD'] } }, version: 1 })), DEMO_ID);
+    await page.addInitScript((acc) => localStorage.setItem('chartfo-bt-formation', JSON.stringify({ state: { recent: { [acc]: ['GBPUSD', 'AUDUSD'] } }, version: 1 })), DEMO_ID);
     await page.goto(URL);
     await expect(page.getByTestId('bt-pie')).toBeVisible();
     await expect(filter(page, 'form').locator('option[value="CRB"]')).toHaveText(msg('btf.form.option', { name: formName('CRB'), count: 0 }));

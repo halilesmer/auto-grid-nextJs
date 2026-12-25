@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
  * The init script runs again on every `goto` and `reload`, so it merges into a saved chart record and never replaces it: a reload keeps what the page saved.
  */
 export const noPriceClock = (page: Page) => page.addInitScript(() => {
-  const key = 'grid-robot-chart-workspaces-v1';
+  const key = 'chartfo-chart-workspaces-v1';
   const raw = JSON.parse(localStorage.getItem(key) || 'null');
   localStorage.setItem(key, JSON.stringify(raw ? { ...raw, appearance: { ...raw.appearance, priceClock: false } } : { version: 3, appearance: { priceClock: false }, documents: {} }));
 });

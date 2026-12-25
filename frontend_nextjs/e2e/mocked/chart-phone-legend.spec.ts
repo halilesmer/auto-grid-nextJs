@@ -215,10 +215,10 @@ test('Lange Zeile bricht um und bleibt vor der Preisachse', TAG, async ({ page, 
   await open(page, 360, 740);
   const context = (await page.getByTestId('chart-workspace').getAttribute('data-context'))!;
   await page.evaluate((key) => {
-    const state = JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{"version":2}');
+    const state = JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{"version":2}');
     state.version = 2;
     state.documents = { ...state.documents, [key]: { drawings: '[]', images: {}, alarms: [], overlays: { rsi: false }, indicators: [{ id: 'user-macd', kind: 'MACD', period: 1200, slow: 2600, signal: 900, source: 'hlcc4' }] } };
-    localStorage.setItem('grid-robot-chart-workspaces-v1', JSON.stringify(state));
+    localStorage.setItem('chartfo-chart-workspaces-v1', JSON.stringify(state));
   }, context);
   await page.reload();
   await chartReady(page);

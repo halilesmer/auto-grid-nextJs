@@ -108,9 +108,9 @@ export async function openNearLeftEdge(
   if (Object.keys(extra).length > 0) {
     const key = (await page.getByTestId('chart-workspace').getAttribute('data-context'))!;
     await page.addInitScript(({ contextKey, fields }) => {
-      const saved = JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}');
+      const saved = JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}');
       saved.documents = { ...saved.documents, [contextKey]: { ...saved.documents?.[contextKey], ...fields } };
-      localStorage.setItem('grid-robot-chart-workspaces-v1', JSON.stringify(saved));
+      localStorage.setItem('chartfo-chart-workspaces-v1', JSON.stringify(saved));
     }, { contextKey: key, fields: extra });
     await page.reload();
   }

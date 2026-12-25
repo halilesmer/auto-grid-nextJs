@@ -13,7 +13,7 @@ import { toast } from '@/components/ui/animated-toast';
 import { useFormat, useT, type MessageKey } from '@/i18n';
 import { CHART_TIMEFRAME_SEC, type Bar, type ChartTimeframe, type MissingRange } from '@/lib/analysis/candles';
 import { alarmsAfterRemove, INDICATOR_KINDS, indicatorFormula, isOscillator, isSystemRsi, newIndicator, SYSTEM_RSI_ID, systemRsiIndicator, type Indicator, type Value } from '@/lib/chart-workspace/indicators';
-import { useChartWorkspaceStore, emptyChartDocument, type ChartDocument } from '@/store/useChartWorkspaceStore';
+import { useChartWorkspaceStore, emptyChartDocument, WORKSPACE_STORAGE_KEY, type ChartDocument } from '@/store/useChartWorkspaceStore';
 import { useThemeStore } from '@/store';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { isOpenRequestFresh, useSettingsDialogStore } from '@/store/useSettingsDialogStore';
@@ -230,7 +230,7 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
       return (await fetch(data)).blob();
     });
     useChartWorkspaceStore.getState().hydrate();
-    const receive = (event: StorageEvent) => { if (event.key === 'grid-robot-chart-workspaces-v1') useChartWorkspaceStore.getState().receiveStorage(); };
+    const receive = (event: StorageEvent) => { if (event.key === WORKSPACE_STORAGE_KEY) useChartWorkspaceStore.getState().receiveStorage(); };
     window.addEventListener('storage', receive);
     return () => window.removeEventListener('storage', receive);
   }, []);
