@@ -525,7 +525,7 @@ def test_vps_skript_zaehlt_mit_array_klammern():
 @pytest.mark.feature("VPS-02")
 def test_update_local_startet_start_bat_ohne_pipe():
     """start.bat öffnet Fenster mit `start ... cmd /k`; sie erben eine Pipe des Aufrufers und halten
-    sie offen. `& cmd.exe /c start.bat | Out-File` endete daher nie, die Aufgabe AutoGrid-Update
+    sie offen. `& cmd.exe /c start.bat | Out-File` endete daher nie, die Aufgabe ChartFo-Update
     blieb auf Running (2026-10-10). Start-Process -Wait wartet laut PowerShell-Doku auf den ganzen
     Prozessbaum, also ebenfalls auf die Fenster; nur WaitForExit wartet allein auf cmd.exe."""
     import re
@@ -700,7 +700,7 @@ def test_tunnel_watchdog_prueft_oeffentliche_url_und_heilt():
     assert "Get-UserEnv 'TUNNEL_HOSTNAME'" in code and "ngrok" not in code.lower()
     # Nur eine echte Worker-Antwort zählt; 401/403 = Worker erreichbar (kein Reboot wegen Schlüssel)
     assert "is_windows" in code and "($code -eq 401 -or $code -eq 403) -and $body -like '*\"detail\"*'" in code
-    # Heilung: Dienst cloudflared neu starten bzw. Worker über AutoGrid-Start, dann Reboot
+    # Heilung: Dienst cloudflared neu starten bzw. Worker über ChartFo-Start, dann Reboot
     assert "Restart-Service -Name $TunnelService" in code and "Start-ScheduledTask -TaskName $StartTask" in code
     assert "Stop-Process" not in code
     assert "shutdown.exe /r" in code and "$state.failures -ge $FailuresBeforeReboot" in code
@@ -743,7 +743,7 @@ def test_tunnel_watchdog_rebootet_nicht_wenn_worker_lokal_laeuft():
 
 @pytest.mark.feature("VPS-10")
 def test_tunnel_watchdog_meldet_fehlende_sitzung_ohne_reboot():
-    """1117-A1.3: Auto-Login gescheitert -> zaehlen, loggen, Alarm; kein AutoGrid-Start, kein Reboot."""
+    """1117-A1.3: Auto-Login gescheitert -> zaehlen, loggen, Alarm; kein ChartFo-Start, kein Reboot."""
     code = _ps_code("ops/windows/tunnel_watchdog.ps1")
     assert "function Test-UserSession" in code and "Name='explorer.exe'" in code and "GetOwner" in code
     main = code[code.index("$localError = Test-Platform 'http://127.0.0.1:8000'"):]
@@ -776,12 +776,12 @@ def test_setup_legt_tunnel_aufgabe_an_und_vps_status_meldet_sie():
     assert "'ChartFo-Tunnel'" in setup and "tunnel_watchdog.ps1" in setup
     assert "-RepetitionInterval (New-TimeSpan -Minutes 5)" in setup
     assert "-RunLevel Highest" in setup and "SkipTunnelWatchdog" in setup
-    # 1117-A1.3: Watchdog auch ohne Sitzung (S4U); AutoGrid-Start braucht die Sitzung (Interactive)
+    # 1117-A1.3: Watchdog auch ohne Sitzung (S4U); ChartFo-Start braucht die Sitzung (Interactive)
     assert "-LogonType S4U -RunLevel Highest" in setup
     assert "-LogonType Interactive -RunLevel Limited" in setup
     # 1117-A1.1: ablaufendes Passwort bricht das Auto-Login still
     assert "Set-LocalUser -Name $User -PasswordNeverExpires $true" in setup
-    # AutoGrid-Start/-Update bleiben ohne höchste Rechte
+    # ChartFo-Start/-Update bleiben ohne höchste Rechte
     assert "-RunLevel Limited" in setup
     vps = _ps_code("ops/windows/vps.ps1")
     assert "tunnel = 'tunnel_watchdog.log'" in vps
@@ -855,7 +855,7 @@ def test_setup_vps_ruft_setup_tunnel_nur_mit_vorhandenem_dienst():
     setup = _ps_code("ops/windows/setup_vps.ps1")
     assert "SkipCloudflared" in setup
     assert "Get-Service -Name 'cloudflared'" in setup and "setup_tunnel.ps1" in setup
-    # Reihenfolge: nach dem Anlegen der Aufgabe AutoGrid-Tunnel
+    # Reihenfolge: nach dem Anlegen der Aufgabe ChartFo-Tunnel
     assert setup.index("'ChartFo-Tunnel'") < setup.index("setup_tunnel.ps1")
 
 
