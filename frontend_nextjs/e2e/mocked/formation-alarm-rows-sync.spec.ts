@@ -9,8 +9,8 @@ import { groupZones, makeZone } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
 
-const KEY = 'grid-robot-formation-alarm';
-const BACKUP = 'grid-robot-formation-alarm-rows-backup';
+const KEY = 'chartfo-formation-alarm';
+const BACKUP = 'chartfo-formation-alarm-rows-backup';
 const PREF = 'formation_alarm_rows';
 const URL = `/chart?account=${DEMO_ID}&zone=${ZONE_ID}`;
 const local = (page: Page, key = KEY) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), key);
@@ -60,7 +60,7 @@ test.describe('FRM-52 Zeilen im Worker', () => {
     expect(stored?.favoritesEnabled).toBeUndefined();
 
     // Anderes Gerät: nichts im Browser
-    await page.evaluate(() => localStorage.removeItem('grid-robot-formation-alarm'));
+    await page.evaluate(() => localStorage.removeItem('chartfo-formation-alarm'));
     await page.reload();
     await openMatrix(page);
     await expect(page.getByTestId('alarm-row-EURUSD')).toHaveAttribute('data-own', 'true');
@@ -125,7 +125,7 @@ test.describe('FRM-52 Zeilen im Worker', () => {
     setup(worker);
     await seed(page, { enabled: [`${DEMO_ID}|US30`], favoritesEnabled: [DEMO_ID] });
     await page.addInitScript(() => {
-      if (!localStorage.getItem('grid-robot-chart-prefs-owner')) localStorage.setItem('grid-robot-chart-prefs-owner', 'u_other');
+      if (!localStorage.getItem('chartfo-chart-prefs-owner')) localStorage.setItem('chartfo-chart-prefs-owner', 'u_other');
     });
     await page.goto(URL);
     await openMatrix(page);
@@ -145,8 +145,8 @@ test.describe('FRM-52 Zeilen im Worker', () => {
     setup(worker);
     await seed(page, { enabled: [`${DEMO_ID}|US30`] });
     await page.addInitScript(() => {
-      localStorage.setItem('grid-robot-chart-prefs-owner', 'u_other');
-      localStorage.setItem('grid-robot-formation-alarm-rows-owner', 'admin');
+      localStorage.setItem('chartfo-chart-prefs-owner', 'u_other');
+      localStorage.setItem('chartfo-formation-alarm-rows-owner', 'admin');
     });
     await page.goto(URL);
     await expect.poll(() => onWorker(worker), ROUND_TRIP).toEqual({ [DEMO_ID]: { rows: { US30: 6 } } });

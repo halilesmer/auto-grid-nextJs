@@ -110,7 +110,7 @@ test.describe('FRM-39 Handelsblock', () => {
 
   for (const theme of ['light', 'dark']) {
     test(`375 px (${theme}): kein Querscroll, der längste Fall (Veto, Statuszeile ohne Einstieg, SIG-29) passt in den Block`, { tag: '@FRM-39' }, async ({ page, worker }) => {
-      await page.addInitScript((value) => localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
+      await page.addInitScript((value) => localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
       await page.setViewportSize({ width: 375, height: 812 });
       await openPage(page, worker, 't618-buy-h4-01', 1767643200, 'OBO');
       if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/dark/);
@@ -833,7 +833,7 @@ test.describe('FRM-39 Handelsblock AB=CD (C ayağı)', () => {
   for (const theme of ['light', 'dark'] as const) {
     test(`375 px, ${theme} tema: bölüm yatay kaydırma üretmez`, { tag: '@FRM-39' }, async ({ page, worker }) => {
       await page.setViewportSize({ width: 375, height: 812 });
-      await page.addInitScript((value) => localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
+      await page.addInitScript((value) => localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
       await openCLeg(page, worker, ZONE_CASE);
       if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/dark/);
       else await expect(page.locator('html')).not.toHaveClass(/dark/);

@@ -13,13 +13,13 @@ import { dragLeft } from '../fixtures/chart-older';
 // holding it holds back the running candle of the search.
 // Exception to `chartReady(page)` (.claude/rules/tests.md): these tests do not click at fixed pixels on drawings.
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=last7`;
-const storageKey = 'grid-robot-chart-workspaces-v1';
+const storageKey = 'chartfo-chart-workspaces-v1';
 /** Default bar spacing of lightweight-charts (`timeScale.barSpacing`) */
 const DEFAULT_BAR_SPACING = 6;
 test.setTimeout(60_000);
 // Fixed weekday clock (Wednesday, market open): at the weekend the mock has no running candle and no last price.
 test.use({ fakeNow: '2026-11-18T12:00:00Z' });
-test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
 
 async function holdRunningCandle(page: Page) {
   let release = () => {};

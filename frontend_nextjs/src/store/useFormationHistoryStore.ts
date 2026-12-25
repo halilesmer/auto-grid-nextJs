@@ -81,6 +81,6 @@ export const useFormationHistoryStore = create<State>()(
       setProgress: (progress) => set({ progress }),
       setFailed: (failed) => set({ failed }),
     }),
-    { name: 'grid-robot-formation-history', storage: createJSONStorage(() => localStorage), partialize: (s) => ({ caches: s.caches }), version: 1 },
+    { name: 'chartfo-formation-history', storage: createJSONStorage(() => localStorage), partialize: (s) => ({ caches: s.caches }), version: 1 },
   ),
 );

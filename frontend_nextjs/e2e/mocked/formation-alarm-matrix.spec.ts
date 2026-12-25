@@ -9,7 +9,7 @@ import { groupZones, makeZone } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
 
-const KEY = 'grid-robot-formation-alarm';
+const KEY = 'chartfo-formation-alarm';
 const URL = `/chart?account=${DEMO_ID}&zone=${ZONE_ID}`;
 /** Zeilen und Favoriten-Schalter liegen im Worker (1208-A1) */
 const stored = (worker: MockWorker) => parseRows(worker.userPrefs.admin?.formation_alarm_rows);

@@ -100,7 +100,7 @@ export const layersOf = (s: AnalysisPrefs & { showTrend: boolean }): Record<stri
 };
 const DEFAULTS_KEYS: AnalysisPrefs = { showZoneLines: true, showZoneCard: true, showLevels: true, showTrades: true, showOrders: true, showPauses: true, showHistory: true, showFractals: true, showGaps: true };
 
-export const ANALYSIS_PREFS_KEY = 'grid-robot-analysis-prefs';
+export const ANALYSIS_PREFS_KEY = 'chartfo-analysis-prefs';
 const DEFAULTS: AnalysisPrefs = {
   showZoneLines: true,
   showZoneCard: true,

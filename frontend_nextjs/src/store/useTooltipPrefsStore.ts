@@ -16,7 +16,7 @@ export const useTooltipPrefsStore = create<TooltipPrefsState>()(
   persist(
     () => ({ delay: DEFAULT_DELAY, hold: DEFAULT_HOLD }),
     {
-      name: 'grid-robot-tooltip-prefs',
+      name: 'chartfo-tooltip-prefs',
       storage: createJSONStorage(() => localStorage),
       // SSR ile hydration uyuşmazlığı olmasın diye UserPrefsSync mount olunca rehydrate eder
       skipHydration: true,

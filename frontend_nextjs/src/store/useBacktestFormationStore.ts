@@ -16,6 +16,6 @@ export const useBacktestFormationStore = create<State>()(
       add: (accountId, symbol) => set((s) => ({ recent: { ...s.recent, [accountId]: addRecent(s.recent[accountId] ?? [], symbol) } })),
       remove: (accountId, symbol) => set((s) => ({ recent: { ...s.recent, [accountId]: removeRecent(s.recent[accountId] ?? [], symbol) } })),
     }),
-    { name: 'grid-robot-bt-formation', storage: createJSONStorage(() => localStorage), version: 1 },
+    { name: 'chartfo-bt-formation', storage: createJSONStorage(() => localStorage), version: 1 },
   ),
 );

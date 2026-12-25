@@ -195,7 +195,7 @@ test('375 px: Menü und Tabelle laufen nicht über', { tag: '@FRM-47' }, async (
 
 for (const theme of ['light', 'dark']) {
   test(`Menü im Bild (${theme})`, { tag: '@FRM-47' }, async ({ page, worker }) => {
-    await page.addInitScript(value => localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
+    await page.addInitScript(value => localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
     await openPage(page, worker);
     await rightClick(page);
     await expect(menu(page)).toBeVisible();

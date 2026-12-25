@@ -76,7 +76,7 @@ test('A line right of the last candle stays visible without replay; the replay h
   await page.getByTestId('tool-trend-line').click();
   // The y values lie in the price pane; the second x lies in the empty space
   for (const x of [0.3, 0.8]) { await page.mouse.move(box.x + box.width * x, box.y + box.height * 0.3); await page.mouse.click(box.x + box.width * x, box.y + box.height * 0.3); }
-  const lastPoint = () => page.evaluate(() => Math.max(0, ...Object.values(JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').documents ?? {})
+  const lastPoint = () => page.evaluate(() => Math.max(0, ...Object.values(JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}').documents ?? {})
     .flatMap((d) => JSON.parse((d as { drawings: string }).drawings) as { points: { time: number }[] }[]).flatMap((d) => d.points.map((p) => p.time))));
   const lastBar = Number((await chart.getAttribute('data-last-bar'))?.split(':')[0]);
   await expect.poll(lastPoint).toBeGreaterThan(lastBar);
@@ -178,7 +178,7 @@ for (const theme of ['light', 'dark'] as const) {
     test(`Replay-Bedienung ${theme}, ${width}px bleibt sichtbar`, { tag: '@BKT-07' }, async ({ page, worker }, testInfo) => {
       void worker;
       await page.setViewportSize({ width, height: 900 });
-      await page.addInitScript((theme) => localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme }, version: 0 })), theme);
+      await page.addInitScript((theme) => localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme }, version: 0 })), theme);
       await openResult(page);
       const chart = page.getByTestId('bt-chart').first();
       await chart.getByRole('button', { name: msg('backtest.chart.restart'), exact: true }).click();

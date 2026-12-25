@@ -9,7 +9,7 @@ import { DEMO_ID, expect, test } from '../fixtures/test';
 import { confirmReset } from '../fixtures/reset';
 
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
-const KEY = 'grid-robot-chart-workspaces-v1';
+const KEY = 'chartfo-chart-workspaces-v1';
 test.setTimeout(90_000);
 
 type Line = { kind: string; style: { width: number; color: string } };

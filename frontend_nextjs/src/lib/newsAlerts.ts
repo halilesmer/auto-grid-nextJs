@@ -88,7 +88,7 @@ export function dueNow(planned: PlannedAlert[], nowMs: number): { fire: PlannedA
 
 // --- Gösterilenler (tarayıcıda; aynı uyarı ikinci kez gelmez) ---
 
-export const SHOWN_STORAGE_KEY = 'grid-robot-news-alerts-shown';
+export const SHOWN_STORAGE_KEY = 'chartfo-news-alerts-shown';
 const KEEP_AFTER_EVENT_MS = 60 * 60_000;
 
 /** anahtar → haberin saati (ms); haberi 1 saatten önce geçmiş girdiler temizlenir */

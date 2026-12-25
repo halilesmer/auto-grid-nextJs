@@ -6,7 +6,7 @@ import { confirmReset } from '../fixtures/reset';
 // Taşınabilir araç grupları (UI-16, 1105-A5.8, journal 2026-11-05-toolbar-groups). UI-17 (1106-A1, S2) ile paketler yuvalara taşındı:
 // bu dosya UI-16'nın davranışını (tutamaç, menü, sürükle-bırak, serbest alan, 375 px) yeni modelde doğrular; yuva ve ok menüsü testleri chart-dock.spec.ts'te.
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
-const storageKey = 'grid-robot-chart-workspaces-v1';
+const storageKey = 'chartfo-chart-workspaces-v1';
 test.setTimeout(60_000);
 test.use({ viewport: { width: 1440, height: 900 } });
 

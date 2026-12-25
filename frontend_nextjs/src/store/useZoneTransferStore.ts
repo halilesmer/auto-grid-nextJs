@@ -27,7 +27,7 @@ export const useZoneTransferStore = create<TransferState>()(persist((set) => ({
   stage: (transfer) => set({ applied: null, pending: { ...transfer, zone: presetZone(transfer.zone), at: Date.now() } }),
   clear: () => set({ pending: null }),
 }), {
-  name: 'grid-robot-zone-transfer',
+  name: 'chartfo-zone-transfer',
   storage: createJSONStorage(() => sessionStorage),
   skipHydration: true,
   partialize: (state) => ({ pending: state.pending }),

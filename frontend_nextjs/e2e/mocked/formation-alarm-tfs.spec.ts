@@ -8,7 +8,7 @@ import { groupZones, makeZone } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
 
-const KEY = 'grid-robot-formation-alarm';
+const KEY = 'chartfo-formation-alarm';
 const URL = `/chart?account=${DEMO_ID}&zone=${ZONE_ID}`;
 const TFS = ['M15', 'H1', 'H4', 'D1'] as const;
 const stored = (worker: MockWorker) => parseRows(worker.userPrefs.admin?.formation_alarm_rows);
@@ -122,7 +122,7 @@ test.describe('FRM-74 Zeiteinheiten im Formationsalarm', () => {
     expect(Math.abs(moved.y - (start.y + 80))).toBeLessThanOrEqual(2);
     // Der Tippen am Ende schließt nicht, das Menü bleibt offen
     await expect(p).toBeVisible();
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('grid-robot-window-positions') ?? '{}')['formation-alarm'])).toEqual({ dx: home - 120, dy: 80 });
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('chartfo-window-positions') ?? '{}')['formation-alarm'])).toEqual({ dx: home - 120, dy: 80 });
     // Doppelklick auf den Tutamak: zurück unter die Glocke (nicht in die Mitte)
     await grip.dblclick();
     const back = await stableBox(p);

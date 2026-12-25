@@ -23,7 +23,7 @@ export type FormationAsk = 'auto' | 'manual';
 
 export type AppLocale = 'tr' | 'en' | 'de';
 
-export const LOCALE_STORAGE_KEY = 'grid-robot-locale';
+export const LOCALE_STORAGE_KEY = 'chartfo-locale';
 
 export const test = base.extend<{ worker: MockWorker; dashboard: Dashboard; appLocale: AppLocale; fakeNow: string | null; formationAsk: FormationAsk; firstOpen: boolean }>({
   // UI-35: `false` = the tab counts as already opened, so `/` stays the dashboard (most tests open `/`); `true` = a fresh tab (redirect to /chart)

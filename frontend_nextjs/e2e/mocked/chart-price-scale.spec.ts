@@ -10,7 +10,7 @@ import { noPriceClock } from '../fixtures/no-price-clock';
 test.use({ fakeNow: '2026-11-13T11:00:00Z' });
 // The test compares axis images. The clock in the price label (ANA-28) changes the image every second, so it is off here.
 test.beforeEach(({ page }) => noPriceClock(page));
-test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
 
 /** The canvases of the right price axis (last cell of the first lightweight-charts table row) as data URLs */
 const axis = (page: Page) => page.getByTestId('analysis-chart').evaluate(host => {

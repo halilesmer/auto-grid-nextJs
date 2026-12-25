@@ -154,12 +154,12 @@ test.describe('USR-12 Grafik', () => {
     await page.addInitScript(() => {
       if (!localStorage.getItem('seeded-colors')) {
         localStorage.setItem('seeded-colors', '1');
-        localStorage.setItem('grid-robot-custom-colors-v1', JSON.stringify({ state: { colors: ['#112233', '#445566'] }, version: 0 }));
+        localStorage.setItem('chartfo-custom-colors-v1', JSON.stringify({ state: { colors: ['#112233', '#445566'] }, version: 0 }));
       }
     });
     await dashboard.open(DEMO_ID);
     await expect.poll(() => worker.userPrefs.admin?.chart_colors).toEqual({ colors: ['#112233', '#445566'] });
-    expect(await page.evaluate(() => localStorage.getItem('grid-robot-custom-colors-v1'))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem('chartfo-custom-colors-v1'))).toBeNull();
     await openSettings(page, 'chart');
     await expect(page.getByTestId('settings-color')).toHaveCount(2);
     await page.getByTestId('settings-colors-clear').click();
@@ -171,7 +171,7 @@ test.describe('USR-12 Grafik', () => {
 
   test('Kullanıcıda renk varsa yerel kopya taşınmaz', { tag: '@USR-12' }, async ({ page, worker, dashboard }) => {
     worker.userPrefs.admin = { chart_colors: { colors: ['#abcdef'] } };
-    await page.addInitScript(() => localStorage.setItem('grid-robot-custom-colors-v1', JSON.stringify({ state: { colors: ['#112233'] }, version: 0 })));
+    await page.addInitScript(() => localStorage.setItem('chartfo-custom-colors-v1', JSON.stringify({ state: { colors: ['#112233'] }, version: 0 })));
     await dashboard.open(DEMO_ID);
     await openSettings(page, 'chart');
     await expect(page.getByTestId('settings-color')).toHaveCount(1);

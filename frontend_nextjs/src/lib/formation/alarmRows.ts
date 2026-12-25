@@ -10,9 +10,9 @@ import { ALARM_TFS, ALL_TFS, MY_EVENTS, NO_EVENTS, type AlarmRule } from './alar
 import { getField, parseRule, setField, type AlarmField } from './alarmScope';
 import { ALARM_STORAGE_KEY } from './alarmPersonal';
 
-export const ALARM_ROWS_BACKUP_KEY = 'grid-robot-formation-alarm-rows-backup';
+export const ALARM_ROWS_BACKUP_KEY = 'chartfo-formation-alarm-rows-backup';
 /** Besitzer der alten Zeilen, sobald ein anderer Benutzer diesen Browser benutzt */
-const ALARM_ROWS_OWNER_KEY = 'grid-robot-formation-alarm-rows-owner';
+const ALARM_ROWS_OWNER_KEY = 'chartfo-formation-alarm-rows-owner';
 
 /**
  * Gehören die alten Zeilen einem anderen Benutzer? `browserOwner` = Besitzer des Browser-Speichers vor diesem Laden. Er wird beim

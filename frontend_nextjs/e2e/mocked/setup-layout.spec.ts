@@ -120,7 +120,7 @@ for (const width of [1440, 375]) {
           { tag: ['@ZON-13', '@ZON-20', '@UI-08'] }, async ({ page, worker, dashboard }) => {
             worker.setZones(DEMO_ID, [makeZone(setup)]);
             await page.addInitScript((selectedTheme) => {
-              localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme: selectedTheme }, version: 0 }));
+              localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme: selectedTheme }, version: 0 }));
             }, theme);
             await dashboard.open(DEMO_ID);
             await openSetup(dashboard.zone());

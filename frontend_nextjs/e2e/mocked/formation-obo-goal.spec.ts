@@ -31,7 +31,7 @@ for (const theme of ['light', 'dark']) {
       const rows = fixture.bars.filter((b) => b.time + H4 <= now).map((b) => [b.time, b.open, b.high, b.low, b.close]);
       const last = rows[rows.length - 1];
       worker.state.ratesSeries = { D1: [], H4: rows, H1: [], M15: [[now - 900, last[4], last[4], last[4], last[4]]] };
-      await page.addInitScript((value) => localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
+      await page.addInitScript((value) => localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
       await seedFixtureTrend(page, trendOf(fixture.bars), true);
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&form=OBO&tf=H4`);

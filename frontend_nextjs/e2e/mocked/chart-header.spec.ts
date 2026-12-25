@@ -263,7 +263,7 @@ test.describe('UI-15 Formation mit Ergebniszeile im Querformat', () => {
   /** Zwei feste Zeilen auch auf dem Desktop (A13.7): bis 91rem Container brach die Leiste in zwei Bändern auf drei Zeilen (94 px) um. Ab 91rem bleibt es eine Zeile + Formationszeile (68 bis 69 px). Gemessen nur bei 16 px Schrift; die 20-px-Werte stehen im Journal. */
   for (const sidebar of [true, false]) {
     test(`Formation Desktop, Seitenleiste ${sidebar ? 'offen' : 'zu'}: die Kopfleiste ist bei jeder Breite höchstens 70 px hoch (nie drei Zeilen)`, { tag: '@UI-15' }, async ({ page, worker }) => {
-      await page.addInitScript((open) => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open, tab: 'conditions' })), sidebar);
+      await page.addInitScript((open) => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open, tab: 'conditions' })), sidebar);
       await open(page, worker, ['EURUSD', 'GBPUSD']);
       await expect(page.getByTestId('formation-form-GAR')).toBeVisible();
       const tallest: string[] = [];
@@ -278,7 +278,7 @@ test.describe('UI-15 Formation mit Ergebniszeile im Querformat', () => {
   }
 
   test('Formation 1440 × 900 mit offener Seitenleiste: Zeiteinheiten und Formationen stehen in Zeile 2, Aktionen in Zeile 1, die Leiste ist höchstens 70 px hoch', { tag: '@UI-15' }, async ({ page, worker }) => {
-    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
+    await page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
     await open(page, worker, ['EURUSD', 'GBPUSD']);
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(page.getByTestId('formation-form-GAR')).toBeVisible();
@@ -316,7 +316,7 @@ test.describe('UI-15 Formation mit Ergebniszeile im Querformat', () => {
 
   for (const [w, h, sidebar] of [[812, 375, false], [1440, 900, true], [1440, 900, false], [375, 812, false], [1700, 900, false]] as const) {
     test(`Formation ${w} × ${h}${w === 1440 ? `, Seitenleiste ${sidebar ? 'offen' : 'zu'}` : ''}: die Tab-Folge der Kopfleiste folgt der Sichtreihenfolge`, { tag: '@UI-15' }, async ({ page, worker }) => {
-      await page.addInitScript((open) => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open, tab: 'conditions' })), sidebar);
+      await page.addInitScript((open) => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open, tab: 'conditions' })), sidebar);
       await open(page, worker, ['EURUSD', 'GBPUSD']);
       await page.setViewportSize({ width: w, height: h });
       await expect(page.getByTestId('formation-form-GAR')).toBeVisible();

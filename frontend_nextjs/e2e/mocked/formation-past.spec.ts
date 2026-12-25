@@ -83,7 +83,7 @@ test.describe('FRM-38 Stand in der Vergangenheit', () => {
 
   test('Hinweis, Schalter, Linie, Glocke und Favoriten zeigen den Vergangenheits-Stand', { tag: '@FRM-38' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD', 'GBPUSD'];
-    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'favorites' })));
+    await page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: true, tab: 'favorites' })));
     // Der Stand hat nur einen ABCD im Aufbau; ohne gültige Formation wählt die Seite nichts, also steht form= in der Adresse (1215-A1)
     await open(page, worker, `&at=${AT_PARAM}&form=ABCD`);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-favorites-scan-ms', /^\d+$/);
@@ -156,7 +156,7 @@ test.describe('FRM-38 Stand in der Vergangenheit', () => {
   });
 
   test('Im Band 91 bis 106 rem schwebt der Schalter im Chart, die Kopfleiste bleibt zwei Zeilen hoch (UI-15)', { tag: '@FRM-38' }, async ({ page, worker }) => {
-    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' })));
+    await page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' })));
     await page.setViewportSize({ width: 1500, height: 900 });
     await open(page, worker);
     await expect(page.getByTestId('formation-asof-float')).toBeVisible();

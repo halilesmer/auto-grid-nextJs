@@ -41,9 +41,9 @@ export function prefBytes(value: unknown): number {
 }
 
 /** Bu cihazın önbelleğini son eşitleyen kullanıcı: başka kullanıcının önbelleği yeni kullanıcıya sızmasın. */
-export const CHART_PREFS_OWNER_KEY = 'grid-robot-chart-prefs-owner';
+export const CHART_PREFS_OWNER_KEY = 'chartfo-chart-prefs-owner';
 /** Worker'daki değerle çakışan eski yerel değerlerin tek seferlik yedeği (geri dönüş için). */
-export const CHART_PREFS_BACKUP_KEY = 'grid-robot-chart-prefs-backup-v1';
+export const CHART_PREFS_BACKUP_KEY = 'chartfo-chart-prefs-backup-v1';
 
 type Json = Record<string, unknown>;
 

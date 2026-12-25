@@ -11,7 +11,7 @@ const H = 3600;
 test.setTimeout(60_000);
 // Weekday, market open, two minutes before the hour closes: the missing range below ends at "now" on the broker clock
 test.use({ fakeNow: '2026-11-18T12:58:00Z' });
-test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
 
 const candle = (t: number, i: number) => [t, 1 + i * .0001, 1.002 + i * .0001, .999 + i * .0001, 1.001 + i * .0001];
 

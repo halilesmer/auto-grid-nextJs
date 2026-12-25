@@ -116,7 +116,7 @@ test.describe('BKT Geriye tarama şeridi', () => {
   test('Tek ürün seçiliyse de tarama yalnız „Uygula“ ile başlar ve yalnız o ürünü tarar', TAG, async ({ page, worker }) => {
     seed(worker);
     worker.formationHistorySyncDelayMs = 150;
-    await page.addInitScript((acc) => localStorage.setItem('grid-robot-bt-formation', JSON.stringify({ state: { recent: { [acc]: ['GBPUSD'] } }, version: 1 })), DEMO_ID);
+    await page.addInitScript((acc) => localStorage.setItem('chartfo-bt-formation', JSON.stringify({ state: { recent: { [acc]: ['GBPUSD'] } }, version: 1 })), DEMO_ID);
     await page.goto(url(100));
     await page.getByTestId('bt-symbol-trigger').click();
     await page.locator('[data-testid="bt-symbol-item"][data-symbol="GBPUSD"]').getByRole('button').first().click();
@@ -192,7 +192,7 @@ test.describe('BKT Geriye tarama şeridi', () => {
   test('Tarih süzgeci "Tümü": 12 aya kadar taranır; tarama sürerken yeni „Uygula“ eskisini durdurur, yenisi başlar (1213-A1.2.3)', TAG, async ({ page, worker }) => {
     seed(worker);
     worker.formationHistorySyncDelayMs = 700;
-    await page.addInitScript((acc) => localStorage.setItem('grid-robot-bt-formation', JSON.stringify({ state: { recent: { [acc]: ['GBPUSD'] } }, version: 1 })), DEMO_ID);
+    await page.addInitScript((acc) => localStorage.setItem('chartfo-bt-formation', JSON.stringify({ state: { recent: { [acc]: ['GBPUSD'] } }, version: 1 })), DEMO_ID);
     await page.goto(`/backtest?account=${DEMO_ID}&tab=formation&range=all`);
     await apply(page);
     await expect(strip(page, 'running')).toContainText('EURUSD');

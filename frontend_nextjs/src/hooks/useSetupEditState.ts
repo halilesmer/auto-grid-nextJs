@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-const CLOSE_ALL_EVENT = 'grid-robot-close-setup-forms';
+const CLOSE_ALL_EVENT = 'chartfo-close-setup-forms';
 const NONE: ReadonlySet<string> = new Set();
 
 /** Kaydetme çubuğundaki "Kaydet" ve "İptal" bütün setup formlarını kapatır (1108-A6.3). */

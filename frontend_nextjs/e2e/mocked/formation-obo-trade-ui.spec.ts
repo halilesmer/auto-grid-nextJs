@@ -43,7 +43,7 @@ async function show(page: Page, worker: MockWorker, extra: Row[]) {
 for (const theme of ['dark', 'light']) {
   for (const [name, extra] of Object.entries(STATES)) {
     test(`OBO (${theme}): Handelsblock mit einem Ziel im Stand ${name}`, { tag: ['@FRM-39', '@FRM-10'] }, async ({ page, worker }) => {
-      await page.addInitScript((value) => localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
+      await page.addInitScript((value) => localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
       await show(page, worker, extra);
       if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/dark/);
       else await expect(page.locator('html')).not.toHaveClass(/dark/);

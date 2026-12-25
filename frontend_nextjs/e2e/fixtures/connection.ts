@@ -4,7 +4,7 @@
  */
 import type { Page } from '@playwright/test';
 
-export const CONNECTION_STORAGE_KEY = 'grid-robot-connection';
+export const CONNECTION_STORAGE_KEY = 'chartfo-connection';
 
 /**
  * Getrennt: ein gespeicherter Eintrag mit leerer Adresse, wie ihn „Trennen" schreibt. Gilt nur beim

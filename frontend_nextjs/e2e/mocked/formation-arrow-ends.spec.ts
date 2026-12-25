@@ -27,7 +27,7 @@ async function open(page: Page, worker: MockWorker, c: Case, theme: 'light' | 'd
   const last = rows[rows.length - 1];
   worker.state.ratesSeries = { D1: [], H4: rows, H1: [], M15: [[now - 900, last[4], last[4], last[4], last[4]]] };
   await seedFixtureTrend(page, trendOf(f.bars), true);
-  await page.addInitScript((value) => localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
+  await page.addInitScript((value) => localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
   await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&form=${c.form}&tf=H4`);
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
   await chartReady(page);

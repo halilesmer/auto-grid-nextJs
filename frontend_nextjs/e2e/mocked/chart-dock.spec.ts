@@ -5,7 +5,7 @@ import { confirmReset } from '../fixtures/reset';
 
 // Serbest paket yerleşimi, S2: yuvalar, ok menüsü, yumuşak bırakma, klavye (UI-17, plan 1106-A1, journal 2026-11-06-free-package-layout)
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
-const storageKey = 'grid-robot-chart-workspaces-v1';
+const storageKey = 'chartfo-chart-workspaces-v1';
 test.setTimeout(60_000);
 test.use({ viewport: { width: 1440, height: 900 } });
 

@@ -15,7 +15,7 @@ const backdropStyle = (el: Locator, pseudo?: string) =>
   }, pseudo);
 
 const setTheme = (page: Page, theme: string) =>
-  page.addInitScript(value => localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
+  page.addInitScript(value => localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
 
 for (const theme of ['light', 'dark']) {
   test(`UI-21: RSI-Einstellungen ohne Unschärfe und ohne Abdunkeln (${theme})`, { tag: '@UI-21' }, async ({ page, worker }) => {

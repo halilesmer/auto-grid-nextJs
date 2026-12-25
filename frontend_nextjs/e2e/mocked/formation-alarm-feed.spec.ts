@@ -7,8 +7,8 @@ import type { Page } from '@playwright/test';
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, expect, test } from '../fixtures/test';
 
-const KEY = 'grid-robot-formation-alarm';
-const SEEN = 'grid-robot-formation-alarm-seen';
+const KEY = 'chartfo-formation-alarm';
+const SEEN = 'chartfo-formation-alarm-seen';
 const URL = `/chart?account=${DEMO_ID}&tf=M15`;
 const gartley = (symbol: string) => msg('formation.alarm.notice.both', { form: msg('formation.form.GAR'), side: msg('formation.side.buy'), symbol, tf: 'H4', point: 'D' });
 

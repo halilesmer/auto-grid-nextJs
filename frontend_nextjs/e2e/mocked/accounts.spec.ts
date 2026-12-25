@@ -332,7 +332,7 @@ test.describe('ACC Konten', () => {
     void worker;
     await page.setViewportSize({ width: 390, height: 664 });
     // Die Tasten waren beim letzten Mal ausgeblendet: das Menü muss trotzdem da sein
-    await page.addInitScript(() => localStorage.setItem('grid-robot-phone-buttons', JSON.stringify({ state: { buttons: false }, version: 0 })));
+    await page.addInitScript(() => localStorage.setItem('chartfo-phone-buttons', JSON.stringify({ state: { buttons: false }, version: 0 })));
     await page.goto('/chart');
     await expect(page.getByTestId('account-picker')).toBeVisible();
     await expect(page.getByTestId('phone-toggle')).toHaveCount(0);

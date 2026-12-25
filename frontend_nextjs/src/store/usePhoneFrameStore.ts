@@ -33,6 +33,6 @@ export const usePhoneFrameStore = create<PhoneFrameState>()(
       crosshairRow: 0,
       setCrosshairRow: (crosshairRow) => set({ crosshairRow }),
     }),
-    { name: 'grid-robot-phone-buttons', partialize: ({ buttons }) => ({ buttons }) },
+    { name: 'chartfo-phone-buttons', partialize: ({ buttons }) => ({ buttons }) },
   ),
 );

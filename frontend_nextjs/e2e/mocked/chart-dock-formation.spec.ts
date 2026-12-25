@@ -5,7 +5,7 @@ import { fixtureTrend, seedFixtureTrend } from '../fixtures/formation-trend';
 
 // Serbest paket yerleşimi, S3: Satır 2, zaman dilimleri ve formasyonlar paket (UI-17, plan 1106-A1, journal 2026-11-06-free-package-layout). Tek grafik (1107-A21, U4-4a): mod paketi yok
 const URL = `/chart?account=${DEMO_ID}&zone=${ZONE_ID}&form=GAR`;
-const storageKey = 'grid-robot-chart-workspaces-v1';
+const storageKey = 'chartfo-chart-workspaces-v1';
 test.setTimeout(60_000);
 test.use({ viewport: { width: 1440, height: 900 } });
 // Der Mock rechnet seine Kerzen aus der Uhrzeit (Sinuskurve); ohne feste Uhr hängt die Zahl der Formations-Kandidaten von der Tageszeit ab (UI-17 fiel ab 21:00 UTC)

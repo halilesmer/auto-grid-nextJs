@@ -174,7 +174,7 @@ test.describe('Alarm bei fester Werktagsuhr', () => {
     void worker;
     await openChart(page);
     const context = (await page.getByTestId('chart-workspace').getAttribute('data-context'))!;
-    const armed = () => page.evaluate(key => JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').documents[key].alarms.map((alarm: { armed: boolean }) => alarm.armed), context);
+    const armed = () => page.evaluate(key => JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}').documents[key].alarms.map((alarm: { armed: boolean }) => alarm.armed), context);
     await rowOf(page, 'RSI').getByRole('button', { name: msg('cw.indicatorActions', { indicator: 'RSI' }) }).click();
     await page.getByRole('button', { name: msg('cw.indicatorAlarm') }).click();
     await page.getByRole('spinbutton', { name: msg('cw.alarmValue') }).fill('50');

@@ -10,7 +10,7 @@ import { calculateIndicator, newIndicator, sourceValue, visibleAtInterval, DEFAU
 import { confirmReset } from '../fixtures/reset';
 
 const FREE = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
-const STORAGE = 'grid-robot-chart-workspaces-v1';
+const STORAGE = 'chartfo-chart-workspaces-v1';
 const dialog = (page: Page) => page.getByTestId('indicator-settings');
 
 async function openSystemRsiSettings(page: Page) {
