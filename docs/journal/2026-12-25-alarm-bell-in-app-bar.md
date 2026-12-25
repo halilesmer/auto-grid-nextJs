@@ -36,5 +36,7 @@ On the desktop, the direction, verdict and rule counts are not visible while the
 ## Verification
 `e2e/mocked/alarm-bell-nav.spec.ts` (`@UI-40`): three tests failed before the change and pass after it. The phone test passed before and after. The test for the account change on `/stats` failed before the change in `AddPicker`.
 
+Row 1 of the chart is now shorter by two controls. At 640 px and 656 px the default packages fit, so two dock tests (`chart-dock-s4` (c), `chart-dock-s5` 656 px) did not reach the overflow that they examine. Each test now has one more package in row 1. The checks for the arrow menu and the product box did not become weaker.
+
 ## Open points
 - [ ] Visual check by the project owner on the live page.

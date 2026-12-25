@@ -168,12 +168,12 @@ const visibleItems = (page: Page, id: string) => page.locator(`[data-dock-pkg="$
   return { items: items.length, keptVisible: items.every(i => i.hasAttribute('data-keep') || i.querySelector('[data-keep]') !== null), arrow: !(content.querySelector<HTMLElement>('[data-dock-more]')?.hidden ?? true) };
 });
 
-test('656 × 800, Satır 1\'de dört paket: Satır 1 taşmaz, Ürün kutusu açığı kadar daralır, çapa 812 px ile aynı genişlikte', { tag: BOTH }, async ({ page }) => {
+test('656 × 800, Satır 1\'de beş paket: Satır 1 taşmaz, Ürün kutusu açığı kadar daralır, çapa 812 px ile aynı genişlikte', { tag: BOTH }, async ({ page }) => {
   const loops: string[] = [];
   page.on('console', m => { if (m.text().includes('ResizeObserver loop')) loops.push(m.text()); });
   page.on('pageerror', e => { if (e.message.includes('ResizeObserver loop')) loops.push(e.message); });
-  // 640 px altı telefon çerçevesidir (UI-39): üç paketle satır orada artık sıkışmaz, bu yüzden Düzen paketi de Satır 1'de
-  await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({ version: 1, dockLayout: { row1: ['symbol', 'account', 'actions', 'edit'], row2: ['timeframes', 'formations'], bottom: ['view', 'indicators', 'window'], free: {}, pos: {} } })), storageKey);
+  // 640 px altı telefon çerçevesidir (UI-39): üç paketle satır orada artık sıkışmaz, bu yüzden Düzen ve Pencere paketleri de Satır 1'de (zil ve Koşullar düğmesi satırdan çıktı, UI-40)
+  await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({ version: 1, dockLayout: { row1: ['symbol', 'account', 'actions', 'edit', 'window'], row2: ['timeframes', 'formations'], bottom: ['view', 'indicators'], free: {}, pos: {} } })), storageKey);
   await page.setViewportSize({ width: 812, height: 800 });
   await go(page, FORMATION);
   const anchor812 = (await page.getByTestId('dock-account').boundingBox())!.width;
@@ -190,7 +190,7 @@ test('656 × 800, Satır 1\'de dört paket: Satır 1 taşmaz, Ürün kutusu aç�
   expect(w).toBeGreaterThan(144);
   expect((await page.getByTestId('dock-account').boundingBox())!.width, 'çapa değişmez').toBe(anchor812);
   // En küçük hâlde yalnız data-keep işaretli Formasyon eylemleri satırda kalır; Zeitraum, Chart/Statistik ok menüsünde
-  expect(await visibleItems(page, 'actions')).toEqual({ items: 4, keptVisible: true, arrow: true });
+  expect(await visibleItems(page, 'actions')).toEqual({ items: 2, keptVisible: true, arrow: true });
   expect(await visibleItems(page, 'symbol')).toEqual({ items: 1, keptVisible: true, arrow: false });
   const covered = await page.getByTestId('dock-account').evaluate(a => {
     const c = a.getBoundingClientRect(), y = c.top + c.height / 2;
