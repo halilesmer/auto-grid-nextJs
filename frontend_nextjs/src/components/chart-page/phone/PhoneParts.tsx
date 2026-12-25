@@ -81,6 +81,8 @@ export function PhoneNotices({ forceOpen, children }: { forceOpen: boolean; chil
   const [count, setCount] = useState({ all: 0, warn: 0 });
   const buttons = usePhoneFrameStore((s) => s.buttons);
   const setWarnings = usePhoneFrameStore((s) => s.setWarnings);
+  // Bei offenem Fadenkreuz steht oben die Preiszeile: Taste und Liste rücken darunter
+  const row = usePhoneFrameStore((s) => s.crosshairRow);
   // Die Hinweise entscheiden selbst, ob sie etwas zeigen (auch nach dem Schließen mit X): gezählt wird, was im DOM Inhalt hat
   useLayoutEffect(() => {
     const el = list.current;
@@ -106,7 +108,7 @@ export function PhoneNotices({ forceOpen, children }: { forceOpen: boolean; chil
   return (
     <>
       {!forceOpen && buttons && count.all > 0 && (
-        <div className="pointer-events-auto absolute right-[calc(var(--stage-right,0px)+4.25rem)] top-[calc(var(--chart-top,0px)+0.375rem)] z-[31]">
+        <div className="pointer-events-auto absolute right-[calc(var(--stage-right,0px)+4.25rem)] top-[calc(var(--chart-top,0px)+0.375rem)] z-[31]" style={{ marginTop: row }}>
           <Button
             size="xs"
             variant="outline"
@@ -129,6 +131,7 @@ export function PhoneNotices({ forceOpen, children }: { forceOpen: boolean; chil
           <div
             ref={list}
             data-testid="phone-notices-list"
+            style={forceOpen ? { marginTop: row } : undefined}
             className={cn(
               sheet && cn(PHONE_SHEET_BODY, 'flex flex-col gap-2 px-3'),
               forceOpen && cn('pointer-events-none absolute left-[calc(var(--stage-left,0px)+0.5rem)] top-[calc(var(--chart-top,0px)+0.5rem)] z-[31] flex max-h-[calc(100dvh-var(--chart-top,0px)-var(--stage-bottom,0px)-3rem)] min-w-0 flex-col items-start gap-2 overflow-y-auto', buttons ? 'right-[calc(var(--stage-right,0px)+0.5rem)]' : 'right-[3.75rem]'),

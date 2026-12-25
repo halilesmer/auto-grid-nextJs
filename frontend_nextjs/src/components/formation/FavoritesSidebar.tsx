@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ComponentProps, type MouseEvent, type ReactNode } from 'react';
 import { AlertTriangle, Bell, ChevronRight, Loader2, Plus } from 'lucide-react';
 import { ScanIcon } from '@/components/formation/ScanIcon';
 import { TfChips } from '@/components/formation/TfChips';
@@ -13,7 +13,9 @@ import { useSymbolAlarmMenu } from '@/components/formation/SymbolAlarmMenu';
 import { FavoriteFlag } from '@/components/formation/FormationSelectors';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
+import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
 import { useFavoriteQuotes } from '@/hooks/useFavoriteQuotes';
+import { useLongPress } from '@/hooks/useLongPress';
 import { useFormat, useT, type MessageKey } from '@/i18n';
 import { cn } from '@/lib/utils';
 import type { Quote } from '@/services/marketApi';
@@ -82,6 +84,12 @@ export function FavoritesScanAllButton({ accountId, favorites, offsetSec, compac
       <ScanIcon size={14} />
     </Button>
   );
+}
+
+/** Zeile mit Alarm-Menü: Rechtsklick, auf dem Telefon Langdruck (UI-39) */
+function AlarmRow({ onMenu, className, ...rest }: Omit<ComponentProps<'div'>, 'onContextMenu'> & { onMenu: (event: MouseEvent) => void; [data: `data-${string}`]: unknown }) {
+  const touch = useInPhoneFrame();
+  return <div className={cn(className, touch && 'select-none [-webkit-touch-callout:none]')} {...rest} {...useLongPress(onMenu, touch)} />;
 }
 
 /**
@@ -203,7 +211,7 @@ export function FavoritesSidebar({ accountId, offsetSec = null, favorites, rows,
               ].filter(Boolean).join('\n');
               return (
                 <div key={symbol} data-testid="favorites-item">
-                <div className={cn('grid min-h-9 items-center gap-x-2 px-3', formed ? 'grid-cols-[1rem_1.25rem_1fr_auto]' : 'grid-cols-[1rem_1fr_auto]', active && 'bg-accent', cardOpen && 'shadow-[inset_2px_0_0_0_var(--primary)]')} data-testid="favorites-row" data-symbol={symbol} data-active={active} data-card-open={cardOpen} onContextMenu={(e) => alarmMenu.open(symbol, e)}>
+                <AlarmRow className={cn('grid min-h-9 items-center gap-x-2 px-3', formed ? 'grid-cols-[1rem_1.25rem_1fr_auto]' : 'grid-cols-[1rem_1fr_auto]', active && 'bg-accent', cardOpen && 'shadow-[inset_2px_0_0_0_var(--primary)]')} data-testid="favorites-row" data-symbol={symbol} data-active={active} data-card-open={cardOpen} onMenu={(e) => alarmMenu.open(symbol, e)}>
                   <FavoriteFlag symbol={symbol} active onToggle={() => onToggle(symbol)} />
                   <Tooltip content={gap ? `${t('formation.fav.row.hint', { symbol })} ${t(`formation.fav.gap.${gap}.hint` as MessageKey)}` : t('formation.fav.row.hint', { symbol })} role="presentation" className={cn('min-w-0', formed ? 'col-start-3 row-start-1' : '')}>
                     <button
@@ -273,7 +281,7 @@ export function FavoritesSidebar({ accountId, offsetSec = null, favorites, rows,
                       </button>
                     </Tooltip>
                   )}
-                </div>
+                </AlarmRow>
                 {formed && stripOpen && (
                   <div className="space-y-2 pb-2 pl-9 pr-3" data-testid="favorites-strip" data-symbol={symbol}>
                     <TfChips symbol={symbol} states={view.states} counts={view.counts} onPick={(tf) => searchSymbol(symbol, [tf])} />

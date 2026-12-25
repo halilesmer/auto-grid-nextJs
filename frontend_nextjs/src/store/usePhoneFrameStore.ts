@@ -14,6 +14,9 @@ interface PhoneFrameState {
   /** Zahl der Warnungen in der Hinweisliste (PhoneNotices); die orange Taste zeigt sie bei ausgeblendeten Tasten */
   warnings: number;
   setWarnings: (warnings: number) => void;
+  /** Höhe der Preiszeile des Fadenkreuzes in px, 0 ohne Fadenkreuz: Indikatornamen und Hinweise rücken so weit nach unten */
+  crosshairRow: number;
+  setCrosshairRow: (px: number) => void;
 }
 
 export const usePhoneFrameStore = create<PhoneFrameState>()(
@@ -27,6 +30,8 @@ export const usePhoneFrameStore = create<PhoneFrameState>()(
       setMenuOpen: (menuOpen) => set({ menuOpen }),
       warnings: 0,
       setWarnings: (warnings) => set({ warnings }),
+      crosshairRow: 0,
+      setCrosshairRow: (crosshairRow) => set({ crosshairRow }),
     }),
     { name: 'grid-robot-phone-buttons', partialize: ({ buttons }) => ({ buttons }) },
   ),

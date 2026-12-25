@@ -59,6 +59,10 @@ export default defineArea(
     'phone.notices.count': '{count} uyarı',
     'phone.notices.title': 'Uyarılar',
     'phone.notices.info': 'Bilgi',
+    'phone.ohlc.open': 'Aç',
+    'phone.ohlc.high': 'Yük',
+    'phone.ohlc.low': 'Düş',
+    'phone.ohlc.close': 'Kap',
     'phone.notices.hint': 'Grafikle ilgili uyarıları ve bilgileri açar ya da kapatır.',
   },
   {
@@ -118,6 +122,10 @@ export default defineArea(
     'phone.notices.count': 'Warnings: {count}',
     'phone.notices.title': 'Warnings',
     'phone.notices.info': 'Info',
+    'phone.ohlc.open': 'Open',
+    'phone.ohlc.high': 'High',
+    'phone.ohlc.low': 'Low',
+    'phone.ohlc.close': 'Close',
     'phone.notices.hint': 'Opens or closes the warnings and notes about the chart.',
   },
   {
@@ -177,6 +185,10 @@ export default defineArea(
     'phone.notices.count': 'Warnungen: {count}',
     'phone.notices.title': 'Warnungen',
     'phone.notices.info': 'Info',
+    'phone.ohlc.open': 'Auf',
+    'phone.ohlc.high': 'Hoch',
+    'phone.ohlc.low': 'Tief',
+    'phone.ohlc.close': 'Zu',
     'phone.notices.hint': 'Öffnet oder schließt die Warnungen und Hinweise zum Chart.',
   },
 );
