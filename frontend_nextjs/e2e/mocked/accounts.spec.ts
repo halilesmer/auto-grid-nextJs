@@ -2,15 +2,17 @@
 import { DEMO_ID, LIVE_ID, MT5_PATH, expect, makeZone, test } from '../fixtures/test';
 import { fmt, msg } from '../fixtures/i18n';
 import { openOverview } from '../fixtures/card';
+import { openAppMenu } from '../fixtures/phone';
 
 test.describe('ACC Konten', () => {
   test('Kontoliste zeigt alle Konten', { tag: '@ACC-01' }, async ({ page, dashboard }) => {
     await dashboard.open(null);
-    await expect(dashboard.accountSelect).toHaveText(msg('account.select.placeholder'));
+    await expect(page.getByText(msg('account.picker.title'))).toBeVisible();
+    await expect(page.getByTestId('account-picker-card')).toHaveText([/^DEMOE2E Demo1001 · /, /^LIVEE2E Live2002 · /]);
+    await dashboard.selectAccount(DEMO_ID);
     const options = await dashboard.accountOptions();
     await expect(options).toHaveText([/^E2E Demo \(1001\)DEMO$/, /^E2E Live \(2002\)LIVE$/]);
     await dashboard.closeAccountList();
-    await expect(page.getByText(msg('account.picker.title'))).toBeVisible();
   });
 
   test('Kontoauswahl lädt Zonen und allgemeine Einstellungen', { tag: '@ACC-06' }, async ({ page, dashboard }) => {
@@ -111,8 +113,7 @@ test.describe('ACC Konten', () => {
 
   test('Neues Konto: Pflichtfelder und Anlegen', { tag: '@ACC-02' }, async ({ page, worker, dashboard }) => {
     await dashboard.open(null);
-    await dashboard.openAccountMenu();
-    await page.getByRole('button', { name: msg('account.action.add') }).click();
+    await dashboard.openNewAccount();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: msg('account.dialog.new') })).toBeVisible();
 
@@ -144,8 +145,7 @@ test.describe('ACC Konten', () => {
 
   test('Doppelter Login: Rückfrage, kein zweites Konto', { tag: '@ACC-03' }, async ({ page, worker, dashboard }) => {
     await dashboard.open(null);
-    await dashboard.openAccountMenu();
-    await page.getByRole('button', { name: msg('account.action.add') }).click();
+    await dashboard.openNewAccount();
     const dialog = page.getByRole('dialog');
     await dialog.getByPlaceholder(msg('account.form.name.placeholder')).fill('Doppelt');
     await dialog.getByPlaceholder(msg('account.form.login.placeholder')).fill(DEMO_ID);
@@ -193,7 +193,7 @@ test.describe('ACC Konten', () => {
     expect(worker.state.accounts[0].password).toBe('pw-' + 'demo');
 
     await page.reload();
-    await expect((await dashboard.accountOptions()).filter({ hasText: 'E2E Demo umbenannt (1001)' })).toHaveCount(1);
+    await expect(page.getByTestId('account-picker-card').filter({ hasText: 'E2E Demo umbenannt' })).toHaveCount(1);
   });
 
   test('Bearbeiten und Löschen gesperrt, solange der Bot läuft', { tag: ['@ACC-04', '@ACC-05'] }, async ({ page, worker, dashboard }) => {
@@ -231,29 +231,123 @@ test.describe('ACC Konten', () => {
     await expect(page.getByTestId('account-picker')).toHaveCount(0);
   });
 
-  test('Ohne gewähltes Konto zeigen die Seiten die Konten als Karten; ein Klick öffnet das Konto', { tag: '@ACC-15' }, async ({ page, worker, dashboard }) => {
+  test('Ohne gewähltes Konto zeigen die Seiten nur die Kontowahl; ein Klick öffnet das Konto', { tag: '@ACC-15' }, async ({ page, worker, dashboard }) => {
     const anna = worker.addUser('Anna');
     worker.setOwner(LIVE_ID, anna.id);
     await dashboard.open(null);
-    const picker = page.getByTestId('account-picker');
+    const picker = dashboard.accountPicker;
     await expect(picker.getByRole('heading', { name: msg('account.picker.title') })).toBeVisible();
-    await expect(picker).toContainText(msg('account.picker.text.admin'));
+    await expect(picker).toContainText(msg('account.picker.text'));
     const cards = picker.getByTestId('account-picker-card');
     await expect(cards).toHaveCount(2);
-    // Der Admin sieht den Besitzer: ohne Besitzer gehört das Konto dem Admin
-    await expect(cards.nth(0)).toContainText(msg('account.picker.owner', { name: msg('auth.role.admin') }));
-    await expect(cards.nth(1)).toContainText(msg('account.picker.owner', { name: 'Anna' }));
+    // Verschiedene Besitzer: der Admin sieht sie; ohne Besitzer gehört das Konto dem Admin
+    await expect(cards.nth(0)).toContainText(`· ${msg('auth.role.admin')}`);
+    await expect(cards.nth(1)).toContainText('· Anna');
     await expect(cards.nth(1)).toContainText('LIVE');
+    // Es ist noch keine Seite offen: keine Steuerleiste, kein markierter Menüpunkt
+    await expect(page.getByTestId('control-bar')).toHaveCount(0);
+    await expect(page.getByTestId('app-nav').locator('[aria-current]')).toHaveCount(0);
 
     await cards.filter({ hasText: 'E2E Demo' }).click();
     await expect(picker).toHaveCount(0);
     await expect(page.getByTestId('zone-card')).toHaveCount(1);
+    await expect(page.getByTestId('control-bar')).toBeVisible();
+    await expect(page.getByTestId('app-nav').locator('[aria-current]')).toHaveText(msg('nav.dashboard'));
 
-    // Neu geladene Statistik ohne Konto (die Wahl wird nicht gespeichert): die Karten stehen in der Seite,
-    // der Klick schreibt das Konto in die Adresse
+    // Neu geladene Statistik ohne Konto (die Wahl wird nicht gespeichert): der Klick schreibt das Konto in die Adresse
     await page.goto('/stats');
     await page.getByTestId('account-picker-card').filter({ hasText: 'E2E Live' }).click();
-    await expect(page).toHaveURL(new RegExp(`account=${LIVE_ID}`));
+    await expect(page).toHaveURL(new RegExp(`/stats\\?.*account=${LIVE_ID}`));
     await expect(page.getByTestId('account-picker')).toHaveCount(0);
+  });
+
+  test('Die Kontowahl steht auf allen vier Seiten an derselben Stelle, ohne Leiste und ohne markierten Menüpunkt', { tag: '@ACC-15' }, async ({ page, worker }) => {
+    void worker;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const path of ['/', '/chart', '/stats', '/backtest', '/backtest?tab=grid']) {
+      await page.goto(path);
+      const title = page.getByRole('heading', { name: msg('account.picker.title') });
+      await expect(title, path).toBeVisible();
+      await expect(page.getByRole('combobox'), path).toHaveCount(0);
+      await expect(page.getByRole('tab'), path).toHaveCount(0);
+      await expect(page.getByTestId('formation-alarm'), path).toHaveCount(0);
+      await expect(page.getByTestId('app-nav').locator('[aria-current]'), path).toHaveCount(0);
+      // 56 px Navigation + 48 px Abstand
+      expect(Math.round((await title.boundingBox())!.y), path).toBe(104);
+    }
+    // Backtest im Reiter Grid: nach der Wahl steht der Reiter wieder da
+    await page.getByTestId('account-picker-card').first().click();
+    await expect(page.getByTestId('backtest-controls')).toBeVisible();
+  });
+
+  test('Bis die Kontoliste da ist, zeigen die Seiten nur „lädt“ und keine Leisten', { tag: '@ACC-15' }, async ({ page, worker }) => {
+    void worker;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(/\/accounts(\?.*)?$/, async (route) => {
+      await held;
+      await route.fallback();
+    });
+    for (const path of ['/', '/stats', '/backtest']) {
+      await page.goto(path);
+      await expect(page.getByTestId('accounts-loading'), path).toBeVisible();
+      await expect(page.getByRole('combobox'), path).toHaveCount(0);
+      await expect(page.getByRole('tab'), path).toHaveCount(0);
+    }
+    release();
+    await expect(page.getByTestId('account-picker')).toBeVisible();
+  });
+
+  test('Zweite Zeile: Nummer nur neben einem eigenen Namen, Besitzer nur bei verschiedenen Besitzern', { tag: '@ACC-15' }, async ({ page, worker, dashboard }) => {
+    const anna = worker.addUser('Anna');
+    worker.setOwner(DEMO_ID, anna.id);
+    worker.setOwner(LIVE_ID, anna.id);
+    const [demo, live] = worker.state.accounts;
+    demo.account_name = DEMO_ID;
+    await dashboard.open(null);
+    const cards = page.getByTestId('account-picker-card');
+    await expect(cards.nth(0)).toHaveText(`DEMO${DEMO_ID}${demo.server}`);
+    await expect(cards.nth(1)).toHaveText(`LIVEE2E Live${LIVE_ID} · ${live.server}`);
+  });
+
+  test('Neues Konto aus der Kontowahl: das Formular öffnet auch auf /stats, das neue Konto ist gewählt', { tag: ['@ACC-15', '@ACC-02'] }, async ({ page, worker, dashboard }) => {
+    void worker;
+    await page.goto('/stats');
+    await dashboard.openNewAccount();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByPlaceholder(msg('account.form.name.placeholder')).fill('Neues Demo');
+    await dialog.getByPlaceholder(msg('account.form.login.placeholder')).fill('3003');
+    await dialog.getByPlaceholder(msg('account.form.password.placeholder')).fill('pw-' + 'neu');
+    await dialog.getByPlaceholder(msg('account.form.server.placeholder')).fill('Broker-Demo');
+    await dialog.getByLabel(msg('account.path.select.aria')).selectOption(MT5_PATH);
+    await dialog.getByRole('button', { name: msg('common.save') }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/\/stats\?.*account=3003/);
+    await expect(dashboard.accountPicker).toHaveCount(0);
+  });
+
+  test('Telefon: oben nur Menü und Name, keine orange Taste; nach der Wahl ist die Leiste zurück', { tag: ['@ACC-15', '@UI-39'] }, async ({ page, worker }) => {
+    void worker;
+    await page.setViewportSize({ width: 390, height: 664 });
+    // Die Tasten waren beim letzten Mal ausgeblendet: das Menü muss trotzdem da sein
+    await page.addInitScript(() => localStorage.setItem('grid-robot-phone-buttons', JSON.stringify({ state: { buttons: false }, version: 0 })));
+    await page.goto('/chart');
+    await expect(page.getByTestId('account-picker')).toBeVisible();
+    await expect(page.getByTestId('phone-toggle')).toHaveCount(0);
+    await expect(page.getByTestId('chart-topbar')).toHaveCount(0);
+    await expect(page.getByTestId('formation-alarm')).toHaveCount(0);
+    await expect(page.getByTestId('phone-start-bar')).toContainText('Grid Robot');
+    const [first, second] = [page.getByTestId('account-picker-card').nth(0), page.getByTestId('account-picker-card').nth(1)];
+    const [a, b] = [(await first.boundingBox())!, (await second.boundingBox())!];
+    expect([a.x, a.width, a.height]).toEqual([16, 358, 64]);
+    expect(b.y - a.y - a.height).toBe(8);
+    await openAppMenu(page);
+    await expect(page.getByTestId('app-nav').locator('[aria-current]')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    await first.click();
+    await expect(page.getByTestId('phone-toggle')).toBeVisible();
+    await page.getByTestId('phone-toggle').click();
+    await expect(page.getByTestId('chart-topbar')).toBeVisible();
   });
 });

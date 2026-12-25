@@ -33,11 +33,27 @@ export class Dashboard {
   }
 
   async selectAccount(accountId: string) {
-    const options = await this.accountOptions();
-    await options.filter({ hasText: `(${accountId})` }).click();
+    // Ohne gewähltes Konto steht die Auswahlseite da (ACC-15), sonst die Combobox der Steuerleiste
+    await expect(this.accountPicker.or(this.accountSelect)).toBeVisible();
+    if (await this.accountPicker.isVisible()) {
+      await this.accountPicker.locator(`[data-account-id="${accountId}"]`).click();
+    } else {
+      const options = await this.accountOptions();
+      await options.filter({ hasText: `(${accountId})` }).click();
+    }
     await expect(this.accountSelect).toHaveAttribute('aria-expanded', 'false');
     // Einstellungen + Symbole geladen → Zonenbereich ist da (Überschrift: der Titel „Semboller“ steht auch im MT5-Symbolfehler)
     await expect(this.page.getByRole('heading', { name: msg('zone.panel.title', undefined, this.lang) })).toBeVisible();
+  }
+
+  /** Auswahlseite, solange kein Konto gewählt ist (ACC-15) */
+  get accountPicker(): Locator {
+    return this.page.getByTestId('account-picker');
+  }
+
+  /** Öffnet auf der Auswahlseite das Formular „Neues Konto“ */
+  async openNewAccount() {
+    await this.accountPicker.getByTestId('account-picker-add').click();
   }
 
   /** Trigger der Konto-Combobox; zeigt das gewählte Konto als „Name (ID)“ bzw. den Platzhalter. */

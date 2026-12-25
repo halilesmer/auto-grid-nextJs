@@ -138,8 +138,7 @@ test.describe('SYS Verbindung', () => {
 
   test('MT5-Scanner und eigener Pfad', { tag: '@SYS-04' }, async ({ page, worker, dashboard }) => {
     await dashboard.open(null);
-    await dashboard.openAccountMenu();
-    await page.getByRole('button', { name: msg('account.action.add') }).click();
+    await dashboard.openNewAccount();
     const dialog = page.getByRole('dialog');
     const select = dialog.getByLabel(msg('account.path.select.aria'));
     await expect(select.locator('option')).toHaveText([

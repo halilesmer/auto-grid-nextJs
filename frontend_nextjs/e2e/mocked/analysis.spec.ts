@@ -53,10 +53,8 @@ test.describe('ANA Analyse-Seite', () => {
     await page.goto('/');
     await page.getByRole('navigation').getByRole('link', { name: msg('nav.chart') }).click();
     await expect(page.getByRole('heading', { name: msg('nav.chart') })).toBeVisible();
-    // Ohne Konto zeigt die Fläche die Kontokarten (ACC-15)
-    await expect(page.getByTestId('account-picker')).toBeVisible();
-
-    await chooseAccount(page, DEMO_ID);
+    // Ohne Konto steht dort nur die Kontowahl (ACC-15)
+    await page.getByTestId('account-picker').locator(`[data-account-id="${DEMO_ID}"]`).click();
     await expect(page.getByTestId('free-chart-panel')).toBeVisible();
     // Das Produkt der ersten Zone des Kontos wird gezeigt, das Konto steht in der URL, die Karte nennt das Setup
     await expect.poll(() => { const q = new URL(page.url()).searchParams; return [q.get('account'), q.get('mode')]; }).toEqual([DEMO_ID, null]);
@@ -172,7 +170,7 @@ test.describe('ANA Analyse-Seite', () => {
     await expect(page.getByRole('alert').filter({ hasText: msg('analysis.noAccount.title') })).toContainText('9999');
     await expect(page.getByTestId('zone-select')).toBeHidden();
     await page.getByRole('navigation').getByRole('link', { name: msg('nav.dashboard') }).click();
-    await expect(accountSelect(page)).toContainText(msg('account.select.placeholder'));
+    await expect(page.getByTestId('account-picker')).toBeVisible();
   });
 
   test('Zonen nicht ladbar: Meldung statt endlosem Laden', { tag: '@ANA-02' }, async ({ page, worker }) => {
