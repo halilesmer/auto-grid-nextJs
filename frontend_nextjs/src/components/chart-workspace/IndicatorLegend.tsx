@@ -87,6 +87,8 @@ interface Props {
 }
 
 interface Layout { tops: readonly number[]; paneOf: Readonly<Record<string, number | null>>; priceInset: number; priceHeight: number; heights: readonly number[]; scaleWidth: number }
+/** Phone: below this pane height a 34 px row would cover the logo of the chart library; the row then starts at its right edge */
+const LOGO_CLEAR_PANE_PX = 62, LOGO_RIGHT_PX = 46;
 const NO_LAYOUT: Layout = { tops: [], paneOf: {}, priceInset: 0, priceHeight: 0, heights: [], scaleWidth: 0 };
 const NO_SYSTEM: readonly SystemPaneModel[] = [];
 /** Height of the chart's own OHLC line at the top of the price pane (not shown on the formation page), so the price legend sits below it. */
@@ -417,7 +419,9 @@ export function IndicatorLegend({ binding, renderer, manager, indicators, latest
         const top = (layout.tops[paneIndex] ?? 0) + paneTop(paneIndex);
         // Phone: many names stay inside the price pane and scroll
         const scroll = phone && paneIndex === 0 && layout.priceHeight > 0;
-        return <div key={paneIndex} data-legend-pane={paneIndex} style={{ top, right: layout.scaleWidth + 10, ...(phone && paneIndex > 0 && layout.heights[paneIndex] ? { '--legend-row': `${Math.min(34, layout.heights[paneIndex])}px` } as CSSProperties : {}), ...(scroll ? { maxHeight: Math.max(34, layout.priceHeight - paneTop(0) - LATEST_BUTTON_ROOM_PX) } : {}) }}
+        // Phone: the TradingView logo (licence attribution) sits bottom left in the lowest pane; in a low pane the row starts right of it
+        const besideLogo = phone && paneIndex > 0 && paneIndex === layout.heights.length - 1 && layout.heights[paneIndex] < LOGO_CLEAR_PANE_PX;
+        return <div key={paneIndex} data-legend-pane={paneIndex} style={{ top, ...(besideLogo ? { left: LOGO_RIGHT_PX } : {}), right: layout.scaleWidth + 10, ...(phone && paneIndex > 0 && layout.heights[paneIndex] ? { '--legend-row': `${Math.min(34, layout.heights[paneIndex])}px` } as CSSProperties : {}), ...(scroll ? { maxHeight: Math.max(34, layout.priceHeight - paneTop(0) - LATEST_BUTTON_ROOM_PX) } : {}) }}
           className={`group/stack absolute ${legendLeft} flex flex-col items-start gap-0.5 ${scroll ? 'overflow-y-auto [&>*]:shrink-0' : ''}`}>
           {stack.price.map(indicator => row(indicator, paneIndex))}
           {stack.panes.map(paneId => <div key={paneId} className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-x-1">

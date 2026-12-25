@@ -3,6 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Clock, X } from 'lucide-react';
+import { PHONE_SHEET, PHONE_SHEET_BODY, PhoneSheetHeader, onWidthChange, sheetContainer, useSheetFocus } from '@/components/ui/phone-sheet';
 import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
 import { PHONE_BUTTON, PhoneFace } from '@/components/chart-page/phone/PhoneButton';
 import { Button } from '@/components/ui/button';
@@ -120,11 +121,17 @@ export function FormationAsOf({ pastAt, now, onChange, float = false, disabledHi
     };
     document.addEventListener('pointerdown', onDown);
     window.addEventListener('keydown', onKey, true);
+    // Telefon-Blatt: Drehen schließt, wie bei den anderen Blättern
+    const offWidth = phone ? onWidthChange(() => setOpen(false)) : undefined;
     return () => {
+      offWidth?.();
       document.removeEventListener('pointerdown', onDown);
       window.removeEventListener('keydown', onKey, true);
     };
-  }, [open]);
+  }, [open, phone]);
+
+  // Telefon-Blatt: nach X liegt der Fokus sonst auf der Seite
+  useSheetFocus(open && phone, panel, () => root.current?.querySelector('button'));
 
   // Fokus: beim Öffnen auf das Panel, beim Schließen zurück auf den Schalter (nur wenn er im Panel lag)
   useEffect(() => {
@@ -196,19 +203,24 @@ export function FormationAsOf({ pastAt, now, onChange, float = false, disabledHi
       )}
       {open && createPortal(
         <>
-          <div className="fixed inset-0 z-[70] bg-overlay sm:hidden" aria-hidden="true" onClick={() => setOpen(false)} />
+          {!phone && <div className="fixed inset-0 z-[70] bg-overlay sm:hidden" aria-hidden="true" onClick={() => setOpen(false)} />}
           <div
             ref={panel}
             style={{ '--asof-top': place.top, '--asof-bottom': place.bottom, '--asof-right': `${place.right}px` } as CSSProperties}
             role="dialog"
-            aria-modal={compact}
+            aria-modal={compact || phone}
             aria-labelledby={titleId}
             data-testid="formation-asof-panel"
-            className="fixed z-[70] flex max-h-[calc(100dvh-4.5rem)] w-80 flex-col gap-3 overflow-y-auto rounded-xl border border-border bg-popover p-3 shadow-2xl max-sm:inset-x-0 max-sm:bottom-0 max-sm:w-auto max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:right-(--asof-right) sm:top-(--asof-top) sm:bottom-(--asof-bottom)"
+            tabIndex={phone ? -1 : undefined}
+            data-phone-sheet={phone ? '' : undefined}
+            data-phone-tools={phone ? '' : undefined}
+            className={phone ? cn(PHONE_SHEET, 'z-[70]') : "fixed z-[70] flex max-h-[calc(100dvh-4.5rem)] w-80 flex-col gap-3 overflow-y-auto rounded-xl border border-border bg-popover p-3 shadow-2xl max-sm:inset-x-0 max-sm:bottom-0 max-sm:w-auto max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:right-(--asof-right) sm:top-(--asof-top) sm:bottom-(--asof-bottom)"}
           >
-            <span className="mx-auto h-1 w-9 rounded-full bg-border sm:hidden" aria-hidden="true" />
+            {phone && <PhoneSheetHeader title={<span id={titleId}>{t('formation.asof.title')}</span>} onClose={() => setOpen(false)} />}
+            <div className={phone ? cn(PHONE_SHEET_BODY, 'flex flex-col gap-3 px-3') : 'contents'}>
+            {!phone && <span className="mx-auto h-1 w-9 rounded-full bg-border sm:hidden" aria-hidden="true" />}
             <div className="flex flex-col gap-0.5">
-              <span id={titleId} className="text-sm font-semibold">{t('formation.asof.title')}</span>
+              {!phone && <span id={titleId} className="text-sm font-semibold">{t('formation.asof.title')}</span>}
               <span className="text-xs text-muted-foreground">{t('formation.asof.note')}</span>
             </div>
             <div role="group" aria-label={t('formation.asof.mode')} className="flex w-full gap-0.5 self-start rounded-md border border-border p-0.5 sm:w-fit">
@@ -268,9 +280,10 @@ export function FormationAsOf({ pastAt, now, onChange, float = false, disabledHi
                 {t('formation.asof.apply')}
               </Button>
             </div>
+            </div>
           </div>
         </>,
-        document.body,
+        phone ? sheetContainer() : document.body,
       )}
     </div>
   );

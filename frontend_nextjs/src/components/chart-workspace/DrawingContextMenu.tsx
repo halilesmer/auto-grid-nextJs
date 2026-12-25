@@ -5,7 +5,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { ArrowDownToLine, ArrowUpToLine, Check, ChevronDown, ChevronRight, ChevronUp, Copy, Eye, EyeOff, Layers, ListTree, Lock, LockOpen, RotateCcw, Settings2, Trash2 } from 'lucide-react';
 import type { Drawing, DrawingManager } from 'lightweight-charts-drawing';
 import { createPortal } from 'react-dom';
-import { PHONE_SHEET, PHONE_SHEET_BODY, PhoneSheetHeader, onWidthChange, sheetContainer, sheetRow, usePhoneSheet } from '@/components/ui/phone-sheet';
+import { PHONE_SHEET, PHONE_SHEET_BODY, PhoneSheetHeader, onWidthChange, sheetContainer, sheetRow, usePhoneSheet, useSheetFocus } from '@/components/ui/phone-sheet';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT, type MessageKey } from '@/i18n';
 import { FIB_KIND, PRESET_ID, normalizeFibStyle, presetStyleOf, userTemplateNames, fibStyleEqual } from '@/lib/chart-workspace/fibStyle';
@@ -100,6 +100,7 @@ export function DrawingContextMenu({ drawing, position, manager, allLocked, onCl
     const r = el.getBoundingClientRect(), m = 8;
     setPlace({ x: Math.max(m, Math.min(position.x, window.innerWidth - r.width - m)), y: Math.max(m, Math.min(position.y, window.innerHeight - r.height - m)) });
   }, [position, open, phone]);
+  useSheetFocus(phone && !asking && !saving, panel);
   useEffect(() => { panel.current?.querySelector<HTMLButtonElement>('button:not(:disabled):not([data-testid="phone-sheet-close"])')?.focus(); }, []);
   useEffect(() => {
     if (saving || asking) return;
@@ -138,7 +139,7 @@ export function DrawingContextMenu({ drawing, position, manager, allLocked, onCl
   </div>;
 
   // Am Telefon außerhalb des Arbeitsbereichs (eigene Ebene); `data-phone-tools`, damit ein Tipp darin die Auswahl nicht aufhebt
-  if (phone) return createPortal(<div ref={panel} role="menu" aria-label={t(k('menu'))} data-testid="drawing-context-menu" data-phone-sheet="" data-phone-tools="" className={cn(PHONE_SHEET, 'z-[70]')} onContextMenu={e => e.preventDefault()}>
+  if (phone) return createPortal(<div ref={panel} role="menu" aria-label={t(k('menu'))} data-testid="drawing-context-menu" tabIndex={-1} data-phone-sheet="" data-phone-tools="" className={cn(PHONE_SHEET, 'z-[70]')} onContextMenu={e => e.preventDefault()}>
     <PhoneSheetHeader title={t(k('menu'))} onClose={onClose} />
     <div className={PHONE_SHEET_BODY}>{entries.map(e => row(e))}</div>
   </div>, sheetContainer());

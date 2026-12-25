@@ -17,10 +17,10 @@ On a phone the chart must have all functions of the web page as buttons at the t
 | Step | Content | State |
 |---|---|---|
 | A18.1 | Frame, button rows, orange button | this entry |
-| A18.2 | Menus as sheets from the bottom | open |
-| A18.3 | Touch: long press, double press, crosshair, price row | open |
-| A18.4 | Bar of the selected drawing, indicator names, RSI pane | open |
-| A18.5 | Comparison with the web page, tests | open |
+| A18.2 | Menus as sheets from the bottom | PR 914 |
+| A18.3 | Touch: long press, double press, crosshair, price row | PR 915 |
+| A18.4 | Bar of the selected drawing, indicator names, RSI pane | PR 916 |
+| A18.5 | Comparison with the web page, tests | `2026-12-25-mobile-chart-final.md` |
 
 ## Decisions
 | Topic | Decision |
@@ -86,7 +86,7 @@ The tests that measured `/chart` below 640 px or in landscape now test the same 
 | `chart-workspace`, legend at 375 px | Measured with the buttons hidden. | With the buttons the chart is 255 px wide and the values are cut (see open points). |
 
 ## Open points
-- [ ] Steps A18.2 to A18.5.
+- [x] Steps A18.2 to A18.5.
 - [ ] A18.4: with the buttons shown, the values of the indicator names are cut (27 to 60 px at 375 px).
 - [x] All widths, also before this change: a drawing with a point to the right of the latest candle disappears at once (`ReplayDrawingVisibility`, `until`). It is saved but not shown. Fixed: `2026-12-24-drawing-right-of-latest-candle.md`.
 - [ ] Check on a real phone (Safari on iPhone and Chrome on Android).

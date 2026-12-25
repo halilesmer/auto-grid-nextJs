@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { Info, Maximize2, PanelsTopLeft, TriangleAlert } from 'lucide-react';
 import { AppMenuPanel } from '@/components/layout/AppNav';
 import { Button } from '@/components/ui/button';
-import { PHONE_SHEET, PHONE_SHEET_BODY, PhoneSheetHeader, PhoneSheetProvider, useCloseOnOutsidePress } from '@/components/ui/phone-sheet';
+import { PHONE_SHEET, PHONE_SHEET_BODY, PhoneSheetHeader, PhoneSheetProvider, useCloseOnOutsidePress, useSheetFocus } from '@/components/ui/phone-sheet';
 import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { useConnectionDialogStore } from '@/store/useConnectionDialogStore';
@@ -105,6 +105,7 @@ export function PhoneNotices({ forceOpen, children }: { forceOpen: boolean; chil
   const sheet = shown && !forceOpen;
   const root = useRef<HTMLDivElement>(null);
   useCloseOnOutsidePress(sheet, root, () => setOpen(false), '[data-testid="phone-notices"]');
+  useSheetFocus(sheet, root, () => document.querySelector<HTMLElement>('[data-testid="phone-notices"]'));
   return (
     <>
       {!forceOpen && buttons && count.all > 0 && (
@@ -125,7 +126,7 @@ export function PhoneNotices({ forceOpen, children }: { forceOpen: boolean; chil
           </Button>
         </div>
       )}
-      <div ref={root} className={sheet ? cn(PHONE_SHEET, 'pointer-events-auto z-[58]') : 'contents'} role={sheet ? 'dialog' : undefined} aria-label={sheet ? t('phone.notices.title') : undefined} data-phone-sheet={sheet ? '' : undefined}>
+      <div ref={root} tabIndex={sheet ? -1 : undefined} className={sheet ? cn(PHONE_SHEET, 'pointer-events-auto z-[58]') : 'contents'} role={sheet ? 'dialog' : undefined} aria-label={sheet ? t('phone.notices.title') : undefined} data-phone-sheet={sheet ? '' : undefined}>
         {sheet && <PhoneSheetHeader title={t('phone.notices.title')} onClose={() => setOpen(false)} />}
         <PhoneSheetProvider value={sheet}>
           <div
@@ -151,6 +152,7 @@ export function PhoneAppMenu() {
   const { menuOpen, setMenuOpen } = usePhoneFrameStore();
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => () => setMenuOpen(false), [setMenuOpen]);
+  useSheetFocus(menuOpen, root, () => document.querySelector<HTMLElement>('[data-testid="phone-menu"]'));
   // Tipp auf eine Nachrichten-Meldung: die Karte hängt an der Taste im Menü, also öffnet es sich
   useEffect(() => useNewsStore.subscribe((state, prev) => { if (state.focusRequest && state.focusRequest !== prev.focusRequest) setMenuOpen(true); }), [setMenuOpen]);
   // Einstellungen und Verbindungsfenster hängen am Seitenrumpf: im Vollbild lägen sie unsichtbar hinter dem Chart
@@ -180,7 +182,7 @@ export function PhoneAppMenu() {
     return () => { document.removeEventListener('pointerdown', onDown, true); window.removeEventListener('keydown', onKey); };
   }, [menuOpen, setMenuOpen]);
   return (
-    <div ref={root} className={cn(PHONE_SHEET, 'z-[58]', !menuOpen && 'hidden')} data-phone-sheet={menuOpen ? '' : undefined}>
+    <div ref={root} tabIndex={-1} className={cn(PHONE_SHEET, 'z-[58]', !menuOpen && 'hidden')} data-phone-sheet={menuOpen ? '' : undefined}>
       <PhoneSheetProvider value><AppMenuPanel onNavigate={() => setMenuOpen(false)} onClose={() => setMenuOpen(false)} /></PhoneSheetProvider>
     </div>
   );

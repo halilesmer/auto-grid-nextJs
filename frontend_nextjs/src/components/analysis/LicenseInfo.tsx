@@ -4,6 +4,7 @@ import { ExternalLink, Info } from 'lucide-react';
 import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
 import { PHONE_BUTTON, PhoneFace } from '@/components/chart-page/phone/PhoneButton';
 import { DropdownMenu } from '@/components/ui/dropdown-menu';
+import { NotInSheet } from '@/components/ui/phone-sheet';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
 
@@ -24,7 +25,7 @@ export function LicenseInfo() {
       panelClassName="w-80"
     >
       <div className="space-y-2 p-3 text-xs leading-relaxed text-muted-foreground" data-testid="license-info">
-        <p className="font-semibold text-foreground">{t('analysis.license')}</p>
+        <NotInSheet><p className="font-semibold text-foreground">{t('analysis.license')}</p></NotInSheet>
         <p>{t('analysis.license.text')}</p>
         <p className="whitespace-pre-line rounded-md border border-border bg-muted/50 p-2 font-mono text-[11px] text-foreground">
           {TRADINGVIEW_NOTICE}

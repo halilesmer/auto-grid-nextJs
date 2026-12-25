@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
 import { PHONE_BUTTON, PhoneFace } from '@/components/chart-page/phone/PhoneButton';
 import { DropdownMenu, useDropdownClose } from '@/components/ui/dropdown-menu';
+import { NotInSheet } from '@/components/ui/phone-sheet';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip } from '@/components/ui/tooltip';
 import type { useFormationAlarm } from '@/hooks/useFormationAlarm';
@@ -187,10 +188,11 @@ export function FormationAlarmMenu({ alarm, pastView = false, loading = false }:
       <div className={cn('flex flex-col gap-3 p-3', rest === null && 'lg:h-[min(720px,calc(100dvh-11rem))]')} data-testid="formation-alarm-panel" onScrollCapture={revealScrollbar}>
         <div className="flex flex-col gap-0.5">
           <div data-window-header className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1">
+            {/* im Blatt stehen Titel und X schon im Kopf; der Schalter bleibt */}
+            <NotInSheet><span className="flex items-center gap-1">
               <WindowGrip className="-ml-1" hint={t('formation.alarm.move.hint')} />
               <span className="text-sm font-semibold">{t('formation.alarm.menu')}</span>
-            </span>
+            </span></NotInSheet>
             <Switch id="formation-alarm-active" checked={on} onChange={alarm.setActive} label={t(on ? 'formation.alarm.active' : 'formation.alarm.inactive')} hint={t('formation.alarm.active.hint')} />
           </div>
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums" data-testid="formation-alarm-status">

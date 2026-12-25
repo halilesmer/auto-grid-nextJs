@@ -7,7 +7,7 @@ import { CardTitle } from '@/components/chart-page/CardTitle';
 import { Button } from '@/components/ui/button';
 import { Tooltip, type HintContent } from '@/components/ui/tooltip';
 import { useInPhoneFrame } from '@/components/chart-page/phone/PhoneFrameContext';
-import { PHONE_SHEET, PhoneSheetHeader, PhoneSheetProvider, useCloseOnOutsidePress } from '@/components/ui/phone-sheet';
+import { PHONE_SHEET, PhoneSheetHeader, PhoneSheetProvider, useCloseOnOutsidePress, useSheetFocus } from '@/components/ui/phone-sheet';
 import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 
@@ -49,6 +49,8 @@ export function FloatingCard({ title, form, tabs, defaultOpen = true, open: open
   }, [open, phone]);
   // „Favoriler“, „Kart“ und „Koşullar“ schalten selbst um
   useCloseOnOutsidePress(phone && open, card, () => setOpen(false), '[data-testid="phone-favorites"], [data-testid="chart-card-open"], [data-testid="formation-status-chip"]');
+  // Safari fokussiert eine angetippte Taste nicht: das Ziel des Fokus steht fest
+  useSheetFocus(phone && open, card, () => document.querySelector<HTMLElement>(`[data-testid="${tab.id === 'favorites' ? 'phone-favorites' : 'chart-card-open'}"]`));
   if (phone && !open) return null;
   const action: 'collapse' | 'expand' = open ? 'collapse' : 'expand';
   const ToggleIcon = { collapse: ChevronUp, expand: ChevronDown }[action];
@@ -64,6 +66,7 @@ export function FloatingCard({ title, form, tabs, defaultOpen = true, open: open
   return (
     <aside
       ref={card}
+      tabIndex={phone ? -1 : undefined}
       aria-label={form ? `${title} · ${form}` : title}
       data-testid="chart-floating-card"
       data-phone-sheet={phone ? '' : undefined}

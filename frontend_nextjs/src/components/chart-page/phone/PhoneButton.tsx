@@ -15,7 +15,7 @@ export const PHONE_BUTTON = {
   top: cn(BASE, 'h-[34px] w-11 flex-col'),
   text: cn(BASE, 'h-[34px] gap-1 px-2 [&_svg]:size-3'),
   side: cn(BASE, 'relative h-11 w-full flex-col border-0 bg-transparent px-0'),
-  bar: cn(BASE, 'h-12 w-full flex-col gap-[3px]'),
+  bar: cn(BASE, 'h-12 w-full flex-col gap-[3px] border-0 bg-transparent px-0'),
 } as const;
 export type PhoneButtonKind = keyof typeof PHONE_BUTTON;
 export const PHONE_ACTIVE = 'bg-accent text-primary';
