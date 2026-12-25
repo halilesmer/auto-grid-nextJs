@@ -10,7 +10,7 @@ import { noticeOf, parseEntries, type HistoryEntry } from './alarmHistory';
 import { useAlarmFeedStore } from '@/store/useAlarmFeedStore';
 import { useAuthStore } from '@/store/useAuthStore';
 
-export const SEEN_KEY = 'grid-robot-formation-alarm-seen';
+export const SEEN_KEY = 'chartfo-formation-alarm-seen';
 
 /** Wird vom eingehängten Bauteil gesetzt: Seitenwechsel und ob dieser Tab Systemmeldung und Ton auslöst */
 export const feedRuntime = {

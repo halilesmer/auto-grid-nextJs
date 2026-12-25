@@ -31,7 +31,7 @@ export function parsePaneHeights(raw: unknown): Record<string, number> | null {
   return Object.keys(parts).length ? parts : null;
 }
 const EMPTY: ChartDocument = { drawings: '[]', indicators: [], images: {}, overlays: {}, alarms: [] };
-export const WORKSPACE_STORAGE_KEY = 'grid-robot-chart-workspaces-v1';
+export const WORKSPACE_STORAGE_KEY = 'chartfo-chart-workspaces-v1';
 /**
  * Version 2 (plan 1106-A2): the system RSI(7) pane became an ordinary indicator with a fixed id.
  * Version 3 (plan 1106-A2 S2): indicators carry plot type, row styles, precision, status-line inputs and unit visibility ranges

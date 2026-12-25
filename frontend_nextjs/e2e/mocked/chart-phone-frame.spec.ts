@@ -66,7 +66,7 @@ for (const [width, height] of [[360, 740], [844, 390]] as const) test(`Beschrift
   await page.setViewportSize({ width, height });
   await open(page, worker);
   for (const lang of ['tr', 'en', 'de']) {
-    await page.evaluate((l) => localStorage.setItem('grid-robot-locale', JSON.stringify({ state: { locale: l }, version: 0 })), lang);
+    await page.evaluate((l) => localStorage.setItem('chartfo-locale', JSON.stringify({ state: { locale: l }, version: 0 })), lang);
     await page.reload();
     await expect(page.getByTestId('phone-bottom')).toBeVisible();
     const cut = await page.evaluate(() => [...document.querySelectorAll('[data-phone-label]')].filter((el) => {
@@ -240,7 +240,7 @@ test('Tasten der Spalten behalten die Auswahl: „Seçileni kaldır“ löscht d
   await page.mouse.click(c.x + 40, c.y + 60);
   await page.mouse.move(c.x + 90, c.y + 90);
   await page.mouse.click(c.x + 140, c.y + 130);
-  const drawings = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').documents ?? {}).flatMap((d) => JSON.parse((d as { drawings: string }).drawings || '[]')).length);
+  const drawings = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}').documents ?? {}).flatMap((d) => JSON.parse((d as { drawings: string }).drawings || '[]')).length);
   await expect.poll(drawings).toBe(1);
   await page.getByRole('button', { name: msg('cw.rail.trash'), exact: true }).click();
   const remove = page.getByRole('button', { name: msg('cw.rail.removeSelected'), exact: true });

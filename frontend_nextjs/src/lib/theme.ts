@@ -5,7 +5,7 @@ export type ThemePreference = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';
 
 export const THEME_PREFERENCES: ThemePreference[] = ['light', 'dark', 'system'];
-export const THEME_STORAGE_KEY = 'grid-robot-theme';
+export const THEME_STORAGE_KEY = 'chartfo-theme';
 // Uygulama eskiden yalnızca koyu temaydı; tercih yoksa mevcut görünüm korunur
 export const DEFAULT_THEME: ThemePreference = 'dark';
 

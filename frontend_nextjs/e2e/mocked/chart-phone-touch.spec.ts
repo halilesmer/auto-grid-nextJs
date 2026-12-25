@@ -169,7 +169,7 @@ async function emptyPoint(page: Page): Promise<Pt> {
   return best;
 }
 
-const drawings = (page: Page) => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').documents ?? {}).flatMap((d) => JSON.parse((d as { drawings: string }).drawings || '[]')) as { id: string; kind: string; points: { price: number; time: number }[] }[]);
+const drawings = (page: Page) => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}').documents ?? {}).flatMap((d) => JSON.parse((d as { drawings: string }).drawings || '[]')) as { id: string; kind: string; points: { price: number; time: number }[] }[]);
 async function pickTool(page: Page, group: 'fibMenu' | 'linesMenu' | 'textMenu', kind: string) {
   await page.getByRole('button', { name: msg(`cw.rail.${group}`), exact: true }).click();
   await page.getByTestId(`tool-${kind}`).click();
@@ -220,7 +220,7 @@ test.describe('Langdruck öffnet das Menü des Rechtsklicks', () => {
   });
 
   test('Trendlinie: Langdruck und Doppeltipp öffnen das Trendmenü', TAG, async ({ page, worker }) => {
-    await page.addInitScript(() => localStorage.setItem('grid-robot-analysis-prefs', JSON.stringify({ state: { showTrend: true, trend: { rule: 'groesse' } }, version: 0 })));
+    await page.addInitScript(() => localStorage.setItem('chartfo-analysis-prefs', JSON.stringify({ state: { showTrend: true, trend: { rule: 'groesse' } }, version: 0 })));
     worker.state.ratesSeries = { D1: trd.map((b) => [b.time, b.open, b.high, b.low, b.close]) };
     await page.goto(`/chart?account=${DEMO_ID}&symbol=EURUSD&tf=D1&range=all`);
     await expect(chart(page)).toHaveAttribute('data-trend-segments', /\d/);

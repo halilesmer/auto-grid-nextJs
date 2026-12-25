@@ -3,7 +3,7 @@ import { DEMO_ID, expect, test, type MockWorker } from '../fixtures/test';
 import { dragLeft, openNearLeftEdge, panToFirstCandle, zoomOutFully } from '../fixtures/chart-older';
 
 // These tests are about the chart itself. The side bar of the one chart starts open from 1024 px and takes 288 px (1107-A21, U4-4a): closed, the chart has its old width
-test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
 
 /**
  * Die schweren ANA-27-Fälle (mehr als 100.000 Kerzen im Chart) laufen hintereinander in einem Worker: parallel bremsten sie

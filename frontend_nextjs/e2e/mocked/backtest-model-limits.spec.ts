@@ -24,7 +24,7 @@ for (const width of [1280, 375]) {
       test('Hinweis bleibt lesbar und läuft nicht über', { tag: ['@BKT-04', '@BKT-10'] }, async ({ page, worker }, testInfo) => {
         void worker;
         await page.setViewportSize({ width, height: 900 });
-        await page.addInitScript((theme) => localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme }, version: 0 })), theme);
+        await page.addInitScript((theme) => localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme }, version: 0 })), theme);
         await page.goto(`/backtest?account=${DEMO_ID}&zone=${ZONE_ID}&range=last7&tab=grid`);
         const notice = page.getByTestId('bt-model-limits');
         await expect(notice).toBeVisible();

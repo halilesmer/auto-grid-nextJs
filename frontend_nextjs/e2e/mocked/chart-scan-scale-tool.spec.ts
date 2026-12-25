@@ -12,7 +12,7 @@ import { hideFormationDrawings } from '../fixtures/chart-ready';
 // Exception to `chartReady(page)` (.claude/rules/tests.md): this test clicks before the search ends on purpose.
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d&form=CRB`;
 // 1215-A1: the page selects only a valid formation by itself; the Crab of this clock is not valid yet, so the address names it
-const storageKey = 'grid-robot-chart-workspaces-v1';
+const storageKey = 'chartfo-chart-workspaces-v1';
 test.setTimeout(60_000);
 // The mock computes its candles from the clock (sine curve). The scale widens only when the levels of the found formation lie
 // outside the candle range. Measured on 2026-11-23: true at 05:30–13:30 UTC, false at 17:30 UTC. A fixed clock keeps the condition.
@@ -20,7 +20,7 @@ test.use({ fakeNow: '2026-11-23T09:00:00Z' });
 // 1207-A2: the same clock mock with 30 days of history instead of all of it. The formation (Crab) and the widening of the axis are the same
 // as with the whole history (measured: the same row goes from 98.318 to 106.346 in both); the search takes about a third of the time.
 test.beforeEach(({ worker }) => { worker.state.ratesSince = Date.parse('2026-11-23T09:00:00Z') / 1000 - 30 * 86400; });
-test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
 
 /** One trend line from (x1, y) to (x2, y), with the tool from the lines menu */
 async function drawLine(page: Page, x1: number, x2: number, y: number) {

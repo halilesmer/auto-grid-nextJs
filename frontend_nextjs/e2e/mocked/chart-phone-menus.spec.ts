@@ -92,7 +92,7 @@ test('Titel und längste Texte passen in allen drei Sprachen in das Blatt (360 �
   await page.setViewportSize({ width: 360, height: 740 });
   await open(page, worker);
   for (const lang of ['tr', 'en', 'de']) {
-    await page.evaluate((l) => localStorage.setItem('grid-robot-locale', JSON.stringify({ state: { locale: l }, version: 0 })), lang);
+    await page.evaluate((l) => localStorage.setItem('chartfo-locale', JSON.stringify({ state: { locale: l }, version: 0 })), lang);
     await page.reload();
     await chartReady(page);
     for (const id of ['alarm', 'layers', 'trendSettings', 'range', 'license']) {
@@ -263,7 +263,7 @@ test('Linien-Menü der Formation als Blatt', TAG, async ({ page, worker }) => {
 
 test('Trend-Menü als Blatt', TAG, async ({ page, worker }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.addInitScript(() => localStorage.setItem('grid-robot-analysis-prefs', JSON.stringify({ state: { showTrend: true, trend: { rule: 'groesse' } }, version: 0 })));
+  await page.addInitScript(() => localStorage.setItem('chartfo-analysis-prefs', JSON.stringify({ state: { showTrend: true, trend: { rule: 'groesse' } }, version: 0 })));
   await open(page, worker);
   await chartReady(page);
   const chart = page.getByTestId('analysis-chart');

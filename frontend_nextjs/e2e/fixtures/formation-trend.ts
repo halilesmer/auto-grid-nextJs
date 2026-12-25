@@ -27,7 +27,7 @@ export async function seedFixtureTrend(page: Page, trend: TrendSettings = FIXTUR
     ([key, json, overwrite]) => {
       if (overwrite || !localStorage.getItem(key)) localStorage.setItem(key, json);
     },
-    ['grid-robot-analysis-prefs', JSON.stringify({ state: { trend }, version: 0 }), force] as const,
+    ['chartfo-analysis-prefs', JSON.stringify({ state: { trend }, version: 0 }), force] as const,
   );
 }
 

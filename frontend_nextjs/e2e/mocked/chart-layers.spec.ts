@@ -111,7 +111,7 @@ test.describe('UI-11 schmale Breite', () => {
     test(`${name}: unter 71 rem enden die Fenster über der Werkzeugkarte, darüber stehen sie neben der Kopfleiste`, { tag: '@UI-11' }, async ({ page, worker }) => {
       void worker;
       // The rule is about the chart width: the side bar of the one chart starts open from 1024 px and takes 288 px, so it is closed here
-      await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' })));
+      await page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' })));
       for (const [width, narrow] of [[375, true], [720, true], [1440, false]] as const) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(url);

@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { parseFixture } from '../../src/lib/formation/fixture';
+import { chartReady } from '../fixtures/chart-ready';
 import { groupZones, makeZone } from '../fixtures/data';
 import { named, seedFixtureTrend, trendOf } from '../fixtures/formation-trend';
 import { nearestDistance } from '../../src/lib/chart/trendHit';
@@ -16,7 +17,7 @@ import { confirmReset } from '../fixtures/reset';
 
 const bars = parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/trd-up-d1-01.json', 'utf-8'))).bars;
 const D1_SERIES = bars.map((b) => [b.time, b.open, b.high, b.low, b.close]);
-const PREFS_KEY = 'grid-robot-analysis-prefs';
+const PREFS_KEY = 'chartfo-analysis-prefs';
 
 const chart = (page: Page) => page.getByTestId('analysis-chart');
 const menu = (page: Page) => page.getByTestId('trend-menu');
@@ -29,6 +30,8 @@ async function open(page: Page, worker: MockWorker) {
   await expect(chart(page)).toHaveAttribute('data-bars', String(bars.length));
   await expect(chart(page)).toHaveAttribute('data-trend', '6');
   await expect(chart(page)).toHaveAttribute('data-trend-segments', /\d/);
+  // Die Tests messen Pixel der Linie: erst, wenn Maßstab und Ausschnitt ruhen, gelten sie auch beim Klick
+  await chartReady(page);
 }
 
 type Segment = { x1: number; y1: number; x2: number; y2: number };
@@ -131,7 +134,7 @@ test.describe('ANA-25 Trendlinie: Menü per Rechtsklick und Doppelklick', () => 
   for (const theme of ['light', 'dark']) {
     test(`Graue Trendlinie (var(--muted-foreground)) wird gezeichnet, nicht in der Saumfarbe versteckt (${theme})`, { tag: '@ANA-25' }, async ({ page, worker }) => {
       await page.addInitScript(([key, value]) => {
-        localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme: value }, version: 0 }));
+        localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme: value }, version: 0 }));
         localStorage.setItem(key, JSON.stringify({ state: { showTrend: true, trend: { rule: 'groesse' }, formationStyle: { trendUp: { color: 'var(--muted-foreground)' }, trendDown: { color: 'var(--muted-foreground)' } } }, version: 1 }));
       }, [PREFS_KEY, theme]);
       worker.state.ratesSeries = { D1: D1_SERIES };
@@ -240,7 +243,7 @@ test.describe('ANA-25 Trendlinie: Menü per Rechtsklick und Doppelklick', () => 
     const context = (await page.getByTestId('chart-workspace').getAttribute('data-context'))!;
     await page.evaluate(([key, ctx]) => {
       localStorage.setItem(key, JSON.stringify({ version: 1, documents: { [ctx]: { drawings: '[]', indicators: [{ id: 'ema-over-trend', kind: 'EMA', period: 5, visible: true }] } } }));
-    }, ['grid-robot-chart-workspaces-v1', context]);
+    }, ['chartfo-chart-workspaces-v1', context]);
     await page.reload();
     await expect(chart(page)).toHaveAttribute('data-trend', '6');
     await expect(chart(page)).toHaveAttribute('data-trend-segments', /\d/);
@@ -362,7 +365,7 @@ test.describe('ANA-25 Trendlinie: Menü per Rechtsklick und Doppelklick', () => 
 
   for (const theme of ['light', 'dark']) {
     test(`Menü im Bild (${theme})`, { tag: '@ANA-25' }, async ({ page, worker }) => {
-      await page.addInitScript((value) => localStorage.setItem('grid-robot-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
+      await page.addInitScript((value) => localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
       await open(page, worker);
       await rightClick(page);
       await expect(menu(page)).toBeVisible();

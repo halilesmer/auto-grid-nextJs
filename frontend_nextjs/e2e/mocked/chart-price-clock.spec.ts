@@ -8,7 +8,7 @@ import { axisLabelHeight } from '../../src/lib/chart-workspace/priceClock';
 // The canvas draws it, so the primitive writes the text to `data-price-clock` on the chart host. Mock broker offset: +3 h.
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=last7`;
 test.use({ fakeNow: '2026-11-18T11:30:00Z' });
-test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
 // Mock broker offset +3 h: 11:30:00Z = 14:30 broker on Wednesday 2026-11-18. Fixed candles end with the bars that are open then (H1 of 14:00, D1 of
 // 2026-11-18); the sine candles of the mock leave out the running bar, which needs a live price. The test takes some seconds, so only the minutes are fixed.
 const WED = Date.UTC(2026, 10, 18) / 1000;

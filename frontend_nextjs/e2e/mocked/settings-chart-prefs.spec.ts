@@ -12,10 +12,10 @@ import { presetFibStyle, factoryFibStyle } from '../../src/lib/chart-workspace/f
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Pref = any;
-const WS = 'grid-robot-chart-workspaces-v1';
-const AN = 'grid-robot-analysis-prefs';
-const OWNER = 'grid-robot-chart-prefs-owner';
-const BACKUP = 'grid-robot-chart-prefs-backup-v1';
+const WS = 'chartfo-chart-workspaces-v1';
+const AN = 'chartfo-analysis-prefs';
+const OWNER = 'chartfo-chart-prefs-owner';
+const BACKUP = 'chartfo-chart-prefs-backup-v1';
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=last7`;
 const ALL_KEYS = ['chart_appearance', 'chart_appearance_templates', 'chart_dock', 'chart_favorites', 'chart_indicator_defaults', 'chart_drawing_defaults', 'chart_drawing_templates', 'chart_fib_templates', 'analysis_layers', 'analysis_trend', 'formation_style'];
 

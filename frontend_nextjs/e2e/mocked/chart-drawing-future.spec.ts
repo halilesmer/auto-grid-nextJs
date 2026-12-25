@@ -9,10 +9,10 @@ import { DEMO_ID, expect, test } from '../fixtures/test';
 import { chartReady, hideFormationDrawings } from '../fixtures/chart-ready';
 import { msg } from '../fixtures/i18n';
 
-const storageKey = 'grid-robot-chart-workspaces-v1';
+const storageKey = 'chartfo-chart-workspaces-v1';
 test.setTimeout(60_000);
 test.use({ fakeNow: '2026-11-18T12:00:00Z' });
-test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
 
 const bar = (page: Page) => page.getByTestId('drawing-floating-toolbar');
 const stored = (page: Page) => page.evaluate((key) => {

@@ -18,6 +18,7 @@ import { LOCALE_INIT_SCRIPT } from "@/i18n/config";
 import { Toaster } from "@/components/ui/animated-toast";
 import { APP_NAME } from "@/lib/appName";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
+import { STORAGE_MIGRATION_SCRIPT } from "@/lib/storageMigration";
 import { VERSION } from "@/app/version";
 import "./globals.css";
 
@@ -64,7 +65,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       suppressHydrationWarning
     >
       <head>
-        {/* Tarayıcı eklentileri <head>'e script enjekte edebiliyor; pozisyon kayınca hydration uyarısı çıkmasın */}
+        {/* Eski anahtar adları, depolamayı okuyan her şeyden önce taşınır.
+            suppressHydrationWarning: tarayıcı eklentileri <head>'e script enjekte edebiliyor; pozisyon kayınca hydration uyarısı çıkmasın */}
+        <script
+          dangerouslySetInnerHTML={{ __html: STORAGE_MIGRATION_SCRIPT }}
+          suppressHydrationWarning
+        />
         <script
           dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
           suppressHydrationWarning

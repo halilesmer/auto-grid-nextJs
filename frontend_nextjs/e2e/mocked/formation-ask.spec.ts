@@ -10,7 +10,7 @@ import { setFakeNow } from '../fixtures/mock-worker';
 import { DEMO_ID, expect, test, type MockWorker } from '../fixtures/test';
 
 test.use({ formationAsk: 'manual' });
-test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
 
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H4`;
 const ratesOf = (worker: MockWorker) => worker.calls.filter((c) => c.path === `/api/market/${DEMO_ID}/rates`);
@@ -65,7 +65,7 @@ test.describe('FRM-48 Formationssuche von Hand', () => {
 
   test('Koşullar paneli: aranmamış zaman diliminde kutu + düğme, dört zaman dilimi çipi; çip kendi zaman dilimini arar', { tag: '@FRM-48' }, async ({ page, worker }) => {
     void worker;
-    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
+    await page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
     await page.goto(URL);
     const box = page.getByTestId('conditions-not-searched');
     await expect(box).toBeVisible();
@@ -94,8 +94,8 @@ test.describe('FRM-48 Formationssuche von Hand', () => {
     // GBPUSD has the bell on: the alarm search looks for it by itself
     await page.addInitScript(([key, value]) => {
       localStorage.setItem(key as string, JSON.stringify(value));
-      localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' }));
-    }, ['grid-robot-formation-alarm', { enabled: [`${DEMO_ID}|GBPUSD`], rules: {}, favoritesEnabled: [] }] as const);
+      localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' }));
+    }, ['chartfo-formation-alarm', { enabled: [`${DEMO_ID}|GBPUSD`], rules: {}, favoritesEnabled: [] }] as const);
     await page.goto(URL);
     await page.getByTestId('chart-rail-favorites').click();
     const row = (symbol: string) => page.locator(`[data-testid="favorites-row"][data-symbol="${symbol}"]`).getByTestId('favorites-row-scan');
@@ -126,7 +126,7 @@ test.describe('FRM-48 Formationssuche von Hand', () => {
   test('„Tümünde ara“ bis zum Ende: jede Zeile gesucht, Zähler weg', { tag: '@FRM-48' }, async ({ page, worker }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     worker.state.favorites[DEMO_ID] = ['EURUSD', 'XAUUSD'];
-    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
+    await page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
     await page.goto(URL);
     await page.getByTestId('chart-rail-favorites').click();
     await page.getByTestId('favorites-scan-all').click();
@@ -148,7 +148,7 @@ test.describe('FRM-48 Formationssuche von Hand', () => {
 
   test('1218-A5.1 Tek durum: zili açık ürün arka planda arandıysa grafikte dört zaman dilimi aranmış görünür, "Son arama" saati dolu', { tag: '@FRM-48' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
-    await page.addInitScript(([key, value]) => localStorage.setItem(key as string, JSON.stringify(value)), ['grid-robot-formation-alarm', { enabled: [`${DEMO_ID}|EURUSD`], rules: {}, favoritesEnabled: [] }] as const);
+    await page.addInitScript(([key, value]) => localStorage.setItem(key as string, JSON.stringify(value)), ['chartfo-formation-alarm', { enabled: [`${DEMO_ID}|EURUSD`], rules: {}, favoritesEnabled: [] }] as const);
     await page.goto(URL);
     // No click: the alarm search (FormationScanRunner) searched the product; the chart reads the same marks
     await expect(page.getByTestId('formation-rescan')).toBeVisible(SCAN_WAIT);
@@ -167,7 +167,7 @@ test.describe('FRM-48 Eski sonuç (1218-A5.2)', () => {
 
   test('M15 sonucu M15 mumuyla, H4 sonucu H4 mumuyla eskir; her M15 mumunda değil', { tag: '@FRM-48' }, async ({ page, worker }) => {
     void worker;
-    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
+    await page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
     await page.goto(URL);
     await page.getByTestId('tf-chip-M15').click();
     await expect(page.getByTestId('tf-chip-M15')).toHaveAttribute('data-state', /done|stale/, SCAN_WAIT);
@@ -198,7 +198,7 @@ test.describe('FRM-48 Borsa kapalıyken sonuç eskimez (1219-A3.1)', () => {
 
   test('Cumartesi araması Pazartesi, piyasa açılıp yeni bir H4 mumu kapanınca eski olur', { tag: '@FRM-48' }, async ({ page, worker }) => {
     void worker;
-    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
+    await page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
     await page.goto(URL);
     await page.getByTestId('tf-chip-H4').click();
     await expect(page.getByTestId('tf-chip-H4')).toHaveAttribute('data-state', 'done', SCAN_WAIT);
@@ -211,11 +211,11 @@ test.describe('FRM-48 Borsa kapalıyken sonuç eskimez (1219-A3.1)', () => {
 
 test.describe('FRM-48 Zil ürünü eskimez (1218-A5.2)', () => {
   test.use({ fakeNow: '2026-12-16T10:05:00Z' });
-  const alarm = ['grid-robot-formation-alarm', { enabled: [`${DEMO_ID}|EURUSD`], rules: {}, favoritesEnabled: [] }] as const;
+  const alarm = ['chartfo-formation-alarm', { enabled: [`${DEMO_ID}|EURUSD`], rules: {}, favoritesEnabled: [] }] as const;
 
   test('Zili açık ürünün M15 sonucu 20 dakika sonra eski olmaz; zili kapalı, elle aranmış ürününki olur', { tag: '@FRM-48' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
-    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
+    await page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
     // Bell on: the alarm run searches by itself, no click
     await page.addInitScript(([key, value]) => localStorage.setItem(key as string, JSON.stringify(value)), alarm);
     await page.goto(URL);
@@ -229,7 +229,7 @@ test.describe('FRM-48 Zil ürünü eskimez (1218-A5.2)', () => {
 
   test('Zil kapalıyken aynı durumda M15 sonucu eskir (karşılaştırma)', { tag: '@FRM-48' }, async ({ page, worker }) => {
     void worker;
-    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
+    await page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
     await page.goto(URL);
     await page.getByTestId('tf-chip-M15').click();
     await expect(page.getByTestId('tf-chip-M15')).toHaveAttribute('data-state', 'done', SCAN_WAIT);
@@ -246,7 +246,7 @@ test.describe('FRM-29 Geçmiş eşitlemesi kendi M15 takvimiyle (1218-A5.3)', ()
   test('Liste açıkken arama yapılmadan her yeni M15 mumunda tazelenir; liste kapalıyken tazelenmez', { tag: '@FRM-29' }, async ({ page, worker }) => {
     worker.state.favorites[DEMO_ID] = ['EURUSD'];
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
+    await page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: true, tab: 'conditions' })));
     await page.goto(URL);
     await page.getByTestId('chart-rail-favorites').click();
     await expect(page.getByTestId('chart-rail-favorites')).toHaveAttribute('aria-pressed', 'true');

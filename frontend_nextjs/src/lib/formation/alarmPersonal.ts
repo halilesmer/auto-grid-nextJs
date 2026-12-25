@@ -6,7 +6,7 @@
 import { SCAN_FORMATIONS } from './scan';
 import { ALARM_TFS, ALL_TFS, NO_EVENTS, type AlarmEvent, type AlarmSettings, type AlarmTf } from './alarm';
 
-export const ALARM_STORAGE_KEY = 'grid-robot-formation-alarm';
+export const ALARM_STORAGE_KEY = 'chartfo-formation-alarm';
 
 export interface AlarmPrefs extends AlarmSettings {
   /** Ereignisse, Systemmeldung und Ton sind die Zeile „Alle Favoriten“ der Matrix (Produktzeilen: `rules`, alarmRows.ts) */

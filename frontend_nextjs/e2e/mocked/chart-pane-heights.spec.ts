@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { DEMO_ID, LIVE_ID, test, expect } from '../fixtures/test';
 
 // UI-24: the height of an oscillator pane (RSI, EWO) that the user dragged stays per product after a reload.
-test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
 
 /** Height of each chart pane from top to bottom (rows of the chart table with a drawing canvas; the time axis row is not a pane). */
 const paneHeights = (page: Page) => page.getByTestId('analysis-chart').evaluate(host => {

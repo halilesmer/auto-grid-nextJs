@@ -30,7 +30,7 @@ interface ConnectionState extends Connection {
   markHydrated: () => void;
 }
 
-export const CONNECTION_STORAGE_KEY = 'grid-robot-connection';
+export const CONNECTION_STORAGE_KEY = 'chartfo-connection';
 
 /** Startwert für lokale Entwicklung und die Mocked-E2E (dort wird das Frontend mit diesen Variablen gebaut). */
 function envConnection(): Connection {

@@ -81,10 +81,10 @@ test('Kennzeichen: Emir, Handel, gekennzeichnet bleibt auch ungültig', { tag: '
   const trade = mark({ key: tradeKeyOf(hit({ entered: true }), SYMBOL)! });
   expect(pillOf(hit({ entered: true }), SYMBOL, [trade])?.state).toBe('in');
   expect(pillOf(hit({ entered: true, verdict: 'invalid' }), SYMBOL, [trade])?.state).toBe('in');
-  // ausgestiegen (`exit`): „çıktınız“; vom Nachrechnen beendet ohne Ausstieg bleibt wie bisher
+  // ausgestiegen (`exit`): „çıktınız“; vom Nachrechnen beendet ohne Ausstieg (Stop oder Ziel in der laufenden Kerze): „bitti“, nie „işlemdesiniz“
   const exited = { ...trade, ended: true, exit: { price: 1.2, time: T0 } };
   expect(pillOf(hit({ entered: true }), SYMBOL, [exited])?.state).toBe('out');
-  expect(pillOf(hit({ entered: true }), SYMBOL, [{ ...trade, ended: true }])?.state).toBe('in');
+  expect(pillOf(hit({ entered: true }), SYMBOL, [{ ...trade, ended: true }])?.state).toBe('done');
   // anderes Produkt oder andere Seite: kein Kennzeichen
   expect(pillOf(hit(), 'GBPUSD', [order])?.state).toBe('ask');
 });

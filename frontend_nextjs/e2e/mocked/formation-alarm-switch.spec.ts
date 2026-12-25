@@ -17,7 +17,7 @@ async function open(page: Page, worker: Parameters<Parameters<typeof test>[2]>[0
   worker.state.settings[DEMO_ID] = { LOOP_INTERVAL_SECONDS: 2, SYMBOLS: groupZones([makeZone({ symbol: 'EURUSD' })]) };
   const stored = { active, enabled: [`${DEMO_ID}|EURUSD`, `${DEMO_ID}|GBPUSD`], favoritesEnabled: [] };
   await page.addInitScript((value) => {
-    if (!localStorage.getItem('grid-robot-formation-alarm')) localStorage.setItem('grid-robot-formation-alarm', JSON.stringify(value));
+    if (!localStorage.getItem('chartfo-formation-alarm')) localStorage.setItem('chartfo-formation-alarm', JSON.stringify(value));
   }, stored);
   await page.goto(URL);
   await expect(page.getByTestId('chart-topbar')).toBeVisible();
@@ -76,7 +76,7 @@ test.describe('FRM-43 Hauptschalter und Trend-Zeile', () => {
     serve(worker, 1761192000);
     const stored = { active: false, prefs: { events: { valid: true, target: true }, forms: ['GAR'], system: false }, enabled: [], favoritesEnabled: [DEMO_ID], memory: {} };
     await page.addInitScript((value) => {
-      if (!localStorage.getItem('grid-robot-formation-alarm')) localStorage.setItem('grid-robot-formation-alarm', JSON.stringify(value));
+      if (!localStorage.getItem('chartfo-formation-alarm')) localStorage.setItem('chartfo-formation-alarm', JSON.stringify(value));
     }, stored);
     await page.clock.install();
     await page.goto(`/chart?account=${DEMO_ID}&tf=M15`);
@@ -89,7 +89,7 @@ test.describe('FRM-43 Hauptschalter und Trend-Zeile', () => {
     await page.clock.runFor(5_000);
     const gartley = msg('formation.alarm.notice.both', { form: msg('formation.form.GAR'), side: msg('formation.side.buy'), symbol: 'EURUSD', tf: 'H4', point: 'D' });
     await expect(page.getByText(gartley)).toHaveCount(0);
-    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('grid-robot-formation-alarm') ?? '{}'));
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('chartfo-formation-alarm') ?? '{}'));
     expect(saved.history?.[DEMO_ID] ?? []).toEqual([]);
     // Der Hauptschalter gehört dem Benutzer und liegt im Worker (USR-15)
     expect(saved.active).toBeUndefined();

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export const METRICS_LEGACY_KEY = 'grid-robot-metrics-pinned';
+export const METRICS_LEGACY_KEY = 'chartfo-metrics-pinned';
 
 /** Alter Browser-Wert (vor USR-15); null = keiner */
 export function readLegacyPinned(): boolean | null {

@@ -4,7 +4,7 @@
 export type Locale = 'tr' | 'en' | 'de';
 
 export const LOCALES: Locale[] = ['tr', 'en', 'de'];
-export const LOCALE_STORAGE_KEY = 'grid-robot-locale';
+export const LOCALE_STORAGE_KEY = 'chartfo-locale';
 // Uygulama eskiden Türkçe'ydi; tercih yoksa mevcut görünüm korunur
 export const DEFAULT_LOCALE: Locale = 'tr';
 
