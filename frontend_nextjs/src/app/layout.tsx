@@ -7,6 +7,7 @@ import ConnectionGate from "@/components/connection/ConnectionGate";
 import FormationAlarmFeed from "@/components/formation/FormationAlarmFeed";
 import FormationScanRunner from "@/components/formation/FormationScanRunner";
 import AppNav from "@/components/layout/AppNav";
+import { NavProgress } from "@/components/layout/NavProgress";
 import FirstOpenRedirect from "@/components/layout/FirstOpenRedirect";
 import ConnectionSync from "@/components/layout/ConnectionSync";
 import UserPrefsSync from "@/components/layout/UserPrefsSync";
@@ -96,10 +97,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <NewsAlertRunner />
         </Suspense>
         {/* Sürüm sunucudan: tarayıcıdaki JS paketi farklı sürümde olsa da hydration tutar (1215-A1.1, UI-33) */}
-        <AppNav version={VERSION} />
-        <main className="flex-1">
-          <ConnectionGate>{children}</ConnectionGate>
-        </main>
+        <NavProgress>
+          <AppNav version={VERSION} />
+          <main className="flex-1">
+            <ConnectionGate>{children}</ConnectionGate>
+          </main>
+        </NavProgress>
         <AccountFormHost />
         <ConnectionDialog />
         <SettingsDialog />

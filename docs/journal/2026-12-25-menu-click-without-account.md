@@ -3,7 +3,7 @@ date: 2026-12-25
 author: Claude
 type: fix
 status: done
-pr: [923]
+pr: [923, 925]
 features: [ACC-15, FRM-30, FRM-48]
 areas: [frontend]
 ---
@@ -38,10 +38,15 @@ Production build, mocked worker, 6 alarm products with 3000 synthetic candles pe
 ## Lessons
 - `requestFromCandles` (candles to request) is separate from `runScan`. The scan service (FRM-80) still calls `scanFromCandles`, which does both.
 - When the last search is aborted, the worker is terminated. Without this, the old calculation continues and delays the next search.
-- `useLinkStatus` must be in a child of `Link`. A prefetched page skips the pending state; the test holds the `_rsc` answer of `/stats` to see it.
-- The heading must change with the click, not with the page. `NavTarget` writes the selected page to `useAccountStore.pendingPage` while `useLinkStatus` is pending. In a menu that closes with the click (phone, narrow window) the link goes away, thus the heading there changes only when the page is ready.
+- Do not keep the pending state at the link (`useLinkStatus`). The ☰ menu closes with the click and removes the link, and the state goes away with it. `NavProgress` in the layout opens the page in a transition and knows the target until the page is there. A prefetched page skips the pending state; the test holds the `_rsc` answer to see it.
+- The heading must change with the click, not with the page. Menu and picker read the target from `useNavProgress`.
 - `setAccount` of a page calls `router.replace` for its own address. Next.js then cancels a page change that still loads. An account selected in this time waits in `useAccountStore.waitingAccount`; the picker of the new page opens it (found in the review).
 - The heading of the picker contains the page name ("Grafik için hesap seçin"). A test that finds the page title by `getByRole('heading', { name })` without `exact: true` can find two headings. The local run passed because of its timing, CI failed.
+
+## Second step: menu that closes with the click
+In PR 923 (repaired in PR 925) an account selected before the page arrived opened the old page when the ☰ menu was used (phone on Dashboard, Statistics and Backtest; narrow window on all pages). The phone menu of `/chart` is only hidden, thus it was not affected. Cause and solution: see the first `NavProgress` item in Lessons. The test runs in four layouts; the ☰ layout failed before the change.
+
+The review found one more defect: a waiting account stayed in the store when a page without the picker (tools, users) opened in between, and the next menu page opened it without a click. `NavProgress` now removes it on such a page.
 
 ## Verification
 `formation-scan-thread.spec.ts` failed on the build before the change (no product was sent to a worker).

@@ -1,8 +1,7 @@
 'use client';
 
-import Link, { useLinkStatus } from 'next/link';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useLayoutEffect } from 'react';
 import { motion } from 'motion/react';
 import { BarChart3, CandlestickChart, FlaskConical, Grid3x3, LayoutDashboard, LoaderCircle, Menu, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -13,6 +12,7 @@ import { NavAlarmBell } from '@/components/formation/AlarmBell';
 import NewsButton from '@/components/news/NewsButton';
 import HeaderMenu from './HeaderMenu';
 import SettingsButton from '@/components/settings/SettingsButton';
+import { useNavProgress } from './NavProgress';
 import ToolsNav from './ToolsNav';
 import { VERSION } from '@/app/version';
 import { APP_NAME } from '@/lib/appName';
@@ -27,15 +27,9 @@ const ICONS: Record<NavHref, LucideIcon> = { '/': LayoutDashboard, '/chart': Can
 
 /**
  * Symbol eines Seitenlinks. Auf der Kontowahl (1225-A3.3) trägt der Link der Seite, die nach der Wahl aufgeht, einen Rahmen: die offene Seite ist
- * gefüllt, das Ziel nur umrandet. Kommt die Seite nach dem Klick nicht sofort, meldet der Link sie als Ziel (`pendingPage`) und dreht statt des Symbols einen Ring.
+ * gefüllt, das Ziel nur umrandet. Kommt die Seite nach dem Klick nicht sofort (`NavProgress`), dreht statt des Symbols ein Ring.
  */
-function NavTarget({ href, target }: { href: NavHref; target: boolean }) {
-  const { pending } = useLinkStatus();
-  useLayoutEffect(() => {
-    if (!pending) return;
-    useAccountStore.setState({ pendingPage: href });
-    return () => useAccountStore.setState((s) => (s.pendingPage === href ? { pendingPage: null } : s));
-  }, [pending, href]);
+function NavTarget({ href, target, pending }: { href: NavHref; target: boolean; pending: boolean }) {
   const Icon = ICONS[href];
   return (
     <>
@@ -56,7 +50,7 @@ function NavLinks({ layout }: { layout: 'row' | 'panel' }) {
   const inPanel = layout === 'panel';
   // Kontowahl (ACC-15): solange kein Konto gewählt ist, ist keine der Seiten offen; die Seite der Adresse ist nur das Ziel
   const pickerShown = useAccountStore((s) => s.pickerShown);
-  const pendingPage = useAccountStore((s) => s.pendingPage);
+  const { pendingPage, go } = useNavProgress();
 
   return NAV_PAGES.map(({ href, labelKey, hintKey }) => {
     const label = t(labelKey);
@@ -69,6 +63,8 @@ function NavLinks({ layout }: { layout: 'row' | 'panel' }) {
           aria-current={active ? 'page' : undefined}
           aria-label={label}
           onClick={inPanel ? close : undefined}
+          // Nur beim Wechsel in der App (nicht bei Strg-Klick): NavProgress öffnet die Seite und kennt sie, bis sie da ist
+          onNavigate={(e) => { e.preventDefault(); go(href); }}
           className={cn(
             'relative flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg py-2 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             // Kopfzeile eine Stufe kleiner; im ☰-Menü wie die übrigen Menüeinträge (text-sm)
@@ -86,7 +82,7 @@ function NavLinks({ layout }: { layout: 'row' | 'panel' }) {
               transition={{ type: 'spring', bounce: 0.1, duration: 0.3 }}
             />
           )}
-          <NavTarget href={href} target={target} />
+          <NavTarget href={href} target={target} pending={pendingPage === href} />
           <span className="relative z-10">{label}</span>
         </Link>
       </Tooltip>
