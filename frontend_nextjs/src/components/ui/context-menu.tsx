@@ -98,7 +98,7 @@ export function ContextMenu({ x, y, label, onClose, children, className, heading
     const title = heading ?? label;
     return createPortal(
       <div ref={ref} role="menu" aria-label={label} tabIndex={-1} data-testid={testId} data-phone-sheet="" data-phone-tools="" className={cn(PHONE_SHEET, 'z-[60]')} onContextMenu={e => e.preventDefault()}>
-        <PhoneSheetHeader title={<span className="block truncate">{title}</span>} onClose={onClose} />
+        <PhoneSheetHeader title={<span className="block break-words leading-snug">{title}</span>} onClose={onClose} />
         <div className={PHONE_SHEET_BODY}>
           <PhoneSheetProvider value><SheetTitleContext.Provider value={typeof title === 'string' ? title : null}>
             <InMenuContext.Provider value><CloseContext.Provider value={onClose}>{children}</CloseContext.Provider></InMenuContext.Provider>

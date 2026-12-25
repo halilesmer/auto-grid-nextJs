@@ -157,12 +157,17 @@ test('Es ist immer nur ein Blatt offen: Karte, Menü, App-Menü und Hinweise lö
   await expect(page.getByTestId('phone-notices-list')).toBeHidden();
 });
 
-test('App-Menü: Verbindung öffnet ein Blatt darüber, „Bot stoppen“ erreicht die Rückfrage', TAG, async ({ page, worker }) => {
+test('App-Menü: „Verbindung ändern“ öffnet das Fenster darüber, „Bot stoppen“ erreicht die Rückfrage', TAG, async ({ page, worker }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, worker);
   await openAppMenu(page);
-  await page.getByTestId('app-nav').getByTestId('connection-chip').click();
   await expectSheet(page);
+  await page.getByTestId('connection-change').click();
+  const dialog = page.locator('[role="dialog"][aria-modal="true"]');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  if (!(await sheet(page).count())) await openAppMenu(page);
   await page.getByTestId('header-stop-bot').click();
   await expect(page.locator('[role="dialog"][aria-modal="true"]')).toBeVisible();
 });
@@ -329,4 +334,52 @@ test('Gruppenblatt: eine Überschrift ohne „▸“; App-Menü: „Haber“ fü
   await sheet(page).getByRole('tab', { name: msg('formation.alarm.tab.settings'), exact: true }).click();
   await expectSheet(page);
   expect(await sheet(page).evaluate((el) => [...el.querySelectorAll<HTMLElement>('*')].filter((n) => n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).overflowX === 'hidden' && !n.classList.contains('truncate') && !n.classList.contains('sr-only')).map((n) => n.className))).toEqual([]);
+});
+
+test('Die Taste „Koşullar“ oben schließt die offene Karte wieder; ein Tipp auf den Abdunkler eines Fensters aus der Karte lässt sie offen', TAG, async ({ page, worker }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, worker);
+  await chartReady(page);
+  const card = page.getByTestId('chart-floating-card');
+  await page.getByTestId('formation-status-chip').click();
+  await expect(card).toBeVisible();
+  await page.getByTestId('formation-status-chip').click();
+  await expect(card).toHaveCount(0);
+  await page.getByTestId('formation-status-chip').click();
+  await card.getByTestId('frules-shortcut').click();
+  await expect(page.getByTestId('modal-backdrop')).toBeVisible();
+  await page.getByTestId('modal-backdrop').click({ position: { x: 5, y: 5 } });
+  await expect(page.getByTestId('modal-backdrop')).toHaveCount(0);
+  await expect(card).toBeVisible();
+});
+
+test('Nachrichten quer: die Karte rollt, nichts wird abgeschnitten', TAG, async ({ page, worker }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await open(page, worker);
+  await openAppMenu(page);
+  await page.getByTestId('news-button').click();
+  await expect(page.getByTestId('news-card')).toBeVisible();
+  await expect(page.getByTestId('news-scroll')).toHaveCSS('overflow-y', 'auto');
+});
+
+test.describe('mit Finger', () => {
+  test.use({ hasTouch: true });
+  test('ein Tipp auf den Chart schließt das Blatt (Menü und App-Menü)', TAG, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, worker);
+    await chartReady(page);
+    for (const opener of [() => phoneButton(page, 'layers').tap(), () => page.getByTestId('phone-menu').tap()]) {
+      await opener();
+      await expect(sheet(page)).toHaveCount(1);
+      const box = (await sheet(page).boundingBox())!;
+      // eine freie Stelle der Chartfläche über dem Blatt
+      const free = await page.evaluate((top) => {
+        for (let y = top - 30; y > 180; y -= 13) for (let x = 90; x < 300; x += 17) if (document.elementFromPoint(x, y) instanceof HTMLCanvasElement) return { x, y };
+        return null;
+      }, box.y);
+      expect(free, 'freie Chartfläche über dem Blatt').not.toBeNull();
+      await page.touchscreen.tap(free!.x, free!.y);
+      await expect(sheet(page)).toHaveCount(0);
+    }
+  });
 });

@@ -47,8 +47,8 @@ export function FloatingCard({ title, form, tabs, defaultOpen = true, open: open
     window.addEventListener('resize', measure);
     return () => { observer.disconnect(); window.removeEventListener('resize', measure); page.style.removeProperty('--floating-card'); };
   }, [open, phone]);
-  // „Favoriler“ und „Kart“ schalten selbst um
-  useCloseOnOutsidePress(phone && open, card, () => setOpen(false), '[data-testid="phone-favorites"], [data-testid="chart-card-open"]');
+  // „Favoriler“, „Kart“ und „Koşullar“ schalten selbst um
+  useCloseOnOutsidePress(phone && open, card, () => setOpen(false), '[data-testid="phone-favorites"], [data-testid="chart-card-open"], [data-testid="formation-status-chip"]');
   if (phone && !open) return null;
   const action: 'collapse' | 'expand' = open ? 'collapse' : 'expand';
   const ToggleIcon = { collapse: ChevronUp, expand: ChevronDown }[action];

@@ -96,6 +96,8 @@ export function PhoneNotices({ forceOpen, children }: { forceOpen: boolean; chil
     return () => observer.disconnect();
   }, []);
   useEffect(() => { setWarnings(count.warn); return () => setWarnings(0); }, [count.warn, setWarnings]);
+  // Letzter Hinweis weg: auch zu, sonst klappt der nächste von selbst auf
+  if (open && count.all === 0) setOpen(false);
   const shown = forceOpen || (open && buttons && count.all > 0);
   // Aufgeklappt ein Blatt von unten (Entwurf mWarn); ohne Kerzen steht die Liste offen in der Fläche (keine Rückfrage, nichts zu schließen)
   const sheet = shown && !forceOpen;
@@ -169,9 +171,10 @@ export function PhoneAppMenu() {
       setMenuOpen(false);
       document.querySelector<HTMLElement>('[data-testid="phone-menu"]')?.focus();
     };
-    document.addEventListener('mousedown', onDown);
+    // `pointerdown`: nach einem Fingertipp auf den Chart kommt kein `mousedown`
+    document.addEventListener('pointerdown', onDown, true);
     window.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey); };
+    return () => { document.removeEventListener('pointerdown', onDown, true); window.removeEventListener('keydown', onKey); };
   }, [menuOpen, setMenuOpen]);
   return (
     <div ref={root} className={cn(PHONE_SHEET, 'z-[58]', !menuOpen && 'hidden')} data-phone-sheet={menuOpen ? '' : undefined}>

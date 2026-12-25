@@ -113,13 +113,14 @@ function NewsButtonInner({ inline }: { /** Telefon (UI-39): Zeile im App-Menü; 
       setOpen(false);
       wrapRef.current?.querySelector('button')?.focus();
     };
-    document.addEventListener('mousedown', onDown);
+    const press = inline ? 'pointerdown' : 'mousedown';
+    document.addEventListener(press, onDown, inline);
     window.addEventListener('keydown', onKey, true);
     return () => {
-      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener(press, onDown, inline);
       window.removeEventListener('keydown', onKey, true);
     };
-  }, [open]);
+  }, [open, inline]);
 
   const next = connected && available && !failed ? nextEvent(events, nowMs) : null;
   const soon = !!next && isSoon(next, nowMs) && !stale;
@@ -162,7 +163,10 @@ function NewsButtonInner({ inline }: { /** Telefon (UI-39): Zeile im App-Menü; 
           className={cn(inline && '[&]:rounded-b-none [&]:rounded-t-2xl', 'fixed inset-auto m-0 flex flex-col overflow-hidden rounded-xl border border-border bg-popover p-0 text-[11px] leading-snug text-popover-foreground shadow-[0_22px_56px_rgb(0_0_0/.42),0_4px_14px_rgb(0_0_0/.28)]')}
         >
           {inline && <PhoneSheetHeader title={t('news.title')} onClose={() => setOpen(false)} />}
-          <NewsCard nowMs={nowMs} connected={connected} derivedCurrencies={derived} onRetry={() => void refresh()} />
+          {/* Blatt: alles unter dem Kopf rollt (quer ist es niedrig) */}
+          <div className={inline ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]' : 'contents'} data-testid="news-scroll">
+            <NewsCard nowMs={nowMs} connected={connected} derivedCurrencies={derived} onRetry={() => void refresh()} />
+          </div>
         </div>
       )}
     </div>

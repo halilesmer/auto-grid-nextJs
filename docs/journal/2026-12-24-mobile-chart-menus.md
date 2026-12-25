@@ -43,6 +43,8 @@ Step A18.2 of plan 1224-A18 (see `2026-12-24-mobile-chart-frame.md`): on a phone
 - Three older phone tests changed because of the design: the card sheet covers the right rail (close with X), a tool submenu is a full-width sheet, the range panel is found by `data-phone-sheet`.
 
 ## Lessons
+- After a finger tap on the chart, no `mousedown` arrives (the chart library stops it). A sheet that closes on a press outside must listen to `pointerdown`. A test with `mouse.click` does not see this; use `hasTouch` and `touchscreen.tap`.
+- A sheet title must wrap. A confirm question in the title was cut off with "…", and `toHaveText` passed.
 - A drawing with a point to the right of the latest candle is not shown (open point of A18.1). A test that draws on the phone must use points to the left of it, above the RSI pane.
 - Hidden sheets stay in the DOM (app menu). A test must use the visible close button.
 

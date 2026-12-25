@@ -189,6 +189,7 @@ export function Toaster() {
   return (
     <div
       aria-live="polite"
+      data-toaster=""
       className="pointer-events-none fixed inset-x-4 bottom-4 z-[70] flex flex-col items-stretch gap-2 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:items-end"
     >
       <AnimatePresence mode="popLayout">

@@ -41,14 +41,14 @@ export function PhoneSheetHeader({ title, onClose, closeLabel, closeHint }: { ti
 
 /**
  * Ein Tipp neben das Blatt schließt es. Nicht daneben sind: das Blatt selbst, andere Blätter und Fenster (aus ihm geöffnet),
- * Menüs, Hinweise und die eigenen Auslöser (`keep`), die selbst auf- und zuklappen.
+ * Menüs, Hinweise, der Abdunkler eines Fensters, Meldungen und die eigenen Auslöser (`keep`), die selbst auf- und zuklappen.
  */
 export function useCloseOnOutsidePress(active: boolean, ref: RefObject<HTMLElement | null>, onClose: () => void, keep = '') {
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
   useEffect(() => {
     if (!active) return;
-    const skip = ['[data-phone-sheet]', '[role="dialog"]', '[role="menu"]', '[role="tooltip"]', keep].filter(Boolean).join(',');
+    const skip = ['[data-phone-sheet]', '[role="dialog"]', '[role="menu"]', '[role="tooltip"]', '[data-testid="modal-backdrop"]', '[data-toaster]', keep].filter(Boolean).join(',');
     const onDown = (e: PointerEvent) => {
       const target = e.target as Element;
       if (ref.current?.contains(target) || target.closest(skip)) return;

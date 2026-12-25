@@ -175,13 +175,15 @@ export function DropdownMenu({
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onScroll);
     const offWidth = sheet ? onWidthChange(() => setOpen(false)) : undefined;
-    document.addEventListener('mousedown', onDown);
+    // Blatt: `pointerdown`, denn nach einem Fingertipp auf den Chart kommt kein `mousedown`
+    const press = sheet ? 'pointerdown' : 'mousedown';
+    document.addEventListener(press, onDown, sheet);
     window.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onScroll);
       offWidth?.();
-      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener(press, onDown, sheet);
       window.removeEventListener('keydown', onKey, true);
     };
   }, [open, popover, sheet]);
