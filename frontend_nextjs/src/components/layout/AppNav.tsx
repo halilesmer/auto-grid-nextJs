@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion } from 'motion/react';
 import { BarChart3, CandlestickChart, FlaskConical, Grid3x3, LayoutDashboard, Menu, type LucideIcon } from 'lucide-react';
-import { APP_NAME } from '@/lib/brand';
 import { cn } from '@/lib/utils';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT, type MessageKey } from '@/i18n';

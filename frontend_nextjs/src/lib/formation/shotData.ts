@@ -1,6 +1,6 @@
 import type { FormationRules } from './rules';
 import type { Locale, MessageKey } from '@/i18n';
-import { APP_NAME } from '@/lib/brand';
+import { APP_NAME } from '@/lib/appName';
 import { ruleText } from './ruleTexts';
 import type { ScanHit } from './scan';
 import type { Check, RuleKind, Verdict } from './types';

@@ -27,7 +27,7 @@ Rule files (`CLAUDE.md`, `.claude/`, `hooks/`, `docs/agent-rules/`) change only 
 ## Solution of A1.1
 | File | Change |
 |---|---|
-| `frontend_nextjs/src/lib/brand.ts` | New: `APP_NAME`. The header, the page metadata and the formation picture use it. |
+| `frontend_nextjs/src/lib/appName.ts` | `APP_NAME` (from PR 920) has the new name. The header, the bar on the phone, the page metadata and the formation picture use it. |
 | `frontend_nextjs/public/manifest.json` | `name` and `short_name` |
 | `frontend_nextjs/src/i18n/messages/connection.ts`, `hints.ts` | Name in the three languages |
 
@@ -44,8 +44,13 @@ Some old names are identifiers and not text. A global replacement is dangerous:
 
 "Auto Grid" stays the name of the grid strategy, for example in the chart settings.
 
+## Lessons
+- The new name contains the word "Chart". A test that searches the link "Chart" without `exact: true` also finds the logo (UI-05, `language.spec.ts`).
+- The journal entry of PR 920 (`2026-12-25-account-picker-page`) says that the app name does not change at this time. The owner asked for the rename after that decision. The code 1225-A1 occurs in the two entries with different meanings.
+
 ## Verification
 - The new test for the product name (UI-01) failed before the change and passed after it.
+- `precheck.sh` before the merge of PR 919 and PR 920: 7045 of 7045 e2e tests passed. After the merge only the affected tests ran locally; CI runs all tests.
 
 ## Open points
 - [ ] A1.2 to A1.5.

@@ -16,7 +16,7 @@ import ThemeSync from "@/components/layout/ThemeSync";
 import NewsAlertRunner from "@/components/news/NewsAlertRunner";
 import { LOCALE_INIT_SCRIPT } from "@/i18n/config";
 import { Toaster } from "@/components/ui/animated-toast";
-import { APP_NAME } from "@/lib/brand";
+import { APP_NAME } from "@/lib/appName";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import { VERSION } from "@/app/version";
 import "./globals.css";
