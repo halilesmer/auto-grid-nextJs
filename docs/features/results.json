@@ -279,9 +279,9 @@
   },
   "ANA-17": {
     "e2e": {
-      "datum": "2026-12-15",
+      "datum": "2026-12-24",
       "status": "passed",
-      "tests": 4
+      "tests": 42
     }
   },
   "ANA-18": {
@@ -427,9 +427,9 @@
   },
   "BKT-07": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-24",
       "status": "passed",
-      "tests": 17
+      "tests": 1
     }
   },
   "BKT-08": {
@@ -1230,9 +1230,9 @@
   },
   "FRM-20": {
     "e2e": {
-      "datum": "2026-12-22",
+      "datum": "2026-12-24",
       "status": "passed",
-      "tests": 4
+      "tests": 1
     }
   },
   "FRM-21": {
@@ -2147,14 +2147,14 @@
   },
   "UI-07": {
     "e2e": {
-      "datum": "2026-12-22",
+      "datum": "2026-12-24",
       "status": "passed",
-      "tests": 2
+      "tests": 4
     }
   },
   "UI-08": {
     "e2e": {
-      "datum": "2026-12-15",
+      "datum": "2026-12-24",
       "status": "passed",
       "tests": 4
     }
@@ -2238,7 +2238,7 @@
   },
   "UI-20": {
     "e2e": {
-      "datum": "2026-12-01",
+      "datum": "2026-12-24",
       "status": "passed",
       "tests": 1
     }

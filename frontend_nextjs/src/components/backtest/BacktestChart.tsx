@@ -258,6 +258,7 @@ export function BacktestChart({
                   { key: 'equity', label: 'backtest.chart.equity', hint: 'backtest.chart.curves.hint' },
                 ]} />}
                 clockNow={null}
+                pastUntil={cursor}
                 data={chart}
                 timeframeSec={tfSec}
                 digits={context.params.symbol.digits}
