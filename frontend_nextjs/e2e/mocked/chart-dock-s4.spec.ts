@@ -78,6 +78,8 @@ for (const [name, url] of [['Formation', FORMATION], ['Setup', SETUP], ['Frei', 
 
 test('(c) Dar pencerede aksiyonlar ok menüsünde; menüdeki düğme ipucu taşır ve çalışır', { tag: '@UI-17' }, async ({ page }) => {
   // 640 px: paket düzeninin en dar penceresi (UI-39: altında telefon çerçevesi)
+  // Zil ve Koşullar düğmesi satırdan çıktı (UI-40): üç paket artık sığar; satırı Düzen paketi doldurur
+  await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({ version: 1, dockLayout: { row1: ['symbol', 'account', 'actions', 'edit'], row2: ['timeframes', 'formations'], bottom: ['view', 'indicators', 'window'], free: {}, pos: {} } })), storageKey);
   await page.setViewportSize({ width: 640, height: 800 });
   await go(page, FORMATION);
   await expect(pkg(page, 'actions')).toBeVisible();

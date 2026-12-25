@@ -405,8 +405,8 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await expect(cardTab(page, 'trades')).toHaveAttribute('aria-selected', 'true');
   });
 
-  test('Der Statuschip öffnet die zugeklappte Karte auf Bedingungen', { tag: '@UI-22' }, async ({ page, worker }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
+  test('Telefon: der Statuschip öffnet die zugeklappte Karte auf Bedingungen', { tag: '@UI-22' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
     await page.addInitScript(() => localStorage.setItem('grid-robot-formation-sidebar', JSON.stringify({ open: false, tab: 'overview' })));
     await open(page, worker, '&symbol=EURUSD&form=GAR');
     await expect(cardTab(page, 'conditions')).toHaveCount(0);
