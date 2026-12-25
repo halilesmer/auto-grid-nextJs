@@ -57,3 +57,4 @@ The list is in the field `pruefung` of UI-39 in `docs/features/features.yaml`.
 
 ## Open
 - [ ] Run the manual test list on a real iPhone and a real Android phone.
+- [ ] Some visible texts still say "click" (for example the empty favorites list).

@@ -50,5 +50,5 @@ Step A18.2 of plan 1224-A18 (see `2026-12-24-mobile-chart-frame.md`): on a phone
 - Hidden sheets stay in the DOM (app menu). A test must use the visible close button.
 
 ## Open points
-- [ ] Steps A18.3 to A18.5.
+- [x] Steps A18.3 to A18.5 (PR 915, 916, 917).
 - [ ] Check on a real phone (safe area, address bar).
