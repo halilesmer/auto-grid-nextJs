@@ -285,11 +285,11 @@ test.describe('UI-15 Formation mit Ergebniszeile im Querformat', () => {
     const tf = await rect(page, 'timeframe-select');
     const forms = await rect(page, 'formation-forms');
     const sel = await rect(page, 'chart-topbar-row1');
-    const status = await rect(page, 'formation-status-chip');
+    const shot = await rect(page, 'formation-shot');
     expect(tf.top, 'Zeiteinheiten unter Zeile 1').toBeGreaterThanOrEqual(sel.bottom - 1);
     expect(Math.abs(forms.top - tf.top), 'Formationen in der Zeile der Zeiteinheiten').toBeLessThanOrEqual(4);
     expect(tf.right, 'Zeiteinheiten links vor den Formationen').toBeLessThanOrEqual(forms.left + 1);
-    expect(status.top, 'Aktionen in Zeile 1').toBeLessThan(sel.bottom);
+    expect(shot.top, 'Aktionen in Zeile 1').toBeLessThan(sel.bottom);
     await expect.poll(() => height(page)).toBeLessThanOrEqual(70);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
   });

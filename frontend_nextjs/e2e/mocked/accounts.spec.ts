@@ -270,7 +270,9 @@ test.describe('ACC Konten', () => {
       await expect(title, path).toBeVisible();
       await expect(page.getByRole('combobox'), path).toHaveCount(0);
       await expect(page.getByRole('tab'), path).toHaveCount(0);
-      await expect(page.getByTestId('formation-alarm'), path).toHaveCount(0);
+      // Nur die Glocke der App-Leiste (UI-40), keine auf der Seite
+      await expect(page.getByTestId('formation-alarm'), path).toHaveCount(1);
+      await expect(page.getByTestId('app-nav').getByTestId('formation-alarm'), path).toBeVisible();
       await expect(page.getByTestId('app-nav').locator('[aria-current]'), path).toHaveCount(0);
       // 56 px Navigation + 48 px Abstand
       expect(Math.round((await title.boundingBox())!.y), path).toBe(104);

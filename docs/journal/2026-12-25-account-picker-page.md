@@ -34,7 +34,8 @@ The owner sent a phone picture of `/chart` without an account and asked for a be
 - The account form is one window in the root layout (`AccountFormHost`, `useAccountFormStore`). "Edit the existing account" selects an account. The picker then goes away, and a form inside the picker would go away with it.
 - The dialog stays mounted and only its content is mounted for each use. If the dialog is mounted open, React StrictMode closes it: the cleanup calls `close()`, and the late `close` event ends the form.
 - `/backtest`: `BacktestTabs` shows the picker in place of the tabs. Before, each tab had its own picker.
-- `/chart?account=<unknown>` keeps the bar, the account list and the alarm menu. The tests of the alarm menu without an account use this address.
+- `/chart?account=<unknown>` keeps the bar, the account list and the alarm menu. The tests of the alarm menu without an account use this address. The bell of the app bar (UI-40, PR 919) stays on the picker page, because the alarm operates on each page.
+- The first full check found one more test of the old layout (`control-bar.spec.ts`, UI-09: control bar without an account). Search for `page.reload()` after `dashboard.open()` when the state without an account changes.
 - A manual build for the mocked e2e tests needs `NEXT_PUBLIC_E2E_SWITCHES=1` (see `playwright.config.ts`). Without it the tests that wait for `data-favorites-scan-ms` fail.
 
 ## Verification

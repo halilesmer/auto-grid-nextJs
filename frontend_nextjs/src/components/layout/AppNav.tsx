@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT, type MessageKey } from '@/i18n';
 import { DropdownMenu, DropdownMenuGroup, useDropdownClose } from '@/components/ui/dropdown-menu';
+import { NavAlarmBell } from '@/components/formation/AlarmBell';
 import NewsButton from '@/components/news/NewsButton';
 import HeaderMenu from './HeaderMenu';
 import SettingsButton from '@/components/settings/SettingsButton';
@@ -150,6 +151,7 @@ export default function AppNav({ version }: { version: string }) {
         </div>
 
         <div className="ml-auto flex min-w-0 items-center gap-2 lg:ml-0">
+          <NavAlarmBell />
           <NewsButton />
           <SettingsButton />
           <HeaderMenu />
