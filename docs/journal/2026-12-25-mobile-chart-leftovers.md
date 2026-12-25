@@ -39,9 +39,12 @@ A new text that says "tıkla", "click" or "Klick" needs a line in `phoneText.ts`
 ## Verification
 - With the old behavior put back, the three new or changed `@FRM-77` tests failed: `ask` instead of `out`, `in` instead of `done` (pure test and page test).
 - 255 tests ran for the phone page, the trend menu, the alarm feed and the trade marks: 254 passed. One failed: the new text test found `cw.tbHandle.hint`. The phone does not show this handle, so the key is now in `NOT_ON_PHONE_CHART`, and the test passes.
+- Full precheck before the Safari corrections: worker 1620 passed, 7059 e2e tests ran, 0 failed, 2 passed at the second try (`formation-d-arrow.spec.ts`, see the table).
+- The three new `@UI-39` tests failed on the build without the Safari corrections: letters cut off, button text selectable, no `maximum-scale`.
+- In the simulator, with the corrections added to the page of the old build: the page scale stays 1.000 after a tap into the field "Nesne adı" and with two fingers on the buttons. The page does not move to the side.
 
 ## Known limit
 In the state `done` the trade block below can show the trade as open until the scan candle closes. The block comes from the scan, not from the mark.
 
 ## Open
-- [ ] Run the manual test list of UI-39 on a real iPhone and a real Android phone. The iPhone Simulator was not available: the access request on the Mac had no answer. WebKit for Playwright is not installed.
+- [ ] Run the manual test list of UI-39 on a real iPhone and a real Android phone. The simulator shows Safari, but not a real finger. The simulator check did not include the picture download, the table sheet and the live sheet.
