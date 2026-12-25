@@ -102,7 +102,8 @@ export async function openNearLeftEdge(
   const { url, initialBars, extra = {}, fail = false } = options;
   await page.goto(url);
   const chart = page.getByTestId('analysis-chart');
-  await expect(chart).toHaveAttribute('data-bars', initialBars);
+  // Nur Wartezeit, kein Tempo-Test: 100.000 Kerzen brauchen auf einem langsamen CI-Runner mehr als die üblichen 7 s (PR 919)
+  await expect(chart).toHaveAttribute('data-bars', initialBars, { timeout: 30_000 });
   const loadedFrom = Math.min(...worker.ratesQueries.map((q) => Number(new URLSearchParams(q).get('from'))));
   if (Object.keys(extra).length > 0) {
     const key = (await page.getByTestId('chart-workspace').getAttribute('data-context'))!;

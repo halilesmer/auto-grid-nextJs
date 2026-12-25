@@ -38,5 +38,7 @@ On the desktop, the direction, verdict and rule counts are not visible while the
 
 Row 1 of the chart is now shorter by two controls. At 640 px and 656 px the default packages fit, so two dock tests (`chart-dock-s4` (c), `chart-dock-s5` 656 px) did not reach the overflow that they examine. Each test now has one more package in row 1. The checks for the arrow menu and the product box did not become weaker.
 
+CI: `chart-older-heavy` (`@ANA-27`) failed two times in the first run of PR 919. The candles arrived after 1.5 s, but the chart with 100,000 candles was not ready after 7 s. The CI machine was 1.05 to 1.6 times slower than in three earlier runs. A comparison on the Mac (4x CPU throttle, 18 runs for each version) showed no slower start: 4.0 s before the change and 3.85 s after it when the machine was calm. The load of the machine changed the values more (up to 8.4 s). `openNearLeftEdge` now waits up to 30 s for the first candles. This is a wait time only.
+
 ## Open points
 - [ ] Visual check by the project owner on the live page.
