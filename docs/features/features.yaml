@@ -1,4 +1,4 @@
-# Auto Grid – Funktionskatalog (einzige Quelle der Wahrheit)
+# ChartFo – Funktionskatalog (einzige Quelle der Wahrheit)
 #
 # Aus dieser Datei wird docs/features/FEATURES.md erzeugt:
 #   worker_python/.venv/bin/python scripts/features/update_checklist.py

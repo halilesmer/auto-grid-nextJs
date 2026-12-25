@@ -14,7 +14,7 @@ FastAPI Sunucusu (Pencere 2): Application startup complete. ibaresiyle arka plan
 
 
 
-# Auto Grid - Sistem ve Canlıya Alma (Deployment) Rehberi
+# ChartFo - Sistem ve Canlıya Alma (Deployment) Rehberi
 
 ## 1. Sistem Mimarisi ve Canlı Adresler
 

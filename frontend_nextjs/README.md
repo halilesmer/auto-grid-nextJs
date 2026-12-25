@@ -1,4 +1,4 @@
-This is the [Next.js](https://nextjs.org) frontend of **Grid Robot**, an algorithmic trading bot monorepo. It pairs with a Python worker (`../worker_python`) that talks to MetaTrader 5 over REST and a WebSocket connection for real-time, multi-account trading control.
+This is the [Next.js](https://nextjs.org) frontend of **ChartFo**, an algorithmic trading bot monorepo. It pairs with a Python worker (`../worker_python`) that talks to MetaTrader 5 over REST and a WebSocket connection for real-time, multi-account trading control.
 
 ## Dev setup
 
