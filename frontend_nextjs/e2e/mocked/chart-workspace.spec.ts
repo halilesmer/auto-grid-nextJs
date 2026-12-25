@@ -503,29 +503,48 @@ test('Bereiche lassen sich verschieben, einklappen, vergrößern und entfernen; 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await expect.poll(async () => (await paneHeights(page)).length).toBe(3);
 
-  await controls.getByRole('button', { name: msg('cw.paneDown', { indicator: 'RSI' }) }).click();
-  await expect.poll(async () => (await storedDocument(page, context)).indicators.map(item => item.kind)).toEqual(['EWO', 'RSI']);
-  // The last pane has no down button (TradingView hides a move that is not possible)
-  await expect(controls.getByRole('button', { name: msg('cw.paneDown', { indicator: 'RSI' }) })).toHaveCount(0);
+  // UI-39: auf dem Telefon stehen die Bereichsknöpfe unten im Menü der Zeile
+  const openMenu = async (indicator: string) => {
+    await expect(page.locator('[data-phone-sheet]')).toHaveCount(0);
+    await controls.getByRole('button', { name: msg('cw.indicatorActions', { indicator }) }).click();
+  };
+  const pane = (key: 'cw.paneDown' | 'cw.paneCollapse' | 'cw.paneExpand' | 'cw.paneMaximize' | 'cw.paneRestore' | 'cw.paneRemoveNamed', indicator: string) =>
+    page.getByRole('button', { name: msg(key, { indicator }), exact: true });
+  const press = async (key: Parameters<typeof pane>[0], indicator: string) => { await openMenu(indicator); await pane(key, indicator).click(); };
+  const closeMenu = async () => { await page.keyboard.press('Escape'); await expect(page.locator('[data-phone-sheet]')).toHaveCount(0); };
 
-  await controls.getByRole('button', { name: msg('cw.paneCollapse', { indicator: 'RSI' }) }).click();
+  await press('cw.paneDown', 'RSI');
+  await expect.poll(async () => (await storedDocument(page, context)).indicators.map(item => item.kind)).toEqual(['EWO', 'RSI']);
+  // The last pane cannot move down: in the phone menu the button is disabled (desktop: the button is missing)
+  await openMenu('RSI');
+  await expect(pane('cw.paneDown', 'RSI')).toBeDisabled();
+  await closeMenu();
+
+  await press('cw.paneCollapse', 'RSI');
   await expect.poll(async () => (await paneHeights(page))[2]).toBeLessThanOrEqual(34);
-  await expect(controls.getByRole('button', { name: msg('cw.paneExpand', { indicator: 'RSI' }) })).toHaveAttribute('aria-expanded', 'false');
+  await openMenu('RSI');
+  await expect(pane('cw.paneExpand', 'RSI')).toHaveAttribute('aria-expanded', 'false');
+  await closeMenu();
 
   const before = await paneHeights(page);
-  await controls.getByRole('button', { name: msg('cw.paneMaximize', { indicator: 'EWO' }) }).click();
+  await press('cw.paneMaximize', 'EWO');
   await expect.poll(async () => (await paneHeights(page))[1]).toBeGreaterThan(before[1] * 2);
-  await controls.getByRole('button', { name: msg('cw.paneRestore', { indicator: 'EWO' }) }).click();
+  await press('cw.paneRestore', 'EWO');
   await expect.poll(async () => (await paneHeights(page))[1]).toBe(before[1]);
 
-  await controls.getByRole('button', { name: msg('cw.paneMaximize', { indicator: 'EWO' }) }).click();
-  await expect(controls.getByRole('button', { name: msg('cw.paneRestore', { indicator: 'EWO' }) })).toBeVisible();
+  await press('cw.paneMaximize', 'EWO');
+  await openMenu('EWO');
+  await expect(pane('cw.paneRestore', 'EWO')).toBeVisible();
   await page.reload();
-  await expect(controls.getByRole('button', { name: msg('cw.paneMaximize', { indicator: 'EWO' }) })).toBeVisible();
-  await expect(controls.getByRole('button', { name: msg('cw.paneExpand', { indicator: 'RSI' }) })).toBeVisible();
+  await openMenu('EWO');
+  await expect(pane('cw.paneMaximize', 'EWO')).toBeVisible();
+  await closeMenu();
+  await openMenu('RSI');
+  await expect(pane('cw.paneExpand', 'RSI')).toBeVisible();
+  await closeMenu();
   await expect.poll(async () => (await paneHeights(page))[2]).toBeLessThanOrEqual(34);
 
-  await controls.getByRole('button', { name: msg('cw.paneRemoveNamed', { indicator: 'RSI' }) }).click();
+  await press('cw.paneRemoveNamed', 'RSI');
   await expect.poll(async () => (await storedDocument(page, context)).indicators.map(item => item.kind)).toEqual(['EWO']);
   await expect.poll(async () => (await paneHeights(page)).length).toBe(2);
 });
@@ -682,8 +701,7 @@ test.describe('Lejant 375 px (sabit saat)', () => {
     const cut = () => Promise.all(rows.map(kind => value(kind).evaluate(el => Math.max(0, ...[el, ...el.querySelectorAll('*')].map(e => e.scrollWidth - e.clientWidth)))));
     // The chart opens with the latest candles (1118-A5.1): the chosen range again fits all candles
     await fitChosenRange(page);
-    // UI-39: between the button columns the chart is 255 px wide; this test measures the whole window width as before (buttons hidden)
-    await page.getByTestId('phone-toggle').click();
+    // UI-39: the phone shows the rows with the buttons only, between the button columns (chart 255 px wide)
     await page.mouse.move(0, 0);
     for (const kind of rows) await expect(value(kind)).toContainText(/\) -?\d/);
     const latest = await triggerX();

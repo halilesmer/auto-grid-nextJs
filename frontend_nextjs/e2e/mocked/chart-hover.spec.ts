@@ -88,7 +88,8 @@ test('Zeilenknöpfe erscheinen erst beim Hover oder Fokus', { tag: ['@ANA-22', '
 });
 
 test.describe('Touch-Gerät', () => {
-  test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 812 } });
+  // Tablet: auf dem Telefon (UI-39) stehen die Zeilen- und Bereichsknöpfe im Menü (chart-phone-legend.spec.ts)
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 768, height: 1024 } });
   test('Zeilen- und Bereichsknöpfe bleiben sichtbar', { tag: ['@ANA-22', '@UI-08'] }, async ({ page, worker }) => {
     void worker;
     await page.goto(CHART_URL);

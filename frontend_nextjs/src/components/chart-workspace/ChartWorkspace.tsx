@@ -677,6 +677,7 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
         </dl>}
     </Modal>}
     {binding && !binding.isDisposed() && selected.length > 0 && drawings.some(d => selected.includes(d.id)) && <DrawingFloatingToolbar confirmReset={confirmReset} drawings={drawings.filter(d => selected.includes(d.id))} manager={manager} binding={binding} root={root} overlayLayout={overlayLayout} allLocked={locked} hidden={dragging}
+      history={{ undo: () => history(true), redo: () => history(false), canUndo: !locked && !!historySize.undo, canRedo: !locked && !!historySize.redo }}
       onChange={checkpoint} onRemove={() => { removeDrawings(false); binding.host.focus({ preventScroll: true }); }}
       onSettings={d => { if (d.kind === FIB_KIND) { setFibTab('style'); setFibEdit(d); } else { setActiveObject(d.id); setTreeSection('drawings'); setIndicatorsOpen(true); } }}
       onSaveTemplate={d => setTplModal({ type: 'save', drawing: d })} onDeleteTemplate={(name, kind) => setTplModal({ type: 'delete', name, kind })}
