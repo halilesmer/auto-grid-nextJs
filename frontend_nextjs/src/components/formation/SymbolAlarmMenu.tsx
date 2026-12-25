@@ -52,7 +52,7 @@ export function SymbolAlarmMenu({ x, y, symbol: raw, rules, onClose, onOpenSetti
     // Bearbeiten wirkt sofort; beim Anlegen sammelt `draft` die Wahl bis „Alarmı oluştur“
     const events = own ? own.events : draft;
     return (
-      <ContextMenu x={x} y={y} label={t('formation.alarm.ctx.menu')} onClose={onClose} data-testid="symbol-alarm-menu">
+      <ContextMenu x={x} y={y} label={t('formation.alarm.ctx.menu')} heading={t('formation.alarm.ctx.for', { symbol })} onClose={onClose} data-testid="symbol-alarm-menu">
         <ContextMenuLabel>{t('formation.alarm.ctx.for', { symbol })}</ContextMenuLabel>
         <StageItems symbol={symbol} events={events} onToggle={(event) => (own ? rules.setRuleField(symbol, event, !own.events[event]) : setDraft({ ...draft, [event]: !draft[event] }))} />
         {!own && (

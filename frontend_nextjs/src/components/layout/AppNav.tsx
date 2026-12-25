@@ -14,6 +14,7 @@ import SettingsButton from '@/components/settings/SettingsButton';
 import ToolsNav from './ToolsNav';
 import { VERSION } from '@/app/version';
 import { usePhoneFrameStore } from '@/store/usePhoneFrameStore';
+import { PHONE_SHEET_BODY, PhoneSheetHeader } from '@/components/ui/phone-sheet';
 
 const LINKS: {
   href: string;
@@ -75,21 +76,26 @@ function NavLinks({ layout }: { layout: 'row' | 'panel' }) {
 }
 
 /**
- * App-Menü der Telefon-Anordnung von /chart (UI-39): derselbe Inhalt wie die App-Leiste (Start, Nachrichten, Einstellungen, Verbindung mit Bot stoppen)
- * und das ☰-Menü mit den Seiten, untereinander. Steht im Seitenelement des Charts, damit es auch im Vollbild da ist. Nur im Browser gezeichnet,
- * deshalb darf die Version hier aus dem JS-Paket kommen.
+ * App-Menü der Telefon-Anordnung von /chart (UI-39), als Blatt wie im Entwurf: Verbindungsstatus, Seiten in zwei Spalten, Werkzeuge,
+ * Nachrichten und Einstellungen, dann Verbindung und Bot stoppen. Derselbe Inhalt wie App-Leiste und ☰-Menü; Kopf mit Logo und Version.
+ * Steht im Seitenelement des Charts, damit es auch im Vollbild da ist. Nur im Browser gezeichnet, deshalb darf die Version hier aus dem JS-Paket kommen.
  */
-export function AppMenuPanel({ onNavigate }: { onNavigate: () => void }) {
+export function AppMenuPanel({ onNavigate, onClose }: { onNavigate: () => void; onClose: () => void }) {
   const t = useT();
   return (
-    <nav data-testid="app-nav" tabIndex={-1} aria-label={t('phone.menu')} className="outline-none w-64 max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-popover shadow-2xl">
-      <div className="flex items-center gap-2 border-b border-border p-2">
-        <HomeLink version={VERSION} />
-        <div className="ml-auto flex items-center gap-1.5"><NewsButton /><SettingsButton /><HeaderMenu /></div>
-      </div>
-      <div data-testid="nav-menu-panel" className="max-h-[calc(100dvh-7rem)] space-y-0.5 overflow-y-auto p-1.5" onClick={(e) => { if ((e.target as Element).closest('a')) onNavigate(); }}>
-        <NavLinks layout="panel" />
-        <ToolsNav layout="panel" />
+    <nav data-testid="app-nav" tabIndex={-1} aria-label={t('phone.menu')} className="flex min-h-0 flex-col outline-none">
+      <PhoneSheetHeader title={<HomeLink version={VERSION} />} onClose={onClose} />
+      <div data-testid="nav-menu-panel" className={cn(PHONE_SHEET_BODY, 'space-y-1')} onClick={(e) => { if ((e.target as Element).closest('a')) onNavigate(); }}>
+        <HeaderMenu inline>
+          <div className="grid grid-cols-2 gap-0.5 [&_a]:min-h-11">
+            <NavLinks layout="panel" />
+          </div>
+          <div className="[&_a]:min-h-11"><ToolsNav layout="panel" /></div>
+          <div className="grid grid-cols-2 gap-1.5 border-t border-border pt-1.5">
+            <NewsButton inline />
+            <SettingsButton inline />
+          </div>
+        </HeaderMenu>
       </div>
     </nav>
   );

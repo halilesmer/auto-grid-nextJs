@@ -4,6 +4,8 @@ import { useResetConfirm } from '@/components/ResetConfirm';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDownToLine, ArrowUpToLine, Check, ChevronDown, ChevronRight, ChevronUp, Copy, Eye, EyeOff, Layers, ListTree, Lock, LockOpen, RotateCcw, Settings2, Trash2 } from 'lucide-react';
 import type { Drawing, DrawingManager } from 'lightweight-charts-drawing';
+import { createPortal } from 'react-dom';
+import { PHONE_SHEET, PHONE_SHEET_BODY, PhoneSheetHeader, onWidthChange, sheetContainer, sheetRow, usePhoneSheet } from '@/components/ui/phone-sheet';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT, type MessageKey } from '@/i18n';
 import { FIB_KIND, PRESET_ID, normalizeFibStyle, presetStyleOf, userTemplateNames, fibStyleEqual } from '@/lib/chart-workspace/fibStyle';
@@ -40,6 +42,7 @@ interface Entry { id: string; label: string; hint: string; icon: ReactNode; onSe
 /** Çizim sağ tık menüsü (plan 1110-A4.9, UI-28). Alarm, Kopyala ve Senkronize et satırları bilerek yok. */
 export function DrawingContextMenu({ drawing, position, manager, allLocked, onClose, onChange, onOpenSettings, onOpenTree }: DrawingContextMenuProps) {
   const t = useT(), id = useId();
+  const phone = usePhoneSheet();
   const templates = useChartWorkspaceStore(s => s.drawingTemplates[FIB_KIND]);
   const store = useChartWorkspaceStore.getState;
   const panel = useRef<HTMLDivElement>(null);
@@ -93,17 +96,17 @@ export function DrawingContextMenu({ drawing, position, manager, allLocked, onCl
 
   // Ekran dışına taşmasın
   useLayoutEffect(() => {
-    const el = panel.current; if (!el) return;
+    const el = panel.current; if (!el || phone) return;
     const r = el.getBoundingClientRect(), m = 8;
     setPlace({ x: Math.max(m, Math.min(position.x, window.innerWidth - r.width - m)), y: Math.max(m, Math.min(position.y, window.innerHeight - r.height - m)) });
-  }, [position, open]);
-  useEffect(() => { panel.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus(); }, []);
+  }, [position, open, phone]);
+  useEffect(() => { panel.current?.querySelector<HTMLButtonElement>('button:not(:disabled):not([data-testid="phone-sheet-close"])')?.focus(); }, []);
   useEffect(() => {
     if (saving || asking) return;
     const down = (e: PointerEvent) => { if (!panel.current?.contains(e.target as Node)) onClose(); };
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); return; }
-      const buttons = Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []), i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      const buttons = Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled):not([data-testid="phone-sheet-close"])') ?? []), i = buttons.indexOf(document.activeElement as HTMLButtonElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
         e.preventDefault(); if (!buttons.length) return;
         buttons[step(e.key, i, buttons.length)]?.focus();
@@ -111,9 +114,12 @@ export function DrawingContextMenu({ drawing, position, manager, allLocked, onCl
       if (e.key === 'ArrowRight' && (document.activeElement as HTMLElement | null)?.getAttribute('aria-haspopup')) (document.activeElement as HTMLElement).click();
     };
     const blur = () => onClose();
-    document.addEventListener('pointerdown', down, true); window.addEventListener('keydown', key, true); window.addEventListener('blur', blur); window.addEventListener('resize', blur);
-    return () => { document.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true); window.removeEventListener('blur', blur); window.removeEventListener('resize', blur); };
-  }, [saving, asking, onClose]);
+    document.addEventListener('pointerdown', down, true); window.addEventListener('keydown', key, true); window.addEventListener('blur', blur);
+    // Als Blatt (Telefon) schließt nur das Drehen: die Höhe ändert sich schon mit der Adressleiste
+    const offWidth = phone ? onWidthChange(blur) : undefined;
+    if (!phone) window.addEventListener('resize', blur);
+    return () => { document.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true); window.removeEventListener('blur', blur); window.removeEventListener('resize', blur); offWidth?.(); };
+  }, [saving, asking, onClose, phone]);
 
   if (asking) return <>{resetDialog}</>;
   if (saving) return <SaveTemplateModal id={id} names={userTemplateNames(user)} preset onClose={onClose} onSave={n => { store().saveDrawingTemplate(n, normalizeFibStyle(fresh().style)); onClose(); }} />;
@@ -121,7 +127,7 @@ export function DrawingContextMenu({ drawing, position, manager, allLocked, onCl
   const row = (e: Entry, nested = false): ReactNode => <div key={e.id}>
     <Tooltip content={e.hint} className="w-full">
       <button type="button" role="menuitem" data-testid={e.testId} disabled={e.disabled} aria-haspopup={e.sub ? 'menu' : undefined} aria-expanded={e.sub ? open === e.id : undefined}
-        className={cn('flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm transition focus-visible:bg-accent focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40', e.danger ? 'text-danger hover:bg-danger/10 focus-visible:bg-danger/10' : 'text-foreground hover:bg-accent [&>svg]:text-muted-foreground', nested && 'pl-8')}
+        className={cn(sheetRow(phone), 'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm transition focus-visible:bg-accent focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40', e.danger ? 'text-danger hover:bg-danger/10 focus-visible:bg-danger/10' : 'text-foreground hover:bg-accent [&>svg]:text-muted-foreground', nested && 'pl-8')}
         onClick={() => { if (e.sub) setOpen(open === e.id ? null : e.id); else e.onSelect?.(); }}>
         {e.icon}<span className="min-w-0 flex-1 truncate">{e.label}</span>
         {e.shortcut && <span className="text-xs text-muted-foreground">{e.shortcut}</span>}
@@ -130,6 +136,12 @@ export function DrawingContextMenu({ drawing, position, manager, allLocked, onCl
     </Tooltip>
     {e.sub && open === e.id && <div role="menu" data-testid={`${e.testId}-list`}>{e.sub.map(s => row(s, true))}</div>}
   </div>;
+
+  // Am Telefon außerhalb des Arbeitsbereichs (eigene Ebene); `data-phone-tools`, damit ein Tipp darin die Auswahl nicht aufhebt
+  if (phone) return createPortal(<div ref={panel} role="menu" aria-label={t(k('menu'))} data-testid="drawing-context-menu" data-phone-sheet="" data-phone-tools="" className={cn(PHONE_SHEET, 'z-[70]')} onContextMenu={e => e.preventDefault()}>
+    <PhoneSheetHeader title={t(k('menu'))} onClose={onClose} />
+    <div className={PHONE_SHEET_BODY}>{entries.map(e => row(e))}</div>
+  </div>, sheetContainer());
 
   return <div ref={panel} role="menu" aria-label={t(k('menu'))} data-testid="drawing-context-menu" style={{ left: place.x, top: place.y }}
     className="fixed z-[70] max-h-[calc(100dvh-16px)] w-64 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 shadow-2xl"

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { ContextMenu, ContextMenuItem, ContextMenuLabel, ContextMenuSeparator } from '@/components/ui/context-menu';
+import { usePhoneSheet } from '@/components/ui/phone-sheet';
 import type { Balloon, useEnteredCard } from '@/hooks/useEnteredCard';
 import { useFormat, useT, type MessageKey } from '@/i18n';
 import { mt5ResultOf } from '@/lib/formation/mt5Match';
@@ -32,6 +33,7 @@ function Subtitle({ hit, symbol, digits }: { hit: ScanHit; symbol: string; digit
  */
 export function EnteredTradeAsk({ balloon, symbol, digits, card }: { balloon: Balloon; symbol: string; digits: number | null; card: Card }) {
   const t = useT();
+  const phone = usePhoneSheet();
   const format = useFormat();
   const { hit, info } = balloon;
   const { actions, resultNow } = card;
@@ -118,8 +120,8 @@ export function EnteredTradeAsk({ balloon, symbol, digits, card }: { balloon: Ba
   }
 
   return (
-    <ContextMenu x={balloon.x} y={balloon.y} label={t('entered.balloon.label')} onClose={card.close} className="w-72" data-testid={chart ? 'entered-menu' : 'entered-balloon'}>
-      <p className="px-2 pt-1 text-sm font-semibold" data-testid="entered-balloon-title">{title}</p>
+    <ContextMenu x={balloon.x} y={balloon.y} label={t('entered.balloon.label')} heading={phone ? <span data-testid="entered-balloon-title">{title}</span> : undefined} onClose={card.close} className="w-72" data-testid={chart ? 'entered-menu' : 'entered-balloon'}>
+      {!phone && <p className="px-2 pt-1 text-sm font-semibold" data-testid="entered-balloon-title">{title}</p>}
       <Subtitle hit={hit} symbol={symbol} digits={digits} />
       {now && <p className="px-2 pb-1.5 text-xs text-muted-foreground" data-testid="entered-balloon-now">{now}</p>}
       {info.state === 'out' && mark?.exit && !confirm && (

@@ -1,6 +1,7 @@
 'use client';
 
 import { useInContextMenu } from '@/components/ui/context-menu';
+import { useInPhoneSheet } from '@/components/ui/phone-sheet';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT, type MessageKey } from '@/i18n';
 import { dashOf, type LineKind, type LineStyleSpec, type LineWidth } from '@/lib/formation/lineStyle';
@@ -46,6 +47,8 @@ export function LineStyleControls({ spec, onChange, auto = 'theme', layout = 'st
   const t = useT();
   // Im Kontextmenü tragen die Wahlknöpfe Menü-Rollen, in der Tabelle bleiben es Schaltflächen (R2-03)
   const inMenu = useInContextMenu();
+  // Telefon-Blatt (UI-39): Felder und Knöpfe fingerhoch
+  const inSheet = useInPhoneSheet();
   const pick = (on: boolean) => (inMenu ? { role: 'menuitemradio' as const, 'aria-checked': on } : { 'aria-pressed': on });
   const customHex = /^#[\da-f]{3}([\da-f]{3})?$/i.test(spec.color);
   const group = (label: MessageKey, children: React.ReactNode) => (
@@ -62,7 +65,7 @@ export function LineStyleControls({ spec, onChange, auto = 'theme', layout = 'st
         aria-label={t(key)}
         {...pick(spec.color === value)}
         onClick={() => onChange({ color: value })}
-        className={cn('size-5 cursor-pointer rounded-md border border-muted-foreground/50 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', spec.color === value && 'ring-2 ring-primary ring-offset-1 ring-offset-popover')}
+        className={cn(inSheet ? 'size-10' : 'size-5', 'cursor-pointer rounded-md border border-muted-foreground/50 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', spec.color === value && 'ring-2 ring-primary ring-offset-1 ring-offset-popover')}
         style={value ? { backgroundColor: value } : { backgroundImage: 'repeating-linear-gradient(45deg, var(--card) 0 4px, var(--border) 4px 8px)' }}
       />
     </Tooltip>
@@ -81,7 +84,7 @@ export function LineStyleControls({ spec, onChange, auto = 'theme', layout = 'st
             aria-label={t(`lineStyle.type.${kind}` as MessageKey)}
             {...pick(spec.style === kind)}
             onClick={() => onChange({ style: kind })}
-            className={cn(pill, 'w-11', spec.style === kind ? 'bg-primary text-primary-foreground' : 'bg-popover text-foreground hover:bg-accent')}
+            className={cn(pill, inSheet && 'h-11', 'w-11', spec.style === kind ? 'bg-primary text-primary-foreground' : 'bg-popover text-foreground hover:bg-accent')}
           >
             <svg viewBox="0 0 30 8" className="h-2 w-7" aria-hidden="true"><line x1={2} x2={28} y1={4} y2={4} stroke="currentColor" strokeWidth={2} strokeDasharray={dashOf(kind)} /></svg>
           </button>
@@ -94,7 +97,7 @@ export function LineStyleControls({ spec, onChange, auto = 'theme', layout = 'st
             aria-label={t('lineStyle.width.option', { n })}
             {...pick(spec.width === n)}
             onClick={() => onChange({ width: n })}
-            className={cn(pill, spec.width === n ? 'bg-primary text-primary-foreground' : 'bg-popover text-foreground hover:bg-accent')}
+            className={cn(pill, inSheet && 'h-11 min-w-11', spec.width === n ? 'bg-primary text-primary-foreground' : 'bg-popover text-foreground hover:bg-accent')}
           >
             {n}
           </button>

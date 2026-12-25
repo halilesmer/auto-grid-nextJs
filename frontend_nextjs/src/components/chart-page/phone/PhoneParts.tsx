@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { Info, Maximize2, PanelsTopLeft, TriangleAlert } from 'lucide-react';
 import { AppMenuPanel } from '@/components/layout/AppNav';
 import { Button } from '@/components/ui/button';
+import { PHONE_SHEET, PHONE_SHEET_BODY, PhoneSheetHeader, PhoneSheetProvider, useCloseOnOutsidePress } from '@/components/ui/phone-sheet';
 import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { useConnectionDialogStore } from '@/store/useConnectionDialogStore';
@@ -80,6 +81,8 @@ export function PhoneNotices({ forceOpen, children }: { forceOpen: boolean; chil
   const [count, setCount] = useState({ all: 0, warn: 0 });
   const buttons = usePhoneFrameStore((s) => s.buttons);
   const setWarnings = usePhoneFrameStore((s) => s.setWarnings);
+  // Bei offenem Fadenkreuz steht oben die Preiszeile: Taste und Liste rücken darunter
+  const row = usePhoneFrameStore((s) => s.crosshairRow);
   // Die Hinweise entscheiden selbst, ob sie etwas zeigen (auch nach dem Schließen mit X): gezählt wird, was im DOM Inhalt hat
   useLayoutEffect(() => {
     const el = list.current;
@@ -95,11 +98,17 @@ export function PhoneNotices({ forceOpen, children }: { forceOpen: boolean; chil
     return () => observer.disconnect();
   }, []);
   useEffect(() => { setWarnings(count.warn); return () => setWarnings(0); }, [count.warn, setWarnings]);
+  // Letzter Hinweis weg: auch zu, sonst klappt der nächste von selbst auf
+  if (open && count.all === 0) setOpen(false);
   const shown = forceOpen || (open && buttons && count.all > 0);
+  // Aufgeklappt ein Blatt von unten (Entwurf mWarn); ohne Kerzen steht die Liste offen in der Fläche (keine Rückfrage, nichts zu schließen)
+  const sheet = shown && !forceOpen;
+  const root = useRef<HTMLDivElement>(null);
+  useCloseOnOutsidePress(sheet, root, () => setOpen(false), '[data-testid="phone-notices"]');
   return (
     <>
       {!forceOpen && buttons && count.all > 0 && (
-        <div className="pointer-events-auto absolute right-[calc(var(--stage-right,0px)+4.25rem)] top-[calc(var(--chart-top,0px)+0.375rem)] z-[31]">
+        <div className="pointer-events-auto absolute right-[calc(var(--stage-right,0px)+4.25rem)] top-[calc(var(--chart-top,0px)+0.375rem)] z-[31]" style={{ marginTop: row }}>
           <Button
             size="xs"
             variant="outline"
@@ -116,12 +125,22 @@ export function PhoneNotices({ forceOpen, children }: { forceOpen: boolean; chil
           </Button>
         </div>
       )}
-      <div
-        ref={list}
-        data-testid="phone-notices-list"
-        className={cn('pointer-events-none absolute left-[calc(var(--stage-left,0px)+0.5rem)] z-[31] flex max-h-[calc(100dvh-var(--chart-top,0px)-var(--stage-bottom,0px)-3rem)] min-w-0 flex-col items-start gap-2 overflow-y-auto', buttons ? 'right-[calc(var(--stage-right,0px)+0.5rem)]' : 'right-[3.75rem]', forceOpen ? 'top-[calc(var(--chart-top,0px)+0.5rem)]' : 'top-[calc(var(--chart-top,0px)+2.5rem)]', !shown && 'hidden')}
-      >
-        {children}
+      <div ref={root} className={sheet ? cn(PHONE_SHEET, 'pointer-events-auto z-[58]') : 'contents'} role={sheet ? 'dialog' : undefined} aria-label={sheet ? t('phone.notices.title') : undefined} data-phone-sheet={sheet ? '' : undefined}>
+        {sheet && <PhoneSheetHeader title={t('phone.notices.title')} onClose={() => setOpen(false)} />}
+        <PhoneSheetProvider value={sheet}>
+          <div
+            ref={list}
+            data-testid="phone-notices-list"
+            style={forceOpen ? { marginTop: row } : undefined}
+            className={cn(
+              sheet && cn(PHONE_SHEET_BODY, 'flex flex-col gap-2 px-3'),
+              forceOpen && cn('pointer-events-none absolute left-[calc(var(--stage-left,0px)+0.5rem)] top-[calc(var(--chart-top,0px)+0.5rem)] z-[31] flex max-h-[calc(100dvh-var(--chart-top,0px)-var(--stage-bottom,0px)-3rem)] min-w-0 flex-col items-start gap-2 overflow-y-auto', buttons ? 'right-[calc(var(--stage-right,0px)+0.5rem)]' : 'right-[3.75rem]'),
+              !shown && 'hidden',
+            )}
+          >
+            {children}
+          </div>
+        </PhoneSheetProvider>
       </div>
     </>
   );
@@ -146,7 +165,7 @@ export function PhoneAppMenu() {
     root.current?.querySelector('nav')?.focus({ preventScroll: true });
     const onDown = (e: MouseEvent) => {
       const target = e.target as Element;
-      if (root.current?.contains(target) || target.closest('[data-testid="phone-menu"], [role="dialog"]')) return;
+      if (root.current?.contains(target) || target.closest('[data-testid="phone-menu"], [role="dialog"], [data-phone-sheet]')) return;
       setMenuOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -155,9 +174,14 @@ export function PhoneAppMenu() {
       setMenuOpen(false);
       document.querySelector<HTMLElement>('[data-testid="phone-menu"]')?.focus();
     };
-    document.addEventListener('mousedown', onDown);
+    // `pointerdown`: nach einem Fingertipp auf den Chart kommt kein `mousedown`
+    document.addEventListener('pointerdown', onDown, true);
     window.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey); };
+    return () => { document.removeEventListener('pointerdown', onDown, true); window.removeEventListener('keydown', onKey); };
   }, [menuOpen, setMenuOpen]);
-  return <div ref={root} className={cn('absolute left-2 top-[46px] z-[57]', !menuOpen && 'hidden')}><AppMenuPanel onNavigate={() => setMenuOpen(false)} /></div>;
+  return (
+    <div ref={root} className={cn(PHONE_SHEET, 'z-[58]', !menuOpen && 'hidden')} data-phone-sheet={menuOpen ? '' : undefined}>
+      <PhoneSheetProvider value><AppMenuPanel onNavigate={() => setMenuOpen(false)} onClose={() => setMenuOpen(false)} /></PhoneSheetProvider>
+    </div>
+  );
 }

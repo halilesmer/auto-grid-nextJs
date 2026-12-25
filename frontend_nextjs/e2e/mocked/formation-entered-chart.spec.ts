@@ -123,3 +123,22 @@ test('Treffer: das Menü (Eingang und Ausstieg) bleibt im Zeichenbereich des Cha
     }
   }
 });
+
+test('Telefon: die Frage steht vollständig in der Überschrift des Blatts, auf Deutsch auch', { tag: '@UI-39' }, async ({ page, worker }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await show(page, worker);
+  await page.getByTestId('entered-pill').click();
+  await page.getByTestId('entered-balloon').getByRole('menuitem', { name: msg('entered.ask.yes') }).click();
+  await expect.poll(() => marks(worker).length).toBe(1);
+  await page.getByTestId('entered-pill').click();
+  await page.getByTestId('entered-balloon').getByRole('menuitem', { name: msg('entered.wrong') }).click();
+  const title = page.getByTestId('entered-balloon-title');
+  await expect(title).toHaveText(msg('entered.confirm.title'));
+  // auch ein langer Fragetext wird umbrochen, nicht mit „…“ abgeschnitten
+  const clipped = await title.evaluate((el) => {
+    el.textContent = 'Haben Sie an diesem Einstieg eine Order gesetzt? Haben Sie an diesem Einstieg eine Order gesetzt?';
+    const box = el.parentElement!;
+    return box.scrollWidth > box.clientWidth + 1 || getComputedStyle(box).textOverflow === 'ellipsis';
+  });
+  expect(clipped).toBe(false);
+});

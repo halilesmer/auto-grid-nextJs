@@ -1,5 +1,6 @@
 'use client';
 
+import { useInPhoneSheet } from '@/components/ui/phone-sheet';
 import { useResetConfirm } from '@/components/ResetConfirm';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { AlignLeft, CandlestickChart, Check, ChevronDown, Layers, Paintbrush, RotateCcw, Ruler, Search, X, type LucideIcon } from 'lucide-react';
@@ -64,7 +65,8 @@ export function RowColor({ name, value, onChange, empty = false, role }: { name:
   // Der Produktions-Build kürzt CSS-Farben (#ffffff → #fff); input[type=color] kennt nur die Langform.
   const long = value.replace(/^#([\da-f])([\da-f])([\da-f])$/i, '#$1$1$2$2$3$3');
   const t = useT(), safe = /^#[\da-f]{6}$/i.test(long) ? long : '#808080';
-  return <Tooltip content={t(`${name}.hint` as MessageKey)}><span data-empty={empty || undefined} className="relative block size-8 rounded-md border border-muted-foreground/50 p-1 focus-within:ring-2 focus-within:ring-ring"><span className="block size-full rounded-sm" style={empty ? { backgroundImage: 'repeating-linear-gradient(45deg, var(--card) 0 4px, var(--border) 4px 8px)' } : { backgroundColor: safe }} /><input aria-label={t(name)} role={role} className="absolute inset-0 size-full cursor-pointer opacity-0" type="color" value={safe} onChange={e => onChange(e.target.value)} /></span></Tooltip>;
+  const inSheet = useInPhoneSheet();
+  return <Tooltip content={t(`${name}.hint` as MessageKey)}><span data-empty={empty || undefined} className={cn('relative block rounded-md border border-muted-foreground/50 p-1 focus-within:ring-2 focus-within:ring-ring', inSheet ? 'size-10' : 'size-8')}><span className="block size-full rounded-sm" style={empty ? { backgroundImage: 'repeating-linear-gradient(45deg, var(--card) 0 4px, var(--border) 4px 8px)' } : { backgroundColor: safe }} /><input aria-label={t(name)} role={role} className="absolute inset-0 size-full cursor-pointer opacity-0" type="color" value={safe} onChange={e => onChange(e.target.value)} /></span></Tooltip>;
 }
 
 const SECTION_ICONS: Record<Section, LucideIcon> = { symbol: CandlestickChart, status: AlignLeft, scales: Ruler, canvas: Paintbrush, overlays: Layers };
@@ -161,7 +163,7 @@ export function SettingsDialog({ initialSection = 'symbol', toolbarResettable = 
   return <Modal windowId="chart-settings" open onClose={cancel} title={t('cw.settings')} className="flex h-[min(640px,90dvh)] max-w-3xl flex-col">
     <div className="-mx-6 -mb-6 flex min-h-0 flex-1 flex-col border-t border-border" data-testid="chart-workspace-settings" onKeyDown={searchKey}>
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-        <nav className="flex shrink-0 gap-2 overflow-x-auto border-b border-border p-3 sm:w-56 sm:flex-col sm:overflow-x-visible sm:border-b-0 sm:border-r" aria-label={t('cw.settings')}>
+        <nav className="flex shrink-0 gap-2 overflow-x-auto border-b border-border p-3 sm:w-56 sm:flex-col sm:overflow-x-visible sm:border-b-0 sm:border-r phone:sm:overflow-y-auto" aria-label={t('cw.settings')}>
           <span data-tooltip-scope className="relative flex w-48 shrink-0 items-center sm:mb-1 sm:w-full">
             <Search className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" aria-hidden="true" />
             <input ref={searchInput} type="search" aria-label={t('cw.search')} placeholder={t('cw.search')} className={cn(fieldClass, 'h-10 pl-8 pr-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden')} value={text} onChange={e => search(e.target.value)} />
