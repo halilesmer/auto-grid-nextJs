@@ -59,6 +59,49 @@ async function openResult(page: import('@playwright/test').Page) {
   await expect(page.getByTestId('bt-chart').first()).toHaveAttribute('data-bars', '200');
 }
 
+test('A line right of the last candle stays visible without replay; the replay hides it until its end', { tag: ['@BKT-07', '@ANA-17'] }, async ({ page, worker }) => {
+  void worker;
+  await openResult(page);
+  const card = page.getByTestId('bt-chart').first(), chart = card.getByTestId('analysis-chart'), bar = page.getByTestId('drawing-floating-toolbar');
+  // Without the magnet the points stay where the mouse clicks
+  const magnet = card.getByRole('button', { name: msg('cw.magnet'), exact: true });
+  if ((await magnet.getAttribute('aria-pressed')) === 'true') await magnet.click();
+  await expect(magnet).toHaveAttribute('aria-pressed', 'false');
+  await chart.scrollIntoViewIfNeeded();
+  const box = await chart.boundingBox(); if (!box) throw new Error('Chart missing');
+  // The candles fill the chart up to the price axis: pull them to the left, so that there is empty space right of the last one
+  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.3); await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.3, { steps: 5 }); await page.mouse.up();
+  await card.getByRole('button', { name: msg('cw.rail.linesMenu'), exact: true }).click();
+  await page.getByTestId('tool-trend-line').click();
+  // The y values lie in the price pane; the second x lies in the empty space
+  for (const x of [0.3, 0.8]) { await page.mouse.move(box.x + box.width * x, box.y + box.height * 0.3); await page.mouse.click(box.x + box.width * x, box.y + box.height * 0.3); }
+  const lastPoint = () => page.evaluate(() => Math.max(0, ...Object.values(JSON.parse(localStorage.getItem('grid-robot-chart-workspaces-v1') || '{}').documents ?? {})
+    .flatMap((d) => JSON.parse((d as { drawings: string }).drawings) as { points: { time: number }[] }[]).flatMap((d) => d.points.map((p) => p.time))));
+  const lastBar = Number((await chart.getAttribute('data-last-bar'))?.split(':')[0]);
+  await expect.poll(lastPoint).toBeGreaterThan(lastBar);
+  await expect(bar).toBeVisible();
+  const select = async () => { const b = await chart.boundingBox(); if (!b) throw new Error('Chart missing'); await page.mouse.move(b.x + b.width * 0.55, b.y + b.height * 0.25); await page.mouse.move(b.x + b.width * 0.55, b.y + b.height * 0.3); await page.mouse.click(b.x + b.width * 0.55, b.y + b.height * 0.3); };
+  await page.keyboard.press('Escape');
+  await expect(bar).toHaveCount(0);
+  await select();
+  await expect(bar).toBeVisible();
+  await card.getByRole('button', { name: msg('backtest.chart.restart'), exact: true }).click();
+  await expect(card).toHaveAttribute('data-bars', '1');
+  // The list of the drawings follows the mask (a click outside the chart clears the selection, so the floating bar proves nothing here)
+  const listed = async (count: number) => {
+    await card.getByRole('button', { name: msg('cw.indicators'), exact: true }).click();
+    await page.getByRole('dialog').getByRole('tab', { name: new RegExp(`^${msg('cw.tab.drawings')}`) }).click();
+    await expect(page.getByRole('dialog').getByRole('button', { name: msg('cw.tool.trend-line'), exact: true })).toHaveCount(count);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+  await listed(0);
+  await card.getByRole('button', { name: msg('backtest.chart.finish'), exact: true }).click();
+  await expect(card).toHaveAttribute('data-bars', '200');
+  await listed(1);
+});
+
 test('Replay verbirgt Endwerte und zukünftige Trades; Zeitrahmenwechsel behält die Grenze', { tag: '@BKT-07' }, async ({ page, worker }) => {
   void worker;
   await openResult(page);

@@ -142,8 +142,10 @@ export interface ChartCoreProps {
   priceRange?: { min: number; max: number } | null;
   /** Ränder der Preisachse je Chartbreite, solange der Nutzer keine eigenen gesetzt hat */
   marginsFor?: (width: number) => { top: number; bottom: number };
-  /** Letzter Zeitpunkt für Zeichnungen und Indikatoren; ohne Angabe die Uhr bzw. das Ende der letzten Kerze */
+  /** Letzter Zeitpunkt für Indikatoren; ohne Angabe die Uhr bzw. das Ende der letzten Kerze */
   until?: number;
+  /** Gezeigter Zeitpunkt, wenn der Chart die Vergangenheit zeigt (Stand, Replay): spätere Zeichnungen sind verborgen. `null` = live, nichts wird verborgen */
+  pastUntil?: number | null;
   /** Chart füllt die ganze Fläche, die Bedienung liegt darauf (bis alle Seiten so aussehen: Journal 2026-11-01) */
   overlayLayout?: boolean;
   /** Vollbild der ganzen Chartseite statt nur des Charts (ChartPage) */
@@ -263,7 +265,7 @@ export function ChartCore({
   runningBar = null,
   priceRange,
   marginsFor,
-  until,
+  until, pastUntil = null,
   overlayLayout = false,
   fullscreenOfPage = false,
   surfaceProps,
@@ -939,7 +941,7 @@ export function ChartCore({
     'data-pauses': data.pauses.length,
   };
   return (
-    <ChartWorkspace context={workspace ?? { key: viewKey, symbol: '', view: 'analysis' }} binding={binding} interactionReady={followTail || data.points.length === 0 || alignedView === viewKey} bars={effectiveBars} missing={data.missing} timeframeSec={timeframeSec} digits={digits} until={until ?? clockNow ?? (effectiveBars.at(-1)?.time ?? 0) + timeframeSec} countdownNow={clockNow} priceClockOffsetSec={priceClockOffsetSec} overlays={workspaceOverlays} showRsi={showRsi} toolbarActions={toolbarActions} viewActions={viewActions} overlayLayout={overlayLayout} fullscreenOfPage={fullscreenOfPage} systemSeries={systemSeries}>
+    <ChartWorkspace context={workspace ?? { key: viewKey, symbol: '', view: 'analysis' }} binding={binding} interactionReady={followTail || data.points.length === 0 || alignedView === viewKey} bars={effectiveBars} missing={data.missing} timeframeSec={timeframeSec} digits={digits} until={until ?? clockNow ?? (effectiveBars.at(-1)?.time ?? 0) + timeframeSec} pastUntil={pastUntil} countdownNow={clockNow} priceClockOffsetSec={priceClockOffsetSec} overlays={workspaceOverlays} showRsi={showRsi} toolbarActions={toolbarActions} viewActions={viewActions} overlayLayout={overlayLayout} fullscreenOfPage={fullscreenOfPage} systemSeries={systemSeries}>
     <DrawingToolBridge toolRef={toolRef} />
     {overlayLayout ? (
       // Eigener Stapelkontext: die Canvases des Charts tragen z-index
