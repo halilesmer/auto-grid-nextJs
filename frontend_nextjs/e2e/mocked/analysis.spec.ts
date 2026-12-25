@@ -52,7 +52,7 @@ test.describe('ANA Analyse-Seite', () => {
     void worker;
     await page.goto('/');
     await page.getByRole('navigation').getByRole('link', { name: msg('nav.chart') }).click();
-    await expect(page.getByRole('heading', { name: msg('nav.chart') })).toBeVisible();
+    await expect(page.getByRole('heading', { name: msg('nav.chart'), exact: true })).toBeVisible();
     // Ohne Konto steht dort nur die Kontowahl (ACC-15)
     await page.getByTestId('account-picker').locator(`[data-account-id="${DEMO_ID}"]`).click();
     await expect(page.getByTestId('free-chart-panel')).toBeVisible();

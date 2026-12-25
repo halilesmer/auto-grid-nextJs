@@ -1,12 +1,13 @@
 'use client';
 
-import Link from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useLayoutEffect } from 'react';
 import { motion } from 'motion/react';
-import { BarChart3, CandlestickChart, FlaskConical, Grid3x3, LayoutDashboard, Menu, type LucideIcon } from 'lucide-react';
+import { BarChart3, CandlestickChart, FlaskConical, Grid3x3, LayoutDashboard, LoaderCircle, Menu, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Tooltip } from '@/components/ui/tooltip';
-import { useT, type MessageKey } from '@/i18n';
+import { useT } from '@/i18n';
 import { DropdownMenu, DropdownMenuGroup, useDropdownClose } from '@/components/ui/dropdown-menu';
 import { NavAlarmBell } from '@/components/formation/AlarmBell';
 import NewsButton from '@/components/news/NewsButton';
@@ -15,23 +16,34 @@ import SettingsButton from '@/components/settings/SettingsButton';
 import ToolsNav from './ToolsNav';
 import { VERSION } from '@/app/version';
 import { APP_NAME } from '@/lib/appName';
+import { isNavPage, NAV_PAGES, type NavHref } from '@/lib/navPages';
 import { useAccountStore } from '@/store/useAccountStore';
 import { usePhoneFrameStore } from '@/store/usePhoneFrameStore';
 import { PHONE_SHEET_BODY, PhoneSheetHeader } from '@/components/ui/phone-sheet';
 
-const LINKS: {
-  href: string;
-  labelKey: MessageKey;
-  hintKey: MessageKey;
-  icon: LucideIcon;
-}[] = [
-  { href: '/', labelKey: 'nav.dashboard', hintKey: 'nav.dashboard.hint', icon: LayoutDashboard },
-  { href: '/chart', labelKey: 'nav.chart', hintKey: 'nav.chart.hint', icon: CandlestickChart },
-  { href: '/stats', labelKey: 'nav.stats', hintKey: 'nav.stats.hint', icon: BarChart3 },
-  { href: '/backtest', labelKey: 'nav.backtest', hintKey: 'nav.backtest.hint', icon: FlaskConical },
-];
+const ICONS: Record<NavHref, LucideIcon> = { '/': LayoutDashboard, '/chart': CandlestickChart, '/stats': BarChart3, '/backtest': FlaskConical };
 
 /** VPS und Benutzer stehen nicht in der Kopfzeile: beide sind in den Einstellungen („VPS und System“, „Benutzer“). */
+
+/**
+ * Symbol eines Seitenlinks. Auf der Kontowahl (1225-A3.3) trägt der Link der Seite, die nach der Wahl aufgeht, einen Rahmen: die offene Seite ist
+ * gefüllt, das Ziel nur umrandet. Kommt die Seite nach dem Klick nicht sofort, meldet der Link sie als Ziel (`pendingPage`) und dreht statt des Symbols einen Ring.
+ */
+function NavTarget({ href, target }: { href: NavHref; target: boolean }) {
+  const { pending } = useLinkStatus();
+  useLayoutEffect(() => {
+    if (!pending) return;
+    useAccountStore.setState({ pendingPage: href });
+    return () => useAccountStore.setState((s) => (s.pendingPage === href ? { pendingPage: null } : s));
+  }, [pending, href]);
+  const Icon = ICONS[href];
+  return (
+    <>
+      {target && <span aria-hidden="true" data-testid="nav-target" className="absolute inset-0 rounded-lg border border-primary" />}
+      {target && pending ? <LoaderCircle size={15} aria-hidden="true" className="relative z-10 shrink-0 animate-spin text-primary motion-reduce:animate-none" /> : <Icon size={15} className="relative z-10 shrink-0" />}
+    </>
+  );
+}
 
 /**
  * Seitenlinks. `row` = in der Kopfzeile (ab lg) mit gleitender Markierung, `panel` = untereinander im
@@ -42,12 +54,14 @@ function NavLinks({ layout }: { layout: 'row' | 'panel' }) {
   const t = useT();
   const close = useDropdownClose();
   const inPanel = layout === 'panel';
-  // Kontowahl (ACC-15): solange kein Konto gewählt ist, ist keine der Seiten offen
+  // Kontowahl (ACC-15): solange kein Konto gewählt ist, ist keine der Seiten offen; die Seite der Adresse ist nur das Ziel
   const pickerShown = useAccountStore((s) => s.pickerShown);
+  const pendingPage = useAccountStore((s) => s.pendingPage);
 
-  return LINKS.map(({ href, labelKey, hintKey, icon: Icon }) => {
+  return NAV_PAGES.map(({ href, labelKey, hintKey }) => {
     const label = t(labelKey);
-    const active = !pickerShown && (href === '/' ? pathname === '/' : pathname.startsWith(href));
+    const active = !pickerShown && isNavPage(href, pathname);
+    const target = pickerShown && isNavPage(href, pendingPage ?? pathname);
     return (
       <Tooltip key={href} content={t(hintKey)} className={inPanel ? 'w-full' : undefined}>
         <Link
@@ -61,7 +75,7 @@ function NavLinks({ layout }: { layout: 'row' | 'panel' }) {
             // Kopfzeile zwischen lg und xl etwas enger: mit „Statistik“ (UI-23) passen sonst bei 1024 px nicht alle Admin-Links in die Zeile
             inPanel ? 'w-full px-3 text-sm' : 'px-2.5 text-xs xl:px-3',
             inPanel && active && 'bg-accent',
-            active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+            active || target ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
             inPanel && !active && 'hover:bg-accent',
           )}
         >
@@ -72,7 +86,7 @@ function NavLinks({ layout }: { layout: 'row' | 'panel' }) {
               transition={{ type: 'spring', bounce: 0.1, duration: 0.3 }}
             />
           )}
-          <Icon size={15} className="relative z-10 shrink-0" />
+          <NavTarget href={href} target={target} />
           <span className="relative z-10">{label}</span>
         </Link>
       </Tooltip>

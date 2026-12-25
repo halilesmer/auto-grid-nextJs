@@ -1,0 +1,49 @@
+---
+date: 2026-12-25
+author: Claude
+type: fix
+status: open
+pr: []
+features: [ACC-15, FRM-30, FRM-48]
+areas: [frontend]
+---
+
+# Menu click without an account had no visible effect (1225-A3)
+
+## Symptom
+The owner selected "Statistics" in the menu and nothing occurred. The click also felt slow, as if work operated in the background.
+
+## Cause
+| Code | Cause |
+|---|---|
+| 1225-A3.1 | Since PR 920 the four pages show the same account picker and the menu marks no page. The address changed, but the picture stayed the same. |
+| 1225-A3.2 | `scanSymbol` (alarm search and manual search) calculated in the main thread. It operates in the layout, thus also on the picker and on pages without a chart, when the page opens and at each new M15 candle. |
+| 1225-A3.2 | On `localhost:3000` (dev server) each page change waits for the server: 0.5 to 5.2 s on a loaded Mac. In the production build the pages are prefetched: 5 to 15 ms, the first click 71 ms. |
+
+## Measurement
+Production build, mocked worker, 6 alarm products with 3000 synthetic candles per timeframe, account picker open, loaded Mac.
+
+| Alarm search | Long tasks of the page |
+|---|---|
+| off | one, 56 ms |
+| on, before the change | 6 tasks of 795 to 2682 ms, approx. 7.7 s in total |
+| on, after the change | two, 55 and 75 ms (start of the page) |
+
+## Decision
+| Code | Decision |
+|---|---|
+| 1225-A3.3.1 | Option A: the target page has a frame in the menu; the open page stays filled. The owner said before that a filled "Chart" is wrong while no account is selected (1225-A1.6). The heading names the target page. |
+| 1225-A3.4 | The alarm search and the manual search use the Web Worker of the chart search (`scan.worker.ts`) through `scanOffThread`. The chart keeps its own worker instance, thus it does not wait for these searches. |
+
+## Lessons
+- `requestFromCandles` (candles to request) is separate from `runScan`. The scan service (FRM-80) still calls `scanFromCandles`, which does both.
+- When the last search is aborted, the worker is terminated. Without this, the old calculation continues and delays the next search.
+- `useLinkStatus` must be in a child of `Link`. A prefetched page skips the pending state; the test holds the `_rsc` answer of `/stats` to see it.
+- The heading must change with the click, not with the page. `NavTarget` writes the selected page to `useAccountStore.pendingPage` while `useLinkStatus` is pending. In a menu that closes with the click (phone, narrow window) the link goes away, thus the heading there changes only when the page is ready.
+- `setAccount` of a page calls `router.replace` for its own address. Next.js then cancels a page change that still loads. An account selected in this time waits in `useAccountStore.waitingAccount`; the picker of the new page opens it (found in the review).
+
+## Verification
+`formation-scan-thread.spec.ts` failed on the build before the change (no product was sent to a worker).
+
+## Open points
+- [ ] The owner clicks through the menu without an account, on the web and on a phone.
