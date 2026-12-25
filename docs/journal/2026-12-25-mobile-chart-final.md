@@ -3,7 +3,7 @@ date: 2026-12-25
 author: Claude
 type: plan
 status: open
-pr: []
+pr: [917]
 features: [UI-39]
 areas: [frontend]
 ---
@@ -20,7 +20,7 @@ Last step of the plan 1224-A18 (see `2026-12-24-mobile-chart-frame.md`). Compare
 | A18.2 | Menus as sheets from the bottom | 914 |
 | A18.3 | Touch and price row | 915 |
 | A18.4 | Bar of the drawing, indicator rows, pane buttons | 916 |
-| A18.5 | Comparison, repairs, end tests | this entry |
+| A18.5 | Comparison, repairs, end tests | 917 |
 
 A list of the controls at 1440 px and at 390 px showed no function of the web page without a way on the phone. The dock drag handles have no function on a phone.
 
