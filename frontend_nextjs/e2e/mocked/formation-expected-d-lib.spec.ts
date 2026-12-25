@@ -79,13 +79,14 @@ test.describe('FRM-44 Erwartetes D', () => {
     expect(edge.bx + edge.w).toBeLessThanOrEqual(120);
   });
 
-  frm('mehrere Formationen: ein Stapel, nächstes D oben, nur blasse Ringe für die übrigen, Klick-Ziel je Abzeichen', () => {
+  frm('mehrere Formationen: ein Stapel, nächstes D oben, Klick-Ziel je Abzeichen, keine Ringe', () => {
     const d = layoutExpectedD({ ...base, selectedId: 'ABCD-H1', items: items(40, 24, 8) });
     expect(d.badges.map((b) => b.id)).toEqual(['ABCD-H1', 'ABCD-H2', 'ABCD-H0']);
     const ys = d.badges.map((b) => b.by);
     expect(ys[1]).toBeGreaterThan(ys[0]);
     expect(ys[2]).toBeGreaterThan(ys[1]);
-    expect(d.rings.map((r) => r.id).sort()).toEqual(['ABCD-H0', 'ABCD-H2']);
+    // 1224-A20.14: bei Formationen mit D trägt der eigene Weg die Pfeilspitze (formation-arrow-ends-lib.spec.ts), kein blasser Ring und kein zweiter Pfeil
+    expect([d.rings, d.arrows]).toEqual([[], []]);
   });
 
   frm('D-Niveaus näher als 1,5 ATR: ein Band „D? bölgesi“ mit beiden Preisen', () => {
@@ -112,13 +113,13 @@ test.describe('FRM-44 Erwartetes D', () => {
     expect(badges).toHaveLength(rings.length);
   });
 
-  frm('R1-07: D-Zeit auch nach dem Verschieben nicht abbildbar: Rozet-Zahl = Ring-Zahl', () => {
+  frm('R1-07: D-Zeit auch nach dem Verschieben nicht abbildbar: der Weg endet am letzten Kurs in einer Pfeilspitze (1224-A20.15), Rozet-Zahl = Spitzen-Zahl', () => {
     const none = { ...base, x: (t: number) => (t >= 1600 ? null : base.x(t)) };
     const badges = layoutExpectedD({ ...none, selectedId: 'ABCD-H0', items: items(25) }).badges;
     const zig = layoutDrawings({ candidate: abcd(25), form: 'ABCD', lastBar: { time: 1500, close: 22 }, yRsi: (v) => v, ...none }).find((g) => g.id === 'Z-ABCD-01')!;
-    const rings = zig.prims.filter((p) => p.kind === 'circle' && p.open);
-    expect(rings).toHaveLength(1);
-    expect(badges).toHaveLength(rings.length);
+    const ends = zig.prims.filter((p) => p.kind === 'head' || (p.kind === 'circle' && p.open));
+    expect(ends.map((p) => p.kind)).toEqual(['head']);
+    expect(badges).toHaveLength(ends.length);
   });
 
   frm('R1-08: Stapel bleibt im Zeichenbereich, Preisschrift schneidet kein Abzeichen', () => {
