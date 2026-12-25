@@ -6,7 +6,7 @@ import { useFormat, useT, type MessageKey } from '@/i18n';
 import { mt5ResultOf } from '@/lib/formation/mt5Match';
 import { useEnteredMt5Store } from '@/store/useEnteredMt5Store';
 import { useEnteredTradesStore } from '@/store/useEnteredTradesStore';
-import { resultShownOf, type EnteredMark, type PillInfo } from '@/lib/formation/enteredTrade';
+import { resultKindOfMark, resultShownOf, type EnteredMark, type PillInfo } from '@/lib/formation/enteredTrade';
 import type { ScanHit } from '@/lib/formation/scan';
 
 /** Ergebnis eines Ausstiegs in Pip (bzw. Preisabstand), mit Trennzeichen davor */
@@ -31,7 +31,7 @@ export function EnteredMarkLines({ hit, info, digits, price }: { hit: ScanHit; i
   const mark = info.mark;
   const accounts = useEnteredMt5Store((s) => s.accounts);
   const links = useEnteredMt5Store((s) => s.links);
-  const marks = useEnteredTradesStore((s) => s.marks);
+  const marks = useEnteredTradesStore((s) => s.all);
   if (!mark || info.state === 'ask') return null;
   const fraction = digits === null ? undefined : { minimumFractionDigits: digits, maximumFractionDigits: digits };
   const p = (v: number) => format.number(v, fraction);
@@ -68,10 +68,16 @@ export function EnteredMarkLines({ hit, info, digits, price }: { hit: ScanHit; i
           {!mt5?.closed && <ExitResult mark={mark} />}
         </span>
       )}
+      {info.state === 'done' && (
+        <span data-testid="entered-mark-done">
+          {t('entered.done', { result: t(`formation.hist.result.${resultKindOfMark(mark)}` as MessageKey) })}
+          <ExitResult mark={mark} />
+        </span>
+      )}
       {mt5 && link && (
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="entered-mt5-row">
           <span>{[t('entered.mt5.row', { lot: format.number(mt5.volume) }), mt5.accountName, mt5.closed ? t('entered.mt5.closed') : null].filter((x) => x !== null).join(' · ')}</span>
-          {(info.state === 'in' || info.state === 'out') && <span className={`font-mono tabular-nums ${mt5.profit < 0 ? 'text-danger' : 'text-success'}`} data-testid="entered-mt5-profit">{t('entered.mt5.profit', { profit: format.number(mt5.profit, { maximumFractionDigits: 2, signDisplay: 'exceptZero' }), currency: mt5.currency })}</span>}
+          {(info.state === 'in' || info.state === 'out' || info.state === 'done') && <span className={`font-mono tabular-nums ${mt5.profit < 0 ? 'text-danger' : 'text-success'}`} data-testid="entered-mt5-profit">{t('entered.mt5.profit', { profit: format.number(mt5.profit, { maximumFractionDigits: 2, signDisplay: 'exceptZero' }), currency: mt5.currency })}</span>}
           {!mt5.closed && !found && wrong}
         </span>
       )}

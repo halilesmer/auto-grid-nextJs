@@ -6,11 +6,13 @@
 import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { parseFixture } from '../../src/lib/formation/fixture';
+import { translate } from '../../src/i18n/translate';
 import { chartReady, hideFormationDrawings } from '../fixtures/chart-ready';
 import { groupZones, makeZone } from '../fixtures/data';
 import { fixtureTrend, seedFixtureTrend } from '../fixtures/formation-trend';
 import { msg, type Lang } from '../fixtures/i18n';
 import { openAppMenu } from '../fixtures/phone';
+import { expectTotalsUnderCells } from '../fixtures/strip-card';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
 import { Finger } from '../fixtures/touch';
 
@@ -65,6 +67,8 @@ for (const [width, height] of SIZES) {
         if (await part.count()) await part.scrollIntoViewIfNeeded();
       }
       expect(await unreachable(panel)).toEqual([]);
+      // Safari gibt einem Datumsfeld mit eigenem Aussehen seine Eigenbreite: es lag unter dem Zeitfeld (Simulator, 2026-12-25)
+      await expect(panel.getByTestId('formation-asof-date')).toHaveCSS('appearance', 'none');
       await closeX(page).tap();
       await expect(panel).toHaveCount(0);
     });
@@ -73,6 +77,7 @@ for (const [width, height] of SIZES) {
       const card = page.getByTestId('formation-strip-card');
       await expectSheet(page, card);
       await expect(card.getByTestId('strip-totals')).toBeAttached();
+      await expectTotalsUnderCells(card);
       expect(await unreachable(card)).toEqual([]);
       expect((await box(card.locator('[data-testid^="strip-cells-"]').first())).height).toBeGreaterThanOrEqual(39);
       await closeX(page).tap();
@@ -143,7 +148,6 @@ for (const lang of ['tr', 'en', 'de'] as Lang[]) {
 test('Ein Blatt nimmt den Tastaturfokus und gibt ihn an seine Taste zurück', TAG, async ({ page, worker }) => {
   await open(page, worker);
   const inside = () => page.evaluate(() => !!document.activeElement?.closest('[data-phone-sheet]'));
-  const focused = (trigger: Locator) => trigger.evaluate((el) => document.activeElement === el);
   for (const trigger of [phoneButton(page, 'layers'), phoneButton(page, 'alarm'), page.getByTestId('chart-card-open'), page.getByTestId('formation-strip-button'), page.getByTestId('formation-asof'), page.getByTestId('phone-menu')]) {
     await trigger.tap();
     await expect(sheet(page)).toHaveCount(1);
@@ -292,4 +296,54 @@ test('Tasten aus: die Einstellungen eines Indikators erreicht man über den Lang
   await page.getByTestId('phone-toggle').tap();
   await page.getByTestId('workspace-indicator-values').locator('[data-system-row="rsi"] button').tap();
   await expect(sheet(page)).toContainText(msg('cw.indicatorSettings'));
+});
+
+test('Texte sprechen auf dem Telefon von Tippen, auf dem Desktop von Klicken; sie wechseln mit der Breite', TAG, async ({ page, worker }) => {
+  worker.state.favorites[DEMO_ID] = [];
+  await open(page, worker);
+  await page.getByTestId('phone-favorites').tap();
+  const empty = page.getByTestId('favorites-empty');
+  await expect(empty).toHaveText(translate('tr', 'formation.fav.empty', undefined, true));
+  await expect(empty).toContainText('dokunun');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  if (await empty.count() === 0) await page.getByTestId('chart-rail-favorites').click();
+  await expect(empty).toHaveText(msg('formation.fav.empty'));
+});
+
+// Drei Befunde aus Safari im iPhone-Simulator (2026-12-25): Chromium zeigt sie nicht von selbst, darum misst der Test die Ursache
+test('iPhone: die Unterlängen der Tastentexte (g, j, y, ç) sind nicht abgeschnitten', TAG, async ({ page, worker }) => {
+  await open(page, worker);
+  const cut = await page.locator('[data-phone-label]:visible').evaluateAll((labels) => labels.flatMap((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const text = Math.max(...[...range.getClientRects()].map((r) => r.bottom)), box = el.getBoundingClientRect().bottom;
+    return text > box + 0.5 ? [`${el.textContent}: ${(text - box).toFixed(1)} px`] : [];
+  }));
+  expect(cut).toEqual([]);
+});
+
+test('iPhone: ein langer Druck auf eine Taste markiert ihren Text nicht; Felder bleiben markierbar, der Desktop bleibt', TAG, async ({ page, worker }) => {
+  await open(page, worker);
+  const selectable = () => page.locator('[data-chart-page] button:visible, [data-phone-sheet] button:visible').evaluateAll((all) => all.filter((el) => getComputedStyle(el).userSelect !== 'none').map((el) => el.getAttribute('data-testid') ?? el.textContent));
+  expect(await selectable()).toEqual([]);
+  await phoneButton(page, 'layers').tap();
+  await expectSheet(page, sheet(page));
+  expect(await selectable()).toEqual([]);
+  await closeX(page).tap();
+  expect(await page.locator('[data-chart-page] input:visible').first().evaluate((el) => getComputedStyle(el).userSelect)).not.toBe('none');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByTestId('timeframe-H4')).toHaveCSS('user-select', 'auto');
+});
+
+test('Die Seite selbst vergrößert sich nicht (Tipp in ein Feld, zwei Finger auf den Tasten); nach dem Verlassen der Telefon-Anordnung wie vorher', TAG, async ({ page, worker }) => {
+  await open(page, worker);
+  // Gültig ist das letzte `meta`
+  const scale = () => page.evaluate(() => [[...document.querySelectorAll<HTMLMetaElement>('meta[name="viewport"]')].at(-1)!.content, getComputedStyle(document.documentElement).touchAction]);
+  const fixed = ['width=device-width, initial-scale=1, maximum-scale=1', 'pan-x pan-y'];
+  await expect.poll(scale).toEqual(fixed);
+  // Next.js hängt sein eigenes nach dem Laden noch einmal an
+  await page.evaluate(() => { const m = document.createElement('meta'); m.name = 'viewport'; m.content = 'width=device-width, initial-scale=1'; document.head.append(m); });
+  await expect.poll(scale).toEqual(fixed);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(scale).toEqual(['width=device-width, initial-scale=1', 'auto']);
 });

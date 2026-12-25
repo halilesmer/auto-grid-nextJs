@@ -5,6 +5,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import { DockProvider } from '@/components/chart-workspace/dock/DockProvider';
 import { PhoneFrameProvider } from '@/components/chart-page/phone/PhoneFrameContext';
 import { PhoneAppMenu, PhoneRail, PhoneToggle } from '@/components/chart-page/phone/PhoneParts';
+import { useFixedPageScale } from '@/hooks/useFixedPageScale';
 import { usePhoneLayout } from '@/hooks/usePhoneLayout';
 import { cn } from '@/lib/utils';
 import { usePhoneFrameStore } from '@/store/usePhoneFrameStore';
@@ -46,6 +47,7 @@ export function ChartPage({ title, topBar, surface, notices, floating, panel, pa
   const bar = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const phone = usePhoneLayout();
+  useFixedPageScale(phone);
   const buttons = usePhoneFrameStore((s) => s.buttons) || !phoneToggle;
   const setMounted = usePhoneFrameStore((s) => s.setMounted);
   const [left, setLeft] = useState<HTMLElement | null>(null);

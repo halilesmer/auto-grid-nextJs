@@ -37,7 +37,8 @@ export function useEnteredCard({ symbol, hits, bars, barsTf, price, digits, nowS
   /** „Koşulları göster“ im Menü des Charts: die Karte zeigt den Reiter der Bedingungen */
   onShowConditions?: () => void;
 }) {
-  const marks = useEnteredTradesStore((s) => s.marks);
+  // samt geleerter Zeilen: nach „Temizle“ fragt die Karte einen beendeten Handel nicht noch einmal
+  const marks = useEnteredTradesStore((s) => s.all);
   const store = useEnteredTradesStore;
   const [balloon, setBalloon] = useState<Balloon | null>(null);
   const list = useMemo(() => marks ?? [], [marks]);
