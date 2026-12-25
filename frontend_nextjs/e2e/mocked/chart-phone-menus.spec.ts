@@ -383,3 +383,27 @@ test.describe('mit Finger', () => {
     }
   });
 });
+
+test('Der letzte Hinweis geht weg, ein neuer kommt: das Blatt bleibt zu, nur die Taste zeigt ihn', TAG, async ({ page, worker }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // ohne verlässliche Server-Uhr gibt es die Zeile „Broker UTC+…“ nicht: alle Hinweise lassen sich schließen
+  worker.state.brokerClockReliable = false;
+  await open(page, worker, '&symbol=EURUSD&zone=yok');
+  await chartReady(page);
+  const chip = page.getByTestId('phone-notices');
+  await expect(chip).toBeVisible();
+  await openNotices(page);
+  // alle Hinweise einzeln schließen (Server-Uhr und Setup)
+  const dismiss = page.getByTestId('phone-notices-list').getByTestId('notice-dismiss');
+  await expect(dismiss).toHaveCount(2);
+  await dismiss.first().click();
+  await dismiss.first().click();
+  await expect(chip).toHaveCount(0);
+  // neuer Hinweis: auf M30 werden keine Formationen gezeichnet
+  await phoneButton(page, 'more').click();
+  await sheet(page).getByRole('button', { name: /^M30/ }).or(sheet(page).getByRole('radio', { name: /^M30/ })).or(sheet(page).getByRole('menuitem', { name: /^M30/ })).click();
+  await expect(chip).toBeVisible();
+  await expect(chip).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('phone-notices-list')).toBeHidden();
+  await expect(sheet(page)).toHaveCount(0);
+});
