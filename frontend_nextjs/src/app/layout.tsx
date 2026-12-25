@@ -16,6 +16,7 @@ import ThemeSync from "@/components/layout/ThemeSync";
 import NewsAlertRunner from "@/components/news/NewsAlertRunner";
 import { LOCALE_INIT_SCRIPT } from "@/i18n/config";
 import { Toaster } from "@/components/ui/animated-toast";
+import { APP_NAME } from "@/lib/appName";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import { VERSION } from "@/app/version";
 import "./globals.css";
@@ -40,13 +41,13 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Auto Grid Terminal",
+  title: APP_NAME,
   description: "Next.js + FastAPI Algorithmic Trading Bot",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Grid Robot",
+    title: APP_NAME,
   },
   icons: {
     icon: "/icon-192.png",
