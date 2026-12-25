@@ -2844,55 +2844,26 @@ test.describe('FRM-37 Seitenleiste mit Reitern Bedingungen und Favoriten (ab lg 
     await expect(page.getByTestId('conditions-panel')).toBeVisible();
   });
 
-  test('Der Status-Knopf zeigt den Kandidaten und öffnet und schließt den Reiter Bedingungen', { tag: '@FRM-37' }, async ({ page, worker }) => {
+  test('Telefon: der Status-Knopf nennt den Kandidaten und öffnet und schließt den Reiter Bedingungen', { tag: '@FRM-37' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
     await openPage(page, worker, `${URL}&form=GAR`);
     const chip = page.getByTestId('formation-status-chip');
-    await expect(chip.getByTestId('status-verdict')).toHaveAttribute('data-verdict', 'valid');
-    await expect(chip).toContainText(/\d+\/\d+ · \d+\/\d+/);
-    await expect(chip).toHaveAttribute('aria-expanded', 'true');
+    await expect(chip.getByTestId('status-verdict-icon')).toHaveAttribute('data-verdict', 'valid');
+    // Seite, Urteil und Zähler stehen im Namen
+    await expect(chip).toHaveAccessibleName(new RegExp(`${msg('formation.side.buy')}.*${msg('formation.verdict.valid')}.*\\d+/\\d+.*\\d+/\\d+`));
+    await expect(chip).toHaveAttribute('aria-expanded', 'false');
+    await expect(chip).not.toHaveAttribute('aria-controls', /.+/);
     await chip.click();
+    await expect(chip).toHaveAttribute('aria-expanded', 'true');
+    await expect(chip).toHaveAttribute('aria-controls', 'formation-conditions');
+    await expect(page.getByTestId('conditions-panel')).toBeVisible();
+    await chip.press('Enter');
     await expect(chip).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByTestId('chart-card-tab-conditions')).toHaveCount(0);
-    await chip.click();
-    await expect(chip).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByTestId('conditions-panel')).toBeVisible();
-    // Die Favoriten sind ein eigenes Panel: sie ändern den Zustand des Knopfes nicht (1201-A1.5)
-    await page.getByTestId('chart-rail-favorites').click();
-    await expect(chip).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByTestId('conditions-panel')).toBeVisible();
   });
 
-  test('Status-Knopf: unter 79rem Chartbreite (1264 px; Seite 1300 px mit 40 px Leiste) kompakt mit Symbolen, ab 79rem Pille und Zähler; Werkzeuge stehen unten ohne Überlappung', { tag: '@FRM-37' }, async ({ page, worker }) => {
-    await storeSidebar(page, { open: false, tab: 'conditions' });
-    await page.setViewportSize({ width: 1300, height: 900 });
-    await openPage(page, worker, `${URL}&form=GAR`);
-    const chip = page.getByTestId('formation-status-chip');
-    // Chartbereich 1260 px (Seite 1300 px minus 40 px Leiste): kompakt
-    await expect(chip.getByTestId('status-verdict-icon')).toBeVisible();
-    await expect(chip.getByTestId('status-verdict-icon')).toHaveAttribute('data-verdict', 'valid');
-    await expect(chip.getByTestId('status-counts')).toBeHidden();
-    await expect(chip.getByTestId('status-verdict')).toBeHidden();
-    // Seite, Urteil und Zähler stehen im Namen, der Hinweis nennt sie ebenfalls
-    await expect(chip).toHaveAccessibleName(new RegExp(`${msg('formation.side.buy')}.*${msg('formation.verdict.valid')}.*\\d+/\\d+.*\\d+/\\d+`));
-    const tools = (await page.getByTestId('workspace-toolbar').boundingBox())!;
-    const topbar = (await page.getByTestId('chart-topbar').boundingBox())!;
-    const compact = (await chip.boundingBox())!;
-    // UI-17 S2: die Werkzeug-Pakete stehen in der unteren Leiste des Charts, unter der Kopfleiste (vorher in Zeile 1 rechts vom Status-Knopf)
-    expect(tools.y).toBeGreaterThanOrEqual(topbar.y + topbar.height);
-    expect(compact.y + compact.height).toBeLessThanOrEqual(topbar.y + topbar.height);
-    // Chartbereich 1264 px: Pille und Zähler
-    await page.setViewportSize({ width: 1304, height: 900 });
-    await expect(chip.getByTestId('status-verdict')).toBeVisible();
-    await expect(chip.getByTestId('status-counts')).toBeVisible();
-    await expect(chip.getByTestId('status-verdict-icon')).toBeHidden();
-    await expect.poll(async () => {
-      const full = (await chip.boundingBox())!;
-      const bar = (await page.getByTestId('workspace-toolbar').boundingBox())!;
-      return bar.y - (full.y + full.height);
-    }).toBeGreaterThanOrEqual(0);
-  });
-
-  test('Ohne Kandidat ist der Status-Knopf deaktiviert und sein Hinweis nennt den Grund', { tag: '@FRM-37' }, async ({ page, worker }) => {
+  test('Telefon: ohne Kandidat ist der Status-Knopf deaktiviert und sein Hinweis nennt den Grund', { tag: '@FRM-37' }, async ({ page, worker }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
     await openPage(page, worker, `${URL}&tf=M15`);
     const chip = page.getByTestId('formation-status-chip');
     await expect(chip).toBeDisabled();
@@ -2912,8 +2883,8 @@ test.describe('FRM-37 Seitenleiste mit Reitern Bedingungen und Favoriten (ab lg 
     await page.reload();
     await expect(page.getByTestId('chart-topbar')).toBeVisible();
     await expect(page.getByTestId('chart-card-tab-conditions')).toHaveCount(0);
-    // Gespeichert ist der letzte Reiter: der Statuschip öffnet die Karte auf Bedingungen
-    await page.getByTestId('formation-status-chip').click();
+    // Gespeichert ist der letzte Reiter: die rechte Leiste öffnet die Karte auf Bedingungen
+    await page.getByTestId('chart-rail-card').click();
     await expect(page.getByTestId('conditions-panel')).toBeVisible();
   });
 
@@ -2964,10 +2935,5 @@ test.describe('FRM-37 Seitenleiste mit Reitern Bedingungen und Favoriten (ab lg 
     await page.getByTestId('chart-card-tab-overview').press('ArrowLeft');
     await expect(conditionsTab).toBeFocused();
     await expect(page.getByTestId('conditions-panel')).toBeVisible();
-    // Der Status-Knopf verweist nur auf den Inhalt, wenn er da ist
-    const chip = page.getByTestId('formation-status-chip');
-    await expect(chip).toHaveAttribute('aria-controls', 'formation-conditions');
-    await chip.click();
-    await expect(chip).not.toHaveAttribute('aria-controls', /.+/);
   });
 });

@@ -35,7 +35,8 @@ import { useDock } from '@/components/chart-workspace/dock/DockProvider';
 import { FormationDrawingsToggle } from '@/components/chart-workspace/FormationDrawingsToggle';
 import { TrendToggle } from '@/components/chart-workspace/TrendToggle';
 import { FavoritesAddButton, FavoritesScanAllButton, FavoritesSidebar } from '@/components/formation/FavoritesSidebar';
-import { FormationActions, type ActionPart } from '@/components/formation/FormationActions';
+import { PhoneAlarmBell } from '@/components/formation/AlarmBell';
+import { FormationActions } from '@/components/formation/FormationActions';
 import { FormationScanControl, PhoneScanButton, StaleMark } from '@/components/chart-page/FormationScanControl';
 import { FormationAsOf, FormationAsOfSteps, useCompact } from '@/components/formation/FormationAsOf';
 import { FormationConditions } from '@/components/formation/FormationConditions';
@@ -48,6 +49,7 @@ import { StripButton } from '@/components/formation/StripButton';
 import { stripRows } from '@/lib/formation/stripRows';
 import { FormationLayer } from '@/components/formation/FormationLayer';
 import { FormationLineTable } from '@/components/formation/FormationLineTable';
+import { FormationStatusChip } from '@/components/formation/FormationStatusChip';
 import { FormationSymbolSelect } from '@/components/formation/FormationSelectors';
 import { DismissibleAlert, DismissButton } from '@/components/ui/alert';
 import { toast } from '@/components/ui/animated-toast';
@@ -57,7 +59,6 @@ import { useChartParams } from '@/hooks/useChartParams';
 import { useFavorites } from '@/hooks/useFavorites';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { usePhoneLayout } from '@/hooks/usePhoneLayout';
-import { useFormationAlarm } from '@/hooks/useFormationAlarm';
 import { useChartAlarmMenu } from '@/components/formation/SymbolAlarmMenu';
 import { scanTrendKey } from '@/lib/formation/scanMemory';
 import { snapshot as alarmSnapshot } from '@/lib/formation/alarmStore';
@@ -97,6 +98,7 @@ import { useChartWorkspaceStore } from '@/store/useChartWorkspaceStore';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { useFavoritesScanStore } from '@/store/useFavoritesScanStore';
 import type { ZoneSettings } from '@/store/types';
+import { usePublishChartBell } from '@/store/useChartBellStore';
 
 const NO_BARS: Bar[] = [];
 const NO_HITS: ScanHit[] = [];
@@ -637,7 +639,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     const symbols = favoritesKeyForTests.split('|').filter((x) => !byAlarm && !own.has(`${accountId}|${x}`));
     if (symbols.length > 0) void runAllFavorites(accountId, symbols, offsetSec);
   }, [accountId, favorites.ready, favoritesKeyForTests, offsetSec]);
-  const alarm = useFormationAlarm(accountId);
+  // Die Glocke steht in der App-Leiste (UI-40); sie braucht Konto und Vergangenheits-Stand dieser Seite
+  usePublishChartBell({ accountId, past: pastAt !== null, loading: false });
   // Rechtsklick auf die freie Chartfläche: Alarm für das Produkt des Charts (1202-A3, M12)
   const chartAlarm = useChartAlarmMenu(accountId, accepted);
 
@@ -692,9 +695,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       }}
     />
   );
-  const formationActions = (parts?: readonly ActionPart[]) => (
+  const formationActions = (
     <FormationActions
-      parts={parts}
       {...(formationTf ? {} : { enabled: false as const, disabledHint: { asOf: t('formation.asof.offTf.hint'), shot: t('formation.shot.offTf.hint') } })}
       showAsOf
       pastAt={pastAt}
@@ -704,10 +706,6 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       shotReady={shot !== null}
       makeShotImage={makeShotImage}
       shotFileName={shot ? shotFileName(shot.hit, shot.symbol, shot.scanAt) : ''}
-      alarm={alarm}
-      hit={hit}
-      conditionsOpen={sidebar.cardOpen && sidebar.cardTab === 'conditions'}
-      onToggleConditions={() => sidebar.toggleCardTab('conditions')}
     />
   );
   const foundBadge = foundNow && (
@@ -914,12 +912,12 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
           account={chrome.account}
           symbol={symbolSelect}
           favorite={<PhoneFavorite symbol={favoriteName} active={favoriteName !== null && favorites.isFavorite(favoriteName)} onToggle={() => { if (favoriteName) favorites.toggle(favoriteName); }} />}
-          alarm={formationActions(['alarm'])}
+          alarm={<PhoneAlarmBell accountId={accountId} pastView={pastAt !== null} />}
           timeframes={<>{timeframeSelect}<PhoneScanButton state={stateNow} symbol={scanSymbol} tf={contextTf} lastAt={(contextTf && symMarks[contextTf]?.savedAt) || null} onSearch={() => { if (contextTf) searchTfs([contextTf]); }} />{stripButton}</>}
           forms={forms}
-          conditions={formationActions(['conditions'])}
+          conditions={<FormationStatusChip hit={hit} open={sidebar.cardOpen && sidebar.cardTab === 'conditions'} onToggle={() => sidebar.toggleCardTab('conditions')} />}
           range={chrome.range}
-          moment={<>{formationActions(['asOf', 'shot'])}<LicenseInfo /></>}
+          moment={<>{formationActions}<LicenseInfo /></>}
         />
       ) : (
         <ChartTopBar
@@ -928,7 +926,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
           timeframes={timeframeSelect}
           forms={forms}
           range={chrome.range}
-          tools={<>{formationActions()}<LicenseInfo /></>}
+          tools={<>{formationActions}<LicenseInfo /></>}
         />
       )}
       phoneRight={
