@@ -3,7 +3,7 @@ date: 2026-12-25
 author: Claude
 type: fix
 status: done
-pr: [923]
+pr: [923, 925]
 features: [ACC-15, FRM-30, FRM-48]
 areas: [frontend]
 ---
@@ -44,7 +44,7 @@ Production build, mocked worker, 6 alarm products with 3000 synthetic candles pe
 - The heading of the picker contains the page name ("Grafik için hesap seçin"). A test that finds the page title by `getByRole('heading', { name })` without `exact: true` can find two headings. The local run passed because of its timing, CI failed.
 
 ## Second step: menu that closes with the click
-In PR 923 an account selected before the page arrived opened the old page when the ☰ menu was used (phone on Dashboard, Statistics and Backtest; narrow window on all pages). The phone menu of `/chart` is only hidden, thus it was not affected. Cause and solution: see the first `NavProgress` item in Lessons. The test runs in four layouts; the ☰ layout failed before the change.
+In PR 923 (repaired in PR 925) an account selected before the page arrived opened the old page when the ☰ menu was used (phone on Dashboard, Statistics and Backtest; narrow window on all pages). The phone menu of `/chart` is only hidden, thus it was not affected. Cause and solution: see the first `NavProgress` item in Lessons. The test runs in four layouts; the ☰ layout failed before the change.
 
 The review found one more defect: a waiting account stayed in the store when a page without the picker (tools, users) opened in between, and the next menu page opened it without a click. `NavProgress` now removes it on such a page.
 
