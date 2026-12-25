@@ -328,23 +328,33 @@ test.describe('ACC Konten', () => {
     await expect(stats.locator('.animate-spin')).toHaveCount(0);
   });
 
-  test('Ein Konto, das vor der angeklickten Seite gewählt wird, öffnet diese Seite und nicht die alte', { tag: '@ACC-15' }, async ({ page, worker }) => {
+  // Am Telefon und im schmalen Fenster schließt der Klick das Menü: das Ziel darf nicht am Link hängen
+  for (const [layout, width, height, from, to] of [
+    ['Kopfzeile', 1440, 900, '/chart', 'stats'],
+    ['☰-Menü im schmalen Fenster', 820, 1100, '/chart', 'stats'],
+    ['Telefon, Chart', 390, 664, '/chart', 'stats'],
+    ['Telefon, Statistik', 390, 664, '/stats', 'backtest'],
+  ] as const) test(`Ein Konto, das vor der angeklickten Seite gewählt wird, öffnet diese Seite und nicht die alte (${layout})`, { tag: '@ACC-15' }, async ({ page, worker }) => {
     void worker;
     let release = () => {};
     const held = new Promise<void>((resolve) => { release = resolve; });
-    await page.route(/\/(stats|\?)[^/]*_rsc/, async (route) => {
+    await page.route(new RegExp(`/${to}[^/]*_rsc`), async (route) => {
       await held;
       await route.continue();
     });
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/chart');
-    await page.getByTestId('app-nav').getByRole('link', { name: msg('nav.stats'), exact: true }).click();
+    await page.setViewportSize({ width, height });
+    await page.goto(from);
+    if (layout === 'Telefon, Chart') await openAppMenu(page);
+    else if (width < 1024) await page.getByTestId('nav-menu').click();
+    await page.getByTestId('app-nav').getByRole('link', { name: msg(`nav.${to}`), exact: true }).click();
+    await expect(page.getByTestId('account-picker').getByRole('heading')).toHaveText(msg('account.picker.title', { page: msg(`nav.${to}`) }));
+    if (width < 1024) await expect(page.getByTestId('nav-menu-panel')).toBeHidden();
     const live = page.getByTestId('account-picker-card').filter({ hasText: 'E2E Live' });
     await live.click();
     await expect(live).toHaveAttribute('aria-busy', 'true');
-    await expect(page).toHaveURL(/\/chart$/);
+    await expect(page).toHaveURL(new RegExp(`${from}$`));
     release();
-    await expect(page).toHaveURL(new RegExp(`/stats\\?.*account=${LIVE_ID}`));
+    await expect(page).toHaveURL(new RegExp(`/${to}\\?.*account=${LIVE_ID}`));
     await expect(page.getByTestId('account-picker')).toHaveCount(0);
   });
 
