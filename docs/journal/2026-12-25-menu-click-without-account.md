@@ -46,6 +46,8 @@ Production build, mocked worker, 6 alarm products with 3000 synthetic candles pe
 ## Second step: menu that closes with the click
 In PR 923 an account selected before the page arrived opened the old page when the ☰ menu was used (phone on Dashboard, Statistics and Backtest; narrow window on all pages). The phone menu of `/chart` is only hidden, thus it was not affected. Cause and solution: see the first `NavProgress` item in Lessons. The test runs in four layouts; the ☰ layout failed before the change.
 
+The review found one more defect: a waiting account stayed in the store when a page without the picker (tools, users) opened in between, and the next menu page opened it without a click. `NavProgress` now removes it on such a page.
+
 ## Verification
 `formation-scan-thread.spec.ts` failed on the build before the change (no product was sent to a worker).
 The test for an account that is selected before the page arrives also failed before the repair. `precheck.sh`: 7057 of 7058 e2e tests passed, 0 failed, 1 flaky (ANA-27, `chart-workspace.spec.ts:897`, passed on the retry).

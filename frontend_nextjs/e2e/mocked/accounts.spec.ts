@@ -358,6 +358,35 @@ test.describe('ACC Konten', () => {
     await expect(page.getByTestId('account-picker')).toHaveCount(0);
   });
 
+  test('Ein wartendes Konto verfällt auf einer Seite ohne Kontowahl und geht später nicht von selbst auf', { tag: '@ACC-15' }, async ({ page, worker }) => {
+    void worker;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(/\/stats[^/]*_rsc/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/chart');
+    const nav = page.getByTestId('app-nav');
+    await nav.getByRole('link', { name: msg('nav.stats'), exact: true }).click();
+    const live = page.getByTestId('account-picker-card').filter({ hasText: 'E2E Live' });
+    await live.click();
+    await expect(live).toHaveAttribute('aria-busy', 'true');
+    await nav.getByRole('button', { name: msg('nav.tools') }).click();
+    await page.getByTestId('nav-tool-grid-risk').click();
+    await expect(page).toHaveURL(/\/tools\/grid-risk/);
+    await expect(page.getByTestId('account-picker')).toHaveCount(0);
+    release();
+    await nav.getByRole('link', { name: msg('nav.chart'), exact: true }).click();
+    await expect(page).toHaveURL(/\/chart/);
+    // Der alte Fehler öffnete das Konto erst nach dem Einhängen: kurz warten, dann muss die Wahl noch dastehen
+    await page.waitForTimeout(500);
+    await expect(live).toBeVisible();
+    await expect(live).not.toHaveAttribute('aria-busy', 'true');
+    await expect(page).toHaveURL(/\/chart$/);
+  });
+
   test('Bis die Kontoliste da ist, zeigen die Seiten nur „lädt“ und keine Leisten', { tag: '@ACC-15' }, async ({ page, worker }) => {
     void worker;
     let release = () => {};

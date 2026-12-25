@@ -1,8 +1,9 @@
 'use client';
 
-import { createContext, useCallback, useContext, useMemo, useState, useTransition, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
-import type { NavHref } from '@/lib/navPages';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useTransition, type ReactNode } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { isNavPage, NAV_PAGES, type NavHref } from '@/lib/navPages';
+import { useAccountStore } from '@/store/useAccountStore';
 
 interface NavProgressValue {
   /** Angeklickte Menüseite, bis sie da ist; sonst null */
@@ -24,6 +25,11 @@ export function NavProgress({ children }: { children: ReactNode }) {
     setRequested(href);
     startTransition(() => router.push(href));
   }, [router]);
+  // Eine Seite ohne Kontowahl (Werkzeuge, Benutzer): das wartende Konto verfällt, sonst ginge es beim nächsten Besuch einer Menüseite ohne Klick auf
+  const pathname = usePathname();
+  useEffect(() => {
+    if (!NAV_PAGES.some((p) => isNavPage(p.href, pathname))) useAccountStore.setState({ waitingAccount: null });
+  }, [pathname]);
   const pendingPage = isPending ? requested : null;
   const value = useMemo(() => ({ pendingPage, go }), [pendingPage, go]);
   return <NavProgressContext.Provider value={value}>{children}</NavProgressContext.Provider>;
