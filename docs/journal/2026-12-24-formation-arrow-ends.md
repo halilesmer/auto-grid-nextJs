@@ -2,8 +2,8 @@
 date: 2026-12-24
 author: Claude
 type: feature
-status: open
-pr: []
+status: done
+pr: [913]
 features: [FRM-88, FRM-49, FRM-71, FRM-44]
 areas: [frontend]
 ---
@@ -39,3 +39,4 @@ The points of the structure (X, A, B, C, D, LS, K, RS, H1, LOW) stay circles. So
 - An added formation with D had two rings at the same point, one of the path and one pale. A second arrow there would cover the first, so only the path has the head.
 - The price of a double top comes from below, so the short arrow does too. The name "H2?" and the note stand on the other side.
 - For a new arrow, use `slantTo`. Do not calculate a tip in the component.
+- A new page test that waits for `data-scan-ms` must be in one list of `e2e/fixtures/scan-heavy.ts` (SYS-22). Measure it before the full precheck; the miss cost one full run. Measured here: 64–110 ms, light list.
