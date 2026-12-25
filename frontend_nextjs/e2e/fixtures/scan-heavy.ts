@@ -34,6 +34,7 @@ export const SCAN_HEAVY_SPECS: readonly string[] = [
 export const SCAN_LIGHT_SPECS: readonly string[] = [
   'formation-2618-goal.spec.ts', // 1218-A6: one H4 fixture, one UI test
   'formation-lib-goal.spec.ts', // 1222-A3: one H4 fixture per test, two tests
+  'formation-arrow-ends.spec.ts', // 1224-A20: one H4 fixture per test, 0.06–0.11 s on the Mac, one worker (2026-12-25)
   'chart-formation-strip.spec.ts', // 1216-A12: one H4 fixture, one UI test
   'chart-formation-eye.spec.ts', // 1215-A1: small fixtures, one per test
   'chart-formation-more.spec.ts',

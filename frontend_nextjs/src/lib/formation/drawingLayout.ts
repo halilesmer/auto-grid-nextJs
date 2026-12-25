@@ -15,6 +15,8 @@ export type Prim =
   | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; tone: Tone; role: FormationLineRole; dashed?: boolean; width?: number; dotted?: boolean }
   | { kind: 'rect'; x: number; y: number; w: number; h: number; tone: Tone; role?: FormationLineRole; dashed?: boolean; /** Nur hafte Fläche, ohne Rand (Boyama zwischen Giriş, Stop und Hedef) */ fillOnly?: boolean }
   | { kind: 'circle'; x: number; y: number; r: number; tone: Tone; open?: boolean; /** D? halkası: tıklanınca işaret menüsü açılır */ ring?: boolean }
+  /** Pfeilspitze am Ende einer Linie zu Ziel oder Einstieg (1224-A20): `x`, `y` = Spitze, `angle` = Richtung der Linie */
+  | { kind: 'head'; x: number; y: number; angle: number; tone: Tone }
   | { kind: 'text'; x: number; y: number; text: string; tone: Tone; anchor?: 'start' | 'end'; bold?: boolean };
 
 export interface DrawingGroup {
@@ -46,6 +48,8 @@ export interface LayoutInput {
   opts?: EntrySettings;
   /** Laufender Preis (nur ohne `asOf`): Beginn des Pfeils bei `opts.from === 'live'`, also auch die Lage des Rings (1208-A3.4) */
   live?: number | null;
+  /** Per Auge hinzugefügte Formation (1215-A1): ohne Abstandspfeil, der Weg zum „D?“ trägt darum selbst die Pfeilspitze (1224-A20.14) */
+  added?: boolean;
 }
 
 /** Zonen im RSI-Pane: ihre „Preise“ sind RSI-Werte */
@@ -102,6 +106,15 @@ export function openTargetOf(c: Candidate, form: ScanFormation): { target: numbe
   return target === undefined || target === null ? null : { target };
 }
 
+/**
+ * Legendenzeile zum Ziel: Zielpfeil vom Kurs (offener Handel; 2618 und Libra immer, 1218-A6.5), Messpfeil vom letzten Punkt (Trendfortsetzung und Kopf-Schulter
+ * ohne offenen Handel, 1224-A20.10/.11), sonst Zielpunkt und letzte Strecke.
+ */
+export function targetLegendOf(c: Candidate, form: ScanFormation): 'goalArrow' | 'measureArrow' | 'target' {
+  if (openTargetOf(c, form) || form === '2618' || form === 'LIB') return 'goalArrow';
+  return form === 'TDF' || form === 'OBO' ? 'measureArrow' : 'target';
+}
+
 /** Der Ring des Zielpfeils steht so viele Kerzen rechts der letzten Kerze (1218-A6.5) */
 export const GOAL_AHEAD_BARS = 5;
 
@@ -123,8 +136,36 @@ export function goalSpot(i: { width: number; lastBar: { time: number }; barSec: 
   return { sx, sy, gx: Math.max(sx, Math.min(ahead, i.width - 8)), gy };
 }
 
-/** Neigung des Abstandspfeils (1208-A3.4): waagerechter Weg = 30 % des senkrechten */
+/** Neigung jedes Pfeils (1208-A3.4, für alle Pfeile der Formationen seit 1224-A20.17): er lehnt nach rechts, waagerechter Weg = 30 % des senkrechten. Kein Pfeil steht senkrecht */
 export const ARROW_SLANT = 0.3;
+
+/** Länge einer Pfeilspitze (px); der Abstandspfeil rechnet sie aus seiner Strichdicke (2 px = 10 px) */
+export const HEAD_PX = 10;
+/** Senkrechter Weg eines kurzen Pfeils, der nur die Stelle des Einstiegs zeigt (px) */
+export const SHORT_ARROW_PX = 34;
+
+export interface ArrowLine { x1: number; y1: number; x2: number; y2: number }
+
+/** Schräger Pfeil von Höhe `fromY` genau auf (`tx`, `ty`), Neigung `ARROW_SLANT` */
+export const slantTo = (tx: number, ty: number, fromY: number): ArrowLine => ({ x1: tx - ARROW_SLANT * Math.abs(ty - fromY), y1: fromY, x2: tx, y2: ty });
+
+/** Ecken der Pfeilspitze als `points` eines Polygons: Spitze bei (`x`, `y`), Richtung `angle` */
+export const headPoints = (x: number, y: number, angle: number, size = HEAD_PX): string =>
+  `${x},${y} ${[-0.45, 0.45].map((d) => `${x - size * Math.cos(angle + d)},${y - size * Math.sin(angle + d)}`).join(' ')}`;
+
+/** Die Linie eines Pfeils endet in der Spitze, nicht davor heraus: Endpunkt um 80 % der Spitze zurück (nie hinter den Anfang) */
+export function shaftOf(a: ArrowLine, size = HEAD_PX): ArrowLine {
+  const len = Math.hypot(a.x2 - a.x1, a.y2 - a.y1);
+  const k = len === 0 ? 0 : Math.max(0, 1 - (size * 0.8) / len);
+  return { ...a, x2: a.x1 + (a.x2 - a.x1) * k, y2: a.y1 + (a.y2 - a.y1) * k };
+}
+
+/** Bedingung „eine Kerze schließt jenseits von B“ der Harmoniken, die sie verlangen */
+const B_BREAK: Partial<Record<ScanFormation, string>> = { BUT: 'BUT-06', CRB: 'CRB-05', CYP: 'CYP-15' };
+
+/** Fehlt der B-Bruch? Dann geht der Abstandspfeil zu B und nicht zum „D?“ (Zustand `bBreak` in dArrow.ts) */
+export const waitsForB = (c: Candidate, form: ScanFormation): boolean =>
+  c.points.B !== undefined && B_BREAK[form] !== undefined && c.checks.find((k) => k.id === B_BREAK[form])?.state === 'unmet';
 
 export interface RingSpotInput {
   candidate: Candidate;
@@ -198,11 +239,28 @@ export function ringSpot(input: RingSpotInput): RingSpot | null {
   return spot ? { x: spot.x, y: spot.y, price, fromY, fromPrice, fromX, lastX: lx0, pending: final } : null;
 }
 
+type LineLook = Omit<Extract<Prim, { kind: 'line' }>, 'kind' | keyof ArrowLine>;
+
+/** Gestrichelter Weg zum erwarteten Endpunkt */
+const EXPECTED: LineLook = { tone: 'side', role: 'expected', dashed: true, width: 2 };
+
+/** Linie mit Pfeilspitze am Ende */
+const arrowTo = (a: ArrowLine, look: LineLook, tone: Tone): Prim[] => [
+  { kind: 'line', ...shaftOf(a), ...look },
+  { kind: 'head', x: a.x2, y: a.y2, angle: Math.atan2(a.y2 - a.y1, a.x2 - a.x1), tone },
+];
+
 const pointName = (c: Candidate, time: number, price: number): string | null =>
   Object.entries(c.points).find(([, a]) => a.time === time && a.price === price)?.[0] ?? null;
 
+/** Beginn (Höhe) des kurzen Pfeils auf den Einstieg: er kommt von der Seite des Kurses; ist die Zone schon berührt, von der Seite, von der der Kurs in sie lief (Verkauf: von unten) */
+export function shortFromY(spot: RingSpot, side: Candidate['side']): number {
+  const fromBelow = spot.pending?.waiting ? side === 'sell' : spot.fromY > spot.y;
+  return spot.y + (fromBelow ? SHORT_ARROW_PX : -SHORT_ARROW_PX);
+}
+
 export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
-  const { candidate, form, width, lastBar, barSec, stack, x, y, yRsi, text, fmt, opts, live } = input;
+  const { candidate, form, width, lastBar, barSec, stack, x, y, yRsi, text, fmt, opts, live, added = false } = input;
   const spot = barSec ? ringSpot({ candidate, form, width, lastBar, barSec, x, y, opts, live }) : null;
   // D oku 1201-A1.5: Stop rot, Hedefe grün, Boyama; nur Formationen, deren Endpunkt D ist, und nur mit `opts`
   const dForm = FINAL_POINT[form] === 'D' && opts !== undefined;
@@ -354,7 +412,9 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
     const prims: Prim[] = [];
     switch (d.tool) {
       case 'zigzag': {
-        const path = goalShown && (d.id === 'Z-TDF-03' || d.id === 'Z-OBO-04') ? pts.slice(0, 3) : pts;
+        // Messlinie zum Ziel (TDF, OBO): ihr 4. Punkt ist das Ziel, kein Strukturpunkt
+        const measure = d.id === 'Z-TDF-03' || d.id === 'Z-OBO-04';
+        const path = measure ? pts.slice(0, 3) : pts;
         const ok = path.filter((p): p is typeof p & { px: number; py: number } => p.px !== null && p.py !== null);
         for (let i = 1; i < ok.length; i++) prims.push({ kind: 'line', x1: ok[i - 1].px, y1: ok[i - 1].py, x2: ok[i].px, y2: ok[i].py, tone: 'side', role: 'zigzag', width: 2.2 });
         const high = (i: number) => (i > 0 ? ok[i].py < ok[i - 1].py : ok.length > 1 && ok[0].py < ok[1].py);
@@ -364,6 +424,12 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
           if (name) prims.push({ kind: 'text', x: p.px - 4, y: p.py + (high(i) ? -9 : 17), text: name, tone: 'text', bold: true });
         });
         const last = ok[ok.length - 1];
+        // 1224-A20.10/.11: das letzte Stück geht schräg zum Zielpreis und endet dort in einer Pfeilspitze; bei offenem Handel steht der Zielpfeil dafür
+        const target = measure && !goalShown ? pts[3]?.py : null;
+        if (last && ok.length === 3 && target != null) {
+          const tx = Math.max(last.px, Math.min(width - 8, last.px + ARROW_SLANT * Math.abs(target - last.py)));
+          prims.push(...arrowTo({ x1: last.px, y1: last.py, x2: tx, y2: target }, { tone: 'side', role: 'zigzag', width: 2.2 }, 'target'));
+        }
         // Ziel des offenen Weges: der noch nicht erreichte Endpunkt, sonst die letzte Kerze
         const lx = final ? x(final.time) : x(lastBar.time);
         const ly = final ? y(final.price) : y(lastBar.close);
@@ -376,10 +442,10 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
           const hx = x(held.time);
           const hy = y(held.price);
           if (last && hx !== null && hy !== null && !ok.some((p) => p.a.time === held.time)) {
-            // Der Strich geht nur von einem gemessenen Punkt aus (nicht von einer Zielprojektion wie beim Mast der Trendfortsetzung)
-            if (pointName(candidate, last.a.time, last.a.price)) prims.push({ kind: 'line', x1: last.px, y1: last.py, x2: hx, y2: hy, tone: 'side', role: 'zigzag', width: 2.2 });
+            // Der Strich geht nur von einem gemessenen Punkt aus; die Messlinie zum Ziel (Mast der Trendfortsetzung) ist kein Weg des Kurses
+            if (!measure && pointName(candidate, last.a.time, last.a.price)) prims.push({ kind: 'line', x1: last.px, y1: last.py, x2: hx, y2: hy, tone: 'side', role: 'zigzag', width: 2.2 });
             prims.push({ kind: 'circle', x: hx, y: hy, r: 4, tone: 'text' });
-            prims.push({ kind: 'text', x: hx - 4, y: hy + (hy > last.py ? 17 : -9), text: FINAL_POINT[form], tone: 'text', bold: true });
+            prims.push({ kind: 'text', x: hx - 4, y: hy + (hy > (target ?? last.py) ? 17 : -9), text: FINAL_POINT[form], tone: 'text', bold: true });
           }
           return prims;
         }
@@ -389,8 +455,13 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
         const ey = exp ? y(exp.price) : null;
         if (forming && last && exp && ex !== null && ey !== null) {
           const dx = spot ? spot.x : Math.min(width - 8, Math.max(ex, last.px));
-          prims.push({ kind: 'line', x1: last.px, y1: last.py, x2: dx, y2: ey, tone: 'side', role: 'expected', dashed: true, width: 2 });
-          prims.push({ kind: 'circle', x: dx, y: ey, r: 5, tone: 'side', open: true, ring: true });
+          const way = { x1: last.px, y1: last.py, x2: dx, y2: ey };
+          // Ring, wenn der Abstandspfeil dort ankommt; sonst (Pfeil geht zu B, oder hinzugefügte Formation ohne Pfeil) endet der Weg selbst in der Spitze (1224-A20.12/.14)
+          if (added || waitsForB(candidate, form)) prims.push(...arrowTo(way, EXPECTED, 'side'));
+          else {
+            prims.push({ kind: 'line', ...way, ...EXPECTED });
+            prims.push({ kind: 'circle', x: dx, y: ey, r: 5, tone: 'side', open: true, ring: true });
+          }
           // Name unter/über dem Ring, Preis auf der anderen Seite am rechten Rand; nahe am Rand steht der Name links vom Ring
           const below = ey > last.py;
           const edge = dx > width - 40;
@@ -409,11 +480,11 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
           }
         } else if (forming && last && spot?.pending) {
           // 1208-A3: Ring und „B?“ am Einstieg zeichnet der Abstandspfeil; bei Kopf-Schulter bleibt der Weg von der rechten Schulter zum Kurs
-          if (form === 'OBO' && lx !== null && ly !== null) prims.push({ kind: 'line', x1: last.px, y1: last.py, x2: lx, y2: ly, tone: 'side', role: 'expected', dashed: true, width: 2 });
+          if (form === 'OBO' && lx !== null && ly !== null) prims.push({ kind: 'line', x1: last.px, y1: last.py, x2: lx, y2: ly, ...EXPECTED });
         } else if (forming && last && ly !== null) {
           if (lx !== null) {
-            prims.push({ kind: 'line', x1: last.px, y1: last.py, x2: lx, y2: ly, tone: 'side', role: 'expected', dashed: true, width: 2 });
-            prims.push({ kind: 'circle', x: lx, y: ly, r: 5, tone: 'side', open: true });
+            // 1224-A20.15
+            prims.push(...arrowTo({ x1: last.px, y1: last.py, x2: lx, y2: ly }, EXPECTED, 'side'));
             prims.push({ kind: 'text', x: lx - 4, y: ly + (ly > last.py ? 17 : -9), text: `${FINAL_POINT[form]}?`, tone: 'side', bold: true });
           }
         }
@@ -610,8 +681,10 @@ export interface DLayout {
   badges: DBadge[];
   /** Abzeichen der Formation, die in der Karte des Durum etiketi steht (`cardId`, 1216-A6): kein eigenes Abzeichen, nur Name und Stand für die Kopfzeile */
   head: DBadge | null;
-  /** Blasse Ringe der nicht gewählten Formationen */
+  /** Blasse Ringe am gebildeten D der nicht gewählten Formationen */
   rings: { id: string; x: number; y: number }[];
+  /** Blasse Pfeile zum erwarteten Einstieg der nicht gewählten Formationen ohne D (1224-A20.14); bei den übrigen trägt der Weg zum „D?“ die Spitze */
+  arrows: ({ id: string } & ArrowLine)[];
   bands: DBand[];
 }
 
@@ -654,7 +727,7 @@ export function layoutExpectedD(input: DLayoutInput): DLayout {
   const found = items.flatMap((it) => {
     const c = it.candidate;
     const name = text(`formation.form.${it.form}`);
-    let at: { price: number; x: number; y: number; below: boolean; space: number } | null = null;
+    let at: { price: number; x: number; y: number; below: boolean; space: number; fromY?: number } | null = null;
     let status: DBadge['status'] = 'forming';
     if (c.verdict === 'forming') {
       // Ring wie beim Pfeil (`ringSpot`); Formationen ohne D: das Abzeichen sitzt hinter dem Ring, vom Kurs aus gesehen
@@ -662,7 +735,8 @@ export function layoutExpectedD(input: DLayoutInput): DLayout {
       const pending = spot?.pending;
       const noted = pending ? pending.how === 'close' || pending.waiting !== null : false;
       if (spot && (pending || expectedD(c, it.form, { time: lastTime, step: barSec }))) {
-        at = { price: spot.price, x: spot.x, y: spot.y, below: pending ? spot.y >= spot.fromY : c.side === 'buy', space: noted ? NOTE_SPACE : D_LETTER_SPACE };
+        const fromY = shortFromY(spot, c.side);
+        at = { price: spot.price, x: spot.x, y: spot.y, fromY, below: pending ? spot.y >= fromY : c.side === 'buy', space: noted ? NOTE_SPACE : D_LETTER_SPACE };
       }
     } else if (c.verdict === 'valid' && c.points.D) {
       status = 'valid';
@@ -696,7 +770,9 @@ export function layoutExpectedD(input: DLayoutInput): DLayout {
     }
     return { id: f.id, selected: f.selected, status: f.status, x: f.x, y: f.y, label: f.label, bx, by, w: f.w, h: BADGE_H };
   });
-  const rings = found.filter((f) => !f.selected).map((f) => ({ id: f.id, x: f.x, y: f.y }));
+  const rest = found.filter((f) => !f.selected);
+  const rings = rest.filter((f) => f.status === 'valid').map((f) => ({ id: f.id, x: f.x, y: f.y }));
+  const arrows = rest.flatMap((f) => (f.status === 'forming' && !f.hasD && f.fromY !== undefined ? [{ id: f.id, ...slantTo(f.x, f.y, f.fromY) }] : []));
 
   const bands: DBand[] = [];
   if (atr !== null && atr > 0) {
@@ -724,5 +800,5 @@ export function layoutExpectedD(input: DLayoutInput): DLayout {
     flush();
   }
   const head: DBadge | null = cardFound ? { id: cardFound.id, selected: true, status: cardFound.status, x: cardFound.x, y: cardFound.y, label: cardFound.label, bx: 0, by: 0, w: cardFound.w, h: BADGE_H } : null;
-  return { badges, head, rings, bands };
+  return { badges, head, rings, arrows, bands };
 }

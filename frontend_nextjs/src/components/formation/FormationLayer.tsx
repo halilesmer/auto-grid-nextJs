@@ -10,7 +10,7 @@ import { ruleText } from '@/lib/formation/ruleTexts';
 import { tradeAxisLevels } from '@/lib/formation/axisLevels';
 import { pipOf } from '@/lib/formation/xabcd';
 import { Tooltip } from '@/components/ui/tooltip';
-import { layoutDrawings, layoutExpectedD, type DLayout, type DrawingGroup, type Prim, type Tone } from '@/lib/formation/drawingLayout';
+import { HEAD_PX, headPoints, layoutDrawings, layoutExpectedD, shaftOf, slantTo, type ArrowLine, type DLayout, type DrawingGroup, type Prim, type Tone } from '@/lib/formation/drawingLayout';
 import type { PillInfo } from '@/lib/formation/enteredTrade';
 import { UPPER_TIMEFRAME, type ScanHit } from '@/lib/formation/scan';
 import type { ContextTimeframe } from '@/lib/formation/params';
@@ -120,6 +120,8 @@ function PrimView({ prim, side, style, onMenu, toolActive, marked = false }: { p
     }
     case 'circle':
       return <circle cx={prim.x} cy={prim.y} r={prim.r} fill={prim.open ? 'none' : color} stroke={color} strokeWidth={2} />;
+    case 'head':
+      return <polygon points={headPoints(prim.x, prim.y, prim.angle)} fill={color} data-arrow-head={prim.tone} />;
     case 'text':
       return (
         <text
@@ -140,6 +142,17 @@ function PrimView({ prim, side, style, onMenu, toolActive, marked = false }: { p
   }
 }
 
+
+/** Pfeil aus Linie und Spitze (1224-A20); die Spitze liegt genau auf (`x2`, `y2`) */
+function ArrowMark({ line, color, width = 2, dash, size = HEAD_PX, ...rest }: { line: ArrowLine; color: string; width?: number; dash?: string; size?: number } & Omit<React.SVGProps<SVGGElement>, 'width'>) {
+  const s = shaftOf(line, size);
+  return (
+    <g {...rest}>
+      <line {...s} stroke={color} strokeWidth={width} strokeDasharray={dash} strokeLinecap="round" />
+      <polygon points={headPoints(line.x2, line.y2, Math.atan2(line.y2 - line.y1, line.x2 - line.x1), size)} fill={color} />
+    </g>
+  );
+}
 
 /** Abstand von `p` zur nächsten klickbaren Formationslinie (Overlay-Koordinaten = Pane-Pixel) */
 function lineDistance(root: Element, p: { x: number; y: number }): number {
@@ -162,6 +175,12 @@ function LevelPath({ level, ...props }: { level: NonNullable<DArrowModel['level'
   const attrs = props as React.SVGProps<SVGPolylineElement> & React.SVGProps<SVGLineElement>;
   if (level.mid) return <polyline points={`${level.x1},${level.y1} ${level.mid.x},${level.mid.y} ${level.x2},${level.y2}`} fill="none" {...(attrs as React.SVGProps<SVGPolylineElement>)} />;
   return <line x1={level.x1} x2={level.x2} y1={level.y} y2={level.y} {...(attrs as React.SVGProps<SVGLineElement>)} />;
+}
+
+/** Bağ der Karte zur Linie: schräg wie jeder Pfeil (1224-A20.16), sein Anfang bleibt aber am geraden Rand der Karte (`cardX`: linke Kante) */
+function leaderLine(leader: { x: number; y1: number; y2: number }, cardX: number): ArrowLine {
+  const line = slantTo(leader.x, leader.y2, leader.y1);
+  return { ...line, x1: Math.max(line.x1, Math.min(leader.x, cardX + CARD_R)) };
 }
 
 /** D-Pfeil (1124-F2, D oku 1201-A1): Giriş çizgisi, uzaklık oku, durum etiketi (ya da bugünkü kutu), Grund bei Ungültig; der Hover nennt Bedingungen und Rest */
@@ -224,8 +243,7 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, h
           <text x={reason.x2} y={reason.lineY + (reason.dir > 0 ? 14 : -6)} textAnchor="end" fontSize={11} fontWeight={600} fill="var(--danger)" {...halo}>{reason.lineLabel}</text>
           {reason.arrow && reason.arrowLabel && (
             <g data-testid="formation-d-reason-arrow">
-              <line x1={reason.arrow.x} x2={reason.arrow.x} y1={reason.arrow.y1} y2={reason.arrow.y2 - reason.dir * 6} stroke="var(--danger)" strokeWidth={1.8} strokeLinecap="round" />
-              <polygon points={`${reason.arrow.x},${reason.arrow.y2} ${reason.arrow.x - 4},${reason.arrow.y2 - reason.dir * 9} ${reason.arrow.x + 4},${reason.arrow.y2 - reason.dir * 9}`} fill="var(--danger)" />
+              <ArrowMark line={{ x1: reason.arrow.x, y1: reason.arrow.y1, x2: reason.arrow.x2, y2: reason.arrow.y2 }} color="var(--danger)" width={1.8} />
               <text x={reason.arrowLabel.x} y={reason.arrowLabel.y} textAnchor="end" fontSize={11} fontWeight={700} fill="var(--danger)" {...halo}>{reason.arrowLabel.text}</text>
             </g>
           )}
@@ -235,7 +253,9 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, h
       )}
       {marker && (
         <g data-testid="formation-d-marker" data-label={marker.label} data-x={Math.round(marker.x)} data-y={Math.round(marker.y)}>
-          <circle cx={marker.x} cy={marker.y} r={5} fill="none" stroke={SIDE_COLOR[model.side]} strokeWidth={2} />
+          {marker.arrow
+            ? <ArrowMark line={marker.arrow} color={SIDE_COLOR[model.side]} data-testid="formation-d-marker-arrow" />
+            : <circle cx={marker.x} cy={marker.y} r={5} fill="none" stroke={SIDE_COLOR[model.side]} strokeWidth={2} />}
           <text x={marker.x} y={marker.labelY} textAnchor={marker.anchor} fontSize={13} fontWeight={600} fill={SIDE_COLOR[model.side]} {...halo}>{marker.label}</text>
           {marker.note && <text data-testid="formation-d-note" x={marker.x} y={marker.noteY} textAnchor={marker.anchor} fontSize={11} fontWeight={600} fill="var(--foreground)" {...halo}>{marker.note}</text>}
         </g>
@@ -250,12 +270,10 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, h
         const a = Math.atan2(arrow.y2 - arrow.y1, arrow.x2 - arrow.x1);
         // Die Spitze wächst mit der Strichdicke (2 px = 10 px)
         const head = 6 + 2 * dist.width;
-        const p1 = [arrow.x2 - head * Math.cos(a - 0.45), arrow.y2 - head * Math.sin(a - 0.45)];
-        const p2 = [arrow.x2 - head * Math.cos(a + 0.45), arrow.y2 - head * Math.sin(a + 0.45)];
         return (
           <g data-testid="formation-d-arrow-line" data-x1={Math.round(arrow.x1)} data-y1={Math.round(arrow.y1)} data-x2={Math.round(arrow.x2)} data-y2={Math.round(arrow.y2)} data-head={head} data-color={arrowColor} opacity={model.veto ? 0.55 : undefined}>
             <line x1={arrow.x1} y1={arrow.y1} x2={arrow.x2 - Math.cos(a) * head * 0.8} y2={arrow.y2 - Math.sin(a) * head * 0.8} stroke={arrowColor} strokeWidth={dist.width} strokeDasharray={arrowDash} strokeLinecap="round" className={arrowDash && !model.veto ? 'd-arrow-flow' : undefined} />
-            <polygon points={`${arrow.x2},${arrow.y2} ${p1.join(',')} ${p2.join(',')}`} fill={arrowColor} />
+            <polygon points={headPoints(arrow.x2, arrow.y2, a, head)} fill={arrowColor} />
             {arrowLabel && <text data-testid="formation-d-arrow-pips" x={arrowLabel.x} y={arrowLabel.y} textAnchor="end" fontSize={11} fontWeight={700} fill={arrowColor} {...halo}>{arrowLabel.text}</text>}
             <line x1={arrow.x1} y1={arrow.y1} x2={arrow.x2} y2={arrow.y2} stroke="transparent" strokeWidth={14} style={hitStyle} data-testid="distance-hit" onWheel={forwardWheel} onContextMenu={e => onMenu('context', e, 'distance')} onDoubleClick={e => onMenu('double', e, 'distance')} />
           </g>
@@ -292,8 +310,7 @@ function DArrowView({ model, aria, opts, style, onMenu, toolActive, onDrawing, h
           <g data-testid="formation-d-tag" data-main={tag.main} data-sub={tag.sub} data-pulse={tag.pulse ? 'true' : 'false'} data-shift={Math.round(at.shift)} data-dy={Math.round(at.offset.dy)} data-below={at.below ? 'true' : 'false'} opacity={tag.faint ? 0.7 : 1} className={tag.pulse ? 'motion-safe:animate-pulse' : undefined}>
             {leader && (
               <g data-testid="formation-d-tag-leader" data-x={Math.round(leader.x)} data-y={Math.round(leader.y2)} style={{ pointerEvents: 'none' }}>
-                <line x1={leader.x} x2={leader.x} y1={leader.y1} y2={leader.y2} stroke={tag.border} strokeWidth={1.2} strokeDasharray="3 3" />
-                <circle cx={leader.x} cy={leader.y2} r={3.5} fill={tag.border} stroke="var(--card)" strokeWidth={1.5} />
+                <ArrowMark line={leaderLine(leader, at.x)} color={tag.border} width={1.2} dash="3 3" size={7} />
               </g>
             )}
             <g
@@ -425,7 +442,7 @@ const K_TIP_DELAY_MS = 2000;
 /** Ab diesem Weg ist ein Druck auf das Abzeichen ein Ziehen und kein Klick (1208-A3.5) */
 const DRAG_THRESHOLD_PX = 4;
 
-const NO_D: DLayout = { badges: [], head: null, rings: [], bands: [] };
+const NO_D: DLayout = { badges: [], head: null, rings: [], arrows: [], bands: [] };
 const NO_HITS: readonly ScanHit[] = [];
 
 /** 1216-A2.1, 1216-A6.5: echte Breite einer 11-px-Schrift für `separateLabels`, die Karte und die Abzeichen; die Zeichenschätzung ist bewusst großzügig und ließe die Niveau-Schrift rechts der Pille zu selten passen */
@@ -588,7 +605,8 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
         textW: measure,
       });
       const stack = d.badges.length > 1 ? { left: Math.min(...d.badges.map((b) => b.bx)), top: Math.min(...d.badges.map((b) => b.by)), bottom: Math.max(...d.badges.map((b) => b.by + b.h)) } : null;
-      const drawingsOf = (h: ScanHit) => layoutDrawings({
+      const drawingsOf = (h: ScanHit, added = false) => layoutDrawings({
+        added,
         candidate: h.candidate,
         form: h.form,
         width,
@@ -609,7 +627,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       const groups = shown ? drawingsOf(shown) : [];
       const extras = others
         .filter((o) => o.tf === tf && o.candidate !== shown?.candidate)
-        .map((o) => ({ id: `${o.form}-${o.tf}`, side: o.candidate.side, groups: drawingsOf(o) }));
+        .map((o) => ({ id: `${o.form}-${o.tf}`, side: o.candidate.side, groups: drawingsOf(o, true) }));
       onPriceBottom(top);
       // Ende der letzten Kerze: halbe Kerzenbreite hinter ihrer Mitte (der logische Index zählt Kerzen und Leerstellen)
       const lastX = chart.timeScale().logicalToCoordinate((points.length - 1) as never);
@@ -784,6 +802,9 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       ))}
       {overlay.d.rings.map((r) => (
         <circle key={`ring-${r.id}`} data-testid="formation-d-ring" cx={r.x} cy={r.y} r={5} fill="none" stroke="var(--muted-foreground)" strokeWidth={2} opacity={0.55} />
+      ))}
+      {overlay.d.arrows.map((a) => (
+        <ArrowMark key={`arrow-${a.id}`} data-testid="formation-d-arrow-added" data-id={a.id} line={a} color="var(--muted-foreground)" opacity={0.55} />
       ))}
       {overlay.d.badges.map((b) => {
         const color = b.status === 'valid' ? 'var(--success)' : 'var(--warning)';
