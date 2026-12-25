@@ -35,7 +35,7 @@ logging.getLogger("uvicorn.access").addFilter(_NoisyEndpointFilter())
 for _logger_name in ("uvicorn.access", "uvicorn.error"):
     logging.getLogger(_logger_name).addFilter(_RedactApiKeyFilter())
 
-app = FastAPI(title="Auto Grid Bot API")
+app = FastAPI(title="ChartFo API")
 
 
 @app.on_event("startup")

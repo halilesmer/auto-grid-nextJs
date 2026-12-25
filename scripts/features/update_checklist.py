@@ -215,7 +215,7 @@ def render(cats: list[dict], results: dict, manual: dict) -> str:
     known = sum(1 for _, f in iter_features(cats) if f.get("bekannter_fehler"))
 
     lines = [
-        "# Auto Grid – Funktions-Checkliste",
+        "# ChartFo – Funktions-Checkliste",
         "",
         "> Automatisch erzeugt aus [`features.yaml`](features.yaml) – **nicht von Hand bearbeiten**.",
         "> Aktualisieren: `scripts/features/run.sh` (oder in Claude Code `/feature-test`).",

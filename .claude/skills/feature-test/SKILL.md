@@ -1,9 +1,9 @@
 ---
 name: feature-test
-description: Run and maintain the Auto Grid feature tests and the feature checklist (docs/features/FEATURES.md). Use when the user types /feature-test, asks to test one feature or a category ("teste ENG-05", "teste ZON", "alle Tests", "Live-Tests"), wants the checklist updated or the next open feature, records a manual test result ("ENG-13 bestanden"), or adds/changes a feature that needs a catalog entry and a test.
+description: Run and maintain the ChartFo feature tests and the feature checklist (docs/features/FEATURES.md). Use when the user types /feature-test, asks to test one feature or a category ("teste ENG-05", "teste ZON", "alle Tests", "Live-Tests"), wants the checklist updated or the next open feature, records a manual test result ("ENG-13 bestanden"), or adds/changes a feature that needs a catalog entry and a test.
 ---
 
-# Auto Grid feature tests
+# ChartFo feature tests
 
 The feature catalog `docs/features/features.yaml` is the single source of truth: 72 features in 11
 categories (SYS, ACC, SET, SYM, ZON, BOT, ENG, MET, LOG, UPD, UI), listed in test order. Every test

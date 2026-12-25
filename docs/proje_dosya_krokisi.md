@@ -1,4 +1,4 @@
-# 🤖 Algoritmik Ticaret Botu (Grid Robot) Sistem Dokümantasyonu
+# 🤖 ChartFo (Algoritmik Ticaret Botu) Sistem Dokümantasyonu
 
 Bu sistem, **Next.js 14+ (React/TypeScript)** frontend ve **Python FastAPI** worker (MT5 entegrasyonlu) mimarisinden oluşan bir **Algoritmik Ticaret (Algorithmic Trading) Botu** monorepo'sudur. Çoklu hesap, WebSocket tabanlı real-time iletişim ve dinamik state yönetimi desteklenmektedir.
 

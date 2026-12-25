@@ -1,9 +1,9 @@
 ---
 name: ui-design
-description: Design and UI rules for the Auto Grid frontend (frontend_nextjs). Use whenever you create or change a visible part of the web UI — a new component, page, dialog, form field, button, metric tile, zone card, chart overlay, layout or styling/Tailwind change — or when the user asks to make the UI look better, cleaner or more consistent ("Design verbessern", "UI aufräumen", "sieht komisch aus"). Takes precedence over generic design skills (e.g. design-skills:design-elevation) for this repo.
+description: Design and UI rules for the ChartFo frontend (frontend_nextjs). Use whenever you create or change a visible part of the web UI — a new component, page, dialog, form field, button, metric tile, zone card, chart overlay, layout or styling/Tailwind change — or when the user asks to make the UI look better, cleaner or more consistent ("Design verbessern", "UI aufräumen", "sieht komisch aus"). Takes precedence over generic design skills (e.g. design-skills:design-elevation) for this repo.
 ---
 
-# Auto Grid UI design
+# ChartFo UI design
 
 **Step 0 — design first:** before any UI code change, propose the design as an Artifact and finish it with the user; edit code only after they approve it (`CLAUDE.md`, Conventions).
 

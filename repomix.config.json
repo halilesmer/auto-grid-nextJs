@@ -4,7 +4,7 @@
     "style": "xml",
     "showLineNumbers": true,
     "topFilesLength": 10,
-    "headerText": "Grid Robot: algorithmic grid-trading bot for MetaTrader 5 (Next.js frontend in frontend_nextjs/, FastAPI worker in worker_python/). Rules: CLAUDE.md and hooks/RULES.md. Architecture: docs/proje_dosya_krokisi.md. Review only what the question names. Give each finding as: severity | file:line | reason."
+    "headerText": "ChartFo: algorithmic grid-trading bot for MetaTrader 5 (Next.js frontend in frontend_nextjs/, FastAPI worker in worker_python/). Rules: CLAUDE.md and hooks/RULES.md. Architecture: docs/proje_dosya_krokisi.md. Review only what the question names. Give each finding as: severity | file:line | reason."
   },
   "ignore": {
     "useGitignore": true,

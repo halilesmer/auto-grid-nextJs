@@ -4,7 +4,7 @@ Guidance for Claude Code in this repository. Each rule has one home; this file h
 
 ## Project
 
-Grid Robot: an algorithmic grid-trading bot for MetaTrader 5. Monorepo with two packages:
+ChartFo: an algorithmic grid-trading bot for MetaTrader 5. Monorepo with two packages:
 
 - `frontend_nextjs/` – Next.js 16 (App Router), React 19, TypeScript, Tailwind v4, Zustand, lightweight-charts
 - `worker_python/` – FastAPI worker that talks to MT5 (the `MetaTrader5` package is Windows-only; the worker runs on a Windows VPS, exposed through a Cloudflare Tunnel)
