@@ -346,6 +346,9 @@ test('Die Taste „Koşullar“ oben schließt die offene Karte wieder; ein Tipp
   await page.getByTestId('formation-status-chip').click();
   await expect(card).toHaveCount(0);
   await page.getByTestId('formation-status-chip').click();
+  await expect(card).toBeVisible();
+  // quer: unter 640 px füllt das Fenster den Schirm, dort gibt es keinen Abdunkler zum Antippen
+  await page.setViewportSize({ width: 844, height: 390 });
   await card.getByTestId('frules-shortcut').click();
   await expect(page.getByTestId('modal-backdrop')).toBeVisible();
   await page.getByTestId('modal-backdrop').click({ position: { x: 5, y: 5 } });
