@@ -41,6 +41,7 @@ Production build, mocked worker, 6 alarm products with 3000 synthetic candles pe
 - `useLinkStatus` must be in a child of `Link`. A prefetched page skips the pending state; the test holds the `_rsc` answer of `/stats` to see it.
 - The heading must change with the click, not with the page. `NavTarget` writes the selected page to `useAccountStore.pendingPage` while `useLinkStatus` is pending. In a menu that closes with the click (phone, narrow window) the link goes away, thus the heading there changes only when the page is ready.
 - `setAccount` of a page calls `router.replace` for its own address. Next.js then cancels a page change that still loads. An account selected in this time waits in `useAccountStore.waitingAccount`; the picker of the new page opens it (found in the review).
+- The heading of the picker contains the page name ("Grafik için hesap seçin"). A test that finds the page title by `getByRole('heading', { name })` without `exact: true` can find two headings. The local run passed because of its timing, CI failed.
 
 ## Verification
 `formation-scan-thread.spec.ts` failed on the build before the change (no product was sent to a worker).

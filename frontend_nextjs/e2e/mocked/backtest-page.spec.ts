@@ -324,7 +324,7 @@ test.describe('BKT Backtest-Seite', () => {
   test('Backtest-Seite ohne Konto: Hinweis, kein Absturz', { tag: '@BKT-06' }, async ({ page, worker }) => {
     void worker;
     await page.goto('/backtest?tab=grid');
-    await expect(page.getByRole('heading', { name: msg('backtest.title') })).toBeVisible();
+    await expect(page.getByRole('heading', { name: msg('backtest.title'), exact: true })).toBeVisible();
   });
 });
 
