@@ -39,6 +39,7 @@ Step A18.2 of plan 1224-A18 (see `2026-12-24-mobile-chart-frame.md`): on a phone
 ## Verification
 - `chart-phone-menus.spec.ts` (@UI-39) measures the sheets at 360×740, 390×844, 844×390 and 375×553.
 - Phone screenshots compared with design B. Found and repaired: the side list of the chart settings ran over the footer in landscape; a tool group showed its title twice, with "▸"; "News" did not fill its column.
+- `chart-phone-menus.spec.ts` is in `SCAN_LIGHT_SPECS` (SYS-22): its formation search takes 0.1 s on the Mac with one worker.
 - Desktop (1440) and tablet (768) screenshots compared with the base commit: no difference from this change.
 - Three older phone tests changed because of the design: the card sheet covers the right rail (close with X), a tool submenu is a full-width sheet, the range panel is found by `data-phone-sheet`.
 
