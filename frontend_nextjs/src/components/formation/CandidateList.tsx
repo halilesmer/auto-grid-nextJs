@@ -3,8 +3,8 @@
 import { ArrowDown, ArrowUp, Check, Minus, X } from 'lucide-react';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useFormat, useT, type MessageKey } from '@/i18n';
-import type { PillInfo } from '@/lib/formation/enteredTrade';
-import { endedLabelOf, type EndedLabel } from '@/lib/formation/historyView';
+import { resultKindOfMark, type PillInfo } from '@/lib/formation/enteredTrade';
+import { endedLabelOf, type EndedLabel, type ResultKind } from '@/lib/formation/historyView';
 import { linkOfMark } from '@/lib/formation/mt5Match';
 import type { ScanHit } from '@/lib/formation/scan';
 import type { Verdict } from '@/lib/formation/types';
@@ -55,6 +55,17 @@ function EnteredPillBody({ info, hit, price }: { info: PillInfo; hit: ScanHit; p
   if (info.state === 'ask') return <VerdictPill verdict={hit.candidate.verdict} />;
   if (info.state === 'order') return <span data-testid="entered-pill-body" className={cn(cls, 'border-dashed border-foreground bg-card text-foreground')}>{mt5 ? t('entered.pill.mt5Order') : t('entered.pill.order', { price: price ?? '' })}</span>;
   if (info.state === 'in') return <span data-testid="entered-pill-body" className={cn(cls, 'border-foreground bg-foreground text-background')}>{mt5 ? t('entered.pill.mt5In') : t('entered.pill.in')}</span>;
+  if (info.state === 'done' && info.mark) {
+    // wie `EndedPill`: Zeichen und Wort, sobald die Suche das Ende kennt, steht dort dieselbe Marke
+    const kind = resultKindOfMark(info.mark) as ResultKind;
+    const Icon = ENDED_ICON[kind];
+    return (
+      <span data-testid="entered-pill-body" data-ended={kind} className={cn(cls, 'inline-flex items-center gap-1', kind === 'stop' ? 'border-danger/40 bg-danger/10 text-danger' : 'border-success/40 bg-success/10 text-success')}>
+        <Icon size={10} strokeWidth={3} aria-hidden="true" />
+        {t('entered.done', { result: t(`formation.hist.result.${kind}` as MessageKey) })}
+      </span>
+    );
+  }
   if (info.state === 'out') return <span data-testid="entered-pill-body" className={cn(cls, 'border-border bg-muted text-muted-foreground')}>{t('entered.result.exit')}</span>;
   return <span data-testid="entered-pill-body" className={cn(cls, 'border-warning/40 bg-warning/10 text-warning')}>{t('entered.pill.moved')}</span>;
 }
@@ -63,7 +74,7 @@ function EnteredPillBody({ info, hit, price }: { info: PillInfo; hit: ScanHit; p
 function EnteredPill({ info, hit, price, keys, onClick }: { info: PillInfo; hit: ScanHit; price: string | null; keys: { order: string; trade: string | null }; onClick: (rect: DOMRect) => void }) {
   const t = useT();
   const mt5 = useEnteredMt5Store((s) => linkOfMark(info.mark, s.links) !== null);
-  const hint = { ask: t('entered.pill.ask.hint'), order: t(mt5 ? 'entered.pill.mt5Order.hint' : 'entered.pill.order.hint'), in: t(mt5 ? 'entered.pill.mt5In.hint' : 'entered.pill.in.hint'), out: t('entered.pill.out.hint'), moved: t('entered.pill.moved.hint') }[info.state];
+  const hint = { ask: t('entered.pill.ask.hint'), order: t(mt5 ? 'entered.pill.mt5Order.hint' : 'entered.pill.order.hint'), in: t(mt5 ? 'entered.pill.mt5In.hint' : 'entered.pill.in.hint'), out: t('entered.pill.out.hint'), done: t('entered.pill.done.hint'), moved: t('entered.pill.moved.hint') }[info.state];
   return (
     <Tooltip content={hint} role="presentation">
       <button

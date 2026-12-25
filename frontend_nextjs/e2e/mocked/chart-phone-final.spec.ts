@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { parseFixture } from '../../src/lib/formation/fixture';
+import { translate } from '../../src/i18n/translate';
 import { chartReady, hideFormationDrawings } from '../fixtures/chart-ready';
 import { groupZones, makeZone } from '../fixtures/data';
 import { fixtureTrend, seedFixtureTrend } from '../fixtures/formation-trend';
@@ -143,7 +144,6 @@ for (const lang of ['tr', 'en', 'de'] as Lang[]) {
 test('Ein Blatt nimmt den Tastaturfokus und gibt ihn an seine Taste zurück', TAG, async ({ page, worker }) => {
   await open(page, worker);
   const inside = () => page.evaluate(() => !!document.activeElement?.closest('[data-phone-sheet]'));
-  const focused = (trigger: Locator) => trigger.evaluate((el) => document.activeElement === el);
   for (const trigger of [phoneButton(page, 'layers'), phoneButton(page, 'alarm'), page.getByTestId('chart-card-open'), page.getByTestId('formation-strip-button'), page.getByTestId('formation-asof'), page.getByTestId('phone-menu')]) {
     await trigger.tap();
     await expect(sheet(page)).toHaveCount(1);
@@ -292,4 +292,16 @@ test('Tasten aus: die Einstellungen eines Indikators erreicht man über den Lang
   await page.getByTestId('phone-toggle').tap();
   await page.getByTestId('workspace-indicator-values').locator('[data-system-row="rsi"] button').tap();
   await expect(sheet(page)).toContainText(msg('cw.indicatorSettings'));
+});
+
+test('Texte sprechen auf dem Telefon von Tippen, auf dem Desktop von Klicken; sie wechseln mit der Breite', TAG, async ({ page, worker }) => {
+  worker.state.favorites[DEMO_ID] = [];
+  await open(page, worker);
+  await page.getByTestId('phone-favorites').tap();
+  const empty = page.getByTestId('favorites-empty');
+  await expect(empty).toHaveText(translate('tr', 'formation.fav.empty', undefined, true));
+  await expect(empty).toContainText('dokunun');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  if (await empty.count() === 0) await page.getByTestId('chart-rail-favorites').click();
+  await expect(empty).toHaveText(msg('formation.fav.empty'));
 });
