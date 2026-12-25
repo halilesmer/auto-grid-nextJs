@@ -7,7 +7,7 @@ import { openAppMenu } from '../fixtures/phone';
 test.describe('ACC Konten', () => {
   test('Kontoliste zeigt alle Konten', { tag: '@ACC-01' }, async ({ page, dashboard }) => {
     await dashboard.open(null);
-    await expect(page.getByText(msg('account.picker.title'))).toBeVisible();
+    await expect(page.getByText(msg('account.picker.title', { page: msg('nav.dashboard') }))).toBeVisible();
     await expect(page.getByTestId('account-picker-card')).toHaveText([/^DEMOE2E Demo1001 · /, /^LIVEE2E Live2002 · /]);
     await dashboard.selectAccount(DEMO_ID);
     const options = await dashboard.accountOptions();
@@ -17,10 +17,10 @@ test.describe('ACC Konten', () => {
 
   test('Kontoauswahl lädt Zonen und allgemeine Einstellungen', { tag: '@ACC-06' }, async ({ page, dashboard }) => {
     await dashboard.open(null);
-    await expect(page.getByText(msg('account.picker.title'))).toBeVisible();
+    await expect(page.getByText(msg('account.picker.title', { page: msg('nav.dashboard') }))).toBeVisible();
 
     await dashboard.selectAccount(DEMO_ID);
-    await expect(page.getByText(msg('account.picker.title'))).toBeHidden();
+    await expect(page.getByText(msg('account.picker.title', { page: msg('nav.dashboard') }))).toBeHidden();
     await expect(page.getByTestId('zone-card')).toHaveCount(1);
     await expect(dashboard.symbolInput()).toHaveValue('USOUSD');
     await expect(page.getByLabel(msg('settings.interval'))).toHaveValue('2');
@@ -236,15 +236,15 @@ test.describe('ACC Konten', () => {
     worker.setOwner(LIVE_ID, anna.id);
     await dashboard.open(null);
     const picker = dashboard.accountPicker;
-    await expect(picker.getByRole('heading', { name: msg('account.picker.title') })).toBeVisible();
-    await expect(picker).toContainText(msg('account.picker.text'));
+    await expect(picker.getByRole('heading', { name: msg('account.picker.title', { page: msg('nav.dashboard') }) })).toBeVisible();
+    await expect(picker).toContainText(msg('account.picker.text', { page: msg('nav.dashboard') }));
     const cards = picker.getByTestId('account-picker-card');
     await expect(cards).toHaveCount(2);
     // Verschiedene Besitzer: der Admin sieht sie; ohne Besitzer gehört das Konto dem Admin
     await expect(cards.nth(0)).toContainText(`· ${msg('auth.role.admin')}`);
     await expect(cards.nth(1)).toContainText('· Anna');
     await expect(cards.nth(1)).toContainText('LIVE');
-    // Es ist noch keine Seite offen: keine Steuerleiste, kein markierter Menüpunkt
+    // Es ist noch keine Seite offen: keine Steuerleiste, kein Menüpunkt als offen markiert
     await expect(page.getByTestId('control-bar')).toHaveCount(0);
     await expect(page.getByTestId('app-nav').locator('[aria-current]')).toHaveCount(0);
 
@@ -266,7 +266,7 @@ test.describe('ACC Konten', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     for (const path of ['/', '/chart', '/stats', '/backtest', '/backtest?tab=grid']) {
       await page.goto(path);
-      const title = page.getByRole('heading', { name: msg('account.picker.title') });
+      const title = page.getByTestId('account-picker').getByRole('heading');
       await expect(title, path).toBeVisible();
       await expect(page.getByRole('combobox'), path).toHaveCount(0);
       await expect(page.getByRole('tab'), path).toHaveCount(0);
@@ -280,6 +280,72 @@ test.describe('ACC Konten', () => {
     // Backtest im Reiter Grid: nach der Wahl steht der Reiter wieder da
     await page.getByTestId('account-picker-card').first().click();
     await expect(page.getByTestId('backtest-controls')).toBeVisible();
+  });
+
+  test('Überschrift und Rahmen im Menü nennen die Seite, die nach der Wahl aufgeht', { tag: '@ACC-15' }, async ({ page, worker }) => {
+    void worker;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const nav = page.getByTestId('app-nav');
+    const framed = nav.getByRole('link').filter({ has: page.getByTestId('nav-target') });
+    await page.goto('/chart');
+    for (const [href, key] of [['/chart', 'nav.chart'], ['/stats', 'nav.stats'], ['/backtest', 'nav.backtest'], ['/', 'nav.dashboard']] as const) {
+      await nav.locator(`a[href="${href}"]`).filter({ hasText: msg(key) }).click();
+      await expect(page.getByTestId('account-picker').getByRole('heading')).toHaveText(msg('account.picker.title', { page: msg(key) }));
+      await expect(page.getByTestId('account-picker')).toContainText(msg('account.picker.text', { page: msg(key) }));
+      await expect(framed).toHaveText(msg(key));
+      await expect(nav.locator('[aria-current]')).toHaveCount(0);
+    }
+    // Nach der Wahl ist die Seite offen: gefüllt statt umrandet
+    await page.getByTestId('account-picker-card').first().click();
+    await expect(nav.locator('[aria-current]')).toHaveText(msg('nav.dashboard'));
+    await expect(framed).toHaveCount(0);
+  });
+
+  test('Kommt die Seite nicht sofort, springt der Rahmen trotzdem mit dem Klick und ein Ring dreht', { tag: '@ACC-15' }, async ({ page, worker }) => {
+    void worker;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    // Vorab geladene Seiten wechseln sofort; hier wartet /stats wie auf einem langsamen Server
+    await page.route(/\/stats[^/]*_rsc/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/chart');
+    const nav = page.getByTestId('app-nav');
+    const stats = nav.getByRole('link', { name: msg('nav.stats'), exact: true });
+    const chart = nav.getByRole('link', { name: msg('nav.chart'), exact: true });
+    await expect(chart.getByTestId('nav-target')).toBeVisible();
+    await stats.click();
+    await expect(stats.getByTestId('nav-target')).toBeVisible();
+    await expect(stats.locator('.animate-spin')).toBeVisible();
+    await expect(chart.getByTestId('nav-target')).toHaveCount(0);
+    await expect(page.getByTestId('account-picker').getByRole('heading')).toHaveText(msg('account.picker.title', { page: msg('nav.stats') }));
+    await expect(page).toHaveURL(/\/chart/);
+    release();
+    await expect(page).toHaveURL(/\/stats/);
+    await expect(stats.getByTestId('nav-target')).toBeVisible();
+    await expect(stats.locator('.animate-spin')).toHaveCount(0);
+  });
+
+  test('Ein Konto, das vor der angeklickten Seite gewählt wird, öffnet diese Seite und nicht die alte', { tag: '@ACC-15' }, async ({ page, worker }) => {
+    void worker;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(/\/(stats|\?)[^/]*_rsc/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/chart');
+    await page.getByTestId('app-nav').getByRole('link', { name: msg('nav.stats'), exact: true }).click();
+    const live = page.getByTestId('account-picker-card').filter({ hasText: 'E2E Live' });
+    await live.click();
+    await expect(live).toHaveAttribute('aria-busy', 'true');
+    await expect(page).toHaveURL(/\/chart$/);
+    release();
+    await expect(page).toHaveURL(new RegExp(`/stats\\?.*account=${LIVE_ID}`));
+    await expect(page.getByTestId('account-picker')).toHaveCount(0);
   });
 
   test('Bis die Kontoliste da ist, zeigen die Seiten nur „lädt“ und keine Leisten', { tag: '@ACC-15' }, async ({ page, worker }) => {
@@ -345,6 +411,8 @@ test.describe('ACC Konten', () => {
     expect(b.y - a.y - a.height).toBe(8);
     await openAppMenu(page);
     await expect(page.getByTestId('app-nav').locator('[aria-current]')).toHaveCount(0);
+    // Das Ziel steht am Telefon in der Überschrift und umrandet im Menü (1225-A3.3)
+    await expect(page.getByTestId('app-nav').getByRole('link').filter({ has: page.getByTestId('nav-target') })).toHaveText(msg('nav.chart'));
     await page.keyboard.press('Escape');
 
     await first.click();

@@ -1,10 +1,12 @@
 'use client';
 
 import { ChevronRight, Plus } from 'lucide-react';
+import { usePathname } from 'next/navigation';
 import { useEffect, useId, useLayoutEffect } from 'react';
 
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
+import { isNavPage, NAV_PAGES } from '@/lib/navPages';
 import { cn } from '@/lib/utils';
 import { usersApi } from '@/services/usersApi';
 import { useAccountFormStore } from '@/store/useAccountFormStore';
@@ -17,12 +19,18 @@ const ROW = 'flex w-full min-w-0 items-center gap-3 rounded-[12px] border border
 
 /**
  * Kontowahl (ACC-15, Entwurf 1225-A1): solange kein Konto gewählt ist, zeigen Dashboard, Chart, Statistik und Backtest nur diese Seite,
- * ohne ihre Leisten und ohne markierten Menüpunkt (`pickerShown`). Je Konto eine Zeile: LIVE/DEMO, Name, darunter Nummer (nur neben einem
+ * ohne ihre Leisten; das Menü umrandet die Seite nur als Ziel (`pickerShown`, `NavTarget`), die Überschrift nennt sie. Je Konto eine Zeile: LIVE/DEMO, Name, darunter Nummer (nur neben einem
  * eigenen Namen), Server und, beim Admin mit Konten verschiedener Besitzer, der Besitzer. Darunter „Neues Konto“ (AccountFormHost).
  */
 export function AccountPicker({ accounts, onSelect }: { accounts: Account[]; onSelect: (accountId: string) => void }) {
   const t = useT();
   const titleId = useId();
+  // Die Seite, die nach der Wahl aufgeht (1225-A3.3): sonst sähe die Kontowahl auf allen vier Seiten gleich aus und ein Menüklick wirkte tot
+  const current = usePathname();
+  const pendingPage = useAccountStore((s) => s.pendingPage);
+  const waiting = useAccountStore((s) => s.waitingAccount);
+  const pathname = pendingPage ?? current;
+  const page = t((NAV_PAGES.find((p) => isNavPage(p.href, pathname)) ?? NAV_PAGES[0]).labelKey);
   const isAdmin = useIsAdmin();
   const users = useUsersStore((s) => s.users);
   const openForm = useAccountFormStore((s) => s.open);
@@ -31,6 +39,15 @@ export function AccountPicker({ accounts, onSelect }: { accounts: Account[]; onS
     useAccountStore.setState({ pickerShown: true });
     return () => useAccountStore.setState({ pickerShown: false });
   }, []);
+
+  // Lädt die angeklickte Seite noch, würde `onSelect` der alten Seite ihren Wechsel abbrechen: das Konto wartet und geht mit der neuen Seite auf
+  const choose = (id: string) => (pendingPage ? useAccountStore.setState({ waitingAccount: id }) : onSelect(id));
+  useEffect(() => {
+    const { waitingAccount, pendingPage: stillPending } = useAccountStore.getState();
+    if (!waitingAccount || stillPending) return;
+    useAccountStore.setState({ waitingAccount: null });
+    onSelect(waitingAccount);
+  }, [waiting, pendingPage, onSelect]);
 
   // Chart, Statistik und Backtest laden die Benutzerliste sonst nicht (auf dem Dashboard lädt sie die Seite)
   useEffect(() => {
@@ -53,9 +70,9 @@ export function AccountPicker({ accounts, onSelect }: { accounts: Account[]; onS
     <section aria-labelledby={titleId} data-testid="account-picker" className="mx-auto flex w-full max-w-188 flex-col gap-5 px-4 pb-12 pt-12 phone:pb-6 phone:pt-6">
       <div className="space-y-1">
         <h2 id={titleId} className="text-2xl font-semibold tracking-tight text-foreground phone:text-xl">
-          {t('account.picker.title')}
+          {t('account.picker.title', { page })}
         </h2>
-        <p className="text-sm text-muted-foreground">{t('account.picker.text')}</p>
+        <p className="text-sm text-muted-foreground">{t('account.picker.text', { page })}</p>
       </div>
       <div className="flex flex-col gap-3 phone:gap-2">
         <ul className="grid grid-cols-2 gap-3 phone:grid-cols-1 phone:gap-2">
@@ -66,8 +83,9 @@ export function AccountPicker({ accounts, onSelect }: { accounts: Account[]; onS
                   type="button"
                   data-testid="account-picker-card"
                   data-account-id={String(account.id)}
-                  onClick={() => onSelect(String(account.id))}
-                  className={cn(ROW, 'min-h-16 bg-card py-2.5')}
+                  aria-busy={waiting === String(account.id) || undefined}
+                  onClick={() => choose(String(account.id))}
+                  className={cn(ROW, 'min-h-16 bg-card py-2.5', waiting === String(account.id) && 'border-info bg-info/10 ring-3 ring-info/20')}
                 >
                   <span
                     className={cn(

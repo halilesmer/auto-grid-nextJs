@@ -9,6 +9,10 @@ interface AccountState {
   activeAccount: Account | null;
   /** Die Kontowahl (AccountPicker) steht auf der Seite: noch keine Seite ist offen, das Menü markiert keinen Punkt */
   pickerShown: boolean;
+  /** Angeklickte Menüseite, bis sie da ist (AppNav, `useLinkStatus`): die Kontowahl nennt sie sofort als Ziel (1225-A3.3) */
+  pendingPage: string | null;
+  /** Konto, das gewählt wurde, während `pendingPage` noch lädt: die Kontowahl der neuen Seite öffnet es */
+  waitingAccount: string | null;
 
   setAccounts: (accounts: Account[]) => void;
   setSelectedAccount: (accountId: string) => void;
@@ -22,6 +26,8 @@ const initialState = {
   selectedAccount: null,
   activeAccount: null as Account | null,
   pickerShown: false,
+  pendingPage: null,
+  waitingAccount: null,
 };
 
 export const useAccountStore = create<AccountState>((set) => ({

@@ -61,8 +61,8 @@ export default defineArea(
     'account.form.fillRequired': 'Lütfen tüm zorunlu alanları doldurun (* ile işaretli).',
     'account.form.saveFailed': 'Hesap kaydedilemedi.',
     'account.fetchFailed': 'Hesaplar alınamadı',
-    'account.picker.title': 'Hangi hesapla çalışacaksınız?',
-    'account.picker.text': 'Seçiminiz bütün sayfalarda geçerli olur.',
+    'account.picker.title': '{page} için hesap seçin',
+    'account.picker.text': 'Hesabı seçince {page} açılır.',
   },
   {
     'account.label': 'MT5 Account',
@@ -124,8 +124,8 @@ export default defineArea(
     'account.form.fillRequired': 'Please fill all required fields (marked with *).',
     'account.form.saveFailed': 'Failed to save account.',
     'account.fetchFailed': 'Failed to fetch accounts',
-    'account.picker.title': 'Which account do you want to work with?',
-    'account.picker.text': 'Your choice applies to all pages.',
+    'account.picker.title': 'Choose an account for {page}',
+    'account.picker.text': '{page} opens after you choose the account.',
   },
   {
     'account.label': 'MT5-Konto',
@@ -187,7 +187,7 @@ export default defineArea(
     'account.form.fillRequired': 'Bitte fülle alle Pflichtfelder aus (mit * markiert).',
     'account.form.saveFailed': 'Konto konnte nicht gespeichert werden.',
     'account.fetchFailed': 'Konten konnten nicht geladen werden',
-    'account.picker.title': 'Mit welchem Konto möchtest du arbeiten?',
-    'account.picker.text': 'Deine Wahl gilt auf allen Seiten.',
+    'account.picker.title': 'Konto für {page} wählen',
+    'account.picker.text': 'Nach der Wahl öffnet sich {page}.',
   },
 );
