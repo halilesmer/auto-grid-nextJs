@@ -6,17 +6,17 @@
 #   status               Worker/Tunnel (cloudflared)/Bots/Version/Autostart als JSON
 #   check-update         Update-Pruefung ueber den Worker (GET /api/system/update/check)
 #   logs <worker|update|tunnel|cloudflared> [zeilen]
-#   restart              Worker neu starten (geplante Aufgabe AutoGrid-Start -> start.bat);
+#   restart              Worker neu starten (geplante Aufgabe ChartFo-Start -> start.bat);
 #                        Neustart-Schleife/Worker mit Adminrechten werden vorher beendet
 #   fix-elevated [stop-bots]
-#                        AutoGrid-Prozesse mit Adminrechten beenden, dann wie restart. Laufen Bots
+#                        ChartFo-Prozesse mit Adminrechten beenden, dann wie restart. Laufen Bots
 #                        oder MT5 mit Adminrechten, beendet es ohne stop-bots NICHTS und meldet
 #                        code botsElevated; mit stop-bots beendet es auch sie (der Worker setzt die
 #                        Bots danach ohne Adminrechte fort)
 #   restart-tunnel       Windows-Dienst cloudflared neu starten (Cloudflare-Tunnel, 1202-A12.1)
 #   update               Update ueber den laufenden Worker (POST /api/system/update); ist er
-#                        nicht erreichbar, ueber die geplante Aufgabe AutoGrid-Update
-#   update-local         NUR fuer die Aufgabe AutoGrid-Update (git pull + pip + start.bat)
+#                        nicht erreichbar, ueber die geplante Aufgabe ChartFo-Update
+#   update-local         NUR fuer die Aufgabe ChartFo-Update (git pull + pip + start.bat)
 #   reboot               Windows neu starten
 #
 # WICHTIG - Rechte: Per SSH angemeldete Administratoren laufen ohne UAC-Filter (voll erhoeht).
@@ -39,9 +39,20 @@ $ProgressPreference = 'SilentlyContinue'
 $WorkerDir = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $RepoRoot = (Resolve-Path (Join-Path $WorkerDir '..')).Path
 $LogsDir = Join-Path $WorkerDir 'logs'
-$StartTask = 'AutoGrid-Start'
-$UpdateTask = 'AutoGrid-Update'
-$TunnelTask = 'AutoGrid-Tunnel'
+function Resolve-TaskName($job) {
+    # 1225-A1.4: neuer Name, wenn angelegt und nicht deaktiviert; sonst der alte (VPS noch nicht
+    # umbenannt oder rename_tasks.ps1 -Rollback). Fehlt beides: neuer Name (steht dann im Fehler).
+    $new = "ChartFo-$job"
+    $old = "AutoGrid-$job"
+    $task = Get-ScheduledTask -TaskName $new -ErrorAction SilentlyContinue
+    if ($task -and "$($task.State)" -ne 'Disabled') { return $new }
+    if (Get-ScheduledTask -TaskName $old -ErrorAction SilentlyContinue) { return $old }
+    return $new
+}
+
+$StartTask = Resolve-TaskName 'Start'
+$UpdateTask = Resolve-TaskName 'Update'
+$TunnelTask = Resolve-TaskName 'Tunnel'
 $TunnelService = 'cloudflared'
 $WorkerUrl = 'http://127.0.0.1:8000'
 
@@ -122,7 +133,7 @@ function Get-CmdWindows($pattern) {
 $IntegritySource = @'
 using System;
 using System.Runtime.InteropServices;
-public static class AutoGridIntegrity {
+public static class ChartFoIntegrity {
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
     [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
     [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr token, int cls, IntPtr info, int len, out int ret);
@@ -153,8 +164,8 @@ public static class AutoGridIntegrity {
 '@
 
 function Get-Integrity([int]$procId) {
-    if (-not ('AutoGridIntegrity' -as [type])) { Add-Type -TypeDefinition $IntegritySource }
-    return [AutoGridIntegrity]::Get($procId)
+    if (-not ('ChartFoIntegrity' -as [type])) { Add-Type -TypeDefinition $IntegritySource }
+    return [ChartFoIntegrity]::Get($procId)
 }
 
 function Get-ProcessRole($p) {
@@ -169,7 +180,7 @@ function Get-ProcessRole($p) {
     return $null
 }
 
-# Alle AutoGrid-Prozesse mit hoeherer Integritaetsstufe als die Desktop-Sitzung (inkl. der
+# Alle ChartFo-Prozesse mit hoeherer Integritaetsstufe als die Desktop-Sitzung (inkl. der
 # Kindprozesse hinter .venv\Scripts\python.exe)
 function Get-ElevatedProcesses {
     $baseline = 0x2000
@@ -274,7 +285,7 @@ function Get-TaskInfo($name) {
 }
 
 function Get-TunnelWatchdogState {
-    # Zustand von tunnel_watchdog.ps1 (Aufgabe AutoGrid-Tunnel); fehlt, solange er nie lief
+    # Zustand von tunnel_watchdog.ps1 (Aufgabe ChartFo-Tunnel); fehlt, solange er nie lief
     $file = Join-Path $WorkerDir 'data\tunnel_watchdog.json'
     if (-not (Test-Path $file)) { return $null }
     try {
@@ -461,7 +472,7 @@ function Invoke-Update {
 }
 
 function Invoke-UpdateLocal {
-    # Laeuft in der geplanten Aufgabe AutoGrid-Update (normaler Benutzer, angemeldete Sitzung)
+    # Laeuft in der geplanten Aufgabe ChartFo-Update (normaler Benutzer, angemeldete Sitzung)
     if ((Test-Elevated) -and -not (Test-BuiltinAdmin)) {
         throw 'update-local laeuft mit Administratorrechten - abgebrochen. git darf auf dem VPS nie als Administrator laufen.'
     }
@@ -513,7 +524,7 @@ try {
         'update' { Out-Json (Invoke-Update) }
         'update-local' { Out-Json (Invoke-UpdateLocal) }
         'reboot' {
-            & shutdown.exe /r /t 5 /c 'AutoGrid: Neustart vom Mac (VPS-Seite)'
+            & shutdown.exe /r /t 5 /c 'ChartFo: Neustart vom Mac (VPS-Seite)'
             if ($LASTEXITCODE -ne 0) { throw "shutdown.exe fehlgeschlagen (Exit $LASTEXITCODE) - fehlen die Rechte?" }
             Out-Json @{ ok = $true; message = 'VPS startet in 5 s neu. Auto-Login, Worker, Tunnel und Bots kommen danach von selbst hoch.' }
         }

@@ -1,8 +1,9 @@
 """Ekonomik takvim (NWS-01): MQL5 servisinin yazdığı dosyadan okunur.
 
-MT5 Python API'si takvimi vermez. `ops/mt5/AutoGridCalendar.mq5` bir servis olarak her dakika
-`Common\\Files\\autogrid_calendar_<dil>.json` dosyasını yeniden yazar (UTF-8, atomik); MT5 olay adını yalnız terminalin dilinde verir, bu yüzden bir dil için bir
-terminal gerekir. Burada bütün dil dosyaları okunur, başlıklar birleştirilir, zamanlar UTC'ye çevrilir, olaylar sıralanır ve yayın öncesi beklenti yönü hesaplanır.
+MT5 Python API'si takvimi vermez. `ops/mt5/ChartFoCalendar.mq5` bir servis olarak her dakika
+`Common\\Files\\chartfo_calendar_<dil>.json` dosyasını yeniden yazar (UTF-8, atomik); MT5 olay adını yalnız terminalin dilinde verir, bu yüzden bir dil için bir
+terminal gerekir. Eski servisin (`autogrid_calendar_<dil>.json`) dosyaları da okunur; aynı dil için
+iki dosya varsa yalnız en yeni yazılan sayılır. Burada bütün dil dosyaları okunur, başlıklar birleştirilir, zamanlar UTC'ye çevrilir, olaylar sıralanır ve yayın öncesi beklenti yönü hesaplanır.
 
 Saat: olay zamanları sunucu saatindedir. Fark = `time_trade_server - time_gmt`, 15 dakikaya
 yuvarlanır. Yaz saati geçişine denk gelen bir olayda (olay ile dosya yazımı arasında geçiş
@@ -15,8 +16,9 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-FILE_GLOB = "autogrid_calendar_*.json"
-ENV_DIR = "AUTOGRID_CALENDAR_DIR"
+FILE_GLOBS = ("chartfo_calendar_*.json", "autogrid_calendar_*.json")
+ENV_DIR = "CHARTFO_CALENDAR_DIR"
+ENV_DIR_OLD = "AUTOGRID_CALENDAR_DIR"
 FALLBACK_LANG = "en"
 STALE_SECONDS = 300
 OFFSET_STEP = 900
@@ -30,7 +32,7 @@ log = logging.getLogger(__name__)
 
 def default_dir() -> Path | None:
     """Ortam değişkeni, yoksa %APPDATA%\\MetaQuotes\\Terminal\\Common\\Files; ikisi de yoksa None."""
-    env = os.environ.get(ENV_DIR)
+    env = os.environ.get(ENV_DIR) or os.environ.get(ENV_DIR_OLD)
     if env:
         return Path(env)
     appdata = os.environ.get("APPDATA")
@@ -166,7 +168,7 @@ def load_events(
         return result
     docs = []  # (mtime, lang, doc)
     try:
-        paths = sorted(Path(directory).glob(FILE_GLOB))
+        paths = sorted(p for pattern in FILE_GLOBS for p in Path(directory).glob(pattern))
     except OSError:
         return result
     for path in paths:
@@ -182,13 +184,18 @@ def load_events(
     if not docs:
         return result
     docs.sort(key=lambda d: d[0], reverse=True)
+    # Eski ve yeni servis aynı dili yazabilir: dil başına yalnız en taze belge
+    newest: dict = {}
+    for entry in docs:
+        newest.setdefault(entry[1], entry)
+    docs = list(newest.values())
     clock = now if now is not None else time.time()
     fresh = [d for d in docs if clock - d[0] <= STALE_SECONDS]
     primary = (fresh or docs)[0]
     mtime, _, pdoc = primary
     offset = server_offset_seconds(pdoc)
 
-    # Başlıklar: en taze dosya önce (dil sırası), aynı dil iki dosyadaysa tazesi kazanır
+    # Başlıklar: en taze dosya önce (dil sırası)
     titles_by_key: dict = {}
     order: list[str] = []
     for _, dlang, doc in docs:

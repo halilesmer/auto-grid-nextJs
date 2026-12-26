@@ -1,4 +1,4 @@
-# Tunnel-Watchdog (Selbstheilung): laeuft alle 5 Minuten als geplante Aufgabe AutoGrid-Tunnel
+# Tunnel-Watchdog (Selbstheilung): laeuft alle 5 Minuten als geplante Aufgabe ChartFo-Tunnel
 # (angelegt von setup_vps.ps1) und braucht keinen Fernzugriff.
 #
 # Der Tunnel ist der Cloudflare-Tunnel (Windows-Dienst cloudflared, 1202-A12.1):
@@ -15,7 +15,7 @@
 #   1. Prueft den Tunnel (siehe oben).
 #   2. Wenn nicht ok: antwortet der Worker lokal (127.0.0.1:8000), liegt es am Tunnel -> Dienst
 #      cloudflared neu starten. Antwortet auch der Worker nicht -> einmal abwarten
-#      (Neustart-Schleife/Auto-Update), danach den Worker ueber die Aufgabe AutoGrid-Start.
+#      (Neustart-Schleife/Auto-Update), danach den Worker ueber die Aufgabe ChartFo-Start.
 #   3. Klappt das FailuresBeforeReboot-mal hintereinander nicht -> VPS neu starten. Bremse gegen
 #      Reboot-Schleifen: hoechstens MaxRebootsPerDay Reboots in 24 h und mindestens
 #      MinMinutesBetweenReboots Minuten Abstand. Kein Reboot, wenn er nicht helfen kann: der Worker
@@ -30,7 +30,7 @@
 #   FailuresBeforeReboot Fehlschlaegen ein POST auf <url>/fail. Bleiben die Pings aus (VPS tot),
 #   alarmiert der Dienst von aussen. Die URL steht nie im Log.
 #   Nichts unternehmen: in den ersten BootGraceMinutes nach dem Start (Auto-Login, start.bat) und
-#   solange ein Update laeuft (Aufgabe AutoGrid-Update oder git des Workers) - kein Reboot mitten
+#   solange ein Update laeuft (Aufgabe ChartFo-Update oder git des Workers) - kein Reboot mitten
 #   im git pull.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tunnel_watchdog.ps1 [-DryRun]
@@ -40,7 +40,7 @@
 #
 # Rechte: Die Aufgabe laeuft mit hoechsten Rechten, nur damit der Reboot sicher klappt. Deshalb
 # ruft dieses Skript NIE git auf und startet Prozesse NIE selbst: den Tunnel-Dienst startet es ueber
-# die Dienstverwaltung neu, den Worker ueber AutoGrid-Start (RunLevel Limited). Sonst entstuenden
+# die Dienstverwaltung neu, den Worker ueber ChartFo-Start (RunLevel Limited). Sonst entstuenden
 # Admin-Prozesse (siehe VPS-07).
 # Die Aufgabe laeuft als S4U ("unabhaengig von der Benutzeranmeldung", ohne gespeichertes
 # Passwort), also auch ohne Sitzung - sonst schwiege sie genau dann, wenn das Auto-Login scheitert
@@ -68,9 +68,19 @@ $LogsDir = Join-Path $WorkerDir 'logs'
 $DataDir = Join-Path $WorkerDir 'data'
 $LogFile = Join-Path $LogsDir 'tunnel_watchdog.log'
 $StateFile = Join-Path $DataDir 'tunnel_watchdog.json'
-$StartTask = 'AutoGrid-Start'
+function Resolve-TaskName($job) {
+    # 1225-A1.4: neuer Name, wenn angelegt und nicht deaktiviert; sonst der alte (VPS noch nicht
+    # umbenannt oder rename_tasks.ps1 -Rollback). Fehlt beides: neuer Name (steht dann im Fehler).
+    $new = "ChartFo-$job"
+    $old = "AutoGrid-$job"
+    $task = Get-ScheduledTask -TaskName $new -ErrorAction SilentlyContinue
+    if ($task -and "$($task.State)" -ne 'Disabled') { return $new }
+    if (Get-ScheduledTask -TaskName $old -ErrorAction SilentlyContinue) { return $old }
+    return $new
+}
+
+$StartTask = Resolve-TaskName 'Start'
 $TunnelService = 'cloudflared'
-$UpdateTask = 'AutoGrid-Update'
 
 function Write-Log($text) {
     $line = "$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) $text"
@@ -135,7 +145,7 @@ function Send-Heartbeat([bool]$ok, [string]$text) {
 
 function Test-UserSession {
     # Hat der Benutzer dieser Aufgabe eine Desktop-Sitzung (Konsole/Auto-Login oder RDP)? Ohne sie
-    # startet AutoGrid-Start nicht, Worker und MT5 laufen nicht. Erkennungsmerkmal: explorer.exe
+    # startet die Start-Aufgabe nicht, Worker und MT5 laufen nicht. Erkennungsmerkmal: explorer.exe
     # dieses Benutzers in einer Sitzung > 0.
     foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='explorer.exe'")) {
         if ($p.SessionId -eq 0) { continue }
@@ -224,20 +234,22 @@ function Get-CmdWindows($pattern) {
 }
 
 function Test-UpdateRunning {
-    # AutoGrid-Update (vps.ps1 update-local) oder das Auto-Update des Workers (self_updater -> git).
+    # Die Update-Aufgabe (vps.ps1 update-local, alter oder neuer Name) oder das Auto-Update des Workers (self_updater -> git).
     # Nur Laeufe der letzten 15 min: ein haengendes git (z. B. Passwortabfrage) soll die
     # Selbstheilung nicht fuer immer blockieren.
-    $task = Get-ScheduledTask -TaskName $UpdateTask -ErrorAction SilentlyContinue
-    if ($task -and "$($task.State)" -eq 'Running') {
-        $started = (Get-ScheduledTaskInfo -TaskName $UpdateTask).LastRunTime
-        if ($started -and ((Get-Date) - $started).TotalMinutes -lt 15) { return $true }
+    foreach ($name in @('ChartFo-Update', 'AutoGrid-Update')) {
+        $task = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+        if ($task -and "$($task.State)" -eq 'Running') {
+            $started = (Get-ScheduledTaskInfo -TaskName $name).LastRunTime
+            if ($started -and ((Get-Date) - $started).TotalMinutes -lt 15) { return $true }
+        }
     }
     $recent = @(Get-CimInstance Win32_Process -Filter "Name='git.exe'" |
         Where-Object { $_.CreationDate -and ((Get-Date) - $_.CreationDate).TotalMinutes -lt 15 })
     return ($recent.Count -gt 0)
 }
 
-function Start-AutoGrid {
+function Start-WorkerTask {
     if (-not (Get-ScheduledTask -TaskName $StartTask -ErrorAction SilentlyContinue)) {
         throw "Geplante Aufgabe '$StartTask' fehlt (setup_vps.ps1 ausfuehren)."
     }
@@ -281,7 +293,7 @@ function Invoke-Heal($state, $localError, $now) {
             $state.failures = 0
             $state.reboots = @($state.reboots) + (ConvertTo-UtcText $now)
             Save-State $state
-            & shutdown.exe /r /t 30 /c 'AutoGrid Tunnel-Watchdog: Tunnel nicht erreichbar, Neustart'
+            & shutdown.exe /r /t 30 /c 'ChartFo Tunnel-Watchdog: Tunnel nicht erreichbar, Neustart'
             if ($LASTEXITCODE -ne 0) { throw "shutdown.exe fehlgeschlagen (Exit $LASTEXITCODE)" }
             return
         }
@@ -294,8 +306,8 @@ function Invoke-Heal($state, $localError, $now) {
         Write-Log 'AKTION: keine - Worker-Neustart-Schleife laeuft, naechste Pruefung abwarten.'
     } elseif ($localError) {
         $state.last_action = 'restart-all'
-        Write-Log 'AKTION: Worker ueber AutoGrid-Start neu starten.'
-        if (-not $DryRun) { Start-AutoGrid }
+        Write-Log "AKTION: Worker ueber $StartTask neu starten."
+        if (-not $DryRun) { Start-WorkerTask }
     } else {
         $state.last_action = 'restart-tunnel'
         if ($DryRun) {
@@ -361,7 +373,7 @@ try {
 
     $localError = Test-Platform 'http://127.0.0.1:8000'
     if ($localError -and -not (Test-UserSession)) {
-        # Auto-Login gescheitert: AutoGrid-Start, Neustart und Reboot helfen nicht (1117-A1.3)
+        # Auto-Login gescheitert: Start-Aufgabe, Neustart und Reboot helfen nicht (1117-A1.3)
         $state.failures = $state.failures + 1
         $state.last_result = 'no-session'
         $state.last_action = 'none'

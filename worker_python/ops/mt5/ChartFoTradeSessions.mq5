@@ -1,7 +1,7 @@
 //+------------------------------------------------------------------+
-//| AutoGridTradeSessions.mq5  (BKT-21)                              |
+//| ChartFoTradeSessions.mq5  (BKT-21)                              |
 //| Schreibt die Handelsseiten (Trade-Sessions) aller Symbole der    |
-//| Marktübersicht nach Common\Files\autogrid_trade_sessions.json.   |
+//| Marktübersicht nach Common\Files\chartfo_trade_sessions.json.   |
 //| Der Worker liest die Datei fuer den Backtest (10018-Modell).     |
 //| Einmal ausfuehren (Skript auf ein Chart ziehen); nach einer      |
 //| Aenderung der Seiten durch den Broker erneut.                    |
@@ -10,7 +10,7 @@
 #property script_show_inputs
 #property strict
 
-input string FileName = "autogrid_trade_sessions.json";
+input string FileName = "chartfo_trade_sessions.json";
 
 string Q(const string s)
   {
@@ -25,7 +25,7 @@ void OnStart()
    int h = FileOpen(FileName, FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON);
    if(h == INVALID_HANDLE)
      {
-      Print("AutoGridTradeSessions: Datei nicht zu oeffnen, Fehler ", GetLastError());
+      Print("ChartFoTradeSessions: Datei nicht zu oeffnen, Fehler ", GetLastError());
       return;
      }
    FileWriteString(h, "{\"version\":1,\"server\":" + Q(AccountInfoString(ACCOUNT_SERVER)) +
@@ -53,5 +53,5 @@ void OnStart()
      }
    FileWriteString(h, "}}");
    FileClose(h);
-   Print("AutoGridTradeSessions: ", total, " Symbole nach Common\\Files\\", FileName, " geschrieben.");
+   Print("ChartFoTradeSessions: ", total, " Symbole nach Common\\Files\\", FileName, " geschrieben.");
   }

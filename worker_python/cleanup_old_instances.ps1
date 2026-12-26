@@ -47,7 +47,7 @@ Get-CimInstance Win32_Process -Filter "Name='ngrok.exe'" |
     ForEach-Object { Stop-Pid $_.ProcessId 'Alter ngrok' }
 
 # 4) Reste mit Administratorrechten laut melden. Laeuft dieses Skript normal (ohne Adminrechte,
-#    z. B. ueber die Aufgabe AutoGrid-Start), sieht es von erhoehten Prozessen nur Name und PID:
+#    z. B. ueber die Aufgabe ChartFo-Start), sieht es von erhoehten Prozessen nur Name und PID:
 #    Die Befehlszeile bleibt leer, Beenden scheitert. Die Schritte 1-3 finden sie deshalb gar
 #    nicht, und alte Neustart-Schleifen laufen neben den neuen weiter (starten Worker und Bots
 #    wieder mit Adminrechten). Diese Konsole sieht niemand -> zusaetzlich ins Worker-Log, das die

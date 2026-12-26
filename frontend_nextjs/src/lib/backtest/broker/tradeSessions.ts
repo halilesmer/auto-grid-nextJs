@@ -1,6 +1,6 @@
 /**
  * Handelsseiten des Brokers (BKT-21): je Wochentag [von, bis) in Sekunden ab 00:00 der Brokerzeit, Index 0 = Sonntag.
- * Der Worker liest sie aus dem MQL5-Export (worker_python/ops/mt5/AutoGridTradeSessions.mq5); fehlen sie, ist der
+ * Der Worker liest sie aus dem MQL5-Export (worker_python/ops/mt5/ChartFoTradeSessions.mq5); fehlen sie, ist der
  * Plan null und der Lauf kennt keine Schließzeiten.
  */
 export type TradeSessions = [number, number][][];

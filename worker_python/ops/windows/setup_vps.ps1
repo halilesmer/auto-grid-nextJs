@@ -7,7 +7,7 @@
 #
 # -PublicKey ist optional: ohne ihn wird kein SSH eingerichtet (kein Mac mit der Seite "VPS"
 # geplant, z. B. bei bootstrap.ps1) und die Schritte 1-2 entfallen; alles andere (3-6) laeuft
-# trotzdem, damit MT5-Rechte-Fix, Auto-Login und die Aufgaben AutoGrid-Start/-Update entstehen.
+# trotzdem, damit MT5-Rechte-Fix, Auto-Login und die Aufgaben ChartFo-Start/-Update entstehen.
 #
 # Was passiert (mit -PublicKey):
 #   1. OpenSSH-Server installieren, automatisch starten, Port 22 freigeben, NUR Key-Login
@@ -21,13 +21,14 @@
 #   5. Bei MT5-Terminals den Haken "Programm als Administrator ausfuehren" entfernen (sonst kann
 #      der Worker ohne Adminrechte MT5 nicht starten: -10003 "Process create failed")
 #   6. Geplante Aufgaben (normaler Benutzer, OHNE hoechste Rechte):
-#        AutoGrid-Start   bei Anmeldung -> start.bat (Worker); auch "Worker neu starten"
-#        AutoGrid-Update  nur auf Abruf -> vps.ps1 update-local (git pull + pip + start.bat)
-#   7. Tunnel-Watchdog AutoGrid-Tunnel alle 5 Minuten -> tunnel_watchdog.ps1 (prueft den
+#        ChartFo-Start    bei Anmeldung -> start.bat (Worker); auch "Worker neu starten"
+#        ChartFo-Update   nur auf Abruf -> vps.ps1 update-local (git pull + pip + start.bat)
+#   7. Tunnel-Watchdog ChartFo-Tunnel alle 5 Minuten -> tunnel_watchdog.ps1 (prueft den
 #      Cloudflare-Tunnel, startet ihn neu und rebootet den VPS
 #      nach mehreren Fehlschlaegen). Laeuft mit hoechsten Rechten (fuer den Reboot) und als S4U auch
 #      ohne Sitzung (meldet ein gescheitertes Auto-Login), ruft aber nie git auf;
 #      -SkipTunnelWatchdog laesst ihn weg.
+#   (Gleiche Aufgaben mit dem alten Namen AutoGrid-* werden deaktiviert, nicht geloescht.)
 #   8. Cloudflare-Tunnel: existiert der Dienst cloudflared, ruft das Skript setup_tunnel.ps1 auf
 #      (Einstellungen, Neustart bei Absturz, Rechte, TUNNEL_HOSTNAME); -SkipCloudflared laesst es weg.
 #      Der Dienst selbst wird einmal mit dem Befehl aus dem Cloudflare-Panel installiert.
@@ -55,6 +56,13 @@ $SystemSid = 'S-1-5-18'
 function Step($text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
 function Ok($text) { Write-Host "    $text" -ForegroundColor Green }
 function Warn($text) { Write-Host "    $text" -ForegroundColor Yellow }
+function Disable-OldTask($name) {
+    # 1225-A1.4: sonst liefen Worker bzw. Watchdog doppelt. Nur deaktivieren, nie loeschen.
+    if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
+        Disable-ScheduledTask -TaskName $name | Out-Null
+        Ok "$name (alter Name) deaktiviert"
+    }
+}
 
 if ($PublicKey -and -not $PublicKey.Trim().StartsWith('ssh-')) {
     throw 'PublicKey sieht nicht wie ein SSH-Schluessel aus (erwartet "ssh-ed25519 AAAA...").'
@@ -139,7 +147,7 @@ using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
-public static class AutoGridLsa {
+public static class ChartFoLsa {
     [StructLayout(LayoutKind.Sequential)]
     struct LSA_UNICODE_STRING { public UInt16 Length; public UInt16 MaximumLength; public IntPtr Buffer; }
 
@@ -181,7 +189,7 @@ public static class AutoGridLsa {
     }
 }
 '@
-        [AutoGridLsa]::Store('DefaultPassword', $plain)
+        [ChartFoLsa]::Store('DefaultPassword', $plain)
     } finally {
         [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
         $plain = $null
@@ -253,16 +261,18 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
 $startAction = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c `"$WorkerDir\start.bat`"" -WorkingDirectory $WorkerDir
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $Account
 $trigger.Delay = 'PT30S'  # Netzwerk/Desktop erst fertig laden
-Register-ScheduledTask -TaskName 'AutoGrid-Start' -Action $startAction -Trigger $trigger `
+Register-ScheduledTask -TaskName 'ChartFo-Start' -Action $startAction -Trigger $trigger `
     -Principal $principal -Settings $settings -Force | Out-Null
-Ok 'AutoGrid-Start: bei Anmeldung -> start.bat'
+Ok 'ChartFo-Start: bei Anmeldung -> start.bat'
+Disable-OldTask 'AutoGrid-Start'
 
 $vps = Join-Path $PSScriptRoot 'vps.ps1'
 $updateAction = New-ScheduledTaskAction -Execute 'powershell.exe' `
     -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$vps`" update-local" -WorkingDirectory $WorkerDir
-Register-ScheduledTask -TaskName 'AutoGrid-Update' -Action $updateAction `
+Register-ScheduledTask -TaskName 'ChartFo-Update' -Action $updateAction `
     -Principal $principal -Settings $settings -Force | Out-Null
-Ok 'AutoGrid-Update: auf Abruf (Update, wenn der Worker nicht laeuft)'
+Ok 'ChartFo-Update: auf Abruf (Update, wenn der Worker nicht laeuft)'
+Disable-OldTask 'AutoGrid-Update'
 
 # --------------------------------------------------------------------------- 7. Tunnel-Watchdog
 Step 'Tunnel-Watchdog (Selbstheilung ohne Fernzugriff)'
@@ -270,7 +280,7 @@ if ($SkipTunnelWatchdog) {
     Warn 'uebersprungen (-SkipTunnelWatchdog)'
 } else {
     # Hoechste Rechte nur fuer shutdown /r. Das Skript startet Prozesse nie selbst (nur ueber
-    # AutoGrid-Start, RunLevel Limited) und ruft nie git auf - es entstehen keine Admin-Prozesse.
+    # ChartFo-Start, RunLevel Limited) und ruft nie git auf - es entstehen keine Admin-Prozesse.
     # S4U: laeuft auch ohne angemeldete Sitzung und ohne gespeichertes Passwort. Mit Interactive
     # schwieg der Watchdog genau dann, wenn das Auto-Login scheiterte (2026-11-17, 1117-A1.3).
     $tunnelPrincipal = New-ScheduledTaskPrincipal -UserId $Account -LogonType S4U -RunLevel Highest
@@ -281,9 +291,10 @@ if ($SkipTunnelWatchdog) {
         -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$tunnel`"" -WorkingDirectory $WorkerDir
     # Ohne -RepetitionDuration wiederholt sich der Ausloeser unbegrenzt (auch nach einem Reboot)
     $tunnelTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)
-    Register-ScheduledTask -TaskName 'AutoGrid-Tunnel' -Action $tunnelAction -Trigger $tunnelTrigger `
+    Register-ScheduledTask -TaskName 'ChartFo-Tunnel' -Action $tunnelAction -Trigger $tunnelTrigger `
         -Principal $tunnelPrincipal -Settings $tunnelSettings -Force | Out-Null
-    Ok 'AutoGrid-Tunnel: alle 5 min Cloudflare-Tunnel pruefen, neu starten, notfalls Reboot (auch ohne Sitzung)'
+    Ok 'ChartFo-Tunnel: alle 5 min Cloudflare-Tunnel pruefen, neu starten, notfalls Reboot (auch ohne Sitzung)'
+    Disable-OldTask 'AutoGrid-Tunnel'
     if (-not [Environment]::GetEnvironmentVariable('HEALTHCHECK_URL', 'User')) {
         Warn 'Kein Alarm von aussen: HEALTHCHECK_URL fehlt (z. B. Ping-Link von healthchecks.io, setx HEALTHCHECK_URL "<link>").'
     }
@@ -304,7 +315,7 @@ if ($SkipCloudflared) {
 $startup = [Environment]::GetFolderPath('Startup')
 $old = @(Get-ChildItem $startup -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*start*' })
 if ($old.Count -gt 0) {
-    Warn "Im Autostart-Ordner liegt noch: $($old.Name -join ', ') - bitte entfernen (AutoGrid-Start ersetzt es)."
+    Warn "Im Autostart-Ordner liegt noch: $($old.Name -join ', ') - bitte entfernen (ChartFo-Start ersetzt es)."
 }
 
 Step 'Fertig'
@@ -326,6 +337,6 @@ if ($PublicKey) {
       setup_vps.ps1 -PublicKey "ssh-ed25519 AAAA... mac" -SkipAutoLogon -SkipRepoOwnership
 
     Regel: git auf dem VPS nie als Administrator ausfuehren. Updates laufen ueber den Worker
-    selbst (AUTO_UPDATE_MINUTES) bzw. die Aufgabe AutoGrid-Update.
+    selbst (AUTO_UPDATE_MINUTES) bzw. die Aufgabe ChartFo-Update.
 "@
 }

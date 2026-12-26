@@ -1,7 +1,7 @@
 //+------------------------------------------------------------------+
-//| AutoGridCalendar.mq5  (NWS-01, plan 1107-A16 S1)                 |
+//| ChartFoCalendar.mq5  (NWS-01, plan 1107-A16 S1)                 |
 //| Dienst (service): schreibt jede Minute den MT5-Wirtschaftskalender|
-//| nach Common\Files\autogrid_calendar_<lang>.json (UTF-8).                |
+//| nach Common\Files\chartfo_calendar_<lang>.json (UTF-8).                |
 //| <lang> = Terminalsprache (de, en, tr). MT5 liefert den Titel nur |
 //| in dieser Sprache: je Sprache ein Terminal mit eigenem Dienst.   |
 //| Der Worker (src/utils/econ_calendar.py) liest alle Dateien.      |
@@ -21,7 +21,7 @@
 #property service
 #property strict
 
-input string FilePrefix = "autogrid_calendar_";
+input string FilePrefix = "chartfo_calendar_";
 input int    IntervalSeconds = 60;
 
 string Q(const string s)
@@ -198,7 +198,7 @@ void Export()
    int h = FileOpen(tmp, FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON, 0, CP_UTF8);
    if(h == INVALID_HANDLE)
      {
-      Print("AutoGridCalendar: Temp-Datei nicht zu oeffnen, Fehler ", GetLastError());
+      Print("ChartFoCalendar: Temp-Datei nicht zu oeffnen, Fehler ", GetLastError());
       return;
      }
    FileWriteString(h, doc);
@@ -206,20 +206,20 @@ void Export()
    ResetLastError();
    if(!FileMove(tmp, FILE_COMMON, FileName, FILE_REWRITE | FILE_COMMON))
      {
-      Print("AutoGridCalendar: FileMove fehlgeschlagen, Fehler ", GetLastError());
+      Print("ChartFoCalendar: FileMove fehlgeschlagen, Fehler ", GetLastError());
       return;
      }
   }
 
 void OnStart()
   {
-   Print("AutoGridCalendar: Dienst gestartet, Datei Common\\Files\\", FilePrefix, LangCode(), ".json");
+   Print("ChartFoCalendar: Dienst gestartet, Datei Common\\Files\\", FilePrefix, LangCode(), ".json");
    int sleep_ms = MathMax(IntervalSeconds, 10) * 1000;
    while(!IsStopped())
      {
       Export();
       Sleep(sleep_ms);
      }
-   Print("AutoGridCalendar: Dienst beendet.");
+   Print("ChartFoCalendar: Dienst beendet.");
   }
 //+------------------------------------------------------------------+

@@ -236,20 +236,20 @@ const existingHints = defineArea(
     'vps.refresh.hint': 'VPS durumunu şimdi yeniden sorgular.',
     'vps.tile.worker.hint':
       'FastAPI worker’ının (uvicorn) durumu; botları o yönetir. “Yanıt vermiyor” = port açık ama cevap gelmiyor.',
-    'vps.tile.tunnel.hint': 'Cloudflare tüneli arayüzü internet üzerinden worker’a bağlar. Bağlantı yoksa arayüz worker’a ulaşamaz. Kendini onarma (AutoGrid-Tunnel görevi): tünel hizmeti 5 dakikada bir yerel olarak, genel adres saatte bir kontrol edilir; cevap yoksa hizmet yeniden başlatılır, 3 kez üst üste başarısız olursa VPS yeniden başlatılır (en fazla saatte bir, günde 3 kez).',
+    'vps.tile.tunnel.hint': 'Cloudflare tüneli arayüzü internet üzerinden worker’a bağlar. Bağlantı yoksa arayüz worker’a ulaşamaz. Kendini onarma (tünel bekçisi görevi): tünel hizmeti 5 dakikada bir yerel olarak, genel adres saatte bir kontrol edilir; cevap yoksa hizmet yeniden başlatılır, 3 kez üst üste başarısız olursa VPS yeniden başlatılır (en fazla saatte bir, günde 3 kez).',
     'vps.tile.bots.hint': 'VPS’te çalışan bot süreçleri (hesap başına bir tane) ve açık MT5 terminali sayısı.',
     'vps.tile.version.hint':
       'VPS’teki kurulu sürüm ile git dalı/commit’i ve son güncelleme zamanı. Dal “main” değilse uyarı gösterilir; otomatik güncelleme main’den çeker.',
     'vps.autoUpdate.hint':
       'Worker’ın otomatik güncellemesinin gerçek durumu: açık mı, son çalışmanın sonucu ve zamanı. Son çalışma aralığın üç katından (en az 15 dk) eskiyse “gecikti” gösterilir. Yeşil = çalışıyor, sarı = VPS şu an güncelleme almıyor, kırmızı = hata.',
     'vps.tile.autostart.hint':
-      'VPS açılışta kendiliğinden çalışıyor mu: otomatik oturum açma + AutoGrid-Start görevi. “Eksik” ise yeniden başlatma sonrası worker gelmez.',
+      'VPS açılışta kendiliğinden çalışıyor mu: otomatik oturum açma + açılışta başlatma görevi. “Eksik” ise yeniden başlatma sonrası worker gelmez.',
     'vps.tile.system.hint': 'VPS’in bilgisayar adı ve ne zamandır açık olduğu.',
     'vps.ctrl.check.hint': 'origin/main’deki sürümü VPS’tekiyle karşılaştırır (worker üzerinden).',
     'vps.ctrl.check.noWorker.hint':
       'Denetim için worker’ın çalışması gerekir. Güncellemeyi yine de aşağıdaki düğmeyle başlatabilirsiniz.',
     'vps.action.update.hint':
-      'origin/main’den son sürümü çeker ve worker’ı yeniden başlatır (AutoGrid-Update görevi). Onay ister.',
+      'origin/main’den son sürümü çeker ve worker’ı yeniden başlatır (güncelleme görevi). Onay ister.',
     'vps.action.restart.hint': 'Worker’ı yeniden başlatır; çalışan botlar sonra kendiliğinden devam eder. Onay ister.',
     'vps.action.restartTunnel.hint': 'Tünel hizmetini (cloudflared) yeniden başlatır (arayüz–worker bağlantısı koptuysa işe yarar). Onay ister.',
     'vps.action.reboot.hint':
@@ -1001,20 +1001,20 @@ const existingHints = defineArea(
     'vps.refresh.hint': 'Queries the VPS status again right now.',
     'vps.tile.worker.hint':
       'State of the FastAPI worker (uvicorn), which manages the bots. “Not responding” = port is open but no answer.',
-    'vps.tile.tunnel.hint': 'The Cloudflare tunnel connects the UI to the worker over the internet. Without a connection the UI cannot reach the worker. Self-healing (task AutoGrid-Tunnel): the tunnel service is checked locally every 5 minutes and the public address every hour; without an answer the service is restarted, and after 3 failures in a row the VPS reboots itself (at most once an hour, 3 times a day).',
+    'vps.tile.tunnel.hint': 'The Cloudflare tunnel connects the UI to the worker over the internet. Without a connection the UI cannot reach the worker. Self-healing (tunnel watchdog task): the tunnel service is checked locally every 5 minutes and the public address every hour; without an answer the service is restarted, and after 3 failures in a row the VPS reboots itself (at most once an hour, 3 times a day).',
     'vps.tile.bots.hint': 'Bot processes running on the VPS (one per account) and the number of open MT5 terminals.',
     'vps.tile.version.hint':
       'Installed version on the VPS with its git branch/commit and when it was last updated. A warning shows if the branch is not “main”; auto-update pulls from main.',
     'vps.autoUpdate.hint':
       'The real state of the worker’s auto-update: whether it is on, plus the result and time of the last run. A last run older than three intervals (at least 15 min) shows as “overdue”. Green = working, yellow = the VPS gets no updates right now, red = error.',
     'vps.tile.autostart.hint':
-      'Whether the VPS starts everything on boot: automatic logon + the AutoGrid-Start task. If “Incomplete” the worker will not come back after a reboot.',
+      'Whether the VPS starts everything on boot: automatic logon + the start-up task. If “Incomplete” the worker will not come back after a reboot.',
     'vps.tile.system.hint': 'Computer name of the VPS and how long it has been up.',
     'vps.ctrl.check.hint': 'Compares the version on origin/main with the one on the VPS (via the worker).',
     'vps.ctrl.check.noWorker.hint':
       'The worker must be running for the check. You can still start the update with the button below.',
     'vps.action.update.hint':
-      'Pulls the latest version from origin/main and restarts the worker (AutoGrid-Update task). Asks for confirmation.',
+      'Pulls the latest version from origin/main and restarts the worker (update task). Asks for confirmation.',
     'vps.action.restart.hint': 'Restarts the worker; running bots resume on their own afterwards. Asks for confirmation.',
     'vps.action.restartTunnel.hint': 'Restarts the tunnel service (cloudflared); helps if the UI–worker connection dropped. Asks for confirmation.',
     'vps.action.reboot.hint':
@@ -1766,20 +1766,20 @@ const existingHints = defineArea(
     'vps.refresh.hint': 'Fragt den VPS-Status jetzt erneut ab.',
     'vps.tile.worker.hint':
       'Zustand des FastAPI-Workers (uvicorn), der die Bots verwaltet. „Antwortet nicht“ = Port offen, aber keine Antwort.',
-    'vps.tile.tunnel.hint': 'Der Cloudflare-Tunnel verbindet die Oberfläche über das Internet mit dem Worker. Ohne Verbindung erreicht die Oberfläche den Worker nicht. Selbstheilung (Aufgabe AutoGrid-Tunnel): Der Tunnel-Dienst wird alle 5 Minuten lokal, die öffentliche Adresse stündlich geprüft; ohne Antwort wird der Dienst neu gestartet, nach 3 Fehlschlägen in Folge startet der VPS selbst neu (höchstens einmal pro Stunde, 3-mal am Tag).',
+    'vps.tile.tunnel.hint': 'Der Cloudflare-Tunnel verbindet die Oberfläche über das Internet mit dem Worker. Ohne Verbindung erreicht die Oberfläche den Worker nicht. Selbstheilung (Tunnel-Watchdog-Aufgabe): Der Tunnel-Dienst wird alle 5 Minuten lokal, die öffentliche Adresse stündlich geprüft; ohne Antwort wird der Dienst neu gestartet, nach 3 Fehlschlägen in Folge startet der VPS selbst neu (höchstens einmal pro Stunde, 3-mal am Tag).',
     'vps.tile.bots.hint': 'Auf dem VPS laufende Bot-Prozesse (einer pro Konto) und Anzahl der offenen MT5-Terminals.',
     'vps.tile.version.hint':
       'Installierte Version auf dem VPS mit Git-Branch/Commit und dem Zeitpunkt der letzten Aktualisierung. Ist der Branch nicht „main“, erscheint eine Warnung; das Auto-Update holt von main.',
     'vps.autoUpdate.hint':
       'Echter Zustand des Auto-Updates im Worker: ob es läuft, Ergebnis und Zeit des letzten Laufs. Ist der letzte Lauf älter als drei Intervalle (mindestens 15 min), steht „überfällig“ da. Grün = läuft, gelb = der VPS bekommt gerade keine Updates, rot = Fehler.',
     'vps.tile.autostart.hint':
-      'Ob der VPS beim Hochfahren alles selbst startet: automatische Anmeldung + Aufgabe AutoGrid-Start. Bei „Unvollständig“ kommt der Worker nach einem Neustart nicht zurück.',
+      'Ob der VPS beim Hochfahren alles selbst startet: automatische Anmeldung + Autostart-Aufgabe. Bei „Unvollständig“ kommt der Worker nach einem Neustart nicht zurück.',
     'vps.tile.system.hint': 'Rechnername des VPS und wie lange er schon läuft.',
     'vps.ctrl.check.hint': 'Vergleicht die Version auf origin/main mit der auf dem VPS (über den Worker).',
     'vps.ctrl.check.noWorker.hint':
       'Für die Prüfung muss der Worker laufen. Das Update können Sie trotzdem mit dem Knopf darunter starten.',
     'vps.action.update.hint':
-      'Holt die neueste Version von origin/main und startet den Worker neu (Aufgabe AutoGrid-Update). Mit Rückfrage.',
+      'Holt die neueste Version von origin/main und startet den Worker neu (Update-Aufgabe). Mit Rückfrage.',
     'vps.action.restart.hint': 'Startet den Worker neu; laufende Bots setzen danach von selbst fort. Mit Rückfrage.',
     'vps.action.restartTunnel.hint': 'Startet den Tunnel-Dienst (cloudflared) neu (hilft, wenn die Verbindung Oberfläche–Worker unterbrochen ist). Mit Rückfrage.',
     'vps.action.reboot.hint':

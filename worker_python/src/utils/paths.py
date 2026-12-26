@@ -97,7 +97,7 @@ def get_watched_bots_path() -> str:
 
 
 def get_update_lock_path() -> str:
-    """data/update.lock — aynı anda tek git pull: /system/update, auto-updater ve AutoGrid-Update görevi
+    """data/update.lock — aynı anda tek git pull: /system/update, auto-updater ve güncelleme görevi
     ayrı süreçlerdir, ortak kilit bu dosyadır (self_updater)."""
     return os.path.join(_ensure_data_dir(), "update.lock")
 

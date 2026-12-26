@@ -24,7 +24,7 @@ def symbols(client, seed_accounts, monkeypatch, tmp_path):
         return [{"name": "XAUUSD", **COSTS}, {"name": "EURUSD", **COSTS}]
 
     monkeypatch.setattr(mh, "fetch_and_cache_symbols", fetch)
-    monkeypatch.setenv("AUTOGRID_TRADE_SESSIONS_FILE", str(tmp_path / "sessions.json"))
+    monkeypatch.setenv("CHARTFO_TRADE_SESSIONS_FILE", str(tmp_path / "sessions.json"))
     return tmp_path / "sessions.json"
 
 

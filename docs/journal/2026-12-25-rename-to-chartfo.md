@@ -3,7 +3,7 @@ date: 2026-12-25
 author: Claude
 type: plan
 status: open
-pr: [921, 922, 926]
+pr: [921, 922, 926, 927]
 features: [UI-01]
 areas: [frontend, worker, ops, docs]
 ---
@@ -19,7 +19,7 @@ The project owner gave the product the new name ChartFo. The old names are "Grid
 | A1.1 | Visible name: header, tab title, manifest, UI texts (tr/en/de), footer of the formation picture | done, first PR |
 | A1.2 | Documents: README, guides, title of the feature catalog, API title and start line in the log of the worker | done, second PR |
 | A1.3 | Browser storage: the `grid-robot-…` keys of `localStorage` and `sessionStorage` | done, third PR |
-| A1.4 | VPS: tasks `AutoGrid-Start`, `AutoGrid-Update`, `AutoGrid-Tunnel`; MQL5 services and their files | open, together with the owner |
+| A1.4 | VPS: tasks `AutoGrid-Start`, `AutoGrid-Update`, `AutoGrid-Tunnel`; MQL5 services and their files | code ready (PR 927); VPS step open, together with the owner |
 | A1.5 | External addresses: GitHub repository and Vercel project | open, last step |
 
 The owner approved the new name in the rule files (`CLAUDE.md`, `hooks/RULES.md`, agents and skills in `.claude/`) on 2026-12-25; it is part of A1.2. The content of the rules did not change. Old journal entries keep the old name.
@@ -44,6 +44,20 @@ The owner approved the new name in the rule files (`CLAUDE.md`, `hooks/RULES.md`
 - The new prefix is shorter than the old one. Thus a value that fit under the old key also fits under the new key.
 - The keys in `.claude/rules/` still have the old name. These files change only with the approval of the owner.
 
+## Solution of A1.4
+| File | Change |
+|---|---|
+| `worker_python/ops/windows/vps.ps1`, `tunnel_watchdog.ps1` | They find the task name at run time: `ChartFo-*` if it is registered and not disabled, else `AutoGrid-*`. |
+| `setup_vps.ps1`, `bootstrap.ps1` | They register the new names. `setup_vps.ps1` disables the old task of the same job. |
+| `rename_tasks.ps1` (new) | It registers each new task from the XML of the old task, compares account, triggers and action, and then disables the old task. `-DryRun`, `-Rollback`. It deletes nothing. |
+| `ops/mt5/ChartFo*.mq5` | New names of the four MQL5 files and of their data files. |
+| `src/utils/econ_calendar.py`, `trade_sessions.py` | They read the new and the old file names and environment variables. |
+| UI texts (tr/en/de) | They name the job and not the task, so the text is correct before and after the change. |
+
+- The pull step of the VPS makes merged code live at once, but git does not rename a Windows task. Thus the code must accept the two names first.
+- The order is: this code, `rename_tasks.ps1` on the VPS, new MQL5 files in the terminals, then a change that removes the old names.
+- The exit code of `rename_tasks.ps1` is 0 only if each job has exactly one active task. Two disabled tasks mean that the worker does not start at logon.
+
 ## Why
 Some old names are identifiers and not text. A global replacement is dangerous:
 
@@ -67,6 +81,7 @@ Some old names are identifiers and not text. A global replacement is dangerous:
 - `precheck.sh` before the merge of PR 919 and PR 920: 7045 of 7045 e2e tests passed. After the merge only the affected tests ran locally; CI runs all tests.
 
 ## Open points
-- [ ] A1.4 and A1.5.
+- [ ] A1.4: `rename_tasks.ps1` on the VPS; MQL5 files in the terminals; then remove the old names. The PowerShell scripts did not run on Windows.
+- [ ] A1.5.
 - [ ] A1.3: check on a device with a saved connection that no new input is necessary (UI-41, manual).
 - [ ] A phone with the installed app can show the old name until the user installs the app again.

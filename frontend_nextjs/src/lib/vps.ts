@@ -40,7 +40,7 @@ export function stripAnsi(line: string): string {
 }
 
 /**
- * AutoGrid-Prozess, der mit Administratorrechten läuft (höhere Integritätsstufe als die
+ * ChartFo-Prozess, der mit Administratorrechten läuft (höhere Integritätsstufe als die
  * Desktop-Sitzung). Der normale Worker kann ihn weder sehen noch beenden.
  */
 export interface VpsElevatedProcess {
@@ -50,7 +50,7 @@ export interface VpsElevatedProcess {
 }
 
 /**
- * Selbstheilung (ops/windows/tunnel_watchdog.ps1, Aufgabe AutoGrid-Tunnel): prüft alle 5 min den
+ * Selbstheilung (ops/windows/tunnel_watchdog.ps1, Aufgabe ChartFo-Tunnel): prüft alle 5 min den
  * Dienst cloudflared (lokal), die öffentliche Adresse stündlich, startet den Dienst neu und rebootet
  * den VPS nach mehreren Fehlschlägen.
  */

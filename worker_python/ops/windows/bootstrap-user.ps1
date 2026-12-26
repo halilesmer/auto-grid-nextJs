@@ -38,7 +38,7 @@ try {
     }
 
     # 1) Repo: klonen nur wenn es noch nicht existiert. NIE "git pull" hier (Rechte-Regel;
-    #    Updates laufen ueber den Worker selbst bzw. die Aufgabe AutoGrid-Update).
+    #    Updates laufen ueber den Worker selbst bzw. die Aufgabe ChartFo-Update).
     if (-not (Test-Path (Join-Path $RepoPath '.git'))) {
         $parent = Split-Path $RepoPath -Parent
         if ($parent -and -not (Test-Path $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }

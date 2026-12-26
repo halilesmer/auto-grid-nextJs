@@ -1,20 +1,20 @@
 //+------------------------------------------------------------------+
-//| AutoGridCalendarDump.mq5  (NWS-02, Messung der Gold-Pfeile)      |
+//| ChartFoCalendarDump.mq5  (NWS-02, Messung der Gold-Pfeile)      |
 //| Einmaliger Dienst: schreibt den MT5-Wirtschaftskalender der      |
 //| letzten Monate (CalendarValueHistory) nach                       |
-//|   Common\Files\autogrid_calendar_dump.jsonl                      |
+//|   Common\Files\chartfo_calendar_dump.jsonl                      |
 //| und beendet sich danach selbst. Eine JSON-Zeile je Ereignis.     |
 //| Zeiten: Epoche in SERVERZEIT (wie die Kerzenzeiten von MT5),     |
 //| dazu "time_str" (Server). Die erste Zeile ist ein Kopf mit        |
 //| Server-/GMT-Zeit. Zahlen sind schon durch 10^6 geteilt.          |
-//| Der Live-Dienst AutoGridCalendar.mq5 bleibt unberuehrt.           |
+//| Der Live-Dienst ChartFoCalendar.mq5 bleibt unberuehrt.           |
 //| Nur lesend, kein Handel. Ordner/Datei sind keine Geheimnisse.     |
 //+------------------------------------------------------------------+
 #property service
 #property strict
 
 input datetime FromTime = D'2024-10-01 00:00';
-input string   FileName = "autogrid_calendar_dump.jsonl";
+input string   FileName = "chartfo_calendar_dump.jsonl";
 
 string Q(const string s)
   {
@@ -53,7 +53,7 @@ void OnStart()
    int h = FileOpen(FileName, FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON, 0, CP_UTF8);
    if(h == INVALID_HANDLE)
      {
-      Print("AutoGridCalendarDump: Datei nicht zu oeffnen, Fehler ", GetLastError());
+      Print("ChartFoCalendarDump: Datei nicht zu oeffnen, Fehler ", GetLastError());
       return;
      }
    datetime now_srv = TimeTradeServer();
@@ -142,6 +142,6 @@ void OnStart()
                    ",\"err_event\":" + IntegerToString(err_ev) +
                    ",\"err_country\":" + IntegerToString(err_co) + "}\n");
    FileClose(h);
-   Print("AutoGridCalendarDump: fertig, ", written, " Ereignisse nach Common\\Files\\", FileName);
+   Print("ChartFoCalendarDump: fertig, ", written, " Ereignisse nach Common\\Files\\", FileName);
   }
 //+------------------------------------------------------------------+
