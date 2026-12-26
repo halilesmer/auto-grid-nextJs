@@ -68,18 +68,7 @@ $LogsDir = Join-Path $WorkerDir 'logs'
 $DataDir = Join-Path $WorkerDir 'data'
 $LogFile = Join-Path $LogsDir 'tunnel_watchdog.log'
 $StateFile = Join-Path $DataDir 'tunnel_watchdog.json'
-function Resolve-TaskName($job) {
-    # 1225-A1.4: neuer Name, wenn angelegt und nicht deaktiviert; sonst der alte (VPS noch nicht
-    # umbenannt oder rename_tasks.ps1 -Rollback). Fehlt beides: neuer Name (steht dann im Fehler).
-    $new = "ChartFo-$job"
-    $old = "AutoGrid-$job"
-    $task = Get-ScheduledTask -TaskName $new -ErrorAction SilentlyContinue
-    if ($task -and "$($task.State)" -ne 'Disabled') { return $new }
-    if (Get-ScheduledTask -TaskName $old -ErrorAction SilentlyContinue) { return $old }
-    return $new
-}
-
-$StartTask = Resolve-TaskName 'Start'
+$StartTask = 'ChartFo-Start'
 $TunnelService = 'cloudflared'
 
 function Write-Log($text) {
@@ -234,15 +223,13 @@ function Get-CmdWindows($pattern) {
 }
 
 function Test-UpdateRunning {
-    # Die Update-Aufgabe (vps.ps1 update-local, alter oder neuer Name) oder das Auto-Update des Workers (self_updater -> git).
+    # Die Update-Aufgabe (vps.ps1 update-local) oder das Auto-Update des Workers (self_updater -> git).
     # Nur Laeufe der letzten 15 min: ein haengendes git (z. B. Passwortabfrage) soll die
     # Selbstheilung nicht fuer immer blockieren.
-    foreach ($name in @('ChartFo-Update', 'AutoGrid-Update')) {
-        $task = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
-        if ($task -and "$($task.State)" -eq 'Running') {
-            $started = (Get-ScheduledTaskInfo -TaskName $name).LastRunTime
-            if ($started -and ((Get-Date) - $started).TotalMinutes -lt 15) { return $true }
-        }
+    $task = Get-ScheduledTask -TaskName 'ChartFo-Update' -ErrorAction SilentlyContinue
+    if ($task -and "$($task.State)" -eq 'Running') {
+        $started = (Get-ScheduledTaskInfo -TaskName 'ChartFo-Update').LastRunTime
+        if ($started -and ((Get-Date) - $started).TotalMinutes -lt 15) { return $true }
     }
     $recent = @(Get-CimInstance Win32_Process -Filter "Name='git.exe'" |
         Where-Object { $_.CreationDate -and ((Get-Date) - $_.CreationDate).TotalMinutes -lt 15 })

@@ -28,7 +28,6 @@
 #      nach mehreren Fehlschlaegen). Laeuft mit hoechsten Rechten (fuer den Reboot) und als S4U auch
 #      ohne Sitzung (meldet ein gescheitertes Auto-Login), ruft aber nie git auf;
 #      -SkipTunnelWatchdog laesst ihn weg.
-#   (Gleiche Aufgaben mit dem alten Namen AutoGrid-* werden deaktiviert, nicht geloescht.)
 #   8. Cloudflare-Tunnel: existiert der Dienst cloudflared, ruft das Skript setup_tunnel.ps1 auf
 #      (Einstellungen, Neustart bei Absturz, Rechte, TUNNEL_HOSTNAME); -SkipCloudflared laesst es weg.
 #      Der Dienst selbst wird einmal mit dem Befehl aus dem Cloudflare-Panel installiert.
@@ -56,13 +55,6 @@ $SystemSid = 'S-1-5-18'
 function Step($text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
 function Ok($text) { Write-Host "    $text" -ForegroundColor Green }
 function Warn($text) { Write-Host "    $text" -ForegroundColor Yellow }
-function Disable-OldTask($name) {
-    # 1225-A1.4: sonst liefen Worker bzw. Watchdog doppelt. Nur deaktivieren, nie loeschen.
-    if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
-        Disable-ScheduledTask -TaskName $name | Out-Null
-        Ok "$name (alter Name) deaktiviert"
-    }
-}
 
 if ($PublicKey -and -not $PublicKey.Trim().StartsWith('ssh-')) {
     throw 'PublicKey sieht nicht wie ein SSH-Schluessel aus (erwartet "ssh-ed25519 AAAA...").'
@@ -264,7 +256,6 @@ $trigger.Delay = 'PT30S'  # Netzwerk/Desktop erst fertig laden
 Register-ScheduledTask -TaskName 'ChartFo-Start' -Action $startAction -Trigger $trigger `
     -Principal $principal -Settings $settings -Force | Out-Null
 Ok 'ChartFo-Start: bei Anmeldung -> start.bat'
-Disable-OldTask 'AutoGrid-Start'
 
 $vps = Join-Path $PSScriptRoot 'vps.ps1'
 $updateAction = New-ScheduledTaskAction -Execute 'powershell.exe' `
@@ -272,7 +263,6 @@ $updateAction = New-ScheduledTaskAction -Execute 'powershell.exe' `
 Register-ScheduledTask -TaskName 'ChartFo-Update' -Action $updateAction `
     -Principal $principal -Settings $settings -Force | Out-Null
 Ok 'ChartFo-Update: auf Abruf (Update, wenn der Worker nicht laeuft)'
-Disable-OldTask 'AutoGrid-Update'
 
 # --------------------------------------------------------------------------- 7. Tunnel-Watchdog
 Step 'Tunnel-Watchdog (Selbstheilung ohne Fernzugriff)'
@@ -294,7 +284,6 @@ if ($SkipTunnelWatchdog) {
     Register-ScheduledTask -TaskName 'ChartFo-Tunnel' -Action $tunnelAction -Trigger $tunnelTrigger `
         -Principal $tunnelPrincipal -Settings $tunnelSettings -Force | Out-Null
     Ok 'ChartFo-Tunnel: alle 5 min Cloudflare-Tunnel pruefen, neu starten, notfalls Reboot (auch ohne Sitzung)'
-    Disable-OldTask 'AutoGrid-Tunnel'
     if (-not [Environment]::GetEnvironmentVariable('HEALTHCHECK_URL', 'User')) {
         Warn 'Kein Alarm von aussen: HEALTHCHECK_URL fehlt (z. B. Ping-Link von healthchecks.io, setx HEALTHCHECK_URL "<link>").'
     }

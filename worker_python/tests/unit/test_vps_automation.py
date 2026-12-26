@@ -490,7 +490,7 @@ def test_windows_skripte():
     ["ops/windows/vps.ps1", "ops/windows/setup_vps.ps1", "ops/windows/bootstrap.ps1",
      "ops/windows/bootstrap-user.ps1", "ops/windows/connect-link.ps1", "ops/windows/tunnel_watchdog.ps1",
      "ops/windows/setup_tunnel.ps1", "cleanup_old_instances.ps1",
-     "ops/windows/rename_tasks.ps1", "start.bat", "run_uvicorn_watchdog.bat"],
+     "start.bat", "run_uvicorn_watchdog.bat"],
 )
 def test_windows_skripte_sind_ascii(script):
     # PowerShell 5.1 liest .ps1 ohne BOM als ANSI; Umlaute würden Strings/Parser zerstören
@@ -934,7 +934,7 @@ def test_worker_lauscht_standardmaessig_nur_lokal(monkeypatch):
     assert 'host=resolve_worker_host()' in Path(WORKER_ROOT, "main.py").read_text(encoding="utf-8")
 
 
-# --------------------------------------------------------------------------- 1225-A1.4: Aufgabennamen
+# --------------------------------------------------------------------------- 1225-A3.4: nur noch neue Aufgabennamen
 JOBS = ("Start", "Update", "Tunnel")
 
 
@@ -945,64 +945,31 @@ def _function(code, name):
 
 @pytest.mark.feature("VPS-10")
 @pytest.mark.parametrize("script, jobs", [("vps.ps1", JOBS), ("tunnel_watchdog.ps1", ("Start",))])
-def test_skripte_loesen_neuen_und_alten_aufgabennamen_auf(script, jobs):
-    """Nach dem Merge laeuft der Code sofort auf dem VPS, die Aufgaben heissen dort noch AutoGrid-*."""
+def test_skripte_nutzen_feste_neue_aufgabennamen(script, jobs):
     code = _ps_code(f"ops/windows/{script}")
     for job in jobs:
-        assert f"Resolve-TaskName '{job}'" in code
-    body = _function(code, "Resolve-TaskName")
-    assert '"ChartFo-$job"' in body and '"AutoGrid-$job"' in body
-    # neu nur, wenn angelegt und nicht deaktiviert; sonst alt; fehlt beides, nennt der Fehler den neuen Namen
-    assert "'Disabled'" in body
-    assert body.rstrip().endswith("return $new")
+        assert f"${job}Task = 'ChartFo-{job}'" in code
+    text = Path(WORKER_ROOT, "ops/windows", script).read_text(encoding="ascii")
+    assert "Resolve-TaskName" not in text and "AutoGrid-" not in text
 
 
 @pytest.mark.feature("VPS-10")
-def test_watchdog_erkennt_update_unter_beiden_namen():
+def test_watchdog_erkennt_update_nur_unter_dem_neuen_namen():
     body = _function(_ps_code("ops/windows/tunnel_watchdog.ps1"), "Test-UpdateRunning")
-    assert "'ChartFo-Update'" in body and "'AutoGrid-Update'" in body
+    assert "'ChartFo-Update'" in body and "AutoGrid-" not in body
 
 
 @pytest.mark.feature("VPS-08")
-def test_setup_deaktiviert_alte_aufgabe_erst_nach_dem_anlegen():
-    """Sonst liefen bei der Anmeldung zwei Worker und zwei Watchdogs."""
-    setup = _ps_code("ops/windows/setup_vps.ps1")
+def test_setup_kennt_keine_alten_aufgaben():
+    setup = Path(WORKER_ROOT, "ops/windows/setup_vps.ps1").read_text(encoding="ascii")
     for job in JOBS:
-        register = setup.index(f"Register-ScheduledTask -TaskName 'ChartFo-{job}'")
-        assert register < setup.index(f"Disable-OldTask 'AutoGrid-{job}'")
-    assert "Disable-ScheduledTask" in _function(setup, "Disable-OldTask")
+        assert f"Register-ScheduledTask -TaskName 'ChartFo-{job}'" in setup
+    assert "AutoGrid-" not in setup and "Disable-OldTask" not in setup
     assert "Unregister-ScheduledTask" not in setup
+    assert not Path(WORKER_ROOT, "ops/windows/rename_tasks.ps1").exists()
     bootstrap = _ps_code("ops/windows/bootstrap.ps1")
     assert "'ChartFo-Bootstrap'" in bootstrap and "Start-ScheduledTask -TaskName 'ChartFo-Start'" in bootstrap
     assert "AutoGrid-" not in bootstrap
-
-
-@pytest.mark.feature("VPS-08")
-def test_rename_tasks_prueft_erst_und_loescht_nichts():
-    code = _ps_code("ops/windows/rename_tasks.ps1")
-    assert Path(WORKER_ROOT, "ops/windows/rename_tasks.ps1").read_text(encoding="ascii").startswith(
-        "#Requires -RunAsAdministrator")
-    assert "[switch]$DryRun" in code and "[switch]$Rollback" in code
-    for forbidden in ("Unregister-ScheduledTask", "Start-ScheduledTask", "Stop-ScheduledTask", "Stop-Process",
-                      "Restart-Service", "shutdown", "schtasks"):
-        assert forbidden not in code
-    body = _function(code, "Rename-Job")
-    export = body.index("Export-ScheduledTask -TaskName $old")
-    register = body.index("Register-ScheduledTask -TaskName $new -Xml")
-    compare = body.index("Get-TaskDefinition $new")
-    disable_old = body.index("Disable-ScheduledTask -TaskName $old")
-    assert export < register < compare < disable_old
-    # ungleich: neue Aufgabe deaktivieren, alte bleibt, Abbruch
-    mismatch = body[compare:disable_old]
-    assert "Disable-ScheduledTask -TaskName $new" in mismatch and "throw " in mismatch
-    definition = _function(code, "Get-TaskDefinition")
-    for node in ("Principals", "Triggers", "Actions"):
-        assert node in definition
-    rollback = _function(code, "Undo-Job")
-    assert rollback.index("Enable-ScheduledTask -TaskName $old") < rollback.index("Disable-ScheduledTask -TaskName $new")
-    # laufendes Update: vor jeder Aenderung abbrechen
-    main = code[code.index("\ntry {"):]
-    assert main.index("Test-UpdateRunning") < main.index("Undo-Job $job") and main.index("Test-UpdateRunning") < main.index("Rename-Job $job")
 
 
 @pytest.mark.feature("VPS-08")
@@ -1023,19 +990,3 @@ def test_powershell_skripte_sind_syntaktisch_gueltig():
     res = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", command],
                          capture_output=True, text=True, env=env, timeout=120)
     assert res.returncode == 0, res.stdout + res.stderr
-
-
-@pytest.mark.feature("VPS-08")
-def test_rename_tasks_meldet_erfolg_nur_mit_genau_einem_aktiven_namen_je_aufgabe():
-    """Beide Namen deaktiviert = kein Worker beim Anmelden, kein Watchdog: nie als Erfolg melden."""
-    code = _ps_code("ops/windows/rename_tasks.ps1")
-    body = _function(code, "Rename-Job")
-    disabled = body[body.index("if (-not (Test-Enabled $oldTask))"):body.index("Export-ScheduledTask -TaskName $old")]
-    # "bereits umgestellt" nur, wenn die neue aktiv ist; sonst Abbruch mit Hinweis auf -Rollback
-    assert disabled.index("if (Test-Enabled $newTask)") < disabled.index("bereits umgestellt")
-    assert "throw " in disabled and "-Rollback" in disabled
-    check = _function(code, "Test-ExactlyOneActive")
-    assert "Test-Enabled" in check and "-ne 1" in check
-    main = code[code.index("\ntry {"):]
-    assert main.index("Rename-Job $job") < main.index("Test-ExactlyOneActive") < main.index("$code = 0")
-    assert "-not $DryRun" in main[:main.index("$code = 0")]

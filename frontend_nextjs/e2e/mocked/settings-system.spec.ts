@@ -710,7 +710,7 @@ test.describe('VPS und System: Korrekturen (1115-A10)', () => {
   });
 });
 
-// Auf dem VPS steht je nach Umstellung der alte oder der neue Aufgaben- und Dienstname (1225-A1.4): Texte nennen die Aufgabe
+// Oberflächentexte beschreiben die Aufgabe und nennen keinen Aufgaben- oder Dienstnamen (1225-A1.4)
 test('kein Oberflächentext nennt einen alten Aufgaben- oder Dienstnamen', { tag: '@VPS-01' }, () => {
   const old = Object.entries({ tr: messages.tr, en: messages.en, de: messages.de }).flatMap(([lang, dict]) =>
     Object.entries(dict as Record<string, string>)
