@@ -3,7 +3,7 @@ date: 2026-12-25
 author: Claude
 type: plan
 status: open
-pr: [921, 922, 926, 927]
+pr: [921, 922, 926, 927, 928]
 features: [UI-01]
 areas: [frontend, worker, ops, docs]
 ---
@@ -19,7 +19,7 @@ The project owner gave the product the new name ChartFo. The old names are "Grid
 | A1.1 | Visible name: header, tab title, manifest, UI texts (tr/en/de), footer of the formation picture | done, first PR |
 | A1.2 | Documents: README, guides, title of the feature catalog, API title and start line in the log of the worker | done, second PR |
 | A1.3 | Browser storage: the `grid-robot-…` keys of `localStorage` and `sessionStorage` | done, third PR |
-| A1.4 | VPS: tasks `AutoGrid-Start`, `AutoGrid-Update`, `AutoGrid-Tunnel`; MQL5 services and their files | code ready (PR 927); VPS step open, together with the owner |
+| A1.4 | VPS: tasks `AutoGrid-Start`, `AutoGrid-Update`, `AutoGrid-Tunnel`; MQL5 services and their files | code (PR 927), tasks and MQL5 programs on the VPS done 2026-12-26; removal of the old names open |
 | A1.5 | External addresses: GitHub repository and Vercel project | open, last step |
 
 The owner approved the new name in the rule files (`CLAUDE.md`, `hooks/RULES.md`, agents and skills in `.claude/`) on 2026-12-25; it is part of A1.2. The content of the rules did not change. Old journal entries keep the old name.
@@ -42,7 +42,7 @@ The owner approved the new name in the rule files (`CLAUDE.md`, `hooks/RULES.md`
 - If the new key exists, it wins and the old key is deleted. A page with the old code that stays open writes the old keys again. The next load deletes these values.
 - If the two values do not fit together, the script deletes the old key first. If the write fails again, it puts the old value back.
 - The new prefix is shorter than the old one. Thus a value that fit under the old key also fits under the new key.
-- The keys in `.claude/rules/` still have the old name. These files change only with the approval of the owner.
+- The rule files `frontend.md` and `public-address.md` have the new key name (PR 928, approved by the owner).
 
 ## Solution of A1.4
 | File | Change |
@@ -81,7 +81,10 @@ Some old names are identifiers and not text. A global replacement is dangerous:
 - `precheck.sh` before the merge of PR 919 and PR 920: 7045 of 7045 e2e tests passed. After the merge only the affected tests ran locally; CI runs all tests.
 
 ## Open points
-- [ ] A1.4: `rename_tasks.ps1` on the VPS; MQL5 files in the terminals; then remove the old names. The PowerShell scripts did not run on Windows.
+- [x] A1.4, VPS (2026-12-26): `rename_tasks.ps1` ran without an error. The three `ChartFo-*` tasks are active, the old tasks are disabled, and `ChartFo-Tunnel` ran with result 0. `ChartFoCalendar` writes `chartfo_calendar_de.json` each minute with the same number of events as the old service, and the old service is stopped. `ChartFoTradeSessions` wrote its file. `.claude/rules/worker.md` has the new names.
+- [ ] A1.4: `ChartFo-Start` and `ChartFo-Update` did not run yet. The next restart of the VPS and the next update by task are the proof.
+- [ ] A1.4: `chartfo_trade_sessions.json` has no BTCUSD, but the old file has it. The script writes only the symbols of the Market Watch. Add the symbol and run the script again before a backtest of BTCUSD.
+- [ ] A1.4: remove the support for the old names.
 - [ ] A1.5.
 - [ ] A1.3: check on a device with a saved connection that no new input is necessary (UI-41, manual).
 - [ ] A phone with the installed app can show the old name until the user installs the app again.
