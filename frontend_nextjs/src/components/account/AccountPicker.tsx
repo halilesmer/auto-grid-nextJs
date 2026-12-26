@@ -4,6 +4,7 @@ import { ChevronRight, Plus } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useLayoutEffect } from 'react';
 
+import { useNavProgress } from '@/components/layout/NavProgress';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
 import { isNavPage, NAV_PAGES } from '@/lib/navPages';
@@ -27,7 +28,7 @@ export function AccountPicker({ accounts, onSelect }: { accounts: Account[]; onS
   const titleId = useId();
   // Die Seite, die nach der Wahl aufgeht (1225-A3.3): sonst sähe die Kontowahl auf allen vier Seiten gleich aus und ein Menüklick wirkte tot
   const current = usePathname();
-  const pendingPage = useAccountStore((s) => s.pendingPage);
+  const { pendingPage } = useNavProgress();
   const waiting = useAccountStore((s) => s.waitingAccount);
   const pathname = pendingPage ?? current;
   const page = t((NAV_PAGES.find((p) => isNavPage(p.href, pathname)) ?? NAV_PAGES[0]).labelKey);
@@ -43,8 +44,8 @@ export function AccountPicker({ accounts, onSelect }: { accounts: Account[]; onS
   // Lädt die angeklickte Seite noch, würde `onSelect` der alten Seite ihren Wechsel abbrechen: das Konto wartet und geht mit der neuen Seite auf
   const choose = (id: string) => (pendingPage ? useAccountStore.setState({ waitingAccount: id }) : onSelect(id));
   useEffect(() => {
-    const { waitingAccount, pendingPage: stillPending } = useAccountStore.getState();
-    if (!waitingAccount || stillPending) return;
+    const { waitingAccount } = useAccountStore.getState();
+    if (!waitingAccount || pendingPage) return;
     useAccountStore.setState({ waitingAccount: null });
     onSelect(waitingAccount);
   }, [waiting, pendingPage, onSelect]);
