@@ -3,7 +3,7 @@ date: 2026-12-25
 author: Claude
 type: plan
 status: open
-pr: [921, 922, 926]
+pr: [921, 922, 926, 927]
 features: [UI-01]
 areas: [frontend, worker, ops, docs]
 ---
@@ -19,7 +19,7 @@ The project owner gave the product the new name ChartFo. The old names are "Grid
 | A1.1 | Visible name: header, tab title, manifest, UI texts (tr/en/de), footer of the formation picture | done, first PR |
 | A1.2 | Documents: README, guides, title of the feature catalog, API title and start line in the log of the worker | done, second PR |
 | A1.3 | Browser storage: the `grid-robot-…` keys of `localStorage` and `sessionStorage` | done, third PR |
-| A1.4 | VPS: tasks `AutoGrid-Start`, `AutoGrid-Update`, `AutoGrid-Tunnel`; MQL5 services and their files | code ready (fourth PR); VPS step open, together with the owner |
+| A1.4 | VPS: tasks `AutoGrid-Start`, `AutoGrid-Update`, `AutoGrid-Tunnel`; MQL5 services and their files | code ready (PR 927); VPS step open, together with the owner |
 | A1.5 | External addresses: GitHub repository and Vercel project | open, last step |
 
 The owner approved the new name in the rule files (`CLAUDE.md`, `hooks/RULES.md`, agents and skills in `.claude/`) on 2026-12-25; it is part of A1.2. The content of the rules did not change. Old journal entries keep the old name.
