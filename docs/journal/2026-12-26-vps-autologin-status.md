@@ -3,7 +3,7 @@ date: 2026-12-26
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [930]
 features: [VPS-12]
 areas: [worker, frontend, vps]
 ---
