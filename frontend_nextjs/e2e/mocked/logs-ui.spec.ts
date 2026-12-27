@@ -193,6 +193,17 @@ test.describe('UI Oberfläche', () => {
     }
   });
 
+  for (const [theme, teal, orange] of [['dark', 'rgb(111, 165, 161)', 'rgb(231, 138, 83)'], ['light', 'rgb(74, 114, 114)', 'rgb(201, 99, 43)']]) {
+    test(`Logo in der Kopfzeile in den Farben des Designs (${theme}, 1227-A1.1)`, { tag: '@UI-01' }, async ({ page }) => {
+      await page.addInitScript((value) => localStorage.setItem('chartfo-theme', JSON.stringify({ state: { theme: value }, version: 0 })), theme);
+      await page.goto('/');
+      const logo = page.getByTestId('app-nav').locator('a[href="/"]').getByTestId('app-logo').first();
+      await expect(logo).toBeVisible();
+      expect(await logo.boundingBox()).toMatchObject({ width: 32, height: 32 });
+      expect(await logo.locator('path').evaluateAll((paths) => paths.map((path) => getComputedStyle(path).fill))).toEqual([teal, orange]);
+    });
+  }
+
   test('Navigation und Version', { tag: '@UI-01' }, async ({ page }) => {
     await page.goto('/');
     const nav = page.getByRole('navigation');
@@ -295,9 +306,23 @@ test.describe('UI Oberfläche', () => {
       const manifest = await page.request.get('/manifest.json');
       expect(manifest.ok()).toBe(true);
       expect(await manifest.json()).toMatchObject({ short_name: 'ChartFo', display: 'standalone' });
-      for (const icon of ['/icon-192.png', '/icon-512.png']) {
-        expect((await page.request.get(icon)).ok(), icon).toBe(true);
+      // Jedes angegebene Symbol ist da und so groß wie angegeben; PNG-Kopf: Breite ab Byte 16, Farbtyp in Byte 25 (6 = mit Alphakanal)
+      const { icons } = (await manifest.json()) as { icons: { src: string; sizes: string; purpose?: string }[] };
+      expect(icons.map((icon) => [icon.sizes, icon.purpose ?? 'any'])).toEqual([['192x192', 'any'], ['512x512', 'any'], ['512x512', 'maskable']]);
+      const apple = page.locator('link[rel="apple-touch-icon"]');
+      await expect(apple).toHaveAttribute('sizes', '180x180');
+      const appleIcon = { src: (await apple.getAttribute('href'))!, sizes: '180x180', purpose: 'apple' };
+      for (const icon of [...icons, appleIcon]) {
+        const file = await page.request.get(icon.src);
+        expect(file.ok(), icon.src).toBe(true);
+        const png = await file.body();
+        expect(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, icon.src).toBe(icon.sizes);
+        // Das Telefon schneidet die Ecken selbst: eine durchsichtige Ecke wäre dort schwarz oder weiß
+        if (icon.purpose) expect(png[25], `${icon.src} ohne Alphakanal`).not.toBe(6);
       }
+      // Symbol im Tab: eigenes Logo in 16, 32 und 48 px (die alte Datei war das Dreieck der Next.js-Vorlage mit vier Größen)
+      const ico = await (await page.request.get('/favicon.ico')).body();
+      expect(Array.from({ length: ico.readUInt16LE(4) }, (_, i) => ico[6 + 16 * i])).toEqual([16, 32, 48]);
       expect(notFound).toEqual([]);
     });
   });

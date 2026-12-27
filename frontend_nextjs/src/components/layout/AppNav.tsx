@@ -3,13 +3,14 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion } from 'motion/react';
-import { BarChart3, CandlestickChart, FlaskConical, Grid3x3, LayoutDashboard, LoaderCircle, Menu, type LucideIcon } from 'lucide-react';
+import { BarChart3, CandlestickChart, FlaskConical, LayoutDashboard, LoaderCircle, Menu, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
 import { DropdownMenu, DropdownMenuGroup, useDropdownClose } from '@/components/ui/dropdown-menu';
 import { NavAlarmBell } from '@/components/formation/AlarmBell';
 import NewsButton from '@/components/news/NewsButton';
+import { AppLogo } from './AppLogo';
 import HeaderMenu from './HeaderMenu';
 import SettingsButton from '@/components/settings/SettingsButton';
 import { useNavProgress } from './NavProgress';
@@ -121,9 +122,7 @@ function HomeLink({ version }: { version: string }) {
   return (
     <Tooltip content={t('nav.home.hint', { version })}>
       <Link href="/" className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-        <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-[0_0_24px_-6px_var(--primary)]">
-          <Grid3x3 size={16} strokeWidth={2.5} />
-        </span>
+        <AppLogo />
         <span className="flex flex-col leading-none">
           <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground">{APP_NAME}</span>
           <span data-testid="app-nav-version" className="mt-0.5 font-mono text-[10px] text-muted-foreground">{version}</span>
