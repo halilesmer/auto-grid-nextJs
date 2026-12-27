@@ -55,6 +55,14 @@ def _read_doc(path: Path) -> dict | None:
     return doc if isinstance(doc, dict) and isinstance(doc.get("events"), list) else None
 
 
+def _is_failed_export(doc: dict) -> bool:
+    """Liste boş ve `CalendarValueHistory` hata vermiş (ör. 5401): "haber yok" değil, "takvim alınamadı".
+
+    Eski servis sürümü böyle bir dosyayı dolu dosyanın üstüne yazar; dosya taze görünür.
+    """
+    return not doc["events"] and bool(doc.get("err_history"))
+
+
 def _parse_server_time(value) -> datetime | None:
     """'2026.11.10 15:30[:00]' -> naive datetime (Sunucu saati)."""
     if not isinstance(value, str):
@@ -156,6 +164,7 @@ def load_events(
     now: float | None = None,
 ) -> dict:
     """{events, languages, stale, available, source, generated_at}; Dosya yoksa available=False.
+    Hata yüzünden boş yazılmış dosya yok sayılır.
 
     Zaman ve değerler en taze, bayat olmayan dosyadan gelir (hepsi bayatsa en tazeden, stale=True).
     Başlıklar bütün dil dosyalarından `value_id` ile birleşir (bayat dosyanın başlığı da kullanılır).
@@ -176,7 +185,7 @@ def load_events(
             continue
         doc = _read_doc(path)
         doc_lang = _lang_of(doc) if doc else None
-        if doc_lang is None or server_offset_seconds(doc) is None:
+        if doc_lang is None or server_offset_seconds(doc) is None or _is_failed_export(doc):
             continue
         docs.append((mtime, doc_lang, doc))
     if not docs:

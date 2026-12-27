@@ -14,6 +14,8 @@
 //|    Einheit, Multiplikator, actual/forecast/prev/revised,         |
 //|    impact_type                                                    |
 //| Die Datei wird jede Minute neu geschrieben (Alter = Bayatlik).   |
+//| Meldet CalendarValueHistory einen Fehler (z. B. 5401), bleibt    |
+//| die letzte gute Datei stehen; der Worker sieht sie altern.       |
 //| Atomar: erst Temp-Datei, dann FileMove mit FILE_REWRITE.         |
 //| Werte kommen schon durch 10^6 geteilt aus GetXxxValue().         |
 //| Gegen den echten Terminal NICHT getestet (nur auf dem VPS).      |
@@ -23,6 +25,23 @@
 
 input string FilePrefix = "chartfo_calendar_";
 input int    IntervalSeconds = 60;
+
+// Fehlerstand der Abfrage: ins Journal nur beim ersten Mal, bei neuem Code, stuendlich und am Ende
+int   g_err = 0;
+ulong g_err_logged_ms = 0;
+
+void LogHistoryState(const int err)
+  {
+   ulong now_ms = GetTickCount64();
+   if(err != 0 && (err != g_err || now_ms - g_err_logged_ms >= 3600000))
+     {
+      Print("ChartFoCalendar: CalendarValueHistory Fehler ", err, ", Datei bleibt unveraendert");
+      g_err_logged_ms = now_ms;
+     }
+   else if(err == 0 && g_err != 0)
+      Print("ChartFoCalendar: CalendarValueHistory wieder ohne Fehler");
+   g_err = err;
+  }
 
 string Q(const string s)
   {
@@ -114,8 +133,12 @@ void Export()
    ResetLastError();
    int total = CalendarValueHistory(values, from, to);
    int err_history = GetLastError();
-   if(total < 0)
-      total = 0;
+   // Bei Fehler nicht schreiben: eine leere oder halbe Liste darf die gute Datei nicht ersetzen
+   if(total < 0 && err_history == 0)
+      err_history = -1;
+   LogHistoryState(err_history);
+   if(err_history != 0)
+      return;
 
    MqlCalendarValue last_values[];
    ulong change_id = 0;

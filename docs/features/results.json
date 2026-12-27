@@ -1803,14 +1803,14 @@
   },
   "NWS-01": {
     "api": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-27",
       "status": "passed",
       "tests": 3
     },
     "unit": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-27",
       "status": "passed",
-      "tests": 11
+      "tests": 17
     }
   },
   "NWS-02": {
