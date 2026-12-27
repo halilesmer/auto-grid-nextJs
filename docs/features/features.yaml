@@ -1588,7 +1588,7 @@ kategorien:
 
       - id: UI-03
         titel: PWA / Service Worker
-        beschreibung: Manifest und Registrierung von /service-worker.js im Layout. Die Symbole zeigen das ChartFo-Logo auf dunklem Grund (1227-A1.2) - Tab (favicon.ico, 16/32/48 px), App-Symbol und Systemmeldung (icon-192.png, icon-512.png), Android mit Rand für die runde Maske (icon-maskable-512.png), iPhone als Quadrat ohne Alphakanal (apple-icon-180.png).
+        beschreibung: Manifest und Registrierung von /service-worker.js im Layout. Die Symbole zeigen das ChartFo-Logo auf dunklem Grund (1227-A1.2) - Tab (favicon.ico mit 16/32/48 px und icon-192.png), App-Symbol und Systemmeldung (icon-192.png, icon-512.png), Android mit Rand für die runde Maske (icon-maskable-512.png), iPhone als Quadrat ohne Alphakanal (apple-icon-180.png).
         code: [frontend_nextjs/src/app/layout.tsx, frontend_nextjs/src/app/favicon.ico, frontend_nextjs/public/manifest.json]
         tiers: [e2e]
         pruefung:

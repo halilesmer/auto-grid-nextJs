@@ -46,8 +46,14 @@ The page declared the favicon and `icon-192.png` as tab icons. The browser selec
 - The teal triangle has its own color. The logo needs `#6fa5a1` on a dark background, and `--secondary` is darker there (`#5f8787`).
 - The name stays text (`APP_NAME`) in the font of the app. The wordmark of the logo files uses a different font.
 
-## Tests
-- `e2e/mocked/logs-ui.spec.ts`: logo in the header with the correct colors in the two themes (UI-01). Each declared icon exists and has the declared size, and the icons for the phones have no alpha channel (UI-03).
+## Verification
+| Check | Result |
+|---|---|
+| `e2e/mocked/logs-ui.spec.ts`, UI-01: logo in the header with the correct colors in the two themes | Failed before the change, passed after it |
+| Same file, UI-03: each declared icon exists and has the declared size; the icons for the phones have no alpha channel | Failed before the change, passed after it |
+| `tsc --noEmit`, `eslint` on the changed files | No errors |
+| Screenshots of the mocked app against the approved design: header and menu on the phone, dark and light | Same picture |
+| Icon on a real iPhone and a real Android phone | Not verified. No device was available |
 
 ## Open points
 - [ ] Look at the icon on a real iPhone and a real Android phone. Remove the old icon from the home screen and add the page again.

@@ -764,7 +764,7 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - **Erwartet:** Theme bleibt erhalten, kein helles Aufblitzen im Dunkelmodus.
   - 📝 Claude: Açık/Koyu/Sistem setzen Klasse 'dark' + localStorage; 'Açık' übersteht Neuladen; Script vor der Hydration vorhanden; zurück auf 'Sistem'
 - [x] **UI-03** PWA / Service Worker — 🖥️ e2e ✅ 2026-12-27
-  - Manifest und Registrierung von /service-worker.js im Layout. Die Symbole zeigen das ChartFo-Logo auf dunklem Grund (1227-A1.2) - Tab (favicon.ico, 16/32/48 px), App-Symbol und Systemmeldung (icon-192.png, icon-512.png), Android mit Rand für die runde Maske (icon-maskable-512.png), iPhone als Quadrat ohne Alphakanal (apple-icon-180.png).
+  - Manifest und Registrierung von /service-worker.js im Layout. Die Symbole zeigen das ChartFo-Logo auf dunklem Grund (1227-A1.2) - Tab (favicon.ico mit 16/32/48 px und icon-192.png), App-Symbol und Systemmeldung (icon-192.png, icon-512.png), Android mit Rand für die runde Maske (icon-maskable-512.png), iPhone als Quadrat ohne Alphakanal (apple-icon-180.png).
   - **Prüfung:** DevTools → Application → Service Workers. → Auf dem Telefon das alte App-Symbol löschen und die Seite neu zum Startbildschirm hinzufügen.
   - **Erwartet:** Service Worker ist registriert, keine 404 in der Konsole. Tab und Startbildschirm zeigen das ChartFo-Logo, auf dem Telefon ohne weiße oder schwarze Ecken.
 - [x] **UI-04** Zonen-Test-Link (/backtest?account=&zone=) — 🖥️ e2e ✅ 2026-11-15 · 👤 manuell ✅ 2026-09-23
