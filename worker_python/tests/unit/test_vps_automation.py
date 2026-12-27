@@ -2,7 +2,8 @@
 VPS-05 Konsolen-Log + Windows-Skripte (Worker-Watchdog, ASCII-PowerShell) ·
 VPS-07 Prozesse mit Adminrechten erkennen, melden und beenden ·
 VPS-08 Bootstrap-Skript (frisches VPS, Verbindungs-Link) ·
-VPS-10 Tunnel-Watchdog (Selbstheilung: Cloudflare-Tunnel prüfen, Dienst neu starten, Reboot)."""
+VPS-10 Tunnel-Watchdog (Selbstheilung: Cloudflare-Tunnel prüfen, Dienst neu starten, Reboot) ·
+VPS-12 Ergebnis der automatischen Windows-Anmeldung."""
 import asyncio
 import json
 import os
@@ -990,3 +991,39 @@ def test_powershell_skripte_sind_syntaktisch_gueltig():
     res = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", command],
                          capture_output=True, text=True, env=env, timeout=120)
     assert res.returncode == 0, res.stdout + res.stderr
+
+
+@pytest.mark.feature("VPS-12")
+def test_vps_status_liest_das_ergebnis_der_automatischen_anmeldung():
+    vps = _ps_code("ops/windows/vps.ps1")
+    # erstes Winlogon-Ergebnis kurz nach dem Hochfahren; eine spätere RDP-Anmeldung zählt nicht
+    assert "'Microsoft-Windows-Winlogon/Operational'" in vps and "-Oldest -MaxEvents 1" in vps
+    assert "EndTime = $BootTime.AddSeconds(90)" in vps
+    assert "PasswordLastSet" in vps and "AutologonSavedAt" in vps
+    # Zeitpunkt in UTC: damit vergleicht die Seite, ob das Kennwort erst nach dem Hochfahren gespeichert wurde
+    assert "booted_at = $BootTime.ToUniversalTime().ToString('o')" in vps
+    # ein Fehler beim Lesen kippt den Status nicht
+    assert "autologon_check = $(try { Get-AutologonCheck $winlogon $os.LastBootUpTime } catch { $null })" in vps
+    # Kennwort und Kontoname verlassen den VPS nicht
+    check = vps[vps.index("function Get-AutologonCheck"):vps.index("function Get-Status")]
+    assert "DefaultPassword" not in check
+    assert "user" not in check[check.index("return @{"):].lower()
+
+
+@pytest.mark.feature("VPS-12")
+def test_setup_merkt_sich_nur_den_zeitpunkt_der_kennwort_speicherung():
+    setup = _ps_code("ops/windows/setup_vps.ps1")
+    line = next(x for x in setup.splitlines() if "AutologonSavedAt" in x)
+    assert "ToUniversalTime()" in line and "$plain" not in line
+    # erst nach dem geprüften und gespeicherten Kennwort
+    assert setup.index("::Store('DefaultPassword', $plain)") < setup.index("AutologonSavedAt")
+    key = "'HKLM:\\SOFTWARE\\ChartFo'"
+    assert key in setup and key in _ps_code("ops/windows/vps.ps1")
+
+
+@pytest.mark.feature("VPS-12")
+def test_neustart_meldung_verspricht_keinen_worker_start():
+    """Die Rückfrage warnt bei veraltetem Kennwort; die Meldung danach darf nicht das Gegenteil sagen."""
+    vps = _ps_code("ops/windows/vps.ps1")
+    line = next(x for x in vps.splitlines() if "VPS startet in 5 s neu" in x)
+    assert "von selbst" not in line

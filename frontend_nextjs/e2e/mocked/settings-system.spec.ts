@@ -28,6 +28,15 @@ async function openSystem(page: Page, tab: SystemTab = 'status', via: 'menu' | '
 const localOnly = (page: Page) =>
   page.route('**/api/vps/**', (route) => route.fulfill({ status: 403, json: { ok: false, error: 'lokal', code: 'localOnly' } }));
 
+const CHECK_OK = {
+  booted_at: '2026-09-24T06:00:00.000Z',
+  code: 0 as number | null,
+  at: '2026-09-24T06:00:05.000Z' as string | null,
+  password_changed_at: '2026-09-01T10:00:00.000Z' as string | null,
+  saved_at: null as string | null,
+  setup_script: "C:\\dev\\Bob's repo\\worker_python\\ops\\windows\\setup_vps.ps1",
+};
+
 const STATUS = {
   ok: true,
   hostname: 'VPS-01',
@@ -40,6 +49,7 @@ const STATUS = {
   mt5_terminals: 1,
   session_active: true,
   autologon: true,
+  autologon_check: CHECK_OK,
   auto_update_minutes: null,
   tasks: { start: { exists: true, state: 'Ready' }, update: { exists: true, state: 'Ready' } },
   boot_time: '2026-09-24T08:00:00',
@@ -707,6 +717,66 @@ test.describe('VPS und System: Korrekturen (1115-A10)', () => {
     release();
     await expect(page.getByTestId('sys-restart-tunnel')).toBeEnabled();
     await expect(page.getByTestId('sys-restart-reboot')).toBeEnabled();
+  });
+});
+
+test.describe('Automatische Anmeldung: Ergebnis des letzten Hochfahrens (1226-A2)', () => {
+  const FAILED = { ...CHECK_OK, code: 1326 };
+  const CASES = [
+    { name: 'gelungen', check: CHECK_OK, session: true, tone: 'success', label: 'vps.tile.autostart.ok', box: null, reboot: null },
+    { name: 'gescheitert, niemand angemeldet', check: FAILED, session: false, tone: 'danger', label: 'vps.autostart.failed', box: 'failed', reboot: 'vps.autologon.failed.reboot' },
+    { name: 'gescheitert, Sitzung von Hand geöffnet', check: FAILED, session: true, tone: 'warning', label: 'vps.autostart.risky', box: 'risky', reboot: 'vps.autologon.risky.reboot' },
+    { name: 'Kennwort neu gespeichert, noch kein Neustart', check: { ...FAILED, saved_at: '2026-09-25T10:00:00.000Z' }, session: true, tone: 'warning', label: 'vps.autostart.untested', box: null, reboot: 'vps.autologon.untested.reboot' },
+    { name: 'Kennwort nach der letzten Anmeldung geändert', check: { ...CHECK_OK, password_changed_at: '2026-09-25T10:00:00.000Z' }, session: true, tone: 'warning', label: 'vps.autostart.changed', box: 'changed', reboot: 'vps.autologon.changed.reboot' },
+    { name: 'Kennwort nach dem Speichern noch einmal geändert', check: { ...FAILED, saved_at: '2026-09-25T10:00:00.000Z', password_changed_at: '2026-09-26T10:00:00.000Z' }, session: true, tone: 'warning', label: 'vps.autostart.changed', box: 'changed', reboot: 'vps.autologon.changed.reboot' },
+    { name: 'kein Eintrag', check: { ...CHECK_OK, code: null, at: null }, session: true, tone: 'neutral', label: 'vps.autostart.unknown', box: null, reboot: null },
+    { name: 'kein Eintrag, Kennwort vor dem Hochfahren gespeichert', check: { ...CHECK_OK, code: null, at: null, saved_at: '2026-09-10T10:00:00.000Z' }, session: true, tone: 'neutral', label: 'vps.autostart.unknown', box: null, reboot: null },
+    { name: 'kein Eintrag, Kennwort nach dem Speichern geändert', check: { ...CHECK_OK, code: null, at: null, saved_at: '2026-08-10T10:00:00.000Z' }, session: true, tone: 'warning', label: 'vps.autostart.changed', box: 'changed', reboot: 'vps.autologon.changed.reboot' },
+    { name: 'älteres vps.ps1 ohne das Feld', check: undefined, session: true, tone: 'neutral', label: 'vps.autostart.unknown', box: null, reboot: null },
+  ] as const;
+
+  for (const c of CASES) {
+    test(`Zeile, Kasten und Neustart-Rückfrage: ${c.name}`, { tag: '@VPS-12' }, async ({ page, worker }) => {
+      void worker;
+      await mockVps(page, { status: { ...STATUS, session_active: c.session, autologon_check: c.check } });
+      await openSystem(page);
+      const row = page.getByTestId('sys-autostart-state');
+      await expect(row).toHaveAttribute('data-tone', c.tone);
+      await expect(row).toContainText(msg(c.label));
+      const box = page.getByTestId('vps-autologon');
+      if (c.box) await expect(box).toHaveAttribute('data-state', c.box);
+      else await expect(box).toHaveCount(0);
+
+      await page.getByTestId('settings-tab-restart').click();
+      await page.getByTestId('sys-restart-reboot').click();
+      const dialog = page.getByRole('dialog').last();
+      const warning = page.getByTestId('reboot-autologon-warning');
+      if (c.reboot) await expect(warning).toContainText(msg(c.reboot));
+      else await expect(warning).toHaveCount(0);
+      // Kommt der Worker nicht zurück, verspricht die Rückfrage es auch nicht
+      await expect(dialog).toContainText(msg(c.box ? 'vps.confirm.reboot.riskMessage' : 'vps.confirm.reboot.message'));
+      await expect(dialog.getByText(msg('vps.confirm.reboot.info'))).toHaveCount(c.box ? 0 : 1);
+    });
+  }
+
+  test('Kasten nennt die Schritte, einen anderen Fehlercode und kopiert die Befehlszeile', { tag: '@VPS-12' }, async ({ page, worker, context }) => {
+    void worker;
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const mock = await mockVps(page, { status: { ...STATUS, session_active: false, autologon_check: FAILED } });
+    await openSystem(page);
+    const box = page.getByTestId('vps-autologon');
+    await expect(box).toContainText(msg('vps.autologon.failed.text'));
+    await expect(box.locator('li')).toHaveText([msg('vps.autologon.step.rdp'), msg('vps.autologon.step.save')]);
+    await page.getByTestId('vps-autologon-copy').click();
+    // Hochkomma im Pfad ist für PowerShell verdoppelt
+    const line = await page.evaluate(() => navigator.clipboard.readText());
+    expect(line).toBe(
+      `Start-Process powershell -Verb RunAs -ArgumentList '-NoExit -ExecutionPolicy Bypass -File "C:\\dev\\Bob''s repo\\worker_python\\ops\\windows\\setup_vps.ps1" -SkipRepoOwnership -SkipTunnelWatchdog -SkipCloudflared'`,
+    );
+
+    mock.status = { ...STATUS, session_active: false, autologon_check: { ...FAILED, code: 1331 } };
+    await page.getByTestId('sys-refresh').click();
+    await expect(box).toContainText(msg('vps.autologon.failed.code', { code: '1331' }));
   });
 });
 

@@ -193,6 +193,11 @@ public static class ChartFoLsa {
     # Klartext-Passwort und Anmelde-Zaehler (beendet Auto-Login nach n Starts) entfernen
     Remove-ItemProperty $winlogon -Name DefaultPassword -ErrorAction SilentlyContinue
     Remove-ItemProperty $winlogon -Name AutoLogonCount -ErrorAction SilentlyContinue
+    # Nur der Zeitpunkt, nie das Kennwort: vps.ps1 status erkennt damit, ob es nach einer
+    # gescheiterten Anmeldung oder einer Kennwort-Aenderung neu gespeichert wurde (1226-A2)
+    $chartfoKey = 'HKLM:\SOFTWARE\ChartFo'
+    if (-not (Test-Path $chartfoKey)) { New-Item $chartfoKey -Force | Out-Null }
+    Set-ItemProperty $chartfoKey -Name AutologonSavedAt -Value (Get-Date).ToUniversalTime().ToString('o')
     # Ablaufendes Passwort = Auto-Login bricht still nach dem naechsten Passwortwechsel (1117-A1.1)
     Set-LocalUser -Name $User -PasswordNeverExpires $true
     Ok "Passwort von $User laeuft nicht mehr ab (sonst passt das gespeicherte nach 42 Tagen nicht mehr)"
