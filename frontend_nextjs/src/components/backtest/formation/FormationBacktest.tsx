@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountDropdown } from '@/components/account/components';
-import { useAccounts } from '@/components/account/hooks';
 import { DateRangePicker, rangeLabel, resolveRange } from '@/components/analysis/DateRangePicker';
 import { Alert } from '@/components/ui/alert';
 import AnimatedTabs from '@/components/ui/animated-tabs';
@@ -74,13 +73,9 @@ export function FormationBacktest() {
   const accounts = useAccountStore((s) => s.accounts);
   const selected = useAccountStore((s) => s.selectedAccount);
   const activeAccount = useAccountStore((s) => s.activeAccount);
-  const { fetchAccounts } = useAccounts();
   const accountId = urlAccount ?? selected;
   const accountKnown = accounts.some((a) => String(a.id) === accountId);
 
-  useEffect(() => {
-    if (useAccountStore.getState().accounts.length === 0) fetchAccounts();
-  }, [fetchAccounts]);
   // Wie auf dem Grid-Reiter: die Adresse wählt das Konto global; ohne ?account= wird das gewählte Konto übernommen
   useEffect(() => {
     if (urlAccount) {

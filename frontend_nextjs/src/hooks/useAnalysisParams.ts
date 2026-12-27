@@ -45,6 +45,8 @@ export function useAnalysisParams() {
   );
   // Write the account from the store into the URL (page opened without ?account=): the zone stays
   const adoptAccount = useCallback((value: string) => update({ account: value }), [update]);
+  // The worker has no accounts at all: the account of an old link leaves the address (1227-A1)
+  const dropAccount = useCallback(() => update({ account: null, zone: null }), [update]);
   const setZone = useCallback((value: string | null) => update({ zone: value }), [update]);
   const setRange = useCallback(
     (value: RangeSelection) =>
@@ -56,5 +58,5 @@ export function useAnalysisParams() {
     [update],
   );
 
-  return { accountId, zoneId, range, hasRange, setAccount, adoptAccount, setZone, setRange };
+  return { accountId, zoneId, range, hasRange, setAccount, adoptAccount, dropAccount, setZone, setRange };
 }
