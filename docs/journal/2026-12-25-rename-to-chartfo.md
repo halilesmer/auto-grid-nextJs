@@ -3,7 +3,7 @@ date: 2026-12-25
 author: Claude
 type: plan
 status: open
-pr: [921, 922, 926, 927, 928]
+pr: [921, 922, 926, 927, 928, 929]
 features: [UI-01]
 areas: [frontend, worker, ops, docs]
 ---
@@ -19,7 +19,7 @@ The project owner gave the product the new name ChartFo. The old names are "Grid
 | A1.1 | Visible name: header, tab title, manifest, UI texts (tr/en/de), footer of the formation picture | done, first PR |
 | A1.2 | Documents: README, guides, title of the feature catalog, API title and start line in the log of the worker | done, second PR |
 | A1.3 | Browser storage: the `grid-robot-…` keys of `localStorage` and `sessionStorage` | done, third PR |
-| A1.4 | VPS: tasks `AutoGrid-Start`, `AutoGrid-Update`, `AutoGrid-Tunnel`; MQL5 services and their files | code (PR 927), tasks and MQL5 programs on the VPS done 2026-12-26; removal of the old names open |
+| A1.4 | VPS: tasks `AutoGrid-Start`, `AutoGrid-Update`, `AutoGrid-Tunnel`; MQL5 services and their files | done: code (PR 927), tasks and MQL5 programs on the VPS 2026-12-26, then the support for the old names removed (1225-A3.4) |
 | A1.5 | External addresses: GitHub repository and Vercel project | open, last step |
 
 The owner approved the new name in the rule files (`CLAUDE.md`, `hooks/RULES.md`, agents and skills in `.claude/`) on 2026-12-25; it is part of A1.2. The content of the rules did not change. Old journal entries keep the old name.
@@ -58,6 +58,18 @@ The owner approved the new name in the rule files (`CLAUDE.md`, `hooks/RULES.md`
 - The order is: this code, `rename_tasks.ps1` on the VPS, new MQL5 files in the terminals, then a change that removes the old names.
 - The exit code of `rename_tasks.ps1` is 0 only if each job has exactly one active task. Two disabled tasks mean that the worker does not start at logon.
 
+## Removal of the old names (1225-A3.4)
+The table above shows the transition code. The owner asked to remove it immediately after the VPS had the new names.
+
+| File | Change |
+|---|---|
+| `vps.ps1`, `tunnel_watchdog.ps1` | The task names are constants: `ChartFo-*`. |
+| `setup_vps.ps1` | It does not disable tasks with the old names. |
+| `rename_tasks.ps1` | Deleted. |
+| `econ_calendar.py`, `trade_sessions.py` | They read only the new file names and environment variables. If two calendar files have the same language, only the newest one counts, as before. |
+
+A VPS that still has only the `AutoGrid-*` tasks or the old files does not work with this code. Run `setup_vps.ps1` on it and install the new MQL5 files. Disable the old tasks by hand, or the worker starts two times.
+
 ## Why
 Some old names are identifiers and not text. A global replacement is dangerous:
 
@@ -82,9 +94,10 @@ Some old names are identifiers and not text. A global replacement is dangerous:
 
 ## Open points
 - [x] A1.4, VPS (2026-12-26): `rename_tasks.ps1` ran without an error. The three `ChartFo-*` tasks are active, the old tasks are disabled, and `ChartFo-Tunnel` ran with result 0. `ChartFoCalendar` writes `chartfo_calendar_de.json` each minute with the same number of events as the old service, and the old service is stopped. `ChartFoTradeSessions` wrote its file. `.claude/rules/worker.md` has the new names.
-- [ ] A1.4: `ChartFo-Start` and `ChartFo-Update` did not run yet. The next restart of the VPS and the next update by task are the proof.
+- [x] A1.4 (2026-12-26): `ChartFo-Start` ran at two starts of the VPS with result 0.
+- [ ] A1.4: `ChartFo-Update` never ran. The next update by task is the proof.
 - [ ] A1.4: `chartfo_trade_sessions.json` has no BTCUSD, but the old file has it. The script writes only the symbols of the Market Watch. Add the symbol and run the script again before a backtest of BTCUSD.
-- [ ] A1.4: remove the support for the old names.
+- [x] A1.4: remove the support for the old names.
 - [ ] A1.5.
-- [ ] A1.3: check on a device with a saved connection that no new input is necessary (UI-41, manual).
+- [x] A1.3 (2026-12-26): the owner used a browser that had a saved connection before the rename. The app did not ask for the connection again (UI-41, manual).
 - [ ] A phone with the installed app can show the old name until the user installs the app again.

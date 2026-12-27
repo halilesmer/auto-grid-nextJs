@@ -39,20 +39,9 @@ $ProgressPreference = 'SilentlyContinue'
 $WorkerDir = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $RepoRoot = (Resolve-Path (Join-Path $WorkerDir '..')).Path
 $LogsDir = Join-Path $WorkerDir 'logs'
-function Resolve-TaskName($job) {
-    # 1225-A1.4: neuer Name, wenn angelegt und nicht deaktiviert; sonst der alte (VPS noch nicht
-    # umbenannt oder rename_tasks.ps1 -Rollback). Fehlt beides: neuer Name (steht dann im Fehler).
-    $new = "ChartFo-$job"
-    $old = "AutoGrid-$job"
-    $task = Get-ScheduledTask -TaskName $new -ErrorAction SilentlyContinue
-    if ($task -and "$($task.State)" -ne 'Disabled') { return $new }
-    if (Get-ScheduledTask -TaskName $old -ErrorAction SilentlyContinue) { return $old }
-    return $new
-}
-
-$StartTask = Resolve-TaskName 'Start'
-$UpdateTask = Resolve-TaskName 'Update'
-$TunnelTask = Resolve-TaskName 'Tunnel'
+$StartTask = 'ChartFo-Start'
+$UpdateTask = 'ChartFo-Update'
+$TunnelTask = 'ChartFo-Tunnel'
 $TunnelService = 'cloudflared'
 $WorkerUrl = 'http://127.0.0.1:8000'
 

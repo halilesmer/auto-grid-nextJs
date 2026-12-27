@@ -1,4 +1,4 @@
-"""NWS-01: Wirtschaftskalender aus der MQL5-Dienstdatei (chartfo_calendar_<lang>.json, alter Name chartfo_calendar_<lang>.json)."""
+"""NWS-01: Wirtschaftskalender aus der MQL5-Dienstdatei (chartfo_calendar_<lang>.json)."""
 import json
 import os
 
@@ -158,20 +158,18 @@ def test_datei_fehlt_oder_kaputt(tmp_path):
 
 
 @pytest.mark.feature("NWS-01")
-@pytest.mark.parametrize("prefix", ["chartfo", "autogrid"])
-def test_alter_und_neuer_dateiname_werden_allein_gelesen(tmp_path, prefix):
-    put(tmp_path, "de", with_lang("de"), prefix=prefix)
+def test_alter_dateiname_wird_nicht_mehr_gelesen(tmp_path):
+    put(tmp_path, "de", with_lang("de"), prefix="autogrid")
     res = ec.load_events(tmp_path)
-    assert res["available"] and [e["id"] for e in res["events"]] == [2, 1, 3]
+    assert res["available"] is False and res["events"] == []
 
 
 @pytest.mark.feature("NWS-01")
-@pytest.mark.parametrize("newer, older", [("chartfo", "autogrid"), ("autogrid", "chartfo")])
-def test_beide_namen_einer_sprache_nur_die_neueste_zaehlt(tmp_path, newer, older):
+def test_zwei_dateien_einer_sprache_nur_die_neueste_zaehlt(tmp_path):
     stale = with_lang("de", {1: "alter Titel"})
     stale["events"].append({**stale["events"][0], "value_id": 99, "title": "nur alt"})
-    put(tmp_path, "de", stale, age=60, prefix=older)
-    put(tmp_path, "de", with_lang("de"), prefix=newer)
+    put(tmp_path, "de_kopie", stale, age=60)
+    put(tmp_path, "de", with_lang("de"))
     res = ec.load_events(tmp_path)
     assert [e["id"] for e in res["events"]] == [2, 1, 3]
     assert res["languages"] == ["de"]
@@ -179,8 +177,10 @@ def test_beide_namen_einer_sprache_nur_die_neueste_zaehlt(tmp_path, newer, older
 
 
 @pytest.mark.feature("NWS-01")
-def test_umgebung_neuer_name_vor_altem(monkeypatch, tmp_path):
+def test_umgebung_nur_der_neue_name_zaehlt(monkeypatch, tmp_path):
+    monkeypatch.delenv("CHARTFO_CALENDAR_DIR", raising=False)
+    monkeypatch.delenv("APPDATA", raising=False)
     monkeypatch.setenv("AUTOGRID_CALENDAR_DIR", str(tmp_path / "alt"))
-    assert ec.default_dir() == tmp_path / "alt"
+    assert ec.default_dir() is None
     monkeypatch.setenv("CHARTFO_CALENDAR_DIR", str(tmp_path / "neu"))
     assert ec.default_dir() == tmp_path / "neu"
