@@ -27,6 +27,9 @@ The owner wanted to manage all MT5 accounts from the general settings, to edit a
 - `POST /stop` stops only the bot process. Positions and pending orders stay at the broker.
 - The account form `<dialog>` now claims Escape. Without this, one Escape closed the form and the settings window.
 
+## A stale UI-15 test failed in CI
+`chart-topbar-loading.spec.ts`, case "the account list fails to load", still expected the chart top bar. Since PR 933 the page shows only the account picker then. The test passed only when its assertion ran before the error response arrived. It now waits for the error view and expects no top bar.
+
 ## Open points
 - The worker part works only after the VPS pulled it. Until then the list has no `bot_running`; only the selected account shows "bot running", and a delete of another running account ends with the 409 message.
 - The stop of a real MT5 bot from the new list is not verified. The tests use the mock worker.
