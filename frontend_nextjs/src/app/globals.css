@@ -53,6 +53,8 @@
   --primary-foreground: #ffffff;
   --secondary: #4a7272;
   --secondary-foreground: #ffffff;
+  /* Linkes Dreieck des Logos (AppLogo); das rechte nimmt --primary */
+  --logo-teal: #4a7272;
   --muted: #ececee;
   --muted-foreground: #6a6a70;
   --accent: #e4e4e7;
@@ -101,6 +103,7 @@
   --primary-foreground: #1b1a1d;
   --secondary: #5f8787;
   --secondary-foreground: #1b1a1d;
+  --logo-teal: #6fa5a1;
   --muted: #2b2a2e;
   --muted-foreground: #9d9da3;
   --accent: #38373c;
@@ -154,6 +157,7 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
+  --color-logo-teal: var(--logo-teal);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
