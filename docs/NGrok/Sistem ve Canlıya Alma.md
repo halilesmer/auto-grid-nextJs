@@ -20,7 +20,7 @@ FastAPI Sunucusu (Pencere 2): Application startup complete. ibaresiyle arka plan
 
 | Bileşen | Çalıştığı Yer | Görevi / Adres |
 | :--- | :--- | :--- |
-| **Ön Yüz (Frontend)** | Vercel | `https://auto-grid-next-js.vercel.app` |
+| **Ön Yüz (Frontend)** | Vercel | `https://chartfo.vercel.app` |
 | **Tünel (Ngrok)** | VPS ↔ İnternet | `https://<NGROK_DOMAIN>` |
 | **Arka Yüz (Backend)** | Windows VPS | FastAPI (Uvicorn) - Port: `8000` |
 | **Borsa Motoru** | Windows VPS | MetaTrader 5 (MT5) |

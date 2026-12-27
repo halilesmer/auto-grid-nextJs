@@ -20,7 +20,7 @@ Auf einem frischen Windows-VPS (noch kein Git/Python/Repo) richtet ein einziger 
 
 1. Per RDP anmelden, eine **Administrator-PowerShell** öffnen, dann:
    ```powershell
-   irm https://raw.githubusercontent.com/halilesmer/auto-grid-nextJs/main/worker_python/ops/windows/bootstrap.ps1 | iex
+   irm https://raw.githubusercontent.com/halilesmer/chartfo/main/worker_python/ops/windows/bootstrap.ps1 | iex
    ```
 2. Das Skript fragt – außer bei `-SkipAutoLogon` – nach dem Windows-Passwort (Auto-Login nach einem Neustart, wie bei `setup_vps.ps1`). Den Tunnel richtet es nur ein, wenn der Dienst `cloudflared` schon installiert ist (sonst zeigt es die Anleitung, siehe „Cloudflare Tunnel“ unten).
 3. Am Ende erscheint der Verbindungs-Link (auch in der Zwischenablage): im Browser öffnen oder auf der Web-Oberfläche „VPS verbinden“ klicken und einfügen.

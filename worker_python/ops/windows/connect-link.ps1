@@ -9,7 +9,7 @@
 # Ohne -Domain: die Benutzer-Variable TUNNEL_HOSTNAME (Cloudflare-Tunnel, setup_tunnel.ps1).
 # Datei bewusst nur ASCII.
 param(
-    [string]$FrontendUrl = 'https://auto-grid-next-js.vercel.app',
+    [string]$FrontendUrl = 'https://chartfo.vercel.app',
     [string]$Domain = ''
 )
 

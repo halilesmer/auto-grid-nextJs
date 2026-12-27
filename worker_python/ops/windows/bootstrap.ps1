@@ -7,7 +7,7 @@
 #
 # In einer Administrator-PowerShell ausfuehren, entweder direkt aus dem Netz:
 #
-#   irm https://raw.githubusercontent.com/halilesmer/auto-grid-nextJs/main/worker_python/ops/windows/bootstrap.ps1 | iex
+#   irm https://raw.githubusercontent.com/halilesmer/chartfo/main/worker_python/ops/windows/bootstrap.ps1 | iex
 #
 # oder heruntergeladen mit Parametern:
 #
@@ -28,9 +28,9 @@
 # Datei bewusst nur ASCII: Windows PowerShell 5.1 liest Skripte ohne BOM als ANSI.
 param(
     [string]$RepoPath = 'C:\dev\auto-grid-nextJs',
-    [string]$RepoUrl = 'https://github.com/halilesmer/auto-grid-nextJs.git',
+    [string]$RepoUrl = 'https://github.com/halilesmer/chartfo.git',
     [string]$User = $env:USERNAME,
-    [string]$FrontendUrl = 'https://auto-grid-next-js.vercel.app',
+    [string]$FrontendUrl = 'https://chartfo.vercel.app',
     [switch]$SkipAutoLogon
 )
 
@@ -66,7 +66,7 @@ if (-not $ScriptDir) {
     Step 'Begleitskripte herunterladen (per "irm | iex" gestartet)'
     $ScriptDir = Join-Path $env:TEMP 'chartfo-bootstrap-scripts'
     New-Item -ItemType Directory -Force -Path $ScriptDir | Out-Null
-    $rawBase = 'https://raw.githubusercontent.com/halilesmer/auto-grid-nextJs/main/worker_python/ops/windows'
+    $rawBase = 'https://raw.githubusercontent.com/halilesmer/chartfo/main/worker_python/ops/windows'
     foreach ($file in @('bootstrap-user.ps1', 'setup_vps.ps1', 'connect-link.ps1')) {
         Invoke-WebRequest -Uri "$rawBase/$file" -OutFile (Join-Path $ScriptDir $file) -UseBasicParsing
     }

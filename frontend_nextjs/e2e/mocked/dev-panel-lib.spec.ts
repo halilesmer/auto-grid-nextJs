@@ -18,7 +18,7 @@ test.describe('isLocalHostname', () => {
   });
 
   test('Vercel, LAN-Name und LAN-Adresse (Telefon) sind nicht der eigene Mac', { tag: '@SYS-15' }, () => {
-    expect(isLocalHostname('auto-grid-next-js.vercel.app')).toBe(false);
+    expect(isLocalHostname('chartfo.vercel.app')).toBe(false);
     expect(isLocalHostname('mein-mac.local')).toBe(false);
     expect(isLocalHostname('192.0.2.10')).toBe(false);
     expect(isLocalHostname('')).toBe(false);
