@@ -1578,15 +1578,15 @@ kategorien:
     features:
       - id: UI-01
         titel: Navigation und Kopf-Menü
-        beschreibung: Die normale Kopfzeile ist bei jeder Breite einzeilig und 56 px hoch (CSS-Variable --nav-height in globals.css; die fixierte Steuerleiste nutzt sie als Abstand nach oben). Logo mit Produktname ChartFo (src/lib/appName.ts; früher „Grid Robot“, 1225-A1.1) und Version, ab lg (1024 px) die Seitenlinks mit animierter Markierung, rechts das Zahnrad für das Kopf-Menü; unter lg öffnet ☰ die Seitenlinks als Overlay-Panel. Das Kopf-Menü bündelt Verbindung (SYS-09), Sprache (UI-05), Design (UI-02) und System (Systeminfo, Zeile „Geliştirme panelini aç“ nur auf localhost (SYS-15), „Check for Updates“ nur für Admin, Herunterfahren; UPD-01/03). Das Panel liegt über Steuerleiste und Inhalt und verschiebt nichts; Auswahl von Sprache oder Design lässt es offen, Escape schließt es. Update- und Herunterfahren-Dialog funktionieren auf jeder Seite. Auf Formasyon bleibt die schwebende Kopfzeile unter 1024 px 48 px hoch; ab 1024 px gilt auch dort die normale Desktopleiste. In der Telefon-Anordnung von /chart (UI-39) steht dieselbe Navigation hinter der Taste „Menü“.
-        code: [frontend_nextjs/src/components/layout/AppNav.tsx, frontend_nextjs/src/lib/appName.ts, frontend_nextjs/public/manifest.json, frontend_nextjs/src/components/layout/HeaderMenu.tsx, frontend_nextjs/src/hooks/useSystemActions.ts, frontend_nextjs/src/components/ui/dropdown-menu.tsx, frontend_nextjs/src/app/globals.css]
+        beschreibung: Die normale Kopfzeile ist bei jeder Breite einzeilig und 56 px hoch (CSS-Variable --nav-height in globals.css; die fixierte Steuerleiste nutzt sie als Abstand nach oben). Logo „Harmonik kanat“ (AppLogo.tsx, zwei Dreiecke ohne Kachel in Themenfarben, 1227-A1.1) mit Produktname ChartFo (src/lib/appName.ts; früher „Grid Robot“, 1225-A1.1) und Version, ab lg (1024 px) die Seitenlinks mit animierter Markierung, rechts das Zahnrad für das Kopf-Menü; unter lg öffnet ☰ die Seitenlinks als Overlay-Panel. Das Kopf-Menü bündelt Verbindung (SYS-09), Sprache (UI-05), Design (UI-02) und System (Systeminfo, Zeile „Geliştirme panelini aç“ nur auf localhost (SYS-15), „Check for Updates“ nur für Admin, Herunterfahren; UPD-01/03). Das Panel liegt über Steuerleiste und Inhalt und verschiebt nichts; Auswahl von Sprache oder Design lässt es offen, Escape schließt es. Update- und Herunterfahren-Dialog funktionieren auf jeder Seite. Auf Formasyon bleibt die schwebende Kopfzeile unter 1024 px 48 px hoch; ab 1024 px gilt auch dort die normale Desktopleiste. In der Telefon-Anordnung von /chart (UI-39) steht dieselbe Navigation hinter der Taste „Menü“.
+        code: [frontend_nextjs/src/components/layout/AppNav.tsx, frontend_nextjs/src/components/layout/AppLogo.tsx, frontend_nextjs/src/lib/appName.ts, frontend_nextjs/public/manifest.json, frontend_nextjs/src/components/layout/HeaderMenu.tsx, frontend_nextjs/src/hooks/useSystemActions.ts, frontend_nextjs/src/components/ui/dropdown-menu.tsx, frontend_nextjs/src/app/globals.css]
         tiers: [e2e]
         pruefung:
           - Zwischen Dashboard und Formasyon wechseln.
           - Rechts in der Kopfzeile das Menü öffnen, Sprache und Design wählen, Escape drücken.
           - Auf /chart im Menü „Check for Updates“ wählen.
           - Bei 375px Breite öffnen und ☰ antippen.
-        erwartet: Aktiver Link ist markiert, Version entspricht VERSION. Die Kopfzeile bleibt einzeilig; das Menü liegt über dem Inhalt, ohne ihn zu verschieben, und zeigt Verbindung, Sprache, Design und System. Bei 375px kein horizontales Scrollen, der Produktname „ChartFo“ bricht nicht um, ☰ zeigt alle Seitenlinks.
+        erwartet: Links steht das Logo (petrol und orange) in beiden Themen gut sichtbar. Aktiver Link ist markiert, Version entspricht VERSION. Die Kopfzeile bleibt einzeilig; das Menü liegt über dem Inhalt, ohne ihn zu verschieben, und zeigt Verbindung, Sprache, Design und System. Bei 375px kein horizontales Scrollen, der Produktname „ChartFo“ bricht nicht um, ☰ zeigt alle Seitenlinks.
 
       - id: UI-02
         titel: Theme hell / dunkel / System
@@ -1599,12 +1599,13 @@ kategorien:
 
       - id: UI-03
         titel: PWA / Service Worker
-        beschreibung: Manifest und Registrierung von /service-worker.js im Layout.
-        code: [frontend_nextjs/src/app/layout.tsx, frontend_nextjs/public/manifest.json]
+        beschreibung: Manifest und Registrierung von /service-worker.js im Layout. Die Symbole zeigen das ChartFo-Logo auf dunklem Grund (1227-A1.2) - Tab (favicon.ico mit 16/32/48 px und icon-192.png), App-Symbol und Systemmeldung (icon-192.png, icon-512.png), Android mit Rand für die runde Maske (icon-maskable-512.png), iPhone als Quadrat ohne Alphakanal (apple-icon-180.png).
+        code: [frontend_nextjs/src/app/layout.tsx, frontend_nextjs/src/app/favicon.ico, frontend_nextjs/public/manifest.json]
         tiers: [e2e]
         pruefung:
           - DevTools → Application → Service Workers.
-        erwartet: Service Worker ist registriert, keine 404 in der Konsole.
+          - Auf dem Telefon das alte App-Symbol löschen und die Seite neu zum Startbildschirm hinzufügen.
+        erwartet: Service Worker ist registriert, keine 404 in der Konsole. Tab und Startbildschirm zeigen das ChartFo-Logo, auf dem Telefon ohne weiße oder schwarze Ecken.
 
       - id: UI-04
         titel: Zonen-Test-Link (/backtest?account=&zone=)

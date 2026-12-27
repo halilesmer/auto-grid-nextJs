@@ -52,8 +52,9 @@ export const metadata: Metadata = {
     title: APP_NAME,
   },
   icons: {
-    icon: "/icon-192.png",
-    apple: "/icon-192.png",
+    icon: { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+    // Quadrat ohne Alphakanal: iOS rundet die Ecken selbst
+    apple: { url: "/apple-icon-180.png", sizes: "180x180", type: "image/png" },
   },
 };
 
