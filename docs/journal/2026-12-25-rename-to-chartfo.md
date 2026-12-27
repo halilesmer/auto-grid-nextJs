@@ -88,7 +88,7 @@ Some old names are identifiers and not text. A global replacement is dangerous:
 |---|---|---|
 | GitHub repository | New name `chartfo`. GitHub redirects the old name | `git ls-remote` with the old address works on the Mac and on the VPS; the old web address answers 301 |
 | Vercel project | New name `chartfo`, new address `chartfo.vercel.app` | The new and the old address give the same build. Vercel shows the repository `halilesmer/chartfo` |
-| Old Vercel address | Stays active, without a redirect | Drawings, indicators on a symbol, window positions, theme and language exist only in the browser storage of one address |
+| Old Vercel address | Temporary redirect (307) to the production domain, after the owner moved the devices. The old domain stays in the project, so nobody else can take the name | The start page and `/chart` answer 307 and open ChartFo. The browser storage belongs to one address: enter the connection again; drawings, indicators on a symbol, window positions, theme and language do not move |
 | Default addresses in `bootstrap.ps1`, `connect-link.ps1` and the guides | New names | |
 
 Do not create a new repository with the old name: it stops the redirect. The remote addresses of the existing clones and the folder names on the Mac and the VPS keep the old name. The start tasks and the worktrees use these folders.
