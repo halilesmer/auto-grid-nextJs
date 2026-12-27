@@ -184,3 +184,53 @@ def test_umgebung_nur_der_neue_name_zaehlt(monkeypatch, tmp_path):
     assert ec.default_dir() is None
     monkeypatch.setenv("CHARTFO_CALENDAR_DIR", str(tmp_path / "neu"))
     assert ec.default_dir() == tmp_path / "neu"
+
+
+def fehlerdoc(lang="de"):
+    """So schrieb der Dienst nach dem MT5-Start: Zeitüberschreitung (5401), leere Liste."""
+    return with_lang(lang, events=[], err_history=5401)
+
+
+@pytest.mark.feature("NWS-01")
+def test_fehler_mit_leerer_liste_ist_kein_leerer_kalender(tmp_path):
+    put(tmp_path, "de", fehlerdoc())
+    res = ec.load_events(tmp_path)
+    assert res["available"] is False and res["stale"] is True and res["generated_at"] is None
+
+
+@pytest.mark.feature("NWS-01")
+def test_fehlerdatei_verdraengt_keine_gute_datei_anderer_sprache(tmp_path):
+    put(tmp_path, "en", with_lang("en"), age=600)
+    put(tmp_path, "de", fehlerdoc())
+    res = ec.load_events(tmp_path)
+    assert [e["id"] for e in res["events"]] == [2, 1, 3]
+    assert res["languages"] == ["en"] and res["stale"] is True  # alte Liste, nicht als frisch ausgegeben
+
+
+@pytest.mark.feature("NWS-01")
+def test_leere_liste_ohne_fehler_bleibt_ein_frischer_leerer_kalender(tmp_path):
+    put(tmp_path, "de", with_lang("de", events=[], err_history=0))
+    res = ec.load_events(tmp_path)
+    assert res["available"] is True and res["stale"] is False and res["events"] == []
+
+
+@pytest.mark.feature("NWS-01")
+def test_alle_ereignisse_verloren_ist_kein_leerer_kalender(tmp_path):
+    put(tmp_path, "de", with_lang("de", events=[], total=1454, written=0, err_history=0, err_event=5402))
+    assert ec.load_events(tmp_path)["available"] is False
+
+
+@pytest.mark.feature("NWS-01")
+def test_kaputte_datei_verdeckt_keine_gute_derselben_sprache(tmp_path):
+    put(tmp_path, "de_kopie", with_lang("de"), age=60)
+    put(tmp_path, "de", fehlerdoc())
+    res = ec.load_events(tmp_path)
+    assert [e["id"] for e in res["events"]] == [2, 1, 3]
+    assert res["languages"] == ["de"]
+
+
+@pytest.mark.feature("NWS-01")
+def test_wirklich_leerer_zeitraum_bleibt_gueltig(tmp_path):
+    put(tmp_path, "de", with_lang("de", events=[], total=0, written=0, err_history=0))
+    res = ec.load_events(tmp_path)
+    assert res["available"] is True and res["stale"] is False and res["events"] == []
