@@ -114,7 +114,9 @@ test.describe('UI-15 Kopfleiste beim Laden der Kontoliste', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.route(/\/accounts(\?.*)?$/, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"down"}' }));
     await page.goto(URL);
-    await expect(page.getByTestId('chart-topbar')).toBeVisible();
+    // Ohne Kontoliste steht dort „Erneut versuchen“ ohne Kopfleiste (ACC-15, 1227-A1); die Leiste davor ist nur der Ladezustand
+    await expect(page.getByTestId('account-picker')).toContainText(msg('account.failed.title'));
+    await expect(page.getByTestId('chart-topbar')).toHaveCount(0);
     await expect(page.getByTestId('chart-topbar-symbol-loading')).toHaveCount(0);
     await expect(page.getByTestId('chart-topbar-timeframes-loading')).toHaveCount(0);
     await expect(page.getByTestId('chart-loading')).toHaveCount(0);

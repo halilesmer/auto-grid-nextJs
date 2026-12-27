@@ -39,3 +39,4 @@ The match uses `normalizeSearch` of the chart settings search (UI-38).
 
 - A new setting in the app settings needs an entry in `lib/settingsIndex.ts` and a synonym key.
 - `Button` has `sm:h-*` classes. A two-line button needs `h-auto sm:h-auto`.
+- The UI-15 test for a failed account list asserted `chart-topbar`, which exists only until the request fails (since PR 933). CI caught it here. The unchanged test failed 7/15, 11/15 and 8/15 with this change and 0/15 with the dialog of `main`. With the final state in the assertion (card visible, no top bar) both variants pass 15/15. Assert the end state, not a loading state.
