@@ -426,6 +426,8 @@
 
 /* UI-42: ayar aramasında seçilen satır */
 [data-search-hit] {
-  background: color-mix(in oklab, var(--primary) 12%, transparent);
-  box-shadow: 0 0 0 8px color-mix(in oklab, var(--primary) 12%, transparent), -11px 0 0 0 var(--primary);
+  /* Renkler opak: yarı saydam halka, altındaki şeridi yazıya kadar gösterirdi */
+  --search-hit: color-mix(in oklab, var(--primary) 12%, var(--background));
+  background: var(--search-hit);
+  box-shadow: 0 0 0 8px var(--search-hit), -11px 0 0 0 var(--primary);
 }
