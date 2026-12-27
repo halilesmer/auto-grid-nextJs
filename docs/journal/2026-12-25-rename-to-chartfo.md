@@ -110,6 +110,6 @@ Do not create a new repository with the old name: it stops the redirect. The rem
 - [x] A1.4: remove the support for the old names.
 - [x] A1.5 (2026-12-27): see "Solution of A1.5".
 - [ ] A1.5: the first automatic update of the VPS after the new repository name.
-- [ ] A1.5: `.claude/rules/frontend.md` names the old Vercel project. It is a rule file; the owner decides.
+- [x] A1.5: `.claude/rules/frontend.md` has the new name of the Vercel project. The owner approved this change on 2026-12-27.
 - [x] A1.3 (2026-12-26): the owner used a browser that had a saved connection before the rename. The app did not ask for the connection again (UI-41, manual).
 - [ ] A phone with the installed app can show the old name until the user installs the app again.
