@@ -3,7 +3,7 @@ date: 2026-12-25
 author: Claude
 type: plan
 status: open
-pr: [921, 922, 926, 927, 928, 929]
+pr: [921, 922, 926, 927, 928, 929, 932]
 features: [UI-01]
 areas: [frontend, worker, ops, docs]
 ---
@@ -20,7 +20,7 @@ The project owner gave the product the new name ChartFo. The old names are "Grid
 | A1.2 | Documents: README, guides, title of the feature catalog, API title and start line in the log of the worker | done, second PR |
 | A1.3 | Browser storage: the `grid-robot-…` keys of `localStorage` and `sessionStorage` | done, third PR |
 | A1.4 | VPS: tasks `AutoGrid-Start`, `AutoGrid-Update`, `AutoGrid-Tunnel`; MQL5 services and their files | done: code (PR 927), tasks and MQL5 programs on the VPS 2026-12-26, then the support for the old names removed (1225-A3.4) |
-| A1.5 | External addresses: GitHub repository and Vercel project | open, last step |
+| A1.5 | External addresses: GitHub repository and Vercel project | done 2026-12-27 (1227-A1) |
 
 The owner approved the new name in the rule files (`CLAUDE.md`, `hooks/RULES.md`, agents and skills in `.claude/`) on 2026-12-25; it is part of A1.2. The content of the rules did not change. Old journal entries keep the old name.
 
@@ -83,6 +83,16 @@ Some old names are identifiers and not text. A global replacement is dangerous:
 
 "Auto Grid" stays the name of the grid strategy, for example in the chart settings.
 
+## Solution of A1.5
+| Item | Change | Measurement |
+|---|---|---|
+| GitHub repository | New name `chartfo`. GitHub redirects the old name | `git ls-remote` with the old address works on the Mac and on the VPS; the old web address answers 301 |
+| Vercel project | New name `chartfo`, new address `chartfo.vercel.app` | The new and the old address give the same build. Vercel shows the repository `halilesmer/chartfo` |
+| Old Vercel address | Temporary redirect (307) to the production domain, after the owner moved the devices. The old domain stays in the project, so nobody else can take the name | The start page and `/chart` answer 307 and open ChartFo. The browser storage belongs to one address: enter the connection again; drawings, indicators on a symbol, window positions, theme and language do not move |
+| Default addresses in `bootstrap.ps1`, `connect-link.ps1` and the guides | New names | |
+
+Do not create a new repository with the old name: it stops the redirect. The remote addresses of the existing clones and the folder names on the Mac and the VPS keep the old name. The start tasks and the worktrees use these folders.
+
 ## Lessons
 - The new name contains the word "Chart". A test that searches the link "Chart" without `exact: true` also finds the logo (UI-05, `language.spec.ts`).
 - The journal entry of PR 920 (`2026-12-25-account-picker-page`) says that the app name does not change at this time. The owner asked for the rename after that decision. The code 1225-A1 occurs in the two entries with different meanings.
@@ -98,6 +108,8 @@ Some old names are identifiers and not text. A global replacement is dangerous:
 - [ ] A1.4: `ChartFo-Update` never ran. The next update by task is the proof.
 - [ ] A1.4: `chartfo_trade_sessions.json` has no BTCUSD, but the old file has it. The script writes only the symbols of the Market Watch. Add the symbol and run the script again before a backtest of BTCUSD.
 - [x] A1.4: remove the support for the old names.
-- [ ] A1.5.
+- [x] A1.5 (2026-12-27): see "Solution of A1.5".
+- [ ] A1.5: the first automatic update of the VPS after the new repository name.
+- [x] A1.5: `.claude/rules/frontend.md` has the new name of the Vercel project. The owner approved this change on 2026-12-27.
 - [x] A1.3 (2026-12-26): the owner used a browser that had a saved connection before the rename. The app did not ask for the connection again (UI-41, manual).
 - [ ] A phone with the installed app can show the old name until the user installs the app again.
