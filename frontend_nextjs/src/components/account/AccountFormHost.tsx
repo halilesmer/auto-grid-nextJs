@@ -44,9 +44,18 @@ function AccountFormBody({ editing, duplicate, setDuplicate }: { editing: boolea
   const t = useT();
   const accounts = useAccountStore((s) => s.accounts);
   const activeAccount = useAccountStore((s) => s.activeAccount);
+  const targetId = useAccountFormStore((s) => s.accountId);
+  // Ayarlardaki listeden seçili olmayan hesap da düzenlenebilir (ACC-16)
+  const target = targetId ? (accounts.find((a) => String(a.id) === targetId) ?? null) : activeAccount;
   const { paths: mt5Paths, isScanning, scan, error: mt5ScanError } = useMT5Scanner();
   const { createAccount, updateAccount, isLoading } = useAccounts();
   const [useCustomPath, setUseCustomPath] = useState(false);
+
+  // Düzenlenen hesap bu arada silindiyse (başka cihaz; liste arkada tazelenir) form kapanır: kayıt onu yeniden yaratırdı
+  const gone = editing && !target;
+  useEffect(() => {
+    if (gone) useAccountFormStore.getState().close();
+  }, [gone]);
 
   // MT5 yollarını tara; kayıtlı yol listede yoksa "Özel Yol" moduna geç
   const scanAndSyncPath = useCallback(
@@ -58,25 +67,29 @@ function AccountFormBody({ editing, duplicate, setDuplicate }: { editing: boolea
   );
   useEffect(() => {
     const firstScan = async () => {
-      const { mode } = useAccountFormStore.getState();
-      await scanAndSyncPath(mode === 'edit' ? useAccountStore.getState().activeAccount?.mt5_path : null);
+      const { mode, accountId } = useAccountFormStore.getState();
+      const { accounts, activeAccount } = useAccountStore.getState();
+      const edited = accountId ? accounts.find((a) => String(a.id) === accountId) : activeAccount;
+      await scanAndSyncPath(mode === 'edit' ? edited?.mt5_path : null);
     };
     void firstScan();
   }, [scanAndSyncPath]);
 
   const { formData, errors, isSaving, showPassword, passwordRequired, handleChange, handleBlur, togglePassword, handleSubmit, resetForm } =
     useAccountForm({
-      initialData: editing ? activeAccount : null,
+      initialData: editing ? target : null,
       existingAccounts: accounts,
       isLoading,
       onSave: async (data) => {
-        if (editing && activeAccount) {
-          await updateAccount(activeAccount.id, data);
+        // Kaydedilen hesabı seç: activeAccount güncellenir, login değiştiyse eski id'de kalınmaz.
+        // Seçili olmayan bir hesabı düzenlemek seçimi değiştirmez (ACC-16)
+        const select = !editing || !target || String(target.id) === useAccountStore.getState().selectedAccount;
+        if (editing) {
+          if (target) await updateAccount(target.id, data);
         } else {
           await createAccount(data);
         }
-        // Kaydedilen hesabı seç: activeAccount güncellenir, login değiştiyse eski id'de kalınmaz
-        selectAccount(String(data.login));
+        if (select) selectAccount(String(data.login));
       },
       onSuccess: () => useAccountFormStore.getState().close(),
       onError: (err) => {
@@ -91,10 +104,10 @@ function AccountFormBody({ editing, duplicate, setDuplicate }: { editing: boolea
 
   const editExisting = () => {
     if (duplicate) {
-      // Seçim ve activeAccount birlikte değişmeli; yoksa silme/düzenleme başka hesaba gider
-      selectAccount(String(duplicate.id));
+      // Form hedefini id ile taşır; seçim yalnız hiçbir hesap seçili değilken (kontowahl) değişir (ACC-16)
+      if (!useAccountStore.getState().selectedAccount) selectAccount(String(duplicate.id));
       resetForm(duplicate);
-      useAccountFormStore.getState().open('edit');
+      useAccountFormStore.getState().open('edit', String(duplicate.id));
       void scanAndSyncPath(duplicate.mt5_path);
     }
     setDuplicate(null);
@@ -121,7 +134,7 @@ function AccountFormBody({ editing, duplicate, setDuplicate }: { editing: boolea
         mt5ScanError={mt5ScanError}
         onSubmit={handleSubmit}
         onEditExisting={duplicate ? editExisting : undefined}
-        media={{ open: true, accountId: editing && activeAccount ? String(activeAccount.id) : null }}
+        media={{ open: true, accountId: editing && target ? String(target.id) : null }}
       />
       {/* Form <dialog>'u showModal ile top layer'da; soru onun içinde olmalı, yoksa arkasında kalır */}
       <ConfirmModal

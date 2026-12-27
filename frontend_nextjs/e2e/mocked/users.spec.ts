@@ -160,10 +160,10 @@ test.describe('USR Ansicht eines Benutzers', () => {
 
   test('Konto anlegen: Besitzer setzt der Worker, das Formular zeigt keine Besitzer-Auswahl', { tag: '@USR-03' }, async ({ page, worker, dashboard }) => {
     await dashboard.open(null);
-    // Ihr einziges Konto ist schon gewählt (ACC-14): „Neues Konto“ steht im Kontomenü
-    await dashboard.openAccountMenu();
-    await page.getByRole('button', { name: msg('account.action.add') }).click();
-    const dialog = page.getByRole('dialog');
+    // Ihr einziges Konto ist schon gewählt (ACC-14): „Neues Konto“ steht unter Einstellungen › MT5-Konten
+    await dashboard.openAccounts();
+    await dashboard.accounts.getByRole('button', { name: msg('account.action.new') }).click();
+    const dialog = page.locator('dialog');
     await expect(dialog.getByTestId('account-owner')).toHaveCount(0);
     await dialog.getByPlaceholder(msg('account.form.name.placeholder')).fill('Annas Zweites');
     await dialog.getByPlaceholder(msg('account.form.login.placeholder')).fill('4004');

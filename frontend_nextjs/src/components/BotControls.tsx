@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { axiosInstance } from '@/lib/api';
 import { useAccountStore, useBotRuntimeStore, useLogsStore } from '@/store';
 import { getApiErrorMessage } from '@/lib/apiError';
+import { stopBot } from "@/lib/stopBot";
 import { useT } from '@/i18n';
 import axios from 'axios';
 
@@ -124,21 +125,10 @@ export default function BotControls() {
     setStopConfirmOpen(false);
     setLoading(true);
     setError("");
-    pushActivity("info", t("bot.activity.stopRequested", { account: selectedAccount }));
-    try {
-      await axiosInstance.post(
-        `/stop?account_id=${selectedAccount}`,
-        {},
-      );
-      pushActivity("success", t("bot.activity.stopped"));
-    } catch (err) {
-      const message = await getApiErrorMessage(err, t("bot.stopFailed"));
-      setError(message);
-      pushActivity("error", t("bot.activity.stopFailed", { message }));
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedAccount, pushActivity, t]);
+    const message = await stopBot(selectedAccount);
+    if (message) setError(message);
+    setLoading(false);
+  }, [selectedAccount]);
 
   if (!selectedAccount) return null;
 

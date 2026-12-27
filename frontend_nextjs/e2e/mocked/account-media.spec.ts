@@ -11,11 +11,11 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
 const NOTE = '<b>Kasım planı</b>\nSatır 2';
 const FILE_GET = new RegExp(`^/api/accounts/${DEMO_ID}/media/[0-9a-f]{12}$`);
 
-async function openEdit(page: Page, dashboard: { open: (id: string | null) => Promise<void>; openAccountMenu: () => Promise<void> }) {
+async function openEdit(page: Page, dashboard: { open: (id: string | null) => Promise<void>; openAccounts: () => Promise<void> }) {
   await dashboard.open(DEMO_ID);
-  await dashboard.openAccountMenu();
-  await page.getByRole('button', { name: msg('account.action.editTitle') }).click();
-  const dialog = page.getByRole('dialog').first();
+  await dashboard.openAccounts();
+  await page.getByTestId(`account-row-${DEMO_ID}`).getByRole('button', { name: msg('account.action.editTitle') }).click();
+  const dialog = page.locator('dialog');
   await expect(dialog.getByTestId('media-section')).toBeVisible();
   return dialog;
 }
@@ -75,7 +75,7 @@ test.describe('ACC Hesap medyası', () => {
   test('Yeni hesapta medya yok, bilgi satırı var', { tag: '@ACC-12' }, async ({ page, worker, dashboard }) => {
     await dashboard.open(null);
     await dashboard.openNewAccount();
-    const dialog = page.getByRole('dialog').first();
+    const dialog = page.locator('dialog');
     await expect(dialog.getByTestId('media-section')).toContainText(msg('media.pending'));
     await expect(dialog.getByTestId('media-add')).toHaveCount(0);
     expect(worker.callsTo('GET', /\/media/)).toHaveLength(0);

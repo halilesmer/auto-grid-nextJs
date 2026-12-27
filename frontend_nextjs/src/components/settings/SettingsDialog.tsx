@@ -2,7 +2,7 @@
 
 import { WindowGrip } from '@/components/ui/window-move';
 import { useState, type KeyboardEvent } from 'react';
-import { Bell, ChartCandlestick, ListChecks, Ruler, ChevronLeft, ChevronRight, ExternalLink, Lock, Palette, Bot, Link2, Server, Users, X, type LucideIcon } from 'lucide-react';
+import { Bell, ChartCandlestick, ListChecks, Wallet, Ruler, ChevronLeft, ChevronRight, ExternalLink, Lock, Palette, Bot, Link2, Server, Users, X, type LucideIcon } from 'lucide-react';
 import { VERSION } from '@/app/version';
 import SystemModals from '@/components/layout/SystemModals';
 import { Modal } from '@/components/ui/modal';
@@ -14,6 +14,7 @@ import { activeMinutes } from '@/lib/newsAlerts';
 import { effectiveDelayMs } from '@/lib/userPrefs';
 import { cn } from '@/lib/utils';
 import { rulesDiffCount } from '@/lib/formation/rules';
+import { useAccountStore } from '@/store';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { useAuthStore, useIsAdmin } from '@/store/useAuthStore';
 import { useChartPrefsStore } from '@/store/useChartPrefsStore';
@@ -26,6 +27,7 @@ import { useSettingsDialogStore, type SettingsSection } from '@/store/useSetting
 import { useThemeStore } from '@/store/useThemeStore';
 import { useTooltipPrefsStore } from '@/store/useTooltipPrefsStore';
 import { useUserPrefsStore } from '@/store/useUserPrefsStore';
+import AccountsSection from './AccountsSection';
 import AppearanceSection from './AppearanceSection';
 import ConnectionBanner from './ConnectionBanner';
 import { FAULTY_STATUSES } from './parts';
@@ -52,7 +54,7 @@ interface SectionDef {
   id: SettingsSection;
   icon: LucideIcon;
   /** Sağ üstteki rozet: saklama yerini söyler. */
-  badge: 'user' | 'device' | 'account' | 'admin';
+  badge: 'user' | 'device' | 'vps' | 'account' | 'admin';
   /** Sayfaya götüren bölümler (listede ↗ simgesi). */
   link?: boolean;
 }
@@ -74,7 +76,13 @@ const GROUPS: GroupDef[] = [
     ],
   },
   { id: 'device', sections: [{ id: 'connection', icon: Link2, badge: 'device' }] },
-  { id: 'account', sections: [{ id: 'robot', icon: Bot, badge: 'account', link: true }] },
+  {
+    id: 'account',
+    sections: [
+      { id: 'accounts', icon: Wallet, badge: 'vps' },
+      { id: 'robot', icon: Bot, badge: 'account', link: true },
+    ],
+  },
   {
     id: 'admin',
     admin: true,
@@ -98,6 +106,7 @@ const BADGE_TONE: Record<SectionDef['badge'], string> = {
   user: 'border-secondary/60 text-secondary',
   device: 'border-border text-muted-foreground',
   account: 'border-border text-muted-foreground',
+  vps: 'border-secondary/60 text-secondary',
   admin: 'border-warning/50 text-warning',
 };
 
@@ -113,6 +122,7 @@ function useSummary(): Record<SettingsSection, string | null> {
   const colorCount = useCustomColorsStore((s) => s.colors.length);
   const delayMs = effectiveDelayMs(delay);
   const enteredRatio = useFormat().number(useEnteredPrefsStore((s) => s.ratio));
+  const accountCount = useAccountStore((s) => s.accounts.length);
   const ruleDiff = useAnalysisPrefsStore((s) => rulesDiffCount(s.formationRules));
   return {
     appearance: t('sdlg.sum.appearance', {
@@ -125,6 +135,7 @@ function useSummary(): Record<SettingsSection, string | null> {
     entered: t('sdlg.sec.entered.summary', { ratio: enteredRatio }),
     formationRules: ruleDiff > 0 ? t('sdlg.frules.diff', { count: ruleDiff }) : t('sdlg.sum.formationRules.same'),
     connection: t(`connection.status.${status}`),
+    accounts: t('sdlg.sum.accounts', { n: accountCount }),
     robot: t('sdlg.robot.summary'),
     users: null,
     system: VERSION,
@@ -380,6 +391,7 @@ export default function SettingsDialog() {
               )}
               {active.id === 'entered' && <EnteredSection />}
               {active.id === 'connection' && <ConnectionSection />}
+              {active.id === 'accounts' && <AccountsSection />}
               {active.id === 'robot' && <LinkSection href="/" textKey="sdlg.robot.text" openKey="sdlg.robot.open" testId="settings-robot" />}
               {active.id === 'users' && isAdmin && <LinkSection href="/users" textKey="sdlg.users.text" openKey="sdlg.users.open" testId="settings-users" />}
               {active.id === 'system' && (isAdmin || systemOnly) && (

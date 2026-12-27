@@ -31,17 +31,16 @@ test.describe('UI-09 Steuerleiste (Desktop)', () => {
     expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(72);
   });
 
-  test('Kontomenü bündelt Log, Bearbeiten, Löschen und Neues Konto', { tag: '@UI-09' }, async ({ page, dashboard }) => {
+  test('Ab sm ohne ⋯: Kontoaktionen stehen in den Einstellungen', { tag: ['@UI-09', '@ACC-16'] }, async ({ page, dashboard }) => {
     await dashboard.open(DEMO_ID);
     const bar = page.getByTestId('control-bar');
-    // Geschlossen: keine einzelnen Konto-Buttons in der Leiste
-    await expect(bar.getByRole('button', { name: msg('account.action.add') })).toBeHidden();
-    await dashboard.openAccountMenu();
-    for (const key of ['account.action.downloadLog', 'account.action.editTitle', 'account.action.deleteTitle', 'account.action.add'] as const) {
-      await expect(bar.getByRole('button', { name: msg(key) })).toBeVisible();
+    await expect(bar.getByRole('button', { name: msg('account.action.menu') })).toBeHidden();
+    await dashboard.openAccounts();
+    const row = dashboard.accountRow(DEMO_ID);
+    for (const key of ['account.action.downloadLog', 'account.action.editTitle', 'account.action.deleteTitle'] as const) {
+      await expect(row.getByRole('button', { name: msg(key) })).toBeVisible();
     }
-    await page.keyboard.press('Escape');
-    await expect(bar.getByRole('button', { name: msg('account.action.add') })).toBeHidden();
+    await expect(dashboard.accounts.getByRole('button', { name: msg('account.action.new') })).toBeVisible();
 
     // Ohne Konto gibt es keine Steuerleiste; „Neues Konto“ steht in der Kontowahl (ACC-15)
     await page.reload();
@@ -49,15 +48,15 @@ test.describe('UI-09 Steuerleiste (Desktop)', () => {
     await expect(bar).toHaveCount(0);
   });
 
-  test('„Sembol Ekle“ steht in der Leiste neben ⋯ und öffnet den Dialog', { tag: ['@UI-09', '@ZON-20'] }, async ({ page, dashboard }) => {
+  test('„Sembol Ekle“ steht in der Leiste neben der Kontowahl und öffnet den Dialog', { tag: ['@UI-09', '@ZON-20'] }, async ({ page, dashboard }) => {
     await dashboard.open(DEMO_ID);
     const bar = page.getByTestId('control-bar');
     const add = bar.getByRole('button', { name: msg('zone.panel.add') });
     await expect(add).toBeVisible();
-    const menu = await bar.getByRole('button', { name: msg('account.action.menu') }).boundingBox();
+    const select = await dashboard.accountSelect.boundingBox();
     const box = await add.boundingBox();
-    expect(box!.x, 'Button rechts vom ⋯-Menü').toBeGreaterThan(menu!.x + menu!.width - 1);
-    expect(Math.abs(box!.y + box!.height / 2 - (menu!.y + menu!.height / 2)), 'gleiche Höhe wie ⋯').toBeLessThan(8);
+    expect(box!.x, 'Button rechts von der Kontowahl').toBeGreaterThan(select!.x + select!.width - 1);
+    expect(Math.abs(box!.y + box!.height / 2 - (select!.y + select!.height / 2)), 'gleiche Höhe wie die Kontowahl').toBeLessThan(8);
     // Genau ein Button auf der Seite, nicht mehr in der Zonenüberschrift
     await expect(page.getByRole('button', { name: msg('zone.panel.add') })).toHaveCount(1);
     await add.click();
@@ -92,7 +91,7 @@ test.describe('UI-09 Steuerleiste (375 px)', () => {
         worker.setMetrics(DEMO_ID, { mt5_connected: false });
         await dashboard.open(DEMO_ID);
         const bar = page.getByTestId('control-bar');
-        await expectInViewport(page, bar.getByRole('button', { name: msg('account.action.menu', undefined, lang) }), 'Kontomenü');
+        await expectInViewport(page, bar.getByRole('button', { name: msg('account.action.menu', undefined, lang) }), '⋯-Menü');
         await expectInViewport(page, page.getByTestId('connection-chip'), 'Kopf-Menü');
         await expectInViewport(page, bar.getByRole('button', { name: msg('bot.restart', undefined, lang) }), 'Neustart');
         await expectInViewport(page, bar.getByRole('button', { name: msg('bot.stop', undefined, lang) }), 'Stopp');
@@ -102,9 +101,8 @@ test.describe('UI-09 Steuerleiste (375 px)', () => {
         }));
         expect(scrollWidth, 'Seite scrollt horizontal').toBeLessThanOrEqual(clientWidth);
 
-        // Aufgeklapptes Kontomenü liegt ganz im Fenster
+        // Aufgeklapptes ⋯-Menü liegt ganz im Fenster
         await dashboard.openAccountMenu();
-        await expectInViewport(page, bar.getByRole('button', { name: msg('account.action.add', undefined, lang) }), 'Neues Konto');
         // „Sembol Ekle“ liegt unter sm ebenfalls im ⋯-Menü, nicht in der Leiste
         await expectInViewport(page, bar.getByRole('button', { name: msg('zone.panel.add', undefined, lang) }), 'Sembol Ekle im Menü');
         // Das Prüfintervall liegt unter sm im ⋯-Menü (Platz fehlt in der Leiste)
@@ -177,11 +175,13 @@ for (const size of [{ width: 1440, height: 600 }, { width: 375, height: 600 }]) 
       await sameBar('Kontoliste');
       await dashboard.closeAccountList();
 
-      // ⋯-Menü
-      await dashboard.openAccountMenu();
-      await onTop(page.getByTestId('control-bar').getByRole('button', { name: msg('account.action.add') }), 'Kontomenü');
-      await sameBar('Kontomenü');
-      await page.keyboard.press('Escape');
+      // ⋯-Menü (nur unter sm)
+      if (size.width < 640) {
+        await dashboard.openAccountMenu();
+        await onTop(page.getByTestId('control-bar').getByRole('button', { name: msg('zone.panel.add') }), '⋯-Menü');
+        await sameBar('⋯-Menü');
+        await page.keyboard.press('Escape');
+      }
 
       // Kopf-Menü
       await page.getByTestId('connection-chip').click();

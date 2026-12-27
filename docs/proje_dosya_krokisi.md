@@ -61,7 +61,6 @@ Bu sistem, **Next.js 14+ (React/TypeScript)** frontend ve **Python FastAPI** wor
 ┃ ┃ ┃ ┃ ┣ 📜 index.ts
 ┃ ┃ ┃ ┃ ┣ 📜 types.ts
 ┃ ┃ ┃ ┃ ┣ 📂 components
-┃ ┃ ┃ ┃ ┃ ┣ 📜 AccountActions.tsx
 ┃ ┃ ┃ ┃ ┃ ┣ 📜 AccountDropdown.tsx
 ┃ ┃ ┃ ┃ ┃ ┣ 📜 AccountForm.tsx
 ┃ ┃ ┃ ┃ ┃ ┣ 📜 AccountFormDialog.tsx
@@ -432,7 +431,7 @@ grid_orchestrator (Ana Orkestratör)
 | `AccountSelector.tsx` | Ana hesap seçim dropdown, yeni hesap butonu |
 | `AccountForm.tsx` | Hesap oluşturma/düzenleme formu |
 | `AccountFormDialog.tsx` | Form modal wrapper |
-| `AccountActions.tsx` | Hesap silme, test bağlantısı, kopyalama aksiyonları |
+| `../settings/AccountsSection.tsx` | Ayarlar › MT5 hesapları: hesap listesi, bot durdurma, log, düzenleme, silme |
 | `AccountDropdown.tsx` | Hesap liste dropdown içeriği |
 | `EnvTypeBadge.tsx` | LIVE/DEMO ortam etiketi |
 | `MT5PathSelector.tsx` | MT5 terminal yol seçici |
