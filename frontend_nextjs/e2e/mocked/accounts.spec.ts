@@ -405,6 +405,120 @@ test.describe('ACC Konten', () => {
     await expect(page.getByTestId('account-picker')).toBeVisible();
   });
 
+  test('Ganz ohne Konten zeigen alle vier Seiten dieselbe Seite mit „Neues Konto“, ohne Leisten', { tag: '@ACC-15' }, async ({ page, worker }) => {
+    worker.state.accounts = [];
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const nav = page.getByTestId('app-nav');
+    for (const [path, key] of [['/', 'nav.dashboard'], ['/chart', 'nav.chart'], ['/stats', 'nav.stats'], ['/backtest', 'nav.backtest'], ['/backtest?tab=grid', 'nav.backtest']] as const) {
+      await page.goto(path);
+      const picker = page.getByTestId('account-picker');
+      const title = picker.getByRole('heading');
+      await expect(title, path).toHaveText(msg('account.none.title', { page: msg(key) }));
+      await expect(picker, path).toContainText(msg('account.none.text', { page: msg(key) }));
+      await expect(picker.getByRole('button'), path).toHaveCount(1);
+      await expect(picker.getByTestId('account-picker-add'), path).toContainText(msg('account.none.detail'));
+      await expect(page.getByRole('combobox'), path).toHaveCount(0);
+      await expect(page.getByRole('tab'), path).toHaveCount(0);
+      await expect(page.getByTestId('control-bar'), path).toHaveCount(0);
+      await expect(nav.locator('[aria-current]'), path).toHaveCount(0);
+      await expect(nav.getByRole('link').filter({ has: page.getByTestId('nav-target') }), path).toHaveText(msg(key));
+      expect(Math.round((await title.boundingBox())!.y), path).toBe(104);
+    }
+  });
+
+  test('Das erste Konto öffnet die Seite, auf der es angelegt wurde', { tag: ['@ACC-15', '@ACC-02'] }, async ({ page, worker, dashboard }) => {
+    worker.state.accounts = [];
+    await page.goto('/stats');
+    await dashboard.openNewAccount();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByPlaceholder(msg('account.form.name.placeholder')).fill('Erstes Demo');
+    await dialog.getByPlaceholder(msg('account.form.login.placeholder')).fill('3003');
+    await dialog.getByPlaceholder(msg('account.form.password.placeholder')).fill('pw-' + 'neu');
+    await dialog.getByPlaceholder(msg('account.form.server.placeholder')).fill('Broker-Demo');
+    await dialog.getByLabel(msg('account.path.select.aria')).selectOption(MT5_PATH);
+    await dialog.getByRole('button', { name: msg('common.save') }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/\/stats\?.*account=3003/);
+    await expect(dashboard.accountPicker).toHaveCount(0);
+  });
+
+  test('Bekannt leere Kontoliste: ein Menüklick zeigt nicht wieder „lädt“', { tag: '@ACC-15' }, async ({ page, worker }) => {
+    worker.state.accounts = [];
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/chart');
+    const heading = page.getByTestId('account-picker').getByRole('heading');
+    await expect(heading).toBeVisible();
+    // Ab jetzt antwortet die Kontoliste nicht mehr
+    await page.route(/\/accounts(\?.*)?$/, () => {});
+    for (const key of ['nav.stats', 'nav.backtest', 'nav.dashboard', 'nav.chart'] as const) {
+      await page.getByTestId('app-nav').getByRole('link', { name: msg(key), exact: true }).click();
+      await expect(heading).toHaveText(msg('account.none.title', { page: msg(key) }));
+      await expect(page.getByTestId('nav-target').locator('xpath=..').locator('.animate-spin')).toHaveCount(0);
+      await expect(page.getByTestId('accounts-loading')).toHaveCount(0);
+    }
+  });
+
+  for (const path of ['/', '/chart', '/stats', '/backtest']) test(`Kontoliste nicht geladen: ${path} sagt es und lädt auf Klick neu`, { tag: '@ACC-15' }, async ({ page, worker }) => {
+    void worker;
+    let down = true;
+    await page.route(/\/accounts(\?.*)?$/, (route) => (down ? route.abort() : route.fallback()));
+    await page.goto(path);
+    const picker = page.getByTestId('account-picker');
+    await expect(picker.getByRole('heading')).toHaveText(msg('account.failed.title'));
+    // Ohne Liste kein „Neues Konto“: der Benutzer hat vielleicht schon Konten
+    await expect(picker.getByTestId('account-picker-add')).toHaveCount(0);
+    const retry = picker.getByTestId('account-picker-retry');
+    await retry.click();
+    await expect(retry).not.toHaveAttribute('aria-busy', 'true');
+    await expect(picker.getByRole('heading')).toHaveText(msg('account.failed.title'));
+    down = false;
+    await retry.click();
+    await expect(picker.getByTestId('account-picker-card')).toHaveCount(2);
+  });
+
+  for (const path of ['/chart', '/stats', '/backtest', '/backtest?tab=grid']) test(`Neu geladen mit Konto in der Adresse, Kontoliste nicht geladen: ${path} sagt es und öffnet danach das Konto`, { tag: '@ACC-15' }, async ({ page, worker }) => {
+    void worker;
+    let down = true;
+    await page.route(/\/accounts(\?.*)?$/, (route) => (down ? route.abort() : route.fallback()));
+    await page.goto(`${path}${path.includes('?') ? '&' : '?'}account=${LIVE_ID}`);
+    await expect(page.getByTestId('account-picker').getByRole('heading')).toHaveText(msg('account.failed.title'));
+    await expect(page.getByRole('combobox')).toHaveCount(0);
+    down = false;
+    await page.getByTestId('account-picker-retry').click();
+    await expect(page.getByTestId('account-picker')).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`account=${LIVE_ID}`));
+    await expect(page.getByRole('combobox', { name: msg('account.select.aria') })).toContainText('E2E Live');
+  });
+
+  for (const path of ['/chart', '/stats', '/backtest']) test(`Altes Konto in der Adresse, aber keine Konten mehr: ${path} bietet „Neues Konto“ und öffnet es`, { tag: ['@ACC-15', '@ACC-02'] }, async ({ page, worker, dashboard }) => {
+    worker.state.accounts = [];
+    await page.goto(`${path}?account=${DEMO_ID}`);
+    await expect(page.getByTestId('account-picker').getByRole('heading')).toContainText('MT5');
+    await expect(page).not.toHaveURL(/account=/);
+    await dashboard.openNewAccount();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByPlaceholder(msg('account.form.name.placeholder')).fill('Erstes Demo');
+    await dialog.getByPlaceholder(msg('account.form.login.placeholder')).fill('3003');
+    await dialog.getByPlaceholder(msg('account.form.password.placeholder')).fill('pw-' + 'neu');
+    await dialog.getByPlaceholder(msg('account.form.server.placeholder')).fill('Broker-Demo');
+    await dialog.getByLabel(msg('account.path.select.aria')).selectOption(MT5_PATH);
+    await dialog.getByRole('button', { name: msg('common.save') }).click();
+    await expect(page).toHaveURL(/account=3003/);
+    await expect(page.getByTestId('account-picker')).toHaveCount(0);
+  });
+
+  test('Letztes Konto anderswo gelöscht: das Dashboard zeigt beim nächsten Öffnen „Neues Konto“ statt der Leiste', { tag: '@ACC-15' }, async ({ page, worker, dashboard }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await dashboard.open(DEMO_ID);
+    const nav = page.getByTestId('app-nav');
+    await nav.getByRole('link', { name: msg('nav.stats'), exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/stats\\?.*account=${DEMO_ID}`));
+    worker.state.accounts = [];
+    await nav.getByRole('link', { name: msg('nav.dashboard'), exact: true }).click();
+    await expect(page.getByTestId('account-picker').getByRole('heading')).toHaveText(msg('account.none.title', { page: msg('nav.dashboard') }));
+    await expect(page.getByTestId('control-bar')).toHaveCount(0);
+  });
+
   test('Zweite Zeile: Nummer nur neben einem eigenen Namen, Besitzer nur bei verschiedenen Besitzern', { tag: '@ACC-15' }, async ({ page, worker, dashboard }) => {
     const anna = worker.addUser('Anna');
     worker.setOwner(DEMO_ID, anna.id);
@@ -431,6 +545,19 @@ test.describe('ACC Konten', () => {
     await expect(dialog).toBeHidden();
     await expect(page).toHaveURL(/\/stats\?.*account=3003/);
     await expect(dashboard.accountPicker).toHaveCount(0);
+  });
+
+  test('Telefon ohne Konten: oben nur Menü und Name, darunter „Neues Konto“', { tag: ['@ACC-15', '@UI-39'] }, async ({ page, worker }) => {
+    worker.state.accounts = [];
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.goto('/chart');
+    await expect(page.getByTestId('account-picker').getByRole('heading')).toHaveText(msg('account.none.title', { page: msg('nav.chart') }));
+    await expect(page.getByTestId('phone-start-bar')).toBeVisible();
+    await expect(page.getByTestId('chart-topbar')).toHaveCount(0);
+    await expect(page.getByTestId('phone-toggle')).toHaveCount(0);
+    const box = (await page.getByTestId('account-picker-add').boundingBox())!;
+    expect([box.x, box.width]).toEqual([16, 358]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   });
 
   test('Telefon: oben nur Menü und Name, keine orange Taste; nach der Wahl ist die Leiste zurück', { tag: ['@ACC-15', '@UI-39'] }, async ({ page, worker }) => {

@@ -26,7 +26,7 @@ export function chartBounds(range: ChartRange, today: DayString): { from: number
  */
 export function useChartContext() {
   const params = useChartParams();
-  const { accountId: urlAccount, range, adoptAccount } = params;
+  const { accountId: urlAccount, range, adoptAccount, dropAccount } = params;
   const accounts = useAccountStore((s) => s.accounts);
   const selected = useAccountStore((s) => s.selectedAccount);
   const settings = useSettingsStore((s) => s.settings);
@@ -39,12 +39,14 @@ export function useChartContext() {
 
   // Direkt aufgerufen (Neuladen, Link): Kontoliste selbst laden. Schlägt das erste Laden fehl (der Worker startet gerade neu), bliebe die Auswahl sonst leer:
   // neuer Versuch im Takt, erst nach dem Ende des vorigen geplant (eine hängende Anfrage stapelt keine weiteren)
-  const accountsLoaded = accounts.length > 0;
+  const hasAccounts = accounts.length > 0;
+  // Eine schon gelieferte leere Liste ist auch eine Antwort: beim Seitenwechsel ohne Konten kein neues „lädt“ (1227-A1)
+  const listKnown = useAccountStore((s) => s.accountsLoaded);
   // Erster Ladeversuch beendet (auch fehlgeschlagen): bis dahin zeigt /chart Platzhalter, danach die Hinweise (1119-A9.1)
   const [firstTryDone, setFirstTryDone] = useState(false);
-  const accountsPending = !accountsLoaded && !firstTryDone;
+  const accountsPending = !hasAccounts && !listKnown && !firstTryDone;
   useEffect(() => {
-    if (accountsLoaded) return;
+    if (hasAccounts) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     const load = async () => {
@@ -57,18 +59,22 @@ export function useChartContext() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [accountsLoaded, fetchAccounts]);
+  }, [hasAccounts, fetchAccounts]);
 
   // Die Adresse ist die Quelle: sie wählt das Konto global (Dashboard und WebSocket folgen). Ohne
   // ?account= wird das schon gewählte Konto in die Adresse übernommen. Die Kontoauswahl ändert nur die
   // Adresse; so gibt es keinen Zwischenstand, in dem Store und Adresse verschiedene Konten nennen.
+  // Ganz ohne Konten verlässt ein altes Konto die Adresse, sonst hieße es nach dem Anlegen des ersten „nicht gefunden“ (1227-A1)
+  const noAccounts = listKnown && !hasAccounts;
   useEffect(() => {
-    if (urlAccount) {
+    if (urlAccount && noAccounts) {
+      dropAccount();
+    } else if (urlAccount) {
       if (accountKnown && urlAccount !== useAccountStore.getState().selectedAccount) selectAccount(urlAccount);
     } else if (selected) {
       adoptAccount(selected);
     }
-  }, [urlAccount, selected, accountKnown, adoptAccount]);
+  }, [urlAccount, selected, accountKnown, noAccounts, adoptAccount, dropAccount]);
 
   // Ungespeicherte Zonen-Änderungen bleiben: nur laden, wenn noch nicht die Zonen dieses Kontos da sind
   const settingsError = useAccountSettings(accountKnown ? accountId : null, 'ifMissing');
