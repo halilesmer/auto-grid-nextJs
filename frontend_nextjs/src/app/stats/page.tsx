@@ -42,14 +42,17 @@ function StatsRoot() {
     </div>
   );
 
+  // Ohne gewähltes Konto oder ohne Kontoliste: nur die Kontowahl, ohne Kopfleiste (ACC-15)
+  if (!accountId || (accounts.length === 0 && !accountsPending)) {
+    return (
+      <div data-testid="analysis-page">
+        <h1 className="sr-only">{t('nav.stats')}</h1>
+        {accountsPending ? <AccountsLoading /> : <AccountPicker accounts={accounts} onSelect={setAccount} />}
+      </div>
+    );
+  }
+
   const body = () => {
-    if (!accountId) {
-      return (
-        <Alert tone="info" title={t('analysis.noAccount.title')}>
-          {t('analysis.noAccount.text')}
-        </Alert>
-      );
-    }
     if (!accountKnown) {
       return (
         accounts.length > 0 && (
@@ -61,16 +64,6 @@ function StatsRoot() {
     }
     return <StatsTab key={accountId} accountId={accountId} zones={zones} zoneId={zoneId} range={bounds} offsetSec={offsetSec} clockReady={!clock.loading} />;
   };
-
-  // Ohne gewähltes Konto: nur die Kontowahl, ohne Kopfleiste (ACC-15)
-  if (!accountId && (accounts.length > 0 || accountsPending)) {
-    return (
-      <div data-testid="analysis-page">
-        <h1 className="sr-only">{t('nav.stats')}</h1>
-        {accounts.length > 0 ? <AccountPicker accounts={accounts} onSelect={setAccount} /> : <AccountsLoading />}
-      </div>
-    );
-  }
 
   return (
     <div className="w-full space-y-4 px-0 pb-6 md:pb-8" data-testid="analysis-page">

@@ -3,7 +3,7 @@
 import { useState, useCallback } from 'react';
 import type { Account, AccountFormData, UseAccountsReturn } from '../types';
 import { axiosInstance } from '@/lib/api';
-import { useAccountStore } from '@/store';
+import { selectAccount, useAccountStore } from '@/store';
 import { useAuthStore } from '@/store/useAuthStore';
 import { t } from '@/i18n';
 
@@ -27,6 +27,8 @@ export function useAccounts(): UseAccountsReturn {
       const accounts = res.data.accounts || [];
       setAccounts(accounts);
       useAccountStore.getState().setAccounts(accounts);
+      // Son hesap başka yerde silindi: seçili kalan hesap artık yok (1227-A1)
+      if (accounts.length === 0) selectAccount(null);
     } catch (e) {
       const errMsg = t('account.fetchFailed');
       setError(errMsg);

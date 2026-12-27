@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { AccountDropdown } from '@/components/account/components';
-import { useAccounts } from '@/components/account/hooks';
 import { DateRangePicker } from '@/components/analysis/DateRangePicker';
 import { ZoneSelect } from '@/components/analysis/ZoneSelect';
 import { Alert } from '@/components/ui/alert';
@@ -91,7 +90,6 @@ export function BacktestView() {
   const activeAccount = useAccountStore((s) => s.activeAccount);
   const settings = useSettingsStore((s) => s.settings);
   const loadedAccount = useSettingsStore((s) => s.loadedAccount);
-  const { fetchAccounts } = useAccounts();
   const { start, cancel, cancelAll, requestBars } = useBacktestRun();
   const setups = useBacktestStore((s) => s.setups);
   const activeId = useBacktestStore((s) => s.activeId);
@@ -125,10 +123,6 @@ export function BacktestView() {
   const accountId = urlAccount ?? selected;
   // Erst mit geladener Liste: ein unbekanntes/fremdes Konto aus der Adresse wird nie global gewählt
   const accountKnown = accounts.some((a) => String(a.id) === accountId);
-
-  useEffect(() => {
-    if (useAccountStore.getState().accounts.length === 0) fetchAccounts();
-  }, [fetchAccounts]);
 
   // Wie auf /chart: die Adresse wählt das Konto global; ohne ?account= wird das gewählte Konto übernommen
   useEffect(() => {

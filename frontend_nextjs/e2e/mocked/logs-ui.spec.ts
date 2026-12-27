@@ -193,13 +193,14 @@ test.describe('UI Oberfläche', () => {
     }
   });
 
-  test('Navigation und Version', { tag: '@UI-01' }, async ({ page }) => {
-    await page.goto('/');
+  test('Navigation und Version', { tag: '@UI-01' }, async ({ page, dashboard }) => {
+    // Mit Konto: ohne Konto oder Kontoliste steht hier die Kontowahl, und das Menü markiert keine Seite (ACC-15)
+    await dashboard.open(DEMO_ID);
     const nav = page.getByRole('navigation');
     await expect(nav.getByRole('link', { name: msg('nav.dashboard') })).toHaveAttribute('aria-current', 'page');
 
     await nav.getByRole('link', { name: msg('nav.chart') }).click();
-    await expect(page).toHaveURL(/\/chart$/);
+    await expect(page).toHaveURL(/\/chart(\?|$)/);
     await expect(page.getByRole('heading', { name: msg('nav.chart'), exact: true })).toBeVisible();
     await expect(page.getByTestId('nav-menu')).toBeHidden();
     await expect(nav.getByRole('link', { name: msg('nav.chart') })).toHaveAttribute('aria-current', 'page');

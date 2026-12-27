@@ -28,22 +28,28 @@ export function BacktestTabs() {
   const [gridOpened, setGridOpened] = useState(tab === 'grid');
   if (tab === 'grid' && !gridOpened) setGridOpened(true);
 
-  // Ohne gewähltes Konto: nur die Kontowahl, ohne Titel und Reiter (ACC-15)
-  const { accountId: urlAccount, setAccount } = useAnalysisParams();
+  // Ohne gewähltes Konto oder ohne Kontoliste: nur die Kontowahl, ohne Titel und Reiter (ACC-15)
+  const { accountId: urlAccount, setAccount, dropAccount } = useAnalysisParams();
   const selected = useAccountStore((s) => s.selectedAccount);
   const accounts = useAccountStore((s) => s.accounts);
-  const noAccount = !urlAccount && !selected;
+  const accountsLoaded = useAccountStore((s) => s.accountsLoaded);
   const { fetchAccounts } = useAccounts();
   const [accountsTried, setAccountsTried] = useState(false);
+  // Lädt die Liste für beide Reiter
   useEffect(() => {
-    // Mit Konto laden die Reiter die Liste selbst
-    if (noAccount && !accountsTried && useAccountStore.getState().accounts.length === 0) void fetchAccounts().then(() => setAccountsTried(true));
-  }, [noAccount, accountsTried, fetchAccounts]);
-  if (noAccount && (accounts.length > 0 || !accountsTried)) {
+    if (useAccountStore.getState().accounts.length === 0) void fetchAccounts().then(() => setAccountsTried(true));
+  }, [fetchAccounts]);
+  const listSettled = accountsLoaded || accountsTried;
+  // Ganz ohne Konten verlässt ein altes Konto die Adresse, sonst hieße es nach dem Anlegen des ersten „nicht gefunden“ (1227-A1)
+  const deadAccount = Boolean(urlAccount) && accountsLoaded && accounts.length === 0;
+  useEffect(() => {
+    if (deadAccount) dropAccount();
+  }, [deadAccount, dropAccount]);
+  if ((!urlAccount && !selected) || (accounts.length === 0 && listSettled)) {
     return (
       <>
         <h1 className="sr-only">{t('backtest.title')}</h1>
-        {accounts.length > 0
+        {listSettled
           ? <AccountPicker accounts={accounts} onSelect={(id) => setAccount(id, { dropRange: tab === 'formation' && hasSavedFilters(id) })} />
           : <AccountsLoading />}
       </>
