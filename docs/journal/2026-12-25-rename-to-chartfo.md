@@ -105,11 +105,12 @@ Do not create a new repository with the old name: it stops the redirect. The rem
 ## Open points
 - [x] A1.4, VPS (2026-12-26): `rename_tasks.ps1` ran without an error. The three `ChartFo-*` tasks are active, the old tasks are disabled, and `ChartFo-Tunnel` ran with result 0. `ChartFoCalendar` writes `chartfo_calendar_de.json` each minute with the same number of events as the old service, and the old service is stopped. `ChartFoTradeSessions` wrote its file. `.claude/rules/worker.md` has the new names.
 - [x] A1.4 (2026-12-26): `ChartFo-Start` ran at two starts of the VPS with result 0.
-- [ ] A1.4: `ChartFo-Update` never ran. The next update by task is the proof.
-- [ ] A1.4: `chartfo_trade_sessions.json` has no BTCUSD, but the old file has it. The script writes only the symbols of the Market Watch. Add the symbol and run the script again before a backtest of BTCUSD.
+- [x] A1.4 (2026-12-27): `ChartFo-Update` never ran, and this is correct. The task has no trigger. `vps.ps1` starts it only when the worker does not run. The worker itself does the normal updates. The action is the same as the action of the old task, which ran with result 0. The new task was not started for a test, because it restarts the worker and the MT5 terminals.
+- [x] A1.4 (2026-12-27): `chartfo_trade_sessions.json` had no BTCUSD, because the script writes only the symbols of the Market Watch. The entry from the old file (2026-11-06, same server, same script) is now in the new file. The 50 symbols that occur in the two files have the same sessions, so the old entry is still valid. `sessions_for` reads all 53 symbols. If the script runs again without BTCUSD in the Market Watch, the entry is lost again.
 - [x] A1.4: remove the support for the old names.
 - [x] A1.5 (2026-12-27): see "Solution of A1.5".
-- [ ] A1.5: the first automatic update of the VPS after the new repository name.
+- [x] A1.5 (2026-12-27): the VPS pulled `147ea9e2` (v0.7.971) through the new repository name at 14:33. The worker and the terminals started again, and the calendar stayed full.
+- [x] A1.4 (2026-12-27): the three disabled `AutoGrid-*` tasks are deleted after the approval of the owner. A backup of their XML files is on the VPS.
 - [x] A1.5: `.claude/rules/frontend.md` has the new name of the Vercel project. The owner approved this change on 2026-12-27.
 - [x] A1.3 (2026-12-26): the owner used a browser that had a saved connection before the rename. The app did not ask for the connection again (UI-41, manual).
 - [ ] A phone with the installed app can show the old name until the user installs the app again.
