@@ -3,7 +3,7 @@ date: 2026-12-27
 author: Claude
 type: feature
 status: open
-pr: []
+pr: [933]
 features: [ACC-15, ACC-02, UI-39]
 areas: [frontend]
 ---
