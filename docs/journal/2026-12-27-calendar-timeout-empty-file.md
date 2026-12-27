@@ -20,6 +20,7 @@ Keep the last good calendar file when the MT5 calendar request fails. Do not sho
 | Error | `CalendarValueHistory` returned `5401` (`ERR_CALENDAR_TIMEOUT`) after a terminal start |
 | Defect 1 | `ChartFoCalendar.mq5` set `total` to 0 and wrote the file anyway |
 | Defect 2 | The worker saw a new file and reported a current calendar with no news |
+| Second path (code reading, not observed) | All event or country reads fail: `written` is 0, and the service writes an empty list |
 
 Cause of the timeout: not known.
 
@@ -37,8 +38,8 @@ The MQL5 reference gives only the meaning of `5401`: the request exceeded the ti
 ## Solution
 | File | Change |
 |---|---|
-| `worker_python/ops/mt5/ChartFoCalendar.mq5` | Write no file when the request fails. Print the error the first time, on a new code, each hour, and print the recovery |
-| `worker_python/src/utils/econ_calendar.py` | Ignore a file with `err_history` not 0 and no events |
+| `worker_python/ops/mt5/ChartFoCalendar.mq5` | Write no file when the request fails, or when `total` is more than 0 and `written` is 0. Print the reason the first time, on a new code, each hour, and print the recovery |
+| `worker_python/src/utils/econ_calendar.py` | Ignore a file with no events and `err_history` not 0 or `total` more than 0. A good file of the same language stays visible |
 
 The format and the name of the file do not change. The interface does not change.
 
@@ -51,7 +52,8 @@ The format and the name of the file do not change. The interface does not change
 | Worker reports the empty file as `stale` | Rejected. The card would say "older than 5 minutes", which is false. With no other file, the card says that there is no news source |
 
 ## Verification
-- Three new tests in `worker_python/tests/unit/test_econ_calendar.py`. Two failed before the fix.
+- Six new tests in `worker_python/tests/unit/test_econ_calendar.py`. Three failed before the fix.
+- `written` less than `total` is normal. A good file had `total` 1454 and `written` 1256.
 - MQL5: not verified. The Mac has no MetaEditor.
 
 ## Open points

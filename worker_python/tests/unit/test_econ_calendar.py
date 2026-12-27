@@ -212,3 +212,25 @@ def test_leere_liste_ohne_fehler_bleibt_ein_frischer_leerer_kalender(tmp_path):
     put(tmp_path, "de", with_lang("de", events=[], err_history=0))
     res = ec.load_events(tmp_path)
     assert res["available"] is True and res["stale"] is False and res["events"] == []
+
+
+@pytest.mark.feature("NWS-01")
+def test_alle_ereignisse_verloren_ist_kein_leerer_kalender(tmp_path):
+    put(tmp_path, "de", with_lang("de", events=[], total=1454, written=0, err_history=0, err_event=5402))
+    assert ec.load_events(tmp_path)["available"] is False
+
+
+@pytest.mark.feature("NWS-01")
+def test_kaputte_datei_verdeckt_keine_gute_derselben_sprache(tmp_path):
+    put(tmp_path, "de_kopie", with_lang("de"), age=60)
+    put(tmp_path, "de", fehlerdoc())
+    res = ec.load_events(tmp_path)
+    assert [e["id"] for e in res["events"]] == [2, 1, 3]
+    assert res["languages"] == ["de"]
+
+
+@pytest.mark.feature("NWS-01")
+def test_wirklich_leerer_zeitraum_bleibt_gueltig(tmp_path):
+    put(tmp_path, "de", with_lang("de", events=[], total=0, written=0, err_history=0))
+    res = ec.load_events(tmp_path)
+    assert res["available"] is True and res["stale"] is False and res["events"] == []

@@ -14,8 +14,9 @@
 //|    Einheit, Multiplikator, actual/forecast/prev/revised,         |
 //|    impact_type                                                    |
 //| Die Datei wird jede Minute neu geschrieben (Alter = Bayatlik).   |
-//| Meldet CalendarValueHistory einen Fehler (z. B. 5401), bleibt    |
-//| die letzte gute Datei stehen; der Worker sieht sie altern.       |
+//| Meldet CalendarValueHistory einen Fehler (z. B. 5401) oder geht  |
+//| jedes gefundene Ereignis verloren, bleibt die letzte gute Datei  |
+//| stehen; der Worker sieht sie altern.                             |
 //| Atomar: erst Temp-Datei, dann FileMove mit FILE_REWRITE.         |
 //| Werte kommen schon durch 10^6 geteilt aus GetXxxValue().         |
 //| Gegen den echten Terminal NICHT getestet (nur auf dem VPS).      |
@@ -26,20 +27,21 @@
 input string FilePrefix = "chartfo_calendar_";
 input int    IntervalSeconds = 60;
 
-// Fehlerstand der Abfrage: ins Journal nur beim ersten Mal, bei neuem Code, stuendlich und am Ende
+// Fehlerstand: ins Journal nur beim ersten Mal, bei neuem Code, stuendlich und am Ende
 int   g_err = 0;
 ulong g_err_logged_ms = 0;
 
-void LogHistoryState(const int err)
+// err = 0: die Datei wird geschrieben; sonst bleibt sie stehen und "what" nennt den Grund
+void LogState(const int err, const string what)
   {
    ulong now_ms = GetTickCount64();
    if(err != 0 && (err != g_err || now_ms - g_err_logged_ms >= 3600000))
      {
-      Print("ChartFoCalendar: CalendarValueHistory Fehler ", err, ", Datei bleibt unveraendert");
+      Print("ChartFoCalendar: ", what, ", Datei bleibt unveraendert");
       g_err_logged_ms = now_ms;
      }
    else if(err == 0 && g_err != 0)
-      Print("ChartFoCalendar: CalendarValueHistory wieder ohne Fehler");
+      Print("ChartFoCalendar: Kalender wieder ohne Fehler");
    g_err = err;
   }
 
@@ -136,9 +138,11 @@ void Export()
    // Bei Fehler nicht schreiben: eine leere oder halbe Liste darf die gute Datei nicht ersetzen
    if(total < 0 && err_history == 0)
       err_history = -1;
-   LogHistoryState(err_history);
    if(err_history != 0)
+     {
+      LogState(err_history, "CalendarValueHistory Fehler " + IntegerToString(err_history));
       return;
+     }
 
    MqlCalendarValue last_values[];
    ulong change_id = 0;
@@ -198,6 +202,16 @@ void Export()
               ",\"impact_type\":" + Q(impact) + "}";
       written++;
      }
+
+   // Alle Ereignisse verloren: auch das ist keine leere Woche (written < total allein ist normal)
+   if(total > 0 && written == 0)
+     {
+      LogState(err_event != 0 ? err_event : err_country != 0 ? err_country : -1,
+               "kein Ereignis lesbar (total " + IntegerToString(total) + ", err_event " + IntegerToString(err_event) +
+               ", err_country " + IntegerToString(err_country) + ")");
+      return;
+     }
+   LogState(0, "");
 
    string doc = "{\"version\":2,\"service\":true,\"lang\":" + Q(lang) +
                 ",\"server\":" + Q(AccountInfoString(ACCOUNT_SERVER)) +

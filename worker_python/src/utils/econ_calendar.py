@@ -56,11 +56,12 @@ def _read_doc(path: Path) -> dict | None:
 
 
 def _is_failed_export(doc: dict) -> bool:
-    """Liste boş ve `CalendarValueHistory` hata vermiş (ör. 5401): "haber yok" değil, "takvim alınamadı".
+    """Liste boş, ama `CalendarValueHistory` hata vermiş (ör. 5401) ya da olay bulmuş (`total` > 0) ve hiçbiri
+    yazılamamış: "haber yok" değil, "takvim alınamadı". `written` < `total` tek başına hata değildir.
 
     Eski servis sürümü böyle bir dosyayı dolu dosyanın üstüne yazar; dosya taze görünür.
     """
-    return not doc["events"] and bool(doc.get("err_history"))
+    return not doc["events"] and bool(doc.get("err_history") or doc.get("total"))
 
 
 def _parse_server_time(value) -> datetime | None:
