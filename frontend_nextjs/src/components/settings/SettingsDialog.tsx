@@ -1,7 +1,7 @@
 'use client';
 
 import { WindowGrip } from '@/components/ui/window-move';
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { Bell, ChartCandlestick, ListChecks, Ruler, ChevronLeft, ChevronRight, ExternalLink, Lock, Palette, Bot, Link2, Server, Users, X, type LucideIcon } from 'lucide-react';
 import { VERSION } from '@/app/version';
 import SystemModals from '@/components/layout/SystemModals';
@@ -31,6 +31,7 @@ import ConnectionBanner from './ConnectionBanner';
 import { FAULTY_STATUSES } from './parts';
 import ChartSection from './ChartSection';
 import ConnectionSection from './ConnectionSection';
+import SettingsSearch, { useSearchHit, useSettingsResults, type SearchResult } from './SettingsSearch';
 import NotificationsSection, { NOTIFICATION_TABS, type NotificationsTab } from './NotificationsSection';
 import LinkSection from './LinkSection';
 import SystemSection, { SYSTEM_TABS, type SystemTab } from './SystemSection';
@@ -199,9 +200,32 @@ export default function SettingsDialog() {
   // Masaüstünde ilk bölüm açık gelir; yetkisiz bölüm (admin değil) asla gösterilmez
   const active = all.find((s) => s.id === section) ?? all[0];
 
+  // Arama (UI-42): yalnız menüde görünen bölümler aranır; pencere yeniden açılınca kutu boştur
+  const [query, setQuery] = useState('');
+  const [hit, setHit] = useState<{ section: SettingsSection; tab?: string; anchor: string; n: number } | null>(null);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    setQuery('');
+    setHit(null);
+  }
+  const results = useSettingsResults(query, all.map((s) => s.id));
+  const body = useRef<HTMLDivElement>(null);
+  const searching = query.trim() !== '';
+  const changeQuery = (q: string) => {
+    setQuery(q);
+    setHit(null);
+  };
+  const pick = (r: SearchResult) => {
+    if (r.tab) setTab({ section: r.section, tab: r.tab as SectionTab });
+    setSection(r.section);
+    setHit((h) => ({ section: r.section, tab: r.tab, anchor: r.anchor, n: (h?.n ?? 0) + 1 }));
+  };
+
   // Sekme bölüm değişince başa döner
   const sectionTabs = SECTION_TABS[active.id] ?? [];
   const tab: SectionTab = tabState.section === active.id ? tabState.tab : (sectionTabs[0] ?? 'general');
+  useSearchHit(body, hit && hit.section === active.id && (!hit.tab || hit.tab === tab) ? hit : null);
   const foot = footState(Object.values(prefStatus));
   // Formasyon kuralları değişikliği anında değil „Uygula“ ile kaydeder: „anında kaydedilir“ satırı orada yanlış olurdu
   const footKey = foot === 'ok' && active.id === 'formationRules' ? 'sdlg.foot.ok.formationRules' : (`sdlg.foot.${foot}` as const);
@@ -236,7 +260,7 @@ export default function SettingsDialog() {
         <div className="flex min-h-0 w-full flex-col bg-background md:flex-row" data-testid="settings-dialog">
           <aside
             className={cn(
-              'flex min-h-0 shrink-0 flex-col overflow-y-auto bg-card md:w-72 md:border-r md:border-border',
+              'flex min-h-0 shrink-0 flex-col bg-card md:w-72 md:border-r md:border-border',
               section ? 'max-md:hidden' : 'max-md:flex-1',
             )}
           >
@@ -244,7 +268,8 @@ export default function SettingsDialog() {
               <div className="flex items-center gap-2"><WindowGrip className="-ml-1" /><h2 className="text-[22px] font-bold md:text-xl">{t('sdlg.title')}</h2></div>
               <CloseButton className="md:hidden" />
             </div>
-            <nav aria-label={t('sdlg.nav.aria')} className="flex flex-col gap-1 px-4 pb-6 pt-2" data-testid="settings-nav">
+            <SettingsSearch query={query} onQuery={changeQuery} results={results} onPick={pick} />
+            <nav aria-label={t('sdlg.nav.aria')} className={cn('min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-4 pb-6 pt-2', searching ? 'hidden max-md:flex' : 'flex')} data-testid="settings-nav">
               {groups.map((g) => (
                 <div key={g.id} className="flex flex-col gap-1" data-testid={`settings-group-${g.id}`}>
                   <div className="mx-1 mb-1 mt-4 flex items-center justify-between gap-2">
@@ -363,7 +388,7 @@ export default function SettingsDialog() {
               )}
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-2 md:px-10" data-testid="settings-body">
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-2 md:px-10" data-testid="settings-body" ref={body}>
               {active.badge === 'user' && <ConnectionBanner />}
               {active.id === 'appearance' && <AppearanceSection />}
               {active.id === 'notifications' &&

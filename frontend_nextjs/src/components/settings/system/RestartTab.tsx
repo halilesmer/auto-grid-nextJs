@@ -69,7 +69,7 @@ export default function RestartTab({ ctx }: { ctx: SystemCtx }) {
 
   return (
     <div data-testid="settings-sys-restart">
-      <SettingsRow label={t('sdlg.sys.rs.worker')} desc={t('sdlg.sys.rs.worker.desc')}>
+      <SettingsRow label={t('sdlg.sys.rs.worker')} desc={t('sdlg.sys.rs.worker.desc')} testId="sys-row-rs-worker">
         <Button
           variant="warning"
           loading={worker.restarting || vps.busy === 'restart'}
@@ -92,6 +92,7 @@ export default function RestartTab({ ctx }: { ctx: SystemCtx }) {
           </span>
         }
         desc={t('sdlg.sys.rs.tunnel.desc')}
+        testId="sys-row-rs-tunnel"
       >
         <Button
           variant="warning"
@@ -105,7 +106,7 @@ export default function RestartTab({ ctx }: { ctx: SystemCtx }) {
         </Button>
       </SettingsRow>
 
-      <div className="mt-5 grid gap-3 rounded-xl border border-danger/35 bg-danger/5 px-5 py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:items-center md:gap-6">
+      <div data-testid="sys-row-rs-reboot" className="mt-5 grid gap-3 rounded-xl border border-danger/35 bg-danger/5 px-5 py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:items-center md:gap-6">
         <div className="flex flex-col gap-1">
           <span className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-danger">{t('sdlg.sys.rs.reboot')}</span>

@@ -2010,6 +2010,14 @@ kategorien:
         pruefung:
           - "Auf einem Gerät mit gespeicherter Verbindung die neue Version laden: die Seite ist ohne neue Eingabe verbunden; Sprache, Thema, Zeichnungen und Alarm-Wahl sind unverändert."
         erwartet: Die Tests @UI-41 bestehen. Nach dem Laden gibt es im Browser keinen Schlüssel mehr, der mit grid-robot- beginnt, und keine Einstellung fehlt.
+      - id: UI-42
+        titel: "Suche im Einstellungsfenster"
+        beschreibung: "1227-A2 (Entwurf A „Menüde arama“, Halil 2026-12-27). Unter der Überschrift „Ayarlar“ steht ein Suchfeld (nur ab 768 px; die Telefonansicht bleibt). Beim Tippen ersetzt eine Ergebnisliste, nach Bereichen gruppiert, das Menü: Groß-/Kleinschreibung und türkische Zeichen sind egal, Synonyme zählen. Gesucht wird nur in Bereichen, die der Benutzer im Menü sieht. ↑↓ bewegt, Enter oder Klick öffnet Bereich und Registerkarte, markiert die Zeile und holt sie ins Bild; der erste Escape leert die Suche, der zweite schließt das Fenster. Den aktuellen Wert zeigen nur persönliche Einstellungen und der Verbindungsstatus. Die durchsuchbaren Einstellungen stehen in lib/settingsIndex.ts; eine neue Einstellung wird dort mit Synonymen (i18n `sdlg.find.kw.<id>`) eingetragen. Ist eine Zeile gerade nicht gezeichnet (nur lokal am Mac, Telegram-Zustände), öffnet sich nur der Bereich."
+        code: [frontend_nextjs/src/components/settings/SettingsSearch.tsx, frontend_nextjs/src/components/settings/SettingsDialog.tsx, frontend_nextjs/src/lib/settingsIndex.ts, frontend_nextjs/src/i18n/messages/settingsSearch.ts, frontend_nextjs/src/app/globals.css, frontend_nextjs/e2e/mocked/settings-search.spec.ts]
+        tiers: [e2e, manuell]
+        pruefung:
+          - "Einstellungen öffnen, „gorunum“, „karanlık“ und „rsi“ tippen; ein Ergebnis anklicken."
+        erwartet: "Die Tests @UI-42 bestehen. Die Treffer öffnen die richtige Stelle und die Zeile ist markiert."
 
   # ---------------------------------------------------------------------------
   - id: ANA
