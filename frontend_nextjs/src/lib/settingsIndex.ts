@@ -63,6 +63,7 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
   { id: 'connKey', section: 'connection', title: 'sdlg.conn.key', anchor: row('row-conn-key') },
   { id: 'connRole', section: 'connection', title: 'sdlg.conn.role', anchor: row('row-conn-role') },
   { id: 'connChange', section: 'connection', title: 'sdlg.conn.change', anchor: row('row-conn-change') },
+  { id: 'accounts', section: 'accounts', title: 'sdlg.sec.accounts', desc: 'sdlg.sec.accounts.hint', anchor: row('row-accounts') },
 
   { id: 'robot', section: 'robot', title: 'sdlg.sec.robot', desc: 'sdlg.robot.text', anchor: row('settings-robot') },
   { id: 'users', section: 'users', title: 'sdlg.sec.users', desc: 'sdlg.users.text', anchor: row('settings-users') },

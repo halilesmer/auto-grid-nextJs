@@ -27,6 +27,8 @@ Halil asked for a search for all settings in the settings window (1227-A2). He s
 
 The dialog draws only the open section. Thus the search cannot read the page and keeps its own list. A test opens each entry and examines that its anchor exists. The test does not find a new setting that is not in the list.
 
+The MT5 accounts section of PR 937 has one entry in the list.
+
 Only personal settings and the connection status show a current value. The system values are not loaded before their tab opens (1227-A3.1).
 
 The match uses `normalizeSearch` of the chart settings search (UI-38).

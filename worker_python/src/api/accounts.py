@@ -11,6 +11,7 @@ from src.api.helpers import _load_accounts, _public_account, _save_accounts
 from src.api.system import find_mt5_terminals
 from src.utils import account_media, market_db
 from src.utils.bot_manager import is_bot_running
+from src.utils.bot_watchdog import is_account_busy
 
 router = APIRouter(tags=["Accounts"])
 
@@ -125,7 +126,11 @@ async def get_accounts(principal: Principal = Depends(get_principal)):
         accounts = _load_accounts()
         if not principal.is_admin:
             accounts = [a for a in accounts if a.get("owner") == principal.user_id]
-        return {"accounts": [_public_account(a) for a in accounts]}
+        # Ayarlar penceresi her hesabın botunu gösterir ve durdurur (ACC-16); PID okuma thread'de.
+        # Süren başlatma/durdurma da sayılır: PID henüz yoktur, /stop kilidi bekleyip ardından durdurur.
+        pids = await asyncio.to_thread(lambda: [is_bot_running(str(a.get("id"))) for a in accounts])
+        running = [p or is_account_busy(str(a.get("id"))) for a, p in zip(accounts, pids)]
+        return {"accounts": [{**_public_account(a), "bot_running": r} for a, r in zip(accounts, running)]}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
 

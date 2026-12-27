@@ -1187,7 +1187,7 @@ export class MockWorker {
     // --------------------------------------------------------------- Konten
     if (path === '/accounts' && method === 'GET') {
       const visible = admin ? s.accounts : s.accounts.filter((a) => a.owner === principal.id);
-      return ok({ accounts: visible.map(publicAccount) });
+      return ok({ accounts: visible.map((a) => ({ ...publicAccount(a), bot_running: Boolean(s.botRunning[String(a.id)]) })) });
     }
     if (path === '/accounts' && method === 'POST') {
       // Kopie: `calls` hält den Body des Aufrufs, den der Test später prüft (unverändert, wie ihn der Browser sandte)
@@ -1204,6 +1204,10 @@ export class MockWorker {
     if (seg[0] === 'accounts' && seg.length === 2) {
       const idx = s.accounts.findIndex((a) => String(a.id) === seg[1]);
       if (idx < 0) return { status: 404, body: { detail: `Account '${seg[1]}' not found` } };
+      // Wie accounts.py _ensure_bot_stopped: ein laufender Bot wird weder geändert noch gelöscht
+      if ((method === 'PUT' || method === 'DELETE') && s.botRunning[seg[1]]) {
+        return { status: 409, body: { detail: 'Stop the bot before changing or deleting this account' } };
+      }
       if (method === 'PUT') {
         const update = body as unknown as StoredAccount;
         const clash = s.accounts.find((a, i) => i !== idx && String(a.id) === String(update.id));

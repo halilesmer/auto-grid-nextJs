@@ -58,6 +58,11 @@ if (typeof document !== 'undefined') {
 }
 
 const FOCUSABLE = ['a[href]', 'button:not([disabled])', 'input:not([disabled])', 'select:not([disabled])', 'textarea:not([disabled])', 'summary', '[tabindex]'].map((q) => `${q}:not([tabindex="-1"])`).join(',');
+// Açık yerli <dialog> (hesap formu) bu pencerenin üstündedir; içine portallanan soru pencereleri hariç
+const underNativeDialog = (el: HTMLElement | null) => {
+  const top = document.querySelector('dialog[open][aria-modal="true"]');
+  return Boolean(top && !top.contains(el));
+};
 const focusables = (root: HTMLElement) =>
   Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.closest('fieldset[disabled]') && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
 
@@ -92,6 +97,7 @@ export function Modal({ open, onClose, title, icon, children, className, dismiss
     if (!open || !dismissible || modeless) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || claimedEscapes.has(e) || openStack[openStack.length - 1] !== id) return;
+      if (underNativeDialog(dialogRef.current)) return;
       onClose();
     };
     window.addEventListener('keydown', onKey);
@@ -135,7 +141,7 @@ export function Modal({ open, onClose, title, icon, children, className, dismiss
     if (!open) return;
     const onTab = (e: KeyboardEvent) => {
       const dialog = dialogRef.current;
-      if (e.key !== 'Tab' || !dialog || openStack[openStack.length - 1] !== id) return;
+      if (e.key !== 'Tab' || !dialog || openStack[openStack.length - 1] !== id || underNativeDialog(dialog)) return;
       const active = document.activeElement;
       if (active && active !== document.body && dialog.contains(active)) return;
       if (active && active !== document.body && !dialog.contains(active) && active.closest('[role="dialog"][aria-modal="true"]')) return; // üstte başka pencere

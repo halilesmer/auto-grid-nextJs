@@ -86,7 +86,8 @@ test.describe('UI-07 Hinweise: Abdeckung', () => {
     await openMenus(dashboard);
 
     expect(await unhinted(page)).toEqual([]);
-    await dashboard.openAccountMenu();
+    await dashboard.openAccounts();
+    await dashboard.accountRow(DEMO_ID).getByRole('checkbox').click();
     expect(await unhinted(page)).toEqual([]);
   });
 
@@ -127,9 +128,9 @@ test.describe('UI-07 Hinweise: Abdeckung', () => {
 
   test('Konto-Dialog und Rückfragen', { tag: '@UI-07' }, async ({ page, dashboard }) => {
     await dashboard.open(DEMO_ID);
-    await dashboard.openAccountMenu();
-    await page.getByRole('button', { name: msg('account.action.add') }).click();
-    const dialog = page.getByRole('dialog');
+    await dashboard.openAccounts();
+    await dashboard.accounts.getByRole('button', { name: msg('account.action.new') }).click();
+    const dialog = page.locator('dialog');
     await expect(dialog).toBeVisible();
     expect(await unhinted(page)).toEqual([]);
 
@@ -139,9 +140,9 @@ test.describe('UI-07 Hinweise: Abdeckung', () => {
     await dialog.getByRole('button', { name: msg('account.dialog.close') }).click();
 
     // Rückfrage (Modal mit „Abbrechen“ und Bestätigen)
-    await dashboard.openAccountMenu();
-    await page.getByRole('button', { name: msg('account.action.deleteTitle') }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(dialog).toBeHidden();
+    await dashboard.accountRow(DEMO_ID).getByRole('button', { name: msg('account.action.deleteTitle') }).click();
+    await expect(page.getByRole('dialog').filter({ hasText: msg('acc.confirm.delete.title') }).last()).toBeVisible();
     expect(await unhinted(page)).toEqual([]);
   });
 
@@ -336,22 +337,20 @@ test.describe('UI-07 Hinweise: Verhalten', () => {
     await expect(page.getByRole('tooltip')).toHaveCount(0);
   });
 
-  test('Deaktivierter Button nennt den Grund', { tag: '@UI-07' }, async ({ page, worker, dashboard }) => {
-    worker.setBotRunning(DEMO_ID);
+  test('Deaktivierter Button nennt den Grund', { tag: '@UI-07' }, async ({ page, dashboard }) => {
     await dashboard.open(DEMO_ID);
-    await dashboard.openAccountMenu();
-    const edit = page.getByRole('button', { name: msg('account.action.editBlocked') });
-    await expect(edit).toBeDisabled();
+    // Ohne Änderung ist „Speichern“ beim Prüfintervall gesperrt
+    const save = page.getByTestId('general-settings').getByRole('button', { name: msg('common.save') });
+    await expect(save).toBeDisabled();
     // Der Wrapper bekommt die Zeigerereignisse (der Button selbst hat pointer-events: none)
-    await edit.locator('xpath=..').hover();
-    await expect(page.getByRole('tooltip')).toHaveText(msg('account.action.editBlocked'));
+    await save.locator('xpath=..').hover();
+    await expect(page.getByRole('tooltip')).toHaveText(msg('common.noChanges.hint'));
   });
 
   test('Der Tooltip liegt im Konto-Dialog über dem Dialog; Escape schließt erst ihn', { tag: '@UI-07' }, async ({ page, dashboard }) => {
-    await dashboard.open(DEMO_ID);
-    await dashboard.openAccountMenu();
-    await page.getByRole('button', { name: msg('account.action.add') }).click();
-    const dialog = page.getByRole('dialog');
+    await dashboard.open(null);
+    await dashboard.openNewAccount();
+    const dialog = page.locator('dialog');
     await dialog.locator('[data-tooltip-scope]').first().getByTestId('field-hint').hover();
     const tooltip = page.getByRole('tooltip');
     await expect(tooltip).toHaveText(msg('account.form.name.hint'));
