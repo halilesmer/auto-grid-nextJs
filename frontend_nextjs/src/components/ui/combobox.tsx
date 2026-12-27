@@ -173,6 +173,8 @@ interface ComboboxProps<T> {
   /** Zusatzklassen des aufgeklappten Panels (z. B. Mindestbreite, wenn der Auslöser schmal ist). */
   popupClassName?: string;
   'aria-label'?: string;
+  /** Zeile unter der Liste (z. B. „Konten verwalten“); `close` schließt das Panel. */
+  footer?: (close: () => void) => ReactNode;
 }
 
 export function Combobox<T>({
@@ -190,6 +192,7 @@ export function Combobox<T>({
   className,
   popupClassName,
   'aria-label': ariaLabel,
+  footer,
 }: ComboboxProps<T>) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -272,7 +275,8 @@ export function Combobox<T>({
         triggerRef.current?.focus();
         break;
       case 'Tab':
-        close();
+        // Vorwärts zur Fußzeile; sonst schließen
+        if (!footer || e.shiftKey) close();
         break;
     }
   };
@@ -354,6 +358,22 @@ export function Combobox<T>({
             ) : (
               <div data-slot="combobox-empty" className={emptyClass}>
                 {emptyMessage ?? t('ui.combobox.empty')}
+              </div>
+            )}
+            {footer && (
+              <div
+                data-slot="combobox-footer"
+                className="border-t border-border p-1"
+                // Açılan pencere kapanınca odak listeyi açan düğmeye döner (düğme listeyle birlikte kaybolur)
+                onClickCapture={() => triggerRef.current?.focus()}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Escape' && e.key !== 'Tab') return;
+                  if (e.key === 'Escape') e.preventDefault();
+                  close();
+                  triggerRef.current?.focus();
+                }}
+              >
+                {footer(close)}
               </div>
             )}
           </motion.div>

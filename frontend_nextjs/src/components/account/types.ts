@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 
 export interface Account {
   id: string;
@@ -12,6 +11,8 @@ export interface Account {
   notes: string;
   /** Sahip kullanıcının kimliği; boş/yok = yöneticiye ait (worker: accounts.py). */
   owner?: string | null;
+  /** Yalnız GET /accounts: bu hesabın bot süreci çalışıyor mu (ACC-16) */
+  bot_running?: boolean;
 }
 
 export interface AccountFormData {
@@ -128,18 +129,6 @@ export interface AccountDropdownProps {
   activeAccount: Account | null;
   onSelect: (accountId: string) => void;
   disabled?: boolean;
-}
-
-export interface AccountActionsProps {
-  activeAccount: Account | null;
-  isRunning: boolean;
-  onEdit: () => void;
-  onDelete: () => void;
-  onDownloadLog: () => void;
-  onAdd: () => void;
-  disabled?: boolean;
-  /** Gruppe am Ende des Menüs; nur unter `sm` sichtbar (Platz in der Steuerleiste). */
-  menuExtra?: ReactNode;
 }
 
 export interface AccountFormDialogProps {

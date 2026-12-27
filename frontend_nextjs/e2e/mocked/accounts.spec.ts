@@ -178,9 +178,9 @@ test.describe('ACC Konten', () => {
 
   test('Konto bearbeiten: Passwort bleibt, Änderung bleibt erhalten', { tag: '@ACC-04' }, async ({ page, worker, dashboard }) => {
     await dashboard.open(DEMO_ID);
-    await dashboard.openAccountMenu();
-    await page.getByRole('button', { name: msg('account.action.editTitle') }).click();
-    const dialog = page.getByRole('dialog');
+    await dashboard.openAccounts();
+    await dashboard.accountRow(DEMO_ID).getByRole('button', { name: msg('account.action.editTitle') }).click();
+    const dialog = page.locator('dialog');
     const password = dialog.getByPlaceholder(msg('account.form.password.keep'));
     await expect(password).toHaveValue('');
 
@@ -196,26 +196,130 @@ test.describe('ACC Konten', () => {
     await expect(page.getByTestId('account-picker-card').filter({ hasText: 'E2E Demo umbenannt' })).toHaveCount(1);
   });
 
-  test('Bearbeiten und Löschen gesperrt, solange der Bot läuft', { tag: ['@ACC-04', '@ACC-05'] }, async ({ page, worker, dashboard }) => {
-    worker.setBotRunning(DEMO_ID);
-    await dashboard.open(DEMO_ID);
-    await expect(dashboard.botStatus).toHaveText(msg('bot.status.running'));
-    await dashboard.openAccountMenu();
-    await expect(page.getByRole('button', { name: msg('account.action.editBlocked') })).toBeDisabled();
-    await expect(page.getByRole('button', { name: msg('account.action.deleteBlocked') })).toBeDisabled();
-  });
-
   test('Konto löschen', { tag: '@ACC-05' }, async ({ page, worker, dashboard }) => {
     await dashboard.open(DEMO_ID);
-    await dashboard.openAccountMenu();
-    await page.getByRole('button', { name: msg('account.action.deleteTitle') }).click();
-    const modal = page.getByRole('dialog');
-    await expect(modal).toContainText(msg('account.delete.message', { name: 'E2E Demo' }));
+    await dashboard.openAccounts();
+    await dashboard.accountRow(DEMO_ID).getByRole('button', { name: msg('account.action.deleteTitle') }).click();
+    const modal = page.getByRole('dialog').filter({ hasText: msg('acc.confirm.delete.title') }).last();
+    await expect(modal).toContainText(`E2E Demo (${DEMO_ID}, DEMO)`);
+    await expect(modal).toContainText(msg('acc.confirm.delete.info'));
+    await expect(modal.getByTestId('account-confirm-warn')).toHaveCount(0);
     await modal.getByRole('button', { name: msg('account.action.delete') }).click();
 
+    await expect(dashboard.accountRow(DEMO_ID)).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await expect(dashboard.accountSelect).toHaveText(`E2E Live (${LIVE_ID})`);
     await expect((await dashboard.accountOptions()).filter({ hasText: 'E2E Demo (1001)' })).toHaveCount(0);
     expect(worker.callsTo('DELETE', `/api/accounts/${DEMO_ID}`)).toHaveLength(1);
+    expect(worker.callsTo('POST', '/api/stop')).toHaveLength(0);
+  });
+
+  test('Bot aus den Einstellungen stoppen: erst die Rückfrage, dann POST /stop', { tag: '@ACC-16' }, async ({ page, worker, dashboard }) => {
+    worker.setBotRunning(LIVE_ID);
+    await dashboard.open(DEMO_ID);
+    await dashboard.openAccounts();
+    const row = dashboard.accountRow(LIVE_ID);
+    await expect(row.getByTestId('account-running')).toHaveText(msg('acc.tag.running'));
+    await expect(dashboard.accountRow(DEMO_ID).getByRole('button', { name: msg('acc.stop') })).toHaveCount(0);
+
+    await row.getByRole('button', { name: msg('acc.stop') }).click();
+    const modal = page.getByRole('dialog').filter({ hasText: msg('acc.confirm.stop.title') }).last();
+    await expect(modal).toContainText(`E2E Live (${LIVE_ID}, LIVE)`);
+    expect(worker.callsTo('POST', '/api/stop')).toHaveLength(0);
+    await modal.getByRole('button', { name: msg('acc.stop') }).click();
+
+    await expect(row.getByTestId('account-running')).toHaveCount(0);
+    expect(worker.callsTo('POST', '/api/stop')).toHaveLength(1);
+    expect(worker.state.accounts).toHaveLength(2);
+  });
+
+  test('Laufenden Bot: Bearbeiten stoppt zuerst, das gewählte Konto bleibt', { tag: ['@ACC-16', '@ACC-04'] }, async ({ page, worker, dashboard }) => {
+    worker.setBotRunning(LIVE_ID);
+    await dashboard.open(DEMO_ID);
+    await dashboard.openAccounts();
+    await dashboard.accountRow(LIVE_ID).getByRole('button', { name: msg('account.action.editTitle') }).click();
+    const modal = page.getByRole('dialog').filter({ hasText: msg('acc.confirm.edit.title') }).last();
+    await expect(modal.getByTestId('account-confirm-warn')).toHaveText(msg('acc.confirm.edit.warn'));
+    await modal.getByRole('button', { name: msg('acc.confirm.edit.label') }).click();
+
+    const dialog = page.locator('dialog');
+    const name = dialog.getByPlaceholder(msg('account.form.name.placeholder'));
+    await expect(name).toHaveValue('E2E Live');
+    expect(worker.callsTo('POST', '/api/stop')).toHaveLength(1);
+    await name.fill('E2E Live neu');
+    await dialog.getByRole('button', { name: msg('common.save') }).click();
+    await expect(dialog).toBeHidden();
+
+    expect(worker.callsTo('PUT', `/api/accounts/${LIVE_ID}`)).toHaveLength(1);
+    await expect(dashboard.accountRow(LIVE_ID)).toContainText('E2E Live neu');
+    await expect(dashboard.accountRow(DEMO_ID)).toContainText(msg('acc.tag.current'));
+    await page.keyboard.press('Escape');
+    await expect(dashboard.accountSelect).toHaveText(`E2E Demo (${DEMO_ID})`);
+  });
+
+  test('Escape im Kontoformular schließt nur das Formular, nicht die Einstellungen', { tag: '@ACC-16' }, async ({ page, dashboard }) => {
+    await dashboard.open(DEMO_ID);
+    await dashboard.openAccounts();
+    await dashboard.accounts.getByRole('button', { name: msg('account.action.new') }).click();
+    const dialog = page.locator('dialog');
+    await expect(dialog).toBeVisible();
+    await dialog.getByPlaceholder(msg('account.form.name.placeholder')).focus();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(dashboard.accounts).toBeVisible();
+    // Der Fokus kehrt zu „Neues Konto“ zurück und zeigt dessen Hinweis: das erste Escape schließt ihn, das zweite das Fenster
+    await expect(page.getByRole('tooltip')).toHaveText(msg('account.action.add.hint'));
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    await expect(dashboard.accounts).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dashboard.accounts).toBeHidden();
+  });
+
+  test('Löschen bei laufendem Bot: Warnung, erst Stopp, dann Löschen', { tag: ['@ACC-16', '@ACC-05'] }, async ({ page, worker, dashboard }) => {
+    worker.setBotRunning(DEMO_ID);
+    await dashboard.open(DEMO_ID);
+    await dashboard.openAccounts();
+    await dashboard.accountRow(DEMO_ID).getByRole('button', { name: msg('account.action.deleteTitle') }).click();
+    const modal = page.getByRole('dialog').filter({ hasText: msg('acc.confirm.delete.title.running') }).last();
+    await expect(modal.getByTestId('account-confirm-warn')).toHaveText(msg('acc.confirm.delete.warn.one'));
+    await expect(modal).toContainText(msg('acc.confirm.delete.info.running'));
+    await modal.getByRole('button', { name: msg('acc.confirm.delete.label.running') }).click();
+
+    await expect(dashboard.accountRow(DEMO_ID)).toHaveCount(0);
+    expect(worker.callsTo('POST', '/api/stop')).toHaveLength(1);
+    expect(worker.callsTo('DELETE', `/api/accounts/${DEMO_ID}`)).toHaveLength(1);
+    expect(worker.state.accounts.map((a) => String(a.id))).toEqual([LIVE_ID]);
+  });
+
+  test('Lässt sich der Bot nicht stoppen, bleibt das Konto', { tag: '@ACC-16' }, async ({ page, worker, dashboard }) => {
+    worker.setBotRunning(DEMO_ID);
+    worker.overrides.set('POST /api/stop', { status: 500, body: { detail: 'boom' } });
+    await dashboard.open(DEMO_ID);
+    await dashboard.openAccounts();
+    await dashboard.accountRow(DEMO_ID).getByRole('button', { name: msg('account.action.deleteTitle') }).click();
+    await page.getByRole('button', { name: msg('acc.confirm.delete.label.running') }).click();
+
+    await expect(dashboard.accounts.getByRole('alert')).toHaveText(msg('acc.error.stop', { name: 'E2E Demo', message: 'boom' }));
+    await expect(dashboard.accountRow(DEMO_ID)).toBeVisible();
+    expect(worker.callsTo('DELETE', `/api/accounts/${DEMO_ID}`)).toHaveLength(0);
+  });
+
+  test('Mehrere Konten auf einmal löschen', { tag: ['@ACC-16', '@ACC-05'] }, async ({ page, worker, dashboard }) => {
+    worker.setBotRunning(LIVE_ID);
+    await dashboard.open(DEMO_ID);
+    await dashboard.openAccounts();
+    await dashboard.accounts.getByRole('checkbox', { name: msg('acc.selectAll', { n: 2 }) }).click();
+    await dashboard.accounts.getByRole('button', { name: msg('acc.deleteSelected', { n: 2 }) }).click();
+    const modal = page.getByRole('dialog').filter({ hasText: msg('acc.confirm.delete.title.many', { n: 2 }) }).last();
+    await expect(modal.getByTestId('account-confirm-warn')).toHaveText(msg('acc.confirm.delete.warn.many', { names: 'E2E Live' }));
+    await modal.getByRole('button', { name: msg('acc.confirm.delete.label.running') }).click();
+
+    await expect(dashboard.accounts).toContainText(msg('acc.empty'));
+    expect(worker.callsTo('POST', '/api/stop')).toHaveLength(1);
+    expect(worker.state.accounts).toHaveLength(0);
+    await page.keyboard.press('Escape');
+    await expect(dashboard.accountPicker).toBeVisible();
   });
 
   test('Ein einziges Konto wird von selbst gewählt, keine Seite fragt danach', { tag: '@ACC-14' }, async ({ page, worker, dashboard }) => {

@@ -24,6 +24,19 @@ def test_liste_liefert_alle_konten(client, seed_accounts):
     assert [(a["id"], a["env_type"]) for a in accounts] == [("1001", "DEMO"), ("1002", "LIVE")]
 
 
+@pytest.mark.feature("ACC-16")
+def test_liste_meldet_laufenden_bot_je_konto(client, seed_accounts, monkeypatch):
+    seed_accounts(account("1001"), account("1002"))
+    monkeypatch.setattr("src.api.accounts.is_bot_running", lambda account_id: account_id == "1002")
+    accounts = client.get("/api/accounts").json()["accounts"]
+    assert [(a["id"], a["bot_running"]) for a in accounts] == [("1001", False), ("1002", True)]
+
+    # Süren başlatma (kilit dolu, PID henüz yok) da „çalışıyor“ sayılır
+    monkeypatch.setattr("src.api.accounts.is_account_busy", lambda account_id: account_id == "1001")
+    accounts = client.get("/api/accounts").json()["accounts"]
+    assert [a["bot_running"] for a in accounts] == [True, True]
+
+
 # --------------------------------------------------------------------------- ACC-02
 @pytest.mark.feature("ACC-02")
 def test_konto_anlegen_wird_gespeichert(client, worker_dir):

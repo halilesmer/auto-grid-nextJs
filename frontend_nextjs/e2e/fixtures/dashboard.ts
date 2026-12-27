@@ -74,7 +74,23 @@ export class Dashboard {
     await expect(this.accountSelect).toHaveAttribute('aria-expanded', 'false');
   }
 
-  /** Öffnet das Kontomenü (⋯ neben der Kontoauswahl): Log, Bearbeiten, Löschen, Neues Konto. */
+  /** Öffnet Einstellungen › MT5-Konten über die Zeile unter der Kontoliste (ACC-16); ein Konto muss gewählt sein. */
+  async openAccounts(lang: Lang = this.lang) {
+    await this.accountOptions();
+    await this.page.getByRole('button', { name: msg('acc.manage', undefined, lang) }).click();
+    await expect(this.accounts).toBeVisible();
+  }
+
+  /** Bereich MT5-Konten im Einstellungsfenster */
+  get accounts(): Locator {
+    return this.page.getByTestId('settings-accounts');
+  }
+
+  accountRow(accountId: string): Locator {
+    return this.page.getByTestId(`account-row-${accountId}`);
+  }
+
+  /** Nur unter `sm`: das ⋯-Menü der Steuerleiste (Symbol hinzufügen, Prüfintervall, Kennzahlen anheften). */
   async openAccountMenu(lang: Lang = this.lang) {
     const trigger = this.page.getByRole('button', { name: msg('account.action.menu', undefined, lang) });
     if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();

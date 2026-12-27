@@ -162,9 +162,9 @@ test.describe('SYS Verbindung', () => {
   test('Gespeicherter Pfad außerhalb der Scan-Liste öffnet „eigener Pfad“', { tag: '@SYS-04' }, async ({ page, worker, dashboard }) => {
     worker.state.accounts[0].mt5_path = 'D:/Portable/MT5/terminal64.exe';
     await dashboard.open(DEMO_ID);
-    await dashboard.openAccountMenu();
-    await page.getByRole('button', { name: msg('account.action.editTitle') }).click();
-    const dialog = page.getByRole('dialog');
+    await dashboard.openAccounts();
+    await dashboard.accountRow(DEMO_ID).getByRole('button', { name: msg('account.action.editTitle') }).click();
+    const dialog = page.locator('dialog');
     await expect(dialog.getByLabel(msg('account.path.custom'))).toBeChecked();
     await expect(dialog.getByLabel(msg('account.path.custom.aria'))).toHaveValue('D:/Portable/MT5/terminal64.exe');
   });
