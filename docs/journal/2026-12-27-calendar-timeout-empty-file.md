@@ -3,7 +3,7 @@ date: 2026-12-27
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [931]
 features: [NWS-01]
 areas: [worker, ops]
 ---
