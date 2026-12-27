@@ -2644,6 +2644,18 @@
       "tests": 1
     }
   },
+  "VPS-12": {
+    "e2e": {
+      "datum": "2026-12-27",
+      "status": "passed",
+      "tests": 11
+    },
+    "unit": {
+      "datum": "2026-12-27",
+      "status": "passed",
+      "tests": 3
+    }
+  },
   "ZON-01": {
     "e2e": {
       "datum": "2026-11-15",

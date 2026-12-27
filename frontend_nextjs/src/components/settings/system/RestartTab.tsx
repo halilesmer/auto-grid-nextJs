@@ -3,8 +3,10 @@
 import { useState } from 'react';
 import ConfirmModal from '@/components/ConfirmModal';
 import { Button } from '@/components/ui/button';
+import { Alert } from '@/components/ui/alert';
 import { ACTION_TITLE_KEYS } from '@/components/vps/useVps';
 import { useT, type MessageKey } from '@/i18n';
+import { autostartAtRisk, autostartState } from '@/lib/vps';
 import { SettingsRow } from '../parts';
 import { SshBadge, SshLockNote, useBotsLine, type SystemCtx } from './shared';
 
@@ -29,9 +31,13 @@ export default function RestartTab({ ctx }: { ctx: SystemCtx }) {
   const sshOff = sshLocked || sshPending;
 
   const botsLine = useBotsLine(ctx);
+  // Käme der Worker nach dem Neustart nicht von selbst zurück, warnt die Rückfrage und verspricht es nicht (1226-A2)
+  const autostart = confirm === 'reboot' && vps.status ? autostartState(vps.status) : null;
+  const atRisk = autostart !== null && autostartAtRisk(autostart);
 
   const confirmMessage = () => {
     if (!cfg) return '';
+    if (atRisk) return t('vps.confirm.reboot.riskMessage');
     return confirm === 'worker' && workerViaSsh ? t('vps.confirm.restart.message') : t(cfg.message);
   };
 
@@ -44,7 +50,7 @@ export default function RestartTab({ ctx }: { ctx: SystemCtx }) {
     else if (which) await vps.runAction(which);
   };
 
-  const info = cfg ? [cfg.info ? t(cfg.info) : null, botsLine()].filter(Boolean).join(' ') : '';
+  const info = cfg ? [cfg.info && !atRisk ? t(cfg.info) : null, botsLine()].filter(Boolean).join(' ') : '';
   const workerHint = () => {
     if (workerDown && sshLocked) return t('sdlg.sys.rs.worker.down.hint');
     if (workerDown && sshPending) return t('sdlg.sys.ssh.loading');
@@ -133,7 +139,13 @@ export default function RestartTab({ ctx }: { ctx: SystemCtx }) {
         variant={cfg?.variant ?? 'warning'}
         confirmLabel={confirm ? title(confirm) : t('confirm.ok')}
         confirmHint={cfg ? t(cfg.hint) : ''}
-      />
+      >
+        {(atRisk || autostart === 'untested') && (
+          <div data-testid="reboot-autologon-warning">
+            <Alert tone={autostart === 'failed' ? 'danger' : 'warning'}>{t(`vps.autologon.${autostart}.reboot`)}</Alert>
+          </div>
+        )}
+      </ConfirmModal>
     </div>
   );
 }

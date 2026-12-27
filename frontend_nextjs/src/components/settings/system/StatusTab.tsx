@@ -4,13 +4,25 @@ import { useEffect } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useAccounts } from '@/components/account/hooks';
 import { Button } from '@/components/ui/button';
+import VpsAutologonWarning from '@/components/vps/VpsAutologonWarning';
 import VpsElevatedWarning from '@/components/vps/VpsElevatedWarning';
 import { selfHealState, uptime } from '@/components/vps/vpsFormat';
 import { useFormat, useT } from '@/i18n';
 import { DEV_PANEL_URL, isLocalHostname } from '@/lib/devPanel';
+import { autostartState, type AutostartState } from '@/lib/vps';
 import { useAccountStore } from '@/store/useAccountStore';
 import { SettingsRow } from '../parts';
 import { LockedValue, SshBadge, SshLockNote, StateValue, type SystemCtx } from './shared';
+
+const AUTOSTART_TONE: Record<AutostartState, 'success' | 'danger' | 'warning' | 'neutral'> = {
+  ok: 'success',
+  failed: 'danger',
+  risky: 'warning',
+  untested: 'warning',
+  changed: 'warning',
+  incomplete: 'warning',
+  unknown: 'neutral',
+};
 
 export default function StatusTab({ ctx }: { ctx: SystemCtx }) {
   const t = useT();
@@ -30,7 +42,6 @@ export default function StatusTab({ ctx }: { ctx: SystemCtx }) {
   const ws = worker.error ? null : worker.status;
   const st = vps.status;
   const lastReboot = st?.tunnel_watchdog?.reboots.at(-1);
-  const autostartOk = Boolean(st?.autologon && st.tasks.start.exists);
   const on = (v: boolean) => (v ? t('vps.tile.on') : t('vps.tile.off'));
   const yes = (v: boolean) => (v ? t('vps.tile.yes') : t('vps.tile.no'));
   const loopState = (v: boolean) => (v ? t('vps.tile.loop.active') : t('vps.tile.loop.missing'));
@@ -140,6 +151,12 @@ export default function StatusTab({ ctx }: { ctx: SystemCtx }) {
         </div>
       )}
 
+      {!sshLocked && st && (
+        <div className="mt-4 empty:hidden">
+          <VpsAutologonWarning status={st} />
+        </div>
+      )}
+
       <SettingsRow label={t('sdlg.sys.tunnel')} desc={t('sdlg.sys.tunnel.desc')} testId="sys-row-tunnel">
         {ssh(() => (
           <StateValue tone={tunnelTone} testId="sys-tunnel-state">
@@ -198,19 +215,31 @@ export default function StatusTab({ ctx }: { ctx: SystemCtx }) {
         ))}
       </SettingsRow>
       <SettingsRow label={t('sdlg.sys.autostart')} desc={t('sdlg.sys.autostart.desc')} testId="sys-row-autostart">
-        {ssh(() => (
-          <StateValue
-            tone={autostartOk ? 'success' : 'warning'}
-            detail={t('sdlg.sys.autostart.detail', {
-              autologon: on(st!.autologon),
-              task: st!.tasks.start.exists ? t('vps.tile.exists') : t('vps.tile.absent'),
-              session: yes(st!.session_active),
-            })}
-            testId="sys-autostart-state"
-          >
-            {autostartOk ? t('vps.tile.autostart.ok') : t('vps.tile.autostart.incomplete')}
-          </StateValue>
-        ))}
+        {ssh(() => {
+          const state = autostartState(st!);
+          const check = st!.autologon_check;
+          const task = st!.tasks.start.exists ? t('vps.tile.exists') : t('vps.tile.absent');
+          const session = yes(st!.session_active);
+          const time = (iso: string | null | undefined) => (iso ? fmt.dateTime(iso) : '–');
+          return (
+            <StateValue
+              tone={AUTOSTART_TONE[state]}
+              detail={
+                state === 'incomplete' ? (
+                  t('sdlg.sys.autostart.detail', { autologon: on(st!.autologon), task, session })
+                ) : (
+                  <>
+                    <span className="block">{t(`vps.autostart.${state}.detail`, { time: time(state === 'untested' ? check?.saved_at : check?.at) })}</span>
+                    <span className="block">{t('vps.autostart.taskSession', { task, session })}</span>
+                  </>
+                )
+              }
+              testId="sys-autostart-state"
+            >
+              {state === 'incomplete' || state === 'ok' ? t(`vps.tile.autostart.${state}`) : t(`vps.autostart.${state}`)}
+            </StateValue>
+          );
+        })}
       </SettingsRow>
       <SettingsRow label={t('sdlg.sys.elevated')} desc={t('sdlg.sys.elevated.desc')} testId="sys-row-elevated">
         {ssh(() => {

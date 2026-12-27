@@ -86,6 +86,20 @@ export interface VpsCloudflared {
   hostname_set: boolean;
 }
 
+/** Ergebnis der automatischen Windows-Anmeldung beim letzten Hochfahren (vps.ps1, Get-AutologonCheck); Zeiten in UTC */
+export interface VpsAutologonCheck {
+  /** Zeitpunkt des Hochfahrens; das Feld boot_time des Status ist Ortszeit des VPS und taugt nicht zum Vergleich */
+  booted_at: string;
+  /** Windows-Fehlercode: 0 = angemeldet, 1326 = Kennwort falsch, null = kein Eintrag gefunden */
+  code: number | null;
+  at: string | null;
+  /** Letzte Änderung des Windows-Kennworts */
+  password_changed_at: string | null;
+  /** Wann setup_vps.ps1 das Kennwort zuletzt gespeichert hat; null, solange es ohne diese Angabe lief */
+  saved_at: string | null;
+  setup_script: string;
+}
+
 export interface VpsStatus {
   ok: true;
   hostname: string;
@@ -102,6 +116,8 @@ export interface VpsStatus {
   mt5_terminals: number;
   session_active: boolean;
   autologon: boolean;
+  /** fehlt bei älteren vps.ps1-Ständen, null = nicht lesbar */
+  autologon_check?: VpsAutologonCheck | null;
   auto_update_minutes: string | null;
   /** tunnel fehlt bei älteren vps.ps1-Ständen */
   tasks: { start: VpsTaskInfo; update: VpsTaskInfo; tunnel?: VpsTaskInfo };
@@ -109,6 +125,37 @@ export interface VpsStatus {
   tunnel_watchdog?: VpsTunnelWatchdog | null;
   boot_time: string;
   uptime_minutes: number;
+}
+
+/**
+ * ok: letzte Anmeldung gelang · failed: gescheitert, niemand angemeldet · risky: gescheitert, Sitzung von Hand geöffnet ·
+ * untested: Kennwort seitdem neu gespeichert, noch kein Neustart · changed: Windows-Kennwort geändert, aber nicht gespeichert ·
+ * incomplete: automatische Anmeldung aus oder Startaufgabe fehlt · unknown: Ergebnis nicht lesbar
+ */
+export type AutostartState = 'ok' | 'failed' | 'risky' | 'untested' | 'changed' | 'incomplete' | 'unknown';
+
+export function autostartState(status: VpsStatus): AutostartState {
+  if (!status.autologon || !status.tasks.start.exists) return 'incomplete';
+  const check = status.autologon_check;
+  if (!check) return 'unknown';
+  const ms = (iso: string | null) => (iso ? Date.parse(iso) : 0);
+  const saved = ms(check.saved_at);
+  const changed = ms(check.password_changed_at);
+  if (saved > ms(check.booted_at)) return changed > saved ? 'changed' : 'untested';
+  if (check.code == null) return saved && changed > saved ? 'changed' : 'unknown';
+  if (check.code !== 0) return status.session_active ? 'risky' : 'failed';
+  return changed > ms(check.at) ? 'changed' : 'ok';
+}
+
+/** Nach einem Neustart käme der Worker nicht von selbst zurück. */
+export function autostartAtRisk(state: AutostartState): state is 'failed' | 'risky' | 'changed' {
+  return state === 'failed' || state === 'risky' || state === 'changed';
+}
+
+/** Zeile für die PowerShell auf dem VPS: öffnet setup_vps.ps1 als Administrator und fragt das Windows-Kennwort ab. */
+export function savePasswordCommand(setupScript: string): string {
+  const path = setupScript.replace(/'/g, "''");
+  return `Start-Process powershell -Verb RunAs -ArgumentList '-NoExit -ExecutionPolicy Bypass -File "${path}" -SkipRepoOwnership -SkipTunnelWatchdog -SkipCloudflared'`;
 }
 
 /** auto_update in GET /system/worker/status (worker_python/src/utils/auto_updater.py, status()) */

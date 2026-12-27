@@ -242,6 +242,8 @@ const existingHints = defineArea(
       'VPS’teki kurulu sürüm ile git dalı/commit’i ve son güncelleme zamanı. Dal “main” değilse uyarı gösterilir; otomatik güncelleme main’den çeker.',
     'vps.autoUpdate.hint':
       'Worker’ın otomatik güncellemesinin gerçek durumu: açık mı, son çalışmanın sonucu ve zamanı. Son çalışma aralığın üç katından (en az 15 dk) eskiyse “gecikti” gösterilir. Yeşil = çalışıyor, sarı = VPS şu an güncelleme almıyor, kırmızı = hata.',
+    'vps.autologon.copy.hint':
+      'VPS’teki PowerShell’e yapıştırılacak satırı panoya kopyalar. Satır yönetici penceresi açar ve Windows parolasını sorar; parola yalnız VPS’te kalır.',
     'vps.tile.autostart.hint':
       'VPS açılışta kendiliğinden çalışıyor mu: otomatik oturum açma + açılışta başlatma görevi. “Eksik” ise yeniden başlatma sonrası worker gelmez.',
     'vps.tile.system.hint': 'VPS’in bilgisayar adı ve ne zamandır açık olduğu.',
@@ -1007,6 +1009,8 @@ const existingHints = defineArea(
       'Installed version on the VPS with its git branch/commit and when it was last updated. A warning shows if the branch is not “main”; auto-update pulls from main.',
     'vps.autoUpdate.hint':
       'The real state of the worker’s auto-update: whether it is on, plus the result and time of the last run. A last run older than three intervals (at least 15 min) shows as “overdue”. Green = working, yellow = the VPS gets no updates right now, red = error.',
+    'vps.autologon.copy.hint':
+      'Copies the line for PowerShell on the VPS to the clipboard. It opens an administrator window and asks for the Windows password; the password stays on the VPS.',
     'vps.tile.autostart.hint':
       'Whether the VPS starts everything on boot: automatic logon + the start-up task. If “Incomplete” the worker will not come back after a reboot.',
     'vps.tile.system.hint': 'Computer name of the VPS and how long it has been up.',
@@ -1772,6 +1776,8 @@ const existingHints = defineArea(
       'Installierte Version auf dem VPS mit Git-Branch/Commit und dem Zeitpunkt der letzten Aktualisierung. Ist der Branch nicht „main“, erscheint eine Warnung; das Auto-Update holt von main.',
     'vps.autoUpdate.hint':
       'Echter Zustand des Auto-Updates im Worker: ob es läuft, Ergebnis und Zeit des letzten Laufs. Ist der letzte Lauf älter als drei Intervalle (mindestens 15 min), steht „überfällig“ da. Grün = läuft, gelb = der VPS bekommt gerade keine Updates, rot = Fehler.',
+    'vps.autologon.copy.hint':
+      'Kopiert die Zeile für die PowerShell auf dem VPS in die Zwischenablage. Sie öffnet ein Administrator-Fenster und fragt das Windows-Passwort ab; das Passwort bleibt auf dem VPS.',
     'vps.tile.autostart.hint':
       'Ob der VPS beim Hochfahren alles selbst startet: automatische Anmeldung + Autostart-Aufgabe. Bei „Unvollständig“ kommt der Worker nach einem Neustart nicht zurück.',
     'vps.tile.system.hint': 'Rechnername des VPS und wie lange er schon läuft.',

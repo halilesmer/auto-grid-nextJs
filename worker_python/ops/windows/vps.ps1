@@ -323,6 +323,31 @@ function Get-CloudflaredInfo {
     return $info
 }
 
+function Get-AutologonCheck($winlogon, [datetime]$BootTime) {
+    # AutoAdminLogon=1 sagt nur, dass die automatische Anmeldung eingeschaltet ist. Passt das gespeicherte
+    # Kennwort nicht mehr, scheitert sie still und der Worker startet nicht (1226-A2). Ergebnis = erster
+    # Winlogon-Eintrag (Id 2) kurz nach dem Hochfahren; eine spaetere RDP-Anmeldung zaehlt nicht.
+    $filter = @{
+        LogName = 'Microsoft-Windows-Winlogon/Operational'; Id = 2
+        StartTime = $BootTime; EndTime = $BootTime.AddSeconds(90)
+    }
+    $first = Get-WinEvent -FilterHashtable $filter -Oldest -MaxEvents 1 -ErrorAction SilentlyContinue
+    $code = if ($first -and $first.Properties.Count -gt 0) { [long]$first.Properties[0].Value } else { $null }
+    $changed = $null
+    $local = Get-LocalUser -Name "$($winlogon.DefaultUserName)" -ErrorAction SilentlyContinue
+    if ($local -and $local.PasswordLastSet) { $changed = $local.PasswordLastSet.ToUniversalTime().ToString('o') }
+    # setup_vps.ps1 schreibt nur den Zeitpunkt, nie das Kennwort
+    $saved = Get-ItemProperty 'HKLM:\SOFTWARE\ChartFo' -Name AutologonSavedAt -ErrorAction SilentlyContinue
+    return @{
+        booted_at = $BootTime.ToUniversalTime().ToString('o')
+        code = $code
+        at = if ($null -ne $code) { $first.TimeCreated.ToUniversalTime().ToString('o') } else { $null }
+        password_changed_at = $changed
+        saved_at = if ($saved) { "$($saved.AutologonSavedAt)" } else { $null }
+        setup_script = Join-Path $PSScriptRoot 'setup_vps.ps1'
+    }
+}
+
 function Get-Status {
     $worker = @{ listening = (Test-WorkerListening); reachable = $false; error = $null }
     if ($worker.listening) {
@@ -365,6 +390,8 @@ function Get-Status {
         mt5_terminals = @(Get-Process terminal64 -ErrorAction SilentlyContinue).Count
         session_active = (@(Get-Process explorer -ErrorAction SilentlyContinue).Count -gt 0)
         autologon = ($winlogon -and "$($winlogon.AutoAdminLogon)" -eq '1')
+        # Darf den Status nie kippen; $null = unbekannt
+        autologon_check = $(try { Get-AutologonCheck $winlogon $os.LastBootUpTime } catch { $null })
         auto_update_minutes = Get-AutoUpdateMinutes
         tasks = @{ start = Get-TaskInfo $StartTask; update = Get-TaskInfo $UpdateTask; tunnel = Get-TaskInfo $TunnelTask }
         tunnel_watchdog = Get-TunnelWatchdogState
@@ -515,7 +542,7 @@ try {
         'reboot' {
             & shutdown.exe /r /t 5 /c 'ChartFo: Neustart vom Mac (VPS-Seite)'
             if ($LASTEXITCODE -ne 0) { throw "shutdown.exe fehlgeschlagen (Exit $LASTEXITCODE) - fehlen die Rechte?" }
-            Out-Json @{ ok = $true; message = 'VPS startet in 5 s neu. Auto-Login, Worker, Tunnel und Bots kommen danach von selbst hoch.' }
+            Out-Json @{ ok = $true; message = 'VPS startet in 5 s neu.' }
         }
         default { throw "Unbekannte Aktion: $Action" }
     }
