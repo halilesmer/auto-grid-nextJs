@@ -252,7 +252,7 @@ export default function StatusTab({ ctx }: { ctx: SystemCtx }) {
         })}
       </SettingsRow>
       {showDev && (
-        <SettingsRow label={t('sdlg.sys.dev')} desc={t('sdlg.sys.dev.desc')}>
+        <SettingsRow label={t('sdlg.sys.dev')} desc={t('sdlg.sys.dev.desc')} testId="sys-row-dev">
           <Button variant="outline" hint={t('sdlg.sys.dev.open.hint')} onClick={() => window.open(DEV_PANEL_URL, '_blank', 'noopener,noreferrer')}>
             {t('sdlg.sys.dev.open')}
           </Button>

@@ -49,7 +49,7 @@
     "e2e": {
       "datum": "2026-12-27",
       "status": "passed",
-      "tests": 2
+      "tests": 1
     }
   },
   "ACC-05": {
@@ -61,7 +61,7 @@
     "e2e": {
       "datum": "2026-12-27",
       "status": "passed",
-      "tests": 3
+      "tests": 2
     }
   },
   "ACC-06": {
@@ -163,7 +163,7 @@
     "e2e": {
       "datum": "2026-12-27",
       "status": "passed",
-      "tests": 1
+      "tests": 7
     }
   },
   "ANA-01": {
@@ -2189,7 +2189,7 @@
     "e2e": {
       "datum": "2026-12-27",
       "status": "passed",
-      "tests": 17
+      "tests": 1
     }
   },
   "UI-10": {
@@ -2377,6 +2377,13 @@
   "UI-41": {
     "e2e": {
       "datum": "2026-12-25",
+      "status": "passed",
+      "tests": 6
+    }
+  },
+  "UI-42": {
+    "e2e": {
+      "datum": "2026-12-27",
       "status": "passed",
       "tests": 6
     }

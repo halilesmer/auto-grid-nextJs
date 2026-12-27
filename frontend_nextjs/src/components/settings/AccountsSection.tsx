@@ -214,7 +214,7 @@ export default function AccountsSection() {
         <Alert key={message} tone="danger">{message}</Alert>
       ))}
 
-      <div className="flex min-h-11 flex-wrap items-center gap-3 px-4">
+      <div className="flex min-h-11 flex-wrap items-center gap-3 px-4" data-testid="row-accounts">
         {accounts.length > 0 && (
           <Checkbox
             checked={chosen.length === accounts.length}

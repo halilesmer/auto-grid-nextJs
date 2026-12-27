@@ -62,7 +62,7 @@ export default function ConnectionSection() {
 
   return (
     <div data-testid="settings-connection">
-      <SettingsRow label={t('sdlg.conn.status')}>
+      <SettingsRow label={t('sdlg.conn.status')} testId="row-conn-status">
         <div className="flex flex-col gap-1.5">
           <span className="inline-flex items-center gap-2" data-testid="settings-conn-status" data-status={shown}>
             <StatusDot tone={TONES[shown]} pulse={shown === 'checking'} />
@@ -87,16 +87,16 @@ export default function ConnectionSection() {
           )}
         </div>
       </SettingsRow>
-      <SettingsRow label={t('sdlg.conn.host')}>
+      <SettingsRow label={t('sdlg.conn.host')} testId="row-conn-host">
         <span className={mono} data-testid="settings-conn-host">{baseUrl ? hostOf(baseUrl) : '—'}</span>
       </SettingsRow>
-      <SettingsRow label={t('sdlg.conn.key')}>
+      <SettingsRow label={t('sdlg.conn.key')} testId="row-conn-key">
         <span className={mono}>{apiKey ? '••••••••••••' : t('sdlg.conn.key.none')}</span>
       </SettingsRow>
-      <SettingsRow label={t('sdlg.conn.role')}>
+      <SettingsRow label={t('sdlg.conn.role')} testId="row-conn-role">
         <span data-testid="settings-conn-role">{role}</span>
       </SettingsRow>
-      <div className="flex flex-wrap gap-2 py-5">
+      <div className="flex flex-wrap gap-2 py-5" data-testid="row-conn-change">
         {shown === 'unreachable' && (
           <Button
             variant="outline"

@@ -4,7 +4,7 @@
 > Aktualisieren: `scripts/features/run.sh` (oder in Claude Code `/feature-test`).
 > Manuelles Ergebnis eintragen: `scripts/features/run.sh sign ENG-13 bestanden`.
 
-**Stand:** 2026-12-27 · **291/356** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
+**Stand:** 2026-12-27 · **291/357** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
 
 Legende: 🧪 unit · 🔌 api · 🖥️ e2e (gemockt) · 🌐 live (DEMO-Konto) · 👤 manuell — ✅ bestanden · ❌ fehlgeschlagen · 🐞 bekannter Fehler (xfail) · ⏭️ übersprungen · ⏳ noch kein Ergebnis
 
@@ -26,7 +26,7 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
 | 10 | **LOG** – Logs | 7/7 |
 | 11 | **UPD** – System & Updates | 6/6 |
 | 12 | **VPS** – VPS-Fernsteuerung vom Mac | 8/12 |
-| 13 | **UI** – Oberfläche | 34/41 |
+| 13 | **UI** – Oberfläche | 34/42 |
 | 14 | **ANA** – Analyse (Chart, Statistik, Backtest) | 26/30 |
 | 15 | **BKT** – Backtest (Musterlösungen, Nachbau, Rechner) | 28/39 |
 | 16 | **FRM** – Formationserkennung | 65/85 |
@@ -927,6 +927,10 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - 1225-A1.3. Alle Einträge in localStorage und sessionStorage, deren Schlüssel mit grid-robot- beginnt, ziehen beim Laden einer Seite einmal nach chartfo- um (auch die Bilder der Zeichnungen mit -image-<id>). Das geschieht inline im <head>, vor allem, was den Speicher liest. Verschoben, nicht kopiert: gibt es den neuen Eintrag schon, gewinnt er und der alte wird gelöscht; ein später gelöschter Eintrag kommt so nicht zurück. Passen alt und neu nicht zugleich in den Speicher, wird erst gelöscht und dann geschrieben; scheitert auch das, steht der alte Wert wieder da.
   - **Prüfung:** Auf einem Gerät mit gespeicherter Verbindung die neue Version laden: die Seite ist ohne neue Eingabe verbunden; Sprache, Thema, Zeichnungen und Alarm-Wahl sind unverändert.
   - **Erwartet:** Die Tests @UI-41 bestehen. Nach dem Laden gibt es im Browser keinen Schlüssel mehr, der mit grid-robot- beginnt, und keine Einstellung fehlt.
+- [ ] **UI-42** Suche im Einstellungsfenster — 🖥️ e2e ✅ 2026-12-27 · 👤 manuell ⏳
+  - 1227-A2 (Entwurf A „Menüde arama“, Halil 2026-12-27). Unter der Überschrift „Ayarlar“ steht ein Suchfeld (nur ab 768 px; die Telefonansicht bleibt). Beim Tippen ersetzt eine Ergebnisliste, nach Bereichen gruppiert, das Menü: Groß-/Kleinschreibung und türkische Zeichen sind egal, Synonyme zählen. Gesucht wird nur in Bereichen, die der Benutzer im Menü sieht. ↑↓ bewegt, Enter oder Klick öffnet Bereich und Registerkarte, markiert die Zeile und holt sie ins Bild; der erste Escape leert die Suche, der zweite schließt das Fenster. Den aktuellen Wert zeigen nur persönliche Einstellungen und der Verbindungsstatus. Die durchsuchbaren Einstellungen stehen in lib/settingsIndex.ts; eine neue Einstellung wird dort mit Synonymen (i18n `sdlg.find.kw.<id>`) eingetragen. Ist eine Zeile gerade nicht gezeichnet (nur lokal am Mac, Telegram-Zustände), öffnet sich nur der Bereich.
+  - **Prüfung:** Einstellungen öffnen, „gorunum“, „karanlık“ und „rsi“ tippen; ein Ergebnis anklicken.
+  - **Erwartet:** Die Tests @UI-42 bestehen. Die Treffer öffnen die richtige Stelle und die Zeile ist markiert.
 
 ## 14. ANA – Analyse (Chart, Statistik, Backtest)
 
