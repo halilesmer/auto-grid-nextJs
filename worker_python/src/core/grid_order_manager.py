@@ -265,6 +265,11 @@ def handle_zone_exit(
         f"🧹 {zone_label(active_zone_idx)} ({z_min}-{z_max}) DIŞINA ÇIKILDI! ({actual_exit_dir}). Kapsam: {scope} | Kapatılacak Yön: {target}"
     )
 
+    # Kayıt ilk yazmadan önce: temizlik yarıda kalırsa (ACC-11) kapatma sonraki turda denenir
+    closes_positions = any(key in scope for key in ("Tüm", "Pozisyon", "Hepsi"))
+    if closes_positions:
+        state.exit_close_pending[target_magic] = (target, clock.monotonic())
+
     silinen_emir_sayisi = 0
     for order in robot_orders:
         if order.magic == target_magic:
@@ -294,10 +299,12 @@ def handle_zone_exit(
 
     # Arayüz "Tüm İşlemler" kaydeder; "Pozisyon"/"Tümü"/"Hepsi" eski (Streamlit) değerler.
     # "Tüm" kontrolü olmadan "Tüm İşlemler" seçiliyken pozisyonlar hiç kapatılmıyordu.
-    if any(key in scope for key in ("Tüm", "Pozisyon", "Hepsi")):
+    if closes_positions:
         closed, failed = _close_zone_positions(mt5, robot_positions, target_magic, target, filling_mode)
         log_message(f"💥 Toplam {closed} adet {target} açık pozisyonu kapatıldı.")
-        if failed:
+        if not failed:
+            state.exit_close_pending.pop(target_magic, None)
+        else:
             _schedule_exit_close_retry(target_magic, target)
             log_message(
                 f"⚠️ {zone_label(active_zone_idx)}: {failed} pozisyon kapatılamadı (MT5 reddetti). "
