@@ -30,6 +30,7 @@ Hesap numarası loga ve duruma yazılmaz (durumda kısaltılmış özet kimliği
 from __future__ import annotations
 
 import atexit
+import functools
 import hashlib
 import json
 import os
@@ -154,7 +155,7 @@ class _Product:
         self.readers: list[str] = []  # bu ürünü alarmında tutan, erişimi denetlenmiş hesaplar
         self.lock = threading.Lock()  # iki tarama iş parçacığı aynı ürünü aynı anda okumaz
         self.tail: str | None = None
-        self.read: dict | None = None
+        self.read: dict | str | None = None  # str: `SYNCING`
         self.read_done = False
 
 
@@ -328,8 +329,10 @@ class FormationAlarmWorker:
         cached = self._tail.get(key) if cached_ok else None
         if cached and cached[0] == slot and (cached[1] == "fresh" or (cached[1] == "closed" and now - cached[2] < CLOSED_RECHECK_SEC)):
             return cached[1]
+        # ikinci görüş (`cached_ok=False`) alt katmanın sunucu başına mum önbelleğini de atlar, yoksa aynı cevap döner
+        rates = self._rates if cached_ok else functools.partial(self._rates, use_cache=False)
         try:
-            pages = read_pages(self._rates, account, symbol, "M15", slot - 4 * SLOT_SEC, slot + SLOT_SEC)
+            pages = read_pages(rates, account, symbol, "M15", slot - 4 * SLOT_SEC, slot + SLOT_SEC)
         except Exception as exc:  # noqa: BLE001
             obs_log.info("[formation-alarm] tail read failed (%s): %s", account_label(acc_id), type(exc).__name__)
             return "failed"
@@ -345,8 +348,8 @@ class FormationAlarmWorker:
         return None if result == "failed" else result
 
     def _read_symbol(self, account: dict, acc_id: str, symbol: str, server_now: float, offset: int, slot: int, now: float | None = None) -> dict | str | None:
-        """Plan + zaman dilimi önbelleğiyle mumlar. Okunamazsa `None`; M5 hâlâ yükleniyorsa `SYNCING` (başka hesaba sorulmaz, bir süre
-        yeniden okunmaz). Geçici eksik taşıyan okuma önbelleğe girmez (FRM-81): girseydi zaman dilimi dolana kadar (D1'de bir gün) her
+        """Plan + zaman dilimi önbelleğiyle mumlar. Okunamazsa `None`; M5 hâlâ yükleniyorsa `SYNCING` (`_with_reader` bir hesap daha dener; o da
+        tamamlayamazsa ürün bir süre yeniden okunmaz). Geçici eksik taşıyan okuma önbelleğe girmez (FRM-81): girseydi zaman dilimi dolana kadar (D1'de bir gün) her
         kontrolde aynı boşlukla taranır ve ürün hiç bildirim vermezdi."""
         from src.utils.scan_service import read_pages
 
@@ -401,24 +404,31 @@ class FormationAlarmWorker:
 
     def _with_reader(self, product: _Product, accounts: dict[str, dict], read):
         """`read(hesap, kimlik)` sırayla her hesapla; `None` olmayan ilk sonuç döner, hepsi başarısızsa `None`. Erişim: `readers` yalnız bu
-        turda `can_access_account` geçen satırlardan kurulur; `data_query` kuralı `get_rates` içinde aynen geçerlidir."""
+        turda `can_access_account` geçen satırlardan kurulur; `data_query` kuralı `get_rates` içinde aynen geçerlidir. `SYNCING`: bu
+        terminalde mumlar yükleniyor, bir hesap daha denenir (yalnız bir: her denemesi pahalı olabilir)."""
+        syncing = 0
         for acc_id in self._reader_order(product):
             self._tl.touched = False
             started = time.monotonic()
             out = read(accounts[acc_id], acc_id)
             key = (product.server, acc_id)
+            if out == SYNCING:
+                syncing += 1
+                if syncing == 2:
+                    break
+                continue
             if out is not None:
+                self._tl.reader = acc_id  # iki iş parçacığı `_reader`'ı değiştirir; ikinci görüş bu cevabı vereni dışlamalı
                 if self._tl.touched:  # önbellekten gelen cevap hesap hakkında bir şey söylemez
                     self._reader[product.server] = acc_id
                     self._fail_cost.pop(key, None)
                 return out
             self._fail_cost[key] = max(time.monotonic() - started, self._fail_cost.get(key, 0.0))
-        return None
+        return SYNCING if syncing else None
 
-    def _second_opinion(self, product: _Product, accounts: dict[str, dict], slot: int, now: float) -> str:
+    def _second_opinion(self, product: _Product, accounts: dict[str, dict], first: str, slot: int, now: float) -> str:
         """Bir terminal "bu dilimde mum yok" dedi. Brokera bağlı olmayan terminal de böyle der ve o sunucudaki herkesi sustururdu:
         bir başka hesaba daha sorulur (yalnız bir tane: piyasa gerçekten kapalıysa her hesap sorulmaz)."""
-        first = self._reader.get(product.server)
         other = next((a for a in self._reader_order(product) if a != first), None)
         if other is not None and self._tail_or_none(accounts[other], other, product.symbol, slot, now, cached_ok=False) == "fresh":
             self._reader[product.server] = other
@@ -617,7 +627,7 @@ class FormationAlarmWorker:
                     self._tl.touched = False
                     tail = self._with_reader(product, accounts, lambda account, a: self._tail_or_none(account, a, symbol, slot, now))
                     if tail == "closed" and self._tl.touched:
-                        tail = self._second_opinion(product, accounts, slot, now)
+                        tail = self._second_opinion(product, accounts, self._tl.reader, slot, now)
                     product.tail = tail or "failed"
                     self._count("read_ms", round((time.monotonic() - started) * 1000))
             if product.tail == "failed":

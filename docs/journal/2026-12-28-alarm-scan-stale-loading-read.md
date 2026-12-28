@@ -39,7 +39,8 @@ cached answer; no route shows the cache.
 - `plan` gives `since` for each timeframe: the start of the search window (`historyStart`, the rule of `gapInHistory`).
 - An answer with `busy` or `syncing` candles in the window does not go into the cache. The product is unread in this
   check and is not calculated.
-- `busy`: the next account of the server reads. `syncing`: the next read is 120 s later at the earliest.
+- `busy`: the next account of the server reads. `syncing`: one more account is asked; if it has no complete read
+  either, the next read is 120 s later at the earliest.
 - `unavailable` candles and gaps before the window do not change anything, as in the browser.
 - The status route (administrator) shows `unread`.
 

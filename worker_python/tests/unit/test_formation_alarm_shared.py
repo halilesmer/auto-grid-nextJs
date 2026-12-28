@@ -36,6 +36,7 @@ class Shared(Harness):
         super().write_accounts(monkeypatch, tmp_path)
 
     def get_rates(self, account, symbol, timeframe, a, b, *args, **kwargs):
+        kwargs.pop("use_cache", None)
         self.readers.append((account["id"], symbol, timeframe))
         if account["id"] in self.broken:
             self.rate_calls.append((symbol, timeframe))
@@ -372,3 +373,90 @@ def test_a_cached_read_says_nothing_about_the_account(h):
     h.run()  # aynı dilim: her şey önbellekten
     assert h.worker._reader["Demo"] == "other"
     assert db.get_memory(USER, f"{ACC2}|EURUSD", h.fingerprint()) is not None
+
+
+def test_the_second_opinion_is_not_answered_from_the_candle_cache(h):
+    """`market_sync` merkt Antworten je Server: die zweite Frage muss an diesem Speicher vorbei ans andere Terminal."""
+    stale, cache = {"on": False}, {}
+    real = h.get_rates
+
+    def get_rates(account, symbol, tf, a, b, *args, use_cache=True, **kwargs):
+        key = (symbol, tf, a, b)
+        if use_cache and key in cache:
+            return cache[key]
+        page = mock_page(TF_SEC[tf], a, b - 3600) if stale["on"] and account["id"] == ACC and tf == "M15" else real(account, symbol, tf, a, b, *args, **kwargs)
+        cache[key] = page
+        return page
+
+    h.get_rates = get_rates
+    h.worker = h.new_worker()
+    h.hits = FORMING
+    h.run()
+    h.next_slot()
+    h.hits = VALID
+    stale["on"] = True
+    h.run()
+    assert [n["events"] for n in h.notices(USER, ACC2)] == [["valid"]]
+
+
+def test_the_second_opinion_skips_the_account_that_said_closed(h):
+    """Mit zwei Diensten ändert ein anderes Produkt `_reader`, bevor nachgefragt wird."""
+    def wrap(acc, tf, a, b, real):
+        return mock_page(TF_SEC[tf], a, b - 3600) if h.broken and acc == ACC and tf == "M15" else real()
+
+    rebuild(h, wrap)
+    h.hits = FORMING
+    h.run()
+    h.next_slot()
+    h.hits = VALID
+    h.broken = {"stale"}
+    real = h.worker._with_reader
+
+    def racing(product, accounts, read):
+        out = real(product, accounts, read)
+        if out == "closed":
+            h.worker._reader["Demo"] = ACC2  # der Faden eines anderen Produkts
+        return out
+
+    h.worker._with_reader = racing
+    h.run()
+    assert [n["events"] for n in h.notices(USER, ACC2)] == [["valid"]]
+
+
+def loading_page(acc_loading):
+    def wrap(acc, tf, a, b, real):
+        page = real()
+        if acc in acc_loading and tf == "D1":
+            page["clean_missing"] = [{"from": b - 2 * 86400, "to": b - 86400, "reason": "syncing"}]
+        return page
+
+    return wrap
+
+
+def test_candles_still_loading_on_one_terminal_are_read_by_the_next(h):
+    rebuild(h, loading_page({ACC}))
+    h.run()
+    assert [r[0] for r in h.reads(tf="D1")] == [ACC, ACC2]
+    assert db.get_memory(USER, f"{ACC2}|EURUSD", h.fingerprint()) is not None and h.worker.status()["unread"] == 0
+
+
+def test_loading_candles_ask_at_most_two_accounts(h):
+    h.accounts.append({"id": ACC3, "server": "Demo", "owner": "admin"})
+    h.write_accounts(h._monkeypatch, h._tmp)
+    h.prefs["admin"] = {"formation_alarm_rows": {**ROWS_A, ACC3: {"fav": True}}}
+    h.favorites[ACC3] = ["EURUSD"]
+    rebuild(h, loading_page({ACC, ACC2, ACC3}))
+    h.run()
+    assert len(h.reads(tf="D1")) == 2 and h.scan_calls == 0 and h.worker.status()["unread"] == 1
+
+
+def test_the_candle_cache_can_be_skipped(monkeypatch):
+    from src.utils import market_sync
+
+    asked = []
+    monkeypatch.setattr(market_sync, "_get_rates", lambda *a: asked.append(1) or {"t": [], "live_from": 1, "missing": []})
+    monkeypatch.setattr(market_sync, "_tail_cache", {})
+    account = {"id": ACC, "server": "Demo"}
+    for use_cache in (True, True, False):
+        market_sync.get_rates(account, "EURUSD", "M15", 0, 900, use_cache=use_cache)
+    assert len(asked) == 2
