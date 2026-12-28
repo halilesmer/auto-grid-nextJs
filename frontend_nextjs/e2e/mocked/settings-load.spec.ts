@@ -64,8 +64,10 @@ test.describe('SET-07 Yükleme kapısı', () => {
       await dashboard.open(DEMO_ID);
       await openSetup(dashboard.zone());
       await dashboard.zoneField(msg('zone.field.maxPrice')).fill('99');
-      worker.overrides.set(`POST /api/settings/${DEMO_ID}`, { status: 200, body: { status: 'saved' }, delayMs: 2500 });
-      const answered = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(`/api/settings/${DEMO_ID}`));
+      // Kart kaydı tek bölge ucunu kullanır (ZON-11)
+      const path = way === 'kart kaydı' ? `/api/settings/${DEMO_ID}/zone` : `/api/settings/${DEMO_ID}`;
+      worker.overrides.set(`POST ${path}`, { status: 200, body: { status: 'saved', zone_ids: [] }, delayMs: 2500 });
+      const answered = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(path));
       if (way === 'kart kaydı') await dashboard.zone().getByTestId('zone-save').click();
       else await page.keyboard.press('ControlOrMeta+Enter');
       await dashboard.selectAccount(LIVE_ID);
