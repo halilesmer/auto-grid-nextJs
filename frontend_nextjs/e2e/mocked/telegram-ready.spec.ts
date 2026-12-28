@@ -208,12 +208,13 @@ test.describe('FRM-89 Telegram-Schrittliste', () => {
     await expect(page.getByTestId('telegram-ready')).toHaveCount(0);
   });
 
-  for (const [name, active, serverOn] of [
-    ['Hauptschalter aus', false, true],
-    ['Suche auf dem Server aus', true, false],
+  for (const [name, active, serverOn, forms] of [
+    ['Hauptschalter aus', false, true, undefined],
+    ['Suche auf dem Server aus', true, false, undefined],
+    ['Keine Formation gewählt', true, true, []],
   ] as const) {
     test(`${name}: die Meldung „Alarm an“ verspricht kein Telegram`, TAG, async ({ page, worker }) => {
-      seed(worker, { prefs: { active, telegram: true } });
+      seed(worker, { prefs: { active, telegram: true, ...(forms ? { forms } : {}) } });
       worker.alarm.enabled = serverOn;
       await page.goto(`/?account=${DEMO_ID}`);
       await page.getByTestId('formation-alarm').click();
@@ -233,6 +234,21 @@ test.describe('FRM-89 Telegram-Schrittliste', () => {
     await expect(button).toBeDisabled();
     await button.hover({ force: true });
     await expect(page.getByRole('tooltip').filter({ hasText: msg('formation.alarm.menu.past.hint') })).toBeVisible();
+  });
+
+  test('Gewähltes Konto anderswo gelöscht, Favoriten leer: „Ürün ekle“ speichert beim übrigen Konto', TAG, async ({ page, worker, dashboard }) => {
+    seed(worker, { single: false, rows: { [DEMO_ID]: { fav: true, rows: {} } } });
+    await dashboard.open(LIVE_ID);
+    worker.state.accounts = worker.state.accounts.filter((a) => String(a.login) !== LIVE_ID);
+    await page.getByTestId('settings-open').click();
+    await page.getByTestId('settings-nav-accounts').click();
+    await expect(page.getByTestId('settings-dialog').getByText('E2E Live')).toHaveCount(0);
+    await page.getByTestId('settings-nav-notifications').click();
+    await page.getByTestId('settings-tab-telegram').click();
+    await page.getByTestId('telegram-add-product').click();
+    await page.getByTestId('alarm-add-option-EURUSD').click();
+    await expect.poll(() => worker.state.favorites[DEMO_ID]).toEqual(['EURUSD']);
+    await expectStep(page, 3);
   });
 
   test('Suche auf dem Server aus: kurze Warnung statt der Liste', TAG, async ({ page, worker }) => {

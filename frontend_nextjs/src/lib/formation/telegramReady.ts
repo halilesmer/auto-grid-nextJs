@@ -40,7 +40,7 @@ function reportsFormations(rule: AlarmRule, forms: AlarmPersonal['prefs']['forms
 }
 
 /** „İşlemdekiler“ (TP und Stop eigener Handel) braucht davon nichts */
-const reports = (rule: AlarmRule, forms: AlarmPersonal['prefs']['forms']): boolean => reportsMine(rule) || reportsFormations(rule, forms);
+export const reports = (rule: AlarmRule, forms: AlarmPersonal['prefs']['forms']): boolean => reportsMine(rule) || reportsFormations(rule, forms);
 
 const ruleSources = (personal: AlarmPersonal, rows: AlarmRows, accountId: string, favorites: readonly string[]): RuleSources => ({
   accountId,
@@ -58,9 +58,10 @@ export const PRODUCT_LIMIT = 50;
 
 /**
  * Die Produkte, die der Worker wirklich sucht: Paare (Konto, Produkt) in seiner Reihenfolge (Konten sortiert; je Konto die eigenen
- * Zeilen, dann die übrigen Favoriten), nach `limit` abgeschnitten.
+ * Zeilen, dann die übrigen Favoriten), nach `limit` abgeschnitten. `unreadBlocks`: ungelesene Favoriten können den Rest der Grenze
+ * füllen, also gilt nichts danach als gesucht.
  */
-function scannedProducts(rows: AlarmRows, accounts: readonly ListAccount[], limit: number): Map<string, ReadonlySet<string>> {
+function scannedProducts(rows: AlarmRows, accounts: readonly ListAccount[], limit: number, unreadBlocks: boolean): Map<string, ReadonlySet<string>> {
   const out = new Map<string, ReadonlySet<string>>();
   let left = limit;
   for (const { id, favorites } of [...accounts].sort((a, b) => (a.id < b.id ? -1 : 1))) {
@@ -68,6 +69,7 @@ function scannedProducts(rows: AlarmRows, accounts: readonly ListAccount[], limi
     const favs = rows.favoritesEnabled.includes(id) ? [...new Set(favorites ?? [])].filter((s) => !own.includes(s)).sort() : [];
     const taken = [...own, ...favs].slice(0, left);
     left -= taken.length;
+    if (unreadBlocks && favorites === null && rows.favoritesEnabled.includes(id)) left = 0;
     out.set(id, new Set(taken));
   }
   return out;
@@ -109,9 +111,9 @@ export interface ListAccount {
 }
 
 /** Konten, aus denen gerade etwas in den Chat gehen kann: die eine Rechnung für Liste und Bot */
-function sendingAccounts(personal: AlarmPersonal, rows: AlarmRows, accounts: readonly ListAccount[], limit: number) {
+function sendingAccounts(personal: AlarmPersonal, rows: AlarmRows, accounts: readonly ListAccount[], limit: number, unreadBlocks = true) {
   if (!personal.active) return [];
-  const scanned = scannedProducts(rows, accounts, limit);
+  const scanned = scannedProducts(rows, accounts, limit, unreadBlocks);
   return accounts.map((account) => ({ account, products: accountProducts(personal, rows, account.id, account.favorites ?? [], scanned.get(account.id)) })).filter((x) => x.products.sent.length > 0);
 }
 
@@ -151,7 +153,8 @@ export type TelegramList =
   | { kind: 'unknown' | 'unlinked' | 'serverOff' }
   | { kind: 'todo'; step: 'account'; ticked: boolean }
   | { kind: 'todo'; step: 'product'; reason: ProductReason; dead: DeadReason | null; rows: ProductGroup; favoriteCount: number; ticked: boolean }
-  | { kind: 'todo'; step: 'tick'; armed: ProductGroup; ticked: boolean }
+  /** `limited`: das Häkchen hilft nicht, die Produkte liegen hinter der Grenze des Workers */
+  | { kind: 'todo'; step: 'tick'; armed: ProductGroup; ticked: boolean; limited: boolean }
   | { kind: 'done'; sent: AccountGroup[]; rest: AccountGroup | null; mineOnly: boolean };
 
 function deadReason(products: AccountProducts, personal: AlarmPersonal, src: RuleSources): DeadReason {
@@ -173,12 +176,13 @@ export function telegramList(input: TelegramListInput): TelegramList {
   const named = (account: ListAccount, group: ProductGroup): AccountGroup => ({ name: accounts.length > 1 ? (account.name ?? null) : null, ...group });
   const alarm = accounts.find((a) => a.id === accountId);
   // Sendet irgendein Konto, ist die Liste fertig; „nur in der App“ nennt allein das Alarmkonto
-  const sending = sendingAccounts(personal, rows, accounts, input.limit ?? PRODUCT_LIMIT);
+  const limit = input.limit ?? PRODUCT_LIMIT;
+  const sending = sendingAccounts(personal, rows, accounts, limit);
   if (sending.length > 0) {
     const rest = alarm ? accountProducts(personal, rows, alarm.id, alarm.favorites ?? []).rest : null;
     return { kind: 'done', sent: sending.map((x) => named(x.account, x.products.telegram)), rest: alarm && rest && count(rest) > 0 ? named(alarm, rest) : null, mineOnly: sending.every((x) => x.products.formation.length === 0) };
   }
-  if (accounts.some((a) => mightSend(personal, rows, a))) return { kind: 'unknown' };
+  if (accounts.some((a) => mightSend(personal, rows, a)) || sendingAccounts(personal, rows, accounts, limit, false).length > 0) return { kind: 'unknown' };
   const ticked = hasTick(personal, rows, accountId);
   if (accountId === null) return { kind: 'todo', step: 'account', ticked };
   // Ohne die Favoriten des Alarmkontos ist der Grund für Schritt 2 nicht zu nennen
@@ -206,7 +210,9 @@ export function telegramList(input: TelegramListInput): TelegramList {
     if (rows.favoritesEnabled.includes(accountId)) return product('emptyFavorites');
     return product(favorites.length > 0 ? 'favoritesOff' : 'noProduct');
   }
-  return { kind: 'todo', step: 'tick', armed: products.armed, ticked };
+  const next = enableTelegram(personal, rows, accountId);
+  const limited = sendingAccounts(next.personal, next.rows, accounts, limit).length === 0;
+  return { kind: 'todo', step: 'tick', armed: products.armed, ticked, limited };
 }
 
 /** „Telegram’ı aç“ (1228-A7.1.2): Häkchen in allen Zeilen des Kontos mit Alarm; nichts wird abgewählt */

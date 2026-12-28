@@ -7,7 +7,7 @@ import { AddPicker } from '@/components/formation/AlarmMatrix';
 import { Button } from '@/components/ui/button';
 import { useTelegramList } from '@/hooks/useTelegramList';
 import { useT, type MessageKey } from '@/i18n';
-import type { AccountGroup, ProductGroup, TelegramList } from '@/lib/formation/telegramReady';
+import { PRODUCT_LIMIT, type AccountGroup, type ProductGroup, type TelegramList } from '@/lib/formation/telegramReady';
 import { cn } from '@/lib/utils';
 import { useAccountFormStore } from '@/store/useAccountFormStore';
 import { useAlarmMenuStore } from '@/store/useAlarmMenuStore';
@@ -144,7 +144,7 @@ export default function TelegramSteps() {
     if (product) productText = product.text;
     else if (state.step === 'tick') productText = names(state.armed);
     let tickText = state.ticked ? t('sdlg.tg.tick.kept') : t('sdlg.tg.tick.wait');
-    if (state.step === 'tick') tickText = t('sdlg.tg.tick.none');
+    if (state.step === 'tick') tickText = state.limited ? t('sdlg.tg.tick.limit', { count: PRODUCT_LIMIT }) : t('sdlg.tg.tick.none');
     const reached = { account: 1, product: 2, tick: 3 }[state.step];
     const stateOf = (n: number): StepState => {
       if (n < reached) return 'done';
@@ -159,9 +159,13 @@ export default function TelegramSteps() {
           {product?.action}
         </Step>
         <Step n={3} state={stateOf(3)} title={t('sdlg.tg.step.tick')} text={tickText}>
-          <Button size="sm" variant="primary" onClick={steps.turnTelegramOn} hint={t('sdlg.tg.tick.on.hint')} data-testid="telegram-tick-on">
-            {t('sdlg.tg.tick.on')}
-          </Button>
+          {state.step === 'tick' && state.limited ? (
+            tableButton(true)
+          ) : (
+            <Button size="sm" variant="primary" onClick={steps.turnTelegramOn} hint={t('sdlg.tg.tick.on.hint')} data-testid="telegram-tick-on">
+              {t('sdlg.tg.tick.on')}
+            </Button>
+          )}
         </Step>
       </ol>
     );

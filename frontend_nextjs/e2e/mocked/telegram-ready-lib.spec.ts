@@ -174,3 +174,19 @@ frm('„Telegram’ı aç“ lässt Zeilen ohne Meldung, wie sie sind', () => {
   const off = enableTelegram(personal({ forms: [] }), rows({ favoritesEnabled: ['1'] }), '1');
   expect(off.personal.prefs.telegram).toBe(false);
 });
+
+frm('Ungelesene Favoriten vor einem sendenden Konto: sie könnten die Produktgrenze füllen, also „unbekannt“', () => {
+  const accounts = [
+    { id: '1', name: 'Eins', favorites: null },
+    { id: '2', name: 'Zwei', favorites: [] },
+  ];
+  const stored = rows({ favoritesEnabled: ['1'], enabled: ['2|XAUUSD'], rules: { '2|XAUUSD': rule({ telegram: true }) } });
+  expect(step({ accounts, accountId: '2', rows: stored })).toBe('unknown');
+});
+
+frm('Angehakt, aber hinter der Produktgrenze: Schritt 3 nennt die Grenze statt eines wirkungslosen Knopfs', () => {
+  const stored = rows({ enabled: ['1|AAA', '2|BBB'], rules: { '1|AAA': rule(), '2|BBB': rule({ telegram: true }) } });
+  expect(telegramList(input({ accounts: two, accountId: '2', rows: stored, limit: 1 }))).toMatchObject({ kind: 'todo', step: 'tick', limited: true });
+  expect(telegramList(input({ accounts: two, accountId: '2', rows: stored }))).toMatchObject({ kind: 'done' });
+  expect(telegramList(input({ rows: rows({ enabled: ['1|AAA'] }) }))).toMatchObject({ kind: 'todo', step: 'tick', limited: false });
+});

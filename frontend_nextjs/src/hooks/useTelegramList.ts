@@ -2,7 +2,9 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useAccounts } from '@/components/account/hooks';
+import { toast } from '@/components/ui/animated-toast';
 import { useAlarmRules } from '@/hooks/useFormationAlarm';
+import { t } from '@/i18n';
 import { save, serverSnapshot, snapshot, subscribe } from '@/lib/formation/alarmStore';
 import { enableTelegram, telegramList, telegramListAccount } from '@/lib/formation/telegramReady';
 import { favoritesApi } from '@/services/favoritesApi';
@@ -100,9 +102,16 @@ export function useTelegramList() {
     save({ ...current, ...next.rows, prefs: next.personal.prefs });
   };
   const addProduct = (symbol: string) => {
-    if (accountId && stored.favoritesEnabled.includes(accountId)) {
+    if (!accountId || !stored.favoritesEnabled.includes(accountId)) rules.addRow(symbol);
+    else if (favorites.ready) {
       if (!favorites.isFavorite(symbol)) void favorites.toggle(symbol);
-    } else rules.addRow(symbol);
+    } else if (others[accountId]) {
+      // Der Store hält die Liste eines anderen (gelöschten) Kontos: hier selbst schreiben, auf der gelesenen Liste
+      favoritesApi
+        .put(accountId, [...others[accountId], symbol])
+        .then((symbols) => setOthers((s) => ({ ...s, [accountId]: symbols })))
+        .catch(() => toast.error(t('formation.favorite.failed')));
+    }
   };
 
   return {

@@ -146,11 +146,16 @@ Corrected after the review (each with a test):
 | The bell is locked in the past view of the chart | The button "Alarm tablosunu aç" is off and its hint says why |
 | The selected account was deleted on another device | The list reads the favorites of the alarm account itself (no endless loading) |
 | The toast "arrives in Telegram" with the main switch or the scan off | It makes no promise then |
+| Codex: the toast promised Telegram for a row that reports nothing | The toast uses the same rule as the list |
+| Codex: unread favorites of one account could fill the product limit | The list shows "unknown" then |
+| Codex: "Ürün ekle" did not save for the account that replaced a deleted one | The list writes the favorites of that account |
+| Codex: ticked rows after the product limit left a button with no effect | Step 3 names the limit and opens the alarm table |
 
 Known limits:
 
 - The browser does not know `FORMATION_ALARM_MAX_PRODUCTS`. It uses the default 50 (`PRODUCT_LIMIT`). The bot uses the value of the worker.
 - The favorites row is shared by all accounts (`prefs.telegram`). This is the present data layout.
+- A favorites row that has only "İşlemdekiler" and an empty favorites list can still send a message for an entered trade. The list says "Ürün ekle" then, as the approved design says for an empty list. It does not promise too much.
 
 ## Verification
 

@@ -12,6 +12,7 @@ import type { HistoryEntry } from '@/lib/formation/alarmHistory';
 import { formationUrl, notificationPermission } from '@/lib/formation/alarmNotify';
 import { save, serverSnapshot, snapshot, subscribe, type Stored } from '@/lib/formation/alarmStore';
 import { SCAN_FORMATIONS, type ScanFormation } from '@/lib/formation/scan';
+import { reports } from '@/lib/formation/telegramReady';
 import { useAlarmFeedStore } from '@/store/useAlarmFeedStore';
 import { useFavoritesScanStore } from '@/store/useFavoritesScanStore';
 import { useTelegramStore } from '@/store/useTelegramStore';
@@ -37,9 +38,10 @@ function changeRow(current: Stored, accountId: string, row: string, change: (rul
  * Meldung „Alarm ist an“ (1228-A7.3): sie verspricht Telegram nur, wenn die Zeile das Häkchen trägt und ein Chat verbunden ist.
  * Ist die Bindung noch nicht gelesen, wird sie dafür einmal gelesen.
  */
-async function announceOn(key: 'formation.alarm.enabled' | 'formation.alarm.favorites.enabled', tick: boolean, params?: { symbol: string }) {
-  // Mit ausgeschaltetem Hauptschalter oder ohne Suche im Worker geht nichts in den Chat
-  const ticked = tick && snapshot().active && useAlarmFeedStore.getState().workerEnabled !== false;
+async function announceOn(key: 'formation.alarm.enabled' | 'formation.alarm.favorites.enabled', rule: AlarmRule, params?: { symbol: string }) {
+  // Ohne Häkchen, ohne etwas zu melden, mit ausgeschaltetem Hauptschalter oder ohne Suche im Worker geht nichts in den Chat
+  const { active, prefs } = snapshot();
+  const ticked = rule.telegram && reports(rule, prefs.forms) && active && useAlarmFeedStore.getState().workerEnabled !== false;
   if (ticked && useTelegramStore.getState().info === null) await useTelegramStore.getState().refresh();
   const sent = ticked && useTelegramStore.getState().info?.linked === true;
   toast.info(t(sent ? `${key}.telegram` : key, params), { duration: 6000 });
@@ -102,7 +104,7 @@ export function useAlarmRules(accountId: string | null) {
       if (accountId === null) return;
       const scope = `${accountId}|${symbol}`;
       update((current) => ({ ...current, enabled: [...current.enabled.filter((x) => x !== scope), scope], rules: { ...current.rules, [scope]: rule ?? favoritesRule(current.prefs) } }));
-      if (!quiet && prefsReady()) void announceOn('formation.alarm.enabled', (rule ?? favoritesRule(snapshot().prefs)).telegram, { symbol });
+      if (!quiet && prefsReady()) void announceOn('formation.alarm.enabled', rule ?? favoritesRule(snapshot().prefs), { symbol });
       if (rule?.system) void askPermission();
     },
     [accountId, update, askPermission],
@@ -128,7 +130,7 @@ export function useAlarmRules(accountId: string | null) {
         ...current,
         favoritesEnabled: on ? [...current.favoritesEnabled.filter((x) => x !== accountId), accountId] : current.favoritesEnabled.filter((x) => x !== accountId),
       }));
-      if (on && prefsReady()) void announceOn('formation.alarm.favorites.enabled', snapshot().prefs.telegram);
+      if (on && prefsReady()) void announceOn('formation.alarm.favorites.enabled', favoritesRule(snapshot().prefs));
       // Beim Einschalten fragt der Browser nach der Erlaubnis; wird sie erteilt, geht die Systemmeldung an
       if (ask && on && notificationPermission() === 'default') {
         await Notification.requestPermission();
