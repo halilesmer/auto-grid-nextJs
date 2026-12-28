@@ -33,7 +33,8 @@ function Kbd({ children }: { children: string }) {
   );
 }
 
-function saveButtonText({ isLoading, isDirty }: { isLoading: boolean; isDirty: boolean }): { label: MessageKey; hint: MessageKey } {
+function saveButtonText({ isLoading, isDirty, hasSettings }: { isLoading: boolean; isDirty: boolean; hasSettings: boolean }): { label: MessageKey; hint: MessageKey } {
+  if (!hasSettings) return { label: 'saveBar.saveAll', hint: 'saveBar.notLoaded.hint' };
   if (isLoading) return { label: 'common.saving', hint: 'saveBar.saving.hint' };
   if (isDirty) return { label: 'saveBar.saveAll', hint: 'saveBar.saveAll.hint' };
   return { label: 'common.saved', hint: 'saveBar.saved.hint' };
@@ -48,7 +49,7 @@ export default function SaveSettingsBar({
 }: SaveSettingsBarProps) {
   const t = useT();
   const disabled = isLoading || !hasSettings || !isDirty;
-  const saveText = saveButtonText({ isLoading, isDirty });
+  const saveText = saveButtonText({ isLoading, isDirty, hasSettings });
   const shortcut = useShortcutLabel();
 
   // Cmd+Enter (Mac) / Ctrl+Enter (Windows) kaydeder

@@ -10,6 +10,10 @@ interface SettingsState {
   settings: GlobalSettings | null;
   /** Konto, für das `settings` geladen wurde (useAccountSettings); null = keins/unklar. */
   loadedAccount: string | null;
+  /** Ayar yüklemesi sürüyor ya da başarısız; `null` = istek yok. "Yüklendi" bilgisi `loadedAccount`'tadır. */
+  load: { accountId: string; status: 'loading' } | { accountId: string; status: 'failed'; message: string } | null;
+  /** „Yeniden dene“: artınca `useAccountSettings` yeniden ister. */
+  loadRequest: number;
   /**
    * Zonen-ids von `loadedAccount` in Engine-Reihenfolge (Stand der letzten Ladung oder Speicherung).
    * `zone_states`, `zone_market_*` und ui-state-Befehle zählen nach diesem Platz, nicht nach `ZONES`.
@@ -24,6 +28,9 @@ interface SettingsState {
   symbolsAccount: string | null;
 
   setSettings: (settings: GlobalSettings | null) => void;
+  startLoad: (accountId: string) => void;
+  failLoad: (accountId: string, message: string) => void;
+  retryLoad: () => void;
   /** Vom Worker geladene Einstellungen eines Kontos (setzt auch loadedAccount). */
   setLoadedSettings: (accountId: string, settings: GlobalSettings) => void;
   /** Nach erfolgreichem Speichern: Engine-Reihenfolge aus den gesendeten Zonen (nur für `loadedAccount`). */
@@ -44,6 +51,7 @@ interface SettingsState {
 const initialState = {
   settings: null,
   loadedAccount: null,
+  load: null,
   engineOrder: [],
   availableSymbols: [],
   symbolDetails: {},
@@ -69,21 +77,36 @@ function sanitizeNumbers(val: unknown): unknown {
   return val;
 }
 
+/**
+ * Kayıt kapısı (SET-07): yalnız bu hesabın ayarları başarıyla yüklendiyse true. Worker'a ayar yazan her yol bunu sorar;
+ * yüklenmemiş bir store'dan yapılan kayıt, hesabın kayıtlı bölgelerinin yerine geçerdi.
+ */
+export function settingsLoadedFor(state: Pick<SettingsState, 'loadedAccount' | 'settings'>, accountId: string | null): boolean {
+  return !!accountId && state.loadedAccount === accountId && state.settings !== null;
+}
+
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   ...initialState,
+  loadRequest: 0,
 
   setSettings: (settings) => {
     if (!settings) {
-      set({ settings: null, loadedAccount: null, engineOrder: [] });
+      set({ settings: null, loadedAccount: null, load: null, engineOrder: [] });
       return;
     }
     set({ settings: sanitizeNumbers(settings) as GlobalSettings });
   },
 
+  startLoad: (accountId) => set({ load: { accountId, status: 'loading' } }),
+
+  failLoad: (accountId, message) => set({ load: { accountId, status: 'failed', message } }),
+
+  retryLoad: () => set((state) => ({ loadRequest: state.loadRequest + 1 })),
+
   setLoadedSettings: (accountId, settings) => {
     get().setSettings(settings);
     // GET liefert die Zonen sortiert nach Engine-Platz (settingsFromWorker)
-    set({ loadedAccount: accountId, engineOrder: (settings.ZONES ?? []).map((z) => z.id) });
+    set({ loadedAccount: accountId, load: null, engineOrder: (settings.ZONES ?? []).map((z) => z.id) });
   },
 
   applySavedOrder: (accountId, zones) => {
@@ -91,40 +114,22 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ engineOrder: engineOrderAfterSave(zones) });
   },
 
+  // Yüklenmeden ayar nesnesi kurulmaz: bölgesiz bir nesne sonraki kayıtta kayıtlı bölgeleri silerdi (SET-07)
   setGlobalSettings: (globals) =>
-    set((state) => ({
-      settings: state.settings
-        ? { ...state.settings, ...globals }
-        : {
-            ORDER_TYPE: globals.ORDER_TYPE ?? 'BUY',
-            SYMBOL: globals.SYMBOL ?? '',
-            LOOP_INTERVAL_SECONDS: globals.LOOP_INTERVAL_SECONDS ?? 1.0,
-            ZONES: [],
-          },
-    })),
+    set((state) => (state.settings ? { settings: { ...state.settings, ...globals } } : {})),
 
   setZones: (zonesOrUpdater) =>
     set((state) => {
-      const currentZones = state.settings?.ZONES || [];
-      const newZones =
-        typeof zonesOrUpdater === 'function'
-          ? zonesOrUpdater(currentZones)
-          : zonesOrUpdater;
-      return {
-        settings: state.settings
-          ? { ...state.settings, ZONES: newZones }
-          : {
-              ORDER_TYPE: 'BUY',
-              SYMBOL: '',
-              LOOP_INTERVAL_SECONDS: 1.0,
-              ZONES: newZones,
-            },
-      };
+      if (!state.settings) return {};
+      const ZONES = typeof zonesOrUpdater === 'function' ? zonesOrUpdater(state.settings.ZONES ?? []) : zonesOrUpdater;
+      return { settings: { ...state.settings, ZONES } };
     }),
 
   mergeAndSaveSettings: async (selectedAccount: string) => {
     const { settings: current, symbolDetails } = get();
-    if (!selectedAccount || !current) return null;
+    if (!selectedAccount) return null;
+    // Hata, sessiz `null` değil: çağıran „kaydedildi“ göstermesin
+    if (!current || !settingsLoadedFor(get(), selectedAccount)) throw new Error(t('settings.notLoaded'));
 
     // Nie einen Lot ≤ 0 oder unter dem Symbol-Minimum speichern (auch UI-Stand angleichen)
     const zones = current.ZONES?.map((z) => migrateFractalDistance(normalizeZoneLots(z, symbolDetails), distanceUnitOf(symbolDetails[z.symbol.toUpperCase()]).size));

@@ -7,7 +7,7 @@ import { insertSetup } from '@/lib/symbolSetups';
 import { toast } from '@/components/ui/animated-toast';
 import { t } from '@/i18n';
 import { useIsAdmin } from '@/store/useAuthStore';
-import { useSettingsStore } from '@/store/useSettingsStore';
+import { settingsLoadedFor, useSettingsStore } from '@/store/useSettingsStore';
 import type { GlobalSettings, ZoneSettings } from '@/store/types';
 
 interface UseDashboardConfig {
@@ -55,12 +55,17 @@ export function useDashboard({
     }
   }, [selectedAccount]);
 
+  // Referans, yükleme bitmeden store'da duran eski değerden alınmaz (bulgu 50). `useAccountSettings` effect'i aynı
+  // commit'te daha önce çalışır; bu yüzden durum store'dan okunur, abonelik yalnız effect'i yeniden çalıştırır.
+  const loadStatus = useSettingsStore((s) => s.load?.status);
   useEffect(() => {
+    const store = useSettingsStore.getState();
+    if (store.load?.status === 'loading' || store.loadedAccount !== selectedAccount) return;
     if (settings && !initializedRef.current) {
       setSavedSettingsStr(JSON.stringify(settings));
       initializedRef.current = true;
     }
-  }, [settings]);
+  }, [settings, loadStatus, selectedAccount]);
 
   const sanitizeForCompare = useCallback((jsonStr: string | null): string | null => {
     if (!jsonStr) return null;
@@ -158,7 +163,8 @@ export function useDashboard({
       // Der gesendete Stand (nicht der Store nach dem POST): Eingaben während des Speicherns
       // bleiben „ungespeichert"; das Speichern kann Lots auf das Symbol-Minimum angehoben haben
       const saved = await mergeAndSaveSettings();
-      setSavedSettingsStr(JSON.stringify(saved ?? settings));
+      // Yanıt gelmeden hesap değiştiyse gönderilen değerler yeni hesabın referansı değildir (bulgu 49)
+      if (settingsLoadedFor(useSettingsStore.getState(), selectedAccount)) setSavedSettingsStr(JSON.stringify(saved ?? settings));
       toast.success(t('dashboard.saveAll.success'), { title: t('common.saved') });
     } catch (err: unknown) {
       const message = await getApiErrorMessage(err, t('dashboard.saveAll.failed'));

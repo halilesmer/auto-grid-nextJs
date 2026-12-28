@@ -12,6 +12,7 @@ import { closeAllSetupForms } from '@/hooks/useSetupEditState';
 import { usePinnedMetrics } from '@/hooks/usePinnedMetrics';
 import { Alert } from '@/components/ui/alert';
 import { useDashboard } from '@/app/hooks/useDashboard';
+import { settingsLoadedFor } from '@/store/useSettingsStore';
 import AccountSelector from '@/components/account/AccountSelector';
 import { AccountPicker, AccountsLoading } from '@/components/account/AccountPicker';
 import BotControls from '@/components/BotControls';
@@ -86,9 +87,11 @@ export default function Home() {
   const [discardOpen, setDiscardOpen] = useState(false);
   const symbolsLoading = useSettingsStore((s) => s.isLoadingSymbols && s.availableSymbols.length === 0);
   const mt5Missing = isRunning && !liveData.mt5_connected;
+  const settingsLoaded = useSettingsStore((s) => settingsLoadedFor(s, selectedAccount));
   // Beim Laden zeigt das Panel den Dialog nicht; ein offener Zustand würde später von selbst aufspringen
-  const addSymbolBlocked = mt5Missing || symbolsLoading;
+  const addSymbolBlocked = mt5Missing || symbolsLoading || !settingsLoaded;
   let addSymbolHintKey = 'zone.panel.add.hint';
+  if (!settingsLoaded) addSymbolHintKey = 'zone.panel.add.notLoaded.hint';
   if (symbolsLoading) addSymbolHintKey = 'zone.panel.add.loading.hint';
   if (mt5Missing) addSymbolHintKey = 'zone.panel.add.off.hint';
   const addSymbolHint = t(addSymbolHintKey as 'zone.panel.add.hint');
