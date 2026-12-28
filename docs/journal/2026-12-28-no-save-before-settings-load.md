@@ -52,4 +52,6 @@ Not verified: a real worker and a real account.
 - [ ] The symbol counter shows 0 after a failed load.
 
 ## Lessons
+Run a test that imports a store also with `NODE_OPTIONS=--no-experimental-webstorage`. Node 22 in CI has no `localStorage`; a newer local Node has one. The first CI run failed in all four e2e parts for this reason.
+
 "Loaded and empty" and "not loaded" need different states. A setter that makes an object from nothing hides the difference.

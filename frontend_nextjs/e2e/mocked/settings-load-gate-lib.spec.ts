@@ -13,7 +13,8 @@ const realFetch = globalThis.fetch;
 
 // Node'da `localStorage` yok. Depo store'a doğrudan verilir: aynı işçide store'u daha önce başka bir dosya yüklemiş olabilir
 const memory = new Map<string, string>();
-useConnectionStore.persist.setOptions({
+// CI Node’unda `localStorage` hiç yoktur: o zaman `persist` alanı da oluşmaz ve `setState` yine çalışır
+useConnectionStore.persist?.setOptions({
   storage: createJSONStorage(() => ({
     getItem: (key: string) => memory.get(key) ?? null,
     setItem: (key: string, value: string) => void memory.set(key, value),
