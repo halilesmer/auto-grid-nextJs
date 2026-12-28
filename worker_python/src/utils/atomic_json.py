@@ -10,6 +10,33 @@ import time
 
 REPLACE_RETRIES = 5
 REPLACE_DELAY_SECONDS = 0.05
+READ_RETRIES = 5
+
+
+class UnreadableFile(Exception):
+    """Die Datei existiert, ist aber nicht lesbar: der Aufrufer darf sie nicht überschreiben."""
+
+
+def read_json_for_write(path):
+    """JSON lesen, um es danach zu ändern und zurückzuschreiben.
+
+    Fehlt die Datei, kommt ``FileNotFoundError``. Eine vorhandene Datei, die sich nicht lesen lässt,
+    ergibt ``UnreadableFile`` statt eines leeren Werts (sonst löscht das Zurückschreiben den Inhalt).
+    Eine Dateisperre (Windows) wird kurz und begrenzt abgewartet (zusammen 0,5 s), kaputtes JSON nicht.
+    Blockiert: aus ``async``-Code über ``asyncio.to_thread`` aufrufen.
+    """
+    for attempt in range(READ_RETRIES):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except FileNotFoundError:
+            raise
+        except OSError as exc:
+            if attempt == READ_RETRIES - 1:
+                raise UnreadableFile(type(exc).__name__) from exc
+            time.sleep(REPLACE_DELAY_SECONDS * (attempt + 1))
+        except (ValueError, RecursionError) as exc:
+            raise UnreadableFile(type(exc).__name__) from exc
 
 
 def atomic_write_json(path, data, *, indent=4):

@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from src.api import helpers
+from src.utils.atomic_json import UnreadableFile, read_json_for_write
 
 _lock = threading.Lock()
 # Her istekte kimlik doğrulama için okunur → dosya değişmediği sürece önbellekten
@@ -79,6 +80,25 @@ def _save_users(users: list[dict]) -> None:
     _cache["sig"] = None
 
 
+def _load_for_write() -> list[dict]:
+    """Değişiklikten önce kullanıcılar, her zaman diskten taze.
+
+    `load_users()`'tan (giriş) farkı: var olan ama okunamayan dosya boş liste değil `UnreadableFile`
+    verir; yoksa değişiklik diğer bütün anahtarları silerek yazardı.
+    Tek bir eksik kayıt da sayılır, çünkü kaydederken düşerdi.
+    """
+    try:
+        data = read_json_for_write(helpers.USERS_FILE)
+    except FileNotFoundError:
+        return []
+    users = data.get("users") if isinstance(data, dict) else None
+    if not isinstance(users, list) or not all(
+        isinstance(u, dict) and u.get("id") and u.get("key_hash") for u in users
+    ):
+        raise UnreadableFile("unexpected structure")
+    return users
+
+
 def public_user(user: dict) -> dict:
     """API yanıtı için kullanıcı: anahtar özeti asla dışarı verilmez."""
     return {"id": user["id"], "name": user.get("name", ""), "created_at": user.get("created_at")}
@@ -98,20 +118,12 @@ def find_user_by_key(key: str) -> Optional[dict]:
     return found
 
 
-def name_taken(name: str, exclude_id: Optional[str] = None) -> bool:
-    wanted = name.strip().casefold()
-    return any(
-        u.get("name", "").strip().casefold() == wanted and u["id"] != exclude_id
-        for u in load_users()
-    )
-
-
 def _new_key() -> str:
     return secrets.token_urlsafe(32)
 
 
-def create_user(name: str) -> tuple[dict, str]:
-    """Yeni kullanıcı; (kayıt, düz anahtar) döner. Anahtar başka yerde tutulmaz."""
+def create_user(name: str) -> Optional[tuple[dict, str]]:
+    """Yeni kullanıcı; (kayıt, düz anahtar) döner, ad alınmışsa None. Anahtar başka yerde tutulmaz."""
     key = _new_key()
     user = {
         "id": "u_" + secrets.token_hex(4),
@@ -120,7 +132,11 @@ def create_user(name: str) -> tuple[dict, str]:
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     with _lock:
-        users = load_users()
+        users = _load_for_write()
+        # Ad denetimi ve yazma aynı kilit altında: iki eşzamanlı istek aynı adı alamaz
+        wanted = user["name"].casefold()
+        if any(u.get("name", "").strip().casefold() == wanted for u in users):
+            return None
         users.append(user)
         _save_users(users)
     return user, key
@@ -129,7 +145,7 @@ def create_user(name: str) -> tuple[dict, str]:
 def rotate_key(user_id: str) -> Optional[tuple[dict, str]]:
     key = _new_key()
     with _lock:
-        users = load_users()
+        users = _load_for_write()
         for user in users:
             if user["id"] == user_id:
                 user["key_hash"] = hash_key(key)
@@ -140,7 +156,7 @@ def rotate_key(user_id: str) -> Optional[tuple[dict, str]]:
 
 def delete_user(user_id: str) -> bool:
     with _lock:
-        users = load_users()
+        users = _load_for_write()
         remaining = [u for u in users if u["id"] != user_id]
         if len(remaining) == len(users):
             return False
