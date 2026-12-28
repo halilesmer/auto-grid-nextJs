@@ -6,6 +6,7 @@ import { useCallback, useState } from 'react';
 import { axiosInstance } from '@/lib/api';
 import { getApiErrorMessage } from '@/lib/apiError';
 import { useAccountStore, useSettingsStore } from '@/store';
+import { settingsLoadedFor } from '@/store/useSettingsStore';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { NumberInput } from '@/components/ui/NumberInput';
@@ -23,6 +24,7 @@ export default function SettingsForm({ variant = 'bar' }: { variant?: 'bar' | 'm
   const fmt = useFormat();
   const selectedAccount = useAccountStore((s) => s.selectedAccount);
   const setGlobalSettings = useSettingsStore((s) => s.setGlobalSettings);
+  const loaded = useSettingsStore((s) => settingsLoadedFor(s, selectedAccount));
   // Sadece ilgili alanı dinle: tüm settings nesnesine bağlanmak, setGlobalSettings
   // ile birlikte sonsuz döngüye ve +/- değerinin geri sıfırlanmasına yol açıyordu.
   // undefined = ayarlar henüz yüklenmedi; yüklendiyse alan yoksa varsayılan 1.0
@@ -61,15 +63,18 @@ export default function SettingsForm({ variant = 'bar' }: { variant?: 'bar' | 'm
   }, [clampInterval]);
 
   const handleSave = useCallback(async () => {
-    if (!selectedAccount) return;
+    if (!selectedAccount || !settingsLoadedFor(useSettingsStore.getState(), selectedAccount)) return;
     setSaving(true);
     setError('');
     try {
       await axiosInstance.post(`/settings/${selectedAccount}`, {
         settings: { LOOP_INTERVAL_SECONDS: loopInterval },
       });
-      setOriginalInterval(loopInterval);
-      setGlobalSettings({ LOOP_INTERVAL_SECONDS: loopInterval });
+      // Yanıt gelmeden hesap değiştiyse bu değer yeni hesaba yazılmaz (bulgu 49)
+      if (settingsLoadedFor(useSettingsStore.getState(), selectedAccount)) {
+        setOriginalInterval(loopInterval);
+        setGlobalSettings({ LOOP_INTERVAL_SECONDS: loopInterval });
+      }
       toast.success(
         t('settings.saved.text', {
           value: fmt.number(loopInterval, { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
@@ -86,6 +91,9 @@ export default function SettingsForm({ variant = 'bar' }: { variant?: 'bar' | 'm
   }, [selectedAccount, loopInterval, setGlobalSettings, t, fmt]);
 
   const hasChanges = loopInterval !== originalInterval;
+
+  let saveHintKey: 'settings.save.hint' | 'common.noChanges.hint' | 'settings.save.notLoaded.hint' = hasChanges ? 'settings.save.hint' : 'common.noChanges.hint';
+  if (!loaded) saveHintKey = 'settings.save.notLoaded.hint';
 
   if (!selectedAccount) return null;
 
@@ -148,12 +156,12 @@ export default function SettingsForm({ variant = 'bar' }: { variant?: 'bar' | 'm
         </Tooltip>
       </div>
       <Button
-        variant={hasChanges ? 'primary' : 'secondary'}
+        variant={hasChanges && loaded ? 'primary' : 'secondary'}
         size="icon"
         onClick={handleSave}
-        disabled={!hasChanges}
+        disabled={!hasChanges || !loaded}
         loading={saving}
-        hint={hasChanges ? t('settings.save.hint') : t('common.noChanges.hint')}
+        hint={t(saveHintKey)}
         aria-label={t('common.save')}
       >
         {!saving && <Save size={15} />}

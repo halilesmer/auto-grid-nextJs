@@ -17,7 +17,7 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
 | 1 | **SYS** – Verbindung & Infrastruktur | 15/22 |
 | 2 | **ACC** – Konten | 16/16 |
 | 3 | **USR** – Benutzer & Zugriff | 8/17 |
-| 4 | **SET** – Allgemeine Einstellungen | 6/6 |
+| 4 | **SET** – Allgemeine Einstellungen | 7/7 |
 | 5 | **SYM** – Symbole | 4/4 |
 | 6 | **ZON** – Zonen-Konfiguration (UI ↔ Backend) | 21/21 |
 | 7 | **BOT** – Bot-Steuerung | 8/8 |
@@ -304,6 +304,10 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - Eine neue Einstellungsdatei enthält nur LOOP_INTERVAL_SECONDS und ZONES. Fehlt einer Zone ein Feld, nimmt die Engine dieselben Standardwerte wie eine neue Zone im UI (defaultZone). Die früheren GLOBAL_*-Schlüssel wurden nie gelesen und sind entfernt.
   - **Prüfung:** Nicht manuell testbar.
   - **Erwartet:** Engine- und UI-Standardwerte stimmen überein; keine ungenutzten Schlüssel in neuen Dateien.
+- [x] **SET-07** Nicht geladene Einstellungen werden nicht gespeichert — 🖥️ e2e ✅ 2026-12-28
+  - Die Oberfläche speichert Einstellungen nur, wenn die Einstellungen des gewählten Kontos erfolgreich geladen sind (alle Speichern, Setup speichern, Start/Pause, Kontrollintervall). Scheitert das Laden, zeigt der Zonenbereich die Fehlermeldung mit „Erneut versuchen“; „Symbol hinzufügen“ bleibt gesperrt.
+  - **Prüfung:** Den Worker so stören, dass GET /settings scheitert, dann ein Konto wählen.
+  - **Erwartet:** Fehlermeldung statt leerer Liste; nichts wird gespeichert; nach „Erneut versuchen“ erscheinen die gespeicherten Setups.
 
 ## 5. SYM – Symbole
 

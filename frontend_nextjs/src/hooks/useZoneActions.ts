@@ -3,6 +3,7 @@
 import { distanceUnitOf, migrateFractalDistance } from '@/lib/symbolDistance';
 import { useCallback, useState } from 'react';
 import { useBotRuntimeStore, useSettingsStore } from '@/store';
+import { settingsLoadedFor } from '@/store/useSettingsStore';
 import { zoneApi } from '@/services/zoneApi';
 import { getApiErrorMessage } from '@/lib/apiError';
 import { insertSetup } from '@/lib/symbolSetups';
@@ -82,7 +83,7 @@ export function useZoneActions(
   // Sadece bu bölgeyi kaydeder; diğer bölgelerin kaydedilmemiş değişiklikleri "Tüm Ayarları Kaydet" için kalır
   const saveZone = useCallback(
     async (zoneId: string) => {
-      if (!selectedAccount) return;
+      if (!settingsLoadedFor(useSettingsStore.getState(), selectedAccount) || !selectedAccount) return;
       const stored = useSettingsStore.getState().settings?.ZONES?.find((z) => z.id === zoneId);
       if (!stored) return;
 
@@ -109,7 +110,8 @@ export function useZoneActions(
       try {
         const remoteSettings = await zoneApi.getSettings(selectedAccount);
         await zoneApi.saveZone(selectedAccount, zone, remoteSettings);
-        onZoneSaved?.(zone);
+        // Hesap değiştiyse bu setup yeni hesabın "kaydedilmiş" referansına girmez (bulgu 49)
+        if (settingsLoadedFor(useSettingsStore.getState(), selectedAccount)) onZoneSaved?.(zone);
         toast.success(t('zone.saved.text', { symbol: zone.symbol }), { title: t('common.saved') });
       } catch (err: unknown) {
         const message = await getApiErrorMessage(err, t('zone.saveFailed'));
@@ -124,6 +126,7 @@ export function useZoneActions(
   const toggleActive = useCallback(
     async (zoneId: string, currentActive: boolean) => {
       const newActive = !currentActive;
+      if (selectedAccount && !settingsLoadedFor(useSettingsStore.getState(), selectedAccount)) return;
 
       const symbolError = getSymbolError(settings?.ZONES?.find((z) => z.id === zoneId)?.symbol || '');
       if (symbolError) {
