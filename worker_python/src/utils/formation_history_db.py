@@ -265,6 +265,32 @@ def purge(conn: sqlite3.Connection, now_sec: float) -> None:
     )
 
 
+def detach_account(account_id: str, detached_key: str) -> int:
+    """Hesabın kayıtlarını `detached_key` altına alır: yeni sahip göremez, satırlar silinmez (1227-A3.18). Dönen: satır sayısı.
+    `detached_key` rakam dışı karakter taşır; okuma uçları yalnız rakamlı numarayla aradığı için ona ulaşamaz."""
+    if detached_key == safe_account_id(detached_key):
+        raise ValueError("detached key must not be a valid account id")
+    if not _has_db():
+        return 0
+    acc = safe_account_id(account_id)
+    with _write_lock:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                rows = sum(
+                    conn.execute(f"UPDATE {table} SET account_id=? WHERE account_id=?", (detached_key, acc)).rowcount
+                    for table in ("settings_sets", "trades", "cursors")
+                )
+                conn.execute("COMMIT")
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+            return rows
+        finally:
+            conn.close()
+
+
 def purge_now(now_sec: float | None = None) -> None:
     """Test ve bakım için: saklama süresini hemen uygular."""
     with _write_lock:

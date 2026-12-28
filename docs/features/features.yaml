@@ -294,7 +294,7 @@ kategorien:
 
       - id: ACC-05
         titel: Konto löschen
-        beschreibung: "DELETE /accounts/{id} nach Bestätigung, einzeln oder mehrere auf einmal (Einstellungen → MT5-Konten, ACC-16). Bei laufendem Bot nennt die Rückfrage das, stoppt ihn zuerst und löscht nur, wenn das gelang; der Worker lehnt sonst mit 409 ab. Es verschwindet nur der Kontoeintrag: Deal-Archiv, Berichte, CSV-Importe und Favoriten bleiben (1107-A6.3) und sind nach dem erneuten Anlegen derselben Kennung wieder da, aber nur für denselben Besitzer: legt ein anderer Benutzer die Kennung an (oder benennt sein Konto darauf um), wird das Deal-Archiv verworfen."
+        beschreibung: "DELETE /accounts/{id} nach Bestätigung, einzeln oder mehrere auf einmal (Einstellungen → MT5-Konten, ACC-16). Bei laufendem Bot nennt die Rückfrage das, stoppt ihn zuerst und löscht nur, wenn das gelang; der Worker lehnt sonst mit 409 ab. Es verschwindet nur der Kontoeintrag: Deal-Archiv, Berichte, CSV-Importe und Favoriten bleiben (1107-A6.3) und sind nach dem erneuten Anlegen derselben Kennung wieder da, aber nur für denselben Besitzer: legt ein anderer Benutzer die Kennung an (oder benennt sein Konto darauf um), wird das Deal-Archiv verworfen, und Einstellungen, Logs, Favoriten, Formations-Verlauf und übrige Kontodateien werden abgetrennt (USR-03)."
         code: [worker_python/src/api/accounts.py, frontend_nextjs/src/components/settings/AccountsSection.tsx]
         tiers: [api, e2e]
         pruefung:
@@ -438,8 +438,8 @@ kategorien:
 
       - id: USR-03
         titel: Konto-Besitzer
-        beschreibung: Konten tragen ein Feld owner (Benutzer-ID). Benutzer sehen und legen nur eigene Konten an (Besitzer wird vom Worker gesetzt, der Body wird ignoriert); der Admin sieht alle Konten und kann den Besitzer beim Anlegen/Bearbeiten setzen (Altbestand ohne Besitzer gehört dem Admin). Bearbeiten erhält den Besitzer. Die Konto-ID darf nur aus Ziffern bestehen (Dateinamen); id und login dürfen nicht mit einem anderen Konto kollidieren; ein Duplikat verrät keine Daten fremder Konten (409 ohne existing_account). Benutzer müssen einen mt5_path angeben, der ein von scan-mt5 gefundenes Terminal ist und nicht zu einem Konto eines anderen Besitzers gehört. Bearbeiten und Löschen eines Kontos lehnt der Worker bei laufendem Bot mit 409 ab.
-        code: [worker_python/src/api/accounts.py, worker_python/src/api/models.py, worker_python/src/api/system.py]
+        beschreibung: Konten tragen ein Feld owner (Benutzer-ID). Benutzer sehen und legen nur eigene Konten an (Besitzer wird vom Worker gesetzt, der Body wird ignoriert); der Admin sieht alle Konten und kann den Besitzer beim Anlegen/Bearbeiten setzen (Altbestand ohne Besitzer gehört dem Admin). Bearbeiten erhält den Besitzer. Die Konto-ID darf nur aus Ziffern bestehen (Dateinamen); id und login dürfen nicht mit einem anderen Konto kollidieren (als Zahl verglichen; login wird als positive Zahl gespeichert, sonst 422); ein Duplikat verrät keine Daten fremder Konten (409 ohne existing_account). Benutzer müssen einen mt5_path angeben, der ein von scan-mt5 gefundenes Terminal ist und nicht zu einem Konto eines anderen Besitzers gehört. Bearbeiten und Löschen eines Kontos lehnt der Worker bei laufendem Bot mit 409 ab. Bekommt eine gelöschte Kennung einen anderen (oder nach einer alten Löschung unbekannten) Besitzer, verschiebt der Worker die Kontodateien nach data/detached_accounts und trennt den Formations-Verlauf ab; scheitert das, entsteht kein Konto.
+        code: [worker_python/src/api/accounts.py, worker_python/src/api/models.py, worker_python/src/api/helpers.py, worker_python/src/api/system.py, worker_python/src/utils/account_data.py]
         tiers: [api, e2e]
         pruefung:
           - Als Benutzer ein Konto anlegen und als Admin die Kontoliste öffnen.
@@ -457,7 +457,7 @@ kategorien:
 
       - id: USR-05
         titel: WebSocket-Isolation
-        beschreibung: /ws/stream?api_key=…&account_id=… – Benutzer verbinden nur mit eigenen Konten (sonst Schließen mit 1008); ohne account_id kein „erstes Konto“-Fallback. Der Admin verbindet wie bisher. Bei offener Verbindung prüft der Worker die Berechtigung alle 5 s neu und schließt sie (1008), wenn Schlüssel erneuert/Benutzer gelöscht wurde oder das Konto den Besitzer wechselt bzw. gelöscht wird.
+        beschreibung: /ws/stream?api_key=…&account_id=… – Benutzer verbinden nur mit eigenen Konten (sonst Schließen mit 1008); ohne account_id kein „erstes Konto“-Fallback. Der Admin verbindet wie bisher. Bei offener Verbindung prüft der Worker die Berechtigung alle 5 s neu und schließt sie (1008), wenn Schlüssel erneuert/Benutzer gelöscht wurde oder das Konto den Besitzer wechselt bzw. gelöscht wird. Ein Lesefehler beendet die Prüfung nicht; nach drei Fehlern hintereinander schließt der Worker (1011) und der Browser verbindet neu.
         code: [worker_python/src/api/ws_server.py, worker_python/src/api/access.py]
         tiers: [api]
         pruefung:
