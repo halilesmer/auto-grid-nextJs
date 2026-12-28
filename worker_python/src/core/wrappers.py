@@ -19,6 +19,7 @@ from src.core.grid_zone_selector import get_active_zone as _get_active_zone
 from src.core.grid_zone_state import (
     process_zone_commands as _process_zone_commands,
     rekey_zone_state,
+    restore_zone_states,
 )
 from src.core.grid_orchestrator import manage_dynamic_grid as _manage_dynamic_grid
 from src.utils.symbol_setups import settings_zones
@@ -63,6 +64,9 @@ def load_dynamic_settings():
         # Bölge silindiyse sıraya bağlı durumu magic'e göre taşı (ENG-27)
         try:
             rekey_zone_state(state, previous_zones, state.zones, log=log_message)
+            # Ayarlar bot başlarken okunamadıysa korunan bölge durumları ilk okunduğunda alınır
+            if state.zone_restore_pending and state.zones:
+                restore_zone_states(state, state.zones, log=log_message)
         except Exception as exc:
             log_message(f"Bölge durumu yeni sıraya taşınamadı: {exc}", "ERROR")
         state.loop_interval_seconds = settings.get("LOOP_INTERVAL_SECONDS", 1.0)
