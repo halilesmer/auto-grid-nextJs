@@ -14,6 +14,7 @@ from .fractal_entry import manage_fractal_orders
 from .validation import OrderValidator
 from .placement import OrderPlacer
 from .exceptions import (
+    InvalidGridStepError,
     OrderValidationError,
     OrderPlacementError,
     MT5ConnectionError,
@@ -54,6 +55,7 @@ def _handle_sliding_grid(
 ) -> bool:
     try:
         config: ZoneConfig = extract_zone_config(active_zone, active_zone_idx, log_message, symbol_infos)
+        state.invalid_step_logged.pop(active_zone_idx, None)
 
         if config.entry_mode == "fractal":
             # Izgara yok: anında giriş, seviye üretimi ve ızgara doğrulaması atlanır. Pozisyon sınırı
@@ -134,6 +136,13 @@ def _handle_sliding_grid(
         )
 
         return True
+
+    except InvalidGridStepError as e:
+        # Her turda değil: yalnız neden ilk kez ya da değişerek görüldüğünde
+        if state.invalid_step_logged.get(active_zone_idx) != str(e):
+            state.invalid_step_logged[active_zone_idx] = str(e)
+            log_message(f"⛔ {e}", "ERROR")
+        return False
 
     except (OrderValidationError, OrderPlacementError, MT5ConnectionError) as e:
         log_message(f"⚠️ Zone {active_zone_idx+1} error: {e}", "ERROR")

@@ -7,6 +7,7 @@ import { SectionLabel } from '@/components/ui/card';
 import { useT } from '@/i18n';
 import { useGuidedHints } from './useGuidedHints';
 import { LossPreview } from './LossPreview';
+import { StepError } from './StepError';
 import { distanceConfig } from '@/utils/zoneHelpers';
 
 export function ZoneSellFields({
@@ -15,6 +16,7 @@ export function ZoneSellFields({
   symbolConfig,
   handleChange,
   handleBlur,
+  stepError,
 }: ZoneSellFieldsProps) {
   const t = useT();
   const guided = useGuidedHints(zone.symbol);
@@ -31,13 +33,14 @@ export function ZoneSellFields({
         <InputField
           label={byLoss ? t('zone.field.sellGridLoss') : t('zone.field.sellGrid')}
           hint={byLoss ? t('zone.field.sellGridLoss.hint') : guided.step(t('zone.field.sellGrid.hint'))}
-          error={byLoss && <LossPreview amount={zone.sell_grid_step} lot={zone.sell_lot_size} symbolConfig={symbolConfig} />}
+          error={stepError ? <StepError error={stepError} precision={stepCfg.precision} /> : byLoss && <LossPreview amount={zone.sell_grid_step} lot={zone.sell_lot_size} symbolConfig={symbolConfig} />}
         >
           <NumberInput
             min={stepCfg.min}
             step={stepCfg.step}
             maxDecimals={stepCfg.precision}
             value={zone.sell_grid_step}
+            aria-invalid={stepError ? true : undefined}
             onChange={(e) => handleChange('sell_grid_step', e.target.value, zone, stepCfg, update)}
             onBlur={() => handleBlur('sell_grid_step', zone.sell_grid_step, stepCfg.step, stepCfg.precision, update)}
             className="input-s w-28"
