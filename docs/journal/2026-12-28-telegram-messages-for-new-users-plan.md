@@ -3,7 +3,7 @@ date: 2026-12-28
 author: Claude
 type: plan
 status: open
-pr: []
+pr: [948]
 features: [FRM-81, FRM-82, FRM-83, FRM-89, FRM-90, FRM-91]
 areas: [worker, frontend, tests]
 ---
@@ -125,6 +125,32 @@ Do these steps in step 3:
 3. Calculate the groups with the most users first. When a turn is longer than one M15 candle, the messages come late, but they are not lost.
 4. Write the measured maximum number of different settings into this entry. If the maximum is less than 50, propose a faster calculation (for example: the trend part once for each trend setting) before the merge. The project owner decides.
 
+#### Result of step 3 (measured 2026-12-28, before the change)
+
+VPS, read only: 4 users, 14 products (1 user, 1 account), 1 broker server, 1 scan service.
+
+| Value | Result |
+|---|---|
+| One full turn after a new M15 candle | 75.6 s |
+| One `scan` job (calculation of one product) | 2.6 to 9.0 s, average 5.2 s (11 jobs) |
+| Candle reads and evaluations of the turn | about 15 s |
+| Share of the trend part in the calculation | about 1 to 2 % (Mac, CPU profile: 1.7 % with synthetic candles, 0.8 % with the real candles of the golden test) |
+| Share of the rule part | almost all of the rest |
+
+Maximum number of different settings in one M15 candle: `15 s + n x 14 x 5.2 s <= 900 s` gives **n = 12**.
+Assumptions: 14 common products, 1 broker server, 1 scan service, the same calculation time for each setting.
+The estimate of 16 in the table above is too high.
+
+Decisions of the coordinator (the project owner left them to it):
+
+- Merge without a faster calculation. The shared scan is better than the previous state, and the limit is far.
+- Rejected: the trend part once for each trend setting. It saves only 1 to 2 %. The estimate in this plan was wrong.
+- `FORMATION_ALARM_SERVICES` stays as it is.
+
+The status route (administrator) shows `settings` and the turn time (`last_scan_turn.ms`).
+
+A defect found in the measurement is in `2026-12-28-alarm-scan-stale-loading-read.md`.
+
 Done when: a unit test shows one scan for two users with different accounts on the same server; a test shows two scans for two servers; a user with other settings gets the result of the own settings; a test with many different settings shows one candle read for each product and one calculation for each settings key; the golden test is unchanged; `/security-review` is clean; the turn time on the VPS is measured before and after.
 
 ## Verification
@@ -137,5 +163,7 @@ Done when: a unit test shows one scan for two users with different accounts on t
 
 - [ ] Step 1
 - [ ] Step 2
-- [ ] Step 3
+- [x] Step 3
+- [ ] Faster calculation of the formation rules (almost all of the time). Start when there are 8 different settings, or
+      when a turn takes more than 600 s.
 - [ ] Live check with a new user key after step 1 (project owner)

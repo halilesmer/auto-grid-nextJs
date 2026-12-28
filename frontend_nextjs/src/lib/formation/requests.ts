@@ -25,6 +25,9 @@ export function formationRequests(accountId: string, symbol: string, to: number)
   return { D1: one('D1'), H4: one('H4'), H1: one('H1'), M15: one('M15'), M5: one('M5') };
 }
 
+/** Anfang des Verlaufsfensters der Zeiteinheit bis `to` (ohne Vorlauf) */
+export const historyStart = (tf: CandleTimeframe, to: number): number => to - historyDays(tf) * DAY_SEC;
+
 /** Fehlender Bereich im Verlaufsfenster der Zeiteinheit bis `to`: nur er setzt den Lückenhinweis (Lücken im Vorlauf ändern die Suche im Fenster nicht sichtbar) */
 export const gapInHistory = (tf: CandleTimeframe, missing: readonly { from: number; to: number }[], to: number): boolean =>
-  missing.some((m) => m.to > to - historyDays(tf) * DAY_SEC && m.from < to);
+  missing.some((m) => m.to > historyStart(tf, to) && m.from < to);
