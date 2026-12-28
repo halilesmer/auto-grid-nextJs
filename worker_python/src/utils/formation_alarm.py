@@ -7,12 +7,14 @@ Faz 2+); tarayıcı alarmı aynen çalışır. Karşılaştırma tarayıcıyla a
 Kural özeti:
 - Açılış anahtarı: ortam değişkeni `FORMATION_ALARM_WORKER` (1/true/yes/on). Varsayılan KAPALI.
 - İş listesi: yönetici + `users_store` kullanıcıları; her biri için `formation_alarm` (`active`), `formation_alarm_rows` (ürün satırları,
-  "Favoriler"), `analysis_trend`, `formation_rules`. Okunamayan tercih ya da kapalı alarm: o kullanıcı için tarama yok.
+  "Favoriler"), `analysis_trend`, `formation_rules`. Okunamayan tercih ya da favoriler dosyası, ya da kapalı alarm: o kullanıcı için tarama yok
+  (okunamayanda hafıza korunur, sonraki turda yeniden denenir).
 - Seçim (aşamalar, kanallar, zaman dilimleri, satırlar) her ürünün değerlendirmesinden önce yeniden okunur: tur sürerken yapılan değişiklik sıradaki üründen geçerlidir (1223-A1.1).
 - Her turda `can_access_account` (A1.9): erişimi olmayan hesap satırı atlanır. Kullanıcı başına en çok 50 ürün (A1.7); fazlası atlanır, durumda görünür.
 - Tekilleştirme: aynı hesap + ürün + trend/kural ayarı bir kez taranır, sonuç her kullanıcıya ayrı `evaluate`. Mumlar zaman dilimi önbelleğinden
   (`scanCadence` mantığı: yeni mumu başlamayan zaman dilimi yeniden okunmaz; M5 M15 takvimiyle).
 - Yeni M15 mumu yoksa (piyasa kapalı) hafızası olan ürün taranmaz; sayaç artmaz. Hafızası olmayan ürün yine de bir kez sessizce hatırlanır.
+- Brokerdaki geçmiş tarama penceresinden kısaysa (ilk mumdan önceki `unavailable`) bu boşluk değildir: eldeki mumlarla taranır (`_drop_history_start`).
 - Okunamayan mum ya da `gap`: karşılaştırma yok, hafıza korunur. Bir hesapta bir M15 diliminde denenen ürünlerin hiçbiri okunamadıysa dilim
   başarısızdır (aynı dilimdeki 30 sn'lik yeniden denemeler bir kez sayılır); 3 başarısız dilim üst üste (~45 dk) = durum `stopped` (Faz 2 mesajı
   bunu okuyacak); piyasa kapalı dilim sayılmaz; okunan bir ürün sayacı sıfırlar.
@@ -35,6 +37,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from src.utils import formation_alarm_db as db
 from src.utils import entered_alarm, telegram_bot, telegram_db
+from src.utils.atomic_json import UnreadableFile
 from src.utils.worker_obs import obs_log
 
 TICK_SEC = 30
@@ -92,6 +95,20 @@ def _push_notices(uid: str, account_id: str, ids: list[int]) -> None:
         sink(uid, account_id, entries)
     except Exception as exc:  # noqa: BLE001  (eine fehlgeschlagene Zustellung darf die Suche nicht stoppen; Verlauf und Telegram sind schon geschrieben)
         obs_log.warning("[formation-alarm] push failed: %s", type(exc).__name__)
+
+
+def _drop_history_start(pages: list[dict]) -> list[dict] | None:
+    """Pencerede kendisinden önce hiç mum olmayan `unavailable` aralıklar "veri burada başlıyor" demektir (brokerdaki geçmiş pencereden kısa):
+    atılır, tarayıcıdaki gibi eldeki mumlarla taranır. Başka bir eksik aralık (ilk mumdan sonra, ya da `syncing`/`busy`/`error`, ya da hiç mum
+    yok) kalırsa `None`: okunamadı. Sayfalar değiştirilmez, kopyaları döner (cevap `get_rates` önbelleğinde durabilir)."""
+    first = min((t for p in pages for t in p["t"]), default=None)
+    out: list[dict] = []
+    for page in pages:
+        for m in page.get("missing") or ():
+            if first is None or not (isinstance(m, dict) and m.get("reason") == "unavailable" and m["to"] <= first):
+                return None
+        out.append({**page, "missing": []})
+    return out
 
 
 class _User:
@@ -256,7 +273,12 @@ class FormationAlarmWorker:
             ):
                 user.tg_accounts.add(str(acc_id))
             if entry.get("fav") is True:
-                favs = [s for s in self._favorites(str(acc_id)) if isinstance(s, str)]
+                try:
+                    favs = [s for s in self._favorites(str(acc_id)) if isinstance(s, str)]
+                except UnreadableFile as exc:  # boş liste sanılırsa hafıza silinir: kullanıcının turu atlanır (tarama, girilen işlemler, budama)
+                    obs_log.warning("[formation-alarm] favorites unreadable (%s): %s", account_label(acc_id), exc)
+                    user.readable = False
+                    return user
                 user.favorites[str(acc_id)] = favs
                 symbols += sorted(s for s in set(favs) if s not in symbols)
             wanted += [(str(acc_id), s) for s in symbols]
@@ -306,7 +328,8 @@ class FormationAlarmWorker:
                 obs_log.info("[formation-alarm] read failed (%s): %s", account_label(acc_id), type(exc).__name__)
                 self._tf_cache.pop(key, None)
                 return None
-            if any(p.get("missing") for p in read):
+            read = _drop_history_start(read)
+            if read is None:
                 self._tf_cache.pop(key, None)
                 return None
             self._tf_cache[key] = (tf_slot, req["from"], req["to"], read)
