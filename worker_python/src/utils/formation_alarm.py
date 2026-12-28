@@ -14,6 +14,7 @@ Kural özeti:
 - Tekilleştirme: aynı hesap + ürün + trend/kural ayarı bir kez taranır, sonuç her kullanıcıya ayrı `evaluate`. Mumlar zaman dilimi önbelleğinden
   (`scanCadence` mantığı: yeni mumu başlamayan zaman dilimi yeniden okunmaz; M5 M15 takvimiyle).
 - Yeni M15 mumu yoksa (piyasa kapalı) hafızası olan ürün taranmaz; sayaç artmaz. Hafızası olmayan ürün yine de bir kez sessizce hatırlanır.
+- Brokerdaki geçmiş tarama penceresinden kısaysa (ilk mumdan önceki `unavailable`) bu boşluk değildir: eldeki mumlarla taranır (`_drop_history_start`).
 - Okunamayan mum ya da `gap`: karşılaştırma yok, hafıza korunur. Bir hesapta bir M15 diliminde denenen ürünlerin hiçbiri okunamadıysa dilim
   başarısızdır (aynı dilimdeki 30 sn'lik yeniden denemeler bir kez sayılır); 3 başarısız dilim üst üste (~45 dk) = durum `stopped` (Faz 2 mesajı
   bunu okuyacak); piyasa kapalı dilim sayılmaz; okunan bir ürün sayacı sıfırlar.
@@ -94,6 +95,20 @@ def _push_notices(uid: str, account_id: str, ids: list[int]) -> None:
         sink(uid, account_id, entries)
     except Exception as exc:  # noqa: BLE001  (eine fehlgeschlagene Zustellung darf die Suche nicht stoppen; Verlauf und Telegram sind schon geschrieben)
         obs_log.warning("[formation-alarm] push failed: %s", type(exc).__name__)
+
+
+def _drop_history_start(pages: list[dict]) -> list[dict] | None:
+    """Pencerede kendisinden önce hiç mum olmayan `unavailable` aralıklar "veri burada başlıyor" demektir (brokerdaki geçmiş pencereden kısa):
+    atılır, tarayıcıdaki gibi eldeki mumlarla taranır. Başka bir eksik aralık (ilk mumdan sonra, ya da `syncing`/`busy`/`error`, ya da hiç mum
+    yok) kalırsa `None`: okunamadı. Sayfalar değiştirilmez, kopyaları döner (cevap `get_rates` önbelleğinde durabilir)."""
+    first = min((t for p in pages for t in p["t"]), default=None)
+    out: list[dict] = []
+    for page in pages:
+        for m in page.get("missing") or ():
+            if first is None or not (isinstance(m, dict) and m.get("reason") == "unavailable" and m["to"] <= first):
+                return None
+        out.append({**page, "missing": []})
+    return out
 
 
 class _User:
@@ -313,7 +328,8 @@ class FormationAlarmWorker:
                 obs_log.info("[formation-alarm] read failed (%s): %s", account_label(acc_id), type(exc).__name__)
                 self._tf_cache.pop(key, None)
                 return None
-            if any(p.get("missing") for p in read):
+            read = _drop_history_start(read)
+            if read is None:
                 self._tf_cache.pop(key, None)
                 return None
             self._tf_cache[key] = (tf_slot, req["from"], req["to"], read)

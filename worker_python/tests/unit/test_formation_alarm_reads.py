@@ -76,3 +76,102 @@ def test_the_favorites_route_still_answers_a_broken_file_with_an_empty_list(tmp_
     import asyncio
 
     assert asyncio.run(favorites.get_favorites(ACC))["symbols"] == []
+
+
+# ------------------------------------------------------------ bulgu 13: kısa geçmiş
+
+DAY = 86400
+CUT = 300 * DAY  # D1 geçmişi pencerenin başından bu kadar sonra başlar
+
+
+def short_d1(h, gap=None):
+    """D1 cevabını değiştirir: `gap(page, a, b)`. Öteki zaman dilimleri tam."""
+    real = h.get_rates
+
+    def rates(account, symbol, tf, a, b, *args, **kwargs):
+        page = real(account, symbol, tf, a, b, *args, **kwargs)
+        if tf == "D1" and gap:
+            gap(page, a, b)
+        return page
+
+    h.worker._get_rates = rates
+
+
+def cut(page, lo, hi):
+    """[lo, hi) içindeki mumları atar."""
+    keep = [i for i, t in enumerate(page["t"]) if not lo <= t < hi]
+    for k in ("t", "o", "h", "l", "c", "s"):
+        page[k] = [page[k][i] for i in keep]
+
+
+def missing(lo, hi, reason):
+    return {"from": lo, "to": hi, "reason": reason, "checked_at": None}
+
+
+def starts_late(reason="unavailable"):
+    def gap(page, a, b):
+        cut(page, a, a + CUT)
+        page["missing"] = [missing(a, a + CUT, reason)]
+
+    return gap
+
+
+def form_then_validate(h):
+    h.hits = [hit("ABCD", "H1", "forming", ["A", "B", "C"])]
+    h.run()
+    h.next_slot()
+    h.hits = [hit("ABCD", "H1", "valid", ["A", "B", "C"])]
+    h.run()
+
+
+@pytest.mark.parametrize("reason", [None, "unavailable"])
+def test_short_history_is_scanned_and_notified_once(h, reason):
+    short_d1(h, starts_late(reason) if reason else None)
+    remember(h)
+    assert h.notices() == []  # ilk görülen sessiz
+    h.next_slot()
+    h.hits = [hit("ABCD", "H1", "valid", ["A", "B", "C"])]
+    h.run()
+    h.next_slot()
+    h.run()
+    assert h.scan_calls == 3 and len(h.notices()) == 1
+
+
+def test_history_start_split_into_several_ranges_is_scanned(h):
+    def gap(page, a, b):  # market_sync büyük aralığı parça parça sınıflandırır
+        cut(page, a, a + CUT)
+        page["missing"] = [missing(a, a + 250 * DAY, "unavailable"), missing(a + 250 * DAY, a + CUT, "unavailable")]
+
+    short_d1(h, gap)
+    form_then_validate(h)
+    assert h.scan_calls == 2 and len(h.notices()) == 1
+
+
+@pytest.mark.parametrize("reason", ["syncing", "busy", "error"])
+def test_other_reasons_at_the_start_still_stop_the_scan(h, reason):
+    short_d1(h, starts_late(reason))
+    form_then_validate(h)
+    assert h.scan_calls == 0 and h.notices() == []
+
+
+@pytest.mark.parametrize("where", ["middle", "end", "everything"])
+def test_unavailable_elsewhere_still_stops_the_scan(h, where):
+    def gap(page, a, b):
+        lo, hi = {"middle": (a + 500 * DAY, a + 520 * DAY), "end": (page["t"][-1] - 10 * DAY, b), "everything": (a, b)}[where]
+        cut(page, lo, hi)
+        page["missing"] = [missing(lo, hi, "unavailable")]
+
+    short_d1(h, gap)
+    form_then_validate(h)
+    assert h.scan_calls == 0 and h.notices() == []
+
+
+def test_late_loaded_history_does_not_notify_again(h):
+    short_d1(h, starts_late())
+    form_then_validate(h)
+    assert len(h.notices()) == 1
+    short_d1(h)  # terminal eski geçmişi sonradan indirdi
+    scans = h.scan_calls
+    h.now += DAY  # D1 yeni mumla yeniden okunur
+    h.run()
+    assert h.scan_calls == scans + 1 and len(h.notices()) == 1
