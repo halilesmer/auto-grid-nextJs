@@ -14,7 +14,7 @@ from src.core.grid_orders import MAX_DEVIATION, zone_number
 from src.core import clock
 from src.core.state import state
 from src.core.spread_guard import entry_allowed
-from src.utils.trade_utils import safe_send_order
+from src.utils.trade_utils import AccountMismatch, safe_send_order
 from .config import ZoneConfig
 
 # Reddedilen / henüz görünmeyen emirden sonra her döngüde yeniden göndermeyi önler
@@ -82,7 +82,14 @@ def open_instant_positions(
         if not entry_allowed(mt5, config.target_magic):
             continue
         state.instant_entry_sent[key] = now()
-        if safe_send_order(mt5, request, log_message, before_send=lambda: entry_allowed(mt5, config.target_magic)):
+        try:
+            sent = safe_send_order(
+                mt5, request, log_message, before_send=lambda: entry_allowed(mt5, config.target_magic)
+            )
+        except AccountMismatch:
+            state.instant_entry_sent.pop(key, None)  # hiçbir şey gönderilmedi (ACC-11)
+            raise
+        if sent:
             opened += 1
             log_message(
                 f"🚀 Anında Giriş: {zone_label(zone_idx)} | {side} {request['volume']} lot @ {price} açıldı.",

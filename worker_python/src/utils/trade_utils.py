@@ -1,5 +1,37 @@
 # src/utils/trade_utils.py
+import os
 import time
+
+
+class AccountMismatch(BaseException):
+    """Terminal botun hesabında değil (ya da hesap okunamıyor): yazan çağrı yapılmadı, tur biter (ACC-11).
+
+    Bilerek BaseException: motorun `except Exception` blokları onu yutup turu sürdürmesin, redler
+    hata sayacına yazılmasın.
+    """
+
+    def __init__(self, expected, actual):
+        super().__init__(expected, actual)
+        self.expected = expected
+        self.actual = actual
+
+
+def require_bot_account(mt5_module):
+    """Terminal botun hesabına (ACTIVE_ACCOUNT_ID) bağlı değilse AccountMismatch.
+
+    Sonuç bilerek saklanmaz: terminal her an hesap değiştirebilir. Hesap numarası olmayan
+    süreçte denetim yok (tur başındaki denetimle aynı).
+    """
+    raw = os.environ.get("ACTIVE_ACCOUNT_ID", "")
+    if not raw.isdigit() or int(raw) == 0:
+        return
+    try:
+        account = mt5_module.account_info()
+    except Exception:
+        account = None
+    actual = getattr(account, "login", None)
+    if actual != int(raw):
+        raise AccountMismatch(int(raw), actual)
 
 
 class TradeState:
@@ -176,6 +208,8 @@ def safe_send_order(mt5_module, request, log_func=None, *, before_send=None):
         ]:
             check = mt5_module.order_check(request)
             if check is None or check.retcode != 0:
+                # Red yabancı hesaptan geliyorsa bölgenin emir hatası sayılmasın
+                require_bot_account(mt5_module)
                 retcode = check.retcode if check else -1
                 TradeState.last_retcode = retcode
                 if retcode == 10027:
@@ -191,6 +225,8 @@ def safe_send_order(mt5_module, request, log_func=None, *, before_send=None):
         # Asıl Emri Gönder
         if before_send is not None and not before_send():
             return False
+        # 3. KORUMA (ACC-11): araya başka hiçbir iş girmeden, göndermeden hemen önce
+        require_bot_account(mt5_module)
         result = mt5_module.order_send(request)
 
         if result is None:
