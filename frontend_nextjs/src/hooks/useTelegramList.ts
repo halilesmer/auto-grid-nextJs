@@ -49,8 +49,8 @@ export function useTelegramList() {
     const fail = () => {
       if (!stale) setFailedKey(key);
     };
-    if (accountId && !favorites.ready) favoritesApi.get(accountId).catch(fail);
-    for (const id of otherIds.split('\n').filter(Boolean)) {
+    // Auch das Alarmkonto, solange der Store seine Liste nicht hat: die Seiten laden sie nur für das gewählte oder gemerkte Konto
+    for (const id of [...(accountId && !favorites.ready ? [accountId] : []), ...otherIds.split('\n').filter(Boolean)]) {
       favoritesApi
         .get(id)
         .then((symbols) => {
@@ -69,7 +69,8 @@ export function useTelegramList() {
     };
   }, [accountId, favorites.ready, key, otherIds, probeId]);
 
-  const readable = accountsLoaded && stored.personalLoaded && (probeId === null || workerEnabled !== null);
+  // Scheitert ein späteres Lesen der Einstellungen, stehen noch die alten Werte im Speicher: dann verspricht die Liste nichts
+  const readable = accountsLoaded && stored.personalLoaded && prefsState === 'ready' && (probeId === null || workerEnabled !== null);
   const list = telegramList({
     readable,
     linked: true,
@@ -77,14 +78,14 @@ export function useTelegramList() {
     accounts: accounts.map((a) => {
       const id = String(a.id);
       let symbols: readonly string[] | null = others[id] ?? null;
-      if (id === accountId) symbols = favorites.ready ? favorites.symbols : null;
+      if (id === accountId && favorites.ready) symbols = favorites.symbols;
       return { id, name: a.account_name, favorites: symbols };
     }),
     accountId,
     personal: { active: stored.active, prefs: stored.prefs },
     rows: stored,
   });
-  const failed = list.kind === 'unknown' && (failedKey === key || prefsState === 'failed' || (!accountsLoaded && accountsError !== null));
+  const failed = list.kind === 'unknown' && (failedKey === key || prefsState === 'failed' || prefsState === 'offline' || (!accountsLoaded && accountsError !== null));
 
   const retry = () => {
     setAttempt((n) => n + 1);

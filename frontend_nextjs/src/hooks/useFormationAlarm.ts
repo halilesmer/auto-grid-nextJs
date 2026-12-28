@@ -37,7 +37,9 @@ function changeRow(current: Stored, accountId: string, row: string, change: (rul
  * Meldung „Alarm ist an“ (1228-A7.3): sie verspricht Telegram nur, wenn die Zeile das Häkchen trägt und ein Chat verbunden ist.
  * Ist die Bindung noch nicht gelesen, wird sie dafür einmal gelesen.
  */
-async function announceOn(key: 'formation.alarm.enabled' | 'formation.alarm.favorites.enabled', ticked: boolean, params?: { symbol: string }) {
+async function announceOn(key: 'formation.alarm.enabled' | 'formation.alarm.favorites.enabled', tick: boolean, params?: { symbol: string }) {
+  // Mit ausgeschaltetem Hauptschalter oder ohne Suche im Worker geht nichts in den Chat
+  const ticked = tick && snapshot().active && useAlarmFeedStore.getState().workerEnabled !== false;
   if (ticked && useTelegramStore.getState().info === null) await useTelegramStore.getState().refresh();
   const sent = ticked && useTelegramStore.getState().info?.linked === true;
   toast.info(t(sent ? `${key}.telegram` : key, params), { duration: 6000 });

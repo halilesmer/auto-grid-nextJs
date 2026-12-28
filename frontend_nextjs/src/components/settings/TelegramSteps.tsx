@@ -11,6 +11,7 @@ import type { AccountGroup, ProductGroup, TelegramList } from '@/lib/formation/t
 import { cn } from '@/lib/utils';
 import { useAccountFormStore } from '@/store/useAccountFormStore';
 import { useAlarmMenuStore } from '@/store/useAlarmMenuStore';
+import { useChartBellStore } from '@/store/useChartBellStore';
 import { useSettingsDialogStore } from '@/store/useSettingsDialogStore';
 import { SettingsRow } from './parts';
 
@@ -50,6 +51,8 @@ export default function TelegramSteps() {
   const steps = useTelegramList();
   const { list } = steps;
   const [picking, setPicking] = useState(false);
+  // In der Vergangenheitsansicht des Charts ist die Glocke gesperrt
+  const past = useChartBellStore((s) => s.chart?.past ?? false);
   const exclude = useMemo(() => new Set([...steps.favorites.symbols, ...steps.rows].map((x) => x.toUpperCase())), [steps.favorites.symbols, steps.rows]);
 
   const names = (group: ProductGroup) =>
@@ -70,7 +73,7 @@ export default function TelegramSteps() {
     if (window.matchMedia('(max-width: 639px)').matches && pathname !== '/chart') router.push('/chart');
   };
   const tableButton = (primary: boolean) => (
-    <Button size="sm" variant={primary ? 'primary' : 'secondary'} onClick={openTable} hint={t('sdlg.tg.product.table.hint')} data-testid="telegram-open-table">
+    <Button size="sm" variant={primary ? 'primary' : 'secondary'} onClick={openTable} disabled={past} hint={t(past ? 'formation.alarm.menu.past.hint' : 'sdlg.tg.product.table.hint')} data-testid="telegram-open-table">
       {t('sdlg.tg.product.table')}
     </Button>
   );
