@@ -191,11 +191,12 @@ Bu sistem, **Next.js 14+ (React/TypeScript)** frontend ve **Python FastAPI** wor
 ┃ ┃ ┃ ┣ 📜 grid_remote.py       # Uzaktan mobil sinyal - MT5 $1/$2 Buy Limit + GRID:START/STOP komutları
 ┃ ┃ ┃ ┣ 📜 legacy_setup_orders.py # Kaldırılan fraktal ek kurgularının (ENG-29) MT5'te kalan emirleri: bölge emri sayılmaz; ayardaki LEGACY_SETUP_ORDERS=delete ise iptal
 ┃ ┃ ┃ ┣ 📜 indicator_calc.py    # Teknik indikatörler - RSI/MACD (pandas-ta fallback ile saf pandas)
+┃ ┃ ┃ ┣ 📜 saved_stops.py       # Motorun kalıcı durdurmaları (1227-A3.1): telefondan STOP ve reddedilen çıkış kapatmaları değişince data/stops_<id>.json'a yazılır, bot açılışında okunur
 ┃ ┃ ┃ ┣ 📜 spread_guard.py      # ENG-31: ilerleyen tick ile hesap oturumuna özel broker saati doğrulaması, aynı tick spread kontrolü, magic bazında giriş kilidi, hesap/sembol medyan öğrenmesi ve kalıcı veri; TS karşılığı engine/spreadGuard.ts
 ┃ ┃ ┃ ┣ 📜 grid_orchestrator.py # Orkestratör - aktif bölge tespiti, giriş/çıkış, clear_on_exit, dynamic grid koordinasyonu
 ┃ ┃ ┃ ┣ 📜 grid_order_manager.py # Emir yönetimi - zombi emirler, TP/SL senkronu (fiyat geçtiyse bekler), kısmi dolum tamamlama (açan emre göre, max pozisyonda yok), bölge çıkışı
 ┃ ┃ ┃ ┣ 📜 grid_zone_selector.py # Bölge seçimi - en uygun bölge tespiti, filtreleme
-┃ ┃ ┃ ┣ 📜 grid_zone_state.py   # Bölge state yönetimi - bölge durumu, geçişler, veri tutımı; rekey_zone_state: bölge silinince sıraya bağlı durumu (aktif bölge, PAUSE/AUTO_CLEAR + ui_state dosyası, fraktal takibi) magic'e göre yeni sıraya taşır
+┃ ┃ ┃ ┣ 📜 grid_zone_state.py   # Bölge state yönetimi - bölge durumu, geçişler, veri tutımı; rekey_zone_state: bölge silinince sıraya bağlı durumu (aktif bölge, PAUSE/AUTO_CLEAR + ui_state dosyası, fraktal takibi) magic'e göre yeni sıraya taşır; restore_zone_states: bot açılışında PAUSE/AUTO_CLEAR korunur
 ┃ ┃ ┃ ┣ 📂 grid_execution       # Grid Execution Paketi (v0.7.36+)
 ┃ ┃ ┃ ┃ ┣ 📜 __init__.py
 ┃ ┃ ┃ ┃ ┣ 📜 config.py          # Grid konfigürasyonu
@@ -214,6 +215,7 @@ Bu sistem, **Next.js 14+ (React/TypeScript)** frontend ve **Python FastAPI** wor
 ┃ ┃ ┗ 📂 utils                  # Yardımcı modüller
 ┃ ┃   ┣ 📜 auto_updater.py      # origin/main'i AUTO_UPDATE_MINUTES'ta bir kontrol eder (değer her turda kayıt defterinden), güncelleyip yeniden başlatır
 ┃ ┃   ┣ 📜 bot_manager.py       # Süreç yönetimi
+┃ ┃   ┣ 📜 bot_stops.py         # Yeniden başlatmada korunan durdurmaların dosya biçimi; sıfırlamayı yalnız duran bot için /start yapar (reset_for_manual_start)
 ┃ ┃   ┣ 📜 bot_watchdog.py      # Çöken/asılı botu otomatik yeniden başlatan bekçi; liste data/watched_bots.json (reboot sonrası devam)
 ┃ ┃   ┣ 📜 console_tee.py       # Worker konsolunu logs/worker_console.log'a da yazar (VPS sayfası okur)
 ┃ ┃   ┣ 📜 elevation.py         # Worker yönetici (admin) haklarıyla mı? (UAC split token) → açılışta uyarı, git pull yok
@@ -230,7 +232,7 @@ Bu sistem, **Next.js 14+ (React/TypeScript)** frontend ve **Python FastAPI** wor
 ┃ ┃   ┣ 📜 self_updater.py      # git pull (+ requirements.txt değiştiyse pip; admin haklarıyla asla), yeniden başlatma, CLI: python -m src.utils.self_updater update|check
 ┃ ┃   ┣ 📜 state_manager.py     # Pozisyon/emir state senkronizasyonu
 ┃ ┃   ┣ 📜 trade_utils.py       # Ticaret yardımcıları
-┃ ┃   ┗ 📜 zone_magic.py        # Bölgelerin kalıcı magic numarası (ENG-27): zone_magic/zone_index_by_magic (API + motor ortak), ayar kaydında worker verir (ZONE_MAGIC_MAX, tekrar verilmez), remap_ui_states
+┃ ┃   ┗ 📜 zone_magic.py        # Bölgelerin kalıcı magic numarası (ENG-27): zone_magic/zone_index_by_magic (API + motor ortak), ayar kaydında worker verir (ZONE_MAGIC_MAX, tekrar verilmez), remap_ui_states; ui_<id>_order.json: ui_state sırasının ait olduğu bölge listesi
 ┃ ┣ 📂 ops/windows              # VPS uzaktan kontrol: setup_vps.ps1 (tek seferlik, admin, -PublicKey artık opsiyonel), vps.ps1 (Mac'ten SSH ile çağrılır; admin haklı kalıntıları bulur/sonlandırır: fix-elevated), bootstrap.ps1 (sıfır VPS: git/python/vcredist kurar, repo/venv/api-key'i RunLevel Limited bir görevle (bootstrap-user.ps1) kurar, setup_vps.ps1'i çağırır, worker'ı başlatır, connect-link.ps1 ile bağlantı linki verir)
 ┃ ┣ 📂 data                     # State dosyaları (state_*.json, watched_bots.json)
 ┃ ┣ 📂 logs                     # Log dosyaları
