@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 from typing import Dict, Set, Any
 from src.core.spread_guard import SpreadGuard
+from src.utils.bot_stops import no_stops
 
 
 @dataclass
@@ -56,6 +57,15 @@ class GridState:
     # Bölge silindi ama ui_state dosyası yeni sıraya taşınamadı: eski bölge listesi (taşınana kadar
     # dosya okunmaz, her ayar okumasında yeniden denenir; grid_zone_state.rekey_zone_state)
     ui_remap_pending: Any = None
+    # Başlangıçta bölge durumları okundu, dosyanın sırası biliniyor (grid_zone_state.restore_zone_states)
+    zone_order_known: bool = False
+    # Bot başlarken ayarlar okunamadı: bölge durumları ilk ayar okumasında alınacak (wrappers)
+    zone_restore_pending: bool = False
+    # ui_state için diske yazılan bölge sırası (magic'ler; None: yazılmadı)
+    recorded_zone_order: Any = None
+    # Diskteki kalıcı durdurmalar (core/saved_stops.py)
+    saved_stops: dict = field(default_factory=no_stops)
+    stops_error_logged: Any = None
     # Netting hesapta bir sembolün birden çok kurgusu: loglanan son mesaj (her tur tekrar loglanmaz)
     netting_conflict_logged: Any = None
     # Hesap tutmadığı için yarıda kesilen tur: loglanan son mesaj (her tur tekrar loglanmaz)
@@ -95,6 +105,11 @@ class GridState:
         self.exit_close_pending.clear()
         self.vanished_times.clear()
         self.ui_remap_pending = None
+        self.zone_order_known = False
+        self.zone_restore_pending = False
+        self.recorded_zone_order = None
+        self.saved_stops = no_stops()
+        self.stops_error_logged = None
         self.netting_conflict_logged = None
         self.account_abort_logged = None
         self.account_margin_mode = None
