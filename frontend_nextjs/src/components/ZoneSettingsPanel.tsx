@@ -5,6 +5,7 @@ import { useSettingsStore, useBotRuntimeStore } from '@/store';
 import { Loader2, Layers3 } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import ConfirmModal from '@/components/ConfirmModal';
 import { LegacySetupOrdersDialog } from '@/components/LegacySetupOrdersDialog';
 import { useT } from '@/i18n';
@@ -18,6 +19,7 @@ import { groupBySymbol } from '@/lib/symbolSetups';
 import { AddSymbolDialog } from '@/components/zone/AddSymbolDialog';
 import { SymbolCard, ZoneCard } from '@/components/zone';
 import type { ZoneSettings } from '@/store/types';
+import { settingsLoadedFor } from '@/store/useSettingsStore';
 
 const EMPTY_ZONES: ZoneSettings[] = [];
 
@@ -47,6 +49,9 @@ export default function ZoneSettingsPanel({
 }: ZoneSettingsPanelProps) {
   const t = useT();
   const settings = useSettingsStore((s) => s.settings);
+  const loaded = useSettingsStore((s) => settingsLoadedFor(s, selectedAccount));
+  const loadError = useSettingsStore((s) => (s.load?.status === 'failed' && s.load.accountId === selectedAccount ? s.load.message : null));
+  const retryLoad = useSettingsStore((s) => s.retryLoad);
   const setZones = useSettingsStore((s) => s.setZones);
   const isLoadingSymbols = useSettingsStore((s) => s.isLoadingSymbols);
   const availableSymbols = useSettingsStore((s) => s.availableSymbols);
@@ -120,13 +125,14 @@ export default function ZoneSettingsPanel({
   const disableActionButtons = isRunning && !mt5Connected;
   const isGlobalRunning = mt5Connected && isRunning;
 
-  // Show loading state while symbols are being fetched
-  if (isLoadingSymbols && availableSymbols.length === 0) {
+  // Show loading state while symbols (or the settings of this account) are being fetched
+  const loadingSymbols = isLoadingSymbols && availableSymbols.length === 0;
+  if (loadingSymbols || (!loaded && !loadError)) {
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-center py-16">
           <Loader2 className="size-5 animate-spin text-primary" />
-          <span className="ml-3 text-sm text-muted-foreground">{t('zone.panel.loadingSymbols')}</span>
+          <span className="ml-3 text-sm text-muted-foreground">{t(loadingSymbols ? 'zone.panel.loadingSymbols' : 'zone.load.loading')}</span>
         </div>
       </div>
     );
@@ -167,7 +173,19 @@ export default function ZoneSettingsPanel({
         </Alert>
       )}
 
-      {zones.length === 0 && (
+      {/* Yüklenemedi (SET-07): „henüz sembol yok“ yerine hata ve yeniden deneme */}
+      {!loaded && loadError && (
+        <div data-testid="settings-load-error">
+          <Alert tone="danger" title={t('zone.load.failed')}>
+            <p>{loadError}</p>
+            <Button size="sm" variant="outline" className="mt-2" onClick={retryLoad} hint={t('zone.load.retry.hint')}>
+              {t('zone.load.retry')}
+            </Button>
+          </Alert>
+        </div>
+      )}
+
+      {loaded && zones.length === 0 && (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-14 text-center">
           <Layers3 size={22} className="mb-3 text-muted-foreground" />
           <p className="text-sm font-medium text-foreground">{t('zone.panel.empty.title')}</p>
