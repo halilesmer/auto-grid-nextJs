@@ -4,7 +4,7 @@
 > Aktualisieren: `scripts/features/run.sh` (oder in Claude Code `/feature-test`).
 > Manuelles Ergebnis eintragen: `scripts/features/run.sh sign ENG-13 bestanden`.
 
-**Stand:** 2026-12-28 · **291/357** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
+**Stand:** 2026-12-28 · **292/358** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
 
 Legende: 🧪 unit · 🔌 api · 🖥️ e2e (gemockt) · 🌐 live (DEMO-Konto) · 👤 manuell — ✅ bestanden · ❌ fehlgeschlagen · 🐞 bekannter Fehler (xfail) · ⏭️ übersprungen · ⏳ noch kein Ergebnis
 
@@ -17,7 +17,7 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
 | 1 | **SYS** – Verbindung & Infrastruktur | 15/22 |
 | 2 | **ACC** – Konten | 16/16 |
 | 3 | **USR** – Benutzer & Zugriff | 8/17 |
-| 4 | **SET** – Allgemeine Einstellungen | 6/6 |
+| 4 | **SET** – Allgemeine Einstellungen | 7/7 |
 | 5 | **SYM** – Symbole | 4/4 |
 | 6 | **ZON** – Zonen-Konfiguration (UI ↔ Backend) | 21/21 |
 | 7 | **BOT** – Bot-Steuerung | 8/8 |
@@ -148,10 +148,10 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - PUT /accounts/{id}, geöffnet unter Einstellungen → MT5-Konten (ACC-16). Der Worker lehnt das Ändern bei laufendem Bot ab (409); die Oberfläche stoppt ihn vorher, nach einer Rückfrage.
   - **Prüfung:** Einstellungen → MT5-Konten, beim Konto auf den Stift, Notiz ändern, speichern.
   - **Erwartet:** Änderung bleibt nach Neuladen erhalten; das gewählte Konto wechselt nicht; bei laufendem Bot fragt die Oberfläche vorher und stoppt ihn.
-- [x] **ACC-05** Konto löschen — 🔌 api ✅ 2026-12-27 · 🖥️ e2e ✅ 2026-12-27
-  - DELETE /accounts/{id} nach Bestätigung, einzeln oder mehrere auf einmal (Einstellungen → MT5-Konten, ACC-16). Bei laufendem Bot nennt die Rückfrage das, stoppt ihn zuerst und löscht nur, wenn das gelang; der Worker lehnt sonst mit 409 ab. Es verschwindet nur der Kontoeintrag: Deal-Archiv, Berichte, CSV-Importe und Favoriten bleiben (1107-A6.3) und sind nach dem erneuten Anlegen derselben Kennung wieder da, aber nur für denselben Besitzer: legt ein anderer Benutzer die Kennung an (oder benennt sein Konto darauf um), wird das Deal-Archiv verworfen.
+- [x] **ACC-05** Konto löschen — 🔌 api ✅ 2026-12-28 · 🖥️ e2e ✅ 2026-12-27
+  - DELETE /accounts/{id} nach Bestätigung, einzeln oder mehrere auf einmal (Einstellungen → MT5-Konten, ACC-16). Bei laufendem Bot nennt die Rückfrage das, stoppt ihn zuerst und löscht nur, wenn das gelang; der Worker lehnt sonst mit 409 ab. Es verschwindet nur der Kontoeintrag: Deal-Archiv, Berichte, CSV-Importe und Favoriten bleiben (1107-A6.3) und sind nach dem erneuten Anlegen derselben Kennung wieder da, aber nur für denselben Besitzer: legt ein anderer Benutzer die Kennung an (oder benennt sein Konto darauf um), wird das Deal-Archiv verworfen, und Einstellungen, Logs, Favoriten, Formations-Verlauf und übrige Kontodateien werden abgetrennt (USR-03).
   - **Prüfung:** (Nur Wegwerf-Konto!) Einstellungen → MT5-Konten → Papierkorb → bestätigen.
-  - **Erwartet:** Konto verschwindet aus dem Dropdown; bei laufendem Bot steht die Warnung da und der Bot ist danach gestoppt. Legt man dieselbe Kennung wieder an, sind Deal-Archiv, Berichte, CSV-Importe und Favoriten wieder da.
+  - **Erwartet:** Konto verschwindet aus dem Dropdown; bei laufendem Bot steht die Warnung da und der Bot ist danach gestoppt. Legt derselbe Besitzer dieselbe Kennung wieder an, sind Deal-Archiv, Berichte, CSV-Importe und Favoriten wieder da.
 - [x] **ACC-06** Kontoauswahl lädt Einstellungen — 🖥️ e2e ✅ 2026-12-27 · 🌐 live ✅ 2026-11-09 · 👤 manuell ✅ 2026-09-23
   - Auswahl im Dropdown lädt GET /settings/{id} in useSettingsStore; ohne Konto steht dort die Kontowahl (ACC-15).
   - **Prüfung:** Seite ohne Auswahl öffnen, dann das DEMO-Konto wählen.
@@ -212,16 +212,16 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - GET/POST /api/users, POST /api/users/{id}/key (Schlüssel erneuern), DELETE /api/users/{id} – nur mit Admin-Schlüssel (sonst 403). Der Schlüssel wird nur in der Antwort auf Anlegen/Erneuern angezeigt. Namen sind eindeutig (ohne Groß-/Kleinschreibung), 1–40 Zeichen. Ohne gesetzten WORKER_API_KEY verweigert der Worker das Anlegen (409), denn im offenen Modus ist jeder Admin und der erste Benutzer würde alle aussperren. Beim Löschen bleiben die Konten und ihre Bots erhalten und werden „ohne Besitzer“ (gehören dem Admin). Ist users.json vorhanden, aber unlesbar (gesperrt, kaputtes JSON, unerwartete Struktur), antworten Anlegen, Erneuern und Löschen mit 500 und schreiben nichts.
   - **Prüfung:** Als Admin einen Benutzer anlegen, den Schlüssel notieren, damit verbinden. → Schlüssel erneuern und mit dem alten Schlüssel verbinden.
   - **Erwartet:** Der neue Schlüssel funktioniert sofort, der alte wird nach dem Erneuern mit 401 abgelehnt; Benutzer sehen die Verwaltung nicht.
-- [x] **USR-03** Konto-Besitzer — 🔌 api ✅ 2026-11-15 · 🖥️ e2e ✅ 2026-11-15
-  - Konten tragen ein Feld owner (Benutzer-ID). Benutzer sehen und legen nur eigene Konten an (Besitzer wird vom Worker gesetzt, der Body wird ignoriert); der Admin sieht alle Konten und kann den Besitzer beim Anlegen/Bearbeiten setzen (Altbestand ohne Besitzer gehört dem Admin). Bearbeiten erhält den Besitzer. Die Konto-ID darf nur aus Ziffern bestehen (Dateinamen); id und login dürfen nicht mit einem anderen Konto kollidieren; ein Duplikat verrät keine Daten fremder Konten (409 ohne existing_account). Benutzer müssen einen mt5_path angeben, der ein von scan-mt5 gefundenes Terminal ist und nicht zu einem Konto eines anderen Besitzers gehört. Bearbeiten und Löschen eines Kontos lehnt der Worker bei laufendem Bot mit 409 ab.
+- [x] **USR-03** Konto-Besitzer — 🔌 api ✅ 2026-12-28 · 🖥️ e2e ✅ 2026-11-15
+  - Konten tragen ein Feld owner (Benutzer-ID). Benutzer sehen und legen nur eigene Konten an (Besitzer wird vom Worker gesetzt, der Body wird ignoriert); der Admin sieht alle Konten und kann den Besitzer beim Anlegen/Bearbeiten setzen (Altbestand ohne Besitzer gehört dem Admin). Bearbeiten erhält den Besitzer. Die Konto-ID darf nur aus Ziffern bestehen (Dateinamen); id und login dürfen nicht mit einem anderen Konto kollidieren (als Zahl verglichen; login wird als positive Zahl gespeichert, sonst 422); ein Duplikat verrät keine Daten fremder Konten (409 ohne existing_account). Benutzer müssen einen mt5_path angeben, der ein von scan-mt5 gefundenes Terminal ist und nicht zu einem Konto eines anderen Besitzers gehört. Bearbeiten und Löschen eines Kontos lehnt der Worker bei laufendem Bot mit 409 ab. Bekommt eine gelöschte Kennung einen anderen (oder nach einer alten Löschung unbekannten) Besitzer, verschiebt der Worker die Kontodateien nach data/detached_accounts und trennt den Formations-Verlauf ab; scheitert das, entsteht kein Konto.
   - **Prüfung:** Als Benutzer ein Konto anlegen und als Admin die Kontoliste öffnen. → Als Benutzer ein Konto mit der Login-Nummer eines fremden Kontos anlegen.
   - **Erwartet:** Das Konto erscheint beim Benutzer und beim Admin (mit Besitzer), aber nicht bei anderen Benutzern; das Duplikat wird ohne Details zum fremden Konto abgelehnt.
 - [x] **USR-04** Isolation aller kontobezogenen Endpunkte — 🔌 api ✅ 2026-11-15
   - Einstellungen, UI-Zustand, Symbole, Logs (lesen, löschen, herunterladen), Start/Stop, Aktionen sowie Konto bearbeiten/löschen prüfen den Besitzer und antworten für fremde oder unbekannte Konten mit 404. Das schließt auch Glob- und Pfad-Tricks (/settings/*, /logs/download/..) aus. Der Admin behält Zugriff auf alle Konten. Ausnahme Server-Daten: CSV-Importe gehören dem MT5-Server (BKT-05); die Prüfung vergleicht den Server des Kontos mit dem des Imports (andere Server: 404), und fertige Importe löscht nur der Admin (403).
   - **Prüfung:** Mit dem Schlüssel eines Benutzers per curl ein Konto eines anderen Benutzers abrufen (Einstellungen, Logs, Start).
   - **Erwartet:** Immer 404; das eigene Konto und der Admin kommen durch.
-- [x] **USR-05** WebSocket-Isolation — 🔌 api ✅ 2026-11-15
-  - /ws/stream?api_key=…&account_id=… – Benutzer verbinden nur mit eigenen Konten (sonst Schließen mit 1008); ohne account_id kein „erstes Konto“-Fallback. Der Admin verbindet wie bisher. Bei offener Verbindung prüft der Worker die Berechtigung alle 5 s neu und schließt sie (1008), wenn Schlüssel erneuert/Benutzer gelöscht wurde oder das Konto den Besitzer wechselt bzw. gelöscht wird.
+- [x] **USR-05** WebSocket-Isolation — 🔌 api ✅ 2026-12-28
+  - /ws/stream?api_key=…&account_id=… – Benutzer verbinden nur mit eigenen Konten (sonst Schließen mit 1008); ohne account_id kein „erstes Konto“-Fallback. Der Admin verbindet wie bisher. Bei offener Verbindung prüft der Worker die Berechtigung alle 5 s neu und schließt sie (1008), wenn Schlüssel erneuert/Benutzer gelöscht wurde oder das Konto den Besitzer wechselt bzw. gelöscht wird. Ein Lesefehler beendet die Prüfung nicht; nach drei Fehlern hintereinander schließt der Worker (1011) und der Browser verbindet neu.
   - **Prüfung:** Mit dem Schlüssel eines Benutzers eine WebSocket-Verbindung für ein fremdes Konto öffnen.
   - **Erwartet:** Die Verbindung wird abgelehnt; für das eigene Konto kommen Live-Daten. Erneuert der Admin den Schlüssel, endet die offene Verbindung nach wenigen Sekunden.
 - [x] **USR-06** Systemrouten nur für Admin — 🔌 api ✅ 2026-11-15
@@ -304,6 +304,10 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - Eine neue Einstellungsdatei enthält nur LOOP_INTERVAL_SECONDS und ZONES. Fehlt einer Zone ein Feld, nimmt die Engine dieselben Standardwerte wie eine neue Zone im UI (defaultZone). Die früheren GLOBAL_*-Schlüssel wurden nie gelesen und sind entfernt.
   - **Prüfung:** Nicht manuell testbar.
   - **Erwartet:** Engine- und UI-Standardwerte stimmen überein; keine ungenutzten Schlüssel in neuen Dateien.
+- [x] **SET-07** Nicht geladene Einstellungen werden nicht gespeichert — 🖥️ e2e ✅ 2026-12-28
+  - Die Oberfläche speichert Einstellungen nur, wenn die Einstellungen des gewählten Kontos erfolgreich geladen sind (alle Speichern, Setup speichern, Start/Pause, Kontrollintervall). Scheitert das Laden, zeigt der Zonenbereich die Fehlermeldung mit „Erneut versuchen“; „Symbol hinzufügen“ bleibt gesperrt.
+  - **Prüfung:** Den Worker so stören, dass GET /settings scheitert, dann ein Konto wählen.
+  - **Erwartet:** Fehlermeldung statt leerer Liste; nichts wird gespeichert; nach „Erneut versuchen“ erscheinen die gespeicherten Setups.
 
 ## 5. SYM – Symbole
 

@@ -59,7 +59,7 @@ Auf der Benutzerseite pro Zeile:
 - **Neuer Schlüssel** (mit Bestätigung): erzeugt einen neuen Schlüssel und macht den alten **sofort ungültig**. Nutze das bei verlorenem/kompromittiertem Schlüssel; der neue Schlüssel wird wieder nur einmal angezeigt.
 - **Löschen** (mit Bestätigung): der Schlüssel wird sofort ungültig. Die **Konten und laufende Bots bleiben erhalten** und gehören danach dem Administrator (Besitzer leer). Bots werden nicht gestoppt.
 
-Alle REST-Anfragen mit dem alten Schlüssel werden **sofort** mit 401 abgelehnt. Eine schon geöffnete WebSocket-Verbindung (Live-Kurse) prüft der Worker alle 5 Sekunden neu und schließt sie, sobald Schlüssel oder Konto-Zugriff nicht mehr gelten (Schlüssel erneuert, Benutzer gelöscht, Konto anderem Besitzer zugewiesen oder gelöscht).
+Alle REST-Anfragen mit dem alten Schlüssel werden **sofort** mit 401 abgelehnt. Eine schon geöffnete WebSocket-Verbindung (Live-Kurse) prüft der Worker alle 5 Sekunden neu (auch nach einem Lesefehler) und schließt sie, sobald Schlüssel oder Konto-Zugriff nicht mehr gelten (Schlüssel erneuert, Benutzer gelöscht, Konto anderem Besitzer zugewiesen oder gelöscht).
 
 ## Admin-Schlüssel
 
@@ -93,10 +93,19 @@ Die Trennung passiert **im Worker**, nicht nur im Frontend: Auch wer die API dir
 Zusätzlich abgesichert:
 
 - **Konto-ID nur aus Ziffern.** IDs landen in Dateinamen (`settings_<id>.json`, `logs/<id>/`). Bisher hätten Werte wie `*` oder `..` (Muster-/Pfad-Tricks) fremde Dateien erreichen können; jetzt werden sie beim Anlegen abgelehnt und jede Anfrage muss auf ein existierendes eigenes Konto passen.
-- **id und login dürfen nicht kollidieren.** `/start` findet ein Konto über id *oder* login; damit niemand mit einer passenden Login-Nummer den Bot eines anderen erwischt, prüft der Worker beide Felder gegen alle Konten.
+- **id und login dürfen nicht kollidieren.** `/start` findet ein Konto über id *oder* login; damit niemand mit einer passenden Login-Nummer den Bot eines anderen erwischt, prüft der Worker beide Felder gegen alle Konten. Er vergleicht sie als Zahl, wie MT5 (führende Nullen, Leerzeichen und `+` machen kein anderes Konto), und speichert das Login als Zahl; alles andere lehnt er mit 422 ab.
 - **MT5-Pfad** für Benutzer: Pflicht, nur aus den gefundenen Terminals und nicht das Terminal eines anderen Besitzers (siehe oben).
 - **Beschädigte `users.json`** öffnet den Worker nicht: Existiert die Datei, ist aber unlesbar, gilt der Worker weiter als „mit Benutzern“ und lehnt Anfragen ohne Schlüssel ab (kein versehentlicher Admin-Zugang). Fehlt die Datei ganz, gilt der Altmodus.
 - **Duplikat-Meldungen** (409) geben nur eigene Konten preis.
+
+## Abgetrennte Kontodaten
+
+Bekommt eine gelöschte Konto-Kennung einen anderen Besitzer, löscht der Worker die alten Dateien nicht. Er verschiebt sie nach `worker_python/data/detached_accounts/<Kennung>/<Zeit>-<alter Besitzer>/`, mit denselben Unterordnern (`configs/`, `data/`, `logs/`). Keine Route liest diesen Ordner. `detached.json` darin nennt den alten Besitzer, die verschobenen Pfade und den Schlüssel, unter dem der Formations-Verlauf in `data/formation_history.sqlite` weiter steht.
+
+- Ist der alte Besitzer unbekannt (Konto vor dem 2026-11-07 gelöscht), gilt dasselbe für jeden Benutzer; nur ein Konto ohne Besitzer (Administrator) behält die alten Daten.
+- Gelingt das Verschieben nicht, legt der Worker das Konto nicht an (500) und stellt die Dateien zurück.
+- Zurückholen geht nur von Hand auf der VPS, und nur solange kein anderer Besitzer die Kennung hat (sonst überschreibt man dessen Dateien): Worker stoppen, Dateien an ihren alten Platz verschieben und in `data/formation_history.sqlite` (Tabellen `settings_sets`, `trades`, `cursors`) `account_id` vom Schlüssel aus `detached.json` auf die Kennung zurücksetzen. Der Worker räumt den Ordner nicht auf.
+- Der Eintrag im Symbol-Cache (`broker_symbols.json`) wird gelöscht; der Worker liest die Symbole neu aus MT5.
 
 ## Technik
 
@@ -128,7 +137,8 @@ Zusätzlich abgesichert:
 - **Der Administrator hat vollen Zugriff:** MT5-Passwörter liegen wie bisher im Klartext in `accounts.json` auf der VPS. Wer Zugriff auf die VPS hat, sieht sie.
 - **Kein Login-Formular:** Wer den Schlüssel hat, ist der Benutzer. Schlüssel gehören nicht in Chats, Tickets oder Screenshots; die Verbindungs-Links enthalten den Schlüssel (im Fragment `#…`, das nie an einen Server gesendet und nach dem Öffnen aus der Adresszeile entfernt wird).
 - **CSV-Importe gehören dem MT5-Server, nicht dem Konto:** Jedes Konto auf demselben Server sieht dieselben Importe und kann sie nutzen; verschiedene Server bleiben getrennt (404). Nur der Administrator löscht eine fertige Importdatei. Importe ohne bekannten Server (Konto war schon gelöscht, als die Server-Spalte eingeführt wurde) sieht nur der Administrator.
-- **Konto löschen** räumt Einstellungen, Zonen und Logs nicht auf (damit „löschen und neu anlegen“ die Zonen behält). Dasselbe gilt für Backtest-Berichte und Favoriten (1107-A6.3). Das Deal-Archiv bekommt nur derselbe Besitzer zurück; legt ein anderer Benutzer die Kennung an (oder benennt sein Konto darauf um), verwirft der Worker es. Legt später ein anderer Benutzer dieselbe Login-Nummer an, erbt er diese Dateien und das Archiv. Dasselbe gilt für eine Umbenennung der Konto-ID auf eine verwaiste ID.
+- **Konto löschen** räumt Einstellungen, Zonen und Logs nicht auf (damit „löschen und neu anlegen“ die Zonen behält). Dasselbe gilt für Backtest-Berichte und Favoriten (1107-A6.3). Alles das bekommt nur derselbe Besitzer zurück. Legt ein anderer Benutzer die Kennung an (oder benennt sein Konto darauf um), sieht er nichts davon: Deal-Archiv und Konto-Medien verwirft der Worker, die übrigen Dateien trennt er ab (siehe [Abgetrennte Kontodaten](#abgetrennte-kontodaten)).
+- **Besitzerwechsel durch den Administrator** (Konto bearbeiten → Besitzer) ist eine Übergabe: Einstellungen, Logs, Deal-Archiv und Formations-Verlauf bleiben beim Konto, der neue Besitzer sieht sie. Nur die Konto-Medien werden gelöscht. Wer das nicht will, löscht das Konto und legt es für den neuen Besitzer neu an.
 - **Ein Terminal, ein Besitzer:** Das MT5-Journal ist pro Terminal. Weise als Administrator **nie zwei Benutzern dasselbe Terminal** zu (Konten verschiedener Besitzer mit gleichem `mt5_path`): Benutzer sehen über die Logs sonst Einträge fremder Konten dieses Terminals. Über das Formular kann das ein Benutzer nicht auslösen.
 - **Alle Konten teilen die MT5-Verbindung des API-Prozesses:** Symbol-Abrufe und Starts verschiedener Benutzer laufen nacheinander. Jeder Bot läuft weiterhin in einem eigenen Prozess (und sollte ein eigenes Terminal haben, siehe ACC-11).
 - Die Webseite selbst ist öffentlich erreichbar (Vercel); geschützt sind die Daten und Aktionen im Worker.

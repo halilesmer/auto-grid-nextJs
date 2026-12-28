@@ -48,16 +48,33 @@ router = APIRouter(lifespan=router_lifespan)
 # Wie oft eine offene Verbindung ihre Berechtigung neu prüft (Schlüssel erneuert/Benutzer gelöscht,
 # Konto umgezogen oder gelöscht): der Stream läuft sonst bis zum Trennen weiter
 WS_REVALIDATE_SECONDS = 5.0
+# So viele Prüfungen dürfen nacheinander an einem Lesefehler scheitern (accounts.json gerade nicht lesbar). Danach wird
+# geschlossen (1011, der Browser verbindet neu): ohne Prüfung gilt keine Berechtigung
+WS_REVALIDATE_MAX_ERRORS = 3
 
 
 async def _revalidate(websocket: WebSocket, provided: str | None, account_id: str | None):
-    """Schließt die Verbindung, sobald Schlüssel oder Konto-Zugriff nicht mehr gelten."""
+    """Schließt die Verbindung, sobald Schlüssel oder Konto-Zugriff nicht mehr gelten.
+
+    Ein Lesefehler beendet die Prüfung nicht (1227-A3.33): sonst bliebe die Verbindung nach dem Entzug des Schlüssels offen.
+    """
+    errors = 0
     while True:
         await asyncio.sleep(WS_REVALIDATE_SECONDS)
-        principal = authenticate(provided)
-        if principal is None or (
-            not principal.is_admin and (account_id is None or not can_access_account(principal, account_id))
-        ):
+        try:
+            principal = authenticate(provided)
+            allowed = principal is not None and (
+                principal.is_admin or (account_id is not None and can_access_account(principal, account_id))
+            )
+        except Exception as exc:  # noqa: BLE001  (jeder Lesefehler zählt als „nicht geprüft“)
+            errors += 1
+            print(f"⚠️ [WS] Zugriffsprüfung fehlgeschlagen ({errors}/{WS_REVALIDATE_MAX_ERRORS}): {type(exc).__name__}")
+            if errors >= WS_REVALIDATE_MAX_ERRORS:
+                await websocket.close(code=1011)
+                return
+            continue
+        errors = 0
+        if not allowed:
             await websocket.close(code=1008)
             return
 

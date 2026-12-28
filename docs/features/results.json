@@ -54,7 +54,7 @@
   },
   "ACC-05": {
     "api": {
-      "datum": "2026-12-27",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 5
     },
@@ -1915,6 +1915,13 @@
       "tests": 4
     }
   },
+  "SET-07": {
+    "e2e": {
+      "datum": "2026-12-28",
+      "status": "passed",
+      "tests": 11
+    }
+  },
   "SYM-01": {
     "api": {
       "datum": "2026-11-15",
@@ -2471,9 +2478,9 @@
   },
   "USR-03": {
     "api": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
-      "tests": 13
+      "tests": 54
     },
     "e2e": {
       "datum": "2026-11-15",
@@ -2490,9 +2497,9 @@
   },
   "USR-05": {
     "api": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
-      "tests": 5
+      "tests": 8
     }
   },
   "USR-06": {

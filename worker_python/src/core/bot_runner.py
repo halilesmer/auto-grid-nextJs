@@ -31,7 +31,7 @@ sys.path.append(str(project_root))
 from src.utils.mt5_connection import connect_to_mt5_with_timeout
 
 # 🌟 YENİ: Merkezi yol yöneticisini içeri aktarıyoruz
-from src.utils.paths import get_err_log_path, get_metrics_path, get_ui_state_path
+from src.utils.paths import account_matches, get_err_log_path, get_metrics_path, get_ui_state_path
 
 # 🌟 YENİ: MT5 "Source of Truth" senkronizasyonu ve kalıcı state dosyası
 from src.utils.state_manager import build_synced_state, save_state
@@ -107,9 +107,7 @@ def main():
         sys.exit(1)
 
     # Parametre olarak gelen ID'ye sahip hesabı bul
-    active_account = next(
-        (acc for acc in accounts if str(acc.get("login")) == account_id), None
-    )
+    active_account = next((acc for acc in accounts if account_matches(acc, account_id)), None)
     if not active_account:
         print(f"Hata: {account_id} ID'li hesap accounts.json içinde bulunamadı.")
         sys.exit(1)
