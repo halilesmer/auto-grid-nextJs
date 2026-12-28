@@ -209,3 +209,19 @@ def test_fremdes_konto_ist_404(client, monkeypatch, seed_accounts):
 
     assert response.status_code == 404
     assert "not found" in response.json()["detail"]
+
+
+def test_sira_kaydiyla_duraklatma_dogru_bolgede_kalir(client):
+    """Sıra kaydı (ui_<hesap>_order.json) varken tek bölge kaydı durumu yine doğru bölgeye taşır."""
+    from src.utils.paths import get_ui_state_path
+    from src.utils.zone_magic import record_zone_order, recorded_zone_order
+
+    _save_all(client, [_zone("a"), _zone("b", symbol="XAUUSD")])
+    assert client.post(f"/api/ui-state/{ACC}", json={"settings": {"states": {"1": "PAUSE"}}}).status_code == 200
+    record_zone_order(get_ui_state_path(ACC), [_stored(client)[z]["magic"] for z in ("a", "b")])
+
+    assert client.post(URL, json={"id": "c", "zone": _zone("c")}).status_code == 200
+
+    with open(get_ui_state_path(ACC), encoding="utf-8") as f:
+        assert json.load(f) == {"2": "PAUSE"}
+    assert recorded_zone_order(get_ui_state_path(ACC)) == [_stored(client)[z]["magic"] for z in ("a", "c", "b")]
