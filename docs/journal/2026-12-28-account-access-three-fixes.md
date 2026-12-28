@@ -3,7 +3,7 @@ date: 2026-12-28
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [940]
 features: [USR-03, USR-05, ACC-05]
 areas: [worker]
 ---
@@ -83,6 +83,8 @@ The test `test_jede_kontodatei_aus_paths_wird_getrennt` fails when `paths.py` ge
 |---|---|
 | Audit tests before the fix | `7 failed` |
 | `pytest tests/api/test_account_takeover_api.py` after the fix | `44 passed` |
+| `scripts/features/precheck.sh` | `PRECHECK OK`, worker 1682 passed, e2e 7118 passed, 0 flaky |
+| Worker tests after the merge of `origin/main` (PR 939) | api 726 passed; unit 993 passed, 2 skipped |
 
 ## Open points
 - [ ] Not verified on the VPS: the move of files on Windows while a different process has one of them open. The code tries five times, then it moves the files back and the request fails.
