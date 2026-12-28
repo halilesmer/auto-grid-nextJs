@@ -1,7 +1,7 @@
 /**
  * Zonen-Einstellungen → Rechenwerte des Bots (Grid und Fraktal).
  * Quelle: worker_python/src/core/grid_execution/config.py (extract_zone_config, _lot_of,
- * money_per_price_unit, money_to_price_distance, max_positions_of, _fractal_count, _choice).
+ * money_per_price_unit, money_to_price_distance, take_profit_price, max_positions_of, _fractal_count, _choice).
  */
 import { pyFloat, pyInt, zget, type SymbolInfos } from './helpers';
 import { pyRound } from './pyRound';
@@ -107,15 +107,22 @@ export function isFractalZone(zone: ZoneDict): boolean {
   return zone.entry_mode === 'fractal';
 }
 
-/** Gewinn/Verlust von 1 Lot je 1,0 Preiseinheit: tick_value / tick_size, sonst Kontraktgröße */
+/** TP-Preis; `sign` +1 BUY, −1 SELL. Abstand 0 oder negativ = kein TP (0, config.take_profit_price) */
+export function takeProfitPrice(entryPrice: number, distance: number, sign: number): number {
+  return distance > 0 ? entryPrice + sign * distance : 0;
+}
+
+/**
+ * Gewinn/Verlust von 1 Lot je 1,0 Preiseinheit: tick_value / tick_size, sonst unbekannt. Die Kontraktgröße
+ * gilt nicht (Gewinnwährung statt Kontowährung). Der Bot fragt dann noch das Terminal (order_calc_profit),
+ * das hat der Backtest nicht.
+ */
 export function moneyPerPriceUnit(symbol: string, infos: SymbolInfos): number | null {
   const info = infos[symbol];
   if (!info) return null;
   const tickValue = info.trade_tick_value || 0;
   const tickSize = info.trade_tick_size || 0;
-  if (tickValue > 0 && tickSize > 0) return tickValue / tickSize;
-  const contract = info.trade_contract_size || 0;
-  return contract > 0 ? contract : null;
+  return tickValue > 0 && tickSize > 0 ? tickValue / tickSize : null;
 }
 
 /** „Abstand nach Verlust“: Betrag → Preisabstand, auf point gerundet, mindestens 1 point */

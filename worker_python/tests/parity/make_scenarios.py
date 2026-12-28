@@ -111,7 +111,9 @@ def scenarios() -> dict[str, dict]:
         [make_zone(id="z1", order_type="BOTH", is_breakout=True, pullback_distance=0.3,
                    sell_pullback_distance=0.3)], walk([97.0, 97.6, 97.2, 96.4, 96.9], seed=8))
     add("grid_step_by_loss", "Abstand wächst mit Verlustpositionen (step_by_loss)",
-        [make_zone(id="z1", order_type="BUY", step_by_loss=True)], walk([97.0, 96.3, 96.9], seed=9))
+        [make_zone(id="z1", order_type="BUY", step_by_loss=True)], walk([97.0, 96.3, 96.9], seed=9),
+        # Tick-Wert gesetzt: der Backtest hat keine Gewinnrechnung des Terminals (1227-A3.43)
+        symbol={"trade_tick_value": 1.0, "trade_tick_size": 0.001})
     add("grid_stops_level", "Stops Level 50 Points, TP 0,03: der Broker-Abstand verschiebt TP der Orders, "
         "danach TP-Abgleich der Positionen (sltp) erst, wenn der neue TP nicht auf der falschen Seite liegt",
         [make_zone(id="z1", order_type="BOTH", take_profit=0.03, levels_below=1, levels_above=1)],
@@ -123,6 +125,10 @@ def scenarios() -> dict[str, dict]:
                    take_profit=0.4, stop_loss=1.5, sell_grid_step=0.5, sell_lot_size=0.02,
                    sell_take_profit=0.4, sell_stop_loss=1.5)],
         walk(OSC, seed=24), symbol={"trade_tick_value": 3.0, "trade_tick_size": 0.01})
+    add("grid_take_profit_zero", "Take Profit 0 = kein TP (1227-A3.2): Orders ohne TP, Positionen bleiben offen",
+        [make_zone(id="z1", order_type="BOTH", take_profit=0, levels_below=2, levels_above=2,
+                   min_price=90.0, max_price=105.0, max_positions=60)],
+        walk([97.0, 96.4, 97.6, 95.8, 98.2], seed=25))
     add("grid_start_outside_no_clear", "Start über der Zone, ohne clear_on_exit: Eintritt, Austritt nach oben "
         "ohne Aufräumen, Wiedereintritt",
         [make_zone(id="z1", order_type="BUY", min_price=96.5, max_price=97.5)],

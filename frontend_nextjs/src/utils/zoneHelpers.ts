@@ -183,9 +183,8 @@ export function normalizeZoneLots(zone: ZoneSettings, symbolDetails: Record<stri
 function moneyPerUnit(detail: SymbolDetail): number | null {
   const tickValue = detail.trade_tick_value ?? 0;
   const tickSize = detail.trade_tick_size ?? 0;
-  if (tickValue > 0 && tickSize > 0) return tickValue / tickSize;
-  const contract = detail.trade_contract_size ?? 0;
-  return contract > 0 ? contract : null;
+  // Kein Ersatz über die Kontraktgröße (falsche Währung, 1227-A3.43): unbekannt statt falsch
+  return tickValue > 0 && tickSize > 0 ? tickValue / tickSize : null;
 }
 
 export type StepField = 'grid_step' | 'sell_grid_step';

@@ -361,6 +361,19 @@ class FakeMT5:
             return None
         return price * volume * info.trade_contract_size / max(self.account.leverage, 1)
 
+    def order_calc_profit(self, action, symbol, volume, price_open, price_close):
+        """Kontraktgröße × Preisdifferenz in Kontowährung, auf Cent gerundet; None = nicht berechenbar."""
+        info = self.symbols.get(symbol)
+        if info is None or getattr(self, "profit_calc_fails", False):
+            return None
+        diff = price_close - price_open if action == self.ORDER_TYPE_BUY else price_open - price_close
+        profit = diff * volume * info.trade_contract_size
+        if info.currency_profit != self.account.currency:
+            if info.currency_base != self.account.currency:
+                return None
+            profit /= price_close
+        return round(profit, 2)
+
     def symbol_select(self, symbol, enable=True):
         return symbol in self.symbols
 

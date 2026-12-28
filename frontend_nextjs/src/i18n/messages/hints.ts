@@ -352,10 +352,10 @@ const existingHints = defineArea(
       'Her grid emrinin hacmi (lot). En az sembolün brokerdaki en küçük lotu olabilir: 0 veya daha küçük değer bu minimuma yükseltilir, adım kuralına göre yuvarlanır; motor üstten 5 lot ile sınırlar.',
     'zone.field.buyLot.hint': 'BUY emirlerinin hacmi (lot). En az sembolün brokerdaki en küçük lotu; 0 veya daha küçük değer bu minimuma yükseltilir. SELL için ayrı bir alan var.',
     'zone.field.takeProfit.hint':
-      'Kâr al mesafesi ($): BUY için giriş fiyatının bu kadar üstüne, SELL için altına konur. Fiyat oraya ulaşınca pozisyon kârla kapanır.',
+      'Kâr al mesafesi ($): BUY için giriş fiyatının bu kadar üstüne, SELL için altına konur. Fiyat oraya ulaşınca pozisyon kârla kapanır. 0 = kâr al yok.',
     'zone.field.gridStep.guide': 'Referans ({symbol}): {range}. Spread’e yakın çok dar adım, emirlerin sürekli dolup silinip yeniden kurulmasına yol açar.',
     'zone.field.takeProfit.guide': 'Referans ({symbol}): {range}. Spread’den küçük kâr al pratikte kazanç getirmez.',
-    'zone.field.buyTakeProfit.hint': 'BUY pozisyonları için kâr al mesafesi ($): giriş fiyatının bu kadar üstü.',
+    'zone.field.buyTakeProfit.hint': 'BUY pozisyonları için kâr al mesafesi ($): giriş fiyatının bu kadar üstü. 0 = kâr al yok.',
     'zone.field.stopLoss.hint':
       'Zarar durdur mesafesi ($): BUY için giriş fiyatının bu kadar altına, SELL için üstüne konur. 0 = zarar durdur yok.',
     'zone.field.buyStopLoss.hint':
@@ -363,7 +363,7 @@ const existingHints = defineArea(
     'zone.field.sellGrid.hint': 'SELL tarafı için iki grid seviyesi arasındaki fiyat mesafesi ($).',
     'zone.field.sellLot.hint':
       'SELL emirlerinin hacmi (lot). En az sembolün brokerdaki en küçük lotu; 0 veya daha küçük değer bu minimuma yükseltilir.',
-    'zone.field.sellTakeProfit.hint': 'SELL pozisyonları için kâr al mesafesi ($): giriş fiyatının bu kadar altı.',
+    'zone.field.sellTakeProfit.hint': 'SELL pozisyonları için kâr al mesafesi ($): giriş fiyatının bu kadar altı. 0 = kâr al yok.',
     'zone.field.sellStopLoss.hint':
       'SELL pozisyonları için zarar durdur mesafesi ($): giriş fiyatının bu kadar üstü. 0 = zarar durdur yok.',
 
@@ -376,6 +376,7 @@ const existingHints = defineArea(
       'Breakout modunda BUY emirleri, güncel fiyatın en az bu kadar ($) üstündeki seviyelerden başlar; daha yakın seviyeler atlanır.',
     'zone.breakout.sellPullback.hint':
       'Breakout modunda SELL emirleri, güncel fiyatın en az bu kadar ($) altındaki seviyelerden başlar; daha yakın seviyeler atlanır.',
+    'zone.stepByLoss.blocked.hint': 'Bu sembolde tutar ile fiyat arasında çeviri yapılamıyor; birim değiştirilemez.',
     'zone.stepByLoss.hint':
       'Açıkken Grid, Pullback, Kar Al ve Zarar Durdur mesafeleri fiyat değil tutar ($) olarak girilir: son açılan pozisyon bu kadar zarara ulaşınca bir sonraki pozisyon açılır. Mesafe lot büyüklüğüne göre hesaplanır (2 kat lot = yarı mesafe). Açık pozisyonların hepsi aynı anda zararda olduğundan toplam zarar daha hızlı büyür (10 $, 30 $, 60 $ …). Spread ve komisyon dahil değildir.',
     'zone.field.gridStepLoss.hint':
@@ -391,11 +392,11 @@ const existingHints = defineArea(
     'zone.breakout.sellPullbackLoss.hint':
       'Breakout modunda SELL emirleri, SELL lotu ile bu tutara ($) karşılık gelen mesafeden daha uzak seviyelerden başlar. 0 = sınır yok.',
     'zone.field.takeProfitLoss.hint':
-      'Pozisyon bu kadar kâra ($) ulaşınca kapanır. Bot, tutarı lot büyüklüğüyle fiyat mesafesine çevirir.',
+      'Pozisyon bu kadar kâra ($) ulaşınca kapanır. Bot, tutarı lot büyüklüğüyle fiyat mesafesine çevirir. 0 = kâr al yok.',
     'zone.field.buyTakeProfitLoss.hint':
-      'BUY pozisyonu bu kadar kâra ($) ulaşınca kapanır; BUY lotu ile fiyat mesafesine çevrilir.',
+      'BUY pozisyonu bu kadar kâra ($) ulaşınca kapanır; BUY lotu ile fiyat mesafesine çevrilir. 0 = kâr al yok.',
     'zone.field.sellTakeProfitLoss.hint':
-      'SELL pozisyonu bu kadar kâra ($) ulaşınca kapanır; SELL lotu ile fiyat mesafesine çevrilir.',
+      'SELL pozisyonu bu kadar kâra ($) ulaşınca kapanır; SELL lotu ile fiyat mesafesine çevrilir. 0 = kâr al yok.',
     'zone.field.stopLossLoss.hint':
       'Pozisyon bu kadar zarara ($) ulaşınca kapanır; lot büyüklüğüyle fiyat mesafesine çevrilir. 0 = zarar durdur yok.',
     'zone.field.buyStopLossLoss.hint':
@@ -1123,10 +1124,10 @@ const existingHints = defineArea(
       'Volume of every grid order (lots). Never below the symbol’s minimum lot at your broker: 0 or a smaller value is raised to that minimum and rounded to the lot step; the engine caps it at 5 lots.',
     'zone.field.buyLot.hint': 'Volume of BUY orders (lots). Never below the symbol’s minimum lot at your broker; 0 or a smaller value is raised to it. SELL has its own field.',
     'zone.field.takeProfit.hint':
-      'Take-profit distance ($): placed this far above the entry price for BUY, below it for SELL. The position closes in profit when the price gets there.',
+      'Take-profit distance ($): placed this far above the entry price for BUY, below it for SELL. The position closes in profit when the price gets there. 0 = no take profit.',
     'zone.field.gridStep.guide': 'Guideline for {symbol}: {range}. A very tight step (close to the spread) makes orders fill, get deleted and be re-placed constantly.',
     'zone.field.takeProfit.guide': 'Guideline for {symbol}: {range}. A take profit smaller than the spread brings practically no gain.',
-    'zone.field.buyTakeProfit.hint': 'Take-profit distance ($) for BUY positions: this far above the entry price.',
+    'zone.field.buyTakeProfit.hint': 'Take-profit distance ($) for BUY positions: this far above the entry price. 0 = no take profit.',
     'zone.field.stopLoss.hint':
       'Stop-loss distance ($): placed this far below the entry price for BUY, above it for SELL. 0 = no stop loss.',
     'zone.field.buyStopLoss.hint':
@@ -1134,7 +1135,7 @@ const existingHints = defineArea(
     'zone.field.sellGrid.hint': 'Price distance between two grid levels for the SELL side ($).',
     'zone.field.sellLot.hint':
       'Volume of SELL orders (lots). Never below the symbol’s minimum lot at your broker; 0 or a smaller value is raised to it.',
-    'zone.field.sellTakeProfit.hint': 'Take-profit distance ($) for SELL positions: this far below the entry price.',
+    'zone.field.sellTakeProfit.hint': 'Take-profit distance ($) for SELL positions: this far below the entry price. 0 = no take profit.',
     'zone.field.sellStopLoss.hint':
       'Stop-loss distance ($) for SELL positions: this far above the entry price. 0 = no stop loss.',
 
@@ -1147,6 +1148,7 @@ const existingHints = defineArea(
       'In breakout mode BUY orders start at levels at least this far ($) above the current price; closer levels are skipped.',
     'zone.breakout.sellPullback.hint':
       'In breakout mode SELL orders start at levels at least this far ($) below the current price; closer levels are skipped.',
+    'zone.stepByLoss.blocked.hint': 'Amounts and price distances cannot be converted for this symbol; the unit cannot be changed.',
     'zone.stepByLoss.hint':
       'When on, grid, pullback, take profit and stop loss distances are entered as an amount ($) instead of a price: once the most recently opened position reaches this loss, the next position is opened. The distance depends on the lot size (double lot = half the distance). Because all open positions are in loss at the same time, the total loss grows faster (10 $, 30 $, 60 $ …). Spread and commission are not included.',
     'zone.field.gridStepLoss.hint':
@@ -1162,11 +1164,11 @@ const existingHints = defineArea(
     'zone.breakout.sellPullbackLoss.hint':
       'In breakout mode SELL orders start at levels further away than the distance this amount ($) equals with the SELL lot. 0 = no limit.',
     'zone.field.takeProfitLoss.hint':
-      'The position closes once it is this much ($) in profit. The bot converts the amount into a price distance using the lot size.',
+      'The position closes once it is this much ($) in profit. The bot converts the amount into a price distance using the lot size. 0 = no take profit.',
     'zone.field.buyTakeProfitLoss.hint':
-      'A BUY position closes once it is this much ($) in profit; converted with the BUY lot.',
+      'A BUY position closes once it is this much ($) in profit; converted with the BUY lot. 0 = no take profit.',
     'zone.field.sellTakeProfitLoss.hint':
-      'A SELL position closes once it is this much ($) in profit; converted with the SELL lot.',
+      'A SELL position closes once it is this much ($) in profit; converted with the SELL lot. 0 = no take profit.',
     'zone.field.stopLossLoss.hint':
       'The position closes once it is this much ($) in loss; converted into a price distance using the lot size. 0 = no stop loss.',
     'zone.field.buyStopLossLoss.hint':
@@ -1894,10 +1896,10 @@ const existingHints = defineArea(
       'Volumen jeder Grid-Order (Lots). Mindestens der kleinste Lot des Symbols bei deinem Broker: 0 oder ein kleinerer Wert wird auf dieses Minimum angehoben und auf den Lot-Schritt gerundet; die Engine begrenzt nach oben auf 5 Lots.',
     'zone.field.buyLot.hint': 'Volumen der BUY-Orders (Lots). Mindestens der kleinste Lot des Symbols bei deinem Broker; 0 oder ein kleinerer Wert wird darauf angehoben. SELL hat ein eigenes Feld.',
     'zone.field.takeProfit.hint':
-      'Take-Profit-Abstand ($): bei BUY so weit über dem Einstiegspreis, bei SELL darunter. Erreicht der Preis ihn, schließt die Position im Gewinn.',
+      'Take-Profit-Abstand ($): bei BUY so weit über dem Einstiegspreis, bei SELL darunter. Erreicht der Preis ihn, schließt die Position im Gewinn. 0 = kein Take Profit.',
     'zone.field.gridStep.guide': 'Richtwert für {symbol}: {range}. Sehr enge Abstände (nahe am Spread) führen dazu, dass Orders ständig gefüllt, gelöscht und neu gesetzt werden.',
     'zone.field.takeProfit.guide': 'Richtwert für {symbol}: {range}. Ein Take Profit unterhalb des Spreads bringt praktisch keinen Gewinn.',
-    'zone.field.buyTakeProfit.hint': 'Take-Profit-Abstand ($) für BUY-Positionen: so weit über dem Einstiegspreis.',
+    'zone.field.buyTakeProfit.hint': 'Take-Profit-Abstand ($) für BUY-Positionen: so weit über dem Einstiegspreis. 0 = kein Take Profit.',
     'zone.field.stopLoss.hint':
       'Stop-Loss-Abstand ($): bei BUY so weit unter dem Einstiegspreis, bei SELL darüber. 0 = kein Stop Loss.',
     'zone.field.buyStopLoss.hint':
@@ -1905,7 +1907,7 @@ const existingHints = defineArea(
     'zone.field.sellGrid.hint': 'Preisabstand zwischen zwei Grid-Leveln für die SELL-Seite ($).',
     'zone.field.sellLot.hint':
       'Volumen der SELL-Orders (Lots). Mindestens der kleinste Lot des Symbols bei deinem Broker; 0 oder ein kleinerer Wert wird darauf angehoben.',
-    'zone.field.sellTakeProfit.hint': 'Take-Profit-Abstand ($) für SELL-Positionen: so weit unter dem Einstiegspreis.',
+    'zone.field.sellTakeProfit.hint': 'Take-Profit-Abstand ($) für SELL-Positionen: so weit unter dem Einstiegspreis. 0 = kein Take Profit.',
     'zone.field.sellStopLoss.hint':
       'Stop-Loss-Abstand ($) für SELL-Positionen: so weit über dem Einstiegspreis. 0 = kein Stop Loss.',
 
@@ -1918,6 +1920,7 @@ const existingHints = defineArea(
       'Im Breakout-Modus beginnen BUY-Orders bei Leveln, die mindestens so weit ($) über dem aktuellen Preis liegen; nähere Level werden übersprungen.',
     'zone.breakout.sellPullback.hint':
       'Im Breakout-Modus beginnen SELL-Orders bei Leveln, die mindestens so weit ($) unter dem aktuellen Preis liegen; nähere Level werden übersprungen.',
+    'zone.stepByLoss.blocked.hint': 'Für dieses Symbol lässt sich nicht zwischen Betrag und Preis umrechnen; die Einheit kann nicht geändert werden.',
     'zone.stepByLoss.hint':
       'Wenn an, werden Grid-, Pullback-, Take-Profit- und Stop-Loss-Abstände als Betrag ($) statt als Preis eingegeben: Sobald die zuletzt eröffnete Position diesen Verlust erreicht, wird die nächste Position eröffnet. Der Abstand hängt von der Lotgröße ab (doppelte Lotgröße = halber Abstand). Da alle offenen Positionen gleichzeitig im Minus sind, wächst der Gesamtverlust schneller (10 $, 30 $, 60 $ …). Spread und Kommission sind nicht enthalten.',
     'zone.field.gridStepLoss.hint':
@@ -1933,11 +1936,11 @@ const existingHints = defineArea(
     'zone.breakout.sellPullbackLoss.hint':
       'Im Breakout-Modus beginnen SELL-Orders erst jenseits des Abstands, der mit dem SELL-Lot diesem Betrag ($) entspricht. 0 = keine Grenze.',
     'zone.field.takeProfitLoss.hint':
-      'Die Position wird geschlossen, sobald sie diesen Betrag ($) im Plus ist. Der Bot rechnet den Betrag mit der Lotgröße in einen Preisabstand um.',
+      'Die Position wird geschlossen, sobald sie diesen Betrag ($) im Plus ist. Der Bot rechnet den Betrag mit der Lotgröße in einen Preisabstand um. 0 = kein Take Profit.',
     'zone.field.buyTakeProfitLoss.hint':
-      'Eine BUY-Position wird geschlossen, sobald sie diesen Betrag ($) im Plus ist; umgerechnet mit dem BUY-Lot.',
+      'Eine BUY-Position wird geschlossen, sobald sie diesen Betrag ($) im Plus ist; umgerechnet mit dem BUY-Lot. 0 = kein Take Profit.',
     'zone.field.sellTakeProfitLoss.hint':
-      'Eine SELL-Position wird geschlossen, sobald sie diesen Betrag ($) im Plus ist; umgerechnet mit dem SELL-Lot.',
+      'Eine SELL-Position wird geschlossen, sobald sie diesen Betrag ($) im Plus ist; umgerechnet mit dem SELL-Lot. 0 = kein Take Profit.',
     'zone.field.stopLossLoss.hint':
       'Die Position wird geschlossen, sobald sie diesen Betrag ($) im Minus ist; mit der Lotgröße in einen Preisabstand umgerechnet. 0 = kein Stop Loss.',
     'zone.field.buyStopLossLoss.hint':

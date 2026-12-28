@@ -54,7 +54,7 @@ def _handle_sliding_grid(
     log_message: Callable[[str, str], None],
 ) -> bool:
     try:
-        config: ZoneConfig = extract_zone_config(active_zone, active_zone_idx, log_message, symbol_infos)
+        config: ZoneConfig = extract_zone_config(active_zone, active_zone_idx, log_message, symbol_infos, mt5_module)
         state.invalid_step_logged.pop(active_zone_idx, None)
 
         if config.entry_mode == "fractal":

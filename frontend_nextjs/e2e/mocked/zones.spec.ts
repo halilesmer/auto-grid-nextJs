@@ -444,6 +444,18 @@ test.describe('ZON Zonen', () => {
     await expect(dashboard.zone().getByTestId('loss-preview').first()).toBeVisible();
   });
 
+  test('Abstand nach Verlust ($): ohne Punktwert des Symbols ist der Schalter gesperrt', { tag: '@ZON-13' }, async ({ worker, dashboard }) => {
+    for (const sym of worker.state.symbols) sym.trade_tick_value = 0;
+    await dashboard.open(DEMO_ID);
+    await openSetup(dashboard.zone());
+    const byLoss = dashboard.zoneSwitch(msg('zone.stepByLoss.short'));
+    await expect(byLoss).toBeDisabled();
+    await expect(byLoss).toHaveAttribute('aria-checked', 'false');
+    await byLoss.click({ force: true });
+    await expect(byLoss).toHaveAttribute('aria-checked', 'false');
+    await expect(dashboard.zoneField(msg('zone.field.gridStep'))).toHaveValue('0.5');
+  });
+
   test('Sofort erste Position: eigener Schalter je Zone', { tag: '@ZON-14' }, async ({ worker, dashboard }) => {
     await dashboard.open(DEMO_ID);
     await openSetup(dashboard.zone());

@@ -22,6 +22,8 @@ class GridState:
     opening_volumes: Dict[int, float] = field(default_factory=dict)
     # Bölge → uyarı verildiğindeki pozisyon sayısı (max pozisyon uyarısı her döngü tekrarlanmasın)
     limit_warned_zones: Dict[int, int] = field(default_factory=dict)
+    # Sembol → tick değeri 0 iken terminalden hesaplanan "1 lot, 1,0 fiyat" değeri (grid_execution/config)
+    terminal_point_values: Dict[str, float] = field(default_factory=dict)
     # Bölge → loglanan geçersiz ızgara adımı nedeni (aynı satır her döngü yazılmasın)
     invalid_step_logged: Dict[int, str] = field(default_factory=dict)
     # Bilet → (TP, SL): fiyatın yanlış tarafında kalan TP/SL için bir kez yazılan uyarı
@@ -93,6 +95,7 @@ class GridState:
         self.opening_volumes.clear()
         self.limit_warned_zones.clear()
         self.invalid_step_logged.clear()
+        self.terminal_point_values.clear()
         self.tpsl_blocked_logged.clear()
         self.instant_entry_sent.clear()
         self.fractal_tracked.clear()

@@ -88,7 +88,7 @@ export function handleSlidingGrid(
     placeMissingOrders(broker, config, levels, existing, zoneIdx, infos, state);
     return true;
   } catch (e) {
-    if (e instanceof InvalidZoneConfigError && e.code === 'config.badStep') {
+    if (e instanceof InvalidZoneConfigError && (e.code === 'config.badStep' || e.code === 'config.noTickValue')) {
       // Nicht jeden Durchlauf: nur beim ersten Mal oder wenn sich der Grund ändert
       const reason = JSON.stringify(e.params);
       if (state.invalidStepLogged.get(zoneIdx) !== reason) {

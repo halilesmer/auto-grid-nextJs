@@ -726,7 +726,7 @@ kategorien:
 
       - id: ZON-04
         titel: Grid-Felder (Grid Adımı, Lot, Kar Al, Zarar Durdur)
-        beschreibung: Gridabstand, Lotgröße, Take Profit, Stop Loss der Zone. Der Lot ist nie 0 und nie kleiner als der kleinste Lot des Symbols beim Broker (volume_min) - Symbolwechsel, Laden, neue Zone und Speichern heben ihn auf mindestens dieses Minimum an; ein leeres Feld oder 0 beim Tippen fällt auf den letzten gültigen Lot zurück.
+        beschreibung: Gridabstand, Lotgröße, Take Profit, Stop Loss der Zone. Der Lot ist nie 0 und nie kleiner als der kleinste Lot des Symbols beim Broker (volume_min) - Symbolwechsel, Laden, neue Zone und Speichern heben ihn auf mindestens dieses Minimum an; ein leeres Feld oder 0 beim Tippen fällt auf den letzten gültigen Lot zurück. Take Profit und Stop Loss dürfen 0 sein und heißen dann „keiner“ (Hinweis am Feld).
         code: [frontend_nextjs/src/components/zone/ZoneGridFields.tsx, frontend_nextjs/src/utils/zoneHelpers.ts, frontend_nextjs/src/hooks/useZoneFieldHandlers.ts, worker_python/src/core/grid_execution/config.py]
         tiers: [e2e]
         pruefung:
@@ -811,7 +811,7 @@ kategorien:
 
       - id: ZON-13
         titel: Abstand nach Verlust ($)
-        beschreibung: Schalter „Abstand nach Verlust ($)“ in der Zonenkarte. Wenn an, sind Grid-Abstand (BUY/SELL), Min./BUY-/SELL-Pullback, Take Profit und Stop Loss $-Beträge statt Preisabstände; beim Umschalten werden vorhandene Werte mit Lotgröße und Tick-Wert umgerechnet, unter dem Feld steht der entsprechende Preisabstand. Wird mit der Zone gespeichert (step_by_loss). Der Schalter heißt im Setup kurz „Zarara göre“ (der volle Name bleibt Tooltip und Screenreader-Name) und steht als Feldspalte direkt vor dem Grid-Abstand (Beschriftung oben, Schalter auf Höhe der Eingabefelder); das gilt auch im Backtest-Editor.
+        beschreibung: Schalter „Abstand nach Verlust ($)“ in der Zonenkarte. Wenn an, sind Grid-Abstand (BUY/SELL), Min./BUY-/SELL-Pullback, Take Profit und Stop Loss $-Beträge statt Preisabstände; beim Umschalten werden vorhandene Werte mit Lotgröße und Tick-Wert umgerechnet, unter dem Feld steht der entsprechende Preisabstand. Wird mit der Zone gespeichert (step_by_loss). Der Schalter heißt im Setup kurz „Zarara göre“ (der volle Name bleibt Tooltip und Screenreader-Name) und steht als Feldspalte direkt vor dem Grid-Abstand (Beschriftung oben, Schalter auf Höhe der Eingabefelder); das gilt auch im Backtest-Editor. Hat ein bekanntes Symbol keinen Tick-Wert, ist der Schalter in beide Richtungen gesperrt, und der Hinweis nennt den Grund.
         code: [frontend_nextjs/src/components/zone/ZoneCard.tsx, frontend_nextjs/src/components/zone/ZoneFieldsEditor.tsx, frontend_nextjs/src/components/zone/ZoneGridFields.tsx, frontend_nextjs/src/components/ui/switch.tsx, frontend_nextjs/src/components/zone/ZoneSellFields.tsx, frontend_nextjs/src/components/zone/ZoneBreakoutFields.tsx, frontend_nextjs/src/components/zone/LossPreview.tsx, frontend_nextjs/src/utils/zoneHelpers.ts]
         tiers: [e2e, manuell]
         pruefung:
@@ -1020,7 +1020,7 @@ kategorien:
 
       - id: ENG-05
         titel: Order-Platzierung LIMIT/STOP + TP/SL
-        beschreibung: Fehlende Level bekommen Pending Orders mit TP/SL; LIMIT oder STOP je nach Seite des Marktes; Toleranz 0,45 × Gridabstand; als belegt zählen nur Orders und Positionen dieser Zone (eigene magic) und manuelle Positionen – Orders und Positionen anderer Zonen/Setups desselben Symbols belegen kein Level.
+        beschreibung: Fehlende Level bekommen Pending Orders mit TP/SL (TP oder SL 0 bzw. negativ = keiner, die Order geht ohne ihn an MT5, 1227-A3.2); LIMIT oder STOP je nach Seite des Marktes; Toleranz 0,45 × Gridabstand; als belegt zählen nur Orders und Positionen dieser Zone (eigene magic) und manuelle Positionen – Orders und Positionen anderer Zonen/Setups desselben Symbols belegen kein Level.
         code: [worker_python/src/core/grid_execution/placement.py, worker_python/src/core/grid_orders.py]
         tiers: [unit, live]
         pruefung:
@@ -1047,7 +1047,7 @@ kategorien:
 
       - id: ENG-08
         titel: Teilausführung + TP/SL-Resync
-        beschreibung: Geänderte TP/SL-Werte werden auf offene Positionen übertragen; liegt der neue TP/SL schon auf der falschen Seite des Kurses (MT5 würde mit 10016 ablehnen), wartet der Bot mit einer einmaligen Meldung und setzt ihn, sobald der Kurs es zulässt. Bei Teilausführung wird das Restlot neu gesendet, gemessen am Volumen der eröffnenden Order (history_orders_get), nicht am Lot in den Einstellungen; ein später erhöhtes Lot löst also keinen Nachschub aus. Am Positionslimit (ENG-07) kein Nachschub.
+        beschreibung: Geänderte TP/SL-Werte werden auf offene Positionen übertragen; liegt der neue TP/SL schon auf der falschen Seite des Kurses (MT5 würde mit 10016 ablehnen), wartet der Bot mit einer einmaligen Meldung und setzt ihn, sobald der Kurs es zulässt. Bei Teilausführung wird das Restlot neu gesendet, gemessen am Volumen der eröffnenden Order (history_orders_get), nicht am Lot in den Einstellungen; ein später erhöhtes Lot löst also keinen Nachschub aus. Am Positionslimit (ENG-07) kein Nachschub. TP 0 bedeutet auch hier kein TP (nicht „TP am Einstieg“), der Abgleich entfernt einen TP, der dort steht.
         code: [worker_python/src/core/grid_order_manager.py, worker_python/src/core/grid_orders.py, worker_python/src/core/grid_execution/validation.py]
         tiers: [unit]
         pruefung:
@@ -1130,7 +1130,7 @@ kategorien:
 
       - id: ENG-17
         titel: Grid-Abstand nach Verlust ($) umrechnen
-        beschreibung: Bei step_by_loss rechnet extract_zone_config grid_step, sell_grid_step, die Pullbacks sowie TP/SL (auch beim Nachziehen offener Positionen) als $-Betrag mit Lotgröße und trade_tick_value/trade_tick_size (Fallback Kontraktgröße) in Preisabstände um, gerundet auf den Point; die neue Position öffnet, wenn die vorige diesen Betrag im Minus ist. Ohne Symbolinfo wird die Zone abgelehnt.
+        beschreibung: Bei step_by_loss rechnet extract_zone_config grid_step, sell_grid_step, die Pullbacks sowie TP/SL (auch beim Nachziehen offener Positionen) als $-Betrag mit Lotgröße und trade_tick_value/trade_tick_size in Preisabstände um, gerundet auf den Point (ist der Tick-Wert 0, fragt der Bot die Gewinnrechnung des Terminals, order_calc_profit; die Kontraktgröße wird nicht mehr verwendet, 1227-A3.43; kommt auch von dort nichts, setzt die Zone keine Orders und loggt den Grund einmal; Backtest und Vorschau kennen nur den Tick-Wert); die neue Position öffnet, wenn die vorige diesen Betrag im Minus ist. Ohne Symbolinfo wird die Zone abgelehnt.
         code: [worker_python/src/core/grid_execution/config.py, worker_python/src/core/grid_order_manager.py]
         tiers: [unit]
         pruefung:
@@ -1175,7 +1175,7 @@ kategorien:
 
       - id: ENG-22
         titel: Fraktal-SL-Methoden und TP nach Chance/Risiko
-        beschreibung: SL je nach fractal_sl_mode – ATR (Fraktal-Kerze ± Faktor × ATR der Fraktal-Kerze), Parabolic SAR (Wert der laufenden Kerze), Gegenfraktal (letztes Fraktal der Gegenseite ± Puffer) oder Fraktal-Kerze ± Puffer. Nicht berechenbar oder auf der falschen Seite → Fraktal-Kerze ± Puffer; ist auch das ungültig, keine Order. TP = Einstieg ± fractal_rr × SL-Abstand, 0 = kein TP; mit fractal_use_sl=false (Schalter „Mit SL“ aus) kommt die Order ohne SL, dann ist nur TP als Betrag möglich (kein Chance/Risiko-TP, kein SAR-Nachziehen); mit fractal_tp_by_money stattdessen TP = Einstieg ± Preisabstand, der fractal_tp_money (Kontowährung) beim Lot der Seite entspricht (0 oder kein Tick-Wert = kein TP).
+        beschreibung: SL je nach fractal_sl_mode – ATR (Fraktal-Kerze ± Faktor × ATR der Fraktal-Kerze), Parabolic SAR (Wert der laufenden Kerze), Gegenfraktal (letztes Fraktal der Gegenseite ± Puffer) oder Fraktal-Kerze ± Puffer. Nicht berechenbar oder auf der falschen Seite → Fraktal-Kerze ± Puffer; ist auch das ungültig, keine Order. TP = Einstieg ± fractal_rr × SL-Abstand, 0 = kein TP; mit fractal_use_sl=false (Schalter „Mit SL“ aus) kommt die Order ohne SL, dann ist nur TP als Betrag möglich (kein Chance/Risiko-TP, kein SAR-Nachziehen); mit fractal_tp_by_money stattdessen TP = Einstieg ± Preisabstand, der fractal_tp_money (Kontowährung) beim Lot der Seite entspricht (0 = kein TP; lässt sich der Abstand nicht berechnen – kein Tick-Wert und keine Gewinnrechnung des Terminals –, kommt keine neue Order und eine bestehende bleibt unverändert, 1227-A3.43).
         code: [worker_python/src/core/grid_execution/fractal_entry.py, worker_python/src/core/grid_execution/fractal_signals.py]
         tiers: [unit]
         pruefung:

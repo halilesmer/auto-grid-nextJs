@@ -4,7 +4,7 @@ from src.core.grid_helpers import (
     zone_log_id,
     zone_label,
 )
-from src.core.grid_execution.config import extract_zone_config, is_fractal_zone, max_positions_of
+from src.core.grid_execution.config import extract_zone_config, is_fractal_zone, max_positions_of, take_profit_price
 from src.core.grid_execution.exceptions import InvalidZoneConfigError
 from src.core.grid_execution.levels import level_tolerance
 from src.core.grid_orders import (
@@ -115,7 +115,7 @@ def process_partial_fills_and_tpsl(
         direction = "BUY" if pos.type == mt5.POSITION_TYPE_BUY else "SELL"
         # TP/SL ve grid adımı ızgarayla aynı kaynaktan (step_by_loss: tutar → fiyat mesafesi)
         try:
-            cfg = extract_zone_config(z_data, pos_zone_idx, symbol_infos=symbol_infos)
+            cfg = extract_zone_config(z_data, pos_zone_idx, symbol_infos=symbol_infos, mt5=mt5)
         except InvalidZoneConfigError:
             continue
         if direction == "BUY":
@@ -123,10 +123,8 @@ def process_partial_fills_and_tpsl(
         else:
             tp_val, sl_val = cfg.sell_take_profit, cfg.sell_stop_loss
 
-        expected_tp = (
-            normalize_price(pos.price_open + tp_val, zone_sym, symbol_infos)
-            if direction == "BUY"
-            else normalize_price(pos.price_open - tp_val, zone_sym, symbol_infos)
+        expected_tp = normalize_price(
+            take_profit_price(pos.price_open, tp_val, 1 if direction == "BUY" else -1), zone_sym, symbol_infos
         )
         expected_sl = 0.0
         if sl_val > 0:

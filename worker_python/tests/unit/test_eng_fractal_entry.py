@@ -254,6 +254,23 @@ def test_tp_geldbetrag_null_bedeutet_kein_tp(fake_mt5):
 
 
 @pytest.mark.feature("ENG-22")
+def test_tp_geldbetrag_ohne_punktwert_keine_neue_order_bestehende_bleibt(fake_mt5):
+    engine = setup(fake_mt5, order_type="BUY", lot_size=1.0, fractal_tp_by_money=True, fractal_tp_money=500)
+    fake_mt5.profit_calc_fails = True
+    engine.tick()
+    assert order_of(fake_mt5, fake_mt5.ORDER_TYPE_BUY_STOP) is None
+    fake_mt5.profit_calc_fails = False
+    engine.tick()
+    order = order_of(fake_mt5, fake_mt5.ORDER_TYPE_BUY_STOP)
+    assert order.tp == pytest.approx(97.6 + 0.5)
+    fake_mt5.profit_calc_fails = True
+    sent = len(fake_mt5.sent)
+    engine.tick()
+    assert order_of(fake_mt5, fake_mt5.ORDER_TYPE_BUY_STOP).ticket == order.ticket
+    assert len(fake_mt5.sent) == sent
+
+
+@pytest.mark.feature("ENG-22")
 def test_ohne_sl_order_ohne_sl_und_rr_tp(fake_mt5):
     setup(fake_mt5, order_type="BUY", fractal_use_sl=False).tick()
     buy = order_of(fake_mt5, fake_mt5.ORDER_TYPE_BUY_STOP)
