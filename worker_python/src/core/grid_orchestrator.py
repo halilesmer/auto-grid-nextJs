@@ -7,6 +7,7 @@ from src.core.grid_helpers import (
 )
 from src.core.grid_orders import get_all_robot_orders, get_all_robot_positions
 from src.utils.paths import get_ui_state_path
+from src.utils.trade_utils import AccountMismatch
 from src.utils.turn_log import probe
 
 from .grid_zone_selector import (
@@ -138,6 +139,26 @@ def manage_dynamic_grid(
     return ok, active_zones
 
 
+def _mark_auto_clear(zone_idx, active_zones_state):
+    # Hafızada da hemen işaretle: aynı turda bölge sınırda tekrar emir
+    # koymasın (dosya ancak sonraki turda okunur).
+    active_zones_state[zone_idx] = "AUTO_CLEAR"
+    account_id = os.environ.get("ACTIVE_ACCOUNT_ID", "default")
+    states_file = get_ui_state_path(account_id)
+    try:
+        bg_states = {}
+        if os.path.exists(states_file):
+            with open(states_file, "r", encoding="utf-8") as f:
+                bg_states = json.load(f)
+        bg_states[str(zone_idx)] = "AUTO_CLEAR"
+        tmp_file = states_file + ".tmp"
+        with open(tmp_file, "w", encoding="utf-8") as f:
+            json.dump(bg_states, f)
+        os.replace(tmp_file, states_file)
+    except Exception:
+        pass
+
+
 def _manage_zone(
     mt5,
     zone,
@@ -185,38 +206,27 @@ def _manage_zone(
         is_exited = is_zone_exited(mt5, zone, current_avg_price, zone_symbol)
 
         if is_exited:
-            should_mark_cleared = handle_zone_exit(
-                mt5,
-                zone,
-                zone_idx,
-                robot_orders,
-                robot_positions,
-                filling_mode,
-                current_avg_price,
-                close_price,
-                exit_cond,
-            )
+            try:
+                should_mark_cleared = handle_zone_exit(
+                    mt5,
+                    zone,
+                    zone_idx,
+                    robot_orders,
+                    robot_positions,
+                    filling_mode,
+                    current_avg_price,
+                    close_price,
+                    exit_cond,
+                )
+            except AccountMismatch:
+                # Çıkış bir kez görülür: temizlik yarıda kalsa da bölge durur (ACC-11)
+                _mark_auto_clear(zone_idx, active_zones_state)
+                raise
 
             # Arayüze "DURDURULDU" bilgisini yalnızca clear_on_exit açıksa ilet
             # (eski davranış). Kapalıysa bölgenin bekleyen emirleri korunur.
             if should_mark_cleared:
-                # Hafızada da hemen işaretle: aynı turda bölge sınırda tekrar emir
-                # koymasın (dosya ancak sonraki turda okunur).
-                active_zones_state[zone_idx] = "AUTO_CLEAR"
-                account_id = os.environ.get("ACTIVE_ACCOUNT_ID", "default")
-                states_file = get_ui_state_path(account_id)
-                try:
-                    bg_states = {}
-                    if os.path.exists(states_file):
-                        with open(states_file, "r", encoding="utf-8") as f:
-                            bg_states = json.load(f)
-                    bg_states[str(zone_idx)] = "AUTO_CLEAR"
-                    tmp_file = states_file + ".tmp"
-                    with open(tmp_file, "w", encoding="utf-8") as f:
-                        json.dump(bg_states, f)
-                    os.replace(tmp_file, states_file)
-                except Exception:
-                    pass
+                _mark_auto_clear(zone_idx, active_zones_state)
 
             entered = False
 
