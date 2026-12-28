@@ -5,13 +5,15 @@ from src.core.grid_helpers import (
     get_mt5_timeframe,
     log_message,
 )
-from src.core.grid_orders import get_all_robot_orders, get_all_robot_positions
+from src.core.grid_orders import get_all_robot_orders, get_all_robot_positions, zone_index_by_magic, zone_magic
+from src.core.state import state
 from src.utils.paths import get_ui_state_path
 from src.utils.trade_utils import AccountMismatch
 from src.utils.turn_log import probe
 
 from .grid_zone_selector import (
     detect_zone_entry,
+    exit_follows_entry,
     is_zone_exited,
     zone_symbol_of,
 )
@@ -24,7 +26,7 @@ from .grid_order_manager import (
 )
 from .grid_execution.handler import handle_sliding_grid
 from .grid_execution.vanished import check_vanished_orders
-from .saved_stops import save_exit_closes
+from .saved_stops import save_zone_exits
 from .legacy_setup_orders import cancel_legacy_orders, without_legacy_orders
 from .spread_guard import refresh_spread_guard
 
@@ -43,6 +45,29 @@ def _zone_symbols(zones):
     return symbols
 
 
+def _forget_entries(zones, states_before, active_zones_state):
+    """Giriş kaydı (1227-A3.5) düşer: bölge silindi, kapatıldı ya da sembolü değişti; çıkışla durdu; kullanıcı
+    duraklamış bölgeyi yeniden başlattı (yeni başlangıç: fiyat dışarıdaysa bölge onu bekler).
+
+    AUTO_CLEAR yazılırken değil bir sonraki turda bakılır: durum dosyaya yazılamadıysa process_zone_commands
+    bölgeyi START'a döndürür ve çıkış temizliği bu kayıtla yeniden çalışır."""
+    if not zones:
+        return  # ayarlar henüz okunamadı
+    index_by_magic = zone_index_by_magic(zones)
+    for magic, sym in list(state.entered_zones.items()):
+        idx = index_by_magic.get(magic)
+        zone_state = active_zones_state.get(idx)
+        restarted = states_before.get(idx) == "PAUSE" and zone_state not in STOPPED_ZONE_STATES
+        if (
+            idx is None
+            or not _is_enabled(zones[idx])
+            or zone_symbol_of(zones[idx]) != sym
+            or zone_state in ("AUTO_CLEAR", "CLEAR")
+            or restarted
+        ):
+            del state.entered_zones[magic]
+
+
 def manage_dynamic_grid(
     mt5,
     zones,
@@ -59,7 +84,9 @@ def manage_dynamic_grid(
     active_zones: bölge indeksi → sembol; bu turda grid'i yönetilen bölgeler (fiyat bölge
     dışındaysa da). Bir sonraki turda bu bölgeler için çıkış kontrolü yapılır (eski davranış).
     Dönüş: (ok, active_zones)."""
+    states_before = dict(active_zones_state)
     process_zone_commands(zones, active_zones_state)
+    _forget_entries(zones, states_before, active_zones_state)
     active_zones = dict(active_zones or {})
 
     refresh_spread_guard(mt5, zones, symbol_infos)
@@ -113,7 +140,7 @@ def manage_dynamic_grid(
     )
 
     retry_exit_closes(mt5, zones, robot_positions, active_zones_state, filling_mode)
-    save_exit_closes()
+    save_zone_exits()
 
     ok = len(prices) == len(symbols)
     probe.mark_z0()  # ENG-35: zone döngüsü başlıyor
@@ -138,6 +165,7 @@ def manage_dynamic_grid(
         else:
             active_zones.pop(idx, None)
 
+    save_zone_exits()  # bu turda girilen bölgeler
     return ok, active_zones
 
 
@@ -146,7 +174,7 @@ def _mark_auto_clear(zone_idx, active_zones_state):
     # koymasın (dosya ancak sonraki turda okunur).
     active_zones_state[zone_idx] = "AUTO_CLEAR"
     # Bölge durumundan önce: AUTO_CLEAR kalıcıdır, kapatılamayan pozisyon yalnız bu kayıtla yeniden denenir
-    save_exit_closes()
+    save_zone_exits()
     account_id = os.environ.get("ACTIVE_ACCOUNT_ID", "default")
     states_file = get_ui_state_path(account_id)
     try:
@@ -178,6 +206,7 @@ def _manage_zone(
     (giriş yok) bölge kendi grid'ini yönetir; backtest tek bölgeyle aynı davranır.
     Dönüş: (ok, bölge active_zones'ta kalır mı: grid yönetildiyse ya da girildiyse)."""
     zone_symbol = zone_symbol_of(zone)
+    magic = zone_magic(zone, zone_idx)
 
     robot_orders = get_all_robot_orders(mt5)
     robot_positions = get_all_robot_positions(mt5)
@@ -207,11 +236,13 @@ def _manage_zone(
                     )
                 )
 
-        is_exited = is_zone_exited(mt5, zone, current_avg_price, zone_symbol)
-
-        if is_exited:
+        if is_zone_exited(mt5, zone, current_avg_price, zone_symbol):
+            entered = False
+            zone_positions = [p for p in robot_positions if p.magic == magic]
+            left = exit_follows_entry(mt5, zone, zone_symbol, magic in state.entered_zones, zone_positions)
+            # Fiyat hiç girmediyse çıkış yok: bölge fiyatın önünde bekler (1227-A3.5)
             try:
-                should_mark_cleared = handle_zone_exit(
+                should_mark_cleared = left and handle_zone_exit(
                     mt5,
                     zone,
                     zone_idx,
@@ -232,9 +263,9 @@ def _manage_zone(
             if should_mark_cleared:
                 _mark_auto_clear(zone_idx, active_zones_state)
 
-            entered = False
-
     entered = detect_zone_entry(mt5, zone, zone_idx, entered)
+    if entered and active_zones_state.get(zone_idx) not in ("AUTO_CLEAR", "CLEAR"):
+        state.entered_zones[magic] = zone_symbol
 
     is_zone_active = _is_enabled(zone)
     # Sadece PAUSE değil: AUTO_CLEAR/CLEAR bölgesi de emir koymamalı. Aksi halde

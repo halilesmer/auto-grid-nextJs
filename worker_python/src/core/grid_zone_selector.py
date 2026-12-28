@@ -47,6 +47,23 @@ def is_zone_exited(
     )
 
 
+def exit_follows_entry(mt5, zone: dict, zone_symbol: str, price_entered: bool, zone_positions) -> bool:
+    """Bölge dışındaki fiyat "çıkış" mı (1227-A3.5)? Yalnız fiyat bölgeye daha önce girdiyse ya da bölgenin açık
+    pozisyonu varsa; yoksa bölge fiyatın önündedir ve onu bekler.
+
+    Mum Kapanışı: pozisyon, son kapanan mumdan sonra açıldıysa o mum çıkış değildir (kapanışı girişten önceydi)."""
+    if price_entered:
+        return True
+    if not zone_positions or zone.get("exit_condition", "Anlık Fiyat") == "Anlık Fiyat":
+        return bool(zone_positions)
+    running = mt5.copy_rates_from_pos(zone_symbol, get_mt5_timeframe(mt5, zone.get("exit_timeframe", "M15")), 0, 1)
+    try:
+        running_since = int(running[0]["time"])
+    except (TypeError, IndexError, KeyError, ValueError):
+        return True  # mum okunamadı: çıkış denetimi de anlık fiyata düşer (is_zone_exited)
+    return any(int(getattr(pos, "time", 0) or 0) < running_since for pos in zone_positions)
+
+
 def zone_symbol_of(zone: dict) -> str:
     return str(zone.get("symbol", "")).upper().strip()
 

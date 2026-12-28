@@ -253,7 +253,8 @@ def handle_zone_exit(
 
     if trigger_side != "Farketmez" and trigger_side != actual_exit_dir:
         log_message(
-            f"ℹ️ Fiyat bölgeden çıktı ({actual_exit_dir}) ancak temizlik '{trigger_side}' ayarlandığı için işlemler pas geçildi. Bölge pasif duruma alınıyor."
+            f"ℹ️ {zone_label(active_zone_idx)}: fiyat bölgeden çıktı ({actual_exit_dir}); temizlik yönü '{trigger_side}' "
+            "olduğu için pozisyonlara dokunulmuyor. Bölge duruyor; bekleyen emirlerinin hepsi sonraki turda silinir."
         )
         return True
 
@@ -295,7 +296,10 @@ def handle_zone_exit(
                 cancel_order(mt5, order)
                 silinen_emir_sayisi += 1
 
-    log_message(f"🧹 Toplam {silinen_emir_sayisi} adet bekleyen {target} emri temizlendi.")
+    log_message(
+        f"🧹 Toplam {silinen_emir_sayisi} adet bekleyen {target} emri temizlendi."
+        + ("" if target == "Farketmez (Hepsi)" else " Bölge durduğu için kalan bekleyen emirler sonraki turda silinir.")
+    )
 
     # Arayüz "Tüm İşlemler" kaydeder; "Pozisyon"/"Tümü"/"Hepsi" eski (Streamlit) değerler.
     # "Tüm" kontrolü olmadan "Tüm İşlemler" seçiliyken pozisyonlar hiç kapatılmıyordu.
