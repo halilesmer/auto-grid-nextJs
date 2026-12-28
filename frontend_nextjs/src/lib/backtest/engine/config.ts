@@ -152,6 +152,35 @@ function lotOf(raw: unknown, symbol: string, infos: SymbolInfos, zoneIdx: number
   return result;
 }
 
+/** Schritt-Felder, die der Bot wirklich liest (config.step_fields_used); auch die Oberfläche prüft danach */
+export function stepFieldsUsed(entryMode: string, orderType: string, sync: boolean): Array<'grid_step' | 'sell_grid_step'> {
+  if (entryMode !== 'grid') return [];
+  const buy = orderType === 'BUY' || orderType === 'BOTH';
+  const sell = orderType === 'SELL' || orderType === 'BOTH';
+  const used: Array<'grid_step' | 'sell_grid_step'> = [];
+  if (buy || (sell && sync)) used.push('grid_step');
+  if (sell && !sync) used.push('sell_grid_step');
+  return used;
+}
+
+/** Grid-Schritt aus der Zone; keine Zahl → NaN (config.parse_step) */
+function parseStep(raw: unknown): number {
+  if (typeof raw === 'boolean') return NaN;
+  try {
+    const value = pyFloat(raw);
+    return Number.isFinite(value) ? value : NaN;
+  } catch {
+    return NaN;
+  }
+}
+
+/** Ungültiger Schritt einer handelnden Seite lässt die Zone aus; die ungenutzte Seite behält die alte Untergrenze (config._checked_step) */
+function checkedStep(value: number, used: boolean, minStep: number, zoneIdx: number, field: string): number {
+  if (value > 0 && value >= minStep * (1 - 1e-6)) return value;
+  if (used) throw new InvalidZoneConfigError('config.badStep', { zone: zoneIdx + 1, field });
+  return Number.isNaN(value) ? 0.00001 : Math.max(0.00001, value);
+}
+
 export function extractZoneConfig(zone: ZoneDict, zoneIdx: number, infos: SymbolInfos, state: EngineState): ZoneConfig {
   const orderType = String(zget(zone, 'order_type', 'BUY')).toUpperCase();
 
@@ -159,7 +188,8 @@ export function extractZoneConfig(zone: ZoneDict, zoneIdx: number, infos: Symbol
   const maxPrice = pyFloat(zget(zone, 'max_price', 0));
   if (minPrice >= maxPrice) throw new InvalidZoneConfigError('config.minNotBelowMax', { zone: zoneIdx + 1, minPrice, maxPrice });
 
-  let gridStep = Math.max(0.00001, pyFloat(zget(zone, 'grid_step', 0.05)));
+  const rawStep = zget(zone, 'grid_step', 0.05);
+  let gridStep = parseStep(rawStep);
   let tp = pyFloat(zget(zone, 'take_profit', 0.05));
   let sl = pyFloat(zget(zone, 'stop_loss', 0.0));
   const symbol = String(zget(zone, 'symbol', '')).toUpperCase().trim();
@@ -179,7 +209,7 @@ export function extractZoneConfig(zone: ZoneDict, zoneIdx: number, infos: Symbol
     sellSl = sl;
     sellPullback = pyFloat(zget(zone, 'pullback_distance', 0.5));
   } else {
-    sellGridStep = Math.max(0.00001, pyFloat(zget(zone, 'sell_grid_step', gridStep)));
+    sellGridStep = parseStep(zget(zone, 'sell_grid_step', rawStep));
     const rawSellLot = zget(zone, 'sell_lot_size', null);
     sellLot = rawSellLot === null || rawSellLot === '' ? lot : lotOf(rawSellLot, symbol, infos, zoneIdx, 'SELL', state);
     sellTp = pyFloat(zget(zone, 'sell_take_profit', tp));
@@ -197,6 +227,14 @@ export function extractZoneConfig(zone: ZoneDict, zoneIdx: number, infos: Symbol
   if (orderType === 'BOTH' && !sync) {
     sellFractalOrderCount = fractalCount(zget(zone, 'sell_fractal_order_count', fractalOrderCount), fractalOrderCount);
   }
+
+  // Geprüft werden nur die Seiten mit Orders; Fraktal nutzt den Schritt nicht. Im Betrags-Modus reicht > 0,
+  // sonst mindestens ein point
+  const used = stepFieldsUsed(entryMode, orderType, sync);
+  const minStep = stepByLoss ? 0 : infos[symbol]?.point || 0;
+  gridStep = checkedStep(gridStep, used.includes('grid_step'), minStep, zoneIdx, 'grid_step');
+  // Bei Sync ist sell = grid: oben schon geprüft
+  sellGridStep = checkedStep(sellGridStep, used.includes('sell_grid_step'), minStep, zoneIdx, 'sell_grid_step');
 
   if (stepByLoss) {
     const conv = (amount: number, l: number) => {

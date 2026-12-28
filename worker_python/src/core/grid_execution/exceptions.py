@@ -6,6 +6,10 @@ class InvalidZoneConfigError(GridExecutionError):
     pass
 
 
+class InvalidGridStepError(InvalidZoneConfigError):
+    """Izgara adımı emir konamayacak kadar geçersiz (0, negatif, sayı değil, bir point'ten küçük)."""
+
+
 class MaxPositionsExceededError(GridExecutionError):
     pass
 

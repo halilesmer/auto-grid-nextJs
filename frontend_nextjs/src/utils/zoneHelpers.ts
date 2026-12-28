@@ -1,3 +1,4 @@
+import { stepFieldsUsed } from '@/lib/backtest/engine/config';
 import { distanceUnitOf } from '@/lib/symbolDistance';
 import type { ZoneSettings, SymbolDetail } from '@/store/types';
 import { randomId } from '@/lib/randomId';
@@ -185,4 +186,47 @@ function moneyPerUnit(detail: SymbolDetail): number | null {
   if (tickValue > 0 && tickSize > 0) return tickValue / tickSize;
   const contract = detail.trade_contract_size ?? 0;
   return contract > 0 ? contract : null;
+}
+
+export type StepField = 'grid_step' | 'sell_grid_step';
+
+export interface InvalidStep {
+  field: StepField;
+  /** Kleinster erlaubter Wert (point des Symbols bzw. 0.01 im Betrags-Modus); unbekannt = null */
+  min: number | null;
+}
+
+/**
+ * ENG-36: Grid-Schritte, die nicht gespeichert werden dürfen (leer, 0, negativ, keine Zahl, kleiner als
+ * ein point). Geprüft wird, was der Bot liest (stepFieldsUsed): Fraktal keinen Schritt; SELL ohne Sync den
+ * SELL-Schritt, auch wenn die Oberfläche dieses Feld nur bei BOTH zeigt. Spiegel: worker
+ * `config.invalid_saved_steps` (ohne point) und `config._checked_step`.
+ */
+export function invalidSteps(zone: ZoneSettings, symbolDetails: Record<string, SymbolDetail>): InvalidStep[] {
+  const byLoss = !!zone.step_by_loss;
+  const point = symbolDetails[(zone.symbol ?? '').toUpperCase()]?.point;
+  const pointMin = point && point > 0 ? point : null;
+  const min = byLoss ? 0.01 : pointMin;
+  const fields = stepFieldsUsed(zone.entry_mode === 'fractal' ? 'fractal' : 'grid', zone.order_type, zone.sync_buy_sell !== false);
+  // Wie der Bot: fehlt das Feld (alte Datei), gilt 0,05 bzw. der Grid-Schritt; eine Zahl als Text zählt
+  const gridStep: unknown = zone.grid_step === undefined ? 0.05 : zone.grid_step;
+  const raw = { grid_step: gridStep, sell_grid_step: zone.sell_grid_step === undefined ? gridStep : (zone.sell_grid_step as unknown) };
+  return fields
+    .filter((field) => {
+      const value = typeof raw[field] === 'number' || typeof raw[field] === 'string' ? Number(raw[field]) : NaN;
+      return !(Number.isFinite(value) && value > 0 && value >= (min ?? 0) * (1 - 1e-6));
+    })
+    .map((field) => ({ field, min }));
+}
+
+/** Erstes Setup mit ungültigem Schritt; `setup` = Nummer innerhalb seines Symbols (ab 1) */
+export function firstInvalidStep(
+  zones: ZoneSettings[],
+  symbolDetails: Record<string, SymbolDetail>,
+): (InvalidStep & { zone: ZoneSettings; setup: number }) | null {
+  for (const zone of zones) {
+    const [found] = invalidSteps(zone, symbolDetails);
+    if (found) return { ...found, zone, setup: zones.filter((z) => z.symbol === zone.symbol).indexOf(zone) + 1 };
+  }
+  return null;
 }

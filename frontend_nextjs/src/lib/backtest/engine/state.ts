@@ -48,6 +48,8 @@ export class EngineState {
   readonly openingVolumes = new Map<number, number>();
   /** Zone → Positionszahl bei der letzten Warnung „Höchstzahl erreicht“ */
   readonly limitWarnedZones = new Map<number, number>();
+  /** Zone → gemeldeter Grund eines ungültigen Grid-Schritts (invalid_step_logged) */
+  readonly invalidStepLogged = new Map<number, string>();
   /** Ticket → "tp|sl", für das die Warnung „TP/SL auf der falschen Seite“ schon kam */
   readonly tpslBlockedLogged = new Map<number, string>();
   /** "zone|BUY" → Zeit der letzten Sofort-Einstiegs-Order (30-s-Bremse) */

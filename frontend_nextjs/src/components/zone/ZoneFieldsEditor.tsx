@@ -4,6 +4,7 @@ import { useEffect, useCallback, type ReactNode } from 'react';
 import type { ZoneCardProps } from './types';
 import {
   getSymbolConfig,
+  invalidSteps,
   LOSS_DISTANCE_FIELDS,
   lossToPriceDistance,
   normalizeZoneLots,
@@ -47,6 +48,7 @@ export function ZoneFieldsEditor({ zone, onUpdate, symbolDetails, handleChange, 
   const showSellLabel = zone.order_type === 'SELL';
   const isFractal = zone.entry_mode === 'fractal';
   const symbolConfig = getSymbolConfig(zone.symbol, symbolDetails);
+  const stepErrors = invalidSteps(zone, symbolDetails);
 
   const update = useCallback(
     (field: string, value: unknown) => {
@@ -154,10 +156,12 @@ export function ZoneFieldsEditor({ zone, onUpdate, symbolDetails, handleChange, 
         handleChange={handleChange}
         handleBlur={handleBlur}
         onStepByLoss={handleStepByLoss}
+        stepError={stepErrors.find((x) => x.field === 'grid_step')}
       />
 
       {isBoth && !zone.sync_buy_sell && (
         <ZoneSellFields
+          stepError={stepErrors.find((x) => x.field === 'sell_grid_step')}
           zone={zone}
           update={update}
           symbolConfig={symbolConfig}

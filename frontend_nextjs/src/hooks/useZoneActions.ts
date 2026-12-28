@@ -8,7 +8,8 @@ import { zoneApi } from '@/services/zoneApi';
 import { getApiErrorMessage } from '@/lib/apiError';
 import { insertSetup } from '@/lib/symbolSetups';
 import { toast } from '@/components/ui/animated-toast';
-import { defaultZone, getSymbolConfig, normalizeZoneLots } from '@/utils/zoneHelpers';
+import { defaultZone, getSymbolConfig, invalidSteps, normalizeZoneLots } from '@/utils/zoneHelpers';
+import { invalidStepMessage } from '@/utils/invalidStepMessage';
 import type { ZoneSettings } from '@/store/types';
 import { t } from '@/i18n';
 
@@ -89,6 +90,14 @@ export function useZoneActions(
       const symbolError = getSymbolError(stored.symbol || '');
       if (symbolError) {
         alert(symbolError);
+        return;
+      }
+
+      // ENG-36: ein ungültiger Grid-Schritt wird nicht gespeichert
+      const [badStep] = invalidSteps(stored, useSettingsStore.getState().symbolDetails);
+      if (badStep) {
+        const siblings = (useSettingsStore.getState().settings?.ZONES ?? []).filter((z) => z.symbol === stored.symbol);
+        alert(invalidStepMessage({ ...badStep, zone: stored, setup: siblings.indexOf(stored) + 1 }));
         return;
       }
 
