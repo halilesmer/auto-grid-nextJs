@@ -36,6 +36,11 @@ def safe_account_id(account_id) -> str:
     return cleaned or "unknown"
 
 
+def account_matches(account: dict, account_id) -> bool:
+    """accounts.json kaydı bu numaranın mı? /start gibi id VEYA login ile (id "001002" iken login 1002 saklanır)."""
+    return str(account_id) in (str(account.get("id")), str(account.get("login")))
+
+
 # ══════════════════════════════════════════════════════════
 # 1. HESAP AYARLARI (configs/) — Sadece MT5 Login ID'ye bağlı
 # ══════════════════════════════════════════════════════════
@@ -123,6 +128,18 @@ def get_account_log_dir(account_id: str) -> str:
     return path
 
 
+def root_log_files(account_id: str) -> list[str]:
+    """Ana logs/ klasöründe serbest duran, bu hesaba ait dosyalar (örnek: err_234234.log, err_234234.log.1).
+
+    Numara adın kendi parçası olmalı (`_<numara>.` ya da `_<numara>_`): "1" numaralı hesap parça eşleşmesiyle
+    başkasının met_1001.json, dönüşüm ekiyle de err_1001.log.1 dosyasını alırdı (USR-03)."""
+    own_id = re.compile(rf"(?:^|_){safe_account_id(account_id)}[._]")
+    if not os.path.isdir(LOGS_DIR):
+        return []
+    files = [os.path.join(LOGS_DIR, name) for name in sorted(os.listdir(LOGS_DIR)) if own_id.search(name)]
+    return [path for path in files if os.path.isfile(path)]
+
+
 def migrate_orphan_logs(account_id: str):
     """
     Sadece sistem ilk açıldığında (startup) bir kez çalışır.
@@ -131,18 +148,13 @@ def migrate_orphan_logs(account_id: str):
     """
     safe = safe_account_id(account_id)
     target_dir = get_account_log_dir(safe)
-
-    if os.path.exists(LOGS_DIR):
-        try:
-            for file_name in os.listdir(LOGS_DIR):
-                file_path = os.path.join(LOGS_DIR, file_name)
-                # Sadece dosya olan ve adında hesap ID'si geçenleri hedef al (örnek: err_234234.log)
-                if os.path.isfile(file_path) and safe in file_name:
-                    dest_path = os.path.join(target_dir, file_name)
-                    if not os.path.exists(dest_path):
-                        os.replace(file_path, dest_path)
-        except Exception:
-            pass
+    try:
+        for file_path in root_log_files(safe):
+            dest_path = os.path.join(target_dir, os.path.basename(file_path))
+            if not os.path.exists(dest_path):
+                os.replace(file_path, dest_path)
+    except Exception:
+        pass
 
 
 def get_err_log_path(account_id: str) -> str:

@@ -1,7 +1,9 @@
 import json
 import os
 import glob
-from typing import Optional
+from typing import Any, Optional
+
+from src.utils.atomic_json import atomic_write_json
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CONFIGS_DIR = os.path.join(BASE_DIR, "configs")
@@ -10,15 +12,36 @@ ACCOUNTS_FILE = os.path.join(CONFIGS_DIR, "accounts.json")
 USERS_FILE = os.path.join(CONFIGS_DIR, "users.json")
 
 
+def canonical_login(value: Any) -> Optional[int]:
+    """MT5 girişinin tek biçimi: pozitif tam sayı; geçersizse None.
+
+    MT5 tarafı girişi `int()` ile okur: " 1002", "001002" ve "+1002" aynı hesaptır. Karşılaştırma ve kayıt
+    bu biçimle yapılır. `int()` tek başına yetmez: "10_02" ve ASCII dışı rakamları da kabul eder.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        text = value.strip().removeprefix("+")
+        if not (text.isascii() and text.isdigit() and len(text) <= 32):
+            return None
+        value = int(text)
+    if not isinstance(value, int) or not 0 < value < 2**63:
+        return None
+    return value
+
+
 def _load_accounts() -> list:
-    """accounts.json → list[dict]"""
+    """accounts.json → list[dict]; eski kayıtların `login` değeri tek biçimde döner (geçersizse olduğu gibi)."""
     if not os.path.exists(ACCOUNTS_FILE):
         return []
     with open(ACCOUNTS_FILE, "r", encoding="utf-8") as f:
         data = json.load(f)
-    if isinstance(data, dict):
-        return data.get("accounts", [])
-    return data
+    accounts = data.get("accounts", []) if isinstance(data, dict) else data
+    for account in accounts:
+        login = canonical_login(account.get("login")) if isinstance(account, dict) else None
+        if login is not None:
+            account["login"] = login
+    return accounts
 
 
 def _public_account(account: dict) -> dict:
@@ -32,9 +55,9 @@ def _public_account(account: dict) -> dict:
 
 
 def _save_accounts(accounts: list) -> None:
+    # Atomik: yerinde yazılan dosyayı okuyan erişim denetimi yarım JSON görüyordu (1227-A3.33)
     os.makedirs(CONFIGS_DIR, exist_ok=True)
-    with open(ACCOUNTS_FILE, "w", encoding="utf-8") as f:
-        json.dump({"accounts": accounts}, f, indent=4, ensure_ascii=False)
+    atomic_write_json(ACCOUNTS_FILE, {"accounts": accounts})
 
 
 def _find_settings_file(account_id: str) -> Optional[str]:

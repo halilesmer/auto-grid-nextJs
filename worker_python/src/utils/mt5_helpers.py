@@ -1,3 +1,4 @@
+from src.utils.atomic_json import atomic_write_json
 from src.utils.symbol_distance import distance_unit_of
 import os
 import time
@@ -506,6 +507,19 @@ def _write_cache_file(cache_data: dict, safe_log_fn=print):
         os.replace(temp_file, CACHE_FILE)
     except Exception as e:
         safe_log_fn(f"Cache yazma hatası: {e}")
+
+
+def forget_cached_symbols(account_id: str) -> None:
+    """Hesabın kaydını önbellekten siler (numarayı başka sahip aldı, USR-03); sonraki istek MT5'ten okur. Yazma hatası yükselir.
+
+    Dosyanın zaman damgası korunur: TTL ona bakar, diğer hesapların bayat kayıtları taze sayılmasın."""
+    cache_data = _read_cache_file()
+    if account_id not in cache_data:
+        return
+    stat = os.stat(CACHE_FILE)
+    del cache_data[account_id]
+    atomic_write_json(CACHE_FILE, cache_data)
+    os.utime(CACHE_FILE, ns=(stat.st_atime_ns, stat.st_mtime_ns))
 
 
 def _is_cache_fresh(account_id: str, cache_data: dict) -> bool:

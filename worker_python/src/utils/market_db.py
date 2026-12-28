@@ -1019,6 +1019,13 @@ def note_account_deleted(account_id: str, owner: str | None):
         conn.execute("INSERT OR REPLACE INTO deleted_accounts VALUES (?,?,?)", (account_id, owner or "", int(time.time())))
 
 
+def deleted_account_owner(account_id: str) -> str | None:
+    """Besitzer der gelöschten Kennung ('' = Administrator); None: keine Notiz (nie gelöscht oder vor 1107-A6.3 gelöscht)."""
+    with reading() as conn:
+        row = conn.execute("SELECT owner FROM deleted_accounts WHERE account_id=?", (account_id,)).fetchone()
+    return None if row is None else row["owner"]
+
+
 def claim_account(account_id: str, owner: str | None) -> bool:
     """Ein Konto mit dieser Kennung wurde angelegt. Gehörte das gelöschte Konto einem anderen Besitzer, wird das
     Archiv verworfen (sonst läse der neue Besitzer fremde Trades). Gleicher Besitzer: alles bleibt. True = verworfen."""
@@ -1026,9 +1033,11 @@ def claim_account(account_id: str, owner: str | None) -> bool:
         row = conn.execute("SELECT owner FROM deleted_accounts WHERE account_id=?", (account_id,)).fetchone()
         if row is None:
             return False
-        conn.execute("DELETE FROM deleted_accounts WHERE account_id=?", (account_id,))
+        # Gleicher Besitzer: die Notiz bleibt. Scheitert danach das Speichern des Kontos, wäre sonst der Besitzer unbekannt
+        # und ein anderer bekäme das Archiv. Das nächste Löschen überschreibt sie.
         if row["owner"] == (owner or ""):
             return False
+        conn.execute("DELETE FROM deleted_accounts WHERE account_id=?", (account_id,))
         for table in _ACCOUNT_ARCHIVE_TABLES:
             conn.execute(f"DELETE FROM {table} WHERE account_id=?", (account_id,))
     return True
