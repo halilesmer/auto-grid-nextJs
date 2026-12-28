@@ -2,7 +2,7 @@
  * Kommen Formationsalarme wirklich in den Telegram-Chat (FRM-89, Entwurf 1228-A7)? Reine Funktionen ohne Browser und ohne Store:
  * die Registerkarte Einstellungen › Bildirimler › Telegram und die Bot-Meldung `linked` (Scan-Dienst, `format`) rechnen hiermit.
  */
-import { ALARM_EVENTS, MY_EVENTS, type AlarmRule } from './alarm';
+import { ALARM_EVENTS, ALARM_TFS, MY_EVENTS, type AlarmRule } from './alarm';
 import { parsePersonal, type AlarmPersonal } from './alarmPersonal';
 import { parseRows, type AlarmRows } from './alarmRows';
 import { effectiveRule, favoritesRule, reportsMine, reportsNothing, type RuleSources } from './alarmScope';
@@ -29,14 +29,18 @@ export interface AccountProducts {
   rest: ProductGroup;
   /** Namen aller Produkte, deren Meldungen an Telegram gehen (auch Favoriten) */
   sent: string[];
+  /** Davon die, die auch neue Formationen melden (sonst nur TP und Stop der eigenen Handel) */
+  formation: string[];
 }
 
-/** Eine Zeile meldet nur mit einer Zeiteinheit, einer Stufe und einer Formation; „İşlemdekiler“ braucht davon nichts */
-function reports(rule: AlarmRule, forms: AlarmPersonal['prefs']['forms']): boolean {
-  if (reportsMine(rule)) return true;
+/** Neue Formationen meldet eine Zeile nur mit einer Zeiteinheit, einer Stufe und einer Formation */
+function reportsFormations(rule: AlarmRule, forms: AlarmPersonal['prefs']['forms']): boolean {
   const stage = ALARM_EVENTS.some((e) => !(MY_EVENTS as readonly string[]).includes(e) && rule.events[e]);
-  return stage && forms.length > 0 && !reportsNothing(rule);
+  return stage && forms.length > 0 && ALARM_TFS.some((tf) => rule.tfs[tf]);
 }
+
+/** „İşlemdekiler“ (TP und Stop eigener Handel) braucht davon nichts */
+const reports = (rule: AlarmRule, forms: AlarmPersonal['prefs']['forms']): boolean => reportsMine(rule) || reportsFormations(rule, forms);
 
 const ruleSources = (personal: AlarmPersonal, rows: AlarmRows, accountId: string, favorites: readonly string[]): RuleSources => ({
   accountId,
@@ -49,17 +53,45 @@ const ruleSources = (personal: AlarmPersonal, rows: AlarmRows, accountId: string
 
 const ownSymbols = (rows: AlarmRows, accountId: string) => rows.enabled.filter((x) => x.startsWith(`${accountId}|`)).map((x) => x.slice(accountId.length + 1));
 
-export function accountProducts(personal: AlarmPersonal, rows: AlarmRows, accountId: string, favorites: readonly string[]): AccountProducts {
+/** Höchstzahl Produkte je Benutzer, die der Worker sucht (`MAX_PRODUCTS_DEFAULT` in formation_alarm.py); der Browser kennt keine andere */
+export const PRODUCT_LIMIT = 50;
+
+/**
+ * Die Produkte, die der Worker wirklich sucht: Paare (Konto, Produkt) in seiner Reihenfolge (Konten sortiert; je Konto die eigenen
+ * Zeilen, dann die übrigen Favoriten), nach `limit` abgeschnitten.
+ */
+function scannedProducts(rows: AlarmRows, accounts: readonly ListAccount[], limit: number): Map<string, ReadonlySet<string>> {
+  const out = new Map<string, ReadonlySet<string>>();
+  let left = limit;
+  for (const { id, favorites } of [...accounts].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+    const own = ownSymbols(rows, id).sort();
+    const favs = rows.favoritesEnabled.includes(id) ? [...new Set(favorites ?? [])].filter((s) => !own.includes(s)).sort() : [];
+    const taken = [...own, ...favs].slice(0, left);
+    left -= taken.length;
+    out.set(id, new Set(taken));
+  }
+  return out;
+}
+
+/** `scanned`: nur diese Produkte können etwas in den Chat schicken */
+export function accountProducts(personal: AlarmPersonal, rows: AlarmRows, accountId: string, favorites: readonly string[], scanned?: ReadonlySet<string>): AccountProducts {
   const own = ownSymbols(rows, accountId);
   const src = ruleSources(personal, rows, accountId, favorites);
   const all = [...new Set([...own, ...(src.favoritesEnabled ? favorites : [])])];
   const group = (): ProductGroup => ({ favorites: 0, symbols: [] });
-  const out: AccountProducts = { all, armed: group(), telegram: group(), rest: group(), sent: [] };
+  const out: AccountProducts = { all, armed: group(), telegram: group(), rest: group(), sent: [], formation: [] };
   for (const symbol of all) {
     const rule = effectiveRule(symbol, src);
     if (!rule || !reports(rule, personal.prefs.forms)) continue;
-    if (rule.telegram) out.sent.push(symbol);
-    for (const target of [out.armed, rule.telegram ? out.telegram : out.rest]) {
+    const sends = rule.telegram && (scanned?.has(symbol) ?? true);
+    if (sends) {
+      out.sent.push(symbol);
+      if (reportsFormations(rule, personal.prefs.forms)) out.formation.push(symbol);
+    }
+    let chat: ProductGroup | null = out.rest;
+    // Angehakt, aber hinter der Grenze: weder „geht in den Chat“ noch „nur in der App“
+    if (rule.telegram) chat = sends ? out.telegram : null;
+    for (const target of chat ? [out.armed, chat] : [out.armed]) {
       if (own.includes(symbol)) target.symbols.push(symbol);
       else target.favorites += 1;
     }
@@ -77,9 +109,10 @@ export interface ListAccount {
 }
 
 /** Konten, aus denen gerade etwas in den Chat gehen kann: die eine Rechnung für Liste und Bot */
-function sendingAccounts(personal: AlarmPersonal, rows: AlarmRows, accounts: readonly ListAccount[]) {
+function sendingAccounts(personal: AlarmPersonal, rows: AlarmRows, accounts: readonly ListAccount[], limit: number) {
   if (!personal.active) return [];
-  return accounts.map((account) => ({ account, products: accountProducts(personal, rows, account.id, account.favorites ?? []) })).filter((x) => x.products.sent.length > 0);
+  const scanned = scannedProducts(rows, accounts, limit);
+  return accounts.map((account) => ({ account, products: accountProducts(personal, rows, account.id, account.favorites ?? [], scanned.get(account.id)) })).filter((x) => x.products.sent.length > 0);
 }
 
 /** Könnten ungelesene Favoriten dieses Kontos doch in den Chat gehen? Nur über die Zeile „Favoriler“ */
@@ -101,6 +134,7 @@ export interface TelegramListInput {
   accountId: string | null;
   personal: AlarmPersonal;
   rows: AlarmRows;
+  limit?: number;
 }
 
 export type ProductReason = 'off' | 'dead' | 'emptyFavorites' | 'favoritesOff' | 'noProduct';
@@ -118,7 +152,7 @@ export type TelegramList =
   | { kind: 'todo'; step: 'account'; ticked: boolean }
   | { kind: 'todo'; step: 'product'; reason: ProductReason; dead: DeadReason | null; rows: ProductGroup; favoriteCount: number; ticked: boolean }
   | { kind: 'todo'; step: 'tick'; armed: ProductGroup; ticked: boolean }
-  | { kind: 'done'; sent: AccountGroup[]; rest: AccountGroup | null };
+  | { kind: 'done'; sent: AccountGroup[]; rest: AccountGroup | null; mineOnly: boolean };
 
 function deadReason(products: AccountProducts, personal: AlarmPersonal, src: RuleSources): DeadReason {
   if (personal.prefs.forms.length === 0) return 'forms';
@@ -139,10 +173,10 @@ export function telegramList(input: TelegramListInput): TelegramList {
   const named = (account: ListAccount, group: ProductGroup): AccountGroup => ({ name: accounts.length > 1 ? (account.name ?? null) : null, ...group });
   const alarm = accounts.find((a) => a.id === accountId);
   // Sendet irgendein Konto, ist die Liste fertig; „nur in der App“ nennt allein das Alarmkonto
-  const sending = sendingAccounts(personal, rows, accounts);
+  const sending = sendingAccounts(personal, rows, accounts, input.limit ?? PRODUCT_LIMIT);
   if (sending.length > 0) {
     const rest = alarm ? accountProducts(personal, rows, alarm.id, alarm.favorites ?? []).rest : null;
-    return { kind: 'done', sent: sending.map((x) => named(x.account, x.products.telegram)), rest: alarm && rest && count(rest) > 0 ? named(alarm, rest) : null };
+    return { kind: 'done', sent: sending.map((x) => named(x.account, x.products.telegram)), rest: alarm && rest && count(rest) > 0 ? named(alarm, rest) : null, mineOnly: sending.every((x) => x.products.formation.length === 0) };
   }
   if (accounts.some((a) => mightSend(personal, rows, a))) return { kind: 'unknown' };
   const ticked = hasTick(personal, rows, accountId);
@@ -177,10 +211,14 @@ export function telegramList(input: TelegramListInput): TelegramList {
 
 /** „Telegram’ı aç“ (1228-A7.1.2): Häkchen in allen Zeilen des Kontos mit Alarm; nichts wird abgewählt */
 export function enableTelegram(personal: AlarmPersonal, rows: AlarmRows, accountId: string): { personal: AlarmPersonal; rows: AlarmRows } {
-  const favoritesOn = rows.favoritesEnabled.includes(accountId);
+  const favorites = favoritesRule(personal.prefs);
+  const favoritesOn = rows.favoritesEnabled.includes(accountId) && reports(favorites, personal.prefs.forms);
   const next = favoritesOn ? { ...personal, prefs: { ...personal.prefs, telegram: true } } : personal;
   const rules = { ...rows.rules };
-  for (const key of rows.enabled.filter((x) => x.startsWith(`${accountId}|`))) rules[key] = { ...(rules[key] ?? favoritesRule(personal.prefs)), telegram: true };
+  for (const key of rows.enabled.filter((x) => x.startsWith(`${accountId}|`))) {
+    const rule = rules[key] ?? favorites;
+    if (reports(rule, personal.prefs.forms)) rules[key] = { ...rule, telegram: true };
+  }
   return { personal: next, rows: { ...rows, rules } };
 }
 
@@ -192,10 +230,11 @@ export interface TelegramState {
   limit?: number;
 }
 
-/** Wie viele Produkte (Namen ohne Doppelte, alle Konten) ihre Meldungen in den Chat schicken */
-export function telegramProductCount(state: TelegramState): number {
+/** Wie viele Produkte (Namen ohne Doppelte, alle Konten) ihre Meldungen in den Chat schicken, und ob nur TP und Stop */
+export function telegramSummary(state: TelegramState): { count: number; mineOnly: boolean } {
   const personal = parsePersonal(state.prefs.formation_alarm);
   const rows = parseRows(state.prefs.formation_alarm_rows);
-  const symbols = new Set(sendingAccounts(personal, rows, state.accounts).flatMap((x) => x.products.sent));
-  return Math.min(symbols.size, state.limit ?? Number.POSITIVE_INFINITY);
+  const sending = sendingAccounts(personal, rows, state.accounts, state.limit ?? PRODUCT_LIMIT);
+  const symbols = new Set(sending.flatMap((x) => x.products.sent));
+  return { count: symbols.size, mineOnly: symbols.size > 0 && sending.every((x) => x.products.formation.length === 0) };
 }

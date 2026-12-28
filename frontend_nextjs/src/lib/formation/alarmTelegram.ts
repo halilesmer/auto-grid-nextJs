@@ -8,7 +8,7 @@ import { DEFAULT_LOCALE, isLocale, type Locale } from '@/i18n/config';
 import { translate, type MessageKey } from '@/i18n/translate';
 import { eventName, hitKey, MY_EVENTS, type AlarmEvent, type AlarmNotice } from './alarm';
 import type { ScanFormation, ScanHit } from './scan';
-import { telegramProductCount, type TelegramState } from './telegramReady';
+import { telegramSummary, type TelegramState } from './telegramReady';
 
 export type TelegramKind = 'notice' | 'many' | 'outage_stopped' | 'outage_resumed' | 'test' | 'linked' | 'unlinked' | 'help';
 
@@ -180,8 +180,9 @@ export function formatTelegram(job: TelegramJob): TelegramMessage {
     }
     case 'linked': {
       if (!job.state) return { text: t('formation.alarm.telegram.linked'), button: null };
-      const count = telegramProductCount(job.state);
-      return { text: count > 0 ? t('formation.alarm.telegram.linked.ready', { count }) : t('formation.alarm.telegram.linked.none'), button: null };
+      const { count, mineOnly } = telegramSummary(job.state);
+      if (count === 0) return { text: t('formation.alarm.telegram.linked.none'), button: null };
+      return { text: t(mineOnly ? 'formation.alarm.telegram.linked.mine' : 'formation.alarm.telegram.linked.ready', { count }), button: null };
     }
     case 'test':
     case 'unlinked':

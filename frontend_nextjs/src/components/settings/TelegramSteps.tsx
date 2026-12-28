@@ -180,7 +180,7 @@ export default function TelegramSteps() {
         </span>
         <p className="text-[13px]">
           {t('sdlg.tg.sent', { list: namesByAccount(list.sent) })} {rest ? `${t('sdlg.tg.rest', { list: rest })} ` : ''}
-          {t('sdlg.tg.later')}
+          {t(list.mineOnly ? 'sdlg.tg.later.mine' : 'sdlg.tg.later')}
         </p>
         {tableButton(false)}
       </div>

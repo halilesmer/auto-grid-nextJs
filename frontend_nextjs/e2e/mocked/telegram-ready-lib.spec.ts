@@ -4,9 +4,9 @@
 import { expect, test } from '@playwright/test';
 import { ALL_TFS, NO_EVENTS, type AlarmRule } from '../../src/lib/formation/alarm';
 import { DEFAULT_PERSONAL, type AlarmPersonal } from '../../src/lib/formation/alarmPersonal';
-import { DEFAULT_ROWS, parseRows, type AlarmRows } from '../../src/lib/formation/alarmRows';
+import { DEFAULT_ROWS, parseRows, rowsValue, type AlarmRows } from '../../src/lib/formation/alarmRows';
 import { formatTelegram } from '../../src/lib/formation/alarmTelegram';
-import { enableTelegram, telegramList, telegramListAccount, telegramProductCount, type TelegramListInput } from '../../src/lib/formation/telegramReady';
+import { enableTelegram, telegramList, telegramListAccount, telegramSummary, type TelegramListInput } from '../../src/lib/formation/telegramReady';
 
 const frm = (name: string, body: () => void) => test(name, { tag: '@FRM-89' }, body);
 
@@ -99,7 +99,7 @@ frm('Zwei Konten, nur das zweite sendet: die Liste sagt „an“ und der Bot zä
     expect(list).toMatchObject({ kind: 'done', sent: [{ name: 'Zwei', symbols: ['XAUUSD'] }] });
     expect(list).toMatchObject({ rest: accountId ? { name: 'Eins', symbols: ['EURUSD'] } : null });
   }
-  expect(telegramProductCount(state({ formation_alarm: {}, formation_alarm_rows: alarmRows }, two))).toBe(1);
+  expect(telegramCount(state({ formation_alarm: {}, formation_alarm_rows: alarmRows }, two))).toBe(1);
 });
 
 frm('Ungelesene Favoriten eines anderen Kontos: „unbekannt“ nur, wenn sie das Ergebnis ändern könnten', () => {
@@ -112,6 +112,7 @@ frm('Ungelesene Favoriten eines anderen Kontos: „unbekannt“ nur, wenn sie da
   expect(step({ accounts: unread, rows: sends, personal: personal({ telegram: true }) })).toBe('done');
 });
 
+const telegramCount = (s: Parameters<typeof telegramSummary>[0]) => telegramSummary(s).count;
 const state = (prefs: Record<string, unknown>, accounts: { id: string; favorites: string[] }[], limit?: number) => ({ prefs, accounts, limit });
 
 frm('Bot: Zahl der Produkte über alle Konten, ohne Doppelte; ohne Telegram oder mit Hauptschalter aus null', () => {
@@ -121,11 +122,11 @@ frm('Bot: Zahl der Produkte über alle Konten, ohne Doppelte; ohne Telegram oder
     { id: '2', favorites: ['XAUUSD', 'US500'] },
   ];
   const prefs = { formation_alarm: { telegram: true }, formation_alarm_rows: alarmRows };
-  expect(telegramProductCount(state(prefs, accounts))).toBe(3);
-  expect(telegramProductCount(state(prefs, accounts, 2))).toBe(2);
-  expect(telegramProductCount(state({ formation_alarm: {}, formation_alarm_rows: alarmRows }, accounts))).toBe(0);
-  expect(telegramProductCount(state({ formation_alarm: { telegram: true, active: false }, formation_alarm_rows: alarmRows }, accounts))).toBe(0);
-  expect(telegramProductCount(state({}, accounts))).toBe(0);
+  expect(telegramCount(state(prefs, accounts))).toBe(3);
+  expect(telegramCount(state(prefs, accounts, 2))).toBe(2);
+  expect(telegramCount(state({ formation_alarm: {}, formation_alarm_rows: alarmRows }, accounts))).toBe(0);
+  expect(telegramCount(state({ formation_alarm: { telegram: true, active: false }, formation_alarm_rows: alarmRows }, accounts))).toBe(0);
+  expect(telegramCount(state({}, accounts))).toBe(0);
 });
 
 frm('Bot-Meldung: ohne Stand verspricht sie nichts, sonst „kein Produkt“ oder die Zahl', () => {
@@ -134,4 +135,42 @@ frm('Bot-Meldung: ohne Stand verspricht sie nichts, sonst „kein Produkt“ ode
   expect(text({ state: state({}, []) })).toContain('Henüz bu sohbete giden ürün yok.');
   const prefs = { formation_alarm: { telegram: true }, formation_alarm_rows: { '1': { fav: true, rows: {} } } };
   expect(text({ state: state(prefs, [{ id: '1', favorites: ['A', 'B', 'C'] }]) })).toContain('3 ürünün alarmı bu sohbete gelecek.');
+});
+
+frm('Produktgrenze des Workers: dieselbe Reihenfolge (Konto, eigene Zeilen, Favoriten); was dahinter liegt, geht nicht in den Chat', () => {
+  const stored = rows({ enabled: ['2|AAA', '1|ZZZ'], rules: { '2|AAA': rule({ telegram: true }), '1|ZZZ': rule({ telegram: true }) }, favoritesEnabled: ['1'] });
+  const accounts = [
+    { id: '2', name: 'Zwei', favorites: [] },
+    { id: '1', name: 'Eins', favorites: ['BBB', 'AAA', 'ZZZ'] },
+  ];
+  // Reihenfolge: 1|ZZZ, 1|AAA, 1|BBB, 2|AAA
+  expect(telegramList(input({ accounts, rows: stored, personal: personal({ telegram: true }), limit: 2 }))).toMatchObject({
+    kind: 'done',
+    sent: [{ name: 'Eins', favorites: 1, symbols: ['ZZZ'] }],
+  });
+  const second = rows({ enabled: ['1|ZZZ', '2|AAA'], rules: { '1|ZZZ': rule(), '2|AAA': rule({ telegram: true }) } });
+  expect(step({ accounts: two, accountId: '2', rows: second, limit: 1 })).toBe('tick');
+  const prefs = { formation_alarm: { telegram: true }, formation_alarm_rows: { '1': { fav: true, rows: { ZZZ: 6 + 512 } } } };
+  expect(telegramSummary(state(prefs, [{ id: '1', favorites: ['AAA', 'BBB'] }], 2)).count).toBe(2);
+});
+
+frm('Nur „İşlemdekiler“: die Liste und der Bot versprechen nur TP- und Stop-Meldungen', () => {
+  const mine = rule({ events: { ...NO_EVENTS, myTp1: true }, telegram: true });
+  const only = rows({ enabled: ['1|XAUUSD'], rules: { '1|XAUUSD': mine } });
+  expect(telegramList(input({ rows: only }))).toMatchObject({ kind: 'done', mineOnly: true });
+  const mixed = rows({ enabled: ['1|XAUUSD', '1|US500'], rules: { '1|XAUUSD': mine, '1|US500': rule({ telegram: true }) } });
+  expect(telegramList(input({ rows: mixed }))).toMatchObject({ kind: 'done', mineOnly: false });
+  const prefs = { formation_alarm_rows: rowsValue(only) };
+  const text = formatTelegram({ kind: 'linked', locale: 'tr', state: state(prefs, [{ id: '1', favorites: [] }]) }).text;
+  expect(text).toContain('yalnız girdiğin işlemlerin TP ve Stop mesajları');
+});
+
+frm('„Telegram’ı aç“ lässt Zeilen ohne Meldung, wie sie sind', () => {
+  const silent = rule({ events: { ...NO_EVENTS } });
+  const before = rows({ favoritesEnabled: ['1'], enabled: ['1|XAUUSD', '1|US500'], rules: { '1|US500': silent } });
+  const next = enableTelegram(personal(), before, '1');
+  expect(next.rows.rules['1|XAUUSD'].telegram).toBe(true);
+  expect(next.rows.rules['1|US500'].telegram).toBe(false);
+  const off = enableTelegram(personal({ forms: [] }), rows({ favoritesEnabled: ['1'] }), '1');
+  expect(off.personal.prefs.telegram).toBe(false);
 });

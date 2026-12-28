@@ -135,16 +135,28 @@ Done when: a unit test shows one scan for two users with different accounts on t
 | Deviation from the design | "Hesap ekle" opens the account form above the Telegram tab. The animation on the design page opens the section "MT5 hesapları" first. |
 | One function | `frontend_nextjs/src/lib/formation/telegramReady.ts`: the tab and the scan service (`format`, kind `linked`) use it. |
 
+Corrected after the review (each with a test):
+
+| Finding | Correction |
+|---|---|
+| A later failed read of the settings left old values in memory | The list promises nothing when the settings are not `ready` |
+| The product limit of the worker was not applied | The same order and cut as the worker, on (account, product) pairs. A product after the limit does not count as sent |
+| A row with only "İşlemdekiler" | It can send, but the text names only the TP and stop messages of entered trades (tab and bot) |
+| "Telegram'ı aç" also ticked silent rows | It ticks only rows that report. The hint says that the favorites row is shared by all accounts |
+| The bell is locked in the past view of the chart | The button "Alarm tablosunu aç" is off and its hint says why |
+| The selected account was deleted on another device | The list reads the favorites of the alarm account itself (no endless loading) |
+| The toast "arrives in Telegram" with the main switch or the scan off | It makes no promise then |
+
 Known limits:
 
-- The list does not apply the limit of 50 products of the worker. A user with more rows can see a product as "sent" that the worker does not scan.
-- A row that only has the stage "İşlemdekiler" counts as a row that reports. It sends a message only when the user has an entered trade.
-- The favorites row is shared by all accounts (`prefs.telegram`). "Telegram'ı aç" for one account with that row also turns it on for the favorites of the other accounts.
+- The browser does not know `FORMATION_ALARM_MAX_PRODUCTS`. It uses the default 50 (`PRODUCT_LIMIT`). The bot uses the value of the worker.
+- The favorites row is shared by all accounts (`prefs.telegram`). This is the present data layout.
 
 ## Verification
 
 - The design page was rendered for each path: 10 paths, 6 further states, widths 1280, 720 and 375 px, no error.
 - The texts "today" on the page agree with the i18n files.
+- Step 1: unit (pytest), library and mocked e2e tests for each state (`telegram-ready*.spec.ts`), screenshots light and dark at desktop width and 375 px against the design.
 - Not verified: the behavior with a real new user key, and the present scan time on the VPS.
 
 ## Open points

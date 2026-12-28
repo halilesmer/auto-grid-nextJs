@@ -178,6 +178,18 @@ test.describe('FRM-89 Telegram-Schrittliste', () => {
     await expect(page.getByTestId('telegram-ready')).toContainText(`${msg('sdlg.tg.group.favorites', { count: 1 })} (E2E Live)`);
   });
 
+  test('Gewähltes Konto anderswo gelöscht: die Liste bleibt nicht beim Laden hängen', TAG, async ({ page, worker, dashboard }) => {
+    seed(worker, { single: false });
+    await dashboard.open(LIVE_ID);
+    worker.state.accounts = worker.state.accounts.filter((a) => String(a.login) !== LIVE_ID);
+    await page.getByTestId('settings-open').click();
+    await page.getByTestId('settings-nav-accounts').click();
+    await expect(page.getByTestId('settings-dialog').getByText('E2E Live')).toHaveCount(0);
+    await page.getByTestId('settings-nav-notifications').click();
+    await page.getByTestId('settings-tab-telegram').click();
+    await expectStep(page, 2);
+  });
+
   test('Suche auf dem Server aus: kurze Warnung statt der Liste', TAG, async ({ page, worker }) => {
     seed(worker, { rows: { [DEMO_ID]: { rows: { XAUUSD: ROW_TG } } } });
     worker.alarm.enabled = false;
