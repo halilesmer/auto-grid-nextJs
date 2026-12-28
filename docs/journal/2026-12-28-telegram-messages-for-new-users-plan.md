@@ -1,0 +1,141 @@
+---
+date: 2026-12-28
+author: Claude
+type: plan
+status: open
+pr: []
+features: [FRM-81, FRM-82, FRM-83, FRM-89, FRM-90, FRM-91]
+areas: [worker, frontend, tests]
+---
+
+# Plan: Telegram messages arrive for new users
+
+## Request
+
+1. The project owner asked how Telegram messages reach a new user, and if the user can solve it in the settings (1228-A7).
+2. He asked for one scan for each product. All users who want the product get the result at the same time (1228-A7.4).
+
+The project owner approved the complete design on 2026-12-28. Design page: `https://claude.ai/artifact/AjmL7UWCcTukts19PSR9ib`.
+
+## Cause
+
+A new user links Telegram, and the bot says that alarms will arrive. No message arrives, and no text tells the reason.
+
+| Fact | Where |
+|---|---|
+| The Telegram tick is off in each row at the start. | `alarmPersonal.ts` (`DEFAULT_PERSONAL`) |
+| The row "Favoriler" is off at the start, and the favorites list of a new user is empty. | `alarmStore.ts`, `favorites.py` (`_read`) |
+| The tab "Telegram" shows only "Bağlı". It does not examine the alarm rows. | `TelegramTab.tsx` |
+| The bot does not answer an invalid code, a chat of a different user or an unknown chat. This is intentional (no data leak). | `telegram_bot.py` (`handle_update`) |
+| The scan is shared only between users of the same MT5 account. The group key is account, product and settings key. | `formation_alarm.py` (`run_once`) |
+| The candles are stored by broker server and product, not by account. | `market_db.py` |
+
+## Decisions
+
+| Code | Decision | By |
+|---|---|---|
+| 1228-A7.1.1 = B | After the link, the tab shows a list with three steps: MT5 account, product with an alarm, Telegram tick. Only the next missing step has a button. When the three steps are done, the list becomes one line "Mesajlar açık". | project owner |
+| 1228-A7.1.2 | "Telegram'ı aç" sets the tick in all rows of the account that have an alarm. | proposal, approved |
+| 1228-A7.1.3 | An account that the user selects in the list is only for the alarm. The selected account of the app does not change. | proposal, approved |
+| 1228-A7.1.4 | When the user turns on the favorites alarm in the list, the browser does not ask for the notification permission. The bell menu asks as before. | proposal, approved |
+| 1228-A7.1.5 | "Alarm tablosunu aç" closes the settings and opens the bell window on its settings tab. | proposal, approved |
+| 1228-A7.2 | The bot answers in three cases (see step 2). | proposal, approved |
+| 1228-A7.3 | Old texts that say "only while the app is open" change with the Telegram tick of the row. | proposal, approved |
+| 1228-A7.4 | One scan for each broker server, product and settings key. Each user who wants the product gets the result. | project owner |
+
+Rejected for 1228-A7.1.1: A (one warning line; a user without an account does not find the solution) and C (the tick turns on automatically; it helps only when an alarm is already on, and it overwrites stored ticks).
+
+## Steps
+
+Each step runs in its own session and ends with its own PR. The order is fixed: steps 1 and 2 change the same files.
+
+| Step | PR content | Catalog | Session |
+|---|---|---|---|
+| P | This plan entry | — | coordinator |
+| 1 | List in the Telegram tab, corrected texts | FRM-89 | Sonnet/medium |
+| 2 | Answers of the bot, `/security-review` | FRM-90 | Sonnet/medium |
+| 3 | Measurement, then the shared scan, `/security-review` | FRM-91 | Sonnet/medium |
+
+If a catalog number is used by other work first, the PR takes the next free number.
+
+### Step 1 · List in the Telegram tab and texts (1228-A7.1, 1228-A7.3)
+
+- [ ] One pure function decides the state (`frontend_nextjs/src/lib/formation/`). The browser and the scan service (`format`, kind `linked`) use the same function. "Mesajlar açık" appears only when a message can really go out.
+- [ ] States of step 1 of the list: no account ("Hesap ekle"); more than one account and none selected (one button for each account); done (account name).
+- [ ] States of step 2, the first match applies: main switch off ("Alarmı aç"); no stage, timeframe or formation selected ("Alarm tablosunu aç"); favorites row on with an empty list ("Ürün ekle"); favorites exist but the row is off ("Favorilerin alarmını aç"); no product ("Ürün ekle" with the search in the tab).
+- [ ] State of step 3: no row goes to Telegram ("Telegram'ı aç"). Stored ticks stay as they are.
+- [ ] Done: one line with the products. If only a part of the rows goes to Telegram, the line says which part. This is not a warning.
+- [ ] Worker scan off: the warning of the tab "Formasyon alarmı" in a short form. Settings not readable: "Yeniden dene", never "Mesajlar açık".
+- [ ] Texts: the two alarm toasts (with and without the Telegram tick), the hints `formation.alarm.menu.hint` and `formation.alarm.favorites.hint`, and the bot message `formation.alarm.telegram.linked` (no product, or the number of products). If the state is not readable, the bot message makes no promise.
+- [ ] tr/en/de, a `hint` for each button, an entry in the settings search index.
+
+Removed: only the old sentences in these texts.
+
+Not changed: the link flow (link, QR code, countdown, new code), the states "not set up", "not linked" and "blocked", the test message, "Bağlantıyı kaldır" with its confirmation, the alarm table, the locked Telegram column, the bell, the tab "Formasyon alarmı".
+
+Done when: `precheck.sh` passes, the e2e test covers each state, and the page agrees with the design at desktop width and 375 px, light and dark.
+
+### Step 2 · Answers of the bot (1228-A7.2)
+
+| Case | Answer (Turkish text on the design page) |
+|---|---|
+| Code expired, used or unknown | The same answer for the three cases, so that nobody learns if a code existed |
+| Message without a link | How to link the chat |
+| The chat belongs to a different ChartFo user | First `/stop`, then open the link again |
+
+- The language comes from `language_code` of the Telegram message (tr/en/de, all others en).
+- Max. one answer in one minute for each chat. The memory for this limit has a maximum size. Groups and channels stay ignored.
+
+Done when: the unit tests cover the three cases, the limit and the languages; `/security-review` is clean.
+
+### Step 3 · Shared scan (1228-A7.4)
+
+1. Measure the time of one turn on the VPS again. The last value is from 2026-12-22 (14 products, 117.8 s), before PR 903.
+2. Change the group key to broker server, product and settings key. The caches for the candles and the clock use the server.
+3. If the terminal of one account does not answer, read with the next account of the group on the same server.
+4. Different trend or rule settings: read the candles once, calculate again.
+5. A shared read can use the terminal of an account of a different user. Only candles leave this read. The account of the read does not appear in a message, a route or the history.
+
+| Stays separate for each user | Reason |
+|---|---|
+| Memory, history, evaluation, stages, timeframes, channels | The scope stays account and product |
+| Access check at each scan, only with own accounts | No user sees an account or a product list of a different user |
+| Limit of 50 products for each user | Decision 1219-A1.7 |
+| Outage message | It counts only when all accounts of the group fail |
+
+Messages go out together at the end of the turn, as today (`release_held`).
+
+#### Many different settings (question of the project owner, 2026-12-28)
+
+The settings are stored for each user on the worker (`analysis_trend`, `formation_rules`). The settings key makes the groups: users with equal settings share one result, and each result goes only to the users of its group.
+
+The limit is the calculation time. Estimate with the values from 2026-12-22 (8.4 s for a full scan, 3.7 s for a calculation, one service, 14 common products, one broker server):
+
+| Different settings | Time of one turn |
+|---|---|
+| 1 | 118 s |
+| 5 | 325 s |
+| 16 | 895 s (limit: 900 s, one M15 candle) |
+| 100 | 5250 s (does not fit) |
+
+Do these steps in step 3:
+
+1. Measure the calculation time for each setting separately from the candle read. Measure the trend part and the rule part separately.
+2. Make sure that the settings key contains only values that change the result. Two users with the same effective settings must get the same key.
+3. Calculate the groups with the most users first. When a turn is longer than one M15 candle, the messages come late, but they are not lost.
+4. Write the measured maximum number of different settings into this entry. If the maximum is less than 50, propose a faster calculation (for example: the trend part once for each trend setting) before the merge. The project owner decides.
+
+Done when: a unit test shows one scan for two users with different accounts on the same server; a test shows two scans for two servers; a user with other settings gets the result of the own settings; a test with many different settings shows one candle read for each product and one calculation for each settings key; the golden test is unchanged; `/security-review` is clean; the turn time on the VPS is measured before and after.
+
+## Verification
+
+- The design page was rendered for each path: 10 paths, 6 further states, widths 1280, 720 and 375 px, no error.
+- The texts "today" on the page agree with the i18n files.
+- Not verified: the behavior with a real new user key, and the present scan time on the VPS.
+
+## Open points
+
+- [ ] Step 1
+- [ ] Step 2
+- [ ] Step 3
+- [ ] Live check with a new user key after step 1 (project owner)
