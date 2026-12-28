@@ -8,25 +8,32 @@ from fastapi import APIRouter, Depends, HTTPException
 from src.api.access import account_access
 from src.api.helpers import _load_accounts
 from src.api.models import FavoritesModel
+from src.utils.atomic_json import UnreadableFile, read_json_for_write
 from src.utils.paths import get_favorites_path
 
 router = APIRouter(tags=["Favorites"])
 
 
 def _read(account_id: str) -> list[str]:
+    """Dosya yoksa boş liste. Var ama okunamıyorsa `UnreadableFile`: alarm taraması boş liste sanıp hafızayı silmesin."""
     try:
-        with open(get_favorites_path(account_id), "r", encoding="utf-8") as f:
-            return FavoritesModel(**json.load(f)).symbols
+        data = read_json_for_write(get_favorites_path(account_id))
     except FileNotFoundError:
         return []
-    except Exception as exc:  # noqa: BLE001  (bozuk dosya boş liste sayılır, bir sonraki PUT onarır)
-        print(f"⚠️ [FAVORITES] Dosya okunamadı, boş liste dönüyor: {exc}")
-        return []
+    try:
+        return FavoritesModel(**data).symbols
+    except Exception as exc:  # noqa: BLE001  (JSON geçerli ama yapı yanlış)
+        raise UnreadableFile(type(exc).__name__) from exc
 
 
 @router.get("/favorites/{account_id}", dependencies=[Depends(account_access)])
 async def get_favorites(account_id: str):
-    return {"status": "success", "account_id": account_id, "symbols": _read(account_id)}
+    try:
+        symbols = await asyncio.to_thread(_read, account_id)
+    except UnreadableFile as exc:  # arayüz için bozuk dosya boş liste sayılır, bir sonraki PUT onarır
+        print(f"⚠️ [FAVORITES] Dosya okunamadı, boş liste dönüyor: {exc}")
+        symbols = []
+    return {"status": "success", "account_id": account_id, "symbols": symbols}
 
 
 @router.put("/favorites/{account_id}", dependencies=[Depends(account_access)])
