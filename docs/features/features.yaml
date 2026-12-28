@@ -1281,6 +1281,15 @@ kategorien:
         pruefung:
           - Nach dem Update auf dem VPS den Bot laufen lassen und GET /api/bot/<Konto>/turns mit einem Zeitfenster der letzten Minuten aufrufen.
         erwartet: Etwa alle 2 Sekunden eine Tur (kind t, dur um 2100 ms); fremde Konten liefern 404.
+
+      - id: ENG-36
+        titel: Ungültiger Grid-Schritt setzt keine Orders
+        beschreibung: "Ein Grid-Schritt, der leer, 0, negativ, keine Zahl oder kleiner als ein point des Symbols ist (im Betrags-Modus: Betrag ≤ 0), wird nicht gespeichert: Die Oberfläche zeigt den Fehler unter dem Feld und speichert weder das Setup noch alles; der Worker lehnt die Anfrage mit 422 ab (Symbol, Setup, Feld), aber nur bei einem neuen oder geänderten ungültigen Wert, damit ein alter Wert in der Datei andere Setups nicht sperrt. Liegt er trotzdem in der Datei, überspringt der Bot (und der Nachbau im Browser) das Setup, loggt den Grund einmal und lässt offene Positionen und Pending Orders wie bei jeder ungültigen Konfiguration. Geprüft wird, was der Bot liest: Fraktal-Setups keinen Schritt, SELL und BOTH ohne Sync den SELL-Schritt, sonst den Grid-Schritt."
+        code: [worker_python/src/core/grid_execution/config.py, worker_python/src/core/grid_execution/handler.py, worker_python/src/api/settings.py, frontend_nextjs/src/utils/zoneHelpers.ts, frontend_nextjs/src/lib/backtest/engine/config.ts]
+        tiers: [unit, api, e2e]
+        pruefung:
+          - DEMO-Konto, Setup öffnen, Grid-Schritt leeren und speichern.
+        erwartet: Fehlertext unter dem Feld, nichts wird gespeichert.
   # ---------------------------------------------------------------------------
   - id: MET
     titel: Live-Daten & Diagramm

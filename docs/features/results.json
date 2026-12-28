@@ -1121,6 +1121,23 @@
       "tests": 21
     }
   },
+  "ENG-36": {
+    "api": {
+      "datum": "2026-12-28",
+      "status": "passed",
+      "tests": 19
+    },
+    "e2e": {
+      "datum": "2026-12-28",
+      "status": "passed",
+      "tests": 15
+    },
+    "unit": {
+      "datum": "2026-12-28",
+      "status": "passed",
+      "tests": 19
+    }
+  },
   "FRM-01": {
     "e2e": {
       "datum": "2026-12-13",

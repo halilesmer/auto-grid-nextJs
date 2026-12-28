@@ -12,6 +12,7 @@ _INDEX_KEYED_STATE = (
     "limit_warned_zones",
     "fractal_tracked",
     "vanished_times",
+    "invalid_step_logged",
 )
 
 # Bu durumlardaki bölge emir koymaz; kalan emirleri clean_zombie_orders siler.

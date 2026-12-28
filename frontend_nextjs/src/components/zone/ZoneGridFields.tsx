@@ -6,6 +6,7 @@ import { NumberInput } from '@/components/ui/NumberInput';
 import { useT } from '@/i18n';
 import { useGuidedHints } from './useGuidedHints';
 import { LossPreview } from './LossPreview';
+import { StepError } from './StepError';
 import { SwitchToggle } from '@/components/ui/switch';
 import { distanceConfig } from '@/utils/zoneHelpers';
 
@@ -18,6 +19,7 @@ export function ZoneGridFields({
   handleChange,
   handleBlur,
   onStepByLoss,
+  stepError,
 }: ZoneGridFieldsProps) {
   const t = useT();
   const guided = useGuidedHints(zone.symbol);
@@ -52,13 +54,14 @@ export function ZoneGridFields({
             ? t(split ? 'zone.field.buyGridLoss.hint' : 'zone.field.gridStepLoss.hint')
             : guided.step(t(split ? 'zone.field.buyGrid.hint' : 'zone.field.gridStep.hint'))
         }
-        error={byLoss && <LossPreview amount={zone.grid_step} lot={zone.lot_size} symbolConfig={symbolConfig} />}
+        error={stepError ? <StepError error={stepError} precision={stepCfg.precision} /> : byLoss && <LossPreview amount={zone.grid_step} lot={zone.lot_size} symbolConfig={symbolConfig} />}
       >
         <NumberInput
           min={stepCfg.min}
           step={stepCfg.step}
           maxDecimals={stepCfg.precision}
           value={zone.grid_step}
+          aria-invalid={stepError ? true : undefined}
           onChange={(e) => handleChange('grid_step', e.target.value, zone, stepCfg, update)}
           onBlur={() => handleBlur('grid_step', zone.grid_step, stepCfg.step, stepCfg.precision, update)}
           className="input-s w-28"

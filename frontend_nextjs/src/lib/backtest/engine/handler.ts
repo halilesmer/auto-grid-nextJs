@@ -25,6 +25,7 @@ export function handleSlidingGrid(
 ): boolean {
   try {
     const config = extractZoneConfig(zone, zoneIdx, infos, state);
+    state.invalidStepLogged.delete(zoneIdx);
     if (config.entryMode === 'fractal') {
       // Kein Grid: Sofort-Einstieg, Stufen und Grid-Prüfung entfallen. Die Positionsgrenze prüft
       // fractalEntry selbst: es löscht die Pending Orders der Zone, Erledigt-Liste und SAR-Nachzug laufen weiter.
@@ -87,7 +88,14 @@ export function handleSlidingGrid(
     placeMissingOrders(broker, config, levels, existing, zoneIdx, infos, state);
     return true;
   } catch (e) {
-    if (e instanceof InvalidZoneConfigError) state.log('ERROR', e.code, e.params);
+    if (e instanceof InvalidZoneConfigError && e.code === 'config.badStep') {
+      // Nicht jeden Durchlauf: nur beim ersten Mal oder wenn sich der Grund ändert
+      const reason = JSON.stringify(e.params);
+      if (state.invalidStepLogged.get(zoneIdx) !== reason) {
+        state.invalidStepLogged.set(zoneIdx, reason);
+        state.log('ERROR', e.code, e.params);
+      }
+    } else if (e instanceof InvalidZoneConfigError) state.log('ERROR', e.code, e.params);
     else state.log('ERROR', 'engine.zoneError', { zone: zoneIdx + 1, error: e instanceof Error ? e.name : 'unknown' });
     return false;
   }

@@ -4,7 +4,7 @@
 > Aktualisieren: `scripts/features/run.sh` (oder in Claude Code `/feature-test`).
 > Manuelles Ergebnis eintragen: `scripts/features/run.sh sign ENG-13 bestanden`.
 
-**Stand:** 2026-12-28 · **291/357** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
+**Stand:** 2026-12-28 · **292/358** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
 
 Legende: 🧪 unit · 🔌 api · 🖥️ e2e (gemockt) · 🌐 live (DEMO-Konto) · 👤 manuell — ✅ bestanden · ❌ fehlgeschlagen · 🐞 bekannter Fehler (xfail) · ⏭️ übersprungen · ⏳ noch kein Ergebnis
 
@@ -21,7 +21,7 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
 | 5 | **SYM** – Symbole | 4/4 |
 | 6 | **ZON** – Zonen-Konfiguration (UI ↔ Backend) | 21/21 |
 | 7 | **BOT** – Bot-Steuerung | 8/8 |
-| 8 | **ENG** – Grid-Engine (Handelslogik) | 33/34 |
+| 8 | **ENG** – Grid-Engine (Handelslogik) | 34/35 |
 | 9 | **MET** – Live-Daten & Diagramm | 4/4 |
 | 10 | **LOG** – Logs | 7/7 |
 | 11 | **UPD** – System & Updates | 6/6 |
@@ -609,6 +609,10 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - Der Bot-Prozess schreibt je Tur Startzeit (UTC ms) und Dauer (ms, ohne Schlaf) mit Art (t volle Tur, m Markt zu, c Verbindung, n Netting) und Vorlaufzeit bis manage_dynamic_grid sowie vier Messfelder (snap: Turanfang bis Ende der Kurslesung, ms; nsl: Zahl der in der Tur gesendeten TP/SL-Änderungen, gezählt im grid_orders-Tor; z0: Turanfang bis Beginn der Zonenschleife, ms; nsl0: Wert von nsl im Moment z0, also nur die TP/SL-Änderungen vom Turanfang, ohne die der Zonenschleife; ohne Verhaltens- oder MT5-Änderung, in alten Dateien und Nicht-t-Turen null) in data/turns/<Konto>/turns_YYYYMMDD.csv.gz (UTC-Tag, gzip-Glieder von einem Hintergrund-Thread alle 30 Zeilen oder 10 s angehängt, 30 Tage Aufbewahrung). Schreibfehler stoppen die Tur nie und ändern ihre Zeit nicht; keine Logzeile. GET /api/bot/{id}/turns?from=&to= (ms, höchstens 2 Tage, account_access) liefert t0, dt, dur, kind, pre, snap, nsl, z0, nsl0 kompakt. Keine Oberfläche; Grundlage für BKT-30.
   - **Prüfung:** Nach dem Update auf dem VPS den Bot laufen lassen und GET /api/bot/<Konto>/turns mit einem Zeitfenster der letzten Minuten aufrufen.
   - **Erwartet:** Etwa alle 2 Sekunden eine Tur (kind t, dur um 2100 ms); fremde Konten liefern 404.
+- [x] **ENG-36** Ungültiger Grid-Schritt setzt keine Orders — 🧪 unit ✅ 2026-12-28 · 🔌 api ✅ 2026-12-28 · 🖥️ e2e ✅ 2026-12-28
+  - Ein Grid-Schritt, der leer, 0, negativ, keine Zahl oder kleiner als ein point des Symbols ist (im Betrags-Modus: Betrag ≤ 0), wird nicht gespeichert: Die Oberfläche zeigt den Fehler unter dem Feld und speichert weder das Setup noch alles; der Worker lehnt die Anfrage mit 422 ab (Symbol, Setup, Feld), aber nur bei einem neuen oder geänderten ungültigen Wert, damit ein alter Wert in der Datei andere Setups nicht sperrt. Liegt er trotzdem in der Datei, überspringt der Bot (und der Nachbau im Browser) das Setup, loggt den Grund einmal und lässt offene Positionen und Pending Orders wie bei jeder ungültigen Konfiguration. Geprüft wird, was der Bot liest: Fraktal-Setups keinen Schritt, SELL und BOTH ohne Sync den SELL-Schritt, sonst den Grid-Schritt.
+  - **Prüfung:** DEMO-Konto, Setup öffnen, Grid-Schritt leeren und speichern.
+  - **Erwartet:** Fehlertext unter dem Feld, nichts wird gespeichert.
 
 ## 9. MET – Live-Daten & Diagramm
 

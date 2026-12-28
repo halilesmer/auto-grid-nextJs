@@ -8,6 +8,8 @@ import { toast } from '@/components/ui/animated-toast';
 import { t } from '@/i18n';
 import { useIsAdmin } from '@/store/useAuthStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { invalidStepMessage } from '@/utils/invalidStepMessage';
+import { firstInvalidStep } from '@/utils/zoneHelpers';
 import type { GlobalSettings, ZoneSettings } from '@/store/types';
 
 interface UseDashboardConfig {
@@ -152,6 +154,14 @@ export function useDashboard({
 
   const handleSaveAll = useCallback(async () => {
     if (!selectedAccount || !settings) return;
+    // ENG-36: ein ungültiger Grid-Schritt wird nicht gespeichert
+    const badStep = firstInvalidStep(settings.ZONES ?? [], useSettingsStore.getState().symbolDetails);
+    if (badStep) {
+      const message = invalidStepMessage(badStep);
+      setSaveAllError(message);
+      toast.error(message, { title: t('common.error') });
+      return;
+    }
     setSaveAllLoading(true);
     setSaveAllError('');
     try {

@@ -10,13 +10,15 @@ from src.api.models import SettingsPayload, SymbolSettings
 from src.api.helpers import _find_settings_file, CONFIGS_DIR
 from src.core.legacy_setup_orders import LEGACY_MODES, LEGACY_SETUP_ORDERS_KEY
 from src.utils import symbol_setups
+from src.utils.config import sanitize_settings
 from src.utils.atomic_json import UnreadableFile, read_json_for_write
 from src.utils.bot_manager import is_bot_running
 from src.utils.bot_watchdog import account_lock
 from src.utils.mt5_connection import safe_log
 from src.utils.paths import get_ui_state_path
-from src.utils.zone_magic import remap_ui_states, zone_magics
+from src.utils.zone_magic import remap_ui_states, zone_magic, zone_magics
 from src.core.spread_guard import validate_spread_guard
+from src.core.grid_execution.config import invalid_saved_steps
 
 router = APIRouter(tags=["Settings"])
 
@@ -76,6 +78,41 @@ def _check_symbols(settings) -> None:
         _SYMBOLS.validate_python(settings[symbol_setups.SYMBOLS_KEY])
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail=f"SYMBOLS: {exc}") from exc
+
+
+def _check_steps(previous, incoming) -> None:
+    """ENG-36 (karar 1228-A6.1 = B): yalnız yeni ya da değişen geçersiz ızgara adımı 422 alır.
+
+    Diskte duran ve aynen geri gelen geçersiz değer geçer (motor o bölgeye emir koymaz): tek bir eski
+    bölge, başka bölgelerin kaydını ve duraklatılmasını engellemesin. Bölge `id` ile, yoksa magic ile
+    eşlenir; liste sırasıyla değil. `_check_stored` bunu çağırmaz: diskteki dosya okunamaz sayılmaz.
+    """
+    stored: dict = {}
+    for idx, zone in enumerate(symbol_setups.settings_zones(previous)):
+        if isinstance(zone, dict):
+            if zone.get("id"):
+                stored[("id", zone["id"])] = zone
+            stored[("magic", zone_magic(zone, idx))] = zone
+
+    seen: dict = {}
+    for zone in symbol_setups.settings_zones(incoming):
+        if not isinstance(zone, dict):
+            continue
+        symbol = str(zone.get("symbol", "")).upper().strip()
+        seen[symbol] = seen.get(symbol, 0) + 1
+        invalid = invalid_saved_steps(sanitize_settings(zone))
+        if not invalid:
+            continue
+        old = stored.get(("id", zone.get("id"))) if zone.get("id") else None
+        if old is None and zone.get("magic") is not None:
+            old = stored.get(("magic", zone.get("magic")))
+        old_invalid = invalid_saved_steps(sanitize_settings(old)) if old is not None else {}
+        for field, value in invalid.items():
+            if field not in old_invalid or old_invalid[field] != value:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"{symbol or '?'}, setup {seen[symbol]}: {field} must be greater than 0",
+                )
 
 
 def _check_legacy_mode(settings) -> None:
@@ -193,13 +230,13 @@ async def _update_settings(account_id: str, payload: SettingsPayload):
         legacy_file = symbol_setups.is_legacy(existing_data)
         # Kayıttan önceki hâl: bölge magic'leri ve durum sıraları buna göre korunur
         previous = symbol_setups.to_flat(copy.deepcopy(existing_data)) if isinstance(existing_data, dict) else {}
+        _check_steps(previous, incoming_data)
         if isinstance(existing_data, dict) and isinstance(incoming_data, dict):
             data_to_save = symbol_setups.to_flat(existing_data)
             data_to_save.update(symbol_setups.to_flat(incoming_data))
         else:
             data_to_save = incoming_data
 
-        from src.utils.config import sanitize_settings
         from src.utils.zone_magic import assign_zone_magics
 
         try:

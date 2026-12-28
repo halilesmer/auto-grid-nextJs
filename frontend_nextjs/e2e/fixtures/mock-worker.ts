@@ -7,6 +7,7 @@
  * Der Zustand liegt in `state` und kann pro Test verändert werden.
  */
 import { spreadGuardError } from '../../src/lib/spreadGuardSettings';
+import { stepFieldsUsed } from '../../src/lib/backtest/engine/config';
 import { MAX_PREF_BYTES, prefBytes } from '../../src/lib/chart-workspace/chartPrefs';
 import { defaultZone } from '../../src/utils/zoneHelpers';
 import { parsePresetData, type BacktestPreset } from '../../src/lib/backtest/presets';
@@ -211,6 +212,42 @@ function symbolsInvalid(incoming: Json): boolean {
     !Array.isArray(symbols) ||
     symbols.some((g) => typeof g?.symbol !== 'string' || !Array.isArray(g?.setups) || !g.setups.every(isObject))
   );
+}
+
+/** Wie config.invalid_saved_steps: Schritte, die der Bot liest und die nicht größer als 0 sind. */
+function invalidSavedSteps(zone: Json): Map<string, unknown> {
+  const entryMode = zone.entry_mode === 'fractal' ? 'fractal' : 'grid';
+  const orderType = String(zone.order_type ?? 'BUY').toUpperCase();
+  const gridStep = 'grid_step' in zone ? zone.grid_step : 0.05;
+  const raw = { grid_step: gridStep, sell_grid_step: 'sell_grid_step' in zone ? zone.sell_grid_step : gridStep };
+  const invalid = new Map<string, unknown>();
+  for (const field of stepFieldsUsed(entryMode, orderType, zone.sync_buy_sell !== false)) {
+    const value = raw[field];
+    if (typeof value === 'boolean' || !(Number(value) > 0 && Number.isFinite(Number(value)))) invalid.set(field, value);
+  }
+  return invalid;
+}
+
+/** Wie settings._check_steps (ENG-36): nur ein neuer oder geänderter ungültiger Schritt gibt 422. */
+function stepError(previous: Json, incoming: Json): string | null {
+  const stored = settingsZones(previous);
+  const seen = new Map<string, number>();
+  for (const zone of settingsZones(incoming)) {
+    const symbol = String(zone.symbol ?? '').toUpperCase().trim();
+    seen.set(symbol, (seen.get(symbol) ?? 0) + 1);
+    const invalid = invalidSavedSteps(zone);
+    if (invalid.size === 0) continue;
+    const old =
+      (zone.id ? stored.find((z) => z.id === zone.id) : undefined) ??
+      (zone.magic != null ? stored.find((z) => z.magic === zone.magic) : undefined);
+    const oldInvalid = old ? invalidSavedSteps(old) : new Map<string, unknown>();
+    for (const [field, value] of invalid) {
+      if (!oldInvalid.has(field) || oldInvalid.get(field) !== value) {
+        return `${symbol || '?'}, setup ${seen.get(symbol)}: ${field} must be greater than 0`;
+      }
+    }
+  }
+  return null;
 }
 
 /** Wie src/api/settings.py: alte verschachtelte Dateien/Nutzlasten ({settings: {settings: …}}) auspacken. */
@@ -1240,6 +1277,8 @@ export class MockWorker {
         if ('LEGACY_SETUP_ORDERS' in incoming && !['delete', 'keep'].includes(String(incoming.LEGACY_SETUP_ORDERS))) {
           return { status: 422, body: { detail: 'LEGACY_SETUP_ORDERS: delete | keep' } };
         }
+        const badStep = stepError(previous, incoming);
+        if (badStep) return { status: 422, body: { detail: badStep } };
         // Wie settings.update_settings: flach zusammenführen, Magic vergeben, gruppiert speichern (ZON-19)
         const merged = { ...previous, ...toFlat(incoming) };
         for (const zone of settingsZones(merged)) {

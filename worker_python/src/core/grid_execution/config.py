@@ -1,10 +1,11 @@
+import math
 from dataclasses import dataclass
 from typing import Callable
 
 from src.core.grid_helpers import log_message as default_log_message
 from src.core.grid_orders import zone_magic
 from src.utils.trade_utils import snap_volume
-from .exceptions import InvalidZoneConfigError
+from .exceptions import InvalidGridStepError, InvalidZoneConfigError
 
 
 @dataclass(slots=True)
@@ -148,6 +149,55 @@ def max_positions_of(zone_dict: dict) -> int:
     return int(zone_dict.get("max_positions", 10)) or 500
 
 
+def parse_step(raw) -> float:
+    """Ayardaki ızgara adımı; sayı değilse NaN."""
+    if isinstance(raw, bool):
+        return math.nan
+    try:
+        value = float(raw)
+    except (TypeError, ValueError, OverflowError):
+        return math.nan
+    return value if math.isfinite(value) else math.nan
+
+
+def step_fields_used(entry_mode: str, order_type: str, is_sync: bool) -> tuple[str, ...]:
+    """Motorun gerçekten okuduğu adım alanları (kayıt denetimi ve motor aynı kuralı kullanır)."""
+    if entry_mode != "grid":
+        return ()
+    buy = order_type in ("BUY", "BOTH")
+    sell = order_type in ("SELL", "BOTH")
+    used = []
+    if buy or (sell and is_sync):
+        used.append("grid_step")
+    if sell and not is_sync:
+        used.append("sell_grid_step")
+    return tuple(used)
+
+
+def invalid_saved_steps(zone_dict: dict) -> dict:
+    """Kayıtlı/gelen bölgede motorun okuyacağı, 0'dan büyük olmayan adımlar: alan → ham değer.
+    Point denetimi motordadır (kayıt anında sembol bilgisi yok). Eksik alan motor varsayılanını alır."""
+    entry_mode = _choice(zone_dict.get("entry_mode"), ENTRY_MODES, "grid")
+    order_type = str(zone_dict.get("order_type", "BUY")).upper()
+    raw_step = zone_dict.get("grid_step", 0.05)
+    raw = {"grid_step": raw_step, "sell_grid_step": zone_dict.get("sell_grid_step", raw_step)}
+    used = step_fields_used(entry_mode, order_type, bool(zone_dict.get("sync_buy_sell", True)))
+    return {field: raw[field] for field in used if not parse_step(raw[field]) > 0}
+
+
+def _checked_step(value: float, used: bool, min_step: float, zone_idx: int, field: str, raw) -> float:
+    """Emir konan yönün adımı geçersizse bölge atlanır; kullanılmayan yön eski tabanı alır
+    (levels.py sıfıra bölmesin)."""
+    if value > 0 and value >= min_step * (1 - 1e-6):
+        return value
+    if used:
+        raise InvalidGridStepError(
+            f"Zone {zone_idx + 1}: {field} geçersiz ({raw!r}); adım sembolün fiyat adımından küçük "
+            "ya da 0 olamaz, bu bölge emir koymuyor"
+        )
+    return max(0.00001, value) if value == value else 0.00001
+
+
 def extract_zone_config(
     zone_dict: dict,
     zone_idx: int,
@@ -169,7 +219,8 @@ def extract_zone_config(
     if min_price >= max_price:
         raise InvalidZoneConfigError(f"Zone {zone_idx + 1}: min_price must be < max_price")
 
-    grid_step = max(0.00001, float(zone_dict.get("grid_step", 0.05)))
+    raw_step = zone_dict.get("grid_step", 0.05)
+    grid_step = parse_step(raw_step)
     tp_val = float(zone_dict.get("take_profit", 0.05))
     sl_val = float(zone_dict.get("stop_loss", 0.0))
     symbol = zone_dict.get("symbol", "").upper().strip()
@@ -179,13 +230,15 @@ def extract_zone_config(
 
     is_sync = bool(zone_dict.get("sync_buy_sell", True))
     if is_sync:
+        raw_sell_step = raw_step
         sell_grid_step = grid_step
         sell_lot_val = lot_val
         sell_tp_val = tp_val
         sell_sl_val = sl_val
         sell_pullback_distance = float(zone_dict.get("pullback_distance", 0.50))
     else:
-        sell_grid_step = max(0.00001, float(zone_dict.get("sell_grid_step", grid_step)))
+        raw_sell_step = zone_dict.get("sell_grid_step", raw_step)
+        sell_grid_step = parse_step(raw_sell_step)
         raw_sell_lot = zone_dict.get("sell_lot_size")
         sell_lot_val = (
             lot_val
@@ -222,6 +275,17 @@ def extract_zone_config(
     fractal_timeframe = _choice(zone_dict.get("fractal_timeframe"), FRACTAL_TIMEFRAMES, "H4")
     fractal_rr = max(0.0, float(zone_dict.get("fractal_rr", 2.0)))
     fractal_tp_money = max(0.0, float(zone_dict.get("fractal_tp_money", 10.0)))
+    # Izgara adımı yalnız emir konan yönlerde denetlenir; fraktal modu adımı kullanmaz. Tutar
+    # modunda değer paradır (> 0), fiyat modunda sembolün bir point'inden küçük olamaz
+    used = step_fields_used(entry_mode, order_type, is_sync)
+    info = (symbol_infos or {}).get(symbol)
+    min_step = 0.0 if step_by_loss else float(getattr(info, "point", 0) or 0)
+    grid_step = _checked_step(grid_step, "grid_step" in used, min_step, zone_idx, "grid_step", raw_step)
+    # Eşit modda sell = grid: yukarıda denetlendi
+    sell_grid_step = _checked_step(
+        sell_grid_step, "sell_grid_step" in used, min_step, zone_idx, "sell_grid_step", raw_sell_step
+    )
+
     if step_by_loss:
         def _conv(amount: float, lot: float) -> float:
             d = money_to_price_distance(amount, lot, symbol, symbol_infos)

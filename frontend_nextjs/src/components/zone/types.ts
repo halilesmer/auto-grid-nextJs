@@ -1,5 +1,5 @@
 import type { ZoneSettings, SymbolDetail, LiveData } from '@/store/types';
-import type { SymbolConfig } from '@/utils/zoneHelpers';
+import type { InvalidStep, SymbolConfig } from '@/utils/zoneHelpers';
 
 export type FieldUpdateFn = (field: string, value: unknown) => void;
 
@@ -70,9 +70,12 @@ export interface ZoneGridFieldsProps {
   handleBlur: HandleBlurFn;
   /** Schalter „Abstand nach Verlust“: rechnet die vorhandenen Abstände in die andere Einheit um (ZoneCard) */
   onStepByLoss: (on: boolean) => void;
+  /** ENG-36: Schritt, der nicht gespeichert werden darf */
+  stepError?: InvalidStep;
 }
 
 export interface ZoneSellFieldsProps {
+  stepError?: InvalidStep;
   zone: ZoneSettings;
   update: FieldUpdateFn;
   symbolConfig: SymbolConfig;
