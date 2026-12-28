@@ -12,6 +12,8 @@ from src.api import auth, users_store
 from src.api.auth import Principal, get_principal, require_admin
 from src.api.helpers import _load_accounts, _save_accounts
 from src.api.models import UserCreate
+from src.utils.atomic_json import UnreadableFile
+from src.utils.mt5_connection import safe_log
 from src.utils.paths import get_user_prefs_path
 
 router = APIRouter(tags=["Users"])
@@ -21,6 +23,19 @@ def _with_account_count(user: dict, accounts: list) -> dict:
     public = users_store.public_user(user)
     public["account_count"] = sum(1 for a in accounts if a.get("owner") == user["id"])
     return public
+
+
+async def _change_users(change, *args):
+    """users.json'da değişiklik; dosya okunamıyorsa 500 döner ve hiçbir şey yazılmaz."""
+    try:
+        # to_thread: dosya kilidini beklemek diğer bütün istekleri durdurmasın
+        return await asyncio.to_thread(change, *args)
+    except UnreadableFile as exc:
+        safe_log(f"❌ [USERS] users.json okunamadı ({exc}), hiçbir şey değiştirilmedi")
+        raise HTTPException(
+            status_code=500,
+            detail="users.json is not readable; nothing was changed. Try again, or repair the file on the worker.",
+        ) from exc
 
 
 @router.get("/auth/me")
@@ -43,16 +58,17 @@ async def create_user(payload: UserCreate):
             status_code=409,
             detail="WORKER_API_KEY must be set on the worker before users can be created (setx WORKER_API_KEY …, then restart)",
         )
-    if users_store.name_taken(payload.name):
+    created = await _change_users(users_store.create_user, payload.name)
+    if created is None:
         raise HTTPException(status_code=409, detail=f"User '{payload.name}' already exists")
-    user, key = users_store.create_user(payload.name)
+    user, key = created
     # Düz anahtar yalnızca bu yanıtta döner; sonradan okunamaz (yalnızca yenilenebilir)
     return {"user": _with_account_count(user, _load_accounts()), "key": key}
 
 
 @router.post("/users/{user_id}/key", dependencies=[Depends(require_admin)])
 async def rotate_user_key(user_id: str):
-    rotated = users_store.rotate_key(user_id)
+    rotated = await _change_users(users_store.rotate_key, user_id)
     if rotated is None:
         raise HTTPException(status_code=404, detail=f"User '{user_id}' not found")
     user, key = rotated
@@ -61,7 +77,7 @@ async def rotate_user_key(user_id: str):
 
 @router.delete("/users/{user_id}", dependencies=[Depends(require_admin)])
 async def delete_user(user_id: str):
-    if not users_store.delete_user(user_id):
+    if not await _change_users(users_store.delete_user, user_id):
         raise HTTPException(status_code=404, detail=f"User '{user_id}' not found")
     # Kişisel tercih dosyası kullanıcıyla birlikte gider
     try:

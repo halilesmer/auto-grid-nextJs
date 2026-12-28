@@ -10,6 +10,7 @@ from src.api.models import SettingsPayload, SymbolSettings
 from src.api.helpers import _find_settings_file, CONFIGS_DIR
 from src.core.legacy_setup_orders import LEGACY_MODES, LEGACY_SETUP_ORDERS_KEY
 from src.utils import symbol_setups
+from src.utils.atomic_json import UnreadableFile, read_json_for_write
 from src.utils.bot_manager import is_bot_running
 from src.utils.bot_watchdog import account_lock
 from src.utils.mt5_connection import safe_log
@@ -20,6 +21,9 @@ from src.core.spread_guard import validate_spread_guard
 router = APIRouter(tags=["Settings"])
 
 _SYMBOLS = TypeAdapter(list[SymbolSettings])
+# Hesap başına kayıt kilidi: okuma → birleştirme → yazma arasında başka kayıt araya girmesin.
+# account_lock değil: _remap_ui_state_of_stopped_bot onu kendisi alır (asyncio.Lock yeniden alınamaz)
+_save_locks: dict[str, asyncio.Lock] = {}
 
 
 @router.get("/settings/{account_id}", dependencies=[Depends(account_access)])
@@ -90,6 +94,45 @@ def _drop_fractal_setup_fields(settings) -> None:
                 zone.pop(key, None)
 
 
+def _check_stored(data) -> None:
+    """Kayıtlı dosyanın yapısı beklenmedikse reddeder: birleştirirken bölgeler sessizce kaybolurdu.
+
+    İç içe eski {"settings": {...}} sarmalarında her kat denetlenir.
+    """
+    level = data
+    while True:
+        if not isinstance(level, dict):
+            raise UnreadableFile("not an object")
+        if symbol_setups.ZONES_KEY in level:
+            zones = level[symbol_setups.ZONES_KEY]
+            if not isinstance(zones, list) or not all(isinstance(z, dict) for z in zones):
+                raise UnreadableFile("ZONES is not a list of objects")
+        try:
+            _check_symbols(level)
+        except HTTPException as exc:
+            raise UnreadableFile("SYMBOLS has an unexpected structure") from exc
+        if not isinstance(level.get("settings"), dict):
+            return
+        level = level["settings"]
+
+
+async def _read_stored_settings(path: str):
+    """Birleştirmeden önce kayıtlı ayarlar; yalnız dosya yoksa {}."""
+    try:
+        data = await asyncio.to_thread(read_json_for_write, path)
+        _check_stored(data)
+    except FileNotFoundError:
+        return {}
+    except UnreadableFile as exc:
+        name = os.path.basename(path)
+        safe_log(f"❌ [SETTINGS] {name} okunamadı ({exc}), hiçbir şey kaydedilmedi")
+        raise HTTPException(
+            status_code=500,
+            detail=f"{name} is not readable; nothing was changed. Try again, or repair the file on the worker.",
+        ) from exc
+    return data
+
+
 def _backup_before_symbols(path: str) -> None:
     """Eski biçimli (ZONES) dosyanın ilk gruplu kayıttan önceki kopyası (ZON-19).
 
@@ -122,19 +165,18 @@ async def _remap_ui_state_of_stopped_bot(account_id: str, old_zones, new_zones) 
 
 @router.post("/settings/{account_id}", dependencies=[Depends(account_access)])
 async def update_settings(account_id: str, payload: SettingsPayload):
+    async with _save_locks.setdefault(account_id, asyncio.Lock()):
+        return await _update_settings(account_id, payload)
+
+
+async def _update_settings(account_id: str, payload: SettingsPayload):
     path = _find_settings_file(account_id) or os.path.join(
         CONFIGS_DIR, f"settings_{account_id}.json"
     )
     try:
         os.makedirs(CONFIGS_DIR, exist_ok=True)
 
-        existing_data = {}
-        if os.path.exists(path):
-            try:
-                with open(path, "r", encoding="utf-8") as f:
-                    existing_data = json.load(f)
-            except Exception:
-                existing_data = {}
+        existing_data = await _read_stored_settings(path)
 
         incoming_data = payload.settings
         while (
