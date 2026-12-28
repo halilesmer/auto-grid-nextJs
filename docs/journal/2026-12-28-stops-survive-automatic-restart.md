@@ -3,7 +3,7 @@ date: 2026-12-28
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [945]
 features: [ENG-10, ENG-11, ENG-13, ENG-14, ENG-25, ENG-27, BOT-03]
 areas: [worker, tests]
 ---
@@ -75,6 +75,8 @@ Behavior that looks new:
 | New tests after the fix, with 6 more cases from the review of the design | 48 passed |
 | 4 tests for the findings of the code review, before the fix | 4 failed |
 | The same files after the fix | 52 passed |
+| `precheck.sh` | worker 1815 passed, 2 skipped; e2e 7129 passed |
+| Worker tests after the merge of `main` (PR 944) | 1853 passed, 2 skipped |
 
 Not verified: a real terminal, the VPS, and a real update of a running bot.
 
