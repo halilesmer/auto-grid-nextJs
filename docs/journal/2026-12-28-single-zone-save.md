@@ -38,7 +38,8 @@ An old browser tab keeps the old code after the deploy. It writes the full list 
 | Same file after | 18 passed |
 | `zone-single-write-lib.spec.ts`, the two audit cases before the fix | 2 failed |
 | Same file after | 4 passed |
-| `pytest tests/unit tests/api` | 1819 passed, 2 skipped |
+| `pytest tests/unit tests/api`, after the merge with PR 945 | 1874 passed, 2 skipped |
+| `test_eng_zone_single_save.py`: the pause stays on its zone after the order changes, bot stopped and running | 2 passed |
 
 Not verified: a real worker and a real account.
 
