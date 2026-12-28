@@ -58,6 +58,8 @@ class GridState:
     ui_remap_pending: Any = None
     # Netting hesapta bir sembolün birden çok kurgusu: loglanan son mesaj (her tur tekrar loglanmaz)
     netting_conflict_logged: Any = None
+    # Hesap tutmadığı için yarıda kesilen tur: loglanan son mesaj (her tur tekrar loglanmaz)
+    account_abort_logged: Any = None
     # Başlangıçta okunan hesap türü (account_info.margin_mode; None: bilinmiyor)
     account_margin_mode: Any = None
 
@@ -94,6 +96,7 @@ class GridState:
         self.vanished_times.clear()
         self.ui_remap_pending = None
         self.netting_conflict_logged = None
+        self.account_abort_logged = None
         self.account_margin_mode = None
         self.is_running = False
         self.initial_cleanup_done = False
