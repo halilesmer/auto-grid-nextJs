@@ -1,8 +1,8 @@
 /**
  * SET-07 · Yüklenmemiş ayarlar kaydedilmez (denetim 1227-A3 bulgu 8 ve 39). Store mantığı, tarayıcısız.
  */
-import '../fixtures/local-storage';
 import { expect, test } from '@playwright/test';
+import { createJSONStorage } from 'zustand/middleware';
 import { useConnectionStore } from '../../src/store/useConnectionStore';
 import { useSettingsStore } from '../../src/store/useSettingsStore';
 import type { ZoneSettings } from '../../src/store/types';
@@ -10,6 +10,16 @@ import type { ZoneSettings } from '../../src/store/types';
 const zone = (id: string, symbol: string) => ({ id, symbol }) as ZoneSettings;
 let sent: unknown[] = [];
 const realFetch = globalThis.fetch;
+
+// Node'da `localStorage` yok. Depo store'a doğrudan verilir: aynı işçide store'u daha önce başka bir dosya yüklemiş olabilir
+const memory = new Map<string, string>();
+useConnectionStore.persist.setOptions({
+  storage: createJSONStorage(() => ({
+    getItem: (key: string) => memory.get(key) ?? null,
+    setItem: (key: string, value: string) => void memory.set(key, value),
+    removeItem: (key: string) => void memory.delete(key),
+  })),
+});
 
 test.beforeEach(() => {
   sent = [];

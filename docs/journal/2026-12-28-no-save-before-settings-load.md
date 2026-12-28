@@ -42,7 +42,7 @@ A reload of an account that was loaded before can fail. Then the gate stays open
 | The statistics page after a failed dashboard reload (found in review), before its fix | 1 failed |
 | `scripts/features/run.sh SET-07` after the fix | 11 passed |
 | `npx tsc --noEmit`, `npm run lint` | 0 errors |
-| `scripts/features/precheck.sh` | TODO |
+| `scripts/features/precheck.sh` | OK: 7126 passed, 0 failed, 3 flaky. Two of them were the new store tests (cause: the memory storage came too late for a store that another file had loaded). Fixed in the test, then 4 passed with such a file first |
 
 Not verified: a real worker and a real account.
 
