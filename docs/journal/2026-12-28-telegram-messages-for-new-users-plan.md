@@ -60,14 +60,14 @@ If a catalog number is used by other work first, the PR takes the next free numb
 
 ### Step 1 · List in the Telegram tab and texts (1228-A7.1, 1228-A7.3)
 
-- [ ] One pure function decides the state (`frontend_nextjs/src/lib/formation/`). The browser and the scan service (`format`, kind `linked`) use the same function. "Mesajlar açık" appears only when a message can really go out.
-- [ ] States of step 1 of the list: no account ("Hesap ekle"); more than one account and none selected (one button for each account); done (account name).
-- [ ] States of step 2, the first match applies: main switch off ("Alarmı aç"); no stage, timeframe or formation selected ("Alarm tablosunu aç"); favorites row on with an empty list ("Ürün ekle"); favorites exist but the row is off ("Favorilerin alarmını aç"); no product ("Ürün ekle" with the search in the tab).
-- [ ] State of step 3: no row goes to Telegram ("Telegram'ı aç"). Stored ticks stay as they are.
-- [ ] Done: one line with the products. If only a part of the rows goes to Telegram, the line says which part. This is not a warning.
-- [ ] Worker scan off: the warning of the tab "Formasyon alarmı" in a short form. Settings not readable: "Yeniden dene", never "Mesajlar açık".
-- [ ] Texts: the two alarm toasts (with and without the Telegram tick), the hints `formation.alarm.menu.hint` and `formation.alarm.favorites.hint`, and the bot message `formation.alarm.telegram.linked` (no product, or the number of products). If the state is not readable, the bot message makes no promise.
-- [ ] tr/en/de, a `hint` for each button, an entry in the settings search index.
+- [x] One pure function decides the state (`frontend_nextjs/src/lib/formation/`). The browser and the scan service (`format`, kind `linked`) use the same function. "Mesajlar açık" appears only when a message can really go out.
+- [x] States of step 1 of the list: no account ("Hesap ekle"); more than one account and none selected (one button for each account); done (account name).
+- [x] States of step 2, the first match applies: main switch off ("Alarmı aç"); no stage, timeframe or formation selected ("Alarm tablosunu aç"); favorites row on with an empty list ("Ürün ekle"); favorites exist but the row is off ("Favorilerin alarmını aç"); no product ("Ürün ekle" with the search in the tab).
+- [x] State of step 3: no row goes to Telegram ("Telegram'ı aç"). Stored ticks stay as they are.
+- [x] Done: one line with the products. If only a part of the rows goes to Telegram, the line says which part. This is not a warning.
+- [x] Worker scan off: the warning of the tab "Formasyon alarmı" in a short form. Settings not readable: "Yeniden dene", never "Mesajlar açık".
+- [x] Texts: the two alarm toasts (with and without the Telegram tick), the hints `formation.alarm.menu.hint` and `formation.alarm.favorites.hint`, and the bot message `formation.alarm.telegram.linked` (no product, or the number of products). If the state is not readable, the bot message makes no promise.
+- [x] tr/en/de, a `hint` for each button, an entry in the settings search index.
 
 Removed: only the old sentences in these texts.
 
@@ -127,6 +127,20 @@ Do these steps in step 3:
 
 Done when: a unit test shows one scan for two users with different accounts on the same server; a test shows two scans for two servers; a user with other settings gets the result of the own settings; a test with many different settings shows one candle read for each product and one calculation for each settings key; the golden test is unchanged; `/security-review` is clean; the turn time on the VPS is measured before and after.
 
+## Step 1 as built (2026-12-28)
+
+| Point | Result |
+|---|---|
+| Accounts (decision of the coordinator session, during step 1) | The list evaluates all accounts that the user can access, as the bot does. If one of them can send, the state is "Mesajlar açık", with the account name at each product when there is more than one account. The three steps apply to the alarm account only when no account can send. |
+| Deviation from the design | "Hesap ekle" opens the account form above the Telegram tab. The animation on the design page opens the section "MT5 hesapları" first. |
+| One function | `frontend_nextjs/src/lib/formation/telegramReady.ts`: the tab and the scan service (`format`, kind `linked`) use it. |
+
+Known limits:
+
+- The list does not apply the limit of 50 products of the worker. A user with more rows can see a product as "sent" that the worker does not scan.
+- A row that only has the stage "İşlemdekiler" counts as a row that reports. It sends a message only when the user has an entered trade.
+- The favorites row is shared by all accounts (`prefs.telegram`). "Telegram'ı aç" for one account with that row also turns it on for the favorites of the other accounts.
+
 ## Verification
 
 - The design page was rendered for each path: 10 paths, 6 further states, widths 1280, 720 and 375 px, no error.
@@ -135,7 +149,7 @@ Done when: a unit test shows one scan for two users with different accounts on t
 
 ## Open points
 
-- [ ] Step 1
+- [x] Step 1
 - [ ] Step 2
 - [ ] Step 3
 - [ ] Live check with a new user key after step 1 (project owner)
