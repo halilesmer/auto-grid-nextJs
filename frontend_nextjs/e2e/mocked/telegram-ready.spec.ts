@@ -190,6 +190,51 @@ test.describe('FRM-89 Telegram-Schrittliste', () => {
     await expectStep(page, 2);
   });
 
+  test('Späteres Lesen der Einstellungen scheitert: nicht mehr „Mesajlar açık“, sondern „Yeniden dene“', TAG, async ({ page, worker }) => {
+    seed(worker, { rows: { [DEMO_ID]: { rows: { XAUUSD: ROW_TG } } } });
+    let broken = false;
+    await page.route('**/api/me/prefs', (route) => (broken && route.request().method() === 'GET' ? route.fulfill({ status: 500, json: { detail: 'x' } }) : route.fallback()));
+    await openTab(page);
+    await expect(page.getByTestId('telegram-ready')).toBeVisible();
+    // Verbindung fällt aus und kommt zurück: die Einstellungen werden neu gelesen (1115-A7.3), und dieses Lesen scheitert
+    worker.overrides.set('GET /api/system/platform', { status: 401, body: { detail: 'Invalid or missing API key' } });
+    const probed = page.waitForResponse((r) => r.url().includes('/api/system/platform') && r.status() === 401);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await probed;
+    broken = true;
+    worker.overrides.delete('GET /api/system/platform');
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(page.getByTestId('telegram-unknown')).toBeVisible();
+    await expect(page.getByTestId('telegram-ready')).toHaveCount(0);
+  });
+
+  for (const [name, active, serverOn] of [
+    ['Hauptschalter aus', false, true],
+    ['Suche auf dem Server aus', true, false],
+  ] as const) {
+    test(`${name}: die Meldung „Alarm an“ verspricht kein Telegram`, TAG, async ({ page, worker }) => {
+      seed(worker, { prefs: { active, telegram: true } });
+      worker.alarm.enabled = serverOn;
+      await page.goto(`/?account=${DEMO_ID}`);
+      await page.getByTestId('formation-alarm').click();
+      await page.getByTestId('formation-alarm-panel').getByRole('tab', { name: msg('formation.alarm.tab.settings') }).click();
+      await page.getByTestId('alarm-add').click();
+      await page.getByTestId('alarm-add-menu-extras').click();
+      await page.getByTestId('alarm-add-option-EURUSD').click();
+      await expect(page.getByText(msg('formation.alarm.enabled', { symbol: 'EURUSD' }))).toBeVisible();
+      await expect(page.getByText(msg('formation.alarm.enabled.telegram', { symbol: 'EURUSD' }))).toHaveCount(0);
+    });
+  }
+
+  test('Vergangenheits-Ansicht des Charts: „Alarm tablosunu aç“ ist gesperrt und sagt warum', TAG, async ({ page, worker }) => {
+    seed(worker, { rows: { [DEMO_ID]: { rows: { XAUUSD: ROW_TG } } } });
+    await openTab(page, `/chart?account=${DEMO_ID}&at=2025-10-23T04:00`);
+    const button = page.getByTestId('telegram-open-table');
+    await expect(button).toBeDisabled();
+    await button.hover({ force: true });
+    await expect(page.getByRole('tooltip').filter({ hasText: msg('formation.alarm.menu.past.hint') })).toBeVisible();
+  });
+
   test('Suche auf dem Server aus: kurze Warnung statt der Liste', TAG, async ({ page, worker }) => {
     seed(worker, { rows: { [DEMO_ID]: { rows: { XAUUSD: ROW_TG } } } });
     worker.alarm.enabled = false;
