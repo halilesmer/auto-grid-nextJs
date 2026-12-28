@@ -103,8 +103,9 @@ Zusätzlich abgesichert:
 Bekommt eine gelöschte Konto-Kennung einen anderen Besitzer, löscht der Worker die alten Dateien nicht. Er verschiebt sie nach `worker_python/data/detached_accounts/<Kennung>/<Zeit>-<alter Besitzer>/`, mit denselben Unterordnern (`configs/`, `data/`, `logs/`). Keine Route liest diesen Ordner. `detached.json` darin nennt den alten Besitzer, die verschobenen Pfade und den Schlüssel, unter dem der Formations-Verlauf in `data/formation_history.sqlite` weiter steht.
 
 - Ist der alte Besitzer unbekannt (Konto vor dem 2026-11-07 gelöscht), gilt dasselbe für jeden Benutzer; nur ein Konto ohne Besitzer (Administrator) behält die alten Daten.
-- Gelingt das Verschieben nicht, legt der Worker das Konto nicht an (500). Ein zweiter Versuch verschiebt den Rest.
-- Zurückholen: Bot stoppen, Dateien auf der VPS von Hand an ihren alten Platz verschieben. Der Worker räumt den Ordner nicht auf.
+- Gelingt das Verschieben nicht, legt der Worker das Konto nicht an (500) und stellt die Dateien zurück.
+- Zurückholen geht nur von Hand auf der VPS, und nur solange kein anderer Besitzer die Kennung hat (sonst überschreibt man dessen Dateien): Worker stoppen, Dateien an ihren alten Platz verschieben und in `data/formation_history.sqlite` (Tabellen `settings_sets`, `trades`, `cursors`) `account_id` vom Schlüssel aus `detached.json` auf die Kennung zurücksetzen. Der Worker räumt den Ordner nicht auf.
+- Der Eintrag im Symbol-Cache (`broker_symbols.json`) wird gelöscht; der Worker liest die Symbole neu aus MT5.
 
 ## Technik
 

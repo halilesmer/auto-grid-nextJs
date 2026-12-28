@@ -229,7 +229,8 @@ def test_unbekannter_alter_besitzer(multi, seed_accounts, who, kept):  # noqa: F
 
 
 @pytest.mark.feature("USR-03")
-def test_konto_wird_nicht_angelegt_wenn_das_trennen_scheitert(multi, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("again", ["anna", "ben"])
+def test_konto_wird_nicht_angelegt_wenn_das_trennen_scheitert(multi, monkeypatch, again):  # noqa: F811
     from src.utils import account_data
 
     c = multi.client
@@ -238,7 +239,7 @@ def test_konto_wird_nicht_angelegt_wenn_das_trennen_scheitert(multi, monkeypatch
     real_move, moved = account_data._move, []
 
     def failing(source, target):
-        if len(moved) == 2:
+        if len(moved) == 2 and "detached_accounts" in target:
             raise PermissionError(13, "gesperrt", source)
         moved.append(source)
         real_move(source, target)
@@ -249,11 +250,88 @@ def test_konto_wird_nicht_angelegt_wenn_das_trennen_scheitert(multi, monkeypatch
     assert r.status_code == 500 and str(multi.worker_dir) not in r.text and "gesperrt" not in r.text
     assert [a["id"] for a in _stored(multi.worker_dir)] == ["1002", "1003"]
 
-    # Der zweite Versuch trennt den Rest; der alte Besitzer ist noch bekannt
+    # Nichts bleibt halb getrennt: der alte Besitzer bekommt beim Neuanlegen alles zurück
     monkeypatch.setattr(account_data, "_move", real_move)
+    assert _detached(multi.worker_dir) == []
+    if again == "anna":
+        assert c.post("/api/accounts", json=account("1001", mt5_path=PATH_A), headers=multi.anna).status_code == 201
+        assert len(_visible(multi, multi.anna)) == 8
+        return
     assert c.post("/api/accounts", json=body, headers=multi.ben).status_code == 201
     assert _visible(multi, multi.ben) == []
-    assert all(multi.anna_id in p.name for p in _detached(multi.worker_dir)) and len(_detached(multi.worker_dir)) == 2
+    (moved_dir,) = _detached(multi.worker_dir)
+    assert multi.anna_id in moved_dir.name
+
+
+@pytest.mark.feature("USR-03")
+def test_scheitert_der_verlauf_kommen_die_dateien_zurueck(multi, monkeypatch):  # noqa: F811
+    from src.utils import formation_history_db
+
+    c = multi.client
+    _fill_account(multi, multi.anna)
+    assert c.delete("/api/accounts/1001", headers=multi.anna).status_code == 200
+
+    def broken(*_):
+        raise OSError("x")
+
+    monkeypatch.setattr(formation_history_db, "detach_account", broken)
+    assert c.post("/api/accounts", json=account("1001", mt5_path=PATH_B), headers=multi.ben).status_code == 500
+    assert c.post("/api/accounts", json=account("1001", mt5_path=PATH_A), headers=multi.anna).status_code == 201
+    assert len(_visible(multi, multi.anna)) == 8 and _detached(multi.worker_dir) == []
+
+
+@pytest.mark.feature("USR-03")
+@pytest.mark.parametrize("again", ["anna", "ben"])
+def test_loeschnotiz_ueberlebt_ein_gescheitertes_speichern(multi, monkeypatch, again):  # noqa: F811
+    """Der alte Besitzer legt neu an, accounts.json lässt sich nicht schreiben: danach ist er noch bekannt."""
+    from src.api import accounts as accounts_api
+    from src.utils import market_db
+
+    c = multi.client
+    _fill_account(multi, multi.anna)
+    market_db.store_deals("1001", [{"ticket": 7, "time": 1_760_000_000, "type": 0, "entry": 0, "symbol": "XAUUSD"}],
+                          [(1_760_000_000 - 60, 1_760_000_000 + 60)])
+    assert c.delete("/api/accounts/1001", headers=multi.anna).status_code == 200
+    real_save = accounts_api._save_accounts
+
+    def broken(accounts):
+        raise PermissionError("x")
+
+    monkeypatch.setattr(accounts_api, "_save_accounts", broken)
+    assert c.post("/api/accounts", json=account("1001", mt5_path=PATH_A), headers=multi.anna).status_code == 500
+    monkeypatch.setattr(accounts_api, "_save_accounts", real_save)
+
+    headers, path = (multi.anna, PATH_A) if again == "anna" else (multi.ben, PATH_B)
+    assert c.post("/api/accounts", json=account("1001", mt5_path=path), headers=headers).status_code == 201
+    deals = [d["ticket"] for d in market_db.read_deals("1001", 0, 2_000_000_000)]
+    assert (len(_visible(multi, headers)), deals) == ((8, [7]) if again == "anna" else (0, []))
+
+
+@pytest.mark.feature("USR-03")
+def test_symbolcache_des_alten_besitzers_wird_verworfen(multi):  # noqa: F811
+    import os
+
+    from src.utils import mt5_helpers
+
+    cache = {"1001": {SECRET: {"name": SECRET}}, "1002": {"EURUSD": {"name": "EURUSD"}}}
+    with open(mt5_helpers.CACHE_FILE, "w", encoding="utf-8") as fh:
+        json.dump(cache, fh)
+    os.utime(mt5_helpers.CACHE_FILE, (1_760_000_000, 1_760_000_000))
+    c = multi.client
+    assert c.delete("/api/accounts/1001", headers=multi.anna).status_code == 200
+    assert c.post("/api/accounts", json=account("1001", mt5_path=PATH_B), headers=multi.ben).status_code == 201
+    with open(mt5_helpers.CACHE_FILE, encoding="utf-8") as fh:
+        assert json.load(fh) == {"1002": cache["1002"]}
+    assert os.path.getmtime(mt5_helpers.CACHE_FILE) == 1_760_000_000  # TTL der anderen Konten unverändert
+
+
+@pytest.mark.feature("USR-03")
+def test_bot_findet_konto_mit_fuehrenden_nullen(worker_dir, seed_accounts):
+    """id "002001" bleibt Text, login wird 2001: Bot und Wächter suchen wie /start über id oder login."""
+    from src.utils.bot_watchdog import account_exists
+
+    seed_accounts(account("002001"))
+    assert account_exists("002001") and account_exists("2001") and not account_exists("1")
 
 
 @pytest.mark.feature("USR-03")

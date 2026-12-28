@@ -299,7 +299,7 @@ kategorien:
         tiers: [api, e2e]
         pruefung:
           - "(Nur Wegwerf-Konto!) Einstellungen → MT5-Konten → Papierkorb → bestätigen."
-        erwartet: "Konto verschwindet aus dem Dropdown; bei laufendem Bot steht die Warnung da und der Bot ist danach gestoppt. Legt man dieselbe Kennung wieder an, sind Deal-Archiv, Berichte, CSV-Importe und Favoriten wieder da."
+        erwartet: "Konto verschwindet aus dem Dropdown; bei laufendem Bot steht die Warnung da und der Bot ist danach gestoppt. Legt derselbe Besitzer dieselbe Kennung wieder an, sind Deal-Archiv, Berichte, CSV-Importe und Favoriten wieder da."
 
       - id: ACC-06
         titel: Kontoauswahl lädt Einstellungen

@@ -36,6 +36,11 @@ def safe_account_id(account_id) -> str:
     return cleaned or "unknown"
 
 
+def account_matches(account: dict, account_id) -> bool:
+    """accounts.json kaydı bu numaranın mı? /start gibi id VEYA login ile (id "001002" iken login 1002 saklanır)."""
+    return str(account_id) in (str(account.get("id")), str(account.get("login")))
+
+
 # ══════════════════════════════════════════════════════════
 # 1. HESAP AYARLARI (configs/) — Sadece MT5 Login ID'ye bağlı
 # ══════════════════════════════════════════════════════════

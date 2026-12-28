@@ -1033,9 +1033,11 @@ def claim_account(account_id: str, owner: str | None) -> bool:
         row = conn.execute("SELECT owner FROM deleted_accounts WHERE account_id=?", (account_id,)).fetchone()
         if row is None:
             return False
-        conn.execute("DELETE FROM deleted_accounts WHERE account_id=?", (account_id,))
+        # Gleicher Besitzer: die Notiz bleibt. Scheitert danach das Speichern des Kontos, wäre sonst der Besitzer unbekannt
+        # und ein anderer bekäme das Archiv. Das nächste Löschen überschreibt sie.
         if row["owner"] == (owner or ""):
             return False
+        conn.execute("DELETE FROM deleted_accounts WHERE account_id=?", (account_id,))
         for table in _ACCOUNT_ARCHIVE_TABLES:
             conn.execute(f"DELETE FROM {table} WHERE account_id=?", (account_id,))
     return True

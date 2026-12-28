@@ -121,7 +121,7 @@ def _is_hung(account_id: str) -> bool:
 
 
 def _account_exists(account_id: str) -> bool:
-    """bot_runner hesabı login ile arar; hesap silinmiş/değişmişse bot hemen kapanır.
+    """bot_runner hesabı id veya login ile arar (paths.account_matches); hesap silinmiş/değişmişse bot hemen kapanır.
     Okuma hatasında True: geçici bir dosya sorunu izlemeyi bitirmesin."""
     try:
         # paths.CONFIGS_DIR çağrı anında okunur (testler klasörü değiştirir)
@@ -130,7 +130,7 @@ def _account_exists(account_id: str) -> bool:
     except Exception:
         return True
     accounts = data if isinstance(data, list) else data.get("accounts", [])
-    return any(str(acc.get("login")) == str(account_id) for acc in accounts)
+    return any(paths.account_matches(acc, account_id) for acc in accounts)
 
 
 def account_exists(account_id: str) -> bool:

@@ -37,7 +37,7 @@ The account form always sends a number. It did not change.
 |---|---|---|
 | Move the data, or refuse the id? | Move | A refusal lets a user block the login number of a different person: make an account, then delete it |
 | Previous owner is not known (account deleted before 2026-11-07) | Only the administrator gets the data | The administrator sees all accounts. All other owners get an empty account |
-| The move fails | The worker does not make the account (500, no path in the answer) | Fail closed. The delete note stays, thus a second try moves the remaining files |
+| The move fails | The worker does not make the account (500, no path in the answer) | Fail closed. The worker moves the files back, thus the old owner still gets all data when they make the account again |
 | The administrator changes the owner of a live account | No change: the data stays with the account | This is a handover. The bot needs its zones. Halil can decide differently |
 
 ### What occurs with each type of data
@@ -53,6 +53,7 @@ The account form always sends a number. It did not change.
 | `logs/<id>/` (robot log, metrics, UI state, symbols, PID, MT5 terminal logs) | Moved to `D` | test |
 | `logs/*_<id>.*`, `logs/*_<id>_*` (old location, WebSocket fallback) | Moved to `D` | test |
 | `formation_history.sqlite` (`settings_sets`, `trades`, `cursors`) | Rows stay, `account_id` becomes `<id>~<time>-<old owner>` | test |
+| `broker_symbols.json`, entry of the account (cache, 1 h) | Entry deleted. The worker reads the symbols from MT5 again | test |
 | `market.sqlite`: deals, account info, zone registry, orders | Deleted since PR 434 (1107-A6.3). No change | existing tests in `test_accounts_api.py` |
 | `data/media/<id>/` | Deleted since 1107-A20.4. No change | existing tests in `test_account_media_api.py` |
 | `market.sqlite`: backtest reports and presets | Bound to the user, not to the account | read, not run |
@@ -61,6 +62,11 @@ The account form always sends a number. It did not change.
 | `data/user_prefs_<user>.json` | Bound to the user | read, not run |
 
 The test `test_jede_kontodatei_aus_paths_wird_getrennt` fails when `paths.py` gets a new account path that `account_data.account_paths()` does not know.
+
+### Found in the review
+- The first version did not move the files back after a failure. The old owner then got an empty account. The history rows now get their new key last.
+- `market_db.claim_account` deleted the delete note also for the same owner. If the write of `accounts.json` failed after that, the owner was not known, and a different owner got the deal archive. The note now stays until a different owner takes the id.
+- The bot process and the watchdog looked for an account only by `login`. An id with zeros at the start is not equal to the login in its new form. They now use id or login, as `/start` does.
 
 ## Finding 33: one read error stopped the access check of an open WebSocket
 | Field | Detail |
@@ -76,10 +82,10 @@ The test `test_jede_kontodatei_aus_paths_wird_getrennt` fails when `paths.py` ge
 | Check | Result |
 |---|---|
 | Audit tests before the fix | `7 failed` |
-| `pytest tests/api/test_account_takeover_api.py` after the fix | `38 passed` |
+| `pytest tests/api/test_account_takeover_api.py` after the fix | `44 passed` |
 
 ## Open points
-- [ ] Not verified on the VPS: the move of files on Windows while a different process has one of them open. The code tries five times, then the request fails.
-- [ ] Not examined: whether the live `accounts.json` already holds two accounts with the same login in different notations. The fix stops new ones; it does not remove old ones.
+- [ ] Not verified on the VPS: the move of files on Windows while a different process has one of them open. The code tries five times, then it moves the files back and the request fails.
+- [ ] Not examined: whether the live `accounts.json` already holds two accounts with the same login in different notations. The fix stops new ones; it does not remove old ones. If there is such a pair, the two owners get 409 when they edit the account.
 - [ ] The deal archive and the media are still deleted when the owner changes. Halil can decide to keep them in `detached_accounts` too.
 - [ ] `.claude/rules/worker.md` (persistence list) does not name `data/detached_accounts/`. Rule files change only on request.

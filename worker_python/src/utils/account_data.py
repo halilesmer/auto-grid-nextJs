@@ -6,12 +6,13 @@ açarsa (ya da eski sahip bilinmiyorsa) veri silinmez, numaradan ayrılır:
 - dosyalar `data/detached_accounts/<hesap>/<zaman>-<eski sahip>/` altına aynı göreli yolla taşınır (API bu klasörü okumaz)
 - formasyon geçmişi (SQLite) aynı dosyada kalır, `account_id` sütunu "<hesap>~<zaman>-<eski sahip>" olur
 
-`detached.json` ne taşındığını yazar; geri alma elle yapılır (docs/mehrbenutzer.md). Deal arşivi (`market_db.claim_account`)
+Sembol önbelleğindeki kayıt (broker_symbols.json) silinir; MT5'ten yeniden okunur. `detached.json` ne taşındığını yazar; geri alma elle yapılır (docs/mehrbenutzer.md). Deal arşivi (`market_db.claim_account`)
 ve hesap medyası (`account_media.claim_account`) kendi kurallarını uygular.
 """
 import glob
 import os
 import re
+import shutil
 import time
 import uuid
 from datetime import datetime, timezone
@@ -19,6 +20,7 @@ from typing import Optional
 
 from src.utils import formation_history_db, paths
 from src.utils.atomic_json import atomic_write_json
+from src.utils.mt5_helpers import forget_cached_symbols
 
 DETACHED_DIRNAME = "detached_accounts"
 MOVE_RETRIES = 5
@@ -81,17 +83,18 @@ def claim_account(account_id: str, owner: Optional[str], previous_owner: Optiona
         return False
     label = "unknown" if previous_owner is None else re.sub(r"[^A-Za-z0-9_-]", "_", previous_owner)[:40] or "admin"
     name = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{label}-{uuid.uuid4().hex[:6]}"
+    forget_cached_symbols(account_id)
     sources = account_paths(account_id)
-    history_key = f"{account_id}~{name}"
-    history_rows = formation_history_db.detach_account(account_id, history_key)
+    history_rows = formation_history_db.count_rows(account_id)
     if not sources and not history_rows:
         return False
+    history_key = f"{account_id}~{name}"
     directory = os.path.join(paths.DATA_DIR, DETACHED_DIRNAME, str(account_id), name)
     os.makedirs(directory)
     # configs/, data/ ve logs/ yan yanadır; göreli yol geri almayı kolaylaştırır
     root = os.path.dirname(paths.DATA_DIR)
     moves = [(path, os.path.relpath(path, root)) for path in sources]
-    # Önce kayıt, sonra taşıma: yarıda kalan bir taşıma da izlenebilir
+    # Önce kayıt, sonra taşıma: geri alınamayan yarım bir taşıma da izlenebilir
     atomic_write_json(os.path.join(directory, "detached.json"), {
         "account_id": str(account_id),
         "previous_owner": previous_owner,
@@ -99,6 +102,28 @@ def claim_account(account_id: str, owner: Optional[str], previous_owner: Optiona
         "formation_history_key": history_key if history_rows else None,
         "formation_history_rows": history_rows,
     })
-    for path, rel in moves:
-        _move(path, os.path.join(directory, rel))
+    done: list[tuple[str, str]] = []
+    try:
+        for path, rel in moves:
+            target = os.path.join(directory, rel)
+            _move(path, target)
+            done.append((path, target))
+        formation_history_db.detach_account(account_id, history_key)
+    except BaseException:
+        # Hesap oluşmayacak: eski sahip numarayı yeniden açarsa verisi yerinde olmalı
+        _move_back(done, directory)
+        raise
     return True
+
+
+def _move_back(done: list[tuple[str, str]], directory: str) -> None:
+    """Taşınanları yerine koyar. Biri dönmezse klasör ve `detached.json` elle geri alma için kalır."""
+    failed = False
+    for path, target in reversed(done):
+        try:
+            _move(target, path)
+        except OSError as exc:
+            failed = True
+            print(f"⚠️ [ACCOUNTS] Ayrılan dosya geri taşınamadı: {type(exc).__name__}: {exc}")
+    if not failed:
+        shutil.rmtree(directory, ignore_errors=True)  # yalnız detached.json ve boş klasörler
