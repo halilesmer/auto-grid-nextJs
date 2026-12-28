@@ -3,7 +3,7 @@ date: 2026-12-28
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [941]
 features: [SET-07]
 areas: [frontend, tests]
 ---
