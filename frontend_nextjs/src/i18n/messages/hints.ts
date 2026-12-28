@@ -416,7 +416,7 @@ const existingHints = defineArea(
 
     // --- Bölge: çıkışta temizleme ---
     'zone.exit.clearOnExit.tip':
-      'Açıkken fiyat setup’a girdikten sonra dışına çıktığında setup kendini temizler ve durur (“Otomatik temizlendi”); fiyat geri gelse de “Yeniden Başlat” denene kadar emir konmaz. Fiyat henüz girmediyse setup durmaz, emirleriyle fiyatı bekler. Yanındaki seçenekler neyin, ne zaman temizleneceğini belirler. Kapalıyken setup’ın emirlerine dokunulmaz.',
+      'Açıkken fiyat setup’a girdikten sonra dışına çıktığında setup kendini temizler ve durur (“Otomatik temizlendi”); fiyat geri gelse de “Yeniden Başlat” denene kadar emir konmaz. Fiyat henüz girmediyse setup durmaz, emirleriyle fiyatı bekler; setup’ın açık pozisyonu varsa fiyat girmiş sayılır. Yanındaki seçenekler neyin, ne zaman temizleneceğini belirler. Kapalıyken setup’ın emirlerine dokunulmaz.',
     'zone.exit.side.hint':
       'Hangi yönde çıkışta temizlik yapılacağı: herhangi, yalnızca yukarı (üst sınırın üstü) veya yalnızca aşağı (alt sınırın altı). Diğer yönde çıkışta açık pozisyonlara dokunulmaz, ama setup yine durur ve bekleyen emirlerinin hepsi silinir.',
     'zone.exit.target.hint':
@@ -1188,7 +1188,7 @@ const existingHints = defineArea(
 
     // --- Zone: clear on exit ---
     'zone.exit.clearOnExit.tip':
-      'When on and the price leaves the setup after it was inside, the setup clears itself and stops (“Auto-cleared”); even if the price comes back no orders are placed until you press “Restart”. If the price has not been inside yet, the setup does not stop: it waits for the price with its orders. The options next to it decide what is cleared and when. When off, the setup’s orders are left alone.',
+      'When on and the price leaves the setup after it was inside, the setup clears itself and stops (“Auto-cleared”); even if the price comes back no orders are placed until you press “Restart”. If the price has not been inside yet, the setup does not stop: it waits for the price with its orders. If the setup has an open position, the price counts as having been inside. The options next to it decide what is cleared and when. When off, the setup’s orders are left alone.',
     'zone.exit.side.hint':
       'In which exit direction to clean up: any, only upwards (above the upper limit) or only downwards (below the lower limit). On an exit in the other direction open positions are left alone, but the setup still stops and all its pending orders are deleted.',
     'zone.exit.target.hint':
@@ -1960,7 +1960,7 @@ const existingHints = defineArea(
 
     // --- Zone: Aufräumen beim Verlassen ---
     'zone.exit.clearOnExit.tip':
-      'Eingeschaltet räumt das Setup auf und stoppt (Status „Automatisch bereinigt“), sobald der Preis darin war und es verlässt; auch wenn der Preis zurückkehrt, werden erst nach „Neu starten“ wieder Orders gesetzt. War der Preis noch nicht darin, stoppt das Setup nicht, sondern wartet mit seinen Orders auf ihn. Die Optionen daneben legen fest, was wann aufgeräumt wird. Ausgeschaltet bleiben die Orders des Setups unberührt.',
+      'Eingeschaltet räumt das Setup auf und stoppt (Status „Automatisch bereinigt“), sobald der Preis darin war und es verlässt; auch wenn der Preis zurückkehrt, werden erst nach „Neu starten“ wieder Orders gesetzt. War der Preis noch nicht darin, stoppt das Setup nicht, sondern wartet mit seinen Orders auf ihn; hat das Setup eine offene Position, gilt der Preis als eingetreten. Die Optionen daneben legen fest, was wann aufgeräumt wird. Ausgeschaltet bleiben die Orders des Setups unberührt.',
     'zone.exit.side.hint':
       'Bei welcher Ausbruchsrichtung aufgeräumt wird: beliebig, nur nach oben (über der Obergrenze) oder nur nach unten (unter der Untergrenze). Bei Ausbruch in die andere Richtung bleiben offene Positionen unberührt, das Setup stoppt aber trotzdem und alle seine Pending Orders werden gelöscht.',
     'zone.exit.target.hint':

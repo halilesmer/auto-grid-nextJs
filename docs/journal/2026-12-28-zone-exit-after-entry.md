@@ -41,7 +41,7 @@ Rules for the record:
 | Event | Record |
 |---|---|
 | The price is in the zone (mid price, or the candle close with `Mum Kapanışı`) | set |
-| The zone exit stopped the zone (`AUTO_CLEAR`) | removed at the start of the next turn |
+| The zone exit stopped the zone (`AUTO_CLEAR`) | removed when the zone state is on the disk |
 | The user restarts a paused zone | removed. If the price is outside, the zone waits |
 | The zone is deleted or disabled, or its symbol changes | removed |
 | Automatic restart of the bot | kept |
@@ -56,6 +56,7 @@ Rules for the record:
 | Only pending orders, automatic restart, price outside, the price was in the zone | Clean-up | No change. The record is on the disk |
 | Only pending orders, automatic restart, price outside, the price was not in the zone | Clean-up | The zone waits |
 | The user restarts the zone, price outside, no open position | `AUTO_CLEAR` again after one turn | The zone waits |
+| STOP, then START from the phone, price outside, no open position. START also starts `AUTO_CLEAR` zones (1227-A3.45, not changed) | `AUTO_CLEAR` again after one turn | The zone waits with its orders |
 | `clear_on_exit` off | – | No change |
 
 A waiting zone can get fills. Before, its orders did not stay. Zones that already have `AUTO_CLEAR` stay stopped until the user restarts them.
@@ -71,7 +72,7 @@ How to go back: revert this one PR. The older version reads `stops_<id>.json` wi
 
 ## Why
 - The record has the zone magic as the key, not the list position. A deleted zone does not give its entry to the next zone.
-- The record is removed one turn after `AUTO_CLEAR`, not at the same time. If the bot cannot write the zone state, the old file sets the zone back to `START`. The record is then still there, and the exit runs again.
+- The record is removed only after the bot wrote `AUTO_CLEAR` to the disk. If the bot cannot write the zone state, the old file sets the zone back to `START`. The record is then still there, and the exit runs again.
 - An open position alone is not sufficient with `Mum Kapanışı`. The price can enter during a candle and fill an order. The last closed candle is then older than the position and outside the zone. Without a check, the bot closes the new position at once. The exit counts from the first candle that closes after the fill.
 - Rejected (1227-A3.3): do not stop the zone when the direction does not agree. The default of a new zone is "SELL (Aşağı)". Such zones would continue to trade after an exit to the upper side.
 
@@ -87,12 +88,15 @@ No existing golden file changed. `exit_ui_default_up`, `exit_ui_default_down` an
 | Check | Result |
 |---|---|
 | `tests/unit/test_eng_zone_entry_before_exit.py` before the fix | 19 failed, 7 passed |
-| The same file after the fix | 26 passed |
+| 3 tests for the findings of the code review, before their fix | 3 failed |
+| The same file after the fix | 29 passed |
 | Backtest parity with the new rule removed from the TypeScript engine | only `exit_start_outside_waits` failed |
 
 Not verified: a real terminal, the VPS.
 
 ## Open points
 - [ ] First update to this version: the old bot did not write the entry. If the price leaves a zone during this one restart and the zone has only pending orders, the zone waits and does not clean up.
+- [ ] The market is closed, and the user pauses and restarts a zone before it opens: the bot runs no turn in this time and does not see the restart. The record stays, and the exit runs, as before.
+- [ ] The user changes the symbol of a zone that has an open position on the old symbol: the position counts as an entry (same magic), as before.
 - [ ] The user changes the range of a zone while the bot runs, and the price is then outside: the record stays, and the exit runs, as before. After "Yeniden Başlat", the zone waits.
 - [ ] `Mum Kapanışı`: if MT5 gives no candle, the entry check and the exit check use the current price, as before.

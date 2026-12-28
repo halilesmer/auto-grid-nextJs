@@ -295,3 +295,58 @@ def test_manual_start_forgets_the_entry(bot, fake_mt5):
     bot.start()
     bot.tick(4)
     assert state.active_zones_state[0] == "START" and fake_mt5.robot_orders()
+
+
+# --------------------------------------------------------------------------- Kod incelemesinin bulguları
+@pytest.mark.feature("ENG-10")
+def test_entry_record_ends_with_the_exit_itself(fake_mt5, ui_state_file):
+    """Kullanıcı "Yeniden Başlat"a bir sonraki turdan önce basabilir."""
+    m = fake_mt5
+    engine = EngineHarness(m, [make_zone(**AROUND, clear_on_exit=True)])
+    engine.tick()
+    m.set_price("USOUSD", 97.5, fill=False)
+    engine.tick()
+    assert engine.active_zones_state[0] == "AUTO_CLEAR" and state.entered_zones == {}
+    ui_state_file.write_text(json.dumps({"0": "START"}))
+    for _ in range(3):
+        engine.tick()
+    assert engine.active_zones_state[0] == "START" and m.robot_orders()
+
+
+@pytest.mark.feature("ENG-10")
+@pytest.mark.feature("ENG-13")
+def test_entry_dropped_during_a_remote_stop_stays_dropped_after_a_restart(bot, fake_mt5, ui_state_file):
+    write_settings([make_zone(**AROUND, magic=MAGIC_ZONE_1, clear_on_exit=True)])
+    bot.start()
+    bot.tick()
+    bot.signal(1.0)
+    bot.tick()
+    assert state.remote_paused and state.active_zones_state[0] == "PAUSE"
+    ui_state_file.write_text(json.dumps({"0": "START"}))  # arayüzden bölge "Yeniden Başlat"
+    bot.tick()
+    assert saved()["entered"] == {} and saved()["remote_stop"] is True
+
+
+@pytest.mark.feature("ENG-10")
+def test_candle_that_closes_during_the_check_does_not_close_a_new_position(fake_mt5, monkeypatch):
+    """Çıkış denetimi eski mumu okudu, o anda yeni mum başladı: karar son kapanan mumla verilir (içeride)."""
+    m = fake_mt5
+    zone = make_zone(**BELOW, clear_on_exit=True, clear_scope="Tüm İşlemler",
+                     exit_condition="Mum Kapanışı", exit_timeframe="M15")
+    old = {"time": 9000, "open": 97.0, "high": 97.1, "low": 96.9, "close": 97.0}
+    new = {**old, "time": 9900, "close": 96.5}
+    m.set_rates("USOUSD", m.TIMEFRAME_M15, [old])
+    engine = EngineHarness(m, [zone])
+    engine.tick()
+    position = m.add_position("USOUSD", m.POSITION_TYPE_BUY, 96.9, tp=99.0, magic=MAGIC_ZONE_1)
+    position.time = 10000
+    real = m.copy_rates_from_pos
+
+    def candle_ends_now(symbol, timeframe, start, count):
+        if start == 0:
+            m.set_rates("USOUSD", m.TIMEFRAME_M15, [old, new])
+        return real(symbol, timeframe, start, count)
+
+    monkeypatch.setattr(m, "copy_rates_from_pos", candle_ends_now)
+    engine.tick()
+    assert position in m.positions and engine.active_zones_state[0] == "START"

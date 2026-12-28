@@ -47,7 +47,9 @@ def is_zone_exited(
     )
 
 
-def exit_follows_entry(mt5, zone: dict, zone_symbol: str, price_entered: bool, zone_positions) -> bool:
+def exit_follows_entry(
+    mt5, zone: dict, zone_symbol: str, current_avg_price: float, price_entered: bool, zone_positions
+) -> bool:
     """Bölge dışındaki fiyat "çıkış" mı (1227-A3.5)? Yalnız fiyat bölgeye daha önce girdiyse ya da bölgenin açık
     pozisyonu varsa; yoksa bölge fiyatın önündedir ve onu bekler.
 
@@ -61,7 +63,10 @@ def exit_follows_entry(mt5, zone: dict, zone_symbol: str, price_entered: bool, z
         running_since = int(running[0]["time"])
     except (TypeError, IndexError, KeyError, ValueError):
         return True  # mum okunamadı: çıkış denetimi de anlık fiyata düşer (is_zone_exited)
-    return any(int(getattr(pos, "time", 0) or 0) < running_since for pos in zone_positions)
+    if not any(int(getattr(pos, "time", 0) or 0) < running_since for pos in zone_positions):
+        return False
+    # Çıkış denetimiyle bu okuma arasında yeni mum başlamış olabilir: karar şimdi son kapanan mumla
+    return is_zone_exited(mt5, zone, current_avg_price, zone_symbol)
 
 
 def zone_symbol_of(zone: dict) -> str:
