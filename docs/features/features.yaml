@@ -763,7 +763,7 @@ kategorien:
 
       - id: ZON-08
         titel: Start/Pause pro Zone
-        beschreibung: Button im Zonenkopf (Başladı / Başla / Hazır / Kapalı) setzt is_active (POST /settings) und START/PAUSE in ui_state (POST /ui-state); Warnung bei ungültigem Symbol oder ungespeicherter Zone.
+        beschreibung: Button im Zonenkopf (Başladı / Başla / Hazır / Kapalı) setzt is_active (POST /settings/{id}/zone, ZON-11) und START/PAUSE in ui_state (POST /ui-state); Warnung bei ungültigem Symbol oder ungespeicherter Zone.
         code: [frontend_nextjs/src/components/zone/ZoneHeader.tsx, frontend_nextjs/src/services/zoneApi.ts, worker_python/src/api/ui_state.py]
         tiers: [api, e2e, live]
         pruefung:
@@ -791,13 +791,14 @@ kategorien:
 
       - id: ZON-11
         titel: Einzelne Zone speichern
-        beschreibung: Jede Zonenkarte hat einen eigenen „Kaydet“-Button, der nur diese Zone im Worker ersetzt (neue Zone wird angehängt). Andere Zonen und Einstellungen mit ungespeicherten Änderungen bleiben ungespeichert; „Tüm Ayarları Kaydet“ (neben „Bölge Ekle“) speichert weiterhin alles.
-        code: [frontend_nextjs/src/hooks/useZoneActions.ts, frontend_nextjs/src/services/zoneApi.ts, frontend_nextjs/src/components/zone/ZoneHeader.tsx, frontend_nextjs/src/app/hooks/useDashboard.ts]
-        tiers: [e2e]
+        beschreibung: Jede Zonenkarte hat einen eigenen „Kaydet“-Button, der nur diese Zone im Worker ersetzt (neue Zone wird angehängt). Gespeichert und pausiert/fortgesetzt wird über POST /settings/{id}/zone, denn der Worker liest und ändert die Liste selbst unter der Speichersperre des Kontos, zwei schnelle Klicks nacheinander nehmen sich nichts zurück (1227-A3.9). Ein Worker ohne diesen Weg meldet einen Fehler; die Oberfläche schreibt dann nicht die ganze Liste. Andere Zonen und Einstellungen mit ungespeicherten Änderungen bleiben ungespeichert; „Tüm Ayarları Kaydet“ (neben „Bölge Ekle“) speichert weiterhin alles.
+        code: [frontend_nextjs/src/hooks/useZoneActions.ts, frontend_nextjs/src/services/zoneApi.ts, frontend_nextjs/src/components/zone/ZoneHeader.tsx, frontend_nextjs/src/app/hooks/useDashboard.ts, worker_python/src/api/settings.py]
+        tiers: [api, e2e]
         pruefung:
           - Zone 1 ändern, Zone hinzufügen, nur bei der neuen Zone „Kaydet“ klicken.
           - Danach bei Zone 1 „Kaydet“ klicken.
-        erwartet: Nach dem ersten Klick liegt die neue Zone im Worker, Zone 1 trägt weiter „Kaydedilmedi“ und „Tüm Ayarları Kaydet“ bleibt aktiv; nach dem zweiten Klick sind Badge und Dirty-Zustand weg.
+          - Zwei Zonen direkt nacheinander pausieren, dann die Seite neu laden.
+        erwartet: Nach dem ersten Klick liegt die neue Zone im Worker, Zone 1 trägt weiter „Kaydedilmedi“ und „Tüm Ayarları Kaydet“ bleibt aktiv; nach dem zweiten Klick sind Badge und Dirty-Zustand weg; nach dem Neuladen sind beide Zonen pausiert.
 
       - id: ZON-12
         titel: Symbol-Richtwerte in den Hinweisen
