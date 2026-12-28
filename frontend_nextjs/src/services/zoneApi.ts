@@ -3,6 +3,27 @@ import { settingsFromWorker, settingsToWorker } from '@/lib/symbolSetups';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { GlobalSettings, ZoneSettings } from '@/store/types';
 
+/** Worker'ın tek bölge ucu yok: arayüz (Vercel) VPS'ten önce güncellendi. */
+export const WORKER_OUTDATED = 'WORKER_OUTDATED';
+
+/**
+ * Tek bölge kaydı (ZON-11). Eski worker'da bütün listeyi yazan yola geri dönülmez: art arda iki kayıt
+ * birbirini yine geri alırdı.
+ */
+async function updateZone(accountId: string, change: { id: string; zone?: ZoneSettings; is_active?: boolean }) {
+  let res;
+  try {
+    res = await axiosInstance.post(`/settings/${accountId}/zone`, change);
+  } catch (err) {
+    const response = (err as { response?: { status?: number; data?: { detail?: unknown } } }).response;
+    // FastAPI'nin tanımadığı yol için cevabı; hesap ya da bölge bulunamadı cevaplarının metni başkadır
+    if (response?.status === 404 && response.data?.detail === 'Not Found') throw new Error(WORKER_OUTDATED);
+    throw err;
+  }
+  // Worker sembole göre gruplar: motor sırası kayıtla değişebilir
+  useSettingsStore.getState().setEngineOrder(accountId, res.data.zone_ids);
+}
+
 export const zoneApi = {
   async getSettings(accountId: string): Promise<GlobalSettings> {
     const res = await axiosInstance.get(`/settings/${accountId}`);
@@ -17,16 +38,11 @@ export const zoneApi = {
   },
 
   /**
-   * Tek bir bölgeyi kaydeder: kayıtlı bölge listesinde aynı id'li bölge değiştirilir,
-   * yoksa (yeni bölge) sona eklenir. Diğer bölgelere ve ayarlara dokunulmaz.
+   * Tek bir bölgeyi kaydeder: worker listeyi kendisi okur, aynı id'li bölgeyi değiştirir (yoksa sona
+   * ekler). Diğer bölgelere ve ayarlara dokunulmaz.
    */
-  async saveZone(accountId: string, zone: ZoneSettings, remoteSettings: GlobalSettings) {
-    const remoteZones: ZoneSettings[] = remoteSettings.ZONES || [];
-    const existsRemotely = remoteZones.some((z) => z.id === zone.id);
-    const ZONES = existsRemotely
-      ? remoteZones.map((z) => (z.id === zone.id ? zone : z))
-      : [...remoteZones, zone];
-    await zoneApi.saveSettings(accountId, { ZONES });
+  async saveZone(accountId: string, zone: ZoneSettings) {
+    await updateZone(accountId, { id: zone.id, zone });
   },
 
   /** Semboller + (liste boşsa) worker'ın MT5 hata metni */
@@ -38,16 +54,12 @@ export const zoneApi = {
     };
   },
 
-  async toggleZoneActive(
-    accountId: string,
-    zoneId: string,
-    newActive: boolean,
-    remoteSettings: GlobalSettings
-  ): Promise<GlobalSettings> {
+  /** `remoteSettings` yalnız bölgenin motor sırası içindir; kayıt tek bölgeyi gönderir. */
+  async toggleZoneActive(accountId: string, zoneId: string, newActive: boolean, remoteSettings: GlobalSettings) {
     const remoteZones: ZoneSettings[] = remoteSettings.ZONES || [];
-    const existsRemotely = remoteZones.some((z) => z.id === zoneId);
+    const zoneIdx = remoteZones.findIndex((z) => z.id === zoneId);
 
-    if (!existsRemotely) {
+    if (zoneIdx < 0) {
       throw new Error('ZONE_NOT_SAVED');
     }
 
@@ -55,17 +67,12 @@ export const zoneApi = {
     // Gruppiert das Speichern eine alte Datei mit gemischten Symbolen um, zieht der Worker (Bot gestoppt)
     // oder der Bot beim nächsten Einlesen (ENG-27) die Datei mit um. Ein Befehl an den neuen Platz nach
     // dem Speichern läse der laufende Bot beim Umziehen als alten Platz und schöbe ihn auf eine andere Zone.
-    const zoneIdx = remoteZones.findIndex((z) => z.id === zoneId);
     const postState = (state: 'START' | 'PAUSE') =>
       axiosInstance.post(`/ui-state/${accountId}`, { settings: { states: { [zoneIdx]: state } } });
     await postState(newActive ? 'START' : 'PAUSE');
 
-    const updatedZones = remoteZones.map((z) =>
-      z.id === zoneId ? { ...z, is_active: newActive } : z
-    );
-    const updatedSettings = { ...remoteSettings, ZONES: updatedZones };
     try {
-      await zoneApi.saveSettings(accountId, updatedSettings);
+      await updateZone(accountId, { id: zoneId, is_active: newActive });
     } catch (err) {
       // is_active blieb, wie es war: den Motorzustand wieder dazu passend setzen
       await postState(newActive ? 'PAUSE' : 'START').catch((revertErr: unknown) =>
@@ -73,8 +80,6 @@ export const zoneApi = {
       );
       throw err;
     }
-
-    return updatedSettings;
   },
 
   /**
