@@ -31,7 +31,8 @@ sys.path.append(str(project_root))
 from src.utils.mt5_connection import connect_to_mt5_with_timeout
 
 # 🌟 YENİ: Merkezi yol yöneticisini içeri aktarıyoruz
-from src.utils.paths import account_matches, get_err_log_path, get_metrics_path, get_ui_state_path
+from src.utils.paths import account_matches, get_err_log_path, get_metrics_path
+from src.utils.bot_stops import adopt_stop_of_old_bot, load_stops
 
 # 🌟 YENİ: MT5 "Source of Truth" senkronizasyonu ve kalıcı state dosyası
 from src.utils.state_manager import build_synced_state, save_state
@@ -119,6 +120,16 @@ def main():
         print(f"Hata: Bilinmeyen motor ismi ({engine_name})")
         sys.exit(1)
 
+    # Telefondan verilen STOP (ENG-13) yeniden başlatmada sürer. Metrik dosyası silinmeden önce: STOP'u diske
+    # yazmayan eski sürümden geçişte tek iz oradadır. Kaydedilemezse açılma; bekçi yeniden dener.
+    try:
+        if adopt_stop_of_old_bot(account_id):
+            print(f"[{account_id}] Telefondan verilen STOP önceki bot sürümünden devralındı.")
+    except OSError as e:
+        print(f"[{account_id}] Telefondan verilen STOP kaydedilemedi: {e}. Süreç sonlandırılıyor.")
+        sys.exit(1)
+    remote_stop = load_stops(account_id)[0]["remote_stop"]
+
     # 4. Eski (önceki çalışmadan kalma) metrik dosyasını temizle.
     #    Bayat startup_error veya mt5_connected=False verisi yeni bağlantıyı
     #    yanıltmasın diye dosyayı baştan sıfırlıyoruz.
@@ -172,7 +183,7 @@ def main():
                         "pending_orders": 0,
                         "current_price": 0.0,
                         "algo_trading_error": False,
-                        "remote_paused": False,
+                        "remote_paused": remote_stop,
                         "mt5_connected": False,
                         "startup_error": startup_error_msg,
                     },
@@ -199,7 +210,7 @@ def main():
                     "pending_orders": 0,
                     "current_price": 0.0,
                     "algo_trading_error": False,
-                    "remote_paused": False,
+                    "remote_paused": remote_stop,
                     "mt5_connected": True,
                     "startup_error": None,
                 },
@@ -213,28 +224,14 @@ def main():
     #   Port değişimi / arayüz restart'ı / bilgisayar taşınması sonrası
     #   açık pozisyonlar ve bekleyen emirler ASLA kapatılmaz.
 
-    # 🧠 PHASE 2: MT5 "Source of Truth" senkronizasyonu ve SAKİN BAŞLANGIÇ
-    # YENİ AKIŞ: Bot arka planda çalışmaya başlarken varsayılan olarak PAUSE (Beklet) moduna geçer.
-    # Arayüz (app.py) "Başlat" diyene kadar sembol kontrolü veya işlem yapmaz.
+    # 🧠 PHASE 2: MT5 "Source of Truth" senkronizasyonu. Bölge durumlarına (ui_state) burada dokunulmaz:
+    # hangisinin süreceğine run_startup_checks karar verir (1227-A3.1).
     try:
-        # Arayüze "Ben PAUSE durumundayım" bilgisini yaz (motor_start gelene kadar beklesin)
-        ui_file = get_ui_state_path(account_id)
-        if os.path.exists(ui_file):
-            with open(ui_file, "r", encoding="utf-8") as f:
-                ui_states = json.load(f)
-            # Tüm bölgeleri beklemeye zorla
-            for k in ui_states:
-                ui_states[k] = "PAUSE"
-            tmp_ui_file = ui_file + ".tmp"
-            with open(tmp_ui_file, "w", encoding="utf-8") as f:
-                json.dump(ui_states, f)
-            os.replace(tmp_ui_file, ui_file)
-
         # Synced state inşası (sembol hatalıysa çökmeyi önlemek için güvenli sarmalayıcı ile)
         synced_state = build_synced_state(bot_engine, account_id, log_func=print)
         save_state(account_id, synced_state)
         print(
-            f"[{account_id}] Kalıcı state dosyası yeniden inşa edildi (Bekleme Modunda): "
+            f"[{account_id}] Kalıcı state dosyası yeniden inşa edildi: "
             f"data/state_{account_id}.json"
         )
     except Exception as e:

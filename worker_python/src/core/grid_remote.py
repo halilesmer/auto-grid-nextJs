@@ -3,6 +3,7 @@ import json
 from src.utils.paths import get_ui_state_path
 from src.core.grid_helpers import log_message
 from src.core.grid_orders import cancel_order, get_all_robot_orders
+from src.core.saved_stops import save_remote_stop
 
 BASE_MAGIC_NUMBER = 200000
 REMOTE_COMMAND_PREFIX = "GRID:"
@@ -21,6 +22,7 @@ def check_remote_commands(mt5, remote_paused, zones):
 
     command_found = False
     active_zone_reset = False
+    unsaved_stops = []  # diske yazılamadığı için MT5'te bekleyen STOP sinyalleri
 
     for order in orders:
         if BASE_MAGIC_NUMBER <= order.magic < BASE_MAGIC_NUMBER + 1000:
@@ -77,12 +79,22 @@ def check_remote_commands(mt5, remote_paused, zones):
                 for ro in get_all_robot_orders(mt5) or []:
                     cancel_order(mt5, ro)
                 _sync_ui_states("PAUSE", zones)
+            # Sinyal ancak STOP diske yazılınca silinir: süreç bu arada ölse de STOP kaybolmaz
+            if not save_remote_stop(True):
+                unsaved_stops.append(order)
+                continue
         elif cmd == "START":
             if remote_paused:
                 remote_paused = False
                 active_zone_reset = True
                 log_message("🚀 Motor uzaktan TEKRAR BAŞLATILDI. (GRID:START)", "WARN")
                 _sync_ui_states("START", zones)
+            if not save_remote_stop(False):
+                continue
+            # START'tan önceki bekleyen STOP geçersizdir; kalsaydı sonraki turda yeniden durdururdu
+            for stop_order in unsaved_stops:
+                cancel_order(mt5, stop_order)
+            unsaved_stops.clear()
 
         if cancel_order(mt5, order):
             log_message(f"🧹 Sinyal emri {order.ticket} temizlendi (self-destruct).")

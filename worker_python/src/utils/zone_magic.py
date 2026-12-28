@@ -17,6 +17,8 @@ bot tarafından magic üzerinden yeni sıraya taşınır (grid_zone_state.rekey_
 import json
 import os
 
+from src.utils.atomic_json import UnreadableFile, atomic_write_json, read_json_for_write
+
 BASE_MAGIC_NUMBER = 200000
 MAGIC_LIMIT = BASE_MAGIC_NUMBER + 1000  # robot aralığı: 200001..200999
 MAGIC_MAX_KEY = "ZONE_MAGIC_MAX"
@@ -123,40 +125,92 @@ def assign_zone_magics(previous, merged, log=None):
     return merged
 
 
-def remap_ui_states(path, old_zones, new_zones):
-    """ui_state dosyasındaki sıra anahtarlı bölge durumlarını magic üzerinden yeni sıraya taşır.
+def zone_order_path(ui_state_path):
+    """ui_<hesap>.json → ui_<hesap>_order.json: ui_state sıralarının ait olduğu bölge listesi (magic'ler).
 
-    Silinen bölgenin durumu düşer. Eski liste boşsa (sıra bilinmiyor) veya sıra değişmediyse
-    dosyaya dokunulmaz. Dönüş: dosya değişti mi.
-    """
-    old_magics = zone_magics(old_zones)
-    if not old_magics or old_magics == zone_magics(new_zones) or not os.path.exists(path):
-        return False
-    new_index = zone_index_by_magic(new_zones)
+    Bot yeniden başlayınca bölge durumu korunur (1227-A3.1). Liste, çalışan bot onu okumadan değişmiş ve süreç
+    ölmüş olabilir: dosyanın sırası yalnız bu kayıttan bilinir."""
+    return f"{os.path.splitext(ui_state_path)[0]}_order.json"
+
+
+def recorded_zone_order(ui_state_path):
+    """ui_state'in ait olduğu magic listesi; kayıt yoksa None, okunamıyorsa UnreadableFile."""
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            states = json.load(f)
-    except Exception:
-        return False
-    if not isinstance(states, dict):
-        return False
+        order = read_json_for_write(zone_order_path(ui_state_path))
+    except FileNotFoundError:
+        return None
+    if not isinstance(order, list) or not all(isinstance(m, int) for m in order):
+        raise UnreadableFile("unexpected structure")
+    return order
 
-    remapped = {}
+
+def record_zone_order(ui_state_path, magics):
+    atomic_write_json(zone_order_path(ui_state_path), magics, indent=None)
+
+
+def move_states(states, old_magics, new_zones):
+    """Sıra anahtarlı durumları magic üzerinden yeni sıraya taşır; silinen bölgenin durumu düşer.
+    Yalnız sona bölge eklendiyse sıralar değişmedi: yeni bölgenin durumu da kalır."""
+    new_magics = zone_magics(new_zones)
+    if new_magics[: len(old_magics)] == old_magics:
+        return {k: v for k, v in states.items() if not str(k).isdigit() or int(k) < len(new_magics)}
+    new_index = zone_index_by_magic(new_zones)
+    moved = {}
     for key, value in states.items():
         if not str(key).isdigit():
-            remapped[key] = value
+            moved[key] = value
             continue
         old_idx = int(key)
         if old_idx >= len(old_magics):
             continue  # zaten var olmayan bölge
         new_idx = new_index.get(old_magics[old_idx])
         if new_idx is not None:
-            remapped[str(new_idx)] = value
-    if remapped == states:
+            moved[str(new_idx)] = value
+    return moved
+
+
+def remap_ui_states(path, old_zones, new_zones):
+    """ui_state dosyasındaki sıra anahtarlı bölge durumlarını magic üzerinden yeni sıraya taşır.
+
+    Dosyanın kayıtlı sırası (zone_order_path) çağıranın bildiği eski listeden önce gelir: API yalnız son
+    kaydı görür, bot aradaki bir değişikliği okuyamadan ölmüş olabilir. Eski sıra bilinmiyorsa veya sıra
+    değişmediyse dosyaya dokunulmaz. Dönüş: dosya değişti mi. OSError: taşınamadı, eski dosya ve sırası duruyor.
+    """
+    new_magics = zone_magics(new_zones)
+    try:
+        recorded = recorded_zone_order(path)
+    except UnreadableFile:
+        recorded = None
+    old_magics = zone_magics(old_zones) if recorded is None else recorded
+    if not old_magics or old_magics == new_magics:
+        return False
+    try:
+        states = read_json_for_write(path)
+    except FileNotFoundError:
+        states = {}  # taşınacak durum yok; sonradan yazılan durum yeni sıraya aittir
+    except UnreadableFile as exc:
+        if isinstance(exc.__cause__, OSError):
+            raise exc.__cause__  # kilitli: çağıran yeniden dener
+        return False
+    if not isinstance(states, dict):
         return False
 
-    tmp = f"{path}.remap.tmp"  # botun diğer yazıcılarının .tmp dosyasıyla çakışmasın
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(remapped, f, indent=4, ensure_ascii=False)
-    os.replace(tmp, path)
-    return True
+    remapped = move_states(states, old_magics, new_zones)
+    # Kayıt önce düşer: dosya taşınıp yeni kayıt yazılamazsa eski sıradan ikinci kez taşınmasın
+    if recorded is not None:
+        os.remove(zone_order_path(path))
+    if remapped != states:
+        tmp = f"{path}.remap.tmp"  # botun diğer yazıcılarının .tmp dosyasıyla çakışmasın
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(remapped, f, indent=4, ensure_ascii=False)
+            os.replace(tmp, path)
+        except OSError:
+            if recorded is not None:
+                record_zone_order(path, recorded)
+            raise
+    try:
+        record_zone_order(path, new_magics)
+    except OSError:
+        pass  # kayıtsız dosya bugünkü sıraya ait sayılır; bot sonraki ayar okumasında yazar
+    return remapped != states

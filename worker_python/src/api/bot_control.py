@@ -29,6 +29,7 @@ from src.utils.bot_manager import (
     start_bot_process,
     stop_bot_process,
 )
+from src.utils.bot_stops import adopt_stop_of_old_bot, reset_for_manual_start
 from src.utils.turn_log import read_turns
 from src.utils.bot_watchdog import account_exists, account_lock, is_watched, unwatch, watch
 from src.utils.paths import (
@@ -192,6 +193,8 @@ async def _start_bot(account_id: str):
         raise HTTPException(status_code=404, detail=f"Account '{account_id}' not found")
 
     already_running = is_bot_running(account_id)
+    # Yalnız duran botu başlatmak temiz başlangıçtır. PID dosyası olmayan süreç de çalışan bottur
+    manual_start = not already_running and not await asyncio.to_thread(find_bot_processes, account_id)
     _log_step(
         account_id,
         "[START] Başlatma isteği alındı."
@@ -219,6 +222,11 @@ async def _start_bot(account_id: str):
             _log_step(account_id, f"[START] {reason}", type="error")
             raise HTTPException(status_code=500, detail=reason)
         already_running = False
+        try:
+            adopt_stop_of_old_bot(account_id)  # metrik dosyası aşağıda silinir
+        except OSError as exc:
+            _log_step(account_id, f"[START] Telefondan verilen STOP kaydedilemedi: {exc}", type="error")
+            raise HTTPException(status_code=500, detail="The stop from the phone could not be saved. Try again.")
 
     # 0. Önceki çalışmadan kalan metrikleri (eski startup_error / mt5_connected)
     #    sil; aksi halde arayüz bağlantı sürerken bayat hatayı gösterir.
@@ -270,6 +278,12 @@ async def _start_bot(account_id: str):
             "status": "success",
             "message": f"MT5 Connected, bot already running for {account_id}",
         }
+
+    if manual_start and not is_bot_running(account_id):
+        # Kullanıcı duran botu başlattı: bölge duraklamaları ve telefon STOP'u sıfırlanır (1227-A3.1).
+        # Diğer bütün başlatmalar (güncelleme, bekçi, worker/VPS açılışı) onları korur.
+        for name in await asyncio.to_thread(reset_for_manual_start, account_id):
+            _log_step(account_id, f"[START] {name} sıfırlanamadı; oradaki durdurma sürüyor.", type="warning")
 
     _log_step(account_id, "[START] Bot süreci başlatılıyor...")
     # Thread'de: artık süreçleri kapatırken 5 sn'ye kadar bekleyebilir (WS/bekçi donmasın)

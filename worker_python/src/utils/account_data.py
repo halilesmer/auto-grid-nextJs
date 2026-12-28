@@ -48,6 +48,7 @@ def account_paths(account_id: str) -> list[str]:
         (paths.DATA_DIR, f"state_{acc}.json"),
         (paths.DATA_DIR, f"fractal_state_{acc}.json"),
         (paths.DATA_DIR, f"spread_state_{acc}.json"),
+        (paths.DATA_DIR, f"stops_{acc}.json"),
         (paths.DATA_DIR, f"ui_prefs_{acc}.json"),
         (os.path.join(paths.DATA_DIR, "turns"), acc),
         (paths.LOGS_DIR, acc),
