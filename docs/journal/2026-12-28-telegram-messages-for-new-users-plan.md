@@ -105,7 +105,27 @@ Done when: the unit tests cover the three cases, the limit and the languages; `/
 
 Messages go out together at the end of the turn, as today (`release_held`).
 
-Done when: a unit test shows one scan for two users with different accounts on the same server; a test shows two scans for two servers; a user with other settings gets the result of the own settings; the golden test is unchanged; `/security-review` is clean; the turn time on the VPS is measured before and after.
+#### Many different settings (question of the project owner, 2026-12-28)
+
+The settings are stored for each user on the worker (`analysis_trend`, `formation_rules`). The settings key makes the groups: users with equal settings share one result, and each result goes only to the users of its group.
+
+The limit is the calculation time. Estimate with the values from 2026-12-22 (8.4 s for a full scan, 3.7 s for a calculation, one service, 14 common products, one broker server):
+
+| Different settings | Time of one turn |
+|---|---|
+| 1 | 118 s |
+| 5 | 325 s |
+| 16 | 895 s (limit: 900 s, one M15 candle) |
+| 100 | 5250 s (does not fit) |
+
+Do these steps in step 3:
+
+1. Measure the calculation time for each setting separately from the candle read. Measure the trend part and the rule part separately.
+2. Make sure that the settings key contains only values that change the result. Two users with the same effective settings must get the same key.
+3. Calculate the groups with the most users first. When a turn is longer than one M15 candle, the messages come late, but they are not lost.
+4. Write the measured maximum number of different settings into this entry. If the maximum is less than 50, propose a faster calculation (for example: the trend part once for each trend setting) before the merge. The project owner decides.
+
+Done when: a unit test shows one scan for two users with different accounts on the same server; a test shows two scans for two servers; a user with other settings gets the result of the own settings; a test with many different settings shows one candle read for each product and one calculation for each settings key; the golden test is unchanged; `/security-review` is clean; the turn time on the VPS is measured before and after.
 
 ## Verification
 
