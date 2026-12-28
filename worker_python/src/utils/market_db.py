@@ -29,6 +29,8 @@ from src.utils import clean_days, paths
 DB_FILENAME = "market.sqlite"
 BUSY_TIMEOUT_SEC = 10
 BACKUP_KEEP = 7
+# Başarısız günlük yedek (disk dolu) en erken bu kadar sonra yeniden denenir (1227-A3.24)
+BACKUP_RETRY_SEC = 3600
 # Veritabanı bu boyutu aşınca yeni mum saklanmaz (deal arşivi küçüktür, devam eder)
 MAX_MB_DEFAULT = 10000
 # "Mevcut değil" aralıkları bu kadar sonra yeniden denenir
@@ -45,6 +47,8 @@ _WRITE_LOCK = threading.Lock()
 # Yedek yazıcıları kilitlemez (SQLite backup API'si tutarlı kopya verir); yalnızca iki yedek aynı anda olmasın
 _BACKUP_LOCK = threading.Lock()
 _ready_paths: set[str] = set()
+_backup_failed_at: dict[str, float] = {}  # veritabanı yolu → son başarısız günlük yedek
+_backup_clock = time.monotonic
 
 
 class MarketDbUnavailable(Exception):
@@ -385,28 +389,47 @@ def backup(tag: str | None = None) -> str | None:
     name = f"market-{_today()}" + (f"-{tag}" if tag else "") + ".sqlite"
     target = os.path.join(backups_dir(), name)
     src = _open(path)
-    dst = sqlite3.connect(target + ".tmp")
     try:
-        src.backup(dst)
+        dst = sqlite3.connect(target + ".tmp")
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+        os.replace(target + ".tmp", target)
+    except BaseException:
+        for leftover in (target + ".tmp", target + ".tmp-journal"):
+            try:
+                os.remove(leftover)
+            except OSError:
+                pass  # asıl hata yukarı gider
+        raise
     finally:
-        dst.close()
         src.close()
-    os.replace(target + ".tmp", target)
     for old in sorted(glob.glob(os.path.join(backups_dir(), "market-*.sqlite")))[:-BACKUP_KEEP]:
         os.remove(old)
     return target
 
 
 def _daily_backup():
-    """Günde bir yedek (o gün ilk erişimde). Yedek hatası veriyi asla engellemez."""
+    """Günde bir yedek (o gün ilk erişimde). Yedek hatası veriyi asla engellemez.
+
+    Başarısız yedek BACKUP_RETRY_SEC dolmadan yeniden denenmez; hata, bir sonraki başarıya kadar bir kez loglanır."""
     if os.path.exists(os.path.join(backups_dir(), f"market-{_today()}.sqlite")):
         return
+    path = db_path()
     if not _BACKUP_LOCK.acquire(blocking=False):
         return  # başka bir istek şu an yedekliyor
     try:
-        backup()
-    except Exception as exc:  # noqa: BLE001
-        print(f"⚠️ [MARKET-DB] Günlük yedek alınamadı: {exc}")
+        failed = _backup_failed_at.get(path)
+        if failed is not None and _backup_clock() - failed < BACKUP_RETRY_SEC:
+            return
+        try:
+            backup()
+            _backup_failed_at.pop(path, None)
+        except Exception as exc:  # noqa: BLE001
+            if failed is None:
+                print(f"⚠️ [MARKET-DB] Günlük yedek alınamadı: {exc}")
+            _backup_failed_at[path] = _backup_clock()
     finally:
         _BACKUP_LOCK.release()
 
@@ -463,6 +486,9 @@ def _replace_segment(conn, table: str, where: str, args: tuple, a: int, b: int, 
         conn.execute(f"DELETE FROM {table} WHERE rowid = ?", (row["rid"],))
         keys = (merge_key,) if isinstance(merge_key, str) else merge_key
         same = all(row[k] == values[k] for k in keys)
+        if same and values.get("state") == STATE_UNAVAILABLE:
+            # 1227-A3.35: "mevcut değil" 24 saat sayacı taşır; farklı zamanda denetlenen komşu kendi zamanını korur
+            same = row["checked_at"] == values["checked_at"]
         if same:  # aynı durumdaki komşu veya çakışan satır birleşir
             lo, hi = min(lo, row["from_t"]), max(hi, row["to_t"])
             continue
@@ -742,6 +768,7 @@ def log_broker_offset(server: str, observed_utc: float, offset_sec: int):
 
 
 # --------------------------------------------------------------------------- deal'ler
+IN_CHUNK = 900
 DEAL_COLUMNS = ("ticket", "order", "position_id", "time", "time_msc", "type", "entry", "magic", "symbol",
                 "volume", "price", "profit", "commission", "swap", "fee", "comment", "reason")
 
@@ -841,16 +868,22 @@ def read_live_orders(account_id: str, a: int, b: int) -> list[dict]:
         )]
 
 
+def _in_chunks(values) -> list[list]:
+    """SQLite sorgu başına değişken sayısını sınırlar (32.766, eski sürümlerde 999) (1227-A3.22)."""
+    values = list(values)
+    return [values[i:i + IN_CHUNK] for i in range(0, len(values), IN_CHUNK)]
+
+
 def _attach_open_levels(conn, account_id: str, deals: list[dict]) -> None:
     """Einstiegs-Deals bekommen open_sl/open_tp der Eröffnungsorder (None = unbekannt)."""
     ids = {d["position_id"] for d in deals if d.get("position_id")}
     levels = {}
-    if ids:
-        marks = ",".join("?" for _ in ids)
-        levels = {r[0]: (r[1], r[2]) for r in conn.execute(
+    for part in _in_chunks(ids):
+        marks = ",".join("?" for _ in part)
+        levels.update({r[0]: (r[1], r[2]) for r in conn.execute(
             f"SELECT position_id, sl, tp FROM position_orders WHERE account_id=? AND position_id IN ({marks})",
-            (account_id, *ids),
-        )}
+            (account_id, *part),
+        )})
     for d in deals:
         sl, tp = levels.get(d.get("position_id"), (None, None))
         d["open_sl"], d["open_tp"] = sl, tp
@@ -869,13 +902,13 @@ def read_deals(account_id: str, a: int, b: int, symbol: str | None = None) -> li
         positions = {d["position_id"] for d in inside if d["position_id"]}
         tickets = {d["ticket"] for d in inside}
         earlier = []
-        if positions:
-            marks = ",".join("?" for _ in positions)
-            earlier = [_deal_row(r) for r in conn.execute(
-                f"SELECT * FROM deals WHERE account_id=? AND t_mt5 < ? AND position_id IN ({marks}) "
-                "ORDER BY time_msc, ticket",
-                (account_id, a, *positions),
+        for part in _in_chunks(positions):
+            marks = ",".join("?" for _ in part)
+            earlier += [_deal_row(r) for r in conn.execute(
+                f"SELECT * FROM deals WHERE account_id=? AND t_mt5 < ? AND position_id IN ({marks})",
+                (account_id, a, *part),
             ) if r["ticket"] not in tickets]
+        earlier.sort(key=lambda d: (d["time_msc"] is not None, d["time_msc"] or 0, d["ticket"]))  # SQL: ORDER BY time_msc, ticket
         merged = earlier + inside
         _attach_open_levels(conn, account_id, merged)
     return merged
@@ -996,13 +1029,30 @@ def remove_csv_import(conn, import_id: str):
 # --------------------------------------------------------------------------- yer geri verme
 # Hesap silinince veri silinmez (1107-A6.3): deal arşivi, hesap bilgisi, backtest raporları, CSV aktarmaları ve
 # favoriler kalır; hesap aynı kimlikle yeniden eklenirse yeniden görünür. Silme yalnız elle (admin) yapılır.
+RECLAIM_STEP_PAGES = 1000
+
+
 def reclaim_space():
-    """Silinen sayfaları dosyadan geri verir (aksi halde boyut küçülmez ve is_full() doğru kalır)."""
+    """Silinen sayfaları dosyadan geri verir (aksi halde boyut küçülmez ve is_full() doğru kalır).
+
+    Parça parça: her parça kendi kısa işlemi, arada yazma kilidi boş kalır. `execute` pragmayı tek adım (1 sayfa)
+    koşturur, `executescript` sonuna kadar (1227-A3.36). En iyi çaba: hata silme işlemini bozmaz."""
     if not os.path.exists(db_path()):
         return
     conn = _open(db_path())
     try:
-        conn.execute("PRAGMA incremental_vacuum")
+        free = conn.execute("PRAGMA freelist_count").fetchone()[0]
+        while free:
+            with _WRITE_LOCK:
+                conn.executescript(f"PRAGMA incremental_vacuum({RECLAIM_STEP_PAGES})")
+            left = conn.execute("PRAGMA freelist_count").fetchone()[0]
+            if left >= free:  # auto_vacuum kapalı eski dosya: ilerleme yok
+                break
+            free = left
+            time.sleep(0.01)
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # boyut ancak checkpoint'te küçülür
+    except sqlite3.Error as exc:
+        print(f"⚠️ [MARKET-DB] Boş sayfalar geri verilemedi: {exc}")
     finally:
         conn.close()
 
