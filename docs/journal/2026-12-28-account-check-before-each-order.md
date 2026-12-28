@@ -3,7 +3,7 @@ date: 2026-12-28
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [942]
 features: [ACC-11]
 areas: [worker, tests]
 ---
