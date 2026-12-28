@@ -3,7 +3,7 @@ date: 2026-12-28
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [943]
 features: [FRM-81]
 areas: [worker, tests]
 ---
@@ -44,7 +44,7 @@ The skip is for the whole user and not only for one account, because the check o
 |---|---|
 | Favorites tests before the fix | 5 failed, 2 passed |
 | History-start tests before the fix | 4 failed, 16 passed |
-| `pytest tests/unit tests/api` | see the pull request |
+| `pytest tests/unit tests/api` | 1763 passed, 2 skipped after the merge of origin/main; precheck green (e2e 7129 passed) |
 
 No Telegram message and no live worker were used.
 
