@@ -925,7 +925,7 @@ kategorien:
 
       - id: BOT-03
         titel: Neustart veralteter/hängender Bot
-        beschreibung: Läuft ein Bot mit alter VERSION oder ohne frische Metriken (> 180 s), startet /start ihn neu; beim Worker-Start übernimmt startup_maintenance laufende Bots.
+        beschreibung: Läuft ein Bot mit alter VERSION oder ohne frische Metriken (> 180 s), startet /start ihn neu; beim Worker-Start übernimmt startup_maintenance laufende Bots. Beides ersetzt einen laufenden Bot und behält PAUSE, AUTO_CLEAR und STOP vom Handy.
         code: [worker_python/src/api/bot_control.py, worker_python/src/utils/bot_manager.py]
         tiers: [unit]
         pruefung:
@@ -1066,8 +1066,8 @@ kategorien:
 
       - id: ENG-10
         titel: Bereinigung beim Verlassen der Zone
-        beschreibung: "Mit clear_on_exit: Richtung (clear_exit_side), Umfang („Sadece Bekleyen Emirler“ oder „Tüm İşlemler“ = auch Positionen schließen) und Zielseite (BUY/SELL/alle). Danach steht die Zone auf AUTO_CLEAR: keine neuen Orders – auch nicht, wenn der Kurs zurückkommt – bis „Yeniden Başlat“ im Dashboard (oder Bot-Neustart). Lehnt MT5 das Schließen einer Position ab (Requote, Markt geschlossen), versucht der Bot es alle 10 s (bei 10018 alle 60 s) erneut, bis die Position zu ist oder die Zone neu gestartet wird."
-        code: [worker_python/src/core/grid_order_manager.py, worker_python/src/core/grid_orchestrator.py, worker_python/src/core/grid_zone_selector.py, frontend_nextjs/src/components/zone/ZoneHeader.tsx]
+        beschreibung: "Mit clear_on_exit: Richtung (clear_exit_side), Umfang („Sadece Bekleyen Emirler“ oder „Tüm İşlemler“ = auch Positionen schließen) und Zielseite (BUY/SELL/alle). Danach steht die Zone auf AUTO_CLEAR: keine neuen Orders – auch nicht, wenn der Kurs zurückkommt – bis der Benutzer die Zone („Yeniden Başlat“) oder den gestoppten Bot (Stop → Start) neu startet. Ein automatischer Neustart des Bots (Update, Watchdog, Worker-/VPS-Start) behält AUTO_CLEAR (1227-A3.1). Lehnt MT5 das Schließen einer Position ab (Requote, Markt geschlossen), versucht der Bot es alle 10 s (bei 10018 alle 60 s) erneut, bis die Position zu ist oder die Zone neu gestartet wird; das offene Schließen steht in data/stops_<id>.json und läuft nach einem automatischen Neustart weiter."
+        code: [worker_python/src/core/grid_order_manager.py, worker_python/src/core/grid_orchestrator.py, worker_python/src/core/grid_zone_selector.py, worker_python/src/core/saved_stops.py, frontend_nextjs/src/components/zone/ZoneHeader.tsx]
         tiers: [unit, live]
         pruefung:
           - Test-Zone knapp um den Preis legen, „temizle“ an, warten bis der Preis sie verlässt.
@@ -1075,7 +1075,7 @@ kategorien:
         erwartet: Orders (bei „Tüm İşlemler“ auch Positionen) werden entfernt; die Zone zeigt „Otomatik temizlendi“ und setzt keine Orders mehr, bis „Yeniden Başlat“ geklickt wird.
       - id: ENG-11
         titel: Auto-Pause nach 3 Ablehnungen
-        beschreibung: Nach 3 abgelehnten Orders in Folge wird die Zone pausiert (ui_state PAUSE) und order_rejected_alarm gesetzt.
+        beschreibung: "Nach 3 abgelehnten Orders in Folge wird die Zone pausiert (ui_state PAUSE) und order_rejected_alarm gesetzt. Die Pause bleibt bei einem automatischen Neustart des Bots (Update, Watchdog, Worker-/VPS-Start); sie endet mit „Yeniden Başlat“ in der Zone oder wenn der Benutzer den gestoppten Bot startet (Stop → Start)."
         code: [worker_python/src/core/grid_orders.py]
         tiers: [unit]
         pruefung:
@@ -1093,8 +1093,8 @@ kategorien:
 
       - id: ENG-13
         titel: Fernsteuerung per MT5-Handy-App
-        beschreibung: "Manuelle BUY LIMIT 0,01 Lot bei 1 $ = STOP, bei 2 $ = START; alternativ Kommentar GRID:STOP / GRID:START. STOP löscht alle Robot-Orders; die Signal-Order wird danach entfernt."
-        code: [worker_python/src/core/grid_remote.py]
+        beschreibung: "Manuelle BUY LIMIT 0,01 Lot bei 1 $ = STOP, bei 2 $ = START; alternativ Kommentar GRID:STOP / GRID:START. STOP löscht alle Robot-Orders; die Signal-Order wird danach entfernt. STOP steht in data/stops_<id>.json und gilt nach einem automatischen Neustart des Bots (Update, Watchdog, Worker-/VPS-Start) weiter, bis START vom Handy kommt oder der Benutzer den gestoppten Bot startet (Stop → Start). Ist die Datei nicht lesbar, gilt der Bot als gestoppt (Log ERROR)."
+        code: [worker_python/src/core/grid_remote.py, worker_python/src/core/saved_stops.py, worker_python/src/utils/bot_stops.py]
         tiers: [unit, manuell]
         pruefung:
           - In der MT5-App eine BUY LIMIT 0,01 bei Preis 1 setzen.
@@ -1103,7 +1103,7 @@ kategorien:
 
       - id: ENG-14
         titel: Zustand beim Start wiederherstellen
-        beschreibung: Beim Bot-Start sind alle Zonen PAUSE; active_zones_state wird aus den Magic-Numbers der vorhandenen Orders/Positionen aufgebaut (data/state_<id>.json), alte ui_state-Datei gelöscht.
+        beschreibung: "Beim Bot-Start wird active_zones_state aus den Magic-Numbers der vorhandenen Orders/Positionen aufgebaut (data/state_<id>.json). PAUSE und AUTO_CLEAR aus der ui_state-Datei bleiben und gehen über die Magic an ihre Zone (ui_<id>_order.json); alle anderen Einträge (START, alte CLEAR-Befehle, Unbekanntes) fallen weg. Ist die Datei nicht lesbar, sind alle Zonen PAUSE (Log ERROR). Nur /start bei gestopptem Bot löscht die Datei vorher (1227-A3.1)."
         code: [worker_python/src/core/startup.py, worker_python/src/utils/state_manager.py, worker_python/src/core/bot_runner.py]
         tiers: [unit]
         pruefung:
@@ -1202,7 +1202,7 @@ kategorien:
 
       - id: ENG-25
         titel: Von außen gelöschte Orders erkennen + Order-Flut-Bremse
-        beschreibung: Der Bot merkt sich jede Pending Order, die er setzt. Verschwindet sie, ohne dass er sie gelöscht hat und ohne Füllung (keine Position, Historie nicht FILLED), schreibt er eine Warnung mit dem Status aus der MT5-Historie (CANCELED/EXPIRED/REJECTED …), Ticket, Preis und Lebensdauer. Werden in einer Zone 10 Orders innerhalb von 60 s so entfernt, pausiert die Zone (wie ENG-11) mit Alarm, statt die Level endlos neu zu setzen; Positionen bleiben unberührt. Auch wer selbst 10 Orders in 60 s in MT5 löscht, pausiert so die Zone (Neustart über die Oberfläche). Anlass - am 29.09. verschwanden auf DEMO-Konto B alle Orders 2–5 s nach dem Setzen, ohne Löschung im Journal des eigenen Terminals, und der Bot setzte rund 200 Orders pro Minute.
+        beschreibung: Der Bot merkt sich jede Pending Order, die er setzt. Verschwindet sie, ohne dass er sie gelöscht hat und ohne Füllung (keine Position, Historie nicht FILLED), schreibt er eine Warnung mit dem Status aus der MT5-Historie (CANCELED/EXPIRED/REJECTED …), Ticket, Preis und Lebensdauer. Werden in einer Zone 10 Orders innerhalb von 60 s so entfernt, pausiert die Zone (wie ENG-11, auch über einen automatischen Neustart des Bots hinweg) mit Alarm, statt die Level endlos neu zu setzen; Positionen bleiben unberührt. Auch wer selbst 10 Orders in 60 s in MT5 löscht, pausiert so die Zone (Neustart über die Oberfläche). Anlass - am 29.09. verschwanden auf DEMO-Konto B alle Orders 2–5 s nach dem Setzen, ohne Löschung im Journal des eigenen Terminals, und der Bot setzte rund 200 Orders pro Minute.
         code: [worker_python/src/core/grid_execution/vanished.py, worker_python/src/core/grid_orders.py, worker_python/src/core/grid_orchestrator.py, worker_python/src/utils/trade_utils.py]
         tiers: [unit]
         pruefung:

@@ -24,6 +24,7 @@ from .grid_order_manager import (
 )
 from .grid_execution.handler import handle_sliding_grid
 from .grid_execution.vanished import check_vanished_orders
+from .saved_stops import save_exit_closes
 from .legacy_setup_orders import cancel_legacy_orders, without_legacy_orders
 from .spread_guard import refresh_spread_guard
 
@@ -112,6 +113,7 @@ def manage_dynamic_grid(
     )
 
     retry_exit_closes(mt5, zones, robot_positions, active_zones_state, filling_mode)
+    save_exit_closes()
 
     ok = len(prices) == len(symbols)
     probe.mark_z0()  # ENG-35: zone döngüsü başlıyor
@@ -143,6 +145,8 @@ def _mark_auto_clear(zone_idx, active_zones_state):
     # Hafızada da hemen işaretle: aynı turda bölge sınırda tekrar emir
     # koymasın (dosya ancak sonraki turda okunur).
     active_zones_state[zone_idx] = "AUTO_CLEAR"
+    # Bölge durumundan önce: AUTO_CLEAR kalıcıdır, kapatılamayan pozisyon yalnız bu kayıtla yeniden denenir
+    save_exit_closes()
     account_id = os.environ.get("ACTIVE_ACCOUNT_ID", "default")
     states_file = get_ui_state_path(account_id)
     try:

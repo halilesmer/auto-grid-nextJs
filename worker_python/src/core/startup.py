@@ -4,7 +4,7 @@ import json
 import time
 from .state import state
 from .wrappers import load_dynamic_settings
-from src.utils.paths import get_symbols_path, get_ui_state_path, get_metrics_path
+from src.utils.paths import get_symbols_path, get_metrics_path
 from src.core.grid_helpers import log_message, is_market_open, determine_fill_mode
 from src.core.grid_orders import (
     BASE_MAGIC_NUMBER,
@@ -15,6 +15,8 @@ from src.core.grid_orders import (
 from src.utils.mt5_terminal_guard import foreign_terminal_error, missing_path_error
 from src.utils.mt5_market import MARGIN_MODE_HEDGING
 from src.core.grid_zone_selector import zone_symbol_of
+from src.core.grid_zone_state import restore_zone_states
+from src.core.saved_stops import restore_saved_stops
 
 
 def _write_startup_error(account_id, message):
@@ -164,15 +166,9 @@ def run_startup_checks(mt5_module) -> bool:
             f"🧠 Hafıza Kurtarıldı: Aktif bölgeler: {list(state.active_zones_state.keys())}"
         )
 
-    ui_states_file = get_ui_state_path(account_id)
-    if os.path.exists(ui_states_file):
-        try:
-            os.remove(ui_states_file)
-            log_message(
-                "🛡️ Güvenlik Koruması: Arayüzden kalan eski temizlik komutları (ui_states) silindi."
-            )
-        except Exception:
-            pass
+    # Süreci kimin başlattığı burada önemli değil: elle başlatmada /start dosyaları önceden siler (bot_stops)
+    restore_saved_stops()
+    restore_zone_states(state, state.zones, log=log_message)
 
     log_message("Tum baslangic kontrolleri basarili!")
     return True
