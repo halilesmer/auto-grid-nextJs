@@ -35,6 +35,8 @@ interface SettingsState {
   setLoadedSettings: (accountId: string, settings: GlobalSettings) => void;
   /** Nach erfolgreichem Speichern: Engine-Reihenfolge aus den gesendeten Zonen (nur für `loadedAccount`). */
   applySavedOrder: (accountId: string, zones: ZoneSettings[]) => void;
+  /** Tek bölge kaydından sonra worker'ın bildirdiği motor sırası (yalnız `loadedAccount` için). */
+  setEngineOrder: (accountId: string, zoneIds: string[]) => void;
   setGlobalSettings: (globals: Partial<Pick<GlobalSettings, 'ORDER_TYPE' | 'SYMBOL' | 'LOOP_INTERVAL_SECONDS'>>) => void;
   setZones: (zones: ZoneSettings[] | ((prev: ZoneSettings[]) => ZoneSettings[])) => void;
   /** Speichert alle Einstellungen; liefert den tatsächlich gesendeten Stand (Lots ggf. auf das Symbol-Minimum angehoben). */
@@ -112,6 +114,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   applySavedOrder: (accountId, zones) => {
     if (get().loadedAccount !== accountId) return;
     set({ engineOrder: engineOrderAfterSave(zones) });
+  },
+
+  setEngineOrder: (accountId, zoneIds) => {
+    if (get().loadedAccount !== accountId) return;
+    set({ engineOrder: zoneIds });
   },
 
   // Yüklenmeden ayar nesnesi kurulmaz: bölgesiz bir nesne sonraki kayıtta kayıtlı bölgeleri silerdi (SET-07)

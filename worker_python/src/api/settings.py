@@ -6,7 +6,7 @@ import os
 import shutil
 from pydantic import TypeAdapter, ValidationError
 from src.api.access import account_access
-from src.api.models import SettingsPayload, SymbolSettings
+from src.api.models import SettingsPayload, SymbolSettings, ZonePayload
 from src.api.helpers import _find_settings_file, CONFIGS_DIR
 from src.core.legacy_setup_orders import LEGACY_MODES, LEGACY_SETUP_ORDERS_KEY
 from src.utils import symbol_setups
@@ -200,13 +200,49 @@ async def _remap_ui_state_of_stopped_bot(account_id: str, old_zones, new_zones) 
             safe_log(f"⚠️ [SETTINGS] ui_state yeni bölge sırasına taşınamadı: {exc}")
 
 
+def _unwrap(data):
+    """Eski iç içe {"settings": {...}} sarmalarını açar (GET de aynısını yapar)."""
+    while isinstance(data, dict) and isinstance(data.get("settings"), dict):
+        data = data["settings"]
+    return data
+
+
 @router.post("/settings/{account_id}", dependencies=[Depends(account_access)])
 async def update_settings(account_id: str, payload: SettingsPayload):
     async with _save_locks.setdefault(account_id, asyncio.Lock()):
-        return await _update_settings(account_id, payload)
+        return await _update_settings(account_id, lambda previous: _unwrap(payload.settings))
 
 
-async def _update_settings(account_id: str, payload: SettingsPayload):
+@router.post("/settings/{account_id}/zone", dependencies=[Depends(account_access)])
+async def update_zone(account_id: str, payload: ZonePayload):
+    """Tek bölgeyi kaydeder (ZON-11): liste worker'da, kayıt kilidi altında okunup değiştirilir.
+
+    Arayüz bütün listeyi okuyup geri yazsaydı art arda iki istek birbirinin değişikliğini geri alırdı.
+    """
+
+    def incoming(previous):
+        zones = copy.deepcopy(symbol_setups.settings_zones(previous))
+        found = [i for i, zone in enumerate(zones) if isinstance(zone, dict) and zone.get("id") == payload.id]
+        if payload.zone is not None:
+            zone = {k: v for k, v in payload.zone.items() if k != symbol_setups.INDEX_KEY}
+            for i in found:
+                zones[i] = dict(zone)
+            if not found:
+                zones.append(zone)
+        elif not found:
+            raise HTTPException(status_code=404, detail="Zone not found")
+        else:
+            for i in found:
+                zones[i]["is_active"] = payload.is_active
+        return {symbol_setups.ZONES_KEY: zones}
+
+    async with _save_locks.setdefault(account_id, asyncio.Lock()):
+        # unwrap: iç içe eski dosyada bölgeler görünmez, liste boş sayılıp diğerleri kaybolurdu
+        return await _update_settings(account_id, incoming, unwrap_stored=True)
+
+
+async def _update_settings(account_id: str, build_incoming, unwrap_stored: bool = False):
+    """Ortak kayıt hattı. `build_incoming(previous)` kaydedilecek veriyi verir; kilit çağırandadır."""
     path = _find_settings_file(account_id) or os.path.join(
         CONFIGS_DIR, f"settings_{account_id}.json"
     )
@@ -214,22 +250,18 @@ async def _update_settings(account_id: str, payload: SettingsPayload):
         os.makedirs(CONFIGS_DIR, exist_ok=True)
 
         existing_data = await _read_stored_settings(path)
+        if unwrap_stored:
+            existing_data = _unwrap(existing_data)
 
-        incoming_data = payload.settings
-        while (
-            isinstance(incoming_data, dict)
-            and "settings" in incoming_data
-            and isinstance(incoming_data["settings"], dict)
-        ):
-            incoming_data = incoming_data["settings"]
+        # Kayıttan önceki hâl: bölge magic'leri ve durum sıraları buna göre korunur
+        previous = symbol_setups.to_flat(copy.deepcopy(existing_data)) if isinstance(existing_data, dict) else {}
+        incoming_data = build_incoming(previous)
         _check_symbols(incoming_data)
         _check_legacy_mode(incoming_data)
 
         # Magic numaraları düz bölge listesinde verilir; kayıt sembol → kurulum biçimindedir
         # (ZON-19). Gelen ZONES ya da SYMBOLS kayıtlı bölgelerin yerine geçer.
         legacy_file = symbol_setups.is_legacy(existing_data)
-        # Kayıttan önceki hâl: bölge magic'leri ve durum sıraları buna göre korunur
-        previous = symbol_setups.to_flat(copy.deepcopy(existing_data)) if isinstance(existing_data, dict) else {}
         _check_steps(previous, incoming_data)
         if isinstance(existing_data, dict) and isinstance(incoming_data, dict):
             data_to_save = symbol_setups.to_flat(existing_data)
@@ -280,6 +312,10 @@ async def _update_settings(account_id: str, payload: SettingsPayload):
             "status": "saved",
             "account_id": account_id,
             "file": os.path.basename(path),
+            # Motor sırası: arayüz tek bölge kaydından sonra bölge durumlarını buna göre okur
+            "zone_ids": [
+                zone.get("id") for zone in symbol_setups.settings_zones(data_to_save) if isinstance(zone, dict)
+            ],
         }
     except HTTPException:
         raise

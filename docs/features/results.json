@@ -1722,6 +1722,13 @@
       "tests": 9
     }
   },
+  "FRM-91": {
+    "unit": {
+      "datum": "2026-12-28",
+      "status": "passed",
+      "tests": 16
+    }
+  },
   "LOG-01": {
     "api": {
       "datum": "2026-11-15",
@@ -2197,21 +2204,21 @@
   },
   "UI-07": {
     "e2e": {
-      "datum": "2026-12-24",
-      "status": "passed",
-      "tests": 4
-    }
-  },
-  "UI-08": {
-    "e2e": {
-      "datum": "2026-12-27",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 2
     }
   },
+  "UI-08": {
+    "e2e": {
+      "datum": "2026-12-28",
+      "status": "passed",
+      "tests": 30
+    }
+  },
   "UI-09": {
     "e2e": {
-      "datum": "2026-12-27",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 1
     }
@@ -2715,61 +2722,61 @@
   },
   "ZON-01": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 2
     }
   },
   "ZON-02": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 1
     }
   },
   "ZON-03": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 1
     }
   },
   "ZON-04": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 5
     }
   },
   "ZON-05": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 1
     }
   },
   "ZON-06": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 1
     }
   },
   "ZON-07": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 1
     }
   },
   "ZON-08": {
     "api": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 6
     },
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 5
     },
@@ -2779,115 +2786,120 @@
       "tests": 2
     },
     "unit": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 4
     }
   },
   "ZON-09": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 1
     }
   },
   "ZON-10": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 1
     }
   },
   "ZON-11": {
-    "e2e": {
-      "datum": "2026-11-15",
+    "api": {
+      "datum": "2026-12-28",
       "status": "passed",
-      "tests": 1
+      "tests": 18
+    },
+    "e2e": {
+      "datum": "2026-12-28",
+      "status": "passed",
+      "tests": 5
     }
   },
   "ZON-12": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 1
     }
   },
   "ZON-13": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
-      "tests": 16
+      "tests": 18
     }
   },
   "ZON-14": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 1
     }
   },
   "ZON-15": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 1
     }
   },
   "ZON-16": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 1
     }
   },
   "ZON-17": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 1
     },
     "unit": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 3
     }
   },
   "ZON-19": {
     "api": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 15
     },
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 2
     },
     "unit": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 4
     }
   },
   "ZON-20": {
     "e2e": {
-      "datum": "2026-12-27",
+      "datum": "2026-12-28",
       "status": "passed",
-      "tests": 1
+      "tests": 49
     }
   },
   "ZON-21": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-28",
       "status": "passed",
-      "tests": 1
+      "tests": 5
     }
   },
   "ZON-22": {
     "e2e": {
-      "datum": "2026-12-15",
+      "datum": "2026-12-28",
       "status": "passed",
-      "tests": 1
+      "tests": 23
     }
   }
 }

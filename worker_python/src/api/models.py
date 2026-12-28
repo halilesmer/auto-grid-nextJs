@@ -1,6 +1,6 @@
 import json
 import re
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StrictBool, field_validator, model_validator
 from typing import Any, Literal, Optional
 
 from src.api.helpers import canonical_login
@@ -63,6 +63,21 @@ class SymbolSettings(BaseModel):
     """
     symbol: str
     setups: list[dict]
+
+
+class ZonePayload(BaseModel):
+    """Tek bölgenin kaydı (ZON-11): `zone` bütün alanlarıyla (yoksa eklenir) ya da yalnız `is_active`."""
+    id: str = Field(min_length=1)
+    zone: dict | None = None
+    is_active: StrictBool | None = None
+
+    @model_validator(mode="after")
+    def _one_change(self):
+        if (self.zone is None) == (self.is_active is None):
+            raise ValueError("exactly one of zone or is_active")
+        if self.zone is not None and (self.zone.get("id") != self.id or not isinstance(self.zone.get("symbol"), str)):
+            raise ValueError("zone needs the same id and a symbol")
+        return self
 
 
 class ActionRequest(BaseModel):
