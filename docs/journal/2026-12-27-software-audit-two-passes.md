@@ -3,7 +3,7 @@ date: 2026-12-27
 author: Claude
 type: diagnosis
 status: open
-pr: []
+pr: [938]
 features: [ENG-01, ENG-05, ENG-10, ENG-11, ENG-15, ENG-25, BOT-03, ENG-13, ENG-14, ENG-31, ACC-11, USR-03, ZON-11, BKT-21, BKT-37, FRM-13, FRM-14, FRM-54, FRM-81, FRM-82]
 areas: [worker, frontend, tests]
 ---
@@ -309,7 +309,7 @@ cd worker_python && .venv/bin/python -m pytest -p tests.conftest -p no:cacheprov
 - [ ] Read `AUTO_UPDATE_MINUTES` on the VPS.
 - [ ] Send a pending order with a TP at its entry price on the DEMO account, and record the answer of the terminal.
 - [ ] The owner decides the items 41 to 47.
-- [ ] Repair findings 6 to 13 first. They can place orders that nobody wants, lose zones, bypass an access check, or lose alarms.
+- [ ] Repair findings 6 to 13 first. They can place orders that nobody wants, lose zones, bypass an access check, or lose alarms. Note: findings 12 and 19 are done (`2026-12-28-unreadable-files-not-overwritten.md`).
 - [ ] Repair findings 10 and 18. The details go into this journal in the same PR as each fix.
 - [ ] For each confirmed finding: a failing test in the repository first, then the fix. Findings 49 to 65 need a test before a fix.
 - [ ] Read `abcdChecks.ts` and `tdfChecks.ts` in a separate pass, then the other files in "Scope of the second pass".
