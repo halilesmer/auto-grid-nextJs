@@ -7,7 +7,8 @@ Faz 2+); tarayıcı alarmı aynen çalışır. Karşılaştırma tarayıcıyla a
 Kural özeti:
 - Açılış anahtarı: ortam değişkeni `FORMATION_ALARM_WORKER` (1/true/yes/on). Varsayılan KAPALI.
 - İş listesi: yönetici + `users_store` kullanıcıları; her biri için `formation_alarm` (`active`), `formation_alarm_rows` (ürün satırları,
-  "Favoriler"), `analysis_trend`, `formation_rules`. Okunamayan tercih ya da kapalı alarm: o kullanıcı için tarama yok.
+  "Favoriler"), `analysis_trend`, `formation_rules`. Okunamayan tercih ya da favoriler dosyası, ya da kapalı alarm: o kullanıcı için tarama yok
+  (okunamayanda hafıza korunur, sonraki turda yeniden denenir).
 - Seçim (aşamalar, kanallar, zaman dilimleri, satırlar) her ürünün değerlendirmesinden önce yeniden okunur: tur sürerken yapılan değişiklik sıradaki üründen geçerlidir (1223-A1.1).
 - Her turda `can_access_account` (A1.9): erişimi olmayan hesap satırı atlanır. Kullanıcı başına en çok 50 ürün (A1.7); fazlası atlanır, durumda görünür.
 - Tekilleştirme: aynı hesap + ürün + trend/kural ayarı bir kez taranır, sonuç her kullanıcıya ayrı `evaluate`. Mumlar zaman dilimi önbelleğinden
@@ -35,6 +36,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from src.utils import formation_alarm_db as db
 from src.utils import entered_alarm, telegram_bot, telegram_db
+from src.utils.atomic_json import UnreadableFile
 from src.utils.worker_obs import obs_log
 
 TICK_SEC = 30
@@ -256,7 +258,12 @@ class FormationAlarmWorker:
             ):
                 user.tg_accounts.add(str(acc_id))
             if entry.get("fav") is True:
-                favs = [s for s in self._favorites(str(acc_id)) if isinstance(s, str)]
+                try:
+                    favs = [s for s in self._favorites(str(acc_id)) if isinstance(s, str)]
+                except UnreadableFile as exc:  # boş liste sanılırsa hafıza silinir: kullanıcının turu atlanır (tarama, girilen işlemler, budama)
+                    obs_log.warning("[formation-alarm] favorites unreadable (%s): %s", account_label(acc_id), exc)
+                    user.readable = False
+                    return user
                 user.favorites[str(acc_id)] = favs
                 symbols += sorted(s for s in set(favs) if s not in symbols)
             wanted += [(str(acc_id), s) for s in symbols]
