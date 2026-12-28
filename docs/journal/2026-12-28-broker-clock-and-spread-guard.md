@@ -97,6 +97,8 @@ The audit `2026-12-27-software-audit-two-passes.md` found these defects (finding
 | `pytest test_parity_golden.py` | `146 passed`; no old golden file changed |
 | `npx playwright test` for `spread-guard-lib`, `backtest-grid-parity-lib`, `backtest-sessions-lib` | `74 passed` |
 | `npm run lint`, `npx tsc --noEmit` | 0 errors |
+| `pytest tests/unit tests/parity`, `pytest tests/api` | `1186 passed, 2 skipped`; `761 passed` |
+| `scripts/features/precheck.sh`, before the merge with `main` | `PRECHECK OK`, e2e `ran=7155 passed=7155 failed=0 flaky=0` |
 
 Not verified: the real offset and the log lines on the VPS. No live trading test ran.
 
