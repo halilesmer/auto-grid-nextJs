@@ -50,6 +50,8 @@ SLOT_SEC = 900  # M15
 MAX_PRODUCTS_DEFAULT = 50
 OUTAGE_SLOTS = 3  # ardışık okunamayan M15 dilimi
 CLOSED_RECHECK_SEC = 60
+SYNC_RETRY_SEC = 120  # M5'i henüz yüklenmemiş ürün bu kadar sonra yeniden okunur (her 30 sn'de pahalı okuma olmasın)
+SYNCING = "syncing"  # `_read_symbol`: mumlar yükleniyor, bu kontrolde taranmaz
 MAX_SINGLE_NOTICES = 3  # alarmNotify.ts
 TF_SEC = {"D1": 86400, "H4": 14400, "H1": 3600, "M15": 900, "M5": 300}
 RECENT_NOTICES = 20
@@ -137,6 +139,12 @@ class _User:
         self.active = True
 
 
+def _loading(pages: list[dict], since: int) -> set[str]:
+    """Arama penceresinde (`since`'den sonra) M5'i henüz okunamamış mumların geçici nedenleri. Tarayıcının boşluk kuralıyla aynı pencere
+    (`gapInHistory`); `unavailable` boşluk sayılmaz."""
+    return {m["reason"] for p in pages for m in p.get("clean_missing") or () if m.get("reason") in ("busy", "syncing") and m["to"] > since}
+
+
 class _Product:
     """Bir broker sunucusunun bir ürünü, bu tur için: mumlar bir kez okunur, bütün ayar grupları aynı okumayı kullanır."""
 
@@ -173,6 +181,8 @@ class FormationAlarmWorker:
         self._tail: dict[tuple[str, str], tuple[int, str, float]] = {}  # (sunucu, ürün) -> (dilim, sonuç, kontrol zamanı)
         self._reader: dict[str, str] = {}  # sunucu -> en son cevap veren hesap (ilk o denenir)
         self._fail_cost: dict[tuple[str, str], float] = {}  # (sunucu, hesap): başarısız okumanın süresi; başarıya kadar sona bırakılır, en yavaşı en sona
+        self._sync_until: dict[tuple[str, str], float] = {}  # (sunucu, ürün): mumlar yüklenirken bu ana kadar yeniden okunmaz
+        self._unread: set[tuple[str, str]] = set()  # bu kontrolde mumları okunamayan (sunucu, ürün)
         self._counts_lock = threading.Lock()
         self._counts: dict[str, int] = {}
         self._last_scan_turn: dict | None = None
@@ -334,12 +344,15 @@ class FormationAlarmWorker:
         result = self._read_tail(account, acc_id, symbol, slot, now, cached_ok)
         return None if result == "failed" else result
 
-    def _read_symbol(self, account: dict, acc_id: str, symbol: str, server_now: float, offset: int, slot: int) -> dict | None:
-        """Plan + zaman dilimi önbelleğiyle mumlar. Okunamazsa `None`."""
+    def _read_symbol(self, account: dict, acc_id: str, symbol: str, server_now: float, offset: int, slot: int, now: float | None = None) -> dict | str | None:
+        """Plan + zaman dilimi önbelleğiyle mumlar. Okunamazsa `None`; M5 hâlâ yükleniyorsa `SYNCING` (başka hesaba sorulmaz, bir süre
+        yeniden okunmaz). Geçici eksik taşıyan okuma önbelleğe girmez (FRM-81): girseydi zaman dilimi dolana kadar (D1'de bir gün) her
+        kontrolde aynı boşlukla taranır ve ürün hiç bildirim vermezdi."""
         from src.utils.scan_service import read_pages
 
         plan = self._svc().call("plan", symbol=symbol, serverNow=server_now, offsetSec=offset)
         pages: dict[str, list] = {}
+        loading: set[str] = set()
         for req in plan["requests"]:
             tf = req["tf"]
             cadence = SLOT_SEC if tf == "M5" else TF_SEC[tf]  # M5 M15 takvimiyle (scanSymbol.ts)
@@ -359,8 +372,20 @@ class FormationAlarmWorker:
             if read is None:
                 self._tf_cache.pop(key, None)
                 return None
-            self._tf_cache[key] = (tf_slot, req["from"], req["to"], read)
             pages[tf] = read
+            reasons = _loading(read, req.get("since", req["from"]))
+            if reasons:
+                loading |= reasons
+                self._tf_cache.pop(key, None)
+                continue
+            self._tf_cache[key] = (tf_slot, req["from"], req["to"], read)
+        product = (str(account.get("server") or ""), symbol)
+        if "busy" in loading:
+            return None  # bu terminal meşgul: sıradaki hesap
+        if loading:
+            self._sync_until[product] = (time.time() if now is None else now) + SYNC_RETRY_SEC
+            return SYNCING
+        self._sync_until.pop(product, None)
         return {"to": plan["to"], "pages": pages}
 
     def _reader_order(self, product: _Product) -> list[str]:
@@ -431,6 +456,7 @@ class FormationAlarmWorker:
             products: dict[tuple[str, str], _Product] = {}
             groups: dict[tuple[str, str, str], list[tuple[_User, str]]] = {}  # (sunucu, ürün, ayar) -> (kullanıcı, hesap)
             preps: dict[str, dict] = {}
+            self._unread.clear()
             self._counts = {"scans": 0, "calc_only": 0, "shared_groups": 0, "read_ms": 0, "scan_ms": 0}
 
             def server_of(acc_id: str) -> str:
@@ -497,6 +523,7 @@ class FormationAlarmWorker:
             else:
                 for item in ordered:
                     work(item)
+            self._count("unread", len(self._unread))
             self._accounts_by_id = accounts
             self._outages(attempts, {a: clock(a)[2] for _, a in attempts}, {u.uid: u.tg_accounts for u in users})
             self._prune(users)
@@ -562,6 +589,8 @@ class FormationAlarmWorker:
             return (acc_id, symbol) in user.order_products
 
         def unread(who: list) -> None:
+            if who:
+                self._unread.add((product.server, symbol))
             for u, acc_id in who:
                 if (acc_id, symbol) in u.orders:
                     self._order_bad[(acc_id, symbol)] = slot
@@ -602,12 +631,15 @@ class FormationAlarmWorker:
                 reused = product.read_done
                 if not reused:
                     started = time.monotonic()
-                    product.read = self._with_reader(product, accounts, lambda account, a: self._read_symbol(account, a, symbol, server_now, offset, slot))
+                    if self._sync_until.get((product.server, symbol), 0.0) > now:
+                        product.read = SYNCING
+                    else:
+                        product.read = self._with_reader(product, accounts, lambda account, a: self._read_symbol(account, a, symbol, server_now, offset, slot, now))
                     product.read_done = True
                     self._count("read_ms", round((time.monotonic() - started) * 1000))
             read = product.read
             scan = None
-            if read is not None:
+            if isinstance(read, dict):
                 prep = preps[todo[0][0].uid]
                 started = time.monotonic()
                 scan = svc.call("scan", symbol=symbol, to=read["to"], trend=prep["trend"], rules=prep["rules"], pages=read["pages"])
@@ -615,7 +647,7 @@ class FormationAlarmWorker:
                 self._count("scans")
                 if reused:
                     self._count("calc_only")
-            if read is None or scan["gap"] is not None:
+            if scan is None or scan["gap"] is not None:
                 # Okunamayan mum: karşılaştırma yok, hafıza korunur, sayaç artar
                 unread(todo)
                 return

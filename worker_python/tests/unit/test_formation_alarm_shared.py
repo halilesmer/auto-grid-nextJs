@@ -74,7 +74,7 @@ def test_two_users_on_one_server_one_scan_two_histories(h):
     assert h.notices("admin", ACC2) == [] and h.notices(USER, ACC) == []  # jeder nur im eigenen Konto
     status = h.worker.status()
     assert (status["scans"], status["calc_only"], status["shared_groups"]) == (1, 0, 1)
-    assert status["settings"] == 1
+    assert (status["settings"], status["unread"]) == (1, 0)
 
 
 def test_two_servers_two_scans(h):
@@ -295,6 +295,19 @@ def rebuild(h, wrap):
     real = h.get_rates
     h.get_rates = lambda account, symbol, tf, a, b, *args, **kw: wrap(account["id"], tf, a, b, lambda: real(account, symbol, tf, a, b, *args, **kw))
     h.worker = h.new_worker()
+
+
+def test_a_busy_terminal_hands_the_clean_read_to_the_next_account(h):
+    def wrap(acc, tf, a, b, real):
+        page = real()
+        if acc == ACC and tf == "D1":
+            page["clean_missing"] = [{"from": b - 2 * 86400, "to": b - 86400, "reason": "busy"}]
+        return page
+
+    rebuild(h, wrap)
+    h.run()
+    assert [r[0] for r in h.reads(tf="D1")] == [ACC, ACC2]
+    assert outage("admin", ACC) == {"failures": 0, "state": "ok"} and db.get_memory("admin", f"{ACC}|EURUSD", h.fingerprint()) is not None
 
 
 def test_a_hanging_terminal_gives_the_next_check_to_the_other_account(h):
