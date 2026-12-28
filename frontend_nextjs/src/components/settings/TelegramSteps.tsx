@@ -7,7 +7,7 @@ import { AddPicker } from '@/components/formation/AlarmMatrix';
 import { Button } from '@/components/ui/button';
 import { useTelegramList } from '@/hooks/useTelegramList';
 import { useT, type MessageKey } from '@/i18n';
-import type { ProductGroup, TelegramList } from '@/lib/formation/telegramReady';
+import type { AccountGroup, ProductGroup, TelegramList } from '@/lib/formation/telegramReady';
 import { cn } from '@/lib/utils';
 import { useAccountFormStore } from '@/store/useAccountFormStore';
 import { useAlarmMenuStore } from '@/store/useAlarmMenuStore';
@@ -54,6 +54,14 @@ export default function TelegramSteps() {
 
   const names = (group: ProductGroup) =>
     [...(group.favorites > 0 ? [t('sdlg.tg.group.favorites', { count: group.favorites })] : []), ...group.symbols].join(', ');
+
+  const namesByAccount = (groups: AccountGroup[]) =>
+    groups
+      .map((g) => {
+        const list = names(g);
+        return g.name ? list.split(', ').map((x) => `${x} (${g.name})`).join(', ') : list;
+      })
+      .join(', ');
 
   const openTable = () => {
     useAlarmMenuStore.getState().request();
@@ -158,7 +166,7 @@ export default function TelegramSteps() {
 
   let body: ReactNode;
   if (list.kind === 'done') {
-    const rest = names(list.rest);
+    const rest = list.rest ? namesByAccount([list.rest]) : '';
     body = (
       <div className="flex flex-col items-start gap-2" data-testid="telegram-ready">
         <span className="inline-flex items-center gap-2 text-sm">
@@ -168,7 +176,7 @@ export default function TelegramSteps() {
           <b>{t('sdlg.tg.on')}</b>
         </span>
         <p className="text-[13px]">
-          {t('sdlg.tg.sent', { list: names(list.telegram) })} {rest ? `${t('sdlg.tg.rest', { list: rest })} ` : ''}
+          {t('sdlg.tg.sent', { list: namesByAccount(list.sent) })} {rest ? `${t('sdlg.tg.rest', { list: rest })} ` : ''}
           {t('sdlg.tg.later')}
         </p>
         {tableButton(false)}

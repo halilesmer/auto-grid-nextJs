@@ -4,7 +4,7 @@
 import { expect, test } from '@playwright/test';
 import { ALL_TFS, NO_EVENTS, type AlarmRule } from '../../src/lib/formation/alarm';
 import { DEFAULT_PERSONAL, type AlarmPersonal } from '../../src/lib/formation/alarmPersonal';
-import { DEFAULT_ROWS, type AlarmRows } from '../../src/lib/formation/alarmRows';
+import { DEFAULT_ROWS, parseRows, type AlarmRows } from '../../src/lib/formation/alarmRows';
 import { formatTelegram } from '../../src/lib/formation/alarmTelegram';
 import { enableTelegram, telegramList, telegramListAccount, telegramProductCount, type TelegramListInput } from '../../src/lib/formation/telegramReady';
 
@@ -14,19 +14,24 @@ const personal = (patch: Partial<AlarmPersonal['prefs']> = {}, active = true): A
 const rows = (patch: Partial<AlarmRows> = {}): AlarmRows => ({ ...DEFAULT_ROWS, ...patch });
 const rule = (patch: Partial<AlarmRule> = {}): AlarmRule => ({ events: { ...NO_EVENTS, valid: true }, system: false, sound: false, telegram: false, tfs: { ...ALL_TFS }, ...patch });
 
-const input = (patch: Partial<TelegramListInput> = {}): TelegramListInput => ({
+type Patch = Partial<TelegramListInput> & { favorites?: string[] };
+const input = ({ favorites, ...patch }: Patch = {}): TelegramListInput => ({
   readable: true,
   linked: true,
   serverOn: true,
-  accounts: ['1'],
   accountId: '1',
   personal: personal(),
   rows: rows(),
-  favorites: [],
   ...patch,
+  accounts: patch.accounts ?? [{ id: '1', favorites: favorites ?? [] }],
 });
 
-const step = (patch: Partial<TelegramListInput>) => {
+const two = [
+  { id: '1', name: 'Eins', favorites: [] as string[] },
+  { id: '2', name: 'Zwei', favorites: [] as string[] },
+];
+
+const step = (patch: Patch) => {
   const state = telegramList(input(patch));
   return state.kind === 'todo' ? `${state.step}${state.step === 'product' ? `:${state.reason}` : ''}` : state.kind;
 };
@@ -45,7 +50,7 @@ frm('Unbekannt und Suche aus stehen vor den Schritten; ohne Konto steht der erst
   expect(step({ serverOn: false })).toBe('serverOff');
   expect(step({ linked: false })).toBe('unlinked');
   expect(step({ accounts: [], accountId: null })).toBe('account');
-  expect(step({ accounts: ['1', '2'], accountId: null })).toBe('account');
+  expect(step({ accounts: two, accountId: null })).toBe('account');
 });
 
 frm('Schritt 2: der erste zutreffende Grund gilt', () => {
@@ -68,10 +73,10 @@ frm('Schritt 3 und fertig: welche Zeilen an Telegram gehen', () => {
   const armed = telegramList(input({ rows: favs, favorites: ['EURUSD', 'GBPJPY'] }));
   expect(armed).toMatchObject({ kind: 'todo', step: 'tick', armed: { favorites: 2, symbols: [] } });
   const all = telegramList(input({ personal: personal({ telegram: true }), rows: favs, favorites: ['EURUSD', 'GBPJPY'] }));
-  expect(all).toMatchObject({ kind: 'done', telegram: { favorites: 2, symbols: [] }, rest: { favorites: 0, symbols: [] } });
+  expect(all).toMatchObject({ kind: 'done', sent: [{ name: null, favorites: 2, symbols: [] }], rest: null });
   const part = telegramList(input({ rows: rows({ favoritesEnabled: ['1'], enabled: ['1|XAUUSD'], rules: { '1|XAUUSD': rule({ telegram: true }) } }), favorites: ['XAUUSD', 'EURUSD'] }));
   // XAUUSD ist Favorit mit eigener Zeile: er zählt als eigene Zeile, nicht bei den Favoriten
-  expect(part).toMatchObject({ kind: 'done', telegram: { favorites: 0, symbols: ['XAUUSD'] }, rest: { favorites: 1, symbols: [] } });
+  expect(part).toMatchObject({ kind: 'done', sent: [{ favorites: 0, symbols: ['XAUUSD'] }], rest: { favorites: 1, symbols: [] } });
 });
 
 frm('„Telegram’ı aç“: alle Zeilen des Kontos mit Alarm, gespeicherte Häkchen bleiben, andere Konten unberührt', () => {
@@ -84,6 +89,27 @@ frm('„Telegram’ı aç“: alle Zeilen des Kontos mit Alarm, gespeicherte Hä
   // Ohne Favoriten-Alarm bleibt die Zeile Favoriten, wie sie ist
   expect(enableTelegram(personal(), rows({ enabled: ['1|XAUUSD'] }), '1').personal.prefs.telegram).toBe(false);
   expect(enableTelegram(personal({ telegram: true }), rows(), '1').personal.prefs.telegram).toBe(true);
+});
+
+frm('Zwei Konten, nur das zweite sendet: die Liste sagt „an“ und der Bot zählt dieselben Produkte', () => {
+  const alarmRows = { '1': { rows: { EURUSD: 6 } }, '2': { rows: { XAUUSD: 6 + 512 } } };
+  const stored = parseRows(alarmRows);
+  for (const accountId of ['1', null]) {
+    const list = telegramList(input({ accounts: two, accountId, rows: stored }));
+    expect(list).toMatchObject({ kind: 'done', sent: [{ name: 'Zwei', symbols: ['XAUUSD'] }] });
+    expect(list).toMatchObject({ rest: accountId ? { name: 'Eins', symbols: ['EURUSD'] } : null });
+  }
+  expect(telegramProductCount(state({ formation_alarm: {}, formation_alarm_rows: alarmRows }, two))).toBe(1);
+});
+
+frm('Ungelesene Favoriten eines anderen Kontos: „unbekannt“ nur, wenn sie das Ergebnis ändern könnten', () => {
+  const unread = [two[0], { id: '2', name: 'Zwei', favorites: null }];
+  const favs = rows({ favoritesEnabled: ['2'] });
+  expect(step({ accounts: unread, rows: favs, personal: personal({ telegram: true }) })).toBe('unknown');
+  expect(step({ accounts: unread, rows: favs })).toBe('product:noProduct');
+  expect(step({ accounts: unread, rows: rows(), personal: personal({ telegram: true }) })).toBe('product:noProduct');
+  const sends = rows({ favoritesEnabled: ['2'], enabled: ['1|XAUUSD'], rules: { '1|XAUUSD': rule({ telegram: true }) } });
+  expect(step({ accounts: unread, rows: sends, personal: personal({ telegram: true }) })).toBe('done');
 });
 
 const state = (prefs: Record<string, unknown>, accounts: { id: string; favorites: string[] }[], limit?: number) => ({ prefs, accounts, limit });

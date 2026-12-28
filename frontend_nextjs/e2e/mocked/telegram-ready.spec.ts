@@ -166,6 +166,18 @@ test.describe('FRM-89 Telegram-Schrittliste', () => {
     await expect(ready).toContainText(msg('sdlg.tg.rest', { list: msg('sdlg.tg.group.favorites', { count: 2 }) }));
   });
 
+  test('Zwei Konten, nur das zweite sendet: „Mesajlar açık“ mit Kontoname; sind seine Favoriten nicht lesbar, „Yeniden dene“', TAG, async ({ page, worker }) => {
+    seed(worker, { single: false, prefs: { telegram: true }, rows: { [LIVE_ID]: { fav: true, rows: {} } } });
+    worker.state.favorites[LIVE_ID] = ['XAUUSD'];
+    let broken = true;
+    await page.route(`**/api/favorites/${LIVE_ID}`, (route) => (broken ? route.fulfill({ status: 500, json: { detail: 'x' } }) : route.fallback()));
+    await openTab(page);
+    await expect(page.getByTestId('telegram-unknown')).toBeVisible();
+    broken = false;
+    await page.getByTestId('telegram-list-retry').click();
+    await expect(page.getByTestId('telegram-ready')).toContainText(`${msg('sdlg.tg.group.favorites', { count: 1 })} (E2E Live)`);
+  });
+
   test('Suche auf dem Server aus: kurze Warnung statt der Liste', TAG, async ({ page, worker }) => {
     seed(worker, { rows: { [DEMO_ID]: { rows: { XAUUSD: ROW_TG } } } });
     worker.alarm.enabled = false;

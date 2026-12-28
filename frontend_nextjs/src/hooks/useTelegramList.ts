@@ -24,6 +24,8 @@ export function useTelegramList() {
   const rules = useAlarmRules(accountId);
   const favorites = rules.favorites;
   const workerEnabled = useAlarmFeedStore((s) => s.workerEnabled);
+  /** Favoriten der übrigen Konten mit Zeile „Favoriler“; fehlt = noch nicht gelesen oder nicht lesbar */
+  const [others, setOthers] = useState<Record<string, string[]>>({});
   const prefsState = useUserPrefsStore((s) => s.loadState);
   const { fetchAccounts, error: accountsError } = useAccounts();
   const [attempt, setAttempt] = useState(0);
@@ -39,36 +41,50 @@ export function useTelegramList() {
     const current = snapshot();
     if (accountId && !selected && current.account !== accountId) save({ ...current, account: accountId });
   }, [accountId, selected]);
+  // Ob die Suche läuft, sagt jedes Konto; ohne gewähltes Konto fragt das erste
+  const probeId = accountId ?? ids[0] ?? null;
+  const otherIds = ids.filter((id) => id !== accountId && stored.favoritesEnabled.includes(id)).join('\n');
   useEffect(() => {
-    if (!accountId) return;
     let stale = false;
     const fail = () => {
       if (!stale) setFailedKey(key);
     };
-    if (!favorites.ready) favoritesApi.get(accountId).catch(fail);
-    if (useAlarmFeedStore.getState().workerEnabled === null) {
+    if (accountId && !favorites.ready) favoritesApi.get(accountId).catch(fail);
+    for (const id of otherIds.split('\n').filter(Boolean)) {
+      favoritesApi
+        .get(id)
+        .then((symbols) => {
+          if (!stale) setOthers((s) => ({ ...s, [id]: symbols }));
+        })
+        .catch(fail);
+    }
+    if (probeId && useAlarmFeedStore.getState().workerEnabled === null) {
       void useAlarmFeedStore
         .getState()
-        .read(accountId)
+        .read(probeId)
         .then((reply) => reply === null && fail());
     }
     return () => {
       stale = true;
     };
-  }, [accountId, favorites.ready, key]);
+  }, [accountId, favorites.ready, key, otherIds, probeId]);
 
-  const readable = accountsLoaded && stored.personalLoaded && (accountId === null || (favorites.ready && workerEnabled !== null));
-  const failed = !readable && (failedKey === key || prefsState === 'failed' || (!accountsLoaded && accountsError !== null));
+  const readable = accountsLoaded && stored.personalLoaded && (probeId === null || workerEnabled !== null);
   const list = telegramList({
     readable,
     linked: true,
     serverOn: workerEnabled !== false,
-    accounts: ids,
+    accounts: accounts.map((a) => {
+      const id = String(a.id);
+      let symbols: readonly string[] | null = others[id] ?? null;
+      if (id === accountId) symbols = favorites.ready ? favorites.symbols : null;
+      return { id, name: a.account_name, favorites: symbols };
+    }),
     accountId,
     personal: { active: stored.active, prefs: stored.prefs },
     rows: stored,
-    favorites: favorites.symbols,
   });
+  const failed = list.kind === 'unknown' && (failedKey === key || prefsState === 'failed' || (!accountsLoaded && accountsError !== null));
 
   const retry = () => {
     setAttempt((n) => n + 1);

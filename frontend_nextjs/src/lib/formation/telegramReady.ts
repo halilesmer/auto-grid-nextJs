@@ -27,6 +27,8 @@ export interface AccountProducts {
   telegram: ProductGroup;
   /** Meldet, aber nicht an Telegram */
   rest: ProductGroup;
+  /** Namen aller Produkte, deren Meldungen an Telegram gehen (auch Favoriten) */
+  sent: string[];
 }
 
 /** Eine Zeile meldet nur mit einer Zeiteinheit, einer Stufe und einer Formation; „İşlemdekiler“ braucht davon nichts */
@@ -52,10 +54,11 @@ export function accountProducts(personal: AlarmPersonal, rows: AlarmRows, accoun
   const src = ruleSources(personal, rows, accountId, favorites);
   const all = [...new Set([...own, ...(src.favoritesEnabled ? favorites : [])])];
   const group = (): ProductGroup => ({ favorites: 0, symbols: [] });
-  const out: AccountProducts = { all, armed: group(), telegram: group(), rest: group() };
+  const out: AccountProducts = { all, armed: group(), telegram: group(), rest: group(), sent: [] };
   for (const symbol of all) {
     const rule = effectiveRule(symbol, src);
     if (!rule || !reports(rule, personal.prefs.forms)) continue;
+    if (rule.telegram) out.sent.push(symbol);
     for (const target of [out.armed, rule.telegram ? out.telegram : out.rest]) {
       if (own.includes(symbol)) target.symbols.push(symbol);
       else target.favorites += 1;
@@ -66,17 +69,38 @@ export function accountProducts(personal: AlarmPersonal, rows: AlarmRows, accoun
 
 const count = (group: ProductGroup) => group.favorites + group.symbols.length;
 
+/** Konto, wie Registerkarte und Bot es hineingeben; `favorites: null` = nicht gelesen */
+export interface ListAccount {
+  id: string;
+  name?: string;
+  favorites: readonly string[] | null;
+}
+
+/** Konten, aus denen gerade etwas in den Chat gehen kann: die eine Rechnung für Liste und Bot */
+function sendingAccounts(personal: AlarmPersonal, rows: AlarmRows, accounts: readonly ListAccount[]) {
+  if (!personal.active) return [];
+  return accounts.map((account) => ({ account, products: accountProducts(personal, rows, account.id, account.favorites ?? []) })).filter((x) => x.products.sent.length > 0);
+}
+
+/** Könnten ungelesene Favoriten dieses Kontos doch in den Chat gehen? Nur über die Zeile „Favoriler“ */
+function mightSend(personal: AlarmPersonal, rows: AlarmRows, account: ListAccount): boolean {
+  if (account.favorites !== null || !personal.active || !rows.favoritesEnabled.includes(account.id)) return false;
+  const rule = favoritesRule(personal.prefs);
+  return rule.telegram && reports(rule, personal.prefs.forms);
+}
+
 export interface TelegramListInput {
   /** Alarm-Einstellungen, Zeilen, Konten, Favoriten und Stand der Suche sind gelesen; sonst verspricht die Liste nichts */
   readable: boolean;
   linked: boolean;
   /** Läuft die Alarm-Suche im Worker? */
   serverOn: boolean;
-  accounts: readonly string[];
+  /** Alle Konten, auf die der Benutzer Zugriff hat */
+  accounts: readonly ListAccount[];
+  /** Konto der Alarm-Einstellung; die drei Schritte gelten ihm */
   accountId: string | null;
   personal: AlarmPersonal;
   rows: AlarmRows;
-  favorites: readonly string[];
 }
 
 export type ProductReason = 'off' | 'dead' | 'emptyFavorites' | 'favoritesOff' | 'noProduct';
@@ -84,12 +108,17 @@ export type ProductReason = 'off' | 'dead' | 'emptyFavorites' | 'favoritesOff' |
 /** Warum keine Zeile meldet: keine Formation gewählt, keine Zeiteinheit, keine Stufe oder von Zeile zu Zeile verschieden */
 export type DeadReason = 'forms' | 'tfs' | 'stages' | 'mixed';
 
+/** Gruppe mit dem Kontonamen; `name: null`, solange es nur ein Konto gibt */
+export interface AccountGroup extends ProductGroup {
+  name: string | null;
+}
+
 export type TelegramList =
   | { kind: 'unknown' | 'unlinked' | 'serverOff' }
   | { kind: 'todo'; step: 'account'; ticked: boolean }
   | { kind: 'todo'; step: 'product'; reason: ProductReason; dead: DeadReason | null; rows: ProductGroup; favoriteCount: number; ticked: boolean }
   | { kind: 'todo'; step: 'tick'; armed: ProductGroup; ticked: boolean }
-  | { kind: 'done'; armed: ProductGroup; telegram: ProductGroup; rest: ProductGroup };
+  | { kind: 'done'; sent: AccountGroup[]; rest: AccountGroup | null };
 
 function deadReason(products: AccountProducts, personal: AlarmPersonal, src: RuleSources): DeadReason {
   if (personal.prefs.forms.length === 0) return 'forms';
@@ -103,12 +132,24 @@ const hasTick = (personal: AlarmPersonal, rows: AlarmRows, accountId: string | n
   personal.prefs.telegram || rows.enabled.some((key) => (accountId === null || key.startsWith(`${accountId}|`)) && rows.rules[key]?.telegram === true);
 
 export function telegramList(input: TelegramListInput): TelegramList {
-  const { personal, rows, favorites, accountId } = input;
+  const { personal, rows, accounts, accountId } = input;
   if (!input.readable) return { kind: 'unknown' };
   if (!input.linked) return { kind: 'unlinked' };
   if (!input.serverOn) return { kind: 'serverOff' };
+  const named = (account: ListAccount, group: ProductGroup): AccountGroup => ({ name: accounts.length > 1 ? (account.name ?? null) : null, ...group });
+  const alarm = accounts.find((a) => a.id === accountId);
+  // Sendet irgendein Konto, ist die Liste fertig; „nur in der App“ nennt allein das Alarmkonto
+  const sending = sendingAccounts(personal, rows, accounts);
+  if (sending.length > 0) {
+    const rest = alarm ? accountProducts(personal, rows, alarm.id, alarm.favorites ?? []).rest : null;
+    return { kind: 'done', sent: sending.map((x) => named(x.account, x.products.telegram)), rest: alarm && rest && count(rest) > 0 ? named(alarm, rest) : null };
+  }
+  if (accounts.some((a) => mightSend(personal, rows, a))) return { kind: 'unknown' };
   const ticked = hasTick(personal, rows, accountId);
   if (accountId === null) return { kind: 'todo', step: 'account', ticked };
+  // Ohne die Favoriten des Alarmkontos ist der Grund für Schritt 2 nicht zu nennen
+  if (!alarm?.favorites) return { kind: 'unknown' };
+  const favorites = alarm.favorites;
   const products = accountProducts(personal, rows, accountId, favorites);
   const src = ruleSources(personal, rows, accountId, favorites);
   const listed = (): ProductGroup => {
@@ -131,8 +172,7 @@ export function telegramList(input: TelegramListInput): TelegramList {
     if (rows.favoritesEnabled.includes(accountId)) return product('emptyFavorites');
     return product(favorites.length > 0 ? 'favoritesOff' : 'noProduct');
   }
-  if (count(products.telegram) === 0) return { kind: 'todo', step: 'tick', armed: products.armed, ticked };
-  return { kind: 'done', armed: products.armed, telegram: products.telegram, rest: products.rest };
+  return { kind: 'todo', step: 'tick', armed: products.armed, ticked };
 }
 
 /** „Telegram’ı aç“ (1228-A7.1.2): Häkchen in allen Zeilen des Kontos mit Alarm; nichts wird abgewählt */
@@ -155,15 +195,7 @@ export interface TelegramState {
 /** Wie viele Produkte (Namen ohne Doppelte, alle Konten) ihre Meldungen in den Chat schicken */
 export function telegramProductCount(state: TelegramState): number {
   const personal = parsePersonal(state.prefs.formation_alarm);
-  if (!personal.active) return 0;
   const rows = parseRows(state.prefs.formation_alarm_rows);
-  const symbols = new Set<string>();
-  for (const { id, favorites } of state.accounts) {
-    const src = ruleSources(personal, rows, id, favorites);
-    for (const symbol of [...ownSymbols(rows, id), ...favorites]) {
-      const rule = effectiveRule(symbol, src);
-      if (rule?.telegram && reports(rule, personal.prefs.forms)) symbols.add(symbol);
-    }
-  }
+  const symbols = new Set(sendingAccounts(personal, rows, state.accounts).flatMap((x) => x.products.sent));
   return Math.min(symbols.size, state.limit ?? Number.POSITIVE_INFINITY);
 }
