@@ -102,12 +102,15 @@ def get_logs(
 @router.delete("/logs/{account_id}", dependencies=[Depends(account_access)])
 def clear_logs(account_id: str):
     account_dir = os.path.join(LOGS_DIR, account_id)
-    if os.path.exists(account_dir) and os.path.isdir(account_dir):
-        for file_name in os.listdir(account_dir):
-            file_path = os.path.join(account_dir, file_name)
+    # mt5_terminal/: bağlanırken kopyalanan MT5 terminal logları (MT5 sekmesi bunları gösterir)
+    for directory in (account_dir, os.path.join(account_dir, "mt5_terminal")):
+        if not os.path.isdir(directory):
+            continue
+        for file_name in os.listdir(directory):
+            file_path = os.path.join(directory, file_name)
             if os.path.isfile(file_path) and file_name.endswith(".log"):
                 try:
-                    with open(file_path, "w", encoding="utf-8") as f:
+                    with open(file_path, "w", encoding="utf-8"):
                         pass
                 except Exception:
                     pass

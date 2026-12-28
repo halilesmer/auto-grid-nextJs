@@ -1,9 +1,11 @@
+import asyncio
 import json
 import os
 import glob
+import weakref
 from typing import Any, Optional
 
-from src.utils.atomic_json import atomic_write_json
+from src.utils.atomic_json import atomic_write_json, read_json_for_write
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CONFIGS_DIR = os.path.join(BASE_DIR, "configs")
@@ -30,18 +32,43 @@ def canonical_login(value: Any) -> Optional[int]:
     return value
 
 
-def _load_accounts() -> list:
-    """accounts.json → list[dict]; eski kayıtların `login` değeri tek biçimde döner (geçersizse olduğu gibi)."""
-    if not os.path.exists(ACCOUNTS_FILE):
+_accounts_locks: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+
+
+def accounts_write_lock() -> asyncio.Lock:
+    """accounts.json'da okuma → değiştirme → yazma tek kilit altında (1227-A3.63). Olay döngüsü başına bir kilit."""
+    loop = asyncio.get_running_loop()
+    lock = _accounts_locks.get(loop)
+    if lock is None:
+        lock = _accounts_locks[loop] = asyncio.Lock()
+    return lock
+
+
+async def load_accounts_for_write() -> list:
+    """`_load_accounts`, ardından yazmak için: dosya varsa ama okunamıyorsa UnreadableFile (hiçbir şey yazılmaz)."""
+    try:
+        data = await asyncio.to_thread(read_json_for_write, ACCOUNTS_FILE)
+    except FileNotFoundError:
         return []
-    with open(ACCOUNTS_FILE, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    return _normalize_accounts(data)
+
+
+def _normalize_accounts(data) -> list:
     accounts = data.get("accounts", []) if isinstance(data, dict) else data
     for account in accounts:
         login = canonical_login(account.get("login")) if isinstance(account, dict) else None
         if login is not None:
             account["login"] = login
     return accounts
+
+
+def _load_accounts() -> list:
+    """accounts.json → list[dict]; eski kayıtların `login` değeri tek biçimde döner (geçersizse olduğu gibi)."""
+    if not os.path.exists(ACCOUNTS_FILE):
+        return []
+    with open(ACCOUNTS_FILE, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    return _normalize_accounts(data)
 
 
 def _public_account(account: dict) -> dict:

@@ -201,6 +201,29 @@ def _logged_in_as(mt5, login_id, server=None):
     return not server or str(getattr(acc, "server", "")).strip().lower() == str(server).strip().lower()
 
 
+def session_mismatch(account_config, account_info, mt5) -> str | None:
+    """Açık oturum (login'i aynı) hesabın sunucusuna ve LIVE/DEMO türüne uyuyor mu? Uymuyorsa hata metni.
+
+    Parola denetlenmez: yeniden giriş yapmadan doğrulanamaz, giriş ise çalışan botun oturumunu bozar (1228-A10.3).
+    """
+    server = str(account_config.get("server") or "").strip()
+    if server and str(getattr(account_info, "server", "")).strip().lower() != server.lower():
+        return "[ACCOUNT] Açık MT5 oturumu hesabın kayıtlı sunucusunda değil."
+    is_valid, err_msg = verify_account_environment(account_config, account_info, mt5)
+    return None if is_valid else err_msg
+
+
+def _only_server_name_differs(account_config, account_info, mt5) -> bool:
+    """Botu çalışan hesapta sunucu adı farkı: hesap bot çalışırken düzenlenemez, fark yalnız yazımdır.
+    Yeniden giriş her veri sorgusunda botun oturumunu kurardı. LIVE/DEMO uymuyorsa False."""
+    from src.utils.bot_manager import is_bot_running
+
+    account_id = account_config.get("id")
+    return bool(account_id) and is_bot_running(str(account_id)) and verify_account_environment(
+        account_config, account_info, mt5
+    )[0]
+
+
 def _retry_login(mt5, login_id, password, server, max_retries=3, base_delay=2, deadline=None):
     """Exponential backoff retry for mt5.login() on transient failures.
 
@@ -302,12 +325,16 @@ def connect_internal_helper(
 
     with mt5_lock:
         try:
-            if (
-                mt5.terminal_info() is not None
-                and mt5.account_info() is not None
-                and mt5.account_info().login == login_id
-            ):
-                return True, None
+            current = mt5.account_info() if mt5.terminal_info() is not None else None
+            if current is not None and current.login == login_id:
+                mismatch = session_mismatch(account_config, current, mt5)
+                if mismatch is None or (data_query and _only_server_name_differs(account_config, current, mt5)):
+                    return True, None
+                # Yalnız LIVE/DEMO farkı: veri sorgusu hata döner, oturuma dokunmaz (1228-A10.3).
+                # Sunucu farkında aşağıdaki yol yeniden giriş yapar (accounts.json değişmiş olabilir).
+                if data_query and _logged_in_as(mt5, login_id, server):
+                    safe_log_fn(mismatch, type="error", account_id=login_id)
+                    return False, mismatch
         except Exception:
             pass
         if _remaining(deadline) < _MIN_ATTEMPT_SEC:
@@ -509,6 +536,28 @@ def _write_cache_file(cache_data: dict, safe_log_fn=print):
         safe_log_fn(f"Cache yazma hatası: {e}")
 
 
+# Hesap kimliği olamayacak üst düzey anahtar: {hesap: kaydın yazıldığı an} (1227-A3.56)
+_FETCHED_AT_KEY = "__fetched_at__"
+
+
+def store_cached_symbols(account_id: str, detailed: list[dict], safe_log_fn=print) -> None:
+    """Hesabın sembol kaydını kendi zamanıyla yazar; başka hesabın kaydı tazelenmez."""
+    cache_data = _read_cache_file()
+    stamps = dict(cache_data.get(_FETCHED_AT_KEY) or {})
+    try:
+        # Damgasız eski kayıtlar bu yazımdan önceki dosya zamanını taşır
+        previous = os.path.getmtime(CACHE_FILE)
+        for other in cache_data:
+            if other != _FETCHED_AT_KEY:
+                stamps.setdefault(other, previous)
+    except OSError:
+        pass
+    cache_data[account_id] = {s["name"]: s for s in detailed}
+    stamps[account_id] = time.time()
+    cache_data[_FETCHED_AT_KEY] = stamps
+    _write_cache_file(cache_data, safe_log_fn)
+
+
 def forget_cached_symbols(account_id: str) -> None:
     """Hesabın kaydını önbellekten siler (numarayı başka sahip aldı, USR-03); sonraki istek MT5'ten okur. Yazma hatası yükselir.
 
@@ -518,6 +567,7 @@ def forget_cached_symbols(account_id: str) -> None:
         return
     stat = os.stat(CACHE_FILE)
     del cache_data[account_id]
+    (cache_data.get(_FETCHED_AT_KEY) or {}).pop(account_id, None)
     atomic_write_json(CACHE_FILE, cache_data)
     os.utime(CACHE_FILE, ns=(stat.st_atime_ns, stat.st_mtime_ns))
 
@@ -525,10 +575,10 @@ def forget_cached_symbols(account_id: str) -> None:
 def _is_cache_fresh(account_id: str, cache_data: dict) -> bool:
     """Check if cache for account_id is fresh (within TTL)."""
     try:
-        # Check file modification time as TTL proxy
         if os.path.exists(CACHE_FILE):
-            mtime = os.path.getmtime(CACHE_FILE)
-            age = time.time() - mtime
+            # Kaydın kendi zamanı; damgasız eski kayıtta dosyanın zamanı
+            written = (cache_data.get(_FETCHED_AT_KEY) or {}).get(account_id)
+            age = time.time() - (written or os.path.getmtime(CACHE_FILE))
             if age < _CACHE_TTL_SECONDS:
                 # Also verify account_id exists in cache
                 return account_id in cache_data and len(cache_data[account_id]) > 0
@@ -562,6 +612,33 @@ def get_cached_symbols(account_id: str, safe_log_fn) -> tuple[list[dict] | None,
     return detailed, is_fresh
 
 
+def read_account_symbols(connect, read_symbols, close, account_config, timeout, **connect_kwargs):
+    """Bağlanır ve sembolleri AYNI MT5 kilidi altında okur (1227-A3.25): araya giren başka bir
+    hesabın girişi paylaşılan terminali değiştirip onun sembollerini bu hesaba yazdırıyordu.
+
+    Döner: (ok, is_timeout, detail, semboller). Bağlantı tamam ama okuma düşerse semboller None, detail istisnadır.
+    """
+    from src.utils import mt5_connection as mc
+
+    if not mc._MT5_LOCK.acquire(blocking=False):
+        deadline = time.monotonic() + timeout
+        if not mc._MT5_LOCK.acquire(timeout=timeout):
+            return False, True, f"[TIMEOUT] MT5 bağlantısı {timeout} sn içinde başlatılamadı (başka bir MT5 bağlantısı sürüyordu). Tekrar deneyin.", None
+        timeout = max(int(deadline - time.monotonic()), 1)
+    try:
+        ok, is_timeout, detail = connect(account_config, timeout, **connect_kwargs)
+        if not ok:
+            return False, is_timeout, detail, None
+        try:
+            return True, False, None, build_detailed_symbols(read_symbols())
+        except Exception as exc:
+            return True, False, exc, None
+        finally:
+            close()
+    finally:
+        mc._MT5_LOCK.release()
+
+
 async def fetch_and_cache_symbols(account_id: str, account_config: dict, safe_log_fn) -> list[dict]:
     """
     Connect to MT5, fetch detailed symbols, update cache.
@@ -577,26 +654,19 @@ async def fetch_and_cache_symbols(account_id: str, account_config: dict, safe_lo
     # allow_restart=False: 15 sn'lik kısa sorgu, soğuk açılışta IPC hatası alır; terminali
     # öldürürse /start'ın (veya bot_runner'ın) açmakta olduğu terminali de öldürür.
     # data_query: terminal zaten bu hesaptaysa (botu çalışıyor) oturuma dokunma
-    ok, _is_timeout, detail = await asyncio.to_thread(
-        connect_to_mt5_with_timeout, account_config, 15, allow_restart=False, data_query=True
+    ok, _is_timeout, detail, detailed_symbols = await asyncio.to_thread(
+        read_account_symbols, connect_to_mt5_with_timeout, get_mt5_symbols, shutdown_mt5,
+        account_config, 15, allow_restart=False, data_query=True,
     )
-    
+
     if not ok:
         raise Exception(detail or "MT5 connection failed")
-    
-    try:
-        symbols = await asyncio.to_thread(get_mt5_symbols)
-        detailed_symbols = build_detailed_symbols(symbols)
+    if detailed_symbols is None:
+        raise detail
 
-        if detailed_symbols:
-            # Update cache atomically
-            cache_data = _read_cache_file()
-            cache_data[account_id] = {s["name"]: s for s in detailed_symbols}
-            _write_cache_file(cache_data, safe_log_fn)
-        
-        return detailed_symbols
-    finally:
-        await asyncio.to_thread(shutdown_mt5)
+    if detailed_symbols:
+        store_cached_symbols(account_id, detailed_symbols, safe_log_fn)
+    return detailed_symbols
 
 
 async def get_or_fetch_symbols(account_id: str, safe_log_fn) -> list[dict]:
