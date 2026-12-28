@@ -7,9 +7,9 @@ from src.api.access import account_access
 from src.api.auth import Principal, get_principal
 from src.api.models import AccountModel
 from src.api.errors import DuplicateAccountProblem
-from src.api.helpers import _load_accounts, _public_account, _save_accounts
+from src.api.helpers import _load_accounts, _public_account, _save_accounts, canonical_login
 from src.api.system import find_mt5_terminals
-from src.utils import account_media, market_db
+from src.utils import account_data, account_media, market_db
 from src.utils.bot_manager import is_bot_running
 from src.utils.bot_watchdog import is_account_busy
 
@@ -81,6 +81,20 @@ async def _claim_media(account_id: str, owner: Optional[str]) -> None:
     await asyncio.to_thread(account_media.claim_account, account_id, owner)
 
 
+async def _claim_id(account_id: str, owner: Optional[str]) -> None:
+    """Konto wird mit dieser Kennung angelegt oder auf sie umbenannt: ein anderer Besitzer sieht keine alten Daten
+    (1227-A3.18). Das Deal-Archiv kommt zuletzt: es verbraucht die Löschnotiz, die nach einem Fehler noch gebraucht wird."""
+    try:
+        previous = await asyncio.to_thread(market_db.deleted_account_owner, account_id)
+        await asyncio.to_thread(account_data.claim_account, account_id, owner, previous)
+    except (OSError, ValueError) as exc:
+        # Ohne Pfade in der Antwort: der Aufrufer ist nicht der Besitzer der alten Dateien
+        print(f"⚠️ [ACCOUNTS] Alte Daten der Kennung konnten nicht getrennt werden: {type(exc).__name__}: {exc}")
+        raise HTTPException(status_code=500, detail="Old data of this account ID could not be moved away. Try again.")
+    await _claim_media(account_id, owner)
+    await _claim_archive(account_id, owner)
+
+
 def _ensure_bot_stopped(account_id: str) -> None:
     # Nur die UI sperrte das bisher; per API ließe sich sonst ein Konto mit laufendem Bot löschen/
     # umbenennen, das der Benutzer danach nicht mehr stoppen kann (/stop → 404)
@@ -96,14 +110,21 @@ def _admin_owner(owner: Optional[str]) -> Optional[str]:
     return owner
 
 
+def _login_key(value) -> int | str:
+    """id/login karşılaştırma anahtarı: sayı; sayı değilse metnin kendisi."""
+    number = canonical_login(value)
+    return str(value) if number is None else number
+
+
 def _conflict(accounts: list, account: AccountModel, skip: Optional[int] = None) -> Optional[dict]:
     """Aynı id/login'e sahip başka hesap. _start_bot id VEYA login eşleştirdiği için ikisi de
-    karşılaştırılır; aksi halde bir hesabın id'si başkasının login'iyle çakışıp onun botunu açardı."""
-    mine = {str(account.id), str(account.login)}
+    karşılaştırılır; aksi halde bir hesabın id'si başkasının login'iyle çakışıp onun botunu açardı.
+    Sayı olarak karşılaştırılır: MT5 "001002" ile 1002'yi aynı hesap sayar (1227-A3.10)."""
+    mine = {_login_key(account.id), _login_key(account.login)}
     for i, other in enumerate(accounts):
         if i == skip:
             continue
-        if mine & {str(other.get("id")), str(other.get("login"))}:
+        if mine & {_login_key(other.get("id")), _login_key(other.get("login"))}:
             return other
     return None
 
@@ -152,8 +173,7 @@ async def create_account(account: AccountModel, principal: Principal = Depends(g
         record = account.model_dump()
         record["owner"] = _admin_owner(account.owner) if principal.is_admin else principal.user_id
         accounts.append(record)
-        await _claim_archive(str(record["id"]), record["owner"])
-        await _claim_media(str(record["id"]), record["owner"])
+        await _claim_id(str(record["id"]), record["owner"])
         _save_accounts(accounts)
         return {"status": "created", "account": _public_account(accounts[-1])}
     except HTTPException:
@@ -201,8 +221,7 @@ async def update_account(
         if str(updated.get("id")) != str(account_id):
             # Umbenennen: das Archiv der alten Kennung bleibt dem alten Besitzer, die neue Kennung erbt kein fremdes
             await _note_archive_owner(str(account_id), accounts[idx].get("owner"))
-            await _claim_archive(str(updated["id"]), updated.get("owner"))
-            await _claim_media(str(updated["id"]), updated.get("owner"))
+            await _claim_id(str(updated["id"]), updated.get("owner"))
         elif updated.get("owner") != accounts[idx].get("owner"):
             await _claim_media(str(updated["id"]), updated.get("owner"))  # Besitzerwechsel: Medien des alten Besitzers weg
         accounts[idx] = updated
@@ -228,7 +247,7 @@ async def delete_account(account_id: str):
         await _note_archive_owner(str(account_id), owner)
         _save_accounts(filtered)
         # 1107-A6.3: Nur der Kontoeintrag verschwindet. Deal-Archiv, Berichte, CSV-Importe und Favoriten
-        # bleiben; wird dieselbe Kennung wieder angelegt, ist alles wieder da.
+        # bleiben; legt derselbe Besitzer die Kennung wieder an, ist alles wieder da (andere Besitzer: _claim_id).
         return {"status": "deleted", "account_id": account_id}
     except HTTPException:
         raise

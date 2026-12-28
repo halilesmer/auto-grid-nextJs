@@ -116,6 +116,9 @@ CREATE TABLE IF NOT EXISTS cursors (
 """
 
 
+_TABLES = ("settings_sets", "trades", "cursors")
+
+
 def _connect() -> sqlite3.Connection:
     conn = sqlite3.connect(get_formation_history_db_path(), timeout=10, isolation_level=None)
     conn.row_factory = sqlite3.Row
@@ -263,6 +266,44 @@ def purge(conn: sqlite3.Connection, now_sec: float) -> None:
         " SELECT 1 FROM trades t WHERE t.account_id = settings_sets.account_id AND t.set_key = settings_sets.set_key)",
         (cutoff * 1000,),
     )
+
+
+def count_rows(account_id: str) -> int:
+    """Hesabın bütün tablolardaki satır sayısı (0: ayrılacak bir şey yok)."""
+    if not _has_db():
+        return 0
+    acc = safe_account_id(account_id)
+    conn = _connect()
+    try:
+        return sum(conn.execute(f"SELECT COUNT(*) FROM {table} WHERE account_id=?", (acc,)).fetchone()[0] for table in _TABLES)
+    finally:
+        conn.close()
+
+
+def detach_account(account_id: str, detached_key: str) -> int:
+    """Hesabın kayıtlarını `detached_key` altına alır: yeni sahip göremez, satırlar silinmez (1227-A3.18). Dönen: satır sayısı.
+    `detached_key` rakam dışı karakter taşır; okuma uçları yalnız rakamlı numarayla aradığı için ona ulaşamaz."""
+    if detached_key == safe_account_id(detached_key):
+        raise ValueError("detached key must not be a valid account id")
+    if not _has_db():
+        return 0
+    acc = safe_account_id(account_id)
+    with _write_lock:
+        conn = _connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                rows = sum(
+                    conn.execute(f"UPDATE {table} SET account_id=? WHERE account_id=?", (detached_key, acc)).rowcount
+                    for table in _TABLES
+                )
+                conn.execute("COMMIT")
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+            return rows
+        finally:
+            conn.close()
 
 
 def purge_now(now_sec: float | None = None) -> None:

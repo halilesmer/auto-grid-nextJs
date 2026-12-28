@@ -1,8 +1,9 @@
 import json
 import re
 from pydantic import BaseModel, Field, field_validator, model_validator
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
+from src.api.helpers import canonical_login
 from src.utils.formation_history_db import is_ended
 
 
@@ -10,7 +11,7 @@ class AccountModel(BaseModel):
     id: str
     account_name: str
     env_type: str = "DEMO"
-    login: int | str
+    login: int
     # Oluştururken zorunlu; güncellemede boş/eksik = kayıtlı şifre korunur (bkz. accounts.py)
     password: Optional[str] = ""
     server: str
@@ -28,6 +29,15 @@ class AccountModel(BaseModel):
         if not (value.isascii() and value.isdigit()):
             raise ValueError("id must be digits only (MT5 login)")
         return value
+
+    @field_validator("login", mode="before")
+    @classmethod
+    def _login_canonical(cls, value: Any) -> int:
+        # Tek biçim (1227-A3.10): farklı yazılan aynı giriş çakışma denetimini geçiyordu
+        login = canonical_login(value)
+        if login is None:
+            raise ValueError("login must be a positive number (MT5 login)")
+        return login
 
 
 class UserCreate(BaseModel):
