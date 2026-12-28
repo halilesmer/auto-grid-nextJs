@@ -47,5 +47,8 @@ Tests: `worker_python/tests/unit/test_formation_alarm_reads.py`, `test_formation
 
 ## Open points
 
+- [ ] Check after the merge, when a new H4 or D1 candle came after the worker update (the update empties the cache, so
+      the first turns show nothing): no repeated `scan` job without a new M15 candle, all 14 products evaluated,
+      `unread` goes down to 0.
 - [ ] A single product that stays unread sends no message (the outage message needs all products of an account). Only
       the status route shows it (`unread`).
