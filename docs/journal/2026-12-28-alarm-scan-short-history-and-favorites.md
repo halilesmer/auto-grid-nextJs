@@ -50,7 +50,7 @@ No Telegram message and no live worker were used.
 
 ## Open points
 - [ ] An old hole that reaches over the start of the window also counts as the start of the history. The candles in the window are still without a break (accepted by the coordinator).
-- [ ] When the terminal loads older history later, a formation that exists only with the older candles is new for the memory and can give a notice. A formation that was already reported gives no second notice (test).
+- [ ] The terminal can have only a part of the older history, and no lower timeframe shows the rest. Then the first scan of a product builds its silent memory on the short data. When the older candles arrive (retry after 24 h), a formation that exists only with them is new for the memory and can give a notice. A formation that was already reported gives no second notice (test). This was not seen on a real terminal.
 - [ ] `market_sync.classify` marks a hole inside one MT5 answer as `complete`. Only a hole at the edge of a fetch piece is reported. The browser has the same data. This change does not alter it.
 - [ ] A favorites file that stays damaged stops the alarm of its user until the next save of the favorites. The app shows an empty list and no error.
 - [ ] The number of affected products on the VPS is not known.
