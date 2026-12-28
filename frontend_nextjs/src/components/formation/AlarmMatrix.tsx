@@ -155,7 +155,7 @@ function SymbolLoader({ accountId }: { accountId: string | null }) {
 const NO_DETAILS: ReturnType<typeof useSettingsStore.getState>['symbolDetails'] = {};
 
 /** Suchliste der Produkte des Kontos für das + eines Bereichs; schon vorhandene Produkte fehlen */
-function AddPicker({ accountId, exclude, hint, onPick, onClose }: { accountId: string | null; exclude: ReadonlySet<string>; hint: string; onPick: (symbol: string) => void; onClose: () => void }) {
+export function AddPicker({ accountId, exclude, hint, onPick, onClose }: { accountId: string | null; exclude: ReadonlySet<string>; hint: string; onPick: (symbol: string) => void; onClose: () => void }) {
   const t = useT();
   // Die Produktliste der Seite liegt schon im Store; nur ohne Liste wird geladen (ein zweiter useSymbolDetails leerte sonst den Store)
   // Die Glocke steht auf jeder Seite (UI-40): eine Liste, die noch dem vorigen Konto gehört, gilt als leer und wird neu geladen

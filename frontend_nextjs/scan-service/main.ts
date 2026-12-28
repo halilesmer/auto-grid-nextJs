@@ -16,7 +16,8 @@
  *     (FRM-86: which account, row and candles apply to each entered trade; which accounts watch each marked order, 1222-A6.2)
  *   orderFills { symbol, hits, orders } -> { orders: [{ key, trade | null, filledAt }] }  (1222-A6.2: marked orders in a scan result: filled, or waiting = trade null)
  *   enteredCheck { tf, serverNow, pages, items: [{ mark, seen, rule }] } -> { bars, settled, results: [{ key, seen, notice } | null] }  (FRM-86, `enteredAlarm.ts`)
- *   format { kind, locale, notice?, accountName?, brokerTime?, trade?, appUrl?, entryId? } -> { text, button }  (FRM-82: Telegram text in the language of the user, `alarmTelegram.ts`)
+ *   format { kind, locale, notice?, accountName?, brokerTime?, trade?, appUrl?, entryId?, state? } -> { text, button }  (FRM-82: Telegram text in the language of the user, `alarmTelegram.ts`)
+ *     `state` (FRM-89, kind `linked`): { prefs, accounts: [{ id, favorites }], limit } = the products that go to the chat (`telegramReady.ts`)
  *   scan  { symbol, to, trend?, rules?, pages: { [tf]: page[] } } -> { hits, gap, ms, at, digits }  (pages = answers of get_rates, in order)
  * Nothing here may import the browser API, `@/store/*`, `@/i18n` (index) or entryRuleSwitch.ts.
  */

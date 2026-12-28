@@ -8,6 +8,7 @@ import { DEFAULT_LOCALE, isLocale, type Locale } from '@/i18n/config';
 import { translate, type MessageKey } from '@/i18n/translate';
 import { eventName, hitKey, MY_EVENTS, type AlarmEvent, type AlarmNotice } from './alarm';
 import type { ScanFormation, ScanHit } from './scan';
+import { telegramProductCount, type TelegramState } from './telegramReady';
 
 export type TelegramKind = 'notice' | 'many' | 'outage_stopped' | 'outage_resumed' | 'test' | 'linked' | 'unlinked' | 'help';
 
@@ -33,6 +34,8 @@ export interface TelegramJob {
   /** `APP_PUBLIC_URL` des Workers; leer = kein Knopf */
   appUrl?: string;
   entryId?: number;
+  /** `linked` (FRM-89): Stand des Benutzers; fehlt er (nicht lesbar), verspricht die Meldung nichts */
+  state?: TelegramState;
   /** `many` (A3.8): jede Meldung der Sammelmeldung mit ihrer Verlaufs-Nr. (die Zeile trägt den Link) */
   items?: { symbol: string; form: ScanFormation; side: 'buy' | 'sell'; tf: string; entry?: number; events?: AlarmEvent[] }[];
   /** Ausfall (A3.9): Sekunden der Brokerzeit (Beginn des letzten guten M15-Abschnitts, Rückkehr-Abschnitt) und Zahl der gescheiterten Abschnitte */
@@ -175,8 +178,12 @@ export function formatTelegram(job: TelegramJob): TelegramMessage {
       }
       return { text: lines.join('\n'), button: null };
     }
+    case 'linked': {
+      if (!job.state) return { text: t('formation.alarm.telegram.linked'), button: null };
+      const count = telegramProductCount(job.state);
+      return { text: count > 0 ? t('formation.alarm.telegram.linked.ready', { count }) : t('formation.alarm.telegram.linked.none'), button: null };
+    }
     case 'test':
-    case 'linked':
     case 'unlinked':
     case 'help':
       return { text: t(`formation.alarm.telegram.${job.kind}`), button: null };

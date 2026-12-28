@@ -4,7 +4,7 @@
 > Aktualisieren: `scripts/features/run.sh` (oder in Claude Code `/feature-test`).
 > Manuelles Ergebnis eintragen: `scripts/features/run.sh sign ENG-13 bestanden`.
 
-**Stand:** 2026-12-28 · **292/358** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
+**Stand:** 2026-12-28 · **293/360** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
 
 Legende: 🧪 unit · 🔌 api · 🖥️ e2e (gemockt) · 🌐 live (DEMO-Konto) · 👤 manuell — ✅ bestanden · ❌ fehlgeschlagen · 🐞 bekannter Fehler (xfail) · ⏭️ übersprungen · ⏳ noch kein Ergebnis
 
@@ -29,7 +29,7 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
 | 13 | **UI** – Oberfläche | 34/42 |
 | 14 | **ANA** – Analyse (Chart, Statistik, Backtest) | 26/30 |
 | 15 | **BKT** – Backtest (Musterlösungen, Nachbau, Rechner) | 28/39 |
-| 16 | **FRM** – Formationserkennung | 65/85 |
+| 16 | **FRM** – Formationserkennung | 65/86 |
 | 17 | **NWS** – Nachrichten (Wirtschaftskalender) | 1/3 |
 | 18 | **TLS** – Werkzeuge (Rechner) | 1/1 |
 
@@ -1581,6 +1581,10 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - 1224-A20 (Halil 2026-12-24). Linien der Formationen, die ein Ziel oder den Einstieg zeigen, enden in einer Pfeilspitze statt nur in einem Kreis. Kein Pfeil steht senkrecht: er lehnt nach rechts, waagerechter Weg = 30 % des senkrechten (`ARROW_SLANT`), die Spitze liegt genau auf dem Preis; Pfeile mit zwei festen Enden (Zielpfeil bei offenem Handel, Weg C → D?) gehen schräg zwischen ihnen. Messlinie der Trendfortsetzung (Z-TDF-03) und der Kopf-Schulter (Z-OBO-04) ohne offenen Handel: orange Spitze am Ziel, Legende „Hedef oku: son noktadan hedefe“ (`targetLegendOf`). Butterfly, Crab und Cypher vor dem B-Bruch: Spitze am „D?“ des gestrichelten Wegs (der Abstandspfeil geht zu B); sonst bleibt dort der Ring, in den der Abstandspfeil zeigt. Doppeltop/-boden nach der Berührung: kurzer Pfeil (34 px) auf die Kante, „H2?“ und Notiz auf der anderen Seite. Per Auge hinzugefügte Formationen: mit D trägt der Weg die Spitze, ohne D steht ein blasser Pfeil am Einstieg. Trendfortsetzung ohne bestimmbaren Einstieg: Spitze am letzten Kurs. Bağ der Karte „AL/SAT girişi“ zur Linie und der rote Pfeil am B (ungültig) sind ebenfalls schräg. Punkte der Struktur (X, A, B, C, D, LS, K, RS, H1, LOW) bleiben Kreise.
   - **Prüfung:** Playwright e2e/mocked/formation-arrow-ends-lib.spec.ts (@FRM-88) ausführen: Lage, Neigung und Farbe der Spitzen je Fall, auf echten Reihen. → Playwright e2e/mocked/formation-arrow-ends.spec.ts (@FRM-88) ausführen: dieselben Fälle auf der Seite /chart, hell und dunkel.
   - **Erwartet:** Jede Linie zu Ziel oder Einstieg endet in einem schrägen Pfeil; kein Ende nur mit Kreis.
+- [ ] **FRM-89** Telegram-Reiter: Schrittliste bis zur ersten Nachricht — 🧪 unit ⏳ · 🖥️ e2e ⏳
+  - 1228-A7.1/A7.3. Im verbundenen Telegram-Reiter steht unter der Verbindung eine zweite Zeile: „Mesaj gelmesi için“ mit den drei Schritten MT5-Konto, Produkt mit Alarm, Telegram-Häkchen; nur der nächste fehlende Schritt hat einen Knopf. Konto: keines → „Hesap ekle“ (vorhandenes Formular), mehrere ohne Wahl → ein Knopf je Konto, die Wahl gilt nur für den Alarm. Produkt, erster passender Grund: Hauptschalter aus, Zeile ohne Phase/Zeiteinheit/Formation, Favoriten an aber leer, Favoriten aus (ohne Frage nach der Browser-Erlaubnis), kein Produkt (Suche im Reiter). „Telegram’ı aç“ setzt das Häkchen in allen meldenden Zeilen des Kontos. Sind alle Schritte erfüllt: „Mesajlar açık“; geht nur ein Teil an Telegram, nennt die Zeile welcher. Suche auf dem Server aus: kurze Warnung; Einstellungen nicht lesbar: „Yeniden dene“. „Alarm tablosunu aç“ schließt die Einstellungen und öffnet die Glocke auf den Einstellungen. Die Meldungen „Alarm an“ und die /start-Antwort des Bots versprechen Telegram nur, wenn wirklich etwas an den Chat geht; der Bot zählt nur Konten, auf die der Nutzer Zugriff hat.
+  - **Prüfung:** pytest tests/unit/test_telegram_bot.py ausführen (@FRM-89): der Bot gibt den Stand nur lesbar und nur für zugängliche Konten weiter. → Playwright e2e/mocked/telegram-ready-lib.spec.ts und telegram-ready.spec.ts (@FRM-89) ausführen: jeder Zustand der Liste und beide Fassungen der Meldungen.
+  - **Erwartet:** Die Liste nennt den nächsten fehlenden Schritt; „Mesajlar açık“ steht nur, wenn eine Nachricht wirklich kommen kann.
 
 ## 17. NWS – Nachrichten (Wirtschaftskalender)
 

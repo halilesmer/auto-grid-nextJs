@@ -3729,6 +3729,16 @@ kategorien:
           - "Playwright e2e/mocked/formation-arrow-ends.spec.ts (@FRM-88) ausführen: dieselben Fälle auf der Seite /chart, hell und dunkel."
         erwartet: "Jede Linie zu Ziel oder Einstieg endet in einem schrägen Pfeil; kein Ende nur mit Kreis."
 
+      - id: FRM-89
+        titel: "Telegram-Reiter: Schrittliste bis zur ersten Nachricht"
+        beschreibung: "1228-A7.1/A7.3. Im verbundenen Telegram-Reiter steht unter der Verbindung eine zweite Zeile: „Mesaj gelmesi için“ mit den drei Schritten MT5-Konto, Produkt mit Alarm, Telegram-Häkchen; nur der nächste fehlende Schritt hat einen Knopf. Konto: keines → „Hesap ekle“ (vorhandenes Formular), mehrere ohne Wahl → ein Knopf je Konto, die Wahl gilt nur für den Alarm. Produkt, erster passender Grund: Hauptschalter aus, Zeile ohne Phase/Zeiteinheit/Formation, Favoriten an aber leer, Favoriten aus (ohne Frage nach der Browser-Erlaubnis), kein Produkt (Suche im Reiter). „Telegram’ı aç“ setzt das Häkchen in allen meldenden Zeilen des Kontos. Sind alle Schritte erfüllt: „Mesajlar açık“; geht nur ein Teil an Telegram, nennt die Zeile welcher. Suche auf dem Server aus: kurze Warnung; Einstellungen nicht lesbar: „Yeniden dene“. „Alarm tablosunu aç“ schließt die Einstellungen und öffnet die Glocke auf den Einstellungen. Die Meldungen „Alarm an“ und die /start-Antwort des Bots versprechen Telegram nur, wenn wirklich etwas an den Chat geht; der Bot zählt nur Konten, auf die der Nutzer Zugriff hat."
+        code: [frontend_nextjs/src/lib/formation/telegramReady.ts, frontend_nextjs/src/hooks/useTelegramList.ts, frontend_nextjs/src/components/settings/TelegramSteps.tsx, frontend_nextjs/src/lib/formation/alarmTelegram.ts, worker_python/src/utils/telegram_bot.py]
+        tiers: [unit, e2e]
+        pruefung:
+          - "pytest tests/unit/test_telegram_bot.py ausführen (@FRM-89): der Bot gibt den Stand nur lesbar und nur für zugängliche Konten weiter."
+          - "Playwright e2e/mocked/telegram-ready-lib.spec.ts und telegram-ready.spec.ts (@FRM-89) ausführen: jeder Zustand der Liste und beide Fassungen der Meldungen."
+        erwartet: "Die Liste nennt den nächsten fehlenden Schritt; „Mesajlar açık“ steht nur, wenn eine Nachricht wirklich kommen kann."
+
   # ---------------------------------------------------------------------------
   - id: NWS
     titel: Nachrichten (Wirtschaftskalender)
