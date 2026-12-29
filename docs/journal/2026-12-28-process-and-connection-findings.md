@@ -3,7 +3,7 @@ date: 2026-12-28
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [955]
 features: [SYM-01, BOT-01, LOG-02, UPD-01, UPD-02, VPS-09, ANA-13, ANA-04, ACC-02, MET-03]
 areas: [worker]
 ---
