@@ -87,8 +87,8 @@ const scanHit = (trade?: Partial<Trade>): ScanHit =>
 
 frm('Handelsblock: Einstieg, Stop und Ziel (TP1) des Treffers, nur vorhandene Werte; ohne Einstieg (blocked) oder ohne Handel keiner', () => {
   const base = { entry: 1.1, stop: 1.0, emergencyStop: 0.9, tp1: 1.3, reason: {} };
-  expect(noticeTrade(scanHit(base))).toEqual({ entry: 1.1, stop: 1.0, target: 1.3 });
-  expect(noticeTrade(scanHit({ ...base, entry: null }))).toEqual({ stop: 1.0, target: 1.3 });
+  expect(noticeTrade(scanHit(base))).toEqual({ entry: 1.1, stop: 1.0, stopState: 'onClose', emergency: 0.9, target: 1.3 });
+  expect(noticeTrade(scanHit({ ...base, entry: null }))).toEqual({ stop: 1.0, stopState: 'onClose', emergency: 0.9, target: 1.3 });
   expect(noticeTrade(scanHit({ ...base, blocked: { by: 'crv' } }))).toBeNull();
   expect(noticeTrade(scanHit({ entry: null, stop: null, tp1: null, emergencyStop: null, reason: {} }))).toBeNull();
   expect(noticeTrade(scanHit())).toBeNull();
@@ -96,7 +96,44 @@ frm('Handelsblock: Einstieg, Stop und Ziel (TP1) des Treffers, nur vorhandene We
   const hit = scanHit(base);
   const n: AlarmNotice = { key: hitKey('EURUSD', hit), symbol: 'EURUSD', form: 'ABCD', tf: 'H1', side: 'buy', events: ['valid'], channels: { system: false, sound: false, telegram: true } };
   const other = { ...n, key: 'other' };
-  expect(withTrades('EURUSD', [hit], [n, other])).toEqual([{ ...n, trade: { entry: 1.1, stop: 1.0, target: 1.3 } }, other]);
+  expect(withTrades('EURUSD', [hit], [n, other])).toEqual([{ ...n, trade: { entry: 1.1, stop: 1.0, stopState: 'onClose', emergency: 0.9, target: 1.3 } }, other]);
+});
+
+const levels = { entry: 1.1, stop: 1.0, emergencyStop: 0.9, tp1: 1.3, reason: {} };
+const withStatus = (status: object, over: object = {}) => noticeTrade(scanHit({ ...levels, ...over, status } as unknown as Partial<Trade>));
+
+frm('Stop im Handelsblock (1229-A3.12): laufender Handel nennt den geltenden Stop, ein beendeter den, der auslöste', () => {
+  const running = { entry: 1.1, stop: 1.0, stopState: 'onClose', emergency: 0.9, target: 1.3 };
+  expect(withStatus({ kind: 'open', stopNow: 1.0 })).toEqual(running);
+  // Bat: nachgezogen vor TP1, der Not-SL gilt weiter
+  expect(withStatus({ kind: 'open', stopNow: 1.05, stopMovedIdx: 4, stopMovedBy: 'engulf' })).toEqual({ ...running, stop: 1.05 });
+  // nach TP1 (und TP2 mit großem Ziel): Stop am Einstieg, kein Not-SL
+  for (const kind of ['tp1', 'tp12']) expect(withStatus({ kind, stopNow: 1.1, stopMovedIdx: 6 })).toEqual({ entry: 1.1, stop: 1.1, stopState: 'onClose', target: 1.3 });
+  expect(withStatus({ kind: 'stopped', stopBy: 'close', stopNow: 1.0, endIdx: 7 })).toEqual({ entry: 1.1, stop: 1.0, stopState: 'closedBeyond', target: 1.3 });
+  expect(withStatus({ kind: 'stopped', stopBy: 'close', stopNow: 1.05, stopMovedIdx: 4, endIdx: 7 })).toEqual({ entry: 1.1, stop: 1.05, stopState: 'closedBeyond', target: 1.3 });
+  expect(withStatus({ kind: 'stopped', stopBy: 'wick', stopNow: 1.0, endIdx: 7 })).toEqual({ entry: 1.1, stop: 0.9, stopState: 'touched', target: 1.3 });
+  // anders beendet: der bisherige Preis, ohne Aussage
+  for (const kind of ['breakeven', 'target', 'tp12', 'tp123']) expect(withStatus({ kind, stopNow: 1.1, stopMovedIdx: 6, endIdx: 8 })).toEqual({ entry: 1.1, stop: 1.0, target: 1.3 });
+  // ohne Not-SL keine zweite Zeile
+  expect(withStatus({ kind: 'open', stopNow: 1.0 }, { emergencyStop: null })).toEqual({ entry: 1.1, stop: 1.0, stopState: 'onClose', target: 1.3 });
+});
+
+const stopLines = (locale: string, trade: object) => formatTelegram({ kind: 'notice', locale, notice, trade }).text.split('\n').slice(2);
+
+frm('Stop-Zeilen der Meldung in drei Sprachen (1229-A3.12); alte Einträge ohne die neuen Felder behaupten nichts', () => {
+  const running = { stop: 1.0815, stopState: 'onClose', emergency: 1.0803 };
+  expect(stopLines('tr', running)).toEqual(['Stop: 1.0815 (H1 mum kapanışıyla)', 'Acil stop: 1.0803 (fiyat değince)']);
+  expect(stopLines('en', running)).toEqual(['Stop: 1.0815 (on H1 candle close)', 'Emergency stop: 1.0803 (on price touch)']);
+  expect(stopLines('de', running)).toEqual(['Stop: 1.0815 (bei Schluss der H1-Kerze)', 'Not-Stop: 1.0803 (bei Berührung)']);
+  const closed = { stop: 1.0815, stopState: 'closedBeyond' };
+  expect(stopLines('tr', closed)).toEqual(['Stop: 1.0815 (H1 mumu ötesinde kapandı)']);
+  expect(stopLines('en', closed)).toEqual(['Stop: 1.0815 (H1 candle closed beyond it)']);
+  expect(stopLines('de', closed)).toEqual(['Stop: 1.0815 (H1-Kerze schloss jenseits davon)']);
+  const touched = { stop: 1.0803, stopState: 'touched' };
+  expect(stopLines('tr', touched)).toEqual(['Acil stop: 1.0803 (fiyat değdi)']);
+  expect(stopLines('en', touched)).toEqual(['Emergency stop: 1.0803 (price touched it)']);
+  expect(stopLines('de', touched)).toEqual(['Not-Stop: 1.0803 (vom Kurs berührt)']);
+  for (const locale of ['tr', 'en', 'de']) expect(stopLines(locale, { stop: 1.0815 })).toEqual(['Stop: 1.0815']);
 });
 
 frm('Sammelmeldung: Zahl, die ersten drei Produkte und „und weitere“ wie im Browser; Knopf zur Chartseite', () => {

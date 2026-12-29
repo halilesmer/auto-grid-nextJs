@@ -115,7 +115,7 @@ def test_stop_is_one_notice_with_the_stop_price_and_breakeven_is_silent(h):
     h.next_hour()
     h.run()
     assert h.events() == [["myStop"]]
-    assert h.notices()[0]["trade"] == {"entry": 1.1, "stop": 1.09}
+    assert h.notices()[0]["trade"] == {"entry": 1.1, "stop": 1.09, "stopState": "closedBeyond"}
 
 
 def test_a_close_at_entry_after_tp1_sends_nothing_more(h):
