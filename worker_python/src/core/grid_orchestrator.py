@@ -1,5 +1,3 @@
-import os
-import json
 from src.core.grid_helpers import (
     get_current_market_price,
     get_mt5_timeframe,
@@ -7,7 +5,6 @@ from src.core.grid_helpers import (
 )
 from src.core.grid_orders import get_all_robot_orders, get_all_robot_positions, zone_index_by_magic, zone_magic
 from src.core.state import state
-from src.utils.paths import get_ui_state_path
 from src.utils.trade_utils import AccountMismatch
 from src.utils.turn_log import probe
 
@@ -17,7 +14,7 @@ from .grid_zone_selector import (
     is_zone_exited,
     zone_symbol_of,
 )
-from .grid_zone_state import STOPPED_ZONE_STATES, process_zone_commands
+from .grid_zone_state import STOPPED_ZONE_STATES, process_zone_commands, write_zone_states
 from .grid_order_manager import (
     clean_zombie_orders,
     process_partial_fills_and_tpsl,
@@ -26,7 +23,7 @@ from .grid_order_manager import (
 )
 from .grid_execution.handler import handle_sliding_grid
 from .grid_execution.vanished import check_vanished_orders
-from .saved_stops import save_zone_exits
+from .saved_stops import forget_restarted_remote_zones, save_zone_exits
 from .legacy_setup_orders import cancel_legacy_orders, without_legacy_orders
 from .spread_guard import refresh_spread_guard
 
@@ -49,7 +46,8 @@ def _forget_entries(zones, states_before, active_zones_state):
     """Giriş kaydı (1227-A3.5) düşer: bölge silindi, kapatıldı ya da sembolü değişti; çıkışla durdu; kullanıcı
     duraklamış bölgeyi yeniden başlattı (yeni başlangıç: fiyat dışarıdaysa bölge onu bekler).
 
-    AUTO_CLEAR burada yalnız _mark_auto_clear'ın düşüremediği kayıt içindir (dosya yazılamadı ya da süreç arada öldü)."""
+    AUTO_CLEAR burada yalnız _mark_auto_clear'ın düşüremediği kayıt içindir (dosya yazılamadı ya da süreç arada öldü);
+    kayıt AUTO_CLEAR dosyaya yazılınca düşer."""
     if not zones:
         return  # ayarlar henüz okunamadı
     index_by_magic = zone_index_by_magic(zones)
@@ -61,7 +59,7 @@ def _forget_entries(zones, states_before, active_zones_state):
             idx is None
             or not _is_enabled(zones[idx])
             or zone_symbol_of(zones[idx]) != sym
-            or zone_state in ("AUTO_CLEAR", "CLEAR")
+            or (zone_state in ("AUTO_CLEAR", "CLEAR") and idx not in state.unsaved_zone_stops)
             or restarted
         ):
             del state.entered_zones[magic]
@@ -92,6 +90,7 @@ def manage_dynamic_grid(
 
     if remote_paused:
         save_zone_exits()  # az önce düşen giriş kayıtları
+        forget_restarted_remote_zones(zones, active_zones_state)
         return True, active_zones
 
     # Silinen / pasifleştirilen / sembolü değişen bölgeleri unut
@@ -175,22 +174,11 @@ def _mark_auto_clear(zone_idx, magic, active_zones_state):
     active_zones_state[zone_idx] = "AUTO_CLEAR"
     # Bölge durumundan önce: AUTO_CLEAR kalıcıdır, kapatılamayan pozisyon yalnız bu kayıtla yeniden denenir
     save_zone_exits()
-    account_id = os.environ.get("ACTIVE_ACCOUNT_ID", "default")
-    states_file = get_ui_state_path(account_id)
-    try:
-        bg_states = {}
-        if os.path.exists(states_file):
-            with open(states_file, "r", encoding="utf-8") as f:
-                bg_states = json.load(f)
-        bg_states[str(zone_idx)] = "AUTO_CLEAR"
-        tmp_file = states_file + ".tmp"
-        with open(tmp_file, "w", encoding="utf-8") as f:
-            json.dump(bg_states, f)
-        os.replace(tmp_file, states_file)
-    except Exception:
-        # Giriş kaydı kalır: eski dosya bölgeyi START'a döndürürse çıkış temizliği yeniden çalışır
-        return
-    state.entered_zones.pop(magic, None)
+    if write_zone_states({zone_idx: "AUTO_CLEAR"}):
+        state.entered_zones.pop(magic, None)
+    else:
+        # Giriş kaydı yazıma kadar kalır: süreç arada ölürse eski dosya START der, çıkış temizliği yeniden çalışır
+        state.unsaved_zone_stops[zone_idx] = "AUTO_CLEAR"
 
 
 def _manage_zone(

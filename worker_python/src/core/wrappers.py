@@ -17,6 +17,8 @@ from src.core.grid_orders import (
 from src.core.grid_remote import check_remote_commands
 from src.core.grid_zone_selector import get_active_zone as _get_active_zone
 from src.core.grid_zone_state import (
+    STOPPED_ZONE_STATES,
+    current_zone_states,
     process_zone_commands as _process_zone_commands,
     rekey_zone_state,
     restore_zone_states,
@@ -119,7 +121,9 @@ def check_remote_commands_wrapper():
     global state
     found, state.remote_paused, reset_zone = check_remote_commands(mt5, state.remote_paused, state.zones)
     if reset_zone:
-        state.active_zones.clear()
+        # START'ın açmadığı (duran) bölgenin çıkış takibi sürer; açılan bölge yeniden başlar
+        states = current_zone_states(state.zones)
+        state.active_zones = {i: sym for i, sym in state.active_zones.items() if states.get(i) in STOPPED_ZONE_STATES}
     return found
 
 

@@ -14,7 +14,7 @@ from .fractal_entry import manage_fractal_orders
 from .validation import OrderValidator
 from .placement import OrderPlacer
 from .exceptions import (
-    InvalidGridStepError,
+    InvalidZoneConfigError,
     OrderValidationError,
     OrderPlacementError,
     MT5ConnectionError,
@@ -158,7 +158,7 @@ def _handle_sliding_grid(
 
         return True
 
-    except InvalidGridStepError as e:
+    except InvalidZoneConfigError as e:
         # Her turda değil: yalnız neden ilk kez ya da değişerek görüldüğünde
         if state.invalid_step_logged.get(active_zone_idx) != str(e):
             state.invalid_step_logged[active_zone_idx] = str(e)

@@ -7,8 +7,9 @@ botun durdurduğunu başlatmaz. Bot süreci her açılışta durdurmaları okur;
 - Bölge duraklaması (PAUSE, AUTO_CLEAR): ui_<hesap>.json, grid_zone_state.restore_zone_states okur.
 - Telefondan verilen STOP (ENG-13), MT5'in reddettiği çıkış kapatmaları ve fiyatın girdiği bölgeler (ENG-10):
   data/stops_<hesap>.json. `{"remote_stop": bool, "exit_close": {"<bölge magic>": "<hedef yön>"},
-  "entered": {"<bölge magic>": "<sembol>"}}`; dosya yoksa durdurma ve giriş yoktur. `entered` alanı isteğe bağlıdır:
-  eski sürüm onu yazmaz ve okurken atlar.
+  "entered": {"<bölge magic>": "<sembol>"}, "remote_zones": [<bölge magic>]}`; dosya yoksa durdurma ve giriş yoktur.
+  `remote_zones`: STOP'un durdurduğu bölgeler, START yalnız onları açar (1227-A3.45). `entered` ve `remote_zones`
+  isteğe bağlıdır: eski sürüm onları yazmaz ve okurken atlar.
 
 Dosya var ama okunamıyorsa bot durdurulmuş sayılır (güvenli yön). core'a bağımlı değildir: API de kullanır.
 """
@@ -28,11 +29,15 @@ from src.utils.zone_magic import zone_order_path
 
 
 def no_stops() -> dict:
-    return {"remote_stop": False, "exit_close": {}, "entered": {}}
+    return {"remote_stop": False, "exit_close": {}, "entered": {}, "remote_zones": []}
 
 
 def _is_zone_map(value) -> bool:
     return isinstance(value, dict) and all(str(k).isdigit() and isinstance(v, str) for k, v in value.items())
+
+
+def _is_magic_list(value) -> bool:
+    return isinstance(value, list) and all(isinstance(m, int) and not isinstance(m, bool) for m in value)
 
 
 def load_stops(account_id) -> tuple[dict, str | None]:
@@ -45,6 +50,7 @@ def load_stops(account_id) -> tuple[dict, str | None]:
             and isinstance(data.get("remote_stop"), bool)
             and _is_zone_map(data.get("exit_close"))
             and _is_zone_map(data.get("entered", {}))
+            and _is_magic_list(data.get("remote_zones", []))
         ):
             raise UnreadableFile("unexpected structure")
     except FileNotFoundError:

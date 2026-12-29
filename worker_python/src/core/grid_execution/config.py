@@ -253,7 +253,7 @@ def extract_zone_config(
     min_price = float(zone_dict.get("min_price", 0))
     max_price = float(zone_dict.get("max_price", 0))
     if min_price >= max_price:
-        raise InvalidZoneConfigError(f"Zone {zone_idx + 1}: min_price must be < max_price")
+        raise InvalidZoneConfigError(f"Zone {zone_idx + 1}: min_price ({min_price}) must be < max_price ({max_price})")
 
     raw_step = zone_dict.get("grid_step", 0.05)
     grid_step = parse_step(raw_step)

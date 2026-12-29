@@ -6,8 +6,10 @@ import os
 
 from src.core import clock
 from src.core.grid_helpers import log_message
+from src.core.grid_zone_state import STOPPED_ZONE_STATES
 from src.core.state import state
 from src.utils.bot_stops import load_stops, save_stops
+from src.utils.zone_magic import zone_magic
 
 
 def _account_id():
@@ -18,6 +20,7 @@ def restore_saved_stops():
     """Bot başlangıcı: önceki sürecin durdurmaları sürer."""
     state.saved_stops, error = load_stops(_account_id())
     state.remote_paused = state.saved_stops["remote_stop"]
+    state.remote_zones = set(state.saved_stops["remote_zones"])
     state.exit_close_pending.clear()
     state.exit_close_pending.update(
         {int(magic): (target, clock.monotonic()) for magic, target in state.saved_stops["exit_close"].items()}
@@ -52,7 +55,18 @@ def _save(stops) -> bool:
 
 def save_remote_stop(stopped: bool) -> bool:
     """Dönüş: kaydedildi mi. False iken sinyal emri MT5'te kalmalı."""
-    return _save({**state.saved_stops, "remote_stop": stopped})
+    remote_zones = sorted(state.remote_zones) if stopped else []
+    return _save({**state.saved_stops, "remote_stop": stopped, "remote_zones": remote_zones})
+
+
+def forget_restarted_remote_zones(zones, zone_states):
+    """Telefon STOP'u sürerken arayüzden yeniden başlatılan bölge STOP'un kaydından düşer: kullanıcı onu sonra
+    durdurursa telefondan START açmaz."""
+    if not zones or not state.saved_stops["remote_stop"]:
+        return
+    stopped = {zone_magic(zone, i) for i, zone in enumerate(zones) if zone_states.get(i) in STOPPED_ZONE_STATES}
+    state.remote_zones &= stopped
+    save_remote_stop(True)
 
 
 def save_zone_exits() -> bool:
