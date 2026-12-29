@@ -68,7 +68,7 @@ Measurement (temporary test, not in the repository):
 | Repair by a higher rule version (`backtest-backward-scan-lib.spec.ts`, real Cypher, real scan) | A wrong "+2 R" of the version before becomes "stopped" with "Uygula" when the entry is older than 10 days. With the same version it stays wrong (control) |
 
 ## Open points
-- `confirmGeometry` in `cdtChecks.ts` (see above) is not repaired here. The repair changes the output, thus it needs a higher rule version for double top and bottom.
+- `confirmGeometry` in `cdtChecks.ts` (see above): repaired in `2026-12-30-double-top-confirmation-open-candle.md` (1229-A5.8.1).
 - After a permanent gap (`unavailable`, for example more than 96 hours without candles for a stock index at Easter) an entered trade stays open and sends no TP or stop message. Only a closed MT5 position ends it, or the user removes it.
 - The card and the chart still show the state that the search calculates across the gap, with the hint about missing candles. Only the mark, its copy and the notifications stop at the gap.
 - A mark that already has a wrong end stays: the worker does not open an ended mark again.
