@@ -56,6 +56,7 @@ Findings 57 and 58 of `2026-12-27-software-audit-two-passes.md`, and two rows of
 | New tests before the fix | 35 failed |
 | `pytest tests/unit tests/api` after the fix | 2311 passed, 2 skipped |
 | `scripts/features/precheck.sh` | OK: worker 2311 passed; e2e 7234 of 7235 passed, 1 flaky (`backtest-exact-range.spec.ts:30`, not in the area of this change) |
+| CI of the PR, first run | `formation-entered-mt5.spec.ts:53` failed, not because of this change: `main` had version `v0.7.1001`, and the test account in the fixtures is `1001`. The test looks for this ID in the full page text and found the version label. It now removes the version label first. Red, then green with version 1001 (`run.sh e2e FRM-79`, 15 passed) |
 | `/security-review` (independent reader, static) | No bypass of the key check, no way for a user to store an unknown terminal. Two low points in `src/utils/`, see "Open points" |
 
 Not verified: the worker on the VPS (Uvicorn limit for WebSocket messages, real terminal folders).
