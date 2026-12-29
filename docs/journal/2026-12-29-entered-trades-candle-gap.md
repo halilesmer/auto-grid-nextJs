@@ -3,7 +3,7 @@ date: 2026-12-29
 author: Claude
 type: fix
 status: done
-pr: []
+pr: [969]
 features: [FRM-77, FRM-86, BKT-37, FRM-54]
 areas: [frontend, worker, tests]
 ---
