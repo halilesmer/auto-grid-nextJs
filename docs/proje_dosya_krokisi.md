@@ -192,7 +192,8 @@ Bu sistem, **Next.js 14+ (React/TypeScript)** frontend ve **Python FastAPI** wor
 ┃ ┃ ┃ ┣ 📜 legacy_setup_orders.py # Kaldırılan fraktal ek kurgularının (ENG-29) MT5'te kalan emirleri: bölge emri sayılmaz; ayardaki LEGACY_SETUP_ORDERS=delete ise iptal
 ┃ ┃ ┃ ┣ 📜 indicator_calc.py    # Teknik indikatörler - RSI/MACD (pandas-ta fallback ile saf pandas)
 ┃ ┃ ┃ ┣ 📜 saved_stops.py       # Motorun kalıcı durdurmaları (1227-A3.1): telefondan STOP ve reddedilen çıkış kapatmaları değişince data/stops_<id>.json'a yazılır, bot açılışında okunur
-┃ ┃ ┃ ┣ 📜 spread_guard.py      # ENG-31: ilerleyen tick ile hesap oturumuna özel broker saati doğrulaması, aynı tick spread kontrolü, magic bazında giriş kilidi, hesap/sembol medyan öğrenmesi ve kalıcı veri; TS karşılığı engine/spreadGuard.ts
+┃ ┃ ┃ ┣ 📜 broker_clock.py      # Broker saatinin UTC'ye farkı (tek kaynak): ilerleyen tick'lerle kanıt, sürekli yeniden ölçüm; is_market_open ve spread_guard kullanır
+┃ ┃ ┃ ┣ 📜 spread_guard.py      # ENG-31: broker saati broker_clock'tan, aynı tick spread kontrolü, magic bazında giriş kilidi, hesap/sembol medyan öğrenmesi ve kalıcı veri; TS karşılığı engine/spreadGuard.ts
 ┃ ┃ ┃ ┣ 📜 grid_orchestrator.py # Orkestratör - aktif bölge tespiti, giriş/çıkış, clear_on_exit, dynamic grid koordinasyonu
 ┃ ┃ ┃ ┣ 📜 grid_order_manager.py # Emir yönetimi - zombi emirler, TP/SL senkronu (fiyat geçtiyse bekler), kısmi dolum tamamlama (açan emre göre, max pozisyonda yok), bölge çıkışı
 ┃ ┃ ┃ ┣ 📜 grid_zone_selector.py # Bölge seçimi - en uygun bölge tespiti, filtreleme
