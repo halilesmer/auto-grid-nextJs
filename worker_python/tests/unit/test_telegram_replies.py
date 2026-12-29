@@ -215,3 +215,18 @@ def test_the_reply_thread_sends_and_survives_an_error(tg):
     b.stop()
     thread.join(timeout=5)
     assert len(tg.sent(CHAT2)) == 1 and tg.sent(CHAT) == [] and not thread.is_alive()
+
+
+def test_start_runs_the_reply_thread(tg, monkeypatch):
+    monkeypatch.setattr(TelegramBot, "_poll_loop", lambda self: None)
+    monkeypatch.setattr(TelegramBot, "_send_loop", lambda self: None)
+    b = TelegramBot(formatter=fake_formatter)
+    b.handle_update(update(1, CHAT, "hello"))
+    b.start()
+    deadline = time.monotonic() + 5
+    while not tg.sent(CHAT) and time.monotonic() < deadline:
+        time.sleep(0.01)
+    b.stop()
+    for thread in b._threads:
+        thread.join(timeout=5)
+    assert len(tg.sent(CHAT)) == 1 and not any(t.is_alive() for t in b._threads)
