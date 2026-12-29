@@ -132,6 +132,10 @@ def scenarios() -> dict[str, dict]:
     add("exit_clear_pending", "Kurs verlässt die Zone nach oben: Pending Orders löschen, AUTO_CLEAR",
         [make_zone(id="z1", order_type="BUY", min_price=96.0, max_price=97.5, clear_on_exit=True)],
         walk([97.0, 96.7, 97.8, 97.3], seed=11))
+    add("exit_start_outside_waits", "Start über der Zone mit clear_on_exit: die Zone wartet mit ihren Orders auf den "
+        "Kurs; erst der Austritt nach dem Eintritt räumt auf (1227-A3.5)",
+        [make_zone(id="z1", order_type="BUY", min_price=96.5, max_price=97.5, clear_on_exit=True)],
+        walk([97.9, 96.8, 97.9, 97.1], seed=30))
     add("exit_clear_all_sell_side", "Ausstieg nach unten, alles schließen, nur SELL-Ausgang zählt",
         [make_zone(id="z1", order_type="BOTH", min_price=96.5, max_price=98.0, clear_on_exit=True,
                    clear_scope="Tüm İşlemler", clear_exit_side="SELL (Aşağı)")],
@@ -237,6 +241,14 @@ def scenarios() -> dict[str, dict]:
     learning_ticks += [[3570, 97.0, 10], [3600, 97.0, 100], [3660, 97.0, 10], [3690, 97.0, 10], [3691, 96.8, 10]]
     add("spread_relative_wait", "ENG-31: 60 Samples, Median, Erholung, hohe Spreads frieren Referenz ein",
         [make_zone(id="z1", spread_guard={"enabled": True, "mode": "relative", "multiplier": 3, "bootstrap": "wait"})], learning_ticks)
+    zero_ticks = [[i * 60, 97.0, 0] for i in range(60)]
+    zero_ticks += [[3570, 97.0, 0], [3600, 97.0, 0], [3603, 97.0, 3], [3606, 97.0, 4], [3609, 97.0, 0], [3639, 97.0, 0], [3642, 96.8, 0]]
+    add("spread_relative_zero", "ENG-31/1228-A8.2: normaler Spread 0 rechnet mit 1 Punkt; 3 Punkte erlaubt, 4 sperren",
+        [make_zone(id="z1", spread_guard={"enabled": True, "mode": "relative", "multiplier": 3, "bootstrap": "wait"})], zero_ticks)
+    near_ticks = [[i * 60, 97.0, 10] for i in range(61)]
+    near_ticks += [[3603, 97.0, 20], [3606, 97.0, 10], [3633, 97.0, 11], [3636, 97.0, 10], [3665, 97.0, 10], [3666, 97.0, 10], [3669, 96.8, 10]]
+    add("spread_near_normal", "ENG-31/1228-A8.3: Grenze 110 % des normalen Spreads; Sperre öffnet nach 30 s auf normalem Niveau",
+        [make_zone(id="z1", spread_guard={"enabled": True, "mode": "fixed", "max_spread": 0.011})], near_ticks)
     add("spread_fractal", "ENG-31: Fraktal-Orders löschen und nach Erholung erneut setzen",
         [fractal_zone(id="z1", spread_guard={"enabled": True, "mode": "fixed", "max_spread": 0.05})],
         spread_ticks + [[34, 97.7, 10], [35, 96.4, 10], [36, 97.0, 10]], hist)

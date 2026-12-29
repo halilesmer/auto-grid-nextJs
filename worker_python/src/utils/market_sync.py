@@ -568,18 +568,19 @@ def _chunks(pieces, step):
 
 
 def get_rates(account: dict, symbol: str, timeframe: str, a: int, b: int, busy: bool = False,
-              tick_spread: bool = False, tick_replay: bool = False, clean: bool = False) -> dict:
+              tick_spread: bool = False, tick_replay: bool = False, clean: bool = False, use_cache: bool = True) -> dict:
     """Mumlar [a, b): eksik parçalar MT5'ten çekilir, veritabanından verilir.
 
     MT5'e ulaşılamaz veya hesap meşgulse veritabanındakiler + `missing` döner.
-    Canlı mumu içeren yanıt TAIL_CACHE_SEC boyunca aynı istek için tekrar verilir.
+    Canlı mumu içeren yanıt TAIL_CACHE_SEC boyunca aynı istek için tekrar verilir. Önbellek sunucuya göredir (hesaba
+    göre değil): `use_cache=False` ile bu hesabın terminaline yeniden sorulur.
     """
     tf_sec = TIMEFRAMES[timeframe][1]
     source = str(account.get("server") or "")
     a, b = _align(a, b, tf_sec)
     key = (source, symbol, timeframe, a, b, tick_spread, tick_replay, clean)
     with _tail_lock:
-        hit = _tail_cache.get(key)
+        hit = _tail_cache.get(key) if use_cache else None
         if hit and time.monotonic() - hit[0] < TAIL_CACHE_SEC:
             return hit[1]
     t_req = time.monotonic()

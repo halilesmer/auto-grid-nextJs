@@ -1,4 +1,7 @@
-/** ENG-31: Spread-Entscheidungen wie core/spread_guard.py; keine zukünftigen Daten. */
+/**
+ * ENG-31: Spread-Entscheidungen wie core/spread_guard.py; keine zukünftigen Daten.
+ * Die Simulation hat nur eine Uhr: die Messung der Brokerzeit (core/broker_clock.py) gibt es hier nicht.
+ */
 import { spreadGuardError, type SpreadGuardSettings, type SpreadGuardStatus } from '@/lib/spreadGuardSettings';
 import { extractZoneConfig, InvalidZoneConfigError } from './config';
 import type { SymbolInfos } from './helpers';
@@ -8,8 +11,22 @@ import type { Broker, Tick, ZoneDict } from './types';
 import { zoneMagic } from './zoneMagic';
 import { cancelOrder, getAllRobotOrders } from './orders';
 
-interface History { samples: [number, number][]; reference: number | null }
-interface Latch { signature: string; limit: number | null }
+/**
+ * reference undefined: Median erst bei Bedarf rechnen. Er gilt wie im Worker ab dem letzten neuen Messwert;
+ * basis hält dessen Messwerte, wenn danach alte abgelaufen sind.
+ */
+interface History { samples: [number, number][]; basis?: [number, number][]; reference?: number }
+interface Latch { signature: string; limit: number | null; normal: number | null }
+
+function medianOf(h: History): number | null {
+  if (h.samples.length < 60) return null;
+  if (h.reference === undefined) {
+    const ordered = (h.basis ?? h.samples).map((s) => s[1]).sort((a, b) => a - b);
+    const half = Math.floor(ordered.length / 2);
+    h.reference = ordered.length % 2 ? ordered[half] : (ordered[half - 1] + ordered[half]) / 2;
+  }
+  return h.reference;
+}
 
 export function tickSpread(tick: Tick | null, wall: number, digits: number): number | null {
   if (!tick) return null;
@@ -63,23 +80,43 @@ export class SpreadGuard {
     const cfg = entry.zone.spread_guard as SpreadGuardSettings;
     if (cfg.mode === 'fixed') return cfg.max_spread ?? null;
     if (cfg.mode === 'grid') return this.gridLimits.get(magic) ?? null;
-    const h = this.histories.get(String(entry.zone.symbol));
-    let ref = h && h.samples.length >= 60 ? h.reference : null;
-    if (ref === null && cfg.bootstrap === 'manual') ref = cfg.initial_spread ?? null;
+    const ref = this.normalSpread(magic);
     return ref !== null ? ref * (cfg.multiplier ?? 0) : null;
+  }
+
+  /** Normaler Spread: gelernter Median (mindestens ein Punkt, 1228-A8.2), sonst der manuelle Startwert */
+  private normalSpread(magic: number): number | null {
+    const entry = this.zones.get(magic);
+    if (!entry) return null;
+    const h = this.histories.get(String(entry.zone.symbol));
+    const ref = h ? medianOf(h) : null;
+    if (ref !== null) return Math.max(ref, this.infos[String(entry.zone.symbol)]?.point || 0);
+    const cfg = entry.zone.spread_guard as SpreadGuardSettings;
+    return cfg.mode === 'relative' && cfg.bootstrap === 'manual' ? cfg.initial_spread ?? null : null;
+  }
+
+  /** Wann die Sperre öffnet (1228-A8.3): unter 80 % der Grenze oder höchstens der normale Spread, wenn er unter der Grenze liegt */
+  private recovered(magic: number, latch: Latch, spread: number, limit: number): boolean {
+    if (latch.limit === null) return true; // keine Überschreitung (Lernen, ungültige Einstellung): unter der Grenze reicht
+    const current = this.normalSpread(magic);
+    latch.normal ??= current;
+    return spread < limit * 0.8 || [current, latch.normal].some((normal) => normal !== null && spread <= normal && normal < limit);
   }
 
   observe(spreads: Map<string, number | null>, wall: number): void {
     const symbols = new Set<string>();
     for (const { zone } of this.zones.values()) {
       const cfg = zone.spread_guard as SpreadGuardSettings | undefined;
-      if (cfg?.enabled && cfg.mode === 'relative') symbols.add(String(zone.symbol));
+      if (cfg?.enabled) symbols.add(String(zone.symbol));
     }
     for (const symbol of symbols) {
-      const h = this.histories.get(symbol) ?? { samples: [], reference: null };
+      const h: History = this.histories.get(symbol) ?? { samples: [] };
       this.histories.set(symbol, h);
-      h.samples = h.samples.filter(([t]) => wall - 86400 < t && t <= wall);
-      if (h.samples.length < 60) h.reference = null;
+      // Messwerte sind nach Zeit sortiert: nur filtern, wenn am Rand etwas abläuft
+      if (h.samples.length > 0 && (h.samples[0][0] <= wall - 86400 || h.samples[h.samples.length - 1][0] > wall)) {
+        h.basis ??= h.samples;
+        h.samples = h.samples.filter(([t]) => wall - 86400 < t && t <= wall);
+      }
       const spread = spreads.get(symbol);
       const last = h.samples.at(-1);
       if (spread === null || spread === undefined || (last && Math.floor(last[0] / 60) === Math.floor(wall / 60))) continue;
@@ -90,16 +127,13 @@ export class SpreadGuard {
         const latch = this.latches.get(magic);
         if (spreadGuardError(zone)) continue;
         const liveLimit = this.threshold(magic);
-        const oldLimit = latch && liveLimit !== null ? latch.limit : liveLimit;
+        const oldLimit = latch?.limit && liveLimit !== null ? latch.limit : liveLimit;
         if (oldLimit !== null && (spread > oldLimit || latch !== undefined)) frozen = true;
       }
       if (h.samples.length < 60 || !frozen) {
         h.samples.push([wall, spread]);
-        if (h.samples.length >= 60) {
-          const ordered = h.samples.map((s) => s[1]).sort((a, b) => a - b);
-          const half = Math.floor(ordered.length / 2);
-          h.reference = ordered.length % 2 ? ordered[half] : (ordered[half - 1] + ordered[half]) / 2;
-        }
+        h.basis = undefined;
+        h.reference = undefined;
       }
     }
   }
@@ -132,13 +166,20 @@ export class SpreadGuard {
     else if (limit !== null && spread > limit) reason = 'high';
     let blocked: boolean;
     if (reason !== 'ready') {
-      if (!latch) this.latches.set(magic, { signature, limit });
-      else if (latch.limit === null && limit !== null) latch.limit = limit;
+      // Kein frischer Kurs ist keine Überschreitung: gesperrt, aber ohne Dauersperre (1228-A8.3)
+      if (!latch && reason !== 'invalid_tick') {
+        latch = { signature, limit: null, normal: null };
+        this.latches.set(magic, latch);
+      }
+      // Nur eine echte Überschreitung schreibt Grenze und normalen Spread in die Sperre
+      if (latch && reason === 'high' && latch.limit === null) {
+        latch.limit = limit;
+        latch.normal = this.normalSpread(magic);
+      }
       this.recovery.delete(magic);
       blocked = true;
     } else if (latch && limit !== null && spread !== null) {
-      if (latch.limit === null) latch.limit = limit;
-      if (spread < limit * 0.8) {
+      if (this.recovered(magic, latch, spread, limit)) {
         const start = this.recovery.get(magic) ?? now;
         this.recovery.set(magic, start);
         if (now - start >= 30) {
@@ -156,7 +197,7 @@ export class SpreadGuard {
     const start = this.recovery.get(magic);
     let recoverySeconds = blocked ? 30 : 0;
     if (start !== undefined) recoverySeconds = Math.max(0, 30 - (now - start));
-    this.status.set(magic, { blocked, reason, spread, limit, samples: h?.samples.length ?? 0, reference: h?.reference ?? null,
+    this.status.set(magic, { blocked, reason, spread, limit, samples: h?.samples.length ?? 0, reference: h && cfg.mode === 'relative' ? medianOf(h) : null,
       recovery_seconds: recoverySeconds, updated_at: now });
     return !blocked;
   }

@@ -14,7 +14,8 @@ import { getAllRobotOrders, getAllRobotPositions } from './orders';
 import type { EngineState } from './state';
 import type { Broker, ZoneDict } from './types';
 import { checkVanishedOrders } from './vanished';
-import { closedCandleClose, detectZoneEntry, isZoneExited, zoneSymbolOf } from './zoneSelector';
+import { zoneMagic } from './zoneMagic';
+import { closedCandleClose, detectZoneEntry, exitFollowsEntry, isZoneExited, zoneSymbolOf } from './zoneSelector';
 import { processZoneCommands, STOPPED_ZONE_STATES } from './zoneState';
 import { refreshSpreadGuard } from './spreadGuard';
 
@@ -28,6 +29,16 @@ function zoneSymbols(zones: readonly ZoneDict[]): string[] {
     if (sym && !symbols.includes(sym)) symbols.push(sym);
   }
   return symbols;
+}
+
+/**
+ * Eine durch den Ausstieg gestoppte Zone verliert ihren Eintritt (_forget_entries). Die übrigen Fälle des Bots
+ * (Zone gelöscht, abgeschaltet, vom Benutzer neu gestartet) gibt es im Lauf nicht: die Einstellungen stehen fest.
+ */
+function forgetEntries(zones: readonly ZoneDict[], state: EngineState): void {
+  zones.forEach((zone, idx) => {
+    if (['AUTO_CLEAR', 'CLEAR'].includes(state.activeZonesState.get(idx) ?? '')) state.enteredZones.delete(zoneMagic(zone, idx));
+  });
 }
 
 /** Ergebnis des Tur-Kopfs (BKT-31): `done` gesetzt = Durchlauf endet hier (Rückgabe des Gesamtaufrufs) */
@@ -51,6 +62,7 @@ export function turnHead(
   remotePaused = false,
 ): TurnHead {
   processZoneCommands(zones, state);
+  forgetEntries(zones, state);
   const activeZones: ActiveZones = { ...activeZonesIn };
   const prices = new Map<string, number>();
   const stop = (ok: boolean, symbols: string[] = []): TurnHead => ({ done: [ok, activeZones], prices, active: activeZones, symbols });
@@ -138,6 +150,7 @@ function manageZone(
   state: EngineState,
 ): [boolean, boolean] {
   const symbol = zoneSymbolOf(zone);
+  const magic = zoneMagic(zone, idx);
   let entered = enteredIn;
 
   let robotOrders = getAllRobotOrders(broker);
@@ -148,18 +161,22 @@ function manageZone(
     const exitCond = zget(zone, 'exit_condition', 'Anlık Fiyat');
     const closePrice = exitCond !== 'Anlık Fiyat' ? closedCandleClose(broker, zone, symbol, currentAvgPrice) : currentAvgPrice;
     if (isZoneExited(broker, zone, currentAvgPrice, symbol)) {
-      const markCleared = handleZoneExit(broker, zone, idx, robotOrders, robotPositions, currentAvgPrice, closePrice, exitCond, state);
+      entered = false;
+      const zonePositions = robotPositions.filter((p) => p.magic === magic);
+      // War der Kurs nie in der Zone, ist das kein Ausstieg: die Zone wartet auf ihn (1227-A3.5)
+      const left = exitFollowsEntry(broker, zone, symbol, state.enteredZones.has(magic), zonePositions);
+      const markCleared = left && handleZoneExit(broker, zone, idx, robotOrders, robotPositions, currentAvgPrice, closePrice, exitCond, state);
       // „Gestoppt“ nur mit clear_on_exit; sonst bleiben die Pending Orders der Zone stehen
       if (markCleared) {
         // Sofort auch im Speicher: im selben Durchlauf keine neuen Orders an der Grenze
         state.activeZonesState.set(idx, 'AUTO_CLEAR');
         state.writeUiState(idx, 'AUTO_CLEAR');
       }
-      entered = false;
     }
   }
 
   entered = detectZoneEntry(broker, zone, idx, entered, state);
+  if (entered && !['AUTO_CLEAR', 'CLEAR'].includes(state.activeZonesState.get(idx) ?? '')) state.enteredZones.add(magic);
 
   // Nicht nur PAUSE: auch AUTO_CLEAR/CLEAR setzen keine Orders (sonst löscht die Zombie-Bereinigung sie jeden Durchlauf)
   let zoneActive = isEnabled(zone);
