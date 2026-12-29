@@ -2,8 +2,8 @@
 date: 2026-12-28
 author: Claude
 type: fix
-status: open
-pr: [948]
+status: done
+pr: [948, 954]
 features: [FRM-81]
 areas: [worker, tests]
 ---
@@ -46,10 +46,22 @@ cached answer; no route shows the cache.
 
 Tests: `worker_python/tests/unit/test_formation_alarm_reads.py`, `test_formation_alarm_shared.py`.
 
+## After the merge (read only)
+
+| Check | Result |
+|---|---|
+| Alarm checks without a new M15 candle, first hour after the update (23:42 to 00:17 UTC) | no `scan` job; 0.12 to 0.17 s (before: 10 to 17 s) |
+| M15 turns after the update (23:42, 23:45, 00:00, 00:15 UTC) | 14 products scanned, `unread` 0 |
+| Turn at 03:00 UTC (new H1 candle) | 14 products scanned, `unread` 0; no `scan` job in the checks until 03:03 UTC |
+
+These results are not a proof of the fix. The defect occurs only when a read comes during the loading of the candles,
+and each update of the worker empties the cache. The last restart before the 03:00 turn was at 02:54:54 UTC, after the
+H4 candle of 02:00 UTC. Thus no measurement shows an H4 or D1 change with a filled cache. The proof of the fix is the
+tests that failed before the change and pass after it.
+
+Not verified: the timeframe and the reason (`busy` or `syncing`) of the cached answer did not show on the VPS.
+
 ## Open points
 
-- [ ] Check after the merge, when a new H4 or D1 candle came after the worker update (the update empties the cache, so
-      the first turns show nothing): no repeated `scan` job without a new M15 candle, all 14 products evaluated,
-      `unread` goes down to 0.
 - [ ] A single product that stays unread sends no message (the outage message needs all products of an account). Only
       the status route shows it (`unread`).
