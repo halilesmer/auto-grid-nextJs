@@ -3,7 +3,7 @@ date: 2026-12-29
 author: Claude
 type: fix
 status: done
-pr: []
+pr: [965]
 features: [FRM-07, FRM-13, FRM-14, FRM-54, FRM-75, BKT-37, BKT-39]
 areas: [frontend, tests]
 ---
@@ -50,6 +50,7 @@ Repair findings 17, 40 and 47 of the software audit (`2026-12-27-software-audit-
 | Gartley and Bat with the corrected data, all four formations with the new code | Passed |
 | Findings of the review (old start in `scanPlan`, gap out of the range or older than 12 months, mark at the recorded end, spread at the candle open) | 3 tests failed before the fix, passed after it |
 | `precheck.sh` | catalog, worker tests, lint and tsc passed; e2e 7254 of 7255 passed. `chart-phone-touch.spec.ts:759` failed (known on this Mac, also on `main`) and passed alone |
+| CI of this PR | `settings-revision.spec.ts:37` (PR 964) failed two times. The trace shows a race in the test: `openSetup` saw the old form still open after a save, did not click, and the card closed some milliseconds later. The test now waits until the card is closed. A delayed response (800 ms) did not show the race on the Mac |
 
 ## Open points
 - The pause until the next M15 candle also applies when the worker only loads the missing candles (`syncing`). The next try can be up to 15 minutes later, although the candles come in some seconds. This follows the decision of the coordinator.
