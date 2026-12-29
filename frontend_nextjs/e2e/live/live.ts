@@ -135,6 +135,12 @@ export class LiveWorker {
     return { ...settings, ZONES: zones };
   }
 
+  /** Bölge listesi gönderen kayıt güncel sürümü ister (SET-08); sürüm hemen öncesinde okunur. */
+  async saveSettings(accountId: string, settings: Json) {
+    const { revision } = await this.get<{ revision?: string }>(`/settings/${accountId}`);
+    return this.post(`/settings/${accountId}`, { settings, ...(revision ? { revision } : {}) });
+  }
+
   async botStatus(accountId: string): Promise<{ metrics: LiveMetrics; bot_running: boolean }> {
     return this.get(`/logs/${accountId}?log_type=metrics`);
   }

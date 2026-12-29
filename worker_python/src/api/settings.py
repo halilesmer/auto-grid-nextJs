@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
 import asyncio
 import copy
+import hashlib
 import json
 import os
 import shutil
@@ -10,7 +11,7 @@ from src.api.models import SettingsPayload, SymbolSettings, ZonePayload
 from src.api.helpers import _find_settings_file, CONFIGS_DIR
 from src.core.legacy_setup_orders import LEGACY_MODES, LEGACY_SETUP_ORDERS_KEY
 from src.utils import symbol_setups
-from src.utils.config import sanitize_settings
+from src.utils.config import DEFAULT_SETTINGS_AUTO_GRID, sanitize_settings
 from src.utils.atomic_json import UnreadableFile, read_json_for_write
 from src.utils.bot_manager import is_bot_running
 from src.utils.bot_watchdog import account_lock
@@ -27,13 +28,29 @@ _SYMBOLS = TypeAdapter(list[SymbolSettings])
 # account_lock değil: _remap_ui_state_of_stopped_bot onu kendisi alır (asyncio.Lock yeniden alınamaz)
 _save_locks: dict[str, asyncio.Lock] = {}
 
+# SET-08: kayıt reddinin kodu metnin başındadır. Arayüz koda bakar; eski sekme metni olduğu gibi gösterir
+SETTINGS_CHANGED = "SETTINGS_CHANGED: the settings were changed elsewhere; nothing was saved. Reload the page."
+UI_OUTDATED = "UI_OUTDATED: reload the page (F5); nothing was saved."
+
+
+def _revision(data) -> str:
+    """Kayıtlı içeriğin özeti (SET-08). Dosyaya yazılmaz: motorun okuduğu yapı değişmez.
+
+    Botun ilk açılışta yazdığı bölgesiz varsayılan dosya "dosya yok" ile aynı sayılır (config.load_settings):
+    yoksa yeni hesapta botu başlatmak, açık sayfanın ilk kaydını reddettirirdi.
+    """
+    if data == DEFAULT_SETTINGS_AUTO_GRID:
+        data = {}
+    text = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()[:16]
+
 
 @router.get("/settings/{account_id}", dependencies=[Depends(account_access)])
 async def get_settings(account_id: str, response: Response):
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
     path = _find_settings_file(account_id)
     if path is None:
-        return {"account_id": account_id, "settings": {}}
+        return {"account_id": account_id, "settings": {}, "revision": _revision({})}
     try:
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -50,6 +67,7 @@ async def get_settings(account_id: str, response: Response):
             "file": os.path.basename(path),
             # Yalnız SYMBOLS; her kurulum motor sırasını (index) taşır
             "settings": symbol_setups.for_client(data),
+            "revision": _revision(data),
         }
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
@@ -209,8 +227,20 @@ def _unwrap(data):
 
 @router.post("/settings/{account_id}", dependencies=[Depends(account_access)])
 async def update_settings(account_id: str, payload: SettingsPayload):
+    incoming = _unwrap(payload.settings)
+    # Bölge listesi kayıtlı listenin yerine geçer: eski bir sayfa, silinen ya da duraklatılan bölgeyi geri koyardı (SET-08)
+    full_list = symbol_setups.ZONES_KEY in incoming or symbol_setups.SYMBOLS_KEY in incoming
+
+    def check(current: str) -> None:
+        if not full_list:
+            return
+        if payload.revision is None:
+            raise HTTPException(status_code=428, detail=UI_OUTDATED)
+        if payload.revision != current:
+            raise HTTPException(status_code=409, detail=SETTINGS_CHANGED)
+
     async with _save_locks.setdefault(account_id, asyncio.Lock()):
-        return await _update_settings(account_id, lambda previous: _unwrap(payload.settings))
+        return await _update_settings(account_id, lambda previous: incoming, check)
 
 
 @router.post("/settings/{account_id}/zone", dependencies=[Depends(account_access)])
@@ -240,8 +270,11 @@ async def update_zone(account_id: str, payload: ZonePayload):
         return await _update_settings(account_id, incoming)
 
 
-async def _update_settings(account_id: str, build_incoming):
-    """Ortak kayıt hattı. `build_incoming(previous)` kaydedilecek veriyi verir; kilit çağırandadır."""
+async def _update_settings(account_id: str, build_incoming, check=None):
+    """Ortak kayıt hattı. `build_incoming(previous)` kaydedilecek veriyi verir; kilit çağırandadır.
+
+    `check(revision)` kayıtlı sürümle çağrılır ve hiçbir şey yazılmadan kaydı reddedebilir (SET-08).
+    """
     path = _find_settings_file(account_id) or os.path.join(
         CONFIGS_DIR, f"settings_{account_id}.json"
     )
@@ -250,6 +283,9 @@ async def _update_settings(account_id: str, build_incoming):
 
         # unwrap: iç içe eski dosyada bölgeler görünmez; yeni değerler GET'te kaybolur, magic'ler değişirdi
         existing_data = _unwrap(await _read_stored_settings(path))
+        previous_revision = _revision(existing_data)
+        if check is not None:
+            check(previous_revision)
 
         # Kayıttan önceki hâl: bölge magic'leri ve durum sıraları buna göre korunur
         previous = symbol_setups.to_flat(copy.deepcopy(existing_data)) if isinstance(existing_data, dict) else {}
@@ -310,6 +346,10 @@ async def _update_settings(account_id: str, build_incoming):
             "status": "saved",
             "account_id": account_id,
             "file": os.path.basename(path),
+            # SET-08: sayfa yeni sürümü yalnız elindeki `previous_revision` ise benimser; yoksa başkasının
+            # değişikliğini görmeden sonraki tam kayıtla geri alırdı
+            "previous_revision": previous_revision,
+            "revision": _revision(data_to_save),
             # Motor sırası: arayüz tek bölge kaydından sonra bölge durumlarını buna göre okur
             "zone_ids": [
                 zone.get("id") for zone in symbol_setups.settings_zones(data_to_save) if isinstance(zone, dict)

@@ -115,7 +115,7 @@ test.describe('Live-Handel (DEMO)', () => {
       const api = new LiveWorker(request);
       // Testzone entfernen (bestehende Zonen exakt wie vorher) und ihren Zustand neutral setzen.
       // Übrig gebliebene Orders mit der Magic der Testzone räumt clean_zombie_orders ab.
-      await api.post(`/settings/${accountId}`, { settings: { ...snapshot.settings, ZONES: snapshot.zones } });
+      await api.saveSettings(accountId, { ...snapshot.settings, ZONES: snapshot.zones });
       if (testIdx >= 0) {
         await api.post(`/ui-state/${accountId}`, { settings: { states: { [String(testIdx)]: 'START' } } });
       }
@@ -163,7 +163,7 @@ test.describe('Live-Handel (DEMO)', () => {
       clear_target_side: 'Farketmez (Hepsi)',
       exit_condition: 'Anlık Fiyat',
     };
-    await api.post(`/settings/${account.id}`, { settings: { ZONES: [...zones, testZone] } });
+    await api.saveSettings(account.id, { ZONES: [...zones, testZone] });
     // Der Worker vergibt die Magic beim Speichern (zone_magic.py)
     // Der Worker gruppiert beim Speichern nach Symbol: der Listenplatz der Testzone steht erst jetzt fest
     const saved = (await api.settings(account.id)).ZONES ?? [];
@@ -252,7 +252,7 @@ test.describe('Live-Handel (DEMO)', () => {
         ? { ...z, min_price: Number((price * 1.5).toFixed(5)), max_price: Number((price * 1.6).toFixed(5)), clear_scope: 'Tüm İşlemler' }
         : z,
     );
-    await api.post(`/settings/${account.id}`, { settings: { ZONES: zones } });
+    await api.saveSettings(account.id, { ZONES: zones });
 
     await waitFor(
       () => api.botStatus(account.id),

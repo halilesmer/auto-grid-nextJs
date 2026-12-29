@@ -6,6 +6,7 @@
  * Antwortformen, gleiche Fehlercodes (401 ohne API-Schlüssel, 409 bei doppeltem Konto …).
  * Der Zustand liegt in `state` und kann pro Test verändert werden.
  */
+import { createHash } from 'node:crypto';
 import { spreadGuardError } from '../../src/lib/spreadGuardSettings';
 import { stepFieldsUsed } from '../../src/lib/backtest/engine/config';
 import { MAX_PREF_BYTES, prefBytes } from '../../src/lib/chart-workspace/chartPrefs';
@@ -261,6 +262,16 @@ function stepError(previous: Json, incoming: Json): string | null {
   return null;
 }
 
+/** Wie settings._revision (SET-08): Inhalt, unabhängig von der Reihenfolge der Schlüssel. */
+function revisionOf(settings: unknown): string {
+  const ordered = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(ordered);
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(Object.keys(value).sort().map((k) => [k, ordered((value as Json)[k])]));
+  };
+  return createHash('sha256').update(JSON.stringify(ordered(settings ?? {}))).digest('hex').slice(0, 16);
+}
+
 /** Wie src/api/settings.py: alte verschachtelte Dateien/Nutzlasten ({settings: {settings: …}}) auspacken. */
 function unwrapSettings(value: unknown): Json {
   let current = (value ?? {}) as Json;
@@ -337,6 +348,8 @@ export class MockWorker {
   alarm = { history: {} as Record<string, Json[]>, enabled: true, seq: 0, workers: new Set<MockWorker>() };
   /** Erzwungene Antwort je "METHODE /api/pfad" (z. B. Fehler 500 für /system/scan-mt5). */
   readonly overrides = new Map<string, Reply>();
+  /** Alter Worker ohne SET-08: GET und POST kennen keine Version */
+  withoutRevision = false;
   /** Anzahl Kerzen je Antwort von /market/{id}/rates, in Reihenfolge (der Chart darf nicht mehr zeigen). */
   readonly ratesDelivered: number[] = [];
   /** Abfragen von /market/{id}/rates (Query-Text), für BKT-19 */
@@ -403,6 +416,10 @@ export class MockWorker {
     return this.calls.filter(
       (c) => c.method === method && (typeof path === 'string' ? c.path === path : path.test(c.path)),
     );
+  }
+
+  private revisions(id: string, previous: string) {
+    return this.withoutRevision ? {} : { previous_revision: previous, revision: revisionOf(this.state.settings[id]) };
   }
 
   /** Gemeinsame Speicherstrecke (settings._update_settings); Rückgabe: Fehlertext für 422. */
@@ -1307,11 +1324,18 @@ export class MockWorker {
     if (seg[0] === 'settings' && seg.length === 2) {
       const id = seg[1];
       if (method === 'GET') {
-        return ok({ account_id: id, settings: forClient(s.settings[id] ?? {}) });
+        return ok({ account_id: id, settings: forClient(s.settings[id] ?? {}), ...(this.withoutRevision ? {} : { revision: revisionOf(s.settings[id]) }) });
       }
       if (method === 'POST') {
         const previous = toFlat(s.settings[id] ?? {});
         const incoming = unwrapSettings(body);
+        const previousRevision = revisionOf(s.settings[id]);
+        // Wie settings.update_settings (SET-08): nur eine volle Liste braucht die Version
+        if (!this.withoutRevision && ('ZONES' in incoming || 'SYMBOLS' in incoming)) {
+          const sent = (body as Json).revision;
+          if (sent == null) return { status: 428, body: { detail: 'UI_OUTDATED: reload the page (F5); nothing was saved.' } };
+          if (sent !== previousRevision) return { status: 409, body: { detail: 'SETTINGS_CHANGED: the settings were changed elsewhere; nothing was saved. Reload the page.' } };
+        }
         if ('ZONES' in incoming) this.zonesPayloads.push(`${method} ${path}`);
         if (symbolsInvalid(incoming)) return { status: 422, body: { detail: 'SYMBOLS' } };
         // Wie settings._check_legacy_mode (ENG-29)
@@ -1320,7 +1344,7 @@ export class MockWorker {
         }
         const error = this.saveSettings(id, previous, incoming);
         if (error) return { status: 422, body: { detail: error } };
-        return ok({ status: 'saved', account_id: id });
+        return ok({ status: 'saved', account_id: id, ...this.revisions(id, previousRevision) });
       }
     }
     // Wie settings.update_zone (ZON-11): eine Zone ersetzen/anhängen oder nur is_active, sonst wie das volle Speichern
@@ -1331,6 +1355,7 @@ export class MockWorker {
       if (!zoneId || (zone === undefined) === (is_active === undefined) || zoneBroken) {
         return { status: 422, body: { detail: 'zone or is_active' } };
       }
+      const previousRevision = revisionOf(s.settings[id]);
       const previous = toFlat(unwrapSettings(s.settings[id]));
       const zones = settingsZones(previous).map((z) => ({ ...z }));
       const found = zones.some((z) => z.id === zoneId);
@@ -1340,7 +1365,7 @@ export class MockWorker {
       if (!found && zone) next.push({ ...zone });
       const error = this.saveSettings(id, previous, { ZONES: next });
       if (error) return { status: 422, body: { detail: error } };
-      return ok({ status: 'saved', account_id: id, zone_ids: settingsZones(s.settings[id]).map((z) => z.id) });
+      return ok({ status: 'saved', account_id: id, zone_ids: settingsZones(s.settings[id]).map((z) => z.id), ...this.revisions(id, previousRevision) });
     }
     if (seg[0] === 'ui-state' && seg.length === 2) {
       const id = seg[1];

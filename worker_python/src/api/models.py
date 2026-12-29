@@ -54,6 +54,8 @@ class UserCreate(BaseModel):
 
 class SettingsPayload(BaseModel):
     settings: dict
+    # SET-08: sayfanın yüklediği ayar sürümü; yalnız bölge listesi gönderen kayıtta zorunlu
+    revision: str | None = None
 
 
 class SymbolSettings(BaseModel):
