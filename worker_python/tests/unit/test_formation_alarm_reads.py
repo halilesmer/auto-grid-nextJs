@@ -2,6 +2,7 @@
 import json
 
 import pytest
+from fastapi import HTTPException
 
 from src.api import favorites
 from src.utils import formation_alarm_db as db
@@ -70,13 +71,15 @@ def test_missing_favorites_file_is_an_empty_list(h, fav_file):
     assert h.worker.status()["users"]["admin"]["readable"] is True
 
 
-def test_the_favorites_route_still_answers_a_broken_file_with_an_empty_list(tmp_path, monkeypatch):
+def test_the_favorites_route_refuses_a_broken_file(tmp_path, monkeypatch):
     path = tmp_path / "fav.json"
     path.write_text("{", encoding="utf-8")
     monkeypatch.setattr(favorites, "get_favorites_path", lambda account_id: str(path))
     import asyncio
 
-    assert asyncio.run(favorites.get_favorites(ACC))["symbols"] == []
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(favorites.get_favorites(ACC))
+    assert error.value.status_code == 500
 
 
 # ------------------------------------------------------------ bulgu 13: kısa geçmiş

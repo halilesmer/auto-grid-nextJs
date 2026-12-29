@@ -14,9 +14,10 @@ import time
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from src.api.access import account_access
-from src.api.helpers import _load_accounts
+from src.api.helpers import _load_accounts, unreadable_error
 from src.api.auth import Principal, get_principal
 from src.api import ui_prefs
+from src.utils.atomic_json import UnreadableFile, read_json_for_write
 from src.utils.paths import get_user_prefs_path, safe_user_id
 
 router = APIRouter(tags=["User Prefs"])
@@ -28,28 +29,24 @@ MAX_FILE_BYTES = 128 * 1024
 _lock = threading.Lock()  # iki anahtarın okuma-yazma döngüsü birbirini ezmesin
 
 
-def _read(user_id: str, strict: bool = False) -> dict:
-    """Dosya yoksa boş. Bozuk JSON boş sayılır (bir sonraki PUT onarır); `strict`: başka okuma hataları yükselir,
-    böylece PUT geçici bir hatada diğer anahtarları silmez."""
+def _read(user_id: str) -> dict:
+    """Dosya yoksa boş. Var ama okunamıyorsa (bozuk, kilitli, nesne değil) 500: boş sayılsaydı sonraki PUT
+    öteki anahtarları silerdi."""
+    path = get_user_prefs_path(user_id)
     try:
-        with open(get_user_prefs_path(user_id), "r", encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, dict) else {}
+        data = read_json_for_write(path)
+        if not isinstance(data, dict):
+            raise UnreadableFile("not an object")
     except FileNotFoundError:
         return {}
-    except ValueError as exc:  # JSONDecodeError, UnicodeDecodeError
-        print(f"⚠️ [USER-PREFS] Dosya bozuk, boş dönüyor: {exc}")
-        return {}
-    except OSError as exc:
-        if strict:
-            raise
-        print(f"⚠️ [USER-PREFS] Dosya okunamadı, boş dönüyor: {exc}")
-        return {}
+    except UnreadableFile as exc:
+        raise unreadable_error(path, exc, "USER-PREFS") from exc
+    return data
 
 
 def read_user_prefs(user_id: str) -> dict | None:
     """Worker-iç okuma (FRM-81): kullanıcının tüm tercih nesnesi. Dosya yoksa `{}`; dosya okunamaz ya da bozuksa `None`
-    (çağıran o kullanıcı için o turda hiçbir şey yapmaz; `_read` bozuk dosyayı boş sayar, burada boş sayılmaz)."""
+    (çağıran o kullanıcı için o turda hiçbir şey yapmaz)."""
     try:
         with _lock:
             with open(get_user_prefs_path(user_id), "r", encoding="utf-8") as f:
@@ -122,7 +119,7 @@ async def put_user_pref(key: str, body: dict = Body(...), principal: Principal =
 
     def _store() -> None:
         with _lock:
-            prefs = _read(user_id, strict=True)
+            prefs = _read(user_id)
             prefs[key] = value
             if len(prefs) > MAX_KEYS:
                 raise OverflowError("too many keys")
@@ -132,6 +129,8 @@ async def put_user_pref(key: str, body: dict = Body(...), principal: Principal =
 
     try:
         await asyncio.to_thread(_store)
+    except HTTPException:
+        raise
     except OverflowError:
         raise HTTPException(status_code=413, detail="too many preferences")
     except Exception as exc:  # noqa: BLE001
@@ -154,7 +153,7 @@ async def import_account_prefs(account_id: str, principal: Principal = Depends(g
 
     def _import() -> tuple[list[str], dict]:
         with _lock:
-            prefs = _read(user_id, strict=True)
+            prefs = _read(user_id)
             account_prefs = ui_prefs._read_locked(account_id)
             imported = [
                 k for k in ACCOUNT_KEYS_TO_IMPORT
@@ -171,6 +170,8 @@ async def import_account_prefs(account_id: str, principal: Principal = Depends(g
 
     try:
         imported, prefs = await asyncio.to_thread(_import)
+    except HTTPException:
+        raise
     except OverflowError:
         raise HTTPException(status_code=413, detail="too many preferences")
     except Exception as exc:  # noqa: BLE001

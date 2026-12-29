@@ -5,7 +5,9 @@ import glob
 import weakref
 from typing import Any, Optional
 
+from fastapi import HTTPException
 from src.utils.atomic_json import atomic_write_json, read_json_for_write
+from src.utils.mt5_connection import safe_log
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CONFIGS_DIR = os.path.join(BASE_DIR, "configs")
@@ -69,6 +71,16 @@ def _load_accounts() -> list:
     with open(ACCOUNTS_FILE, "r", encoding="utf-8") as f:
         data = json.load(f)
     return _normalize_accounts(data)
+
+
+def unreadable_error(path: str, exc: Exception, tag: str) -> HTTPException:
+    """Dosya var ama okunamıyor: günlüğe yaz, hiçbir şeyin değişmediğini söyleyen 500 döndür."""
+    name = os.path.basename(path)
+    safe_log(f"❌ [{tag}] {name} okunamadı ({exc}), hiçbir şey değiştirilmedi")
+    return HTTPException(
+        status_code=500,
+        detail=f"{name} is not readable; nothing was changed. Try again, or repair the file on the worker.",
+    )
 
 
 def _public_account(account: dict) -> dict:

@@ -39,7 +39,10 @@ def _account(account_id: str) -> dict:
 @router.get("/accounts/{account_id}/media", dependencies=[Depends(account_access)])
 async def list_media(account_id: str):
     _numeric(account_id)
-    items = await asyncio.to_thread(store.list_items, account_id)
+    try:
+        items = await asyncio.to_thread(store.list_items, account_id)
+    except store.MediaError as exc:
+        raise _call_error(exc)
     return {"items": [store.public_item(i) for i in items], "limit": store.MAX_ITEMS, "max_bytes": store.MAX_BYTES}
 
 

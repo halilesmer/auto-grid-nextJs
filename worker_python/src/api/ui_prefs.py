@@ -12,7 +12,8 @@ import time
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from src.api.access import account_access
-from src.api.helpers import _load_accounts
+from src.api.helpers import _load_accounts, unreadable_error
+from src.utils.atomic_json import UnreadableFile, read_json_for_write
 from src.utils.paths import get_ui_prefs_path
 
 router = APIRouter(tags=["UI Prefs"])
@@ -24,23 +25,19 @@ MAX_FILE_BYTES = 64 * 1024
 _lock = threading.Lock()  # iki anahtarın okuma-yazma döngüsü birbirini ezmesin
 
 
-def _read(account_id: str, strict: bool = False) -> dict:
-    """Dosya yoksa boş. Bozuk JSON boş sayılır (bir sonraki PUT onarır); `strict`: başka okuma hataları (izin vb.) yükselir,
-    böylece PUT geçici bir hatada diğer anahtarları silmez."""
+def _read(account_id: str) -> dict:
+    """Dosya yoksa boş. Var ama okunamıyorsa (bozuk, kilitli, nesne değil) 500: boş sayılsaydı sonraki PUT
+    öteki anahtarları silerdi."""
+    path = get_ui_prefs_path(account_id)
     try:
-        with open(get_ui_prefs_path(account_id), "r", encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, dict) else {}
+        data = read_json_for_write(path)
+        if not isinstance(data, dict):
+            raise UnreadableFile("not an object")
     except FileNotFoundError:
         return {}
-    except ValueError as exc:  # JSONDecodeError, UnicodeDecodeError
-        print(f"⚠️ [UI-PREFS] Dosya bozuk, boş dönüyor: {exc}")
-        return {}
-    except OSError as exc:
-        if strict:
-            raise
-        print(f"⚠️ [UI-PREFS] Dosya okunamadı, boş dönüyor: {exc}")
-        return {}
+    except UnreadableFile as exc:
+        raise unreadable_error(path, exc, "UI-PREFS") from exc
+    return data
 
 
 def _write(account_id: str, prefs: dict) -> None:
@@ -97,7 +94,7 @@ async def put_ui_pref(account_id: str, key: str, body: dict = Body(...)):
 
     def _store() -> None:
         with _lock:
-            prefs = _read(account_id, strict=True)
+            prefs = _read(account_id)
             prefs[key] = value
             if key not in prefs or len(prefs) > MAX_KEYS:
                 raise OverflowError("too many keys")
@@ -107,6 +104,8 @@ async def put_ui_pref(account_id: str, key: str, body: dict = Body(...)):
 
     try:
         await asyncio.to_thread(_store)
+    except HTTPException:
+        raise
     except OverflowError:
         raise HTTPException(status_code=413, detail="too many preferences")
     except Exception as exc:  # noqa: BLE001

@@ -45,8 +45,9 @@ async def me(principal: Principal = Depends(get_principal)):
 
 @router.get("/users", dependencies=[Depends(require_admin)])
 async def list_users():
+    users = await _change_users(users_store.stored_users)
     accounts = _load_accounts()
-    return {"users": [_with_account_count(u, accounts) for u in users_store.load_users()]}
+    return {"users": [_with_account_count(u, accounts) for u in users]}
 
 
 @router.post("/users", status_code=201, dependencies=[Depends(require_admin)])

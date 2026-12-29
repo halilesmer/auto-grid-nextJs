@@ -18,7 +18,7 @@ from src.api.helpers import (
 from src.api.system import find_mt5_terminals
 from src.utils import account_data, account_media, market_db
 from src.utils.bot_manager import is_bot_running
-from src.utils.bot_watchdog import is_account_busy
+from src.utils.bot_watchdog import is_account_busy, unwatch
 
 router = APIRouter(tags=["Accounts"])
 
@@ -85,12 +85,20 @@ async def _claim_archive(account_id: str, owner: Optional[str]) -> None:
 
 async def _claim_media(account_id: str, owner: Optional[str]) -> None:
     """Hesap medyası (1107-A20.4): aynı kural, başka sahip eski medyayı miras almaz. Fail-closed."""
-    await asyncio.to_thread(account_media.claim_account, account_id, owner)
+    try:
+        await asyncio.to_thread(account_media.claim_account, account_id, owner)
+    except account_media.MediaError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
 
 
 async def _claim_id(account_id: str, owner: Optional[str]) -> None:
     """Konto wird mit dieser Kennung angelegt oder auf sie umbenannt: ein anderer Besitzer sieht keine alten Daten
     (1227-A3.18). Das Deal-Archiv kommt zuletzt: es verbraucht die Löschnotiz, die nach einem Fehler noch gebraucht wird."""
+    # Önce medya index'i: okunamıyorsa hiçbir eski veri taşınmadan reddedilir
+    try:
+        await asyncio.to_thread(account_media.check_index, account_id)
+    except account_media.MediaError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
     try:
         previous = await asyncio.to_thread(market_db.deleted_account_owner, account_id)
         await asyncio.to_thread(account_data.claim_account, account_id, owner, previous)
@@ -256,6 +264,7 @@ async def delete_account(account_id: str):
             owner = next((a.get("owner") for a in accounts if str(a.get("id")) == str(account_id)), None)
             await _note_archive_owner(str(account_id), owner)
             _save_accounts(filtered)
+            unwatch(str(account_id))  # devam ettirilmemiş kayıt aynı kimlikle açılan yeni hesapta bot başlatmasın
             # 1107-A6.3: Nur der Kontoeintrag verschwindet. Deal-Archiv, Berichte, CSV-Importe und Favoriten
             # bleiben; legt derselbe Besitzer die Kennung wieder an, ist alles wieder da (andere Besitzer: _claim_id).
             return {"status": "deleted", "account_id": account_id}

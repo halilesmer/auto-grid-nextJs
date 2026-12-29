@@ -28,6 +28,7 @@ from src.utils.bot_manager import (
 )
 # src.api'den import YOK: api.bot_control bu modülü import eder (döngüsel import olurdu)
 from src.utils import paths
+from src.utils.atomic_json import UnreadableFile, atomic_write_json, read_json_for_write
 from src.utils.paths import get_metrics_path, get_watched_bots_path
 
 CHECK_INTERVAL_SECONDS = 15
@@ -53,6 +54,10 @@ class _Entry:
 
 _watched: dict = {}
 _locks: dict = {}
+# watched_bots.json açılışta okunamadıysa True: okunabilene kadar dosya yazılmaz
+_load_failed = False
+_carried: dict = {}  # dosyada duran ama bu açılışta devam ettirilmeyen kayıtlar
+_decided: set = set()  # bu oturumda Start/Stop görmüş hesaplar: dosyadaki eski kaydı geçersiz
 
 
 def account_lock(account_id: str) -> asyncio.Lock:
@@ -70,37 +75,67 @@ def is_account_busy(account_id: str) -> bool:
     return lock is not None and lock.locked()
 
 
-def _persist():
-    """İzleme listesini diske yazar (atomik). Hata izlemeyi asla bozmaz."""
-    path = get_watched_bots_path()
-    data = {acc: entry.engine_name for acc, entry in _watched.items()}
+def _read_persisted() -> dict:
+    """Dosya yoksa boş. Var ama okunamıyorsa UnreadableFile."""
     try:
-        tmp = f"{path}.tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-        os.replace(tmp, path)
-    except OSError as exc:
+        data = read_json_for_write(get_watched_bots_path())
+    except FileNotFoundError:
+        return {}
+    if not isinstance(data, dict):
+        raise UnreadableFile("not an object")
+    return {str(k): str(v) for k, v in data.items()}
+
+
+def _persist():
+    """İzleme listesini diske yazar (atomik). Hata izlemeyi asla bozmaz.
+
+    Açılışta okunamayan dosya, okunabilene kadar yazılmaz; okununca bu oturumda Start/Stop görmemiş
+    kayıtları korunur (yoksa devam ettirilmeyen botlar listeden düşerdi)."""
+    global _load_failed
+    try:
+        if _load_failed:
+            keep_for_next_start(_read_persisted())
+            _load_failed = False
+        data = {**_carried, **{acc: entry.engine_name for acc, entry in _watched.items()}}
+        atomic_write_json(get_watched_bots_path(), data, indent=2)
+    except (OSError, UnreadableFile) as exc:
         print(f"⚠️ WARNING: watched_bots.json yazılamadı: {exc}")
 
 
 def load_persisted() -> dict:
-    """Son kaydedilen izleme listesi {account_id: engine_name} (dosya yoksa/bozuksa boş)."""
+    """Son kaydedilen izleme listesi {account_id: engine_name}. Okunamıyorsa boş döner ve dosya korunur."""
+    global _load_failed
+    _load_failed = False
+    _carried.clear()
+    _decided.clear()
     try:
-        with open(get_watched_bots_path(), "r", encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError):
+        return _read_persisted()
+    except UnreadableFile as exc:
+        _load_failed = True
+        print(f"⚠️ WARNING: watched_bots.json okunamadı ({exc}); botlar devam ettirilmiyor, dosya değiştirilmiyor.")
         return {}
-    return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+
+def keep_for_next_start(persisted: dict):
+    """Bu açılışta devam ettirilemeyen kayıtlar listede kalsın (sonraki açılışta devam ettirilir)."""
+    _carried.update({k: v for k, v in persisted.items() if k not in _decided})
 
 
 def watch(account_id: str, engine_name: str = "Auto Grid"):
     """Hesabı izlemeye alır. Kullanıcının her Start'ı sayaçları sıfırlar."""
-    _watched[str(account_id)] = _Entry(engine_name=engine_name)
+    account_id = str(account_id)
+    _decided.add(account_id)
+    _carried.pop(account_id, None)
+    _watched[account_id] = _Entry(engine_name=engine_name)
     _persist()
 
 
 def unwatch(account_id: str):
-    if _watched.pop(str(account_id), None) is not None:
+    account_id = str(account_id)
+    _decided.add(account_id)
+    watched = _watched.pop(account_id, None) is not None
+    carried = _carried.pop(account_id, None) is not None
+    if watched or carried or _load_failed:
         _persist()
 
 
