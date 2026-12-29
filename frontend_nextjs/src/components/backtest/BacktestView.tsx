@@ -179,7 +179,8 @@ export function BacktestView() {
 
   const symbolDetails = useSymbolDetails(accountKnown ? accountId : null);
   const symbolsLoading = useSettingsStore((s) => s.isLoadingSymbols);
-  const symbol = symbolDetailOf(symbolDetails, zone?.symbol) ?? null;
+  const zoneSymbol = zone?.symbol;
+  const symbol = useMemo(() => symbolDetailOf(symbolDetails, zoneSymbol) ?? null, [symbolDetails, zoneSymbol]);
 
   // Datenquelle (B5b): wählbar sind nur Serien (Server + Symbol + Zeitrahmen, 1107-A5.2) mit dem Symbol des Setups und
   // einem Zeitrahmen des Laufs; der Worker liefert für ein anderes Symbol oder einen anderen Zeitrahmen nichts
