@@ -42,6 +42,8 @@ export class EngineState {
   readonly spreadGuard = new SpreadGuard();
   /** Zone → PAUSE/START/AUTO_CLEAR/CLEAR (active_zones_state) */
   readonly activeZonesState = new Map<number, string>();
+  /** Zonen (Magic), in die der Kurs eingetreten ist; nur dort zählt ein Ausstieg (entered_zones, 1227-A3.5) */
+  readonly enteredZones = new Set<number>();
   /** Zone → abgelehnte Orders in Folge (consecutive_errors) */
   readonly consecutiveErrors = new Map<number, number>();
   /** Positions-ID → Volumen der eröffnenden Order (opening_volumes) */

@@ -5,8 +5,10 @@ botun durdurduğunu başlatmaz. Bot süreci her açılışta durdurmaları okur;
 çalışmıyorken (`reset_for_manual_start`).
 
 - Bölge duraklaması (PAUSE, AUTO_CLEAR): ui_<hesap>.json, grid_zone_state.restore_zone_states okur.
-- Telefondan verilen STOP (ENG-13) ve MT5'in reddettiği çıkış kapatmaları (ENG-10): data/stops_<hesap>.json.
-  `{"remote_stop": bool, "exit_close": {"<bölge magic>": "<hedef yön>"}}`; dosya yoksa durdurma yoktur.
+- Telefondan verilen STOP (ENG-13), MT5'in reddettiği çıkış kapatmaları ve fiyatın girdiği bölgeler (ENG-10):
+  data/stops_<hesap>.json. `{"remote_stop": bool, "exit_close": {"<bölge magic>": "<hedef yön>"},
+  "entered": {"<bölge magic>": "<sembol>"}}`; dosya yoksa durdurma ve giriş yoktur. `entered` alanı isteğe bağlıdır:
+  eski sürüm onu yazmaz ve okurken atlar.
 
 Dosya var ama okunamıyorsa bot durdurulmuş sayılır (güvenli yön). core'a bağımlı değildir: API de kullanır.
 """
@@ -26,7 +28,11 @@ from src.utils.zone_magic import zone_order_path
 
 
 def no_stops() -> dict:
-    return {"remote_stop": False, "exit_close": {}}
+    return {"remote_stop": False, "exit_close": {}, "entered": {}}
+
+
+def _is_zone_map(value) -> bool:
+    return isinstance(value, dict) and all(str(k).isdigit() and isinstance(v, str) for k, v in value.items())
 
 
 def load_stops(account_id) -> tuple[dict, str | None]:
@@ -37,15 +43,15 @@ def load_stops(account_id) -> tuple[dict, str | None]:
         if not (
             isinstance(data, dict)
             and isinstance(data.get("remote_stop"), bool)
-            and isinstance(data.get("exit_close"), dict)
-            and all(str(k).isdigit() and isinstance(v, str) for k, v in data["exit_close"].items())
+            and _is_zone_map(data.get("exit_close"))
+            and _is_zone_map(data.get("entered", {}))
         ):
             raise UnreadableFile("unexpected structure")
     except FileNotFoundError:
         return no_stops(), None
     except UnreadableFile as exc:
-        return {"remote_stop": True, "exit_close": {}}, f"{os.path.basename(path)}: {exc}"
-    return {"remote_stop": data["remote_stop"], "exit_close": data["exit_close"]}, None
+        return {**no_stops(), "remote_stop": True}, f"{os.path.basename(path)}: {exc}"
+    return {key: data.get(key, default) for key, default in no_stops().items()}, None
 
 
 def _remove(path) -> None:

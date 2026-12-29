@@ -416,10 +416,11 @@ const existingHints = defineArea(
 
     // --- Bölge: çıkışta temizleme ---
     'zone.exit.clearOnExit.tip':
-      'Açıkken fiyat setup’ın dışına çıktığında setup kendini temizler ve durur (“Otomatik temizlendi”); fiyat geri gelse de “Yeniden Başlat” denene kadar emir konmaz. Yanındaki seçenekler neyin, ne zaman temizleneceğini belirler. Kapalıyken setup’ın emirlerine dokunulmaz.',
+      'Açıkken fiyat setup’a girdikten sonra dışına çıktığında setup kendini temizler ve durur (“Otomatik temizlendi”); fiyat geri gelse de “Yeniden Başlat” denene kadar emir konmaz. Fiyat henüz girmediyse setup durmaz, emirleriyle fiyatı bekler; setup’ın açık pozisyonu varsa fiyat girmiş sayılır. Yanındaki seçenekler neyin, ne zaman temizleneceğini belirler. Kapalıyken setup’ın emirlerine dokunulmaz.',
     'zone.exit.side.hint':
-      'Hangi yönde çıkışta temizlik yapılacağı: herhangi, yalnızca yukarı (üst sınırın üstü) veya yalnızca aşağı (alt sınırın altı). Diğer yönde çıkışta emirlere dokunulmaz, setup yine de pasife alınır.',
-    'zone.exit.target.hint': 'Temizlikte hangi tarafın işlemleri silinsin/kapatılsın: hepsi, yalnızca BUY veya yalnızca SELL.',
+      'Hangi yönde çıkışta temizlik yapılacağı: herhangi, yalnızca yukarı (üst sınırın üstü) veya yalnızca aşağı (alt sınırın altı). Diğer yönde çıkışta açık pozisyonlara dokunulmaz, ama setup yine durur ve bekleyen emirlerinin hepsi silinir.',
+    'zone.exit.target.hint':
+      'Çıkışta hangi tarafın açık pozisyonları kapatılsın (kapsam “Tüm İşlemler” ise) ve hangi tarafın emirleri ilk silinsin: hepsi, yalnızca BUY veya yalnızca SELL. Setup durduğu için kalan bekleyen emirlerin hepsi hemen ardından silinir.',
     'zone.exit.scope.hint':
       'Sadece Bekleyen Emirler: yalnızca henüz dolmamış emirler silinir.\nTüm İşlemler: açık pozisyonlar da kapatılır (zarar gerçekleşebilir).',
     'zone.exit.trigger.hint':
@@ -1187,10 +1188,11 @@ const existingHints = defineArea(
 
     // --- Zone: clear on exit ---
     'zone.exit.clearOnExit.tip':
-      'When on and the price leaves the setup, the setup clears itself and stops (“Auto-cleared”); even if the price comes back no orders are placed until you press “Restart”. The options next to it decide what is cleared and when. When off, the setup’s orders are left alone.',
+      'When on and the price leaves the setup after it was inside, the setup clears itself and stops (“Auto-cleared”); even if the price comes back no orders are placed until you press “Restart”. If the price has not been inside yet, the setup does not stop: it waits for the price with its orders. If the setup has an open position, the price counts as having been inside. The options next to it decide what is cleared and when. When off, the setup’s orders are left alone.',
     'zone.exit.side.hint':
-      'In which exit direction to clean up: any, only upwards (above the upper limit) or only downwards (below the lower limit). On an exit in the other direction the orders are left alone, but the setup is still deactivated.',
-    'zone.exit.target.hint': 'Which side’s trades are deleted/closed when cleaning up: all, BUY only or SELL only.',
+      'In which exit direction to clean up: any, only upwards (above the upper limit) or only downwards (below the lower limit). On an exit in the other direction open positions are left alone, but the setup still stops and all its pending orders are deleted.',
+    'zone.exit.target.hint':
+      'Which side’s open positions are closed at the exit (with the scope “All Trades”) and which side’s orders are deleted first: all, BUY only or SELL only. The setup stops, so all remaining pending orders are deleted right after that.',
     'zone.exit.scope.hint':
       'Pending Orders Only: only orders that are not filled yet are deleted.\nAll Trades: open positions are closed as well (a loss may be realised).',
     'zone.exit.trigger.hint':
@@ -1958,10 +1960,11 @@ const existingHints = defineArea(
 
     // --- Zone: Aufräumen beim Verlassen ---
     'zone.exit.clearOnExit.tip':
-      'Eingeschaltet räumt das Setup auf und stoppt (Status „Automatisch bereinigt“), sobald der Preis es verlässt; auch wenn der Preis zurückkehrt, werden erst nach „Neu starten“ wieder Orders gesetzt. Die Optionen daneben legen fest, was wann aufgeräumt wird. Ausgeschaltet bleiben die Orders des Setups unberührt.',
+      'Eingeschaltet räumt das Setup auf und stoppt (Status „Automatisch bereinigt“), sobald der Preis darin war und es verlässt; auch wenn der Preis zurückkehrt, werden erst nach „Neu starten“ wieder Orders gesetzt. War der Preis noch nicht darin, stoppt das Setup nicht, sondern wartet mit seinen Orders auf ihn; hat das Setup eine offene Position, gilt der Preis als eingetreten. Die Optionen daneben legen fest, was wann aufgeräumt wird. Ausgeschaltet bleiben die Orders des Setups unberührt.',
     'zone.exit.side.hint':
-      'Bei welcher Ausbruchsrichtung aufgeräumt wird: beliebig, nur nach oben (über der Obergrenze) oder nur nach unten (unter der Untergrenze). Bei Ausbruch in die andere Richtung bleiben die Orders unberührt, das Setup wird trotzdem deaktiviert.',
-    'zone.exit.target.hint': 'Welche Seite beim Aufräumen gelöscht/geschlossen wird: alle, nur BUY oder nur SELL.',
+      'Bei welcher Ausbruchsrichtung aufgeräumt wird: beliebig, nur nach oben (über der Obergrenze) oder nur nach unten (unter der Untergrenze). Bei Ausbruch in die andere Richtung bleiben offene Positionen unberührt, das Setup stoppt aber trotzdem und alle seine Pending Orders werden gelöscht.',
+    'zone.exit.target.hint':
+      'Welche Seite der offenen Positionen beim Verlassen geschlossen wird (bei Umfang „Alle Trades“) und welche Orders zuerst gelöscht werden: alle, nur BUY oder nur SELL. Da das Setup stoppt, werden alle übrigen Pending Orders direkt danach gelöscht.',
     'zone.exit.scope.hint':
       'Nur Pending Orders: nur noch nicht ausgeführte Orders werden gelöscht.\nAlle Trades: auch offene Positionen werden geschlossen (ein Verlust kann realisiert werden).',
     'zone.exit.trigger.hint':
