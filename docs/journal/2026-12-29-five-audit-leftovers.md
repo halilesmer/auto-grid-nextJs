@@ -44,7 +44,7 @@ Repair finding 48 of `2026-12-27-software-audit-two-passes.md` and four open poi
 | Two setups of one symbol with different spelling: a new setup and a rename take the spelling of the card | The worker groups setups by the saved name. Two cards for one symbol would result |
 | RSI 50 and 100 | This is the rule of the RSI example that MT5 ships (`MQL5/Indicators/Examples/RSI.mq5`). We read it in public copies of the file. The branch for 50 was visible, the value 100 was not visible in the search result. An older version in the MQL5 code base has no such branch |
 
-| A name that the broker list does not resolve stops only its zone | Before, the capital letters gave one spelling without the list. Now the list can be missing (no connection). A raw name would then look like an other symbol: orders deleted, fractals traded again, learned spread lost. The zone waits: no new orders, its orders and records stay, one log line. The next turn asks for the list again. A name that is not in a list that was read: the start of the bot fails as before |
+| A name that the broker list does not resolve stops only its zone | Before, the capital letters gave one spelling without the list. Now the list can be missing (no connection). A raw name would then look like an other symbol: orders deleted, fractals traded again, learned spread lost. The zone waits: no new orders, its orders and records stay, one log line. Only the symbol comparison waits. If the user switches the zone off or stops it (or it is stopped after an exit), its orders are deleted as usual, also when it is the only zone. The next turn asks for the list again. A name that is not in a list that was read: the start of the bot fails as before |
 | The backtest twin has no waiting zone | The run always has the symbol data of the broker |
 
 ## Contract change
@@ -57,8 +57,11 @@ Two tests held the old rule (capital letters). The coordinator approved the chan
 
 These functions do not ask MT5. The bot and the stream resolve the name before they use it.
 
+## Precheck
+The correction for a waiting zone that the user stopped was committed while the precheck was in the lock queue. That run tested the corrected code.
+
 ## Rules
-- A zone with `symbol_pending(zone)` must not write a record with its symbol and must not lose a record or an order.
+- A zone with `symbol_pending(zone)` must not write a record with its symbol. It must not lose a record or an order because of a symbol comparison. The checks of `is_active` and of the zone state (PAUSE, AUTO_CLEAR, CLEAR) always apply.
 - Compare symbol names with `sameSymbol` or `symbolDetailOf` (page) and exactly (bot, after the resolver). Do not use `toUpperCase()` or `upper()` on a symbol name in the grid code.
 - The RSI of the worker is only a dashboard metric. No entry rule, filter or backtest uses it. The RSI of the chart (`lib/analysis/candles.ts`) already gave 50 and 100.
 

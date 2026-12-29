@@ -4,8 +4,9 @@ import json
 
 import pytest
 
-from src.core import clock, wrappers
+from src.core import clock, loop, wrappers
 from src.core.startup import run_startup_checks
+from src.core.grid_zone_state import write_zone_states
 from src.core.state import state
 from src.utils import config as settings_config
 from src.utils.symbol_name import SymbolResolver, match_symbol
@@ -203,6 +204,47 @@ def test_a_waiting_zone_does_not_stop_the_other_zones(running, fake_mt5, monkeyp
     wrappers.load_dynamic_settings()
     wrappers.manage_dynamic_grid()
     assert fake_mt5.robot_orders(200001) == [kept] and fake_mt5.robot_orders(200002)
+
+
+@pytest.mark.parametrize("other_zone", [True, False])
+@pytest.mark.parametrize("stop, stays", [("inactive", False), ("PAUSE", False), ("AUTO_CLEAR", False), (None, True)])
+def test_the_users_stop_works_for_a_waiting_zone(fake_mt5, monkeypatch, stop, stays, other_zone):
+    """Yalnız sembol karşılaştırması bekler: kapatılan ya da durdurulan bölgenin emirleri yine silinir."""
+    zones = [make_zone(id="a", magic=200001, symbol="NOPE", is_active=stop != "inactive")]
+    if other_zone:
+        zones.append(make_zone(id="b", magic=200002))
+    order = fake_mt5.add_order("USOUSD", fake_mt5.ORDER_TYPE_BUY_LIMIT, 96, magic=200001)
+    monkeypatch.setattr(wrappers, "mt5", fake_mt5)
+    monkeypatch.setattr(settings_config, "load_settings", lambda *a, **k: {"ZONES": zones})
+    wrappers.load_dynamic_settings()
+    state.entered_zones[200001] = "USOUSD"
+    state.active_zones = {0: "USOUSD"}
+    if stop in ("PAUSE", "AUTO_CLEAR"):
+        assert write_zone_states({0: stop})
+    wrappers.manage_dynamic_grid()
+    assert (order in fake_mt5.orders) is stays
+    # Kayıtlar da çözülmüş bölgedeki kurala uyar: kapatma ve çıkış düşürür, duraklatma ve bekleme korur
+    assert (200001 in state.entered_zones) is (stop in ("PAUSE", None))
+    assert (0 in state.active_zones) is (stop != "inactive")
+
+
+@pytest.mark.parametrize("market_open", [True, False])
+def test_the_loop_reaches_the_only_zone_while_its_name_waits(fake_mt5, monkeypatch, market_open):
+    """Ham adın fiyatı yoktur: "piyasa kapalı" sayılıp tur atlanırsa durdurulan bölgenin emri kalırdı."""
+    order = fake_mt5.add_order("USOUSD", fake_mt5.ORDER_TYPE_BUY_LIMIT, 96, magic=200001)
+    if not market_open:
+        fake_mt5.symbols["USOUSD"].trade_mode = 0
+    monkeypatch.setattr(wrappers, "mt5", fake_mt5)
+    monkeypatch.setattr(settings_config, "load_settings",
+                        lambda *a, **k: {"ZONES": [make_zone(magic=200001, symbol="NOPE", is_active=False)]})
+    monkeypatch.setattr(loop, "run_startup_checks", lambda _m: True)
+    monkeypatch.setattr(loop, "check_connection_health", lambda *a, **k: (True, 0))
+    monkeypatch.setattr(loop, "check_remote_commands_wrapper", lambda: None)
+    monkeypatch.setattr(loop, "_cleanup", lambda _m: None)
+    monkeypatch.setattr(loop.time, "sleep", lambda s: s < 1 or setattr(state, "is_running", False))
+    loop.main_loop(fake_mt5, int(TEST_ACCOUNT_ID), "pw", "srv")
+    # Emrin piyasası kapalıyken istek gönderilmez: her turda reddedilirdi
+    assert (order in fake_mt5.orders) is not market_open and len(fake_mt5.sent) == int(market_open)
 
 
 def test_start_waits_when_the_list_cannot_be_read_and_fails_for_an_unknown_name(fake_mt5, monkeypatch):

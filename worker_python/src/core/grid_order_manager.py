@@ -37,12 +37,12 @@ def clean_zombie_orders(mt5, robot_orders, zones, active_zones_state):
         is_zone_active = False
         zone_sym = ""
         if 0 <= order_zone_idx < len(zones):
-            if symbol_pending(zones[order_zone_idx]):
-                continue  # emrin sembolü bölgeninki mi, bilinmiyor
             is_zone_active = (
                 str(zones[order_zone_idx].get("is_active", True)).lower() != "false"
             )
-            zone_sym = zone_symbol_of(zones[order_zone_idx])
+            # Adı çözülemeyen bölgede yalnız sembol karşılaştırılamaz; kapatma ve durdurma yine geçerlidir
+            if not symbol_pending(zones[order_zone_idx]):
+                zone_sym = zone_symbol_of(zones[order_zone_idx])
 
         if active_zones_state.get(order_zone_idx) in ["PAUSE", "AUTO_CLEAR", "CLEAR"]:
             is_zone_active = False

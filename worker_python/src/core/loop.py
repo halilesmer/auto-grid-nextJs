@@ -11,7 +11,9 @@ from .startup import netting_conflict, run_startup_checks
 from src.core.grid_helpers import log_message, is_market_open
 from src.core.grid_orders import get_all_robot_orders, cancel_order
 from src.core.grid_execution.fractal_entry import refresh_fractal_record
+from src.core.grid_zone_selector import zone_symbol_of
 from src.core.spread_guard import refresh_spread_guard
+from src.utils.symbol_name import symbol_pending
 from src.utils.turn_log import TurnRecorder, probe
 from src.utils.trade_utils import AccountMismatch
 
@@ -64,9 +66,10 @@ def main_loop(mt5_module, account_id, password, server, mt5_path=None):
                 except Exception as e:
                     log_message(f"Uzaktan komut okuması başarısız: {e}", "ERROR")
 
-                if state.active_symbols and not any(
-                    is_market_open(mt5_module, sym) for sym in state.active_symbols
-                ):
+                # Çözülemeyen adın fiyatı yoktur, "piyasa kapalı" sayılmaz: bölgesi durdurulursa emirleri silinmeli
+                waiting = {zone_symbol_of(zone) for zone in state.zones if symbol_pending(zone)}
+                symbols = state.active_symbols - waiting
+                if symbols and not any(is_market_open(mt5_module, sym) for sym in symbols):
                     refresh_spread_guard(mt5_module, state.zones, state.symbol_infos)
                     refresh_fractal_record()
                     recorder.add(turn_start_ms, (time.perf_counter() - turn_t0) * 1000, "m")
