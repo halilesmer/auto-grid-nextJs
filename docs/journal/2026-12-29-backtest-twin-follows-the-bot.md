@@ -37,3 +37,21 @@ New parity scenario `exit_close_retry_closed`: the Python bot leaves a zone whil
 - 29: a corrected formula would repair only this example. The rules for the border, the rounding, the price grid and the Ask limits are in the bot and in the broker. The run now asks them.
 - 64: the bot reads `position.profit` (loss limit of the next fractal order). Thus the twin now decides with the rate of that moment, as MT5 does.
 
+## Changed results
+- Golden files: no existing file changed. One new pair was added (`exit_close_retry_closed`).
+- Runs in the app change in these cases: an exit at a border where the old wake price missed the change (the close is at the border, not at the end of the candle), an exit while the session is closed (the positions close after the opening), and the equity curve, the drawdown and the loss limit for symbols with a different profit currency.
+
+## Verification
+| Finding | Before the fix | After the fix |
+|---|---|---|
+| 16 | 3 API tests failed (422, missing field) | 34 passed |
+| 28 | `openPositions` 2, expected 0; no second try | Exit after 60 s, log lines correct; the new parity scenario is equal in Python and TypeScript |
+| 29 | Lower border 2600, spread 20 points: close at 2560, expected 2599.89. The same for spreads 0, 2 and 22, for a 5-digit symbol and with Ask limits. Odd spreads and the upper border were correct | All border tests pass |
+| 64 | EURUSD buy, account currency EUR: the equity jumped by 2 at the close | Difference less than 0.005 |
+| 65 | Close at 2554.6959 and 2565.1278 (visible only after 28 and 29 were repaired) | 2554.70 and 2565.12 |
+
+## Open points
+- The Python bot counts an order as deleted also when MT5 refuses the deletion (`handle_zone_exit`, `silinen_emir_sayisi`). The twin counts only successful deletions. The number in the log can thus be different.
+- `GridState.reset()` does not clear `cancel_closed_until`. Only tests call `reset()`. The parity runner clears it.
+- MFE and MAE in money use the tick value of today, not the rate of that moment.
+- The wake prices and the price at the end of a pause are on the point grid, not on the bid grid of the minute (BKT-22).
