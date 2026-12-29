@@ -24,7 +24,6 @@ from src.core.grid_zone_state import (
     restore_zone_states,
 )
 from src.core.grid_orchestrator import manage_dynamic_grid as _manage_dynamic_grid
-from src.utils.symbol_name import symbol_pending
 from src.utils.symbol_setups import settings_zones
 from src.core.legacy_setup_orders import legacy_mode_of
 
@@ -76,9 +75,7 @@ def load_dynamic_settings():
         state.loop_interval_seconds = settings.get("LOOP_INTERVAL_SECONDS", 1.0)
         state.legacy_setup_orders_mode = legacy_mode_of(settings)
         state.active_symbols.clear()
-        state.active_symbols.update(
-            sym for sym in (zone_symbol_of(z) for z in state.zones if not symbol_pending(z)) if sym
-        )
+        state.active_symbols.update(filter(None, map(zone_symbol_of, state.zones)))
 
         for sym in state.active_symbols:
             if sym not in state.symbol_infos:
