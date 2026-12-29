@@ -57,13 +57,21 @@ export function useDashboard({
     }
   }, [selectedAccount]);
 
+  // Ayarlar bırakıldı (hesap değişimi ya da çakışmadan sonra yeniden yükleme): eski referans yeni yüklemeye taşınmaz.
+  // Taşınsaydı „vazgeç“ bayat bölgeleri yeni sürümle geri getirirdi (SET-08)
+  if (!settings && savedSettingsStr !== null) setSavedSettingsStr(null);
+
   // Referans, yükleme bitmeden store'da duran eski değerden alınmaz (bulgu 50). `useAccountSettings` effect'i aynı
   // commit'te daha önce çalışır; bu yüzden durum store'dan okunur, abonelik yalnız effect'i yeniden çalıştırır.
   const loadStatus = useSettingsStore((s) => s.load?.status);
   useEffect(() => {
+    if (!settings) {
+      initializedRef.current = false;
+      return;
+    }
     const store = useSettingsStore.getState();
     if (store.load?.status === 'loading' || store.loadedAccount !== selectedAccount) return;
-    if (settings && !initializedRef.current) {
+    if (!initializedRef.current) {
       setSavedSettingsStr(JSON.stringify(settings));
       initializedRef.current = true;
     }

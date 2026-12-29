@@ -1,4 +1,5 @@
 import { axiosInstance } from '@/lib/api';
+import { queueSettingsWrite } from '@/lib/settingsWriteQueue';
 import { settingsFromWorker, settingsToWorker } from '@/lib/symbolSetups';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { GlobalSettings, ZoneSettings } from '@/store/types';
@@ -13,7 +14,11 @@ export const WORKER_OUTDATED = 'WORKER_OUTDATED';
 async function updateZone(accountId: string, change: { id: string; zone?: ZoneSettings; is_active?: boolean }) {
   let res;
   try {
-    res = await axiosInstance.post(`/settings/${accountId}/zone`, change);
+    res = await queueSettingsWrite(accountId, async () => {
+      const answer = await axiosInstance.post(`/settings/${accountId}/zone`, change);
+      useSettingsStore.getState().adoptRevision(accountId, answer.data);
+      return answer;
+    });
   } catch (err) {
     const response = (err as { response?: { status?: number; data?: { detail?: unknown } } }).response;
     // FastAPI'nin tanımadığı yol için cevabı; hesap ya da bölge bulunamadı cevaplarının metni başkadır
@@ -30,10 +35,13 @@ export const zoneApi = {
     return settingsFromWorker(res.data?.settings || {});
   },
 
-  async saveSettings(accountId: string, settings: Partial<GlobalSettings>) {
-    const res = await axiosInstance.post(`/settings/${accountId}`, { settings: settingsToWorker(settings) });
-    // Der Worker gruppiert nach Symbol: die Engine-Plätze können sich mit dem Speichern ändern
-    if (settings.ZONES) useSettingsStore.getState().applySavedOrder(accountId, settings.ZONES);
+  /** Bölge listesi içermeyen ayarlar içindir: liste gönderen kayıt sürüm ister (SET-08, mergeAndSaveSettings). */
+  async saveSettings(accountId: string, settings: Partial<Omit<GlobalSettings, 'ZONES'>>) {
+    const res = await queueSettingsWrite(accountId, async () => {
+      const answer = await axiosInstance.post(`/settings/${accountId}`, { settings: settingsToWorker(settings) });
+      useSettingsStore.getState().adoptRevision(accountId, answer.data);
+      return answer;
+    });
     return res.data;
   },
 

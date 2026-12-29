@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 
 import { axiosInstance } from '@/lib/api';
 import { getApiErrorMessage } from '@/lib/apiError';
+import { queueSettingsWrite } from '@/lib/settingsWriteQueue';
 import { useAccountStore, useSettingsStore } from '@/store';
 import { settingsLoadedFor } from '@/store/useSettingsStore';
 import { Alert } from '@/components/ui/alert';
@@ -67,8 +68,11 @@ export default function SettingsForm({ variant = 'bar' }: { variant?: 'bar' | 'm
     setSaving(true);
     setError('');
     try {
-      await axiosInstance.post(`/settings/${selectedAccount}`, {
-        settings: { LOOP_INTERVAL_SECONDS: loopInterval },
+      await queueSettingsWrite(selectedAccount, async () => {
+        const res = await axiosInstance.post(`/settings/${selectedAccount}`, {
+          settings: { LOOP_INTERVAL_SECONDS: loopInterval },
+        });
+        useSettingsStore.getState().adoptRevision(selectedAccount, res.data);
       });
       // Yanıt gelmeden hesap değiştiyse bu değer yeni hesaba yazılmaz (bulgu 49)
       if (settingsLoadedFor(useSettingsStore.getState(), selectedAccount)) {

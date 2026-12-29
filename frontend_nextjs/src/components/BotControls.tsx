@@ -64,14 +64,26 @@ export default function BotControls() {
     setIsRunning(Boolean(liveData.mt5_connected));
   }, [liveData.mt5_connected, isConnecting, setIsRunning]);
 
-  const [loading, setLoading] = useState(false);
+  // Bekleyen istek ve hata hesaba aittir (BOT-09): bileşen hesap değişiminde kalır
+  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const setLoading = useCallback((account: string, on: boolean) => setPending((prev) => {
+    const next = new Set(prev);
+    if (on) next.add(account);
+    else next.delete(account);
+    return next;
+  }), []);
+  const setError = useCallback((account: string, message: string) => setErrors((prev) => ({ ...prev, [account]: message })), []);
   const [stopConfirmOpen, setStopConfirmOpen] = useState(false);
-  const [error, setError] = useState("");
+  const loading = !!selectedAccount && pending.has(selectedAccount);
+  const error = (selectedAccount && errors[selectedAccount]) || "";
 
   const handleStartBot = useCallback(async () => {
     if (!selectedAccount) return;
-    setLoading(true);
-    setError("");
+    // Cevap geldiğinde başka hesap seçiliyse çalışma durumu (global) o hesabındır
+    const stillSelected = () => useAccountStore.getState().selectedAccount === selectedAccount;
+    setLoading(selectedAccount, true);
+    setError(selectedAccount, "");
     updateLiveData({ startup_error: null });
 
     setIsConnecting(true);
@@ -83,7 +95,7 @@ export default function BotControls() {
     // bırakılmış gibi gösteriyordu.
     if (unlockTimerRef.current) clearTimeout(unlockTimerRef.current);
     unlockTimerRef.current = setTimeout(() => {
-      if (!useBotRuntimeStore.getState().isConnecting) return;
+      if (!stillSelected() || !useBotRuntimeStore.getState().isConnecting) return;
       setIsConnecting(false);
       pushActivity("warn", t("bot.activity.noConnection"));
     }, 180_000);
@@ -95,7 +107,7 @@ export default function BotControls() {
         {},
       );
       pushActivity("info", res.data?.message || t("bot.activity.accepted"));
-      if (useBotRuntimeStore.getState().isConnecting) {
+      if (stillSelected() && useBotRuntimeStore.getState().isConnecting) {
         pushActivity("info", t("bot.activity.processStarted"));
       }
     } catch (err) {
@@ -109,26 +121,28 @@ export default function BotControls() {
         pushActivity("warn", t("bot.activity.startTimeout"));
         return;
       }
-      setIsConnecting(false);
-      setIsRunning(false);
-      if (unlockTimerRef.current) clearTimeout(unlockTimerRef.current);
+      if (stillSelected()) {
+        setIsConnecting(false);
+        setIsRunning(false);
+        if (unlockTimerRef.current) clearTimeout(unlockTimerRef.current);
+      }
       const message = await getApiErrorMessage(err, t("bot.startFailed"));
-      setError(message);
+      setError(selectedAccount, message);
       pushActivity("error", t("bot.activity.startFailed", { message }));
     } finally {
-      setLoading(false);
+      setLoading(selectedAccount, false);
     }
-  }, [selectedAccount, setIsRunning, setIsConnecting, updateLiveData, pushActivity, t]);
+  }, [selectedAccount, setLoading, setError, setIsRunning, setIsConnecting, updateLiveData, pushActivity, t]);
 
   const handleStopBot = useCallback(async () => {
     if (!selectedAccount) return;
     setStopConfirmOpen(false);
-    setLoading(true);
-    setError("");
+    setLoading(selectedAccount, true);
+    setError(selectedAccount, "");
     const message = await stopBot(selectedAccount);
-    if (message) setError(message);
-    setLoading(false);
-  }, [selectedAccount]);
+    if (message) setError(selectedAccount, message);
+    setLoading(selectedAccount, false);
+  }, [selectedAccount, setLoading, setError]);
 
   if (!selectedAccount) return null;
 
@@ -192,7 +206,7 @@ export default function BotControls() {
       {hasAlerts && (
         <div className="order-last basis-full space-y-2">
           {error && (
-            <Alert tone="danger" onDismiss={() => setError("")}>
+            <Alert tone="danger" onDismiss={() => setError(selectedAccount, "")}>
               {error}
             </Alert>
           )}

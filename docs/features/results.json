@@ -823,9 +823,16 @@
   },
   "BOT-08": {
     "e2e": {
-      "datum": "2026-12-03",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 4
+    }
+  },
+  "BOT-09": {
+    "e2e": {
+      "datum": "2026-12-29",
+      "status": "passed",
+      "tests": 2
     }
   },
   "ENG-01": {
@@ -1665,9 +1672,9 @@
       "tests": 17
     },
     "e2e": {
-      "datum": "2026-12-17",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 21
+      "tests": 25
     }
   },
   "FRM-78": {
@@ -1870,9 +1877,9 @@
       "tests": 20
     },
     "e2e": {
-      "datum": "2026-12-05",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 16
+      "tests": 18
     }
   },
   "NWS-03": {
@@ -1941,9 +1948,16 @@
   },
   "SET-07": {
     "e2e": {
-      "datum": "2026-12-28",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 11
+    }
+  },
+  "SET-08": {
+    "e2e": {
+      "datum": "2026-12-29",
+      "status": "failed",
+      "tests": 4
     }
   },
   "SYM-01": {
@@ -2812,7 +2826,7 @@
       "tests": 18
     },
     "e2e": {
-      "datum": "2026-12-28",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 5
     }

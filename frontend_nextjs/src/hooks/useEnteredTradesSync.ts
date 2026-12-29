@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ratesWindow, TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import { openTradeMarks, statusUpdateOf } from '@/lib/formation/enteredTrade';
 import { isEnded, recheckLive } from '@/lib/formation/history';
@@ -42,45 +42,39 @@ export function useEnteredTradesSync({ accountId, offsetSec, tabOpen }: { accoun
 
   // Welche Kennzeichen offen sind, ändert den Lauf nur, wenn sich die Menge ändert (nicht bei jedem Stand-Schreiben)
   const openKey = marks === null ? '' : openTradeMarks(marks).map((m) => m.key).join('|');
-  const running = useRef(false);
   useEffect(() => {
     if (!accountId || offsetSec === null || openKey === '') return;
     const controller = new AbortController();
     const { signal } = controller;
+    // Üst üste koşu olmaz: yeni koşu yalnız öncekini durduran temizlikten sonra başlar; durdurulan koşu yazmaz (`signal.aborted`)
     const run = async () => {
-      if (running.current) return;
-      running.current = true;
-      try {
-        const open = openTradeMarks(useEnteredTradesStore.getState().marks ?? []);
-        const groups = new Map<string, typeof open>();
-        for (const m of open) groups.set(`${m.symbol}|${m.tf}`, [...(groups.get(`${m.symbol}|${m.tf}`) ?? []), m]);
-        const updates: StatusBody[] = [];
-        const end = dayStart(brokerToday(offsetSec)) + DAY_SEC;
-        for (const [id, list] of groups) {
-          if (signal.aborted) return;
-          const [symbol, tf] = id.split('|') as [string, keyof typeof TIMEFRAME_SEC & ('M15' | 'H1' | 'H4' | 'D1')];
-          try {
-            const from = Math.min(...list.map((m) => m.trade!.entry_time)) - LOAD_DAYS[tf] * DAY_SEC;
-            const win = ratesWindow(from, end, TIMEFRAME_SEC[tf]);
-            const res = await loadAll(accountId, { symbol, timeframe: tf, from: win.from, to: win.to, clean: true }, signal);
-            if (res.bars.length === 0) continue;
-            for (const m of list) {
-              const next = recheckLive(m.trade!, res.bars, brokerNow(offsetSec));
-              const update = next && statusUpdateOf(m, next, res.digits);
-              if (update) updates.push(update);
-            }
-          } catch {
-            // Ein Produkt ohne Kerzen (anderer Brokername, Netz): sein Stand bleibt, die anderen laufen weiter
+      const open = openTradeMarks(useEnteredTradesStore.getState().marks ?? []);
+      const groups = new Map<string, typeof open>();
+      for (const m of open) groups.set(`${m.symbol}|${m.tf}`, [...(groups.get(`${m.symbol}|${m.tf}`) ?? []), m]);
+      const updates: StatusBody[] = [];
+      const end = dayStart(brokerToday(offsetSec)) + DAY_SEC;
+      for (const [id, list] of groups) {
+        if (signal.aborted) return;
+        const [symbol, tf] = id.split('|') as [string, keyof typeof TIMEFRAME_SEC & ('M15' | 'H1' | 'H4' | 'D1')];
+        try {
+          const from = Math.min(...list.map((m) => m.trade!.entry_time)) - LOAD_DAYS[tf] * DAY_SEC;
+          const win = ratesWindow(from, end, TIMEFRAME_SEC[tf]);
+          const res = await loadAll(accountId, { symbol, timeframe: tf, from: win.from, to: win.to, clean: true }, signal);
+          if (res.bars.length === 0) continue;
+          for (const m of list) {
+            const next = recheckLive(m.trade!, res.bars, brokerNow(offsetSec));
+            const update = next && statusUpdateOf(m, next, res.digits);
+            if (update) updates.push(update);
           }
+        } catch {
+          // Ein Produkt ohne Kerzen (anderer Brokername, Netz): sein Stand bleibt, die anderen laufen weiter
         }
-        // 1216-A9.5: ein an eine offene MT5-Position gebundener Handel endet erst mit der Position, auch wenn die Formation Stop oder Ziel erreicht
-        const mt5 = useEnteredMt5Store.getState();
-        const marksNow = useEnteredTradesStore.getState().marks ?? [];
-        const writable = updates.filter((u) => !(isEnded(u.status, u.big_open, u.reentry_open) && mt5.accounts && heldOpenByPosition(u.key, mt5.accounts, mt5.links, marksNow)));
-        if (!signal.aborted) await useEnteredTradesStore.getState().writeStatus(writable);
-      } finally {
-        running.current = false;
       }
+      // 1216-A9.5: ein an eine offene MT5-Position gebundener Handel endet erst mit der Position, auch wenn die Formation Stop oder Ziel erreicht
+      const mt5 = useEnteredMt5Store.getState();
+      const marksNow = useEnteredTradesStore.getState().marks ?? [];
+      const writable = updates.filter((u) => !(isEnded(u.status, u.big_open, u.reentry_open) && mt5.accounts && heldOpenByPosition(u.key, mt5.accounts, mt5.links, marksNow)));
+      if (!signal.aborted) await useEnteredTradesStore.getState().writeStatus(writable);
     };
     void run();
     return () => controller.abort();
