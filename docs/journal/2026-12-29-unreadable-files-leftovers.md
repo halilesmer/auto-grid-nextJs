@@ -58,4 +58,4 @@ The same pattern or a similar one stays at these places.
 - [ ] `core/spread_guard.py`: an unreadable state file is learned again and overwritten (with a log line).
 - [ ] `utils/mt5_helpers.py` (symbol cache): an unreadable cache counts as empty. MT5 gives the data again.
 - [ ] `utils/bot_watchdog.py`: a worker restart while the file is still unreadable resumes no bot.
-- [ ] Findings 38 and 63 of the audit stay open.
+- [ ] Finding 63 of the audit stays open: two writes of `accounts.json` have no common lock. Finding 38 is closed (`2026-12-28-alarm-scan-short-history-and-favorites.md`).
