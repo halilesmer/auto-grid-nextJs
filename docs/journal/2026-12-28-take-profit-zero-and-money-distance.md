@@ -40,6 +40,8 @@ The stop loss had no such defect: each place already tests `stop_loss > 0`.
 - A grid zone with take profit 0 puts pending orders without a TP. Before, the TP was at the entry price.
 - Existing pending orders of such a zone have the old TP. In the first turn after the update, validation cancels them one time and places orders without a TP.
 - Open positions of such a zone lose their TP in the first turn (the sync sets it to 0). A take profit that somebody set by hand on such a position is also removed. The sync already overwrote hand-set values before this change.
+- **The existing take profit of open positions is also removed**, not only that of new orders. A position that closed near its entry until now then stays open, and positions can add up.
+- The bot logs one WARN line for each grid zone with take profit 0 ("kâr al 0"). If the stop loss is 0 too, the same line says so. The backtest twin does not log it.
 - A level with an open position without a TP stays occupied: no second order at that level. The positions add up to the maximum of the zone and close only by SL, zone exit or by hand.
 - A zone with a money distance and a symbol with `trade_tick_value` 0 now computes the distance with `order_calc_profit`. The distance can change much (for example JPY pairs). Pending orders that exist can then be replaced.
 - A zone with a money distance and without any point value places no orders. Pending orders that exist stay. The limit of positions of such a zone does not cancel them, as for an invalid grid step (ENG-36).

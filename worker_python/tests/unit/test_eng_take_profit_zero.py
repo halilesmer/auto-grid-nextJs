@@ -87,3 +87,70 @@ def test_teilfuellung_wird_ohne_tp_ergaenzt(fake_mt5):
     EngineHarness(fake_mt5, [zone]).tick()
     rest = [o for o in fake_mt5.robot_orders(MAGIC_ZONE_1) if o.price_open == pytest.approx(96.9)]
     assert rest and rest[0].volume_initial == pytest.approx(0.03) and rest[0].tp == 0.0
+
+
+def _warnings(monkeypatch, tmp_path):
+    """Motorun log dosyasındaki "kâr al" satırları: (metin, seviye)."""
+    from src.core import grid_helpers
+
+    from src.core.state import state
+
+    # Etiket bot döngüsündeki güncel listeden gelir; test koşumunda liste elle verilir
+    monkeypatch.setattr(state, "zones", [{"symbol": "USOUSD"}])
+    path = tmp_path / "err.log"
+    path.touch()
+    monkeypatch.setattr(grid_helpers, "LOG_TO_FILE", True)
+    monkeypatch.setattr(grid_helpers, "get_err_log_path", lambda _account: str(path))
+
+    def read():
+        out = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if "kâr al 0" in line:
+                level = line.split("] [")[1].split("]")[0]
+                text = line.split("] ")[-1]
+                out.append((text, level))
+        return out
+
+    return read
+
+
+@pytest.mark.feature("ENG-05")
+@pytest.mark.parametrize("tp", [0, -0.5])
+def test_zone_ohne_tp_warnt_einmal(fake_mt5, monkeypatch, tmp_path, tp):
+    lines = _warnings(monkeypatch, tmp_path)
+    harness = EngineHarness(fake_mt5, [make_zone(order_type="BUY", take_profit=tp, stop_loss=1.0)])
+    for _ in range(3):
+        harness.tick()
+    assert lines() == [
+        ("USOUSD · Setup 1: kâr al 0, bu bölgenin emirleri ve pozisyonları kâr alsız çalışıyor.", "WARN")
+    ]
+
+
+@pytest.mark.feature("ENG-05")
+def test_zone_ohne_tp_und_sl_nennt_beides_in_einer_zeile(fake_mt5, monkeypatch, tmp_path):
+    lines = _warnings(monkeypatch, tmp_path)
+    harness = EngineHarness(fake_mt5, [make_zone(order_type="BUY", take_profit=0, stop_loss=0)])
+    harness.tick()
+    assert [msg for msg, _ in lines()] == [
+        "USOUSD · Setup 1: kâr al 0, bu bölgenin emirleri ve pozisyonları kâr alsız çalışıyor. Zarar durdur da 0."
+    ]
+
+
+@pytest.mark.feature("ENG-05")
+def test_nur_eine_seite_ohne_tp_nennt_die_seite(fake_mt5, monkeypatch, tmp_path):
+    lines = _warnings(monkeypatch, tmp_path)
+    zone = make_zone(order_type="BOTH", sync_buy_sell=False, take_profit=0.2, sell_take_profit=0,
+                     sell_grid_step=0.1, stop_loss=1.0, sell_stop_loss=1.0)
+    harness = EngineHarness(fake_mt5, [zone])
+    harness.tick()
+    assert [msg for msg, _ in lines()] == [
+        "USOUSD · Setup 1: SELL kâr al 0, bu bölgenin SELL emirleri ve pozisyonları kâr alsız çalışıyor."
+    ]
+
+
+@pytest.mark.feature("ENG-05")
+def test_zone_mit_tp_warnt_nicht(fake_mt5, monkeypatch, tmp_path):
+    lines = _warnings(monkeypatch, tmp_path)
+    harness = EngineHarness(fake_mt5, [make_zone(order_type="BOTH")])
+    harness.tick()
+    assert not lines()
