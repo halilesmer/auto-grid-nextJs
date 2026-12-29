@@ -94,6 +94,7 @@ No existing golden file changed. `exit_ui_default_up`, `exit_ui_default_down` an
 | `scripts/features/precheck.sh` on `70358152`, before the merge of `main` (PR 947, 948, 949) | `PRECHECK OK`: worker 1885 passed, 2 skipped; e2e ran=7148 passed=7148 failed=0 flaky=0 |
 | After the merge of `main`: `pytest tests/unit tests/parity tests/api` | 1939 passed, 2 skipped |
 | After the merge of `main`: `tsc --noEmit`, `npm run lint`, backtest and zone library specs | 0 errors, 0 errors, 61 passed |
+| After the second merge of `main` (PR 950, 951): the same `pytest` command; `tsc`, lint; backtest library specs | 2033 passed, 2 skipped; 0 errors; 508 passed |
 
 Not verified: a real terminal, the VPS.
 
