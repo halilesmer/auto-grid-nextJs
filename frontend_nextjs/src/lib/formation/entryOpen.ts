@@ -151,7 +151,9 @@ export function secondEntryOf(env: Env, tf: ContextTimeframe, side: Side, d: Dir
     if (state.touched || b.time >= entryEnd) return true;
     if (!reachesEntry(b)) return false;
     state.touched = true;
-    return level(b.open) || (buy ? b.close >= d.tp1 : b.close <= d.tp1);
+    // Eröffnung und Schluss sind Bid: der Ask (Einstieg Kauf, Ziel Verkauf) liegt um den Spread darüber
+    const spread = b.askLow === undefined ? 0 : Math.max(0, b.askLow - (b.bidLow ?? b.low));
+    return buy ? b.open + spread <= d.entry || b.close >= d.tp1 : b.open >= d.entry || b.close + spread <= d.tp1;
   };
   // Formationskerzen, die bis `t` geschlossen haben: ein Docht am Ziel oder ein Schluss jenseits des Stops schließt das Fenster. Das Ziel zählt hier auch, wenn der tieferen
   // Zeiteinheit Kerzen fehlen (Datenlücke, keine Reihe); sonst hat schon ein Docht der tieferen Kerzen dieser Formationskerze das Fenster geschlossen

@@ -377,6 +377,23 @@ test('motor: işaret aralık başından eskiyse o aralık için yeniden tarama y
   expect(server.list().every((c) => c.partial_from === NOW - 50 * DAY)).toBe(true);
 });
 
+test('motor: seçilen aralığın sonundan yeni, 12 aydan eski ya da aynı M15 mumunun içinde biten işaretli boşluk taranmaz (1229-A1.1)', { tag: '@BKT-39' }, async () => {
+  // geçmiş aralık: işaret (NOW − 70 gün) aralık sonundan yeni
+  const past = rig(new FakeServer(marked()));
+  await run(past, { rangeEnd: NOW - 80 * DAY }, ['EURUSD'], NOW - 90 * DAY);
+  expect([past.scans.length, past.loads.length]).toEqual([0, 0]);
+  // 12 aydan eski işaret: mumlar o kadar geriye yüklenmez, boşluk "dolu" görünmemeli
+  const old = cursorsOf('EURUSD', NOW - 400 * DAY, NOW).map((c) => ({ ...c, partial_from: NOW - 380 * DAY }));
+  const far = rig(new FakeServer(old));
+  await run(far, {}, ['EURUSD'], NOW - 500 * DAY);
+  expect(far.scans).toHaveLength(0);
+  expect(applyPlan(old, ['EURUSD'], HISTORY_FORMS, NOW - 500 * DAY, NOW, NOW)).toMatchObject({ needed: [], chunks: 0 });
+  // M5 boşluğu 5 dakikada başlar: işaret = kayıtlı son, bunu ileri tarama sürdürür
+  const cut = NOW - 1800 + 300;
+  const edge = cursorsOf('EURUSD', NOW - 100 * DAY, cut).map((c) => ({ ...c, partial_from: cut }));
+  expect(applyPlan(edge, ['EURUSD'], HISTORY_FORMS, NOW - 90 * DAY, NOW, NOW)).toMatchObject({ needed: [], chunks: 0 });
+});
+
 test('applyPlan: işaretli ürün "Uygula" ile yeniden taranır (parçalar sayılır); boşluk az önce denendiyse ya da aralığın dışındaysa taranmaz (1229-A1.1)', { tag: '@BKT-39' }, () => {
   const plan = (start: number, end: number, waits?: (s: string, from: number) => boolean) => applyPlan(marked(), ['EURUSD'], HISTORY_FORMS, start, end, NOW, undefined, waits);
   expect(plan(NOW - 90 * DAY, NOW)).toMatchObject({ needed: ['EURUSD'], done: 0, chunks: 3 });

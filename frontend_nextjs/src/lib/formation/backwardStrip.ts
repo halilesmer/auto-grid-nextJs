@@ -98,8 +98,8 @@ export function applyPlan(
     && forms.some((form) => (cursors.find((c) => c.symbol === symbol && c.form === form)?.scanned_to ?? -Infinity) < until));
   const gaps = new Map<string, Chunk>();
   for (const symbol of symbols) {
-    const gap = markedGap(cursors, symbol, forms, rangeStart);
-    if (gap && gap.from < rangeEnd && !gapWaits(symbol, gap.from)) gaps.set(symbol, gap);
+    const gap = markedGap(cursors, symbol, forms, { from: rangeStart, to: rangeEnd }, now);
+    if (gap && !gapWaits(symbol, gap.from)) gaps.set(symbol, gap);
   }
   if (stale.length === 0 && gaps.size === 0) return base;
   const needed = symbols.filter((s) => base.needed.includes(s) || stale.includes(s) || gaps.has(s));

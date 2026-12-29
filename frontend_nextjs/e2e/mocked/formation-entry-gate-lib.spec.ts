@@ -139,6 +139,12 @@ t75('1227-A3.47: ein Ziel, das der Preis in der Einstiegskerze vor der Berührun
   const opensAt = h1Rows();
   opensAt[160] = [99.8, 102.1, 99.4, 99.5];
   expect(open(opensAt)).toEqual(closed);
+  // die Eröffnung ist Bid, der Kauf füllt am Ask: mit Spread 0,3 liegt der Ask zur Eröffnung (100,1) noch über dem Einstieg, die Reihenfolge bleibt offen
+  const askAbove = ctxOf(h4Rows(), opensAt);
+  const h1 = askAbove.view('H1', AFTER)!.bars;
+  h1[160].bidLow = h1[160].low;
+  h1[160].askLow = h1[160].low + 0.3;
+  expect(openEntry(envAt(askAbove, AFTER), 'H4', 'buy', DIRECT)).toEqual(entered);
   const closesAt = h1Rows();
   closesAt[160] = [101, 102.2, 99.4, 102.1];
   expect(open(closesAt)).toEqual(closed);

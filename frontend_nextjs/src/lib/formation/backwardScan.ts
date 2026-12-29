@@ -68,16 +68,20 @@ export function backwardWindow(cursors: readonly CursorLike[], symbol: string, f
 
 /**
  * İşaretli boşluk (1229-A1.1): kayıtlı aralığın içinde `partial_from`'dan beri mumu eksik taranmış kısım, `[from, to)` = işaret (en erken, M15'e hizalı) … kayıtlı son
- * (en geç). Worker işareti ancak bunu tek yazımda eksiksiz kapsayan bir taramayla kaldırır (`_upsert_cursor`). null: güncel sürümlü işaret yok, işaret aralık başından eski
- * (seçilen aralık onu istemiyor) ya da kayıtlı sonda duruyor (onu ileri tarama kapatır: oradan sürer).
+ * (en geç). Worker işareti ancak bunu tek yazımda eksiksiz kapsayan bir taramayla kaldırır (`_upsert_cursor`). null: güncel sürümlü işaret yok, işaret seçilen aralığın
+ * dışında ya da `BACKWARD_MAX_DAYS`'ten eski (o kadar geriye mum yüklenmez) ya da kayıtlı sonda duruyor (onu ileri tarama kapatır: oradan sürer).
  */
-export function markedGap(cursors: readonly ApiCursor[], symbol: string, forms: readonly HistoryForm[], rangeStart: number): Chunk | null {
+export function markedGap(
+  cursors: readonly ApiCursor[], symbol: string, forms: readonly HistoryForm[], range: { from: number; to: number }, now: number,
+): Chunk | null {
   const own = cursors.filter((c) => c.symbol === symbol && (forms as readonly string[]).includes(c.form) && c.rule_version >= RULE_VERSION[c.form as HistoryForm]);
   const marks = own.map((c) => c.partial_from).filter((m): m is number => m !== null);
   if (marks.length === 0) return null;
-  const from = floorM15(Math.min(...marks));
+  const mark = Math.min(...marks);
+  const from = floorM15(mark);
   const to = Math.max(...own.map((c) => c.scanned_to));
-  return from < to && from >= floorM15(rangeStart) ? { from, to } : null;
+  const oldest = floorM15(Math.max(range.from, now - BACKWARD_MAX_DAYS * DAY_SEC));
+  return mark < to && from >= oldest && from < range.to ? { from, to } : null;
 }
 
 /** `(from, to]` aralığını en yeniden en eskiye `days` günlük bitişik parçalara böler (başlar M15'e hizalı, en eski parça kısa olabilir) */
@@ -186,6 +190,8 @@ export interface BackwardParams {
   cursors: ApiCursor[];
   /** Aralık başı (MT5 saniyesi); en çok `BACKWARD_MAX_DAYS` geri sayılır */
   rangeStart: number;
+  /** Aralık sonu (MT5 saniyesi): daha yeni bir işaretli boşluk yeniden taranmaz; yoksa sınır yok */
+  rangeEnd?: number;
   /** Şimdi (MT5 saniyesi) */
   now: number;
   /** Mum yüklemesinin sonu: Brokerin günün sonu (ileri taramadaki `end`) */
@@ -298,10 +304,10 @@ export async function runBackwardScan(p: BackwardParams): Promise<BackwardResult
         loaded = await load(win.from);
         if (!(await scanChunks(loaded, chunkPlan(win.from, win.to, p.chunkDays)))) return result(true);
       }
-      const gap = markedGap(cursors, symbol, forms, p.rangeStart);
+      const gap = markedGap(cursors, symbol, forms, { from: p.rangeStart, to: p.rangeEnd ?? Infinity }, p.now);
       if (gap && !p.gaps?.waits(symbol, gap.from)) {
         if (signal.aborted) return result(true);
-        // aralık başı işaretten eski olduğundan az önce yüklenen mumlar boşluğu da kapsar
+        // pencere işaretten önce başlar (`markedGap` aynı alt sınırı kullanır): az önce yüklenen mumlar boşluğu da kapsar
         loaded ??= await load(gap.from);
         if (holesIn(loaded, gap.from, gap.to).length > 0) p.gaps?.note(symbol, gap.from);
         else {

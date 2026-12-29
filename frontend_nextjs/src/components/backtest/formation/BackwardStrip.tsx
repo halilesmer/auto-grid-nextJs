@@ -93,7 +93,7 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
   const begin = (todo: BackwardPlan, open: string[] = openKeys()) => {
     setRun({ key, total: todo.chunks, symbols: todo.needed, open });
     setCached(null);
-    scan.start({ accountId, symbols: todo.needed, settings, rangeStart: start, offsetSec, open, onWritten });
+    scan.start({ accountId, symbols: todo.needed, settings, rangeStart: start, rangeEnd: rangeTo, offsetSec, open, onWritten });
   };
 
   // "Uygula": veri hazır olunca bir kez. Aynı seçim taranıyorsa (yalnız formasyon / zaman dilimi değişti) tarama sürer.
