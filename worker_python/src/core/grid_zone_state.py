@@ -1,6 +1,7 @@
 import os
 import json
 import time
+from src.core.grid_helpers import log_message
 from src.core.state import state as _grid_state
 from src.utils.paths import get_ui_state_path
 from src.utils.atomic_json import UnreadableFile, atomic_write_json, read_json_for_write
@@ -17,6 +18,8 @@ from src.utils.zone_magic import (
 # Sıraya (bölge indeksine) göre tutulan motor durumları; bölge silinince rekey_zone_state taşır
 _INDEX_KEYED_STATE = (
     "active_zones_state",
+    "applied_zone_states",
+    "unsaved_zone_stops",
     "consecutive_errors",
     "limit_warned_zones",
     "fractal_tracked",
@@ -38,36 +41,120 @@ def _default_state(zone) -> str:
     return "PAUSE" if str(zone.get("is_active", True)).lower() == "false" else "START"
 
 
-def process_zone_commands(zones, active_zones_state):
+def zone_enabled(zone) -> bool:
+    return _default_state(zone) != "PAUSE"
+
+
+def _read_ui_states(path):
+    """Dönüş: (dosyanın kimliği, içeriği); dosya yoksa (None, None). Okunamıyorsa OSError / ValueError."""
+    if not os.path.exists(path):
+        return None, None
+    with open(path, "r", encoding="utf-8") as f:
+        info = os.fstat(f.fileno())
+        states = json.load(f)
+    if not isinstance(states, dict):
+        raise ValueError("not an object")
+    return (info.st_mtime_ns, info.st_ino, info.st_size), states
+
+
+def resolve_zone_states(zones, active_zones_state):
+    """ui_state dosyası + bellek → (bölge durumları, dosyaya yazılamamış duraklar, okunan dosya). Hiçbir şey değiştirmez.
+
+    None: bellekteki durum geçerli (dosya okunamıyor ya da silinen bölgeden sonra yeni sıraya henüz taşınamadı).
+
+    Yazılamamış durak: motor bölgeyi durdurdu (PAUSE / AUTO_CLEAR) ama Windows'ta başka süreç dosyayı açık
+    tuttuğu için yazamadı. Eski dosya onu geri almaz. Kullanıcının duraktan sonra verdiği komut ise geçerlidir."""
     if _grid_state.ui_remap_pending is not None:
-        # Bölge silindi ama dosya henüz yeni sıraya taşınamadı: eski sıradaki dosya yerine
-        # (taşınmış) bellekteki durum geçerli (rekey_zone_state)
-        return
-    account_id = os.environ.get("ACTIVE_ACCOUNT_ID", "default")
-    ui_states_file = get_ui_state_path(account_id)
-    if os.path.exists(ui_states_file):
-        try:
-            with open(ui_states_file, "r", encoding="utf-8") as f:
-                ui_states = json.load(f)
-                for k in list(active_zones_state.keys()):
-                    if str(k) not in ui_states:
-                        # Dosyada olmayan bölge: arayüz bu bölgeye hiç komut göndermedi (dosya,
-                        # başka bir bölgenin Başlat/Duraklat'ı, 3 red veya çıkış temizliğiyle
-                        # oluşmuş olabilir). Eskiden CLEAR yapılıyordu → o bölgenin emirleri
-                        # sessizce siliniyordu. Artık bölgenin kendi is_active ayarı geçerli;
-                        # silinmiş bölgeler (index artık yok) CLEAR kalır.
-                        if 0 <= k < len(zones):
-                            active_zones_state[k] = _default_state(zones[k])
-                        else:
-                            active_zones_state[k] = "CLEAR"
-                for zone_idx_str, state in ui_states.items():
-                    active_zones_state[int(zone_idx_str)] = state
-        except Exception:
-            pass
-    else:
+        return None
+    try:
+        stamp, file_states = _read_ui_states(get_ui_state_path(os.environ.get("ACTIVE_ACCOUNT_ID", "default")))
+    except (OSError, ValueError, RecursionError):
+        return None
+
+    states = dict(active_zones_state)
+    if file_states is None:
         for idx, zone in enumerate(zones):
-            if idx not in active_zones_state:
-                active_zones_state[idx] = _default_state(zone)
+            states.setdefault(idx, _default_state(zone))
+    else:
+        for idx in active_zones_state:
+            if str(idx) not in file_states:
+                # Dosyada olmayan bölge: arayüz bu bölgeye hiç komut göndermedi (dosya,
+                # başka bir bölgenin Başlat/Duraklat'ı, 3 red veya çıkış temizliğiyle
+                # oluşmuş olabilir). Eskiden CLEAR yapılıyordu → o bölgenin emirleri
+                # sessizce siliniyordu. Artık bölgenin kendi is_active ayarı geçerli;
+                # silinmiş bölgeler (index artık yok) CLEAR kalır.
+                states[idx] = _default_state(zones[idx]) if 0 <= idx < len(zones) else "CLEAR"
+        states.update({int(key): value for key, value in file_states.items() if key.isdecimal()})
+
+    now = file_states or {}
+    seen_stamp, seen = _grid_state.ui_states_seen or (stamp, None)
+    seen = seen or {}
+
+    def commanded(key):
+        """Dosya son okumadan sonra değiştirildi ve değişiklik bu bölgenin: kaydı değişti ya da hiçbir kayıt
+        değişmedi (dosyada zaten START yazarken "Yeniden Başlat")."""
+        return stamp != seen_stamp and key in now and (now[key] != seen.get(key) or now == seen)
+
+    unsaved = {
+        idx: value
+        for idx, value in active_zones_state.items()
+        if 0 <= idx < len(zones)
+        and value in KEPT_ZONE_STATES
+        and _grid_state.applied_zone_states.get(idx) != value
+        and now.get(str(idx)) != value
+        and not commanded(str(idx))
+    }
+    states.update(unsaved)
+    return states, unsaved, (stamp, file_states)
+
+
+def current_zone_states(zones):
+    """Bölge sırası → şu an geçerli durum; dosyadaki, motorun henüz işlemediği komutlar dahil."""
+    resolved = resolve_zone_states(zones, _grid_state.active_zones_state)
+    states = _grid_state.active_zones_state if resolved is None else resolved[0]
+    return {idx: states.get(idx, _default_state(zone)) for idx, zone in enumerate(zones)}
+
+
+def write_zone_states(changes) -> bool:
+    """Bölge durumlarını (sıra → durum) ui_state dosyasına ekler; dosya kilitliyse kısa süre yeniden dener.
+
+    False: yazılamadı. Dosya henüz eski bölge sırasındaysa da yazılmaz: durum başka bölgeye giderdi."""
+    if _grid_state.ui_remap_pending is not None:
+        return False
+    path = get_ui_state_path(os.environ.get("ACTIVE_ACCOUNT_ID", "default"))
+    try:
+        try:
+            states = read_json_for_write(path)
+        except FileNotFoundError:
+            states = {}
+        if not isinstance(states, dict):
+            raise UnreadableFile("not an object")
+        merged = {**states, **{str(idx): value for idx, value in changes.items()}}
+        if merged != states:  # aynı içerikle yeniden yazmak kullanıcı komutu gibi görünürdü (commanded)
+            atomic_write_json(path, merged)
+    except (OSError, UnreadableFile) as exc:
+        message = (f"Bölge durumu ({os.path.basename(path)}) yazılamadı ({type(exc).__name__}); "
+                   "her turda yeniden denenecek, o zamana kadar bellekteki durum geçerli.")
+        if _grid_state.zone_write_error_logged != message:
+            _grid_state.zone_write_error_logged = message
+            log_message(message, "ERROR")
+        return False
+    _grid_state.zone_write_error_logged = None
+    return True
+
+
+def process_zone_commands(zones, active_zones_state):
+    """Dosyadaki bölge komutlarını belleğe alır; yazılamamış durakları yeniden yazmayı dener."""
+    resolved = resolve_zone_states(zones, active_zones_state)
+    if resolved is None:
+        return
+    states, unsaved, seen = resolved
+    if unsaved and write_zone_states(unsaved):
+        unsaved = {}
+    active_zones_state.update(states)
+    _grid_state.unsaved_zone_stops = unsaved
+    _grid_state.applied_zone_states = {idx: value for idx, value in states.items() if idx not in unsaved}
+    _grid_state.ui_states_seen = seen
 
 
 def _read_kept_states(path):
@@ -141,6 +228,8 @@ def restore_zone_states(st, zones, log):
     if zones:
         st.zone_order_known = True
         _record_order(st, magics)
+    # Korunan ve is_active'ten gelen duraklar yeni değildir (resolve_zone_states)
+    st.applied_zone_states = dict(st.active_zones_state)
 
 
 def _record_order(st, magics):
@@ -210,6 +299,7 @@ def rekey_zone_state(st, old_zones, new_zones, log=None):
     if changed or st.ui_remap_pending is not None:
         # Dosya hâlâ ilk başarısız taşımadan önceki sıradaysa oradan taşı
         file_order = st.ui_remap_pending if st.ui_remap_pending is not None else old_zones
+        st.ui_states_seen = None  # içeriği eski sıradaydı
         if _remap_file(file_order, new_zones):
             st.ui_remap_pending = None
         else:

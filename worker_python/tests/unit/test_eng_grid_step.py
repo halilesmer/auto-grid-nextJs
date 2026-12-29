@@ -151,3 +151,30 @@ def test_log_memo_moves_with_the_zone_when_another_is_deleted():
     state.invalid_step_logged[0] = "Zone 1: grid_step"
     assert rekey_zone_state(state, old, old[1:]) is True
     assert state.invalid_step_logged == {}
+
+
+# --------------------------------------------------------------------------- Ters fiyat aralığı (1227-A3 gözlemi)
+@pytest.mark.feature("ENG-36")
+@pytest.mark.parametrize("limits", [(97.0, 97.0), (100.0, 90.0)], ids=["equal", "reversed"])
+def test_reversed_price_range_is_logged_once_until_it_changes(fake_mt5, robot_log, limits):
+    def errors():
+        return [line for line in robot_log() if "[ERROR]" in line]
+
+    zone = make_zone(min_price=limits[0], max_price=limits[1])
+    engine = EngineHarness(fake_mt5, [zone])
+    for _ in range(4):
+        engine.tick()
+    assert fake_mt5.robot_orders() == [] and engine.consecutive_errors == {}
+    assert len(errors()) == 1 and "min_price" in errors()[0]
+
+    zone["max_price"] = limits[1] - 1  # değişti, hâlâ geçersiz
+    for _ in range(2):
+        engine.tick()
+    assert len(errors()) == 2
+
+    zone.update(min_price=90.0, max_price=110.0)
+    engine.tick()
+    assert fake_mt5.robot_orders() and len(errors()) == 2
+    zone.update(min_price=limits[0], max_price=limits[1])  # yeniden bozuldu
+    engine.tick()
+    assert len(errors()) == 3

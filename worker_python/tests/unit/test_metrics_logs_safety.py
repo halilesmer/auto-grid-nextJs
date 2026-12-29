@@ -184,7 +184,7 @@ def test_bolgen_handler_etikettiert_seine_loglari(robot_log, fake_mt5):
 
     zone = {"id": "zone-42", "symbol": "USOUSD", "min_price": 100, "max_price": 90}  # ungültig → Fehlerlog
     assert handle_sliding_grid(fake_mt5, zone, 0, [], [], {}, {}, {}, 95.0) is False
-    assert any("[Z:zone-42]" in ln and "zone 1" in ln for ln in robot_log())
+    assert any("[Z:zone-42]" in ln and "Zone 1: min_price" in ln for ln in robot_log())
 
 
 # --------------------------------------------------------------------------- ACC-08

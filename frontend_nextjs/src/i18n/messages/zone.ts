@@ -44,7 +44,7 @@ export default defineArea(
     'zone.header.delete': 'Setup’ı Sil',
     'zone.stop.remote.label': 'Uzaktan durduruldu',
     'zone.stop.remote.hint':
-      'Motor telefondan durduruldu. Devam etmek için MT5 uygulamasından $2 Buy Limit (0,01 lot) sinyali gönderin.',
+      'Motor telefondan durduruldu. Devam etmek için MT5 uygulamasından $2 Buy Limit (0,01 lot) sinyali gönderin. Sinyal, telefondan STOP’tan önce zaten durmuş setup’ları başlatmaz; onları burada yeniden başlatın.',
     'zone.stop.autoClear.label': 'Otomatik temizlendi',
     'zone.stop.autoClear.hint':
       'Fiyat setup aralığından çıktı: emirler temizlendi ve setup durduruldu. Fiyat geri gelse de yeniden başlatana kadar emir konmaz.',
@@ -262,7 +262,7 @@ export default defineArea(
     'zone.header.delete': 'Delete Setup',
     'zone.stop.remote.label': 'Stopped remotely',
     'zone.stop.remote.hint':
-      'The engine was stopped from your phone. To resume, send a $2 Buy Limit (0.01 lot) signal from the MT5 app.',
+      'The engine was stopped from your phone. To resume, send a $2 Buy Limit (0.01 lot) signal from the MT5 app. The signal does not start setups that had already stopped before the STOP from the phone; restart those here.',
     'zone.stop.autoClear.label': 'Auto-cleared',
     'zone.stop.autoClear.hint':
       'Price left the setup range: orders were cleared and the setup was stopped. No orders are placed until you restart it, even if price returns.',
@@ -480,7 +480,7 @@ export default defineArea(
     'zone.header.delete': 'Setup löschen',
     'zone.stop.remote.label': 'Per Fernsteuerung gestoppt',
     'zone.stop.remote.hint':
-      'Die Engine wurde vom Handy aus gestoppt. Zum Fortsetzen sende ein $2-Buy-Limit-Signal (0,01 Lot) aus der MT5-App.',
+      'Die Engine wurde vom Handy aus gestoppt. Zum Fortsetzen sende ein $2-Buy-Limit-Signal (0,01 Lot) aus der MT5-App. Das Signal startet keine Setups, die schon vor dem STOP vom Handy gestoppt waren; starte diese hier neu.',
     'zone.stop.autoClear.label': 'Automatisch bereinigt',
     'zone.stop.autoClear.hint':
       'Der Preis hat den Bereich des Setups verlassen: Orders wurden gelöscht und das Setup gestoppt. Es werden erst wieder Orders platziert, wenn du es neu startest – auch wenn der Preis zurückkehrt.',
