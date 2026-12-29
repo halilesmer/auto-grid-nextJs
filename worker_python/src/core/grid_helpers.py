@@ -8,6 +8,7 @@ from src.utils.paths import get_err_log_path
 from src.utils.trade_utils import snap_volume
 
 LOG_TO_FILE = True
+MARKET_TICK_MAX_AGE_SEC = 180  # bu kadar süre tick gelmezse piyasa kapalı sayılır (ENG-15)
 
 
 # Bölge işlenirken yazılan her satır "[Z:<zone_id>]" etiketi alır; arayüz bölge loglarını
@@ -110,7 +111,11 @@ def is_market_open(mt5, symbol):
     if tick is None or getattr(tick, "time_msc", 0) == 0:
         return False
 
-    return (clock.wall() * 1000 - tick.time_msc) <= 180000
+    # Tick zamanı broker saatindedir: yaşı ortak broker saati hesaplar (broker_clock)
+    from src.core.state import state
+
+    reading = state.broker_clock.observe(mt5.account_info(), symbol, tick, clock.wall())
+    return reading is not None and reading.is_live(MARKET_TICK_MAX_AGE_SEC)
 
 
 def determine_fill_mode(mt5, symbol, symbol_infos, filling_mode_dict):

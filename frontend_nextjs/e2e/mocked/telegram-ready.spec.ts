@@ -103,6 +103,32 @@ test.describe('FRM-89 Telegram-Schrittliste', () => {
     await expect.poll(() => prefs(worker)?.active).toBe(true);
   });
 
+  test('Zwei Konten ohne Wahl, nur das zweite sendet: „Alarm tablosunu aç“ zeigt dessen Tabelle, die Kontowahl bleibt leer (1228-A7.1.9)', TAG, async ({ page, worker }) => {
+    seed(worker, { single: false, rows: { [LIVE_ID]: { rows: { XAUUSD: ROW_TG } } } });
+    await openTab(page);
+    await expect(page.getByTestId('telegram-ready')).toContainText(msg('sdlg.tg.on'));
+    await page.getByTestId('telegram-open-table').click();
+    await expect(page.getByTestId('alarm-matrix')).toContainText('XAUUSD');
+    const local = await page.evaluate(() => JSON.parse(localStorage.getItem('chartfo-formation-alarm') ?? '{}') as { account?: string });
+    expect(local.account).toBe(LIVE_ID);
+    expect(new URL(page.url()).searchParams.get('account')).toBeNull();
+  });
+
+  test('Angehakt, aber hinter der Produktgrenze: Schritt 3 nennt die Grenze und öffnet die Tabelle', TAG, async ({ page, worker, dashboard }) => {
+    // Das erste Konto füllt die 50 Plätze mit Zeilen ohne Häkchen
+    const full = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`P${i}`, ROW]));
+    seed(worker, { single: false, rows: { [DEMO_ID]: { rows: full }, [LIVE_ID]: { rows: { XAUUSD: ROW_TG } } } });
+    await dashboard.open(LIVE_ID);
+    await page.getByTestId('settings-open').click();
+    await page.getByTestId('settings-nav-notifications').click();
+    await page.getByTestId('settings-tab-telegram').click();
+    await expectStep(page, 3);
+    await expect(page.getByTestId('telegram-step-3')).toContainText(msg('sdlg.tg.tick.limit', { count: 50 }));
+    await expect(page.getByTestId('telegram-tick-on')).toHaveCount(0);
+    await page.getByTestId('telegram-open-table').click();
+    await expect(page.getByTestId('alarm-matrix')).toContainText('XAUUSD');
+  });
+
   test('Zeile ohne Zeiteinheit: „Alarm tablosunu aç“ schließt die Einstellungen und öffnet die Glocke auf den Einstellungen (1228-A7.1.5)', TAG, async ({ page, worker }) => {
     seed(worker, { rows: { [DEMO_ID]: { rows: { XAUUSD: ROW_DEAD } } } });
     await openTab(page);

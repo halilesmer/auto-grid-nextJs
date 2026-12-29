@@ -89,6 +89,11 @@ class GridState:
     BASE_MAGIC_NUMBER: int = 200000
     MARKET_CLOSED_CHECK_INTERVAL: int = 60
 
+    @property
+    def broker_clock(self):
+        """Broker saat farkının tek kaynağı; spread korumasıyla aynı ömürde (yeniden başlatmada sıfırlanır)."""
+        return self.spread_guard.broker_clock
+
     def reset(self):
         self.spread_guard = SpreadGuard()
         self.active_zones_state.clear()

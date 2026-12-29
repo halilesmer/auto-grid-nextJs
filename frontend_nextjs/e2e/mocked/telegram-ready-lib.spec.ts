@@ -190,3 +190,8 @@ frm('Angehakt, aber hinter der Produktgrenze: Schritt 3 nennt die Grenze statt e
   expect(telegramList(input({ accounts: two, accountId: '2', rows: stored }))).toMatchObject({ kind: 'done' });
   expect(telegramList(input({ rows: rows({ enabled: ['1|AAA'] }) }))).toMatchObject({ kind: 'todo', step: 'tick', limited: false });
 });
+
+frm('Fertig: die Liste nennt das erste sendende Konto (für „Alarm tablosunu aç“ ohne Wahl, 1228-A7.1.9)', () => {
+  const stored = rows({ enabled: ['2|XAUUSD'], rules: { '2|XAUUSD': rule({ telegram: true }) } });
+  expect(telegramList(input({ accounts: two, accountId: null, rows: stored }))).toMatchObject({ kind: 'done', account: '2' });
+});

@@ -3,7 +3,7 @@ date: 2026-12-28
 author: Claude
 type: plan
 status: open
-pr: [948, 949]
+pr: [948, 949, 951]
 features: [FRM-81, FRM-82, FRM-83, FRM-89, FRM-90, FRM-91]
 areas: [worker, frontend, tests]
 ---
@@ -176,6 +176,8 @@ Corrected after the review (each with a test):
 | Codex: unread favorites of one account could fill the product limit | The list shows "unknown" then |
 | Codex: "Ürün ekle" did not save for the account that replaced a deleted one | The list writes the favorites of that account |
 | Codex: ticked rows after the product limit left a button with no effect | Step 3 names the limit and opens the alarm table |
+
+Defect found in the live check after PR 949 (1228-A7.1.9): with two accounts and no selected or remembered account, the list said "Mesajlar açık", but "Alarm tablosunu aç" opened the bell without a table ("hesap seçilmedi"). Correction: the button first remembers the first account that sends as the alarm account. The selection of the app does not change.
 
 Known limits:
 
