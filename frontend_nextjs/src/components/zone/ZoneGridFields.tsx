@@ -19,6 +19,7 @@ export function ZoneGridFields({
   handleChange,
   handleBlur,
   onStepByLoss,
+  stepByLossBlocked,
   stepError,
 }: ZoneGridFieldsProps) {
   const t = useT();
@@ -33,12 +34,16 @@ export function ZoneGridFields({
   return (
     <div className="flex flex-wrap items-start gap-3">
       {/* „Zarara göre“ (1108-A5): Feldspalte vor dem Grid-Schritt, Beschriftung oben, Schalter auf Höhe der Eingabefelder */}
-      <InputField label={t('zone.stepByLoss.short')} hint={t('zone.stepByLoss.hint')}>
-        <div className="flex h-7 items-center max-sm:h-8">
+      <InputField
+        label={t('zone.stepByLoss.short')}
+        hint={t(stepByLossBlocked ? 'zone.stepByLoss.blocked.hint' : 'zone.stepByLoss.hint')}
+      >
+        <div className={`flex h-7 items-center max-sm:h-8${stepByLossBlocked ? ' cursor-not-allowed opacity-50' : ''}`}>
           <SwitchToggle
             id={`step-by-loss-${zone.id}`}
             checked={byLoss}
             onChange={onStepByLoss}
+            disabled={stepByLossBlocked}
             ariaLabel={t('zone.stepByLoss')}
           />
         </div>

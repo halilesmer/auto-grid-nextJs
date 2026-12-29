@@ -3,7 +3,7 @@
  * Quelle: worker_python/src/core/grid_order_manager.py (clean_zombie_orders, _tpsl_on_wrong_side,
  * process_partial_fills_and_tpsl, handle_zone_exit).
  */
-import { extractZoneConfig, InvalidZoneConfigError, isFractalZone, maxPositionsOf } from './config';
+import { extractZoneConfig, InvalidZoneConfigError, isFractalZone, maxPositionsOf, takeProfitPrice } from './config';
 import { levelTolerance } from './validation';
 import { isEnabled, normalizePrice, pyFloat, zget, type SymbolInfos } from './helpers';
 import {
@@ -106,7 +106,7 @@ export function processPartialFillsAndTpsl(
     const tpVal = direction === 'BUY' ? cfg.takeProfit : cfg.sellTakeProfit;
     const slVal = direction === 'BUY' ? cfg.stopLoss : cfg.sellStopLoss;
     const sign = direction === 'BUY' ? 1 : -1;
-    const expectedTp = normalizePrice(pos.price_open + sign * tpVal, sym, infos);
+    const expectedTp = normalizePrice(takeProfitPrice(pos.price_open, tpVal, sign), sym, infos);
     const expectedSl = slVal > 0 ? normalizePrice(pos.price_open - sign * slVal, sym, infos) : 0;
 
     if (Math.abs((pos.tp || 0) - expectedTp) > 0.00001 || Math.abs((pos.sl || 0) - expectedSl) > 0.00001) {

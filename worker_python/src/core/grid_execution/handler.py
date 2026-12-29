@@ -41,6 +41,25 @@ def handle_sliding_grid(
         )
 
 
+def _warn_no_take_profit(config: ZoneConfig, zone_idx: int, log_message: Callable[[str, str], None]) -> None:
+    """Kâr al 0 ya da negatifse (= TP yok, 1227-A3.2) bir kez uyarır: pozisyonlar birikebilir."""
+    sides = [s for s in ("BUY", "SELL") if config.order_type in (s, "BOTH")]
+    values = {"BUY": (config.take_profit, config.stop_loss), "SELL": (config.sell_take_profit, config.sell_stop_loss)}
+    open_sides = [s for s in sides if values[s][0] <= 0]
+    if not open_sides:
+        state.no_take_profit_logged.pop(zone_idx, None)
+        return
+    side = f"{open_sides[0]} " if len(open_sides) < len(sides) else ""
+    message = (
+        f"{zone_label(zone_idx)}: {side}kâr al 0, bu bölgenin {side}emirleri ve pozisyonları kâr alsız çalışıyor."
+    )
+    if all(values[s][1] <= 0 for s in open_sides):
+        message += " Zarar durdur da 0."
+    if state.no_take_profit_logged.get(zone_idx) != message:
+        state.no_take_profit_logged[zone_idx] = message
+        log_message(message, "WARN")
+
+
 def _handle_sliding_grid(
     mt5_module,
     active_zone: dict,
@@ -54,7 +73,7 @@ def _handle_sliding_grid(
     log_message: Callable[[str, str], None],
 ) -> bool:
     try:
-        config: ZoneConfig = extract_zone_config(active_zone, active_zone_idx, log_message, symbol_infos)
+        config: ZoneConfig = extract_zone_config(active_zone, active_zone_idx, log_message, symbol_infos, mt5_module)
         state.invalid_step_logged.pop(active_zone_idx, None)
 
         if config.entry_mode == "fractal":
@@ -74,6 +93,8 @@ def _handle_sliding_grid(
                 log_message,
                 allow_new_orders=not state.spread_guard.status.get(config.target_magic, {}).get("blocked", False),
             )
+
+        _warn_no_take_profit(config, active_zone_idx, log_message)
 
         if state.spread_guard.status.get(config.target_magic, {}).get("blocked"):
             return True
