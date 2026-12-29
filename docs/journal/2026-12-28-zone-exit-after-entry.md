@@ -91,6 +91,9 @@ No existing golden file changed. `exit_ui_default_up`, `exit_ui_default_down` an
 | 3 tests for the findings of the code review, before their fix | 3 failed |
 | The same file after the fix | 29 passed |
 | Backtest parity with the new rule removed from the TypeScript engine | only `exit_start_outside_waits` failed |
+| `scripts/features/precheck.sh` on `70358152`, before the merge of `main` (PR 947, 948, 949) | `PRECHECK OK`: worker 1885 passed, 2 skipped; e2e ran=7148 passed=7148 failed=0 flaky=0 |
+| After the merge of `main`: `pytest tests/unit tests/parity tests/api` | 1939 passed, 2 skipped |
+| After the merge of `main`: `tsc --noEmit`, `npm run lint`, backtest and zone library specs | 0 errors, 0 errors, 61 passed |
 
 Not verified: a real terminal, the VPS.
 
