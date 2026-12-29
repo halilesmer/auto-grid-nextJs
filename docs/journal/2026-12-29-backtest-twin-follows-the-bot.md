@@ -3,7 +3,7 @@ date: 2026-12-29
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [961]
 features: [BKT-01, BKT-02, BKT-04, BKT-11, BKT-21, BKT-22, BKT-28]
 areas: [frontend, worker, tests]
 ---
@@ -50,7 +50,10 @@ New parity scenario `exit_close_retry_closed`: the Python bot leaves a zone whil
 | 64 | EURUSD buy, account currency EUR: the equity jumped by 2 at the close | Difference less than 0.005 |
 | 65 | Close at 2554.6959 and 2565.1278 (visible only after 28 and 29 were repaired) | 2554.70 and 2565.12 |
 
+Full check: worker tests 2167 passed, 2 skipped. End-to-end tests 7233 of 7234 passed. The one failure is `chart-phone-touch.spec.ts:759` (UI-39). It also fails on `origin/main` without this change on the same Mac, and it passes in CI.
+
 ## Open points
+- `chart-phone-touch.spec.ts:759` fails on the Mac each time (4 runs). The cause is not known.
 - The Python bot counts an order as deleted also when MT5 refuses the deletion (`handle_zone_exit`, `silinen_emir_sayisi`). The twin counts only successful deletions. The number in the log can thus be different.
 - `GridState.reset()` does not clear `cancel_closed_until`. Only tests call `reset()`. The parity runner clears it.
 - MFE and MAE in money use the tick value of today, not the rate of that moment.
