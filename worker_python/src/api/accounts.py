@@ -15,7 +15,7 @@ from src.api.helpers import (
     canonical_login,
     load_accounts_for_write,
 )
-from src.api.system import find_mt5_terminals
+from src.api.system import find_mt5_terminals, terminal_name
 from src.utils import account_data, account_media, market_db
 from src.utils.bot_manager import is_bot_running
 from src.utils.bot_watchdog import is_account_busy, unwatch
@@ -35,14 +35,17 @@ def _terminal_dir(path: str) -> str:
     return _norm_path(path).rsplit("/", 1)[0]
 
 
-def _check_mt5_path(
+def _allowed_mt5_path(
     principal: Principal,
     path: Optional[str],
     accounts: list,
     stored: str = "",
     skip: Optional[int] = None,
-) -> None:
-    """Kullanıcı yalnızca kayıtlı (değişmemiş) ya da kurulu bir MT5 terminali verebilir.
+) -> str:
+    """Kaydedilecek terminal yolu. Kullanıcı terminalin adını gönderir (`terminal_name`, scan-mt5); yolu sunucu bulur.
+    Güncellemeden önce açılmış formun gönderdiği tam yol da kabul edilir.
+
+    Kullanıcı yalnızca kayıtlı (değişmemiş) ya da kurulu bir MT5 terminali verebilir.
 
     - Aksi halde `mt5.initialize(path=...)` VPS'te (UNC dahil) keyfi bir dosyayı çalıştırırdı.
     - Boş yol yasak: yolsuz initialize çalışan herhangi bir terminale bağlanır (ACC-11).
@@ -51,13 +54,14 @@ def _check_mt5_path(
     Yönetici serbesttir.
     """
     if principal.is_admin:
-        return
+        return path or ""
     wanted = _norm_path(path or "")
     if not wanted:
         raise HTTPException(status_code=422, detail="mt5_path is required (pick an installed MT5 terminal, see scan-mt5)")
-    if wanted == _norm_path(stored or ""):
-        return
-    if wanted not in {_norm_path(p) for p in find_mt5_terminals()}:
+    if stored and wanted in (_norm_path(stored), terminal_name(stored).lower()):
+        return stored
+    found = next((p for p in find_mt5_terminals() if wanted in (_norm_path(p), terminal_name(p).lower())), None)
+    if found is None:
         raise HTTPException(
             status_code=422,
             detail="mt5_path must be an installed MT5 terminal (see scan-mt5)",
@@ -66,8 +70,17 @@ def _check_mt5_path(
         if i == skip:
             continue
         other_path = (other.get("mt5_path") or "").strip()
-        if other_path and other.get("owner") != principal.user_id and _terminal_dir(other_path) == _terminal_dir(wanted):
+        if other_path and other.get("owner") != principal.user_id and _terminal_dir(other_path) == _terminal_dir(found):
             raise HTTPException(status_code=422, detail="This MT5 terminal is already used by another account")
+    return found
+
+
+def _shown_account(principal: Principal, account: dict) -> dict:
+    """`_public_account`; kullanıcıya terminal yolunun yerine, aramadaki adıyla (SYS-04)."""
+    public = _public_account(account)
+    if not principal.is_admin:
+        public["mt5_path"] = terminal_name(public.get("mt5_path") or "")
+    return public
 
 
 async def _note_archive_owner(account_id: str, owner: Optional[str]) -> None:
@@ -149,7 +162,7 @@ def _duplicate_error(principal: Principal, account: AccountModel, existing: dict
     if principal.is_admin or existing.get("owner") == principal.user_id:
         detail = DuplicateAccountProblem(
             detail=f"Account '{account.id}' already exists",
-            existing_account=_public_account(existing),
+            existing_account=_shown_account(principal, existing),
         ).model_dump()
     else:
         detail = f"Account '{account.id}' already exists"
@@ -166,7 +179,7 @@ async def get_accounts(principal: Principal = Depends(get_principal)):
         # Süren başlatma/durdurma da sayılır: PID henüz yoktur, /stop kilidi bekleyip ardından durdurur.
         pids = await asyncio.to_thread(lambda: [is_bot_running(str(a.get("id"))) for a in accounts])
         running = [p or is_account_busy(str(a.get("id"))) for a, p in zip(accounts, pids)]
-        return {"accounts": [{**_public_account(a), "bot_running": r} for a, r in zip(accounts, running)]}
+        return {"accounts": [{**_shown_account(principal, a), "bot_running": r} for a, r in zip(accounts, running)]}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
 
@@ -182,16 +195,16 @@ async def create_account(account: AccountModel, principal: Principal = Depends(g
             raise HTTPException(status_code=422, detail="Password is required")
         async with accounts_write_lock():
             accounts = await load_accounts_for_write()
-            _check_mt5_path(principal, account.mt5_path, accounts)
+            mt5_path = _allowed_mt5_path(principal, account.mt5_path, accounts)
             existing = _conflict(accounts, account)
             if existing:
                 raise _duplicate_error(principal, account, existing)
-            record = account.model_dump()
+            record = {**account.model_dump(), "mt5_path": mt5_path}
             record["owner"] = _admin_owner(account.owner) if principal.is_admin else principal.user_id
             accounts.append(record)
             await _claim_id(str(record["id"]), record["owner"])
             _save_accounts(accounts)
-            return {"status": "created", "account": _public_account(accounts[-1])}
+            return {"status": "created", "account": _shown_account(principal, accounts[-1])}
     except HTTPException:
         raise
     except Exception as exc:
@@ -218,11 +231,12 @@ async def update_account(
                     status_code=404, detail=f"Account '{account_id}' not found"
                 )
             _ensure_bot_stopped(account_id)
-            _check_mt5_path(principal, account.mt5_path, accounts, accounts[idx].get("mt5_path") or "", skip=idx)
+            stored_path = accounts[idx].get("mt5_path") or ""
+            mt5_path = _allowed_mt5_path(principal, account.mt5_path, accounts, stored_path, skip=idx)
             existing = _conflict(accounts, account, skip=idx)
             if existing:
                 raise _duplicate_error(principal, account, existing)
-            updated = account.model_dump()
+            updated = {**account.model_dump(), "mt5_path": mt5_path}
             # Sahip güncellemede kaybolmasın (model_dump ile tüm kayıt değişiyor); yalnızca
             # yönetici, ve yalnızca alanı gönderdiyse değiştirir
             if principal.is_admin and "owner" in account.model_fields_set:
@@ -243,7 +257,7 @@ async def update_account(
                 await _claim_media(str(updated["id"]), updated.get("owner"))  # Besitzerwechsel: Medien des alten Besitzers weg
             accounts[idx] = updated
             _save_accounts(accounts)
-            return {"status": "updated", "account": _public_account(accounts[idx])}
+            return {"status": "updated", "account": _shown_account(principal, accounts[idx])}
     except HTTPException:
         raise
     except Exception as exc:

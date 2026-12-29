@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from src.api.auth import redact_api_key, require_admin
+from src.api.auth import Principal, get_principal, redact_api_key, require_admin
+import hashlib
 import sys
 import os
 import asyncio
@@ -50,12 +51,36 @@ def find_mt5_terminals() -> list[str]:
     return found_paths
 
 
+# Taranan klasörler (find_mt5_terminals) → ada eklenen ek: aynı klasör adı iki yerde varsa adlar ayrı kalır
+_TERMINAL_PARENTS = {"c:/program files": "", "c:/program files (x86)": " (x86)", "c:": " (C:)"}
+
+
+def terminal_name(path: str) -> str:
+    """Yönetici olmayanlara yol yerine gösterilen ve hesap formundan geri gelen ad (SYS-04).
+
+    Yalnız yoldan türer: kurulum listesi değişse de aynı kalır. Taranan yerlerin dışındaki yolun (yalnız yönetici
+    girebilir) klasör adı Windows kullanıcı adı olabilir: onun yerine kısa özet gösterilir.
+    """
+    path = path.strip().replace("\\", "/")
+    if not path:
+        return ""
+    parent, _, folder = path.rpartition("/")[0].rpartition("/")
+    suffix = _TERMINAL_PARENTS.get(parent.lower())
+    if folder and suffix is not None:
+        return folder + suffix
+    return f"MT5 #{hashlib.sha256(path.lower().encode('utf-8')).hexdigest()[:8]}"
+
+
 @router.get("/system/scan-mt5")
-async def scan_mt5_paths():
-    return {"paths": find_mt5_terminals(), "platform": sys.platform}
+async def scan_mt5_paths(principal: Principal = Depends(get_principal)):
+    """Hesap formunun seçenekleri. Kullanıcı da hesap ekler (ACC-15), ama tam yolu yalnız yönetici görür."""
+    paths = await asyncio.to_thread(find_mt5_terminals)
+    if not principal.is_admin:
+        paths = [terminal_name(p) for p in paths]
+    return {"paths": paths, "platform": sys.platform}
 
 
-@router.get("/system/platform")
+@router.get("/system/platform", dependencies=[Depends(get_principal)])
 async def get_platform_info():
     return {
         "platform": sys.platform,

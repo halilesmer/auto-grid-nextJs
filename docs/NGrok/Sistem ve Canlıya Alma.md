@@ -91,7 +91,7 @@ ngrok http 8000 --domain=<NGROK_DOMAIN>
 
 Tünelin ve VPS servislerinin çalıştığını doğrulamak için kullanılabilecek uç noktalar:
 
-* **Swagger UI:** `https://<NGROK_DOMAIN>/docs`
+* **Swagger UI:** `https://<NGROK_DOMAIN>/docs` (`WORKER_API_KEY` ayarlıysa `X-API-Key` başlığı ister; tarayıcıda açılmaz)
 * **Platform Kontrolü (cURL Testi):**
 ```bash
 curl -X 'GET' \

@@ -79,14 +79,16 @@ Die Trennung passiert **im Worker**, nicht nur im Frontend: Auch wer die API dir
 
 | Bereich | Regel |
 |---|---|
-| Jede Anfrage | Schlüssel im Header `X-API-Key` bzw. WebSocket `?api_key=` → sonst 401. Der Schlüssel bestimmt die Rolle. |
+| Jede Anfrage, auch `/docs`, `/redoc` und `/openapi.json` | Schlüssel im Header `X-API-Key` bzw. WebSocket `?api_key=` → sonst 401. Der Schlüssel bestimmt die Rolle. |
+| Größe | Body höchstens 1 MB (Einstellungen 2 MB, Formations-Verlauf 5 MB; Medien, CSV und Berichte haben eigene Grenzen) → sonst 413; WebSocket-Nachricht höchstens 64 KB; Notiz höchstens 1000 Zeichen |
 | `GET /api/accounts` | Benutzer: nur eigene Konten; Administrator: alle |
 | `POST /api/accounts` | Benutzer: Besitzer = er selbst (auch wenn der Body etwas anderes sagt); Administrator: Besitzer frei wählbar |
 | `PUT/DELETE /api/accounts/{id}` | Nur eigene Konten; Besitzer bleibt beim Bearbeiten erhalten, nur der Administrator ändert ihn; bei laufendem Bot 409 |
 | `/settings`, `/ui-state`, `/symbols`, `/logs` (lesen, löschen, `download`), `/start`, `/stop`, `/action` | Nur eigene Konten, sonst **404** |
 | WebSocket `/ws/stream` | Benutzer: `account_id` Pflicht und eigenes Konto, sonst Abbruch (Code 1008); kein „erstes Konto“-Fallback. Die Berechtigung wird bei offener Verbindung alle 5 s neu geprüft |
 | `POST /api/system/update`, `GET /api/system/update/check` | Nur Administrator (403) |
-| `GET /api/system/platform`, `GET /api/system/scan-mt5` | Alle (Verbindungstest bzw. MT5-Pfade im Konto-Formular) |
+| `GET /api/system/platform`, `GET /api/news/events` | Alle mit Schlüssel (Verbindungstest, Nachrichtenkarte) |
+| `GET /api/system/scan-mt5` | Alle mit Schlüssel (Konto-Formular). Benutzer: nur die Namen der Terminals; Administrator: die Pfade |
 | `/api/users`, `POST /api/users/{id}/key`, `DELETE /api/users/{id}` | Nur Administrator (403) |
 | `GET /api/auth/me` | Alle: liefert `{id, name, role}` |
 
@@ -94,7 +96,7 @@ Zusätzlich abgesichert:
 
 - **Konto-ID nur aus Ziffern.** IDs landen in Dateinamen (`settings_<id>.json`, `logs/<id>/`). Bisher hätten Werte wie `*` oder `..` (Muster-/Pfad-Tricks) fremde Dateien erreichen können; jetzt werden sie beim Anlegen abgelehnt und jede Anfrage muss auf ein existierendes eigenes Konto passen.
 - **id und login dürfen nicht kollidieren.** `/start` findet ein Konto über id *oder* login; damit niemand mit einer passenden Login-Nummer den Bot eines anderen erwischt, prüft der Worker beide Felder gegen alle Konten. Er vergleicht sie als Zahl, wie MT5 (führende Nullen, Leerzeichen und `+` machen kein anderes Konto), und speichert das Login als Zahl; alles andere lehnt er mit 422 ab.
-- **MT5-Pfad** für Benutzer: Pflicht, nur aus den gefundenen Terminals und nicht das Terminal eines anderen Besitzers (siehe oben).
+- **MT5-Pfad** für Benutzer: Pflicht, nur aus den gefundenen Terminals und nicht das Terminal eines anderen Besitzers (siehe oben). Benutzer sehen und schicken den Namen des Terminals (`MetaTrader 5`); den Pfad kennt nur der Worker.
 - **Beschädigte `users.json`** öffnet den Worker nicht: Existiert die Datei, ist aber unlesbar, gilt der Worker weiter als „mit Benutzern“ und lehnt Anfragen ohne Schlüssel ab (kein versehentlicher Admin-Zugang). Fehlt die Datei ganz, gilt der Altmodus.
 - **Duplikat-Meldungen** (409) geben nur eigene Konten preis.
 

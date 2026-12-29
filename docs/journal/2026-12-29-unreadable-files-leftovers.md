@@ -54,8 +54,8 @@ Not verified: a real file lock on Windows. The tests raise `PermissionError` fro
 ## Open points
 The same pattern or a similar one stays at these places.
 
-- [ ] `core/grid_execution/fractal_entry.py` (`_load_done`): an unreadable `fractal_state_<id>.json` counts as empty. The next save drops the handled fractals, so they can be traded again. Not changed: `src/core/` was out of scope.
-- [ ] `core/spread_guard.py`: an unreadable state file is learned again and overwritten (with a log line).
+- [x] (closed by `2026-12-29-engine-state-files-unreadable.md`) `core/grid_execution/fractal_entry.py` (`_load_done`): an unreadable `fractal_state_<id>.json` counts as empty. The next save drops the handled fractals, so they can be traded again. Not changed: `src/core/` was out of scope.
+- [x] (closed by the same entry) `core/spread_guard.py`: an unreadable state file is learned again and overwritten (with a log line).
 - [ ] `utils/mt5_helpers.py` (symbol cache): an unreadable cache counts as empty. MT5 gives the data again.
 - [ ] `utils/bot_watchdog.py`: a worker restart while the file is still unreadable resumes no bot.
 - [ ] Finding 63 of the audit stays open: two writes of `accounts.json` have no common lock. Finding 38 is closed (`2026-12-28-alarm-scan-short-history-and-favorites.md`).

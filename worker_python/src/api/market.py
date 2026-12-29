@@ -36,8 +36,9 @@ CLOCK_FALLBACK_MAX_AGE = 30 * 24 * 3600
 OFFSET_RANGE = (-12 * 3600, 14 * 3600)
 # Piyasa kapalıyken (güvenilir ölçüm yok) her sayfa açılışı MT5'e bağlanmasın: kısa süre tekrar kullanılır
 UNSURE_CACHE_SEC = 60
-_last_clock: dict[str, tuple[dict, float]] = {}
-_last_unsure: dict[str, float] = {}
+# Anahtar (hesap, sunucu): hesap başka sunucuya taşınınca eski sunucunun farkı kullanılmaz (1227-A3.58)
+_last_clock: dict[tuple[str, str], tuple[dict, float]] = {}
+_last_unsure: dict[tuple[str, str], float] = {}
 # Aynı hesap için eşzamanlı istekler (iki sekme) tek ölçüm yapsın
 _clock_locks: dict[str, asyncio.Lock] = {}
 
@@ -126,24 +127,25 @@ async def clock(account_id: str, symbol: Optional[str] = None):
     lock = _clock_locks.setdefault(account_id, asyncio.Lock())
     async with lock:
         now = time.monotonic()
-        last = _last_clock.get(account_id)
+        account = next((a for a in _load_accounts() if str(a.get("id")) == account_id), None)
+        if account is None:
+            raise HTTPException(status_code=404, detail=f"Account '{account_id}' not found")
+        server = str(account.get("server") or "")
+        key = (account_id, server)
+        last = _last_clock.get(key)
         if last and now - last[1] < CLOCK_CACHE_SEC:
             return _clock_reply(account_id, last[0], cached=True)
-        account = next((a for a in _load_accounts() if str(a.get("id")) == account_id), None)
 
         async def unmeasured(cached: bool) -> dict:
             """Son güvenilir ölçüm (bellek), o da yoksa protokoldeki fark."""
             if last:
                 return _clock_reply(account_id, last[0], cached=True)
-            server = str((account or {}).get("server") or "")
             logged = await asyncio.to_thread(_logged_offset, server)
             return _clock_reply(account_id, None, cached=cached, logged=logged)
 
-        unsure_at = _last_unsure.get(account_id)
+        unsure_at = _last_unsure.get(key)
         if unsure_at is not None and now - unsure_at < UNSURE_CACHE_SEC:
             return await unmeasured(cached=True)
-        if account is None:
-            raise HTTPException(status_code=404, detail=f"Account '{account_id}' not found")
 
         error: Optional[HTTPException] = None
         if is_account_busy(account_id):
@@ -156,10 +158,10 @@ async def clock(account_id: str, symbol: Optional[str] = None):
                 error = HTTPException(status_code=exc.status, detail=exc.detail)
             else:
                 if measured["reliable"]:
-                    _last_clock[account_id] = (measured, time.monotonic())
-                    _last_unsure.pop(account_id, None)
+                    _last_clock[key] = (measured, time.monotonic())
+                    _last_unsure.pop(key, None)
                     return _clock_reply(account_id, measured, cached=False)
-                _last_unsure[account_id] = time.monotonic()
+                _last_unsure[key] = time.monotonic()
                 return await unmeasured(cached=False)
         reply = await unmeasured(cached=True)
         if reply["offset_sec"] is not None:
@@ -177,13 +179,13 @@ def _account_or_404(account_id: str) -> dict:
     return account
 
 
-def _clock_now(account_id: str, server: str = "") -> tuple[float | None, int | None]:
+def _clock_now(account_id: str, server: str) -> tuple[float | None, int | None]:
     """Son güvenilir ölçümden şimdiki broker saati ve farkı (ölçüm yoksa None).
 
     Önce /clock'un bellekteki ölçümü; yoksa (ör. worker yeniden başladı) veritabanına mum
     çekerken kaydedilen son güvenilir fark (en fazla OFFSET_LOG_MAX_AGE eski, yaz saati değişimi).
     """
-    last = _last_clock.get(account_id)
+    last = _last_clock.get((account_id, server))
     offset = last[0]["offset_sec"] if last else None
     if offset is None and server:
         try:
