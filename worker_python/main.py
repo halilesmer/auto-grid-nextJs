@@ -8,7 +8,8 @@ from fastapi.responses import JSONResponse
 from src.api import api_router
 from src.api import auth as _auth
 from src.api.auth import API_KEY_HEADER, authenticate, redact_api_key
-from src.api.ws_server import router as ws_router
+from src.api.body_limit import BodyLimitMiddleware
+from src.api.ws_server import WS_MAX_MESSAGE_BYTES, router as ws_router
 
 
 class _NoisyEndpointFilter(logging.Filter):
@@ -36,6 +37,8 @@ for _logger_name in ("uvicorn.access", "uvicorn.error"):
     logging.getLogger(_logger_name).addFilter(_RedactApiKeyFilter())
 
 app = FastAPI(title="ChartFo API")
+# İlk eklenen = en içteki katman: önce anahtar denetlenir, 413 yanıtı CORS başlıklarını alır
+app.add_middleware(BodyLimitMiddleware)
 
 
 @app.on_event("startup")
@@ -60,7 +63,7 @@ async def _startup_maintenance():
             )
         else:
             print(
-                "⚠️ WARNING: WORKER_API_KEY ayarlı değil - /api/* ve /ws/stream kimlik doğrulamasız, "
+                "⚠️ WARNING: WORKER_API_KEY ayarlı değil - /api/*, /docs ve /ws/stream kimlik doğrulamasız, "
                 "tünel adresini bilen herkes erişebilir. Bkz. docs/windows_start_guide.md"
             )
 
@@ -103,15 +106,15 @@ async def _unhandled_error_as_json(request: Request, call_next):
 
 @app.middleware("http")
 async def _require_api_key(request: Request, call_next):
-    """WORKER_API_KEY ayarlıysa (veya kullanıcı varsa) /api/* isteklerinde `X-API-Key` başlığını zorunlu kılar.
+    """WORKER_API_KEY ayarlıysa (veya kullanıcı varsa) her HTTP isteğinde `X-API-Key` başlığını zorunlu kılar.
+
+    Yalnız /api değil: FastAPI'nin /docs, /redoc ve /openapi.json sayfaları da (ileride eklenen her adres de) korunur.
 
     CORS middleware'inden ÖNCE eklenir (onun içinde çalışır): 401 yanıtı da CORS
     başlıklarını alır ve preflight (OPTIONS) istekleri başlık taşımadığı için serbesttir.
     WebSocket'ler buradan geçmez; onlar ws_server.py içinde kontrol edilir.
     """
-    if request.method != "OPTIONS" and (
-        request.url.path == "/api" or request.url.path.startswith("/api/")
-    ):
+    if request.method != "OPTIONS":
         # Anahtarın sahibi (yönetici/kullanıcı) sonraki katmanlara taşınır (bkz. access.py)
         principal = authenticate(request.headers.get(API_KEY_HEADER))
         if principal is None:
@@ -175,4 +178,5 @@ if __name__ == "__main__":
         from src.utils.console_tee import install as install_console_tee
 
         install_console_tee()
-    uvicorn.run("main:app", host=resolve_worker_host(), port=8000, reload=os.getenv("ENV") == "development")
+    uvicorn.run("main:app", host=resolve_worker_host(), port=8000, reload=os.getenv("ENV") == "development",
+                ws_max_size=WS_MAX_MESSAGE_BYTES)

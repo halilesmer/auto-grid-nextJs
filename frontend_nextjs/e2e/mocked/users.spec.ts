@@ -169,13 +169,29 @@ test.describe('USR Ansicht eines Benutzers', () => {
     await dialog.getByPlaceholder(msg('account.form.login.placeholder')).fill('4004');
     await dialog.getByPlaceholder(msg('account.form.password.placeholder')).fill('pw-' + 'anna2');
     await dialog.getByPlaceholder(msg('account.form.server.placeholder')).fill('Broker-Demo');
-    await dialog.getByLabel(msg('account.path.select.aria')).selectOption(MT5_PATH);
+    await dialog.getByLabel(msg('account.path.select.aria')).selectOption('MetaTrader 5');
     await dialog.getByRole('button', { name: msg('common.save') }).click();
     await expect(dialog).toBeHidden();
 
     const [call] = worker.callsTo('POST', '/api/accounts');
     expect(call.body).not.toHaveProperty('owner'); // Benutzer schicken keinen Besitzer mit
-    expect(worker.state.accounts.find((a) => a.id === '4004')?.owner).toBe('u_anna');
+    // Der Benutzer sieht und schickt den Namen des Terminals, der Worker speichert den Pfad (SYS-04)
+    expect(call.body).toMatchObject({ mt5_path: 'MetaTrader 5' });
+    expect(worker.state.accounts.find((a) => a.id === '4004')).toMatchObject({ owner: 'u_anna', mt5_path: MT5_PATH });
+  });
+
+  test('Konto bearbeiten: das Terminal steht mit seinem Namen in der Liste und bleibt beim Speichern', { tag: '@SYS-04' }, async ({ page, worker, dashboard }) => {
+    await dashboard.open(DEMO_ID);
+    await dashboard.openAccounts();
+    await dashboard.accountRow(DEMO_ID).getByRole('button', { name: msg('account.action.editTitle') }).click();
+    const dialog = page.locator('dialog');
+    const select = dialog.getByLabel(msg('account.path.select.aria'));
+    await expect(select).toHaveValue('MetaTrader 5');
+    await expect(select.locator('option')).toHaveText([msg('account.path.select.placeholder'), 'MetaTrader 5', 'MT5_EC_Demo']);
+    await expect(dialog.getByLabel(msg('account.path.custom'))).not.toBeChecked();
+    await dialog.getByRole('button', { name: msg('common.save') }).click();
+    await expect(dialog).toBeHidden();
+    expect(worker.state.accounts.find((a) => a.id === DEMO_ID)?.mt5_path).toBe(MT5_PATH);
   });
 
   test('Chart-Seite ohne gewähltes Konto öffnet keinen Stream (Worker würde ablehnen)', { tag: '@USR-08' }, async ({ page, worker }) => {

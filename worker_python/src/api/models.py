@@ -16,7 +16,7 @@ class AccountModel(BaseModel):
     password: Optional[str] = ""
     server: str
     mt5_path: Optional[str] = ""
-    notes: Optional[str] = ""
+    notes: Optional[str] = Field(default="", max_length=1000)  # ACC-02; formdaki maxLength ile aynı
     # Hesabın sahibi (kullanıcı kimliği); boş = yöneticiye ait. Kullanıcı olarak oluştururken
     # sunucu kendi kimliğini yazar, yalnızca yönetici değiştirebilir (bkz. accounts.py)
     owner: Optional[str] = None

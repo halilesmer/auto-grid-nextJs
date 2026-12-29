@@ -371,6 +371,56 @@ def test_uhr_ohne_messung_meldet_fehler(client, broker, monkeypatch):
     assert client.get(CLOCK_URL).status_code == 503
 
 
+# 1227-A3.58: gleiche Kontonummer, anderer Server (Broker umgezogen, Demo statt Live): der alte Abstand gilt nicht weiter
+OTHER_OFFSET = OFFSET - 3 * 3600
+
+
+@pytest.mark.feature("ANA-10")
+def test_uhr_misst_nach_einem_serverwechsel_neu(client, broker, seed_accounts):
+    client.get(CLOCK_URL, params={"symbol": SYMBOL})
+    seed_accounts(account(server="Neu-Demo"))
+    broker.ticks[SYMBOL].time -= OFFSET - OTHER_OFFSET
+
+    body = client.get(CLOCK_URL, params={"symbol": SYMBOL}).json()
+
+    assert body["cached"] is False and body["offset_sec"] == OTHER_OFFSET
+
+
+@pytest.mark.feature("ANA-10")
+def test_uhr_nimmt_nach_einem_serverwechsel_nicht_die_alte_messung_als_ersatz(client, broker, seed_accounts):
+    client.get(CLOCK_URL, params={"symbol": SYMBOL})
+    seed_accounts(account(server="Neu-Demo"))
+    broker.ticks[SYMBOL].time -= 2 * 86400 + 7 * 60  # Markt zu: keine sichere Messung
+
+    assert client.get(CLOCK_URL, params={"symbol": SYMBOL}).json()["offset_sec"] is None
+
+
+@pytest.mark.feature("ANA-10")
+def test_unsichere_messung_des_alten_servers_verzoegert_die_neue_nicht(client, broker, seed_accounts):
+    fresh = broker.ticks[SYMBOL].time
+    broker.ticks[SYMBOL].time -= 2 * 86400 + 7 * 60
+    assert client.get(CLOCK_URL, params={"symbol": SYMBOL}).json()["offset_sec"] is None
+    seed_accounts(account(server="Neu-Demo"))
+    broker.ticks[SYMBOL].time = fresh
+
+    assert client.get(CLOCK_URL, params={"symbol": SYMBOL}).json()["offset_sec"] == OFFSET
+
+
+@pytest.mark.feature("ANA-10")
+def test_kerzen_und_abdeckung_nutzen_nach_einem_serverwechsel_nicht_den_alten_abstand(client, broker, seed_accounts):
+    import src.api.market as market
+
+    client.get(CLOCK_URL, params={"symbol": SYMBOL})
+    assert market._clock_now(TEST_ACCOUNT_ID, "Fake-Demo")[1] == OFFSET
+    assert market._clock_now(TEST_ACCOUNT_ID, "Neu-Demo") == (None, None)
+    market_db.log_broker_offset("Neu-Demo", time.time() - 60, OTHER_OFFSET)
+    seed_accounts(account(server="Neu-Demo"))
+
+    body = client.get(f"/api/market/{TEST_ACCOUNT_ID}/coverage", params={"symbol": SYMBOL}).json()
+
+    assert body["offset_sec"] == OTHER_OFFSET
+
+
 DAY = 86400
 
 

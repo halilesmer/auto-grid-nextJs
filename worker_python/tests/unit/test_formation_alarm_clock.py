@@ -42,7 +42,7 @@ def test_weekend_memory_with_a_stale_tick_does_not_move_the_alarm_clock():
     """Pazar: `/clock` belleğinde bayat tick'ten −34,5 sa var, kayıtta günlerce 2 sa. Alarm 2 sa kullanır."""
     now = time.time()
     log_rows(TRUE, now - 4 * DAY, now - 2 * DAY)  # Freitag und davor
-    market._last_clock[ACC] = ({"offset_sec": BOGUS, "reliable": True}, time.monotonic())
+    market._last_clock[(ACC, SERVER)] = ({"offset_sec": BOGUS, "reliable": True}, time.monotonic())
 
     # Çağrının hemen önü ve arkası: kayıtların yazılma süresi (yavaş CI'da > 1 sn) ölçüme girmez
     before = time.time()
@@ -81,7 +81,7 @@ def test_daylight_saving_change_is_taken_within_a_day():
 
 def test_without_a_log_the_measured_clock_is_used():
     now = time.time()
-    market._last_clock[ACC] = ({"offset_sec": TRUE, "reliable": True}, time.monotonic())
+    market._last_clock[(ACC, SERVER)] = ({"offset_sec": TRUE, "reliable": True}, time.monotonic())
 
     assert clock(now)[1] == TRUE
 

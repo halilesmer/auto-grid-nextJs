@@ -61,7 +61,7 @@ kategorien:
 
       - id: SYS-04
         titel: MT5-Terminal-Scanner
-        beschreibung: GET /system/scan-mt5 sucht terminal64.exe auf dem VPS; der Konto-Dialog bietet die Pfade zur Auswahl an (Rescan, eigener Pfad).
+        beschreibung: GET /system/scan-mt5 sucht terminal64.exe auf dem VPS; der Konto-Dialog bietet die Pfade zur Auswahl an (Rescan, eigener Pfad). Den vollen Pfad sieht nur der Admin; Benutzer sehen in der Suche und in ihren Konten den Namen des Terminals (Ordner), schicken ihn beim Speichern zurück, und der Worker setzt den Pfad ein.
         code: [worker_python/src/api/system.py, frontend_nextjs/src/components/account/components/MT5PathSelector.tsx, frontend_nextjs/src/components/account/hooks/useMT5Scanner.ts]
         tiers: [api, e2e, live]
         pruefung:
@@ -71,7 +71,7 @@ kategorien:
 
       - id: SYS-05
         titel: API-Schlüssel (WORKER_API_KEY)
-        beschreibung: Ist WORKER_API_KEY auf dem VPS gesetzt, braucht jede /api/*-Anfrage den Header X-API-Key und /ws/stream den Query-Parameter api_key; das Frontend sendet den im Browser gespeicherten Schlüssel mit (SYS-07). Ohne Variable bleibt der Worker offen (mit Warnung beim Start). WORKER_API_KEY ist der Admin-Schlüssel; Benutzer bekommen eigene Schlüssel (USR-01).
+        beschreibung: Ist WORKER_API_KEY auf dem VPS gesetzt, braucht jede HTTP-Anfrage (/api/*, auch /docs, /redoc und /openapi.json) den Header X-API-Key und /ws/stream den Query-Parameter api_key; das Frontend sendet den im Browser gespeicherten Schlüssel mit (SYS-07). Ohne Variable bleibt der Worker offen (mit Warnung beim Start). WORKER_API_KEY ist der Admin-Schlüssel; Benutzer bekommen eigene Schlüssel (USR-01).
         code: [worker_python/src/api/auth.py, worker_python/main.py, worker_python/src/api/ws_server.py, frontend_nextjs/src/lib/api.ts]
         tiers: [api, live]
         pruefung:
@@ -251,6 +251,15 @@ kategorien:
           - Im CI-Log eines Shards die Endzeit und Dauer jedes Tests aus mocked-scan lesen.
         erwartet: Zwei Tests aus mocked-scan laufen nie gleichzeitig; Tests aus mocked laufen daneben weiter; Tests aus mocked-late liegen in Shard 4.
 
+      - id: SYS-23
+        titel: Größengrenzen für Anfragen und WebSocket-Nachrichten
+        beschreibung: "Der Worker lehnt einen Body über 1 MB mit 413 ab, auch ohne Content-Length (gezählt beim Lesen). Eigene Grenzen: Einstellungen 2 MB (999 Setups mit allen Feldern sind 1,6 MB), Formations-Verlauf 5 MB (500 Einträge je Paket). Medien (10 MB), CSV-Stücke (4 MB) und Backtest-Berichte (4 MB) zählen selbst. Ohne gültigen Schlüssel kommt 401 vor der Größenprüfung. Eine WebSocket-Nachricht vom Client über 64 KB schließt die Verbindung (1009); ihr Inhalt steht nicht im Log."
+        code: [worker_python/src/api/body_limit.py, worker_python/src/api/ws_server.py, worker_python/main.py]
+        tiers: [api]
+        pruefung:
+          - Im Dashboard Einstellungen speichern, eine Zone ändern und auf /chart das Fenster „Geçmiş“ öffnen; alles wird wie bisher gespeichert.
+        erwartet: Kein Speichern scheitert mit 413.
+
   # ---------------------------------------------------------------------------
   - id: ACC
     titel: Konten
@@ -266,7 +275,7 @@ kategorien:
 
       - id: ACC-02
         titel: Konto anlegen + Validierung
-        beschreibung: Dialog „New MT5 Account“; Pflichtfelder Name, Login, Passwort, Server, MT5-Pfad; Notizen max. 1000 Zeichen; POST /accounts. Gleichzeitige Änderungen an accounts.json (anlegen, ändern, löschen, Benutzer löschen) laufen unter einer gemeinsamen Sperre; eine unlesbare Datei wird nicht überschrieben (1227-A3.63).
+        beschreibung: Dialog „New MT5 Account“; Pflichtfelder Name, Login, Passwort, Server, MT5-Pfad; Notizen max. 1000 Zeichen (Formular und Worker, sonst 422); POST /accounts. Gleichzeitige Änderungen an accounts.json (anlegen, ändern, löschen, Benutzer löschen) laufen unter einer gemeinsamen Sperre; eine unlesbare Datei wird nicht überschrieben (1227-A3.63).
         code: [worker_python/src/api/accounts.py, worker_python/src/api/models.py, frontend_nextjs/src/components/account/components/AccountForm.tsx, frontend_nextjs/src/components/account/hooks/useAccountForm.ts]
         tiers: [api, e2e]
         pruefung:
@@ -466,7 +475,7 @@ kategorien:
 
       - id: USR-06
         titel: Systemrouten nur für Admin
-        beschreibung: GET /system/update/check und POST /system/update (git pull + Neustart) verlangen den Admin-Schlüssel (403 für Benutzer). Verbindungstest (/system/platform) und MT5-Suche (/system/scan-mt5) bleiben für alle offen.
+        beschreibung: GET /system/update/check und POST /system/update (git pull + Neustart) verlangen den Admin-Schlüssel (403 für Benutzer). Verbindungstest (/system/platform), Nachrichten (/news/events) und MT5-Suche (/system/scan-mt5, ohne Pfade) stehen jedem gültigen Schlüssel offen. Ein Test zählt die Routen; jede nennt account_access, require_admin oder get_principal.
         code: [worker_python/src/api/system.py, worker_python/src/api/auth.py]
         tiers: [api]
         pruefung:
@@ -2173,7 +2182,7 @@ kategorien:
 
       - id: ANA-10
         titel: Kalender in Brokerzeit
-        beschreibung: "Zeitraum in Brokertagen (MT5-Zeit): Vorauswahlen (heute, diese Woche ab Montag, dieser/letzter Monat, letzte 7/30/90 Tage, dieses/letztes Jahr, letzte 12 Monate, alles), Kalender und Eingabe als TT.MM.JJ mit Prüfung. „Heute“ ist der Tag auf der Brokeruhr, nicht im Browser; dazu misst GET /market/{id}/clock (nur lesend, für eigene Konten) den Abstand der Brokeruhr zu UTC und merkt ihn sich 10 min; ist MT5 nicht erreichbar, gilt die letzte sichere Messung. Ohne sichere Messung (Markt zu, alter Tick) liefert er keinen Abstand statt eines falschen; die Seite rechnet dann in UTC, fragt jede Minute erneut und zeigt einen nicht abschaltbaren Hinweis (außer /backtest, BKT-38; dort gilt der protokollierte Abstand, `source: log`). Zeiträume sind halb offen, ohne 23:59:59 (src/lib/serverTime.ts, docs/analyse-regeln.md §1). Ein Abstand außerhalb UTC−12…UTC+14 (z. B. aus einem alten Tick bei geschlossenem Markt) gilt als unsicher: Pflicht-Hinweis, kein Abzeichen."
+        beschreibung: "Zeitraum in Brokertagen (MT5-Zeit): Vorauswahlen (heute, diese Woche ab Montag, dieser/letzter Monat, letzte 7/30/90 Tage, dieses/letztes Jahr, letzte 12 Monate, alles), Kalender und Eingabe als TT.MM.JJ mit Prüfung. „Heute“ ist der Tag auf der Brokeruhr, nicht im Browser; dazu misst GET /market/{id}/clock (nur lesend, für eigene Konten) den Abstand der Brokeruhr zu UTC und merkt ihn sich 10 min; ist MT5 nicht erreichbar, gilt die letzte sichere Messung. Die Messung gilt je Konto und Server: nach einem Serverwechsel misst der Worker neu. Ohne sichere Messung (Markt zu, alter Tick) liefert er keinen Abstand statt eines falschen; die Seite rechnet dann in UTC, fragt jede Minute erneut und zeigt einen nicht abschaltbaren Hinweis (außer /backtest, BKT-38; dort gilt der protokollierte Abstand, `source: log`). Zeiträume sind halb offen, ohne 23:59:59 (src/lib/serverTime.ts, docs/analyse-regeln.md §1). Ein Abstand außerhalb UTC−12…UTC+14 (z. B. aus einem alten Tick bei geschlossenem Markt) gilt als unsicher: Pflicht-Hinweis, kein Abzeichen."
         code: [frontend_nextjs/src/lib/serverTime.ts, frontend_nextjs/src/components/analysis/DateRangePicker.tsx, frontend_nextjs/src/components/analysis/BrokerClockNotice.tsx, frontend_nextjs/src/hooks/useBrokerClock.ts, worker_python/src/api/market.py, worker_python/src/utils/mt5_market.py]
         tiers: [api, e2e]
         pruefung:

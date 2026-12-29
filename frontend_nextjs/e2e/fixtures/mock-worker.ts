@@ -83,10 +83,21 @@ const CORS_HEADERS = {
   'access-control-allow-methods': 'GET,POST,PUT,DELETE,OPTIONS',
 };
 
-/** Wie helpers._public_account: Passwort nie herausgeben, nur ob eines gespeichert ist. */
-function publicAccount(account: StoredAccount) {
+/** Wie system.terminal_name (SYS-04): Benutzer sehen statt des Pfads den Ordner des Terminals. */
+function terminalName(path: string): string {
+  const suffix = new Map([['c:/program files', ''], ['c:/program files (x86)', ' (x86)'], ['c:', ' (C:)']]);
+  const parts = path.trim().split('/');
+  const folder = parts.at(-2);
+  const end = suffix.get(parts.slice(0, -2).join('/').toLowerCase());
+  if (!path.trim()) return '';
+  return folder && end !== undefined ? folder + end : 'MT5 #00000000';
+}
+
+/** Wie accounts._shown_account: Passwort nie herausgeben, nur ob eines gespeichert ist; den Terminalpfad nur dem Admin. */
+function publicAccount(account: StoredAccount, admin: boolean) {
   const copy: StoredAccount = { ...account };
   delete copy.password;
+  if (!admin) copy.mt5_path = terminalName(String(account.mt5_path ?? ''));
   return { ...copy, has_password: Boolean(account.password) };
 }
 
@@ -1261,7 +1272,7 @@ export class MockWorker {
     // --------------------------------------------------------------- Konten
     if (path === '/accounts' && method === 'GET') {
       const visible = admin ? s.accounts : s.accounts.filter((a) => a.owner === principal.id);
-      return ok({ accounts: visible.map((a) => ({ ...publicAccount(a), bot_running: Boolean(s.botRunning[String(a.id)]) })) });
+      return ok({ accounts: visible.map((a) => ({ ...publicAccount(a, admin), bot_running: Boolean(s.botRunning[String(a.id)]) })) });
     }
     if (path === '/accounts' && method === 'POST') {
       // Kopie: `calls` hält den Body des Aufrufs, den der Test später prüft (unverändert, wie ihn der Browser sandte)
@@ -1269,11 +1280,17 @@ export class MockWorker {
       if (!account.password) return { status: 422, body: { detail: 'Password is required' } };
       const existing = s.accounts.find((a) => String(a.id) === String(account.id));
       // Wie accounts.py: Details zum Konto nur, wenn der Aufrufer es sehen darf
-      if (existing) return admin || existing.owner === principal.id ? this.duplicate(existing) : this.hiddenDuplicate(existing);
+      if (existing) return admin || existing.owner === principal.id ? this.duplicate(existing, admin) : this.hiddenDuplicate(existing);
       // Benutzer: Besitzer ist immer man selbst; Admin: aus dem Formular (leer = ohne Besitzer)
       account.owner = admin ? account.owner || null : principal.id;
+      if (!admin) {
+        // Wie accounts._allowed_mt5_path: der Benutzer schickt den Namen, gespeichert wird der Pfad
+        const found = s.mt5Paths.find((p) => terminalName(p) === account.mt5_path);
+        if (!found) return { status: 422, body: { detail: 'mt5_path must be an installed MT5 terminal (see scan-mt5)' } };
+        account.mt5_path = found;
+      }
       s.accounts.push(account);
-      return { status: 201, body: { status: 'created', account: publicAccount(account) } };
+      return { status: 201, body: { status: 'created', account: publicAccount(account, admin) } };
     }
     if (seg[0] === 'accounts' && seg.length === 2) {
       const idx = s.accounts.findIndex((a) => String(a.id) === seg[1]);
@@ -1285,13 +1302,17 @@ export class MockWorker {
       if (method === 'PUT') {
         const update = body as unknown as StoredAccount;
         const clash = s.accounts.find((a, i) => i !== idx && String(a.id) === String(update.id));
-        if (clash) return this.duplicate(clash);
+        if (clash) return this.duplicate(clash, admin);
         // Leeres Passwort = gespeichertes behalten (PR #15)
         const password = update.password || s.accounts[idx].password;
         // Besitzer bleibt; nur der Admin ändert ihn (und nur, wenn das Formular ihn mitsendet)
         const owner = admin && 'owner' in update ? update.owner || null : s.accounts[idx].owner;
-        s.accounts[idx] = { ...update, password, owner };
-        return ok({ status: 'updated', account: publicAccount(s.accounts[idx]) });
+        const mt5_path = admin
+          ? update.mt5_path
+          : [s.accounts[idx].mt5_path, ...s.mt5Paths].find((p) => terminalName(p) === update.mt5_path);
+        if (mt5_path === undefined) return { status: 422, body: { detail: 'mt5_path must be an installed MT5 terminal (see scan-mt5)' } };
+        s.accounts[idx] = { ...update, mt5_path, password, owner };
+        return ok({ status: 'updated', account: publicAccount(s.accounts[idx], admin) });
       }
       if (method === 'DELETE') {
         s.accounts.splice(idx, 1);
@@ -1624,7 +1645,8 @@ export class MockWorker {
       return ok({ platform: s.platform, is_windows: s.platform === 'win32' });
     }
     if (path === '/system/scan-mt5' && method === 'GET') {
-      return ok({ paths: s.platform === 'win32' ? s.mt5Paths : [], platform: s.platform });
+      const paths = s.platform === 'win32' ? s.mt5Paths : [];
+      return ok({ paths: admin ? paths : paths.map(terminalName), platform: s.platform });
     }
     if (path === '/system/update/check' && method === 'GET') {
       if (!admin) return forbidden;
@@ -1667,7 +1689,7 @@ export class MockWorker {
     return { status: 409, body: { detail: `Account '${existing.id}' already exists` } };
   }
 
-  private duplicate(existing: StoredAccount): Reply {
+  private duplicate(existing: StoredAccount, admin: boolean): Reply {
     return {
       status: 409,
       body: {
@@ -1677,7 +1699,7 @@ export class MockWorker {
           status: 409,
           code: 'DUPLICATE_ACCOUNT',
           detail: `Account '${existing.id}' already exists`,
-          existing_account: publicAccount(existing),
+          existing_account: publicAccount(existing, admin),
         },
       },
     };
