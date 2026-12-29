@@ -149,9 +149,9 @@
   },
   "ACC-15": {
     "e2e": {
-      "datum": "2026-12-27",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 29
+      "tests": 2
     }
   },
   "ACC-16": {
@@ -1736,6 +1736,18 @@
       "tests": 16
     }
   },
+  "FRM-92": {
+    "api": {
+      "datum": "2026-12-29",
+      "status": "passed",
+      "tests": 3
+    },
+    "unit": {
+      "datum": "2026-12-29",
+      "status": "passed",
+      "tests": 10
+    }
+  },
   "LOG-01": {
     "api": {
       "datum": "2026-11-15",
@@ -2426,9 +2438,9 @@
   },
   "UI-39": {
     "e2e": {
-      "datum": "2026-12-27",
-      "status": "passed",
-      "tests": 2
+      "datum": "2026-12-29",
+      "status": "failed",
+      "tests": 178
     }
   },
   "UI-41": {
