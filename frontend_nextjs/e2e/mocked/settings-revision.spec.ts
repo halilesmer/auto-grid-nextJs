@@ -40,12 +40,14 @@ test.describe('SET-08 Ayar sürümü', () => {
     await dashboard.zoneField(msg('zone.field.maxPrice')).fill('96');
     await dashboard.zone().getByTestId('zone-save').click();
     await expect.poll(() => worker.zonesOf(DEMO_ID)[0].max_price).toBe(96);
-    // die Karte schließt nach dem Setup-Speichern
+    // die Karte schließt erst mit der Antwort: sonst sieht openSetup das alte, noch offene Formular
+    await expect(dashboard.zone().getByTestId('zone-edit')).toBeVisible();
     await openSetup(dashboard.zone());
     await dashboard.zoneField(msg('zone.field.maxPrice')).fill('97');
     await dashboard.saveAll.click();
     await expect.poll(() => worker.zonesOf(DEMO_ID)[0].max_price).toBe(97);
-    // die Karte schließt nach dem Setup-Speichern
+    // die Karte schließt erst mit der Antwort: sonst sieht openSetup das alte, noch offene Formular
+    await expect(dashboard.zone().getByTestId('zone-edit')).toBeVisible();
     await openSetup(dashboard.zone());
     await dashboard.zoneField(msg('zone.field.maxPrice')).fill('98');
     await dashboard.saveAll.click();
@@ -61,7 +63,8 @@ test.describe('SET-08 Ayar sürümü', () => {
     await dashboard.zone().getByTestId('zone-save').click();
     await expect.poll(() => worker.zonesOf(DEMO_ID)[0].max_price).toBe(96);
 
-    // die Karte schließt nach dem Setup-Speichern
+    // die Karte schließt erst mit der Antwort: sonst sieht openSetup das alte, noch offene Formular
+    await expect(dashboard.zone().getByTestId('zone-edit')).toBeVisible();
     await openSetup(dashboard.zone());
     await dashboard.zoneField(msg('zone.field.maxPrice')).fill('97');
     await dashboard.saveAll.click();

@@ -58,6 +58,10 @@ test('scanPlan / scanForms: nur veraltete Formationen, solange die übrigen kein
   expect(bumped).toEqual({ from: fallback, stale: ['GAR'], freshTo: last });
   expect(scanForms(bumped, HISTORY_FORMS, last)).toEqual(['GAR']);
   expect(scanForms(bumped, HISTORY_FORMS, last + 900)).toEqual([...HISTORY_FORMS]);
+  // die aktuellen Kursoren sind älter als 10 Tage (Produkt lange nicht gesucht): alle ab ihrem Stand, sonst lehnt der Worker die Lücke ab (409)
+  const idle = fallback - 5 * 86400;
+  const old = scanPlan([...all.filter((c) => c.form !== 'GAR').map((c) => ({ ...c, scanned_to: idle })), cur('GAR', idle, RULE_VERSION.GAR - 1)], 'EURUSD', HISTORY_FORMS, now);
+  expect(old).toEqual({ from: idle, stale: ['GAR'], freshTo: idle });
   // ein Produkt ohne Kursor: alle veraltet
   const none = scanPlan(all, 'GBPUSD', HISTORY_FORMS, now);
   expect(none).toEqual({ from: fallback, stale: [...HISTORY_FORMS], freshTo: null });

@@ -22,7 +22,7 @@ import { named } from '../fixtures/formation-trend';
 import { readFileSync } from 'node:fs';
 import type { Candidate, FormationBar } from '../../src/lib/formation/types';
 import { layoutDrawings } from '../../src/lib/formation/drawingLayout';
-import { H1, H4, barsOf, plain, type Row } from '../fixtures/formation-rows';
+import { H1, H4, barsOf, mirror, plain, type Row } from '../fixtures/formation-rows';
 import { FIXTURE_TREND } from '../fixtures/formation-trend';
 
 const t75 = (name: string, fn: () => void) => test(name, { tag: '@FRM-75' }, fn);
@@ -117,6 +117,57 @@ t75('Zweiter Einstieg: erreicht ein Docht das Ziel oder den Not-SL vor dem Engul
   const wick = h1Rows();
   wick[165] = [99.5, 99.6, 96.5, 99.5];
   expect(openEntry(envAt(ctxOf(h4Rows(), wick), AFTER), 'H4', 'buy', DIRECT)).toEqual({ open: false, block: { by: 'crv', endIdx: 41, idx: K, tf: 'H1' } });
+});
+
+t75('1227-A3.47: ein Ziel, das der Preis in der Einstiegskerze vor der Berührung erreicht hat, schließt das Fenster nicht; nach der Berührung schließt es', () => {
+  const entered = { open: true, entry: 99.15, stop: 98.4, idx: 42, by: 'touch', reversal: { tf: 'H1', time: 169 * H1 } };
+  const closed = { open: false, block: { by: 'crv', endIdx: K, idx: K, tf: 'H1' } };
+  const open = (rows: Row[], d: DirectEntry = DIRECT, side: 'buy' | 'sell' = 'buy', h4 = h4Rows()) => openEntry(envAt(ctxOf(h4, rows), AFTER), 'H4', side, d);
+  // H1 160 (erste der Einstiegskerze): Hoch am Ziel, Tief noch über dem Einstieg; H1 161 berührt den Einstieg
+  const before = h1Rows();
+  before[160] = [101, 102.1, 100.4, 100.5];
+  expect(open(before)).toEqual(entered);
+  // dieselbe Kerze am Ende der Einstiegskerze: der Einstieg (H1 160) liegt davor, das Ziel zählt
+  const after = h1Rows();
+  after[163] = [99.5, 102.1, 99.4, 99.5];
+  expect(open(after)).toEqual(closed);
+  // Ziel und Einstieg in derselben H1-Kerze: die Reihenfolge ist offen, das Fenster bleibt offen
+  const both = h1Rows();
+  both[160] = [101, 102.1, 99.4, 99.5];
+  expect(open(both)).toEqual(entered);
+  // … außer sie ist sicher: die Kerze öffnet schon am Einstieg oder schließt am Ziel
+  const opensAt = h1Rows();
+  opensAt[160] = [99.8, 102.1, 99.4, 99.5];
+  expect(open(opensAt)).toEqual(closed);
+  // die Eröffnung ist Bid, der Kauf füllt am Ask: mit Spread 0,3 liegt der Ask zur Eröffnung (100,1) noch über dem Einstieg, die Reihenfolge bleibt offen
+  const askAbove = ctxOf(h4Rows(), opensAt);
+  const h1 = askAbove.view('H1', AFTER)!.bars;
+  h1[160].bidLow = h1[160].low;
+  h1[160].askLow = h1[160].low + 0.3;
+  expect(openEntry(envAt(askAbove, AFTER), 'H4', 'buy', DIRECT)).toEqual(entered);
+  const closesAt = h1Rows();
+  closesAt[160] = [101, 102.2, 99.4, 102.1];
+  expect(open(closesAt)).toEqual(closed);
+  // fehlt der tieferen Zeiteinheit die Kerze mit der Berührung, schließt die Einstiegskerze das Fenster nicht
+  const noTouch = h1Rows();
+  noTouch[160] = [101, 102.1, 100.4, 100.5];
+  for (const i of [161, 162, 163]) noTouch[i] = plain(100.5, 100.5);
+  expect(open(noTouch)).toEqual(entered);
+  // Verkauf: Spiegelbild
+  expect(open(mirror(before), { ...DIRECT, entry: 100, stop: 103, tp1: 98 }, 'sell', mirror(h4Rows()))).toEqual({ ...entered, entry: 100.85, stop: 101.6 });
+});
+
+t75('1227-A3.47: ein gemerkter Stand (dieselbe Reihe, wachsende Ansicht) gibt dasselbe Ergebnis wie eine neue Suche', () => {
+  const rows = h1Rows();
+  rows[160] = [101, 102.1, 100.4, 100.5];
+  rows[162] = [99.5, 102.1, 99.4, 99.5];
+  const one = ctxOf(h4Rows(), rows);
+  for (const t of [164, 165, 168, 172, 200]) {
+    const got = openEntry(envAt(one, t * H1), 'H4', 'buy', DIRECT);
+    expect(got, `H1 ${t}`).toEqual(openEntry(envAt(ctxOf(h4Rows(), rows), t * H1), 'H4', 'buy', DIRECT));
+    // das Ziel in H1 162 liegt nach der Berührung in H1 161
+    expect(got).toEqual({ open: false, block: { by: 'crv', endIdx: K, idx: K, tf: 'H1' } });
+  }
 });
 
 t75('Sperre durch eine Regel (veto, 1216-A14.1.2): auch bei CRV über 1 kein direkter Einstieg, die Umkehrkerze der tieferen ZE öffnet; ohne sie wartet die Basis; ohne veto öffnet der direkte Einstieg', () => {

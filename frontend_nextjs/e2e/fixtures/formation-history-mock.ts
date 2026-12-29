@@ -103,8 +103,10 @@ export function handleFormationHistory(
         const next = { symbol, form, rule_version: version, scanned_from, scanned_to: complete_to, partial_from: partial };
         if (i >= 0) set.cursors[i] = next; else set.cursors.push(next);
       } else if (version === c.rule_version) {
-        const stillOpen = c.partial_from !== null && c.partial_from >= complete_to ? c.partial_from : null;
-        c.partial_from = partial === null ? stillOpen : Math.min(c.partial_from ?? partial, partial);
+        // wie der Worker: die Marke fällt nur, wenn EINE Schreibung sie und das gespeicherte Ende lückenlos abdeckt (1229-A1.1)
+        const closes = c.partial_from !== null && scanned_from <= c.partial_from && c.partial_from < complete_to && complete_to >= c.scanned_to;
+        const marks = [closes ? null : c.partial_from, partial].filter(num);
+        c.partial_from = marks.length > 0 ? Math.min(...marks) : null;
         c.scanned_from = Math.min(c.scanned_from, scanned_from);
         c.scanned_to = Math.max(c.scanned_to, complete_to);
       }

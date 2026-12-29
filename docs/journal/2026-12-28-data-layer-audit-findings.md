@@ -55,7 +55,7 @@ Measurement of the space return on the Mac (test database, 41,399 free pages, 16
 - [ ] The answer of a real terminal while it loads the history is not verified (empty list, part of a list).
 - [ ] `_fetch_live_orders` has the same pattern as finding 23 for pending orders (read, not run).
 - [ ] The browser does not scan the gap of a backward scan again. It starts from `scanned_from` and goes back.
-- [ ] The fake workers of the frontend tests (`e2e/fixtures/formation-history-mock.ts`, `backtest-backward-scan-lib.spec.ts`) still use the old `partial_from` rule. This PR does not change frontend files.
+- [x] The fake workers of the frontend tests (`e2e/fixtures/formation-history-mock.ts`, `backtest-backward-scan-lib.spec.ts`) still use the old `partial_from` rule. This PR does not change frontend files. Done on 2026-12-29 (`2026-12-29-formation-entry-close-and-history-gap.md`); the browser now also scans a marked gap again.
 - [ ] Finding 59 (ticks of the last second of a piece) needs a real terminal and is not changed.
 - [ ] The duration of the space return on the VPS disk is not known.
 
