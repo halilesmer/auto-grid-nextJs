@@ -78,9 +78,11 @@ UI_CLEAR = {"clear_on_exit": True, "clear_exit_side": "SELL (Aşağı)", "clear_
 def scenarios() -> dict[str, dict]:
     s = {}
 
-    def add(name, description, zones, ticks, history=None, symbol=None):
+    def add(name, description, zones, ticks, history=None, symbol=None, closed=None):
         s[name] = {"name": name, "description": description, "symbol": {**SYMBOL, **(symbol or {})},
                    "start": START, "zones": zones, "history": history or {}, "ticks": ticks}
+        if closed:
+            s[name]["closed"] = closed
 
     add("grid_buy", "BUY-Grid, Kurs pendelt: Füllungen, TP, Nachziehen des Grids",
         [make_zone(id="z1", order_type="BUY")], walk(OSC, seed=1))
@@ -146,6 +148,11 @@ def scenarios() -> dict[str, dict]:
         [make_zone(id="z1", order_type="BOTH", min_price=96.5, max_price=98.0, clear_on_exit=True,
                    clear_scope="Tüm İşlemler", clear_exit_side="SELL (Aşağı)")],
         walk([97.0, 96.8, 96.2, 96.9], seed=12))
+    add("exit_close_retry_closed", "Ausstieg nach unten bei geschlossener Handelsseite (10018): das Schließen wird alle 60 s "
+        "neu versucht (ENG-10) und gelingt nach der Öffnung, auch wenn der Kurs schon wieder in der Zone ist",
+        [make_zone(id="z1", order_type="BOTH", min_price=96.5, max_price=98.0, take_profit=1.0, clear_on_exit=True,
+                   clear_scope="Tüm İşlemler", clear_exit_side="Farketmez")],
+        walk([97.0, 96.8, 96.2, 96.9], seed=12), closed=[[125, 260]])
     add("exit_candle_close", "Ausstieg erst bei Schlusskurs der M1-Kerze außerhalb",
         [make_zone(id="z1", order_type="BUY", min_price=96.0, max_price=97.5, clear_on_exit=True,
                    exit_condition="Mum Kapanışı", exit_timeframe="M1")],

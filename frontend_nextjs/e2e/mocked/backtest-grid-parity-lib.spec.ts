@@ -52,9 +52,9 @@ function kindsInTick(events: SimEvent[], i: number, ev: string): unknown[] {
 }
 
 test.describe('BKT-02 Bot-Nachbau Grid', () => {
-  test('Genau die 27 Grid-, Ausstiegs- und Sofort-Einstieg-Szenarien', { tag: '@BKT-02' }, () => {
+  test('Genau die 28 Grid-, Ausstiegs- und Sofort-Einstieg-Szenarien', { tag: '@BKT-02' }, () => {
     // Ein neues Szenario in make_scenarios.py fällt hier auf und braucht eine bewusste Entscheidung
-    expect(GRID_SCENARIOS).toHaveLength(27);
+    expect(GRID_SCENARIOS).toHaveLength(28);
     expect(GRID_SCENARIOS.every((n) => /^(grid_|exit_|instant_)/.test(n))).toBe(true);
   });
 
@@ -94,6 +94,21 @@ test.describe('BKT-02 Bot-Nachbau Grid', () => {
     const k = exitTick(golden);
     expect(kindsInTick(golden, k, 'close')).toEqual(Array(8).fill('SELL'));
     expect(golden.some((e) => e.ev === 'exit' && e.type === 'BUY' && e.i > k)).toBe(true);
+  });
+
+  test('Ausstieg bei geschlossener Handelsseite: kein Schließen im Ausstiegs-Tick, der erste Versuch nach der Öffnung schließt alles', { tag: '@BKT-02' }, () => {
+    const golden = loadGolden('exit_close_retry_closed');
+    const { closed, ticks } = loadScenario('exit_close_retry_closed');
+    const [from, to] = closed![0];
+    const k = exitTick(golden);
+    expect(ticks[k][0]).toBeGreaterThanOrEqual(from);
+    expect(ticks[k][0]).toBeLessThan(to);
+    expect(golden.some((e) => e.t >= from && e.t < to && e.ev !== 'active')).toBe(false);
+    const closes = golden.filter((e) => e.ev === 'close');
+    expect(closes.length).toBeGreaterThan(0);
+    // 60 s nach jeder Ablehnung: der erste Versuch nach der Öffnung
+    const expected = ticks[k][0] + 60 * Math.ceil((to - ticks[k][0]) / 60);
+    expect([...new Set(closes.map((e) => e.t))]).toEqual([expected]);
   });
 
   test('Stops Level: TP der Order verschoben, die Order bleibt stehen (keine Order-Flut)', { tag: '@BKT-02' }, () => {

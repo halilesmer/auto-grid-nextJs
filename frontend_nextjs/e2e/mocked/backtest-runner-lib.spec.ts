@@ -19,6 +19,7 @@ import {
   ORDER_TYPE_SELL,
 } from '../../src/lib/backtest/engine/types';
 import type { RunRequest, WorkerMessage } from '../../src/lib/backtest/protocol';
+import { pyRound } from '../../src/lib/backtest/engine/pyRound';
 import { RunError, RunLog, RUN_LOG_MAX_LINES } from '../../src/lib/backtest/runContext';
 import { DEFAULT_RUN_SETTINGS } from '../../src/lib/backtest/runSettings';
 import { spreadHistoryNote } from '../../src/lib/backtest/spreadHistoryNote';
@@ -213,6 +214,80 @@ test.describe('Zonengrenze im Wegstück', () => {
     const exited = result.log.lines.find((l) => l.code === 'zone.exited');
     expect(exited).toBeDefined();
     expect((exited?.time ?? 0) - (T1 + 60)).toBeCloseTo(49.3633, 3);
+  });
+});
+
+/**
+ * 1227-A3.29: der Bot schließt an der ersten Quote außerhalb der Zone, nicht am Ende des Wegstücks. Die Grenze selbst
+ * gehört zur Zone (min ≤ Mittelkurs ≤ max), der Mittelkurs ist (Bid + Ask) ÷ 2. Position 2650 (Sofort-Einstieg), dann ein
+ * Wegstück über die Grenze hinaus. `first` = erster Bid außerhalb, von Hand gerechnet.
+ */
+test.describe('Zonenausstieg an der Grenze (gerade und ungerade Spreads)', () => {
+  const base = { ...ZONE, clear_on_exit: true, clear_scope: 'Tüm İşlemler', instant_entry: true, levels_below: 0, levels_above: 0, take_profit: 500 };
+  const exitPriceOf = (spread: number, target: number, zone: Record<string, unknown> = {}) => {
+    const rates = candles([[T1, 2650, 2650, 2650, 2650, spread], [T1 + 60, 2650, Math.max(2650, target), Math.min(2650, target), target, spread]]);
+    const result = run(rates, { zone: { ...base, ...zone }, commissionPerLot: 0, spread: { mode: 'fixed', points: spread } });
+    expect(result.trades).toHaveLength(1);
+    return result.trades[0].exitPrice;
+  };
+
+  // Untergrenze 2600: außerhalb, sobald Bid + Spread ÷ 2 < 2600
+  for (const [spread, first] of [[0, 2599.99], [1, 2599.99], [2, 2599.98], [19, 2599.9], [20, 2599.89], [21, 2599.89], [22, 2599.88]] as const) {
+    test(`Untergrenze, Spread ${spread} Punkte: Schließen bei Bid ${first}`, { tag: '@BKT-04' }, () => {
+      expect(exitPriceOf(spread, 2560)).toBe(first);
+    });
+  }
+
+  // Obergrenze 2700: außerhalb, sobald Bid + Spread ÷ 2 > 2700
+  for (const [spread, first] of [[0, 2700.01], [1, 2700], [2, 2700], [19, 2699.91], [20, 2699.91], [21, 2699.9], [22, 2699.9]] as const) {
+    test(`Obergrenze, Spread ${spread} Punkte: Schließen bei Bid ${first}`, { tag: '@BKT-04' }, () => {
+      expect(exitPriceOf(spread, 2740)).toBe(first);
+    });
+  }
+
+  test('Grenze zwischen zwei Kursen (2600,005): erster Bid mit Mittelkurs darunter', { tag: '@BKT-04' }, () => {
+    expect(exitPriceOf(20, 2560, { min_price: 2600.005 })).toBe(2599.9);
+    expect(exitPriceOf(21, 2560, { min_price: 2600.005 })).toBe(2599.89);
+  });
+
+  test('Fünf Nachkommastellen: der Bot rundet den Mittelkurs auf 5 Stellen, der Ausstieg folgt dieser Rundung', { tag: '@BKT-04' }, () => {
+    const eur = { name: 'EURUSD', digits: 5, point: 0.00001, trade_tick_size: 0.00001, trade_contract_size: 100_000, trade_calc_mode: 0 };
+    for (const spread of [6, 7, 8, 9]) {
+      const rates = { ...candles([[T1, 1.105, 1.105, 1.105, 1.105, spread], [T1 + 60, 1.105, 1.105, 1.095, 1.095, spread]]), digits: 5, point: 0.00001 };
+      const zone = { ...base, symbol: 'EURUSD', min_price: 1.1, max_price: 1.2, grid_step: 0.001, sell_grid_step: 0.001, take_profit: 0.05 };
+      const result = run(rates, { zone, snapshot: snapshot(eur), commissionPerLot: 0 });
+      const exit = result.trades[0].exitPrice;
+      const mid = (bid: number) => pyRound((bid + pyRound(bid + spread * 0.00001, 5)) / 2, 5);
+      expect(mid(exit), `Spread ${spread}: Bid ${exit}`).toBeLessThan(1.1);
+      expect(mid(pyRound(exit + 0.00001, 5)), `Spread ${spread}: ein Punkt darüber`).toBeGreaterThanOrEqual(1.1);
+    }
+  });
+
+  test('Eintritt von unten: die Grenze gehört zur Zone, der Bot wird dort geweckt (Spread 20 → Bid 2599,90)', { tag: '@BKT-04' }, () => {
+    for (const [spread, bid] of [[20, 2599.9], [21, 2599.9], [22, 2599.89]]) {
+      const rates = candles([[T1, 2598, 2598, 2598, 2598, spread], [T1 + 60, 2598, 2610, 2598, 2610, spread]]);
+      const result = run(rates, { zone: { ...base, order_type: 'SELL', sell_take_profit: 500 }, commissionPerLot: 0, model: { ...MODEL, closeAtEnd: true } });
+      expect(result.trades[0].entryPrice, `Spread ${spread}`).toBe(bid);
+    }
+  });
+
+  test('Echte Ask-Grenzen der Minute (Spread „tick“): der Ausstieg folgt dem Ask, den der Bot sieht', { tag: '@BKT-22' }, () => {
+    /**
+     * Minutenmittel 20 Punkte, Ask-Tief der Minute 2560,60 bei Bid-Tief 2560: Bid + 0,20 gilt bis zur Grenze, also wie oben.
+     * Zweiter Fall: Ask-Tief 2600,50. Bei Bid 2599,50 ist der Mittelkurs (2599,50 + 2600,50) ÷ 2 = 2600,00, also noch in der
+     * Zone; der erste Bid außerhalb ist 2599,49 (ohne Ask-Grenze wäre es 2599,89).
+     */
+    const exit = (askLow: number) => {
+      const rates = {
+        ...candles([[T1, 2650, 2650, 2650, 2650, 20], [T1 + 60, 2650, 2650, 2560, 2560, 20]], [20, 20]),
+        ahi: Float64Array.from([2650.2, 2650.2]),
+        alo: Float64Array.from([2650.2, askLow]),
+        g: Float64Array.from([1, 1]),
+      };
+      return run(rates, { zone: base, commissionPerLot: 0, spread: { mode: 'tick', points: 0 } }).trades[0].exitPrice;
+    };
+    expect(exit(2560.6)).toBe(2599.89);
+    expect(exit(2600.5)).toBe(2599.49);
   });
 });
 

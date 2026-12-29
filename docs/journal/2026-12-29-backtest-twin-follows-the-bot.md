@@ -1,0 +1,39 @@
+---
+date: 2026-12-29
+author: Claude
+type: fix
+status: open
+pr: []
+features: [BKT-01, BKT-02, BKT-04, BKT-11, BKT-21, BKT-22, BKT-28]
+areas: [frontend, worker, tests]
+---
+
+# The backtest twin follows the bot in five cases
+
+## Request
+Repair findings 16, 28, 29, 64 and 65 of the software audit (`2026-12-27-software-audit-two-passes.md`). The bot engine is the reference and does not change.
+
+## Cause
+| Finding | Cause |
+|---|---|
+| 16: a preset with the default settings gets HTTP 422 | The worker model had its own list of choices. The list did not know `spreadMode: "tick"` (default since BKT-19) and had no field `conversionRate` (BKT-28) |
+| 28: a zone exit while the trade session is closed leaves the positions open, and the log says "closed" | PR 486 added the retry of refused closes only to the bot. The twin ignored the result of the close order and counted each try as a success |
+| 29: the exit at a zone border comes at the end of the candle | The run calculated the wake prices with its own formula (border minus half the spread). The bot compares the rounded mid price, and the border is a part of the zone. With an even spread, the lower wake price gave a mid price that is equal to the border: the bot ran, saw "in the zone", and slept until the next waypoint. The formula also did not know the real Ask limits of the minute (BKT-22) |
+| 64: the equity jumps when a position closes | The open profit used the tick value of today. The closed profit used the rate at the close (BKT-28) |
+| 65: a bot turn sees a price between two points | A pause after retcode 10018 ends in the middle of a path segment. The run interpolated the price and did not round it |
+
+## Solution
+| Finding | Change |
+|---|---|
+| 16 | The frontend type is the source: `RUN_SETTING_CHOICES` in `runSettings.ts`, and `tsc` compares it with the type. The worker accepts these values. An API test compares the two lists, the field names and the default values |
+| 28 | `engine/orderManager.ts` has `closeZonePositions` and `retryExitCloses` as in `grid_order_manager.py`: 60 s after 10018, 10 s after a different refusal, independent of the price, until all is closed or the zone is not `AUTO_CLEAR`. `runner.ts` wakes the bot at the end of the pause. Two new log lines: `zone.exitCloseFailed` and `zone.exitClosedLater` |
+| 29 | `wakeLevels` finds the last bid before the change and the first bid after it with a binary search. The test for "in the zone" is the function of the bot twin, with the Ask price of the broker (`PathBroker.askAt`) |
+| 64 | `PathBroker.floating` uses the same rate as the close. A missing rate counts as a fallback only for bookings |
+| 65 | The price is rounded to a full point, in the direction of the segment start. Thus no mark that the price did not reach counts as reached |
+
+New parity scenario `exit_close_retry_closed`: the Python bot leaves a zone while the session is closed. `runner.py` has a new key `closed` with the time windows.
+
+## Why
+- 29: a corrected formula would repair only this example. The rules for the border, the rounding, the price grid and the Ask limits are in the bot and in the broker. The run now asks them.
+- 64: the bot reads `position.profit` (loss limit of the next fractal order). Thus the twin now decides with the rate of that moment, as MT5 does.
+

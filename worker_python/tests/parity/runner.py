@@ -7,6 +7,8 @@ Szenario (tests/parity/scenarios/*.json, von make_scenarios.py erzeugt):
     start    Startzeit in MT5-Sekunden (= simulierte Uhr)
     history  {"H4": [Kerzen …]} abgeschlossene Kerzen vor dem Start (optional)
     ticks    [[Sekunden ab Start, Bid], …]; Ask = Bid + spread_points × point
+    closed   [[von, bis), …] Sekunden ab Start mit geschlossener Handelsseite (optional): der Broker lehnt jede
+             Anfrage mit 10018 ab und löst nichts aus
 
 Ablauf je Tick (docs/analyse-regeln.md §5: erst der Markt, dann der Bot):
     1. Uhr auf start + dt, Kurs setzen → der Broker füllt Pending Orders und löst TP/SL aus
@@ -34,7 +36,7 @@ from pathlib import Path
 
 from src.core import clock
 from src.core.state import state
-from tests.fakes.fake_mt5 import FakeMT5
+from tests.fakes.fake_mt5 import FakeMT5, Result
 from tests.helpers import EngineHarness
 
 ROOT = Path(__file__).resolve().parent
@@ -44,6 +46,7 @@ GOLDEN = ROOT / "golden"
 TF_SECONDS = {"M1": 60, "M5": 300, "M15": 900, "M30": 1800, "H1": 3600, "H4": 14400, "D1": 86400}
 TYPE_NAMES = {0: "BUY", 1: "SELL", 2: "BUY_LIMIT", 3: "SELL_LIMIT", 4: "BUY_STOP", 5: "SELL_STOP"}
 POSITION_NAMES = {0: "BUY", 1: "SELL"}
+RETCODE_MARKET_CLOSED = 10018
 
 
 class TimelineMT5(FakeMT5):
@@ -60,6 +63,18 @@ class TimelineMT5(FakeMT5):
         self.history = {tf: [dict(b) for b in bars] for tf, bars in (scenario.get("history") or {}).items()}
         self.seen: list[tuple[float, float]] = []  # (Zeit, Bid) bisher gelaufener Ticks
         self.tf_by_const = {getattr(self, f"TIMEFRAME_{k}"): k for k in TF_SECONDS}
+        self.closed_windows = [(scenario["start"] + a, scenario["start"] + b) for a, b in scenario.get("closed") or []]
+
+    # ------------------------------------------------------------------ Handelsseite
+    @property
+    def trade_closed(self) -> bool:
+        return any(a <= self.now < b for a, b in self.closed_windows)
+
+    def order_check(self, request):
+        return Result(retcode=RETCODE_MARKET_CLOSED, comment="Market closed") if self.trade_closed else super().order_check(request)
+
+    def order_send(self, request):
+        return Result(retcode=RETCODE_MARKET_CLOSED, comment="Market closed") if self.trade_closed else super().order_send(request)
 
     def ask_for(self, bid: float) -> float:
         info = self.symbols[self.symbol]
@@ -170,6 +185,8 @@ class Recorder:
         """
         m = self.mt5
         m.set_price(m.symbol, bid, m.ask_for(bid), fill=False)
+        if m.trade_closed:
+            return
         tick = m.ticks[m.symbol]
         orders = {o.ticket: o for o in m.orders}
         m._fill_pending(m.symbol)
@@ -213,6 +230,7 @@ def reset_bot_state():
     state.symbol_infos.clear()
     state.filling_mode.clear()
     state.remote_paused = False
+    state.cancel_closed_until.clear()  # state.reset() lässt sie stehen; ein Bot-Start ist ein neuer Prozess
     TradeState.algo_trading_disabled = False
     TradeState.last_error_message = ""
     TradeState.last_order_ticket = 0

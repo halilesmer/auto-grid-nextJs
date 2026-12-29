@@ -18,11 +18,16 @@ export function closedCandleClose(broker: Broker, zone: ZoneDict, symbol: string
   return rates && rates.length > 0 ? rates[0].close : fallback;
 }
 
+/** Grenzen und Kurs, wie der Bot sie vergleicht: auf 5 Stellen gerundet; beide Grenzen gehören zur Zone */
+export function zoneBounds(zone: ZoneDict): { min: number; max: number } {
+  return { min: pyRound(pyFloat(zget(zone, 'min_price', 0)), 5), max: pyRound(pyFloat(zget(zone, 'max_price', 0)), 5) };
+}
+export const boundPrice = (price: number): number => pyRound(price, 5);
+
 function inRange(zone: ZoneDict, price: number): boolean {
-  const zMin = pyRound(pyFloat(zget(zone, 'min_price', 0)), 5);
-  const zMax = pyRound(pyFloat(zget(zone, 'max_price', 0)), 5);
-  const p = pyRound(price, 5);
-  return zMin <= p && p <= zMax;
+  const { min, max } = zoneBounds(zone);
+  const p = boundPrice(price);
+  return min <= p && p <= max;
 }
 
 export function isZoneExited(broker: Broker, zone: ZoneDict, currentAvgPrice: number, symbol: string): boolean {

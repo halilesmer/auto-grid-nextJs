@@ -261,7 +261,7 @@ Ein eigenes Modell, nicht „wie der MT5-Tester“.
   Wege gleich weiter. Deckt das Archiv den Fensterbeginn nicht ab, läuft der Lauf ohne Startzustand (WARN
   `run.startStateMissing`), er wird nicht gesperrt. Ohne `startState` ist das Ergebnis bytegleich wie bisher.
 
-**Musterlösungen (Schritt 4, BKT-01/BKT-09):** `worker_python/tests/parity/` spielt 29 Szenarien
+**Musterlösungen (Schritt 4, BKT-01/BKT-09):** `worker_python/tests/parity/` spielt die Szenarien
 mit dem echten Python-Bot ab (erst der Markt, dann der Bot, simulierte Uhr über `src/core/clock.py`)
 und speichert die Ereignisfolge in `tests/parity/golden/`. Der Nachbau im Browser muss dieselbe
 Folge liefern. Gefüllt wird wie im FakeMT5 zum Orderpreis („Paritätsmodus“); Kosten und Gewinne
