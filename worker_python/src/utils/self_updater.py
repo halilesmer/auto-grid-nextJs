@@ -269,6 +269,18 @@ def _rollback_failed_pull(project_root, old_head, restorable, stashed):
     return ""
 
 
+def _discard_failed_stash_pop(project_root):
+    """stash pop çakıştı (1228-A10.2): çalışma ağacı çekilen commit'in temiz hâline döner, worker çakışma
+    işaretli dosyayla yeniden başlamaz. Değişiklik stash'te kalır (pop başarısızsa git onu silmez);
+    `clean` çalıştırılmaz. Güncelleme başarısız bildirilir; update_pending durduğu için sonraki tur
+    temiz ağaçla yeniden başlatmayı tamamlar. Döner: hata mesajı."""
+    message = "Yerel değişiklikler yeni sürümle çakıştı; stash'te bekliyor: auto-stash-before-pull."
+    reset = _git(["reset", "--hard", "HEAD"], project_root)
+    if reset.returncode != 0:
+        return f"{message} Çalışma ağacı temizlenemedi: {(reset.stderr or reset.stdout).strip()}"
+    return f"{message} Çalışma ağacı çekilen sürüme döndürüldü."
+
+
 REQUIREMENTS_REL = "worker_python/requirements.txt"
 
 
@@ -483,7 +495,11 @@ def _pull_locked(branch):
             # Yerel değişiklikleri geri yükle; çakışırsa stash korunur, akış bozulmaz.
             # Pop yarıda kesilirse değişikliğin nerede olduğu belli değil: reset onu silebilirdi
             restorable = False
-            _git(["stash", "pop"], project_root)
+            if _git(["stash", "pop"], project_root).returncode != 0:
+                note = _discard_failed_stash_pop(project_root)
+                # Paketler yine kurulur: worker başka yoldan yeniden başlarsa yeni kod eksik paketle çökmesin
+                _, pip_message = _install_requirements_if_changed(project_root, requirements_base)
+                return False, " ".join(m for m in (note, pip_message) if m)
 
         pip_ok, pip_message = _install_requirements_if_changed(project_root, requirements_base)
         if pip_ok:
@@ -527,6 +543,18 @@ def schedule_restart(delay: float = RESTART_DELAY_SEC) -> bool:
     timer.daemon = True
     timer.start()
     return True
+
+
+def lock_updates_for_restart() -> bool:
+    """Yeniden başlatmadan önce güncelleme kilidini alır: çekme/pip sürüyorsa False (1227-A3.55)."""
+    return _acquire_update_lock()
+
+
+def unlock_updates_after(delay: float) -> None:
+    """Kilidi süreç kapanmadan hemen önce bırakır (kalsaydı bile sahibi ölü kilit geçersizdir)."""
+    timer = threading.Timer(delay, _release_update_lock)
+    timer.daemon = True
+    timer.start()
 
 
 def check_for_updates(branch="main"):

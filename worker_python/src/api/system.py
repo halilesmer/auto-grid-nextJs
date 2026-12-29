@@ -12,10 +12,13 @@ from src.utils import auto_updater
 from src.utils.bot_manager import _current_version, is_bot_running
 from src.utils.paths import get_worker_console_log_path
 from src.utils.self_updater import (
+    RESTART_DELAY_SEC,
     SUPERVISED_ENV,
     check_for_updates,
     execute_git_pull,
+    lock_updates_for_restart,
     schedule_restart,
+    unlock_updates_after,
 )
 
 router = APIRouter(tags=["System"])
@@ -65,18 +68,16 @@ async def check_update(branch: str = Query("main", description="Git branch")):
     try:
         success, data = await asyncio.to_thread(check_for_updates, branch=branch)
         if not success:
-            return {
-                "has_update": False,
-                "local_ver": "v1.0.0",
-                "remote_ver": "v1.0.0",
-                "error": str(data),
-            }
+            # 200 dönerse arayüz hatayı "güncel" sanır (1227-A3.62)
+            raise HTTPException(status_code=503, detail=str(data))
         has_update, local_ver, remote_ver = data
         return {
             "has_update": has_update,
             "local_ver": local_ver,
             "remote_ver": remote_ver,
         }
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -114,7 +115,12 @@ async def worker_status():
 @router.post("/system/restart", dependencies=[Depends(require_admin)])
 async def restart_worker():
     """Worker'ı yeniden başlatır (watchdog .bat 3 sn içinde açar); botlar ayrı süreç, çalışmaya devam eder."""
-    if not schedule_restart():
+    # Kilit çıkışa kadar tutulur: çekme yarıdayken süreç kapanmaz, arada yenisi de başlamaz
+    if not lock_updates_for_restart():
+        raise HTTPException(status_code=409, detail="Güncelleme sürüyor; bitince yeniden deneyin.")
+    restarting = schedule_restart()
+    unlock_updates_after(RESTART_DELAY_SEC - 0.1 if restarting else 0)
+    if not restarting:
         raise HTTPException(
             status_code=409,
             detail="Worker run_uvicorn_watchdog.bat altında çalışmıyor - otomatik yeniden başlatma yok, VPS'te start.bat ile elle başlatın.",

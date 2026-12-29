@@ -58,7 +58,7 @@ def _read_pid_file(account_id: str):
     if not os.path.exists(pid_file):
         return None, None
     try:
-        with open(pid_file, "r") as f:
+        with open(pid_file, "r", encoding="utf-8") as f:
             lines = f.read().split()
         pid = int(lines[0])
         version = lines[1] if len(lines) > 1 else None
@@ -239,7 +239,7 @@ def start_bot_process(account_id: str, engine_name: str = "Auto Grid") -> bool:
 
         # 🌟 YENİ: Sürecin ID'sini (PID) kalıcı olarak diske yaz! (RAM sıfırlansa da ölmez)
         pid_file = get_pid_path(account_id)
-        with open(pid_file, "w") as f:
+        with open(pid_file, "w", encoding="utf-8") as f:
             f.write(f"{process.pid}\n{_current_version()}")
 
         return True

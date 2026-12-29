@@ -41,6 +41,7 @@ START_BACKOFF_SEC = 10  # başarısız başlatmadan sonra bu kadar yeniden denen
 READER_HARD_SEC = 300  # bir iş bundan uzun sürerse okuyucu öldürülür
 START_TIMEOUT_SEC = 30  # alt sürecin bağlanması için (Python + MetaTrader5 import)
 MIN_WAIT_SEC = 0.5
+LATE_RESULT_MAX_SEC = 120  # geç gelen sonuç, iş bu kadardan önce başladıysa yeni isteğe verilmez (1227-A3.31)
 _KEY_ENV = "MT5_READER_KEY"
 _EXTRA_JOBS_ENV = "MT5_READER_EXTRA_JOBS"  # yalnız testler: "modul:fonksiyon,..." ek iş
 
@@ -78,7 +79,7 @@ class Reader:
         self.conn = None
         self.pending_since: float | None = None  # süresi dolan işin başlangıcı
         self.pending_key: tuple | None = None  # süresi dolan iş (aynı iş yeniden sorulursa sonucu verilir)
-        self.late: tuple | None = None  # (anahtar, cevap): süresi dolduktan sonra gelen sonuç
+        self.late: tuple | None = None  # (anahtar, cevap, işin başlangıcı): süresi dolduktan sonra gelen sonuç
         self.failed_at = 0.0
 
     # --- yaşam döngüsü -------------------------------------------------
@@ -185,7 +186,7 @@ class Reader:
                 return True
             if not ready and not self.conn.poll(max(0.0, timeout)):
                 return False
-            self.late = (self.pending_key, self.conn.recv())
+            self.late = (self.pending_key, self.conn.recv(), self.pending_since)
         except (EOFError, OSError):
             self.kill()
             return True
@@ -201,7 +202,8 @@ class Reader:
         if not self._drain(timeout if wait_busy else 0.0):
             raise ReaderTimeout(f"{self.name} hâlâ önceki işte")
         late, self.late = self.late, None
-        if late is not None and late[0] == key:  # aynı iş: geç gelen sonuç boşa gitmez
+        # aynı iş: geç gelen taze sonuç boşa gitmez; eskisi atılır ve iş yeniden koşar
+        if late is not None and late[0] == key and time.monotonic() - late[2] <= LATE_RESULT_MAX_SEC:
             return _unwrap(late[1])
         if not self.alive():
             self.kill()

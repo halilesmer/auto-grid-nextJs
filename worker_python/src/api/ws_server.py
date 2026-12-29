@@ -315,7 +315,7 @@ def report_stream_error(acc_id: str, exc: BaseException) -> None:
 def load_stream_accounts(base_dir: str) -> list[dict]:
     """accounts.json'daki hesaplar (turda bir kez okunur); okunamazsa boş liste."""
     try:
-        with open(os.path.join(base_dir, "configs", "accounts.json"), "r") as f:
+        with open(os.path.join(base_dir, "configs", "accounts.json"), "r", encoding="utf-8") as f:
             accounts = json.load(f)["accounts"]
         return accounts if isinstance(accounts, list) else []
     except Exception:

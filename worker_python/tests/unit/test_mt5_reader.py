@@ -148,3 +148,27 @@ def test_schnellspur_wartet_nicht_auf_den_alten_job(monkeypatch):
         assert pool.readers[0].pending_key == ("sleep", (5, "haengt"))  # der alte Job laeuft weiter
     finally:
         pool.close()
+
+
+@pytest.mark.feature("ANA-04")
+def test_cok_eski_gec_sonuc_yeni_istege_verilmez():
+    class Conn:
+        sent = []
+
+        def poll(self, timeout=0):
+            return True
+
+        def recv(self):
+            return ("ok", "NEU" if self.sent else "ALT")
+
+        def send(self, key):
+            self.sent.append(key)
+
+    reader = mt5_reader.Reader("r")
+    reader.conn = Conn()
+    reader.pending_key = ("rates_chunk", ("X",))
+    reader.pending_since = time.monotonic() - 7200
+    reader.alive = lambda: True
+
+    assert reader.call("rates_chunk", ("X",), 1) == "NEU"
+    assert Conn.sent == [("rates_chunk", ("X",))]

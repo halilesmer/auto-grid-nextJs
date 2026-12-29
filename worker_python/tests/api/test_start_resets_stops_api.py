@@ -197,3 +197,15 @@ def test_settings_saved_after_a_crash_move_the_kept_pause_to_its_zone(client, wo
     client.post(url, json={"settings": {"ZONES": [c]}})
     with open(ui, encoding="utf-8") as f:
         assert json.load(f) == {"0": "PAUSE"}
+
+
+@pytest.mark.feature("BOT-01")
+def test_calisan_botun_oturumuna_dokunulmaz(worker, monkeypatch):
+    """1227-A3.54: bot çalışıyor ve sağlıklıysa /start terminale bağlanmaz (login oturumu yeniden kurar)."""
+    monkeypatch.setattr(bot_control, "connect_to_mt5_with_timeout", lambda *_a, **_k: pytest.fail("MT5'e bağlandı"))
+    worker.running = True
+
+    res = worker.start()
+
+    assert res.status_code == 200 and "already running" in res.json()["message"]
+    assert worker.started == []
