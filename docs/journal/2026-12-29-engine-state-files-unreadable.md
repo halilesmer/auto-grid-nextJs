@@ -69,6 +69,7 @@ The rules of the guard (lock, 80 %, 30 s) did not change. The twin reads no file
 | `test_eng_state_files_unreadable.py`, first version, before the fix | `27 failed, 1 passed` (the passed test is a control: management of existing orders) |
 | The tests for damaged files, before the split between "locked" and "damaged" (with `test_eng_spread_guard.py`) | `24 failed, 55 passed` |
 | Both files and `test_eng_fractal_entry.py` after the fix | `168 passed` |
+| `scripts/features/precheck.sh` | `PRECHECK OK`; worker `2295 passed, 2 skipped`; e2e `ran=7234 passed=7234 failed=0 flaky=0` |
 
 Not verified: a real file lock on Windows. The tests raise `PermissionError` from `open()` and `os.replace()`.
 
