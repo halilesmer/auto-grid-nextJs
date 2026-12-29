@@ -213,3 +213,22 @@ async def scan_service_measure(body: ScanMeasureBody):
         raise HTTPException(status_code=exc.status, detail=exc.detail)
     except ScanServiceError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
+
+
+@router.get("/system/shot-browser", dependencies=[Depends(require_admin)])
+async def shot_browser_status():
+    """FRM-92: Sunucuda ekran resmi için tarayıcı var mı, toplam ve boş bellek (yol yok, yalnız program adı)."""
+    from src.utils import shot_browser
+
+    return await asyncio.to_thread(shot_browser.status)
+
+
+@router.post("/system/shot-browser/measure", dependencies=[Depends(require_admin)])
+async def shot_browser_measure():
+    """FRM-92: Uygulamanın açılış sayfasının resmini bir kez çeker ve atar; süre ve bellek döner. Telegram ve taramaya dokunmaz."""
+    from src.utils import shot_browser
+
+    try:
+        return await asyncio.to_thread(shot_browser.measure)
+    except shot_browser.ShotError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
