@@ -52,6 +52,8 @@ export default function ZoneSettingsPanel({
   const loaded = useSettingsStore((s) => settingsLoadedFor(s, selectedAccount));
   const loadError = useSettingsStore((s) => (s.load?.status === 'failed' && s.load.accountId === selectedAccount ? s.load.message : null));
   const retryLoad = useSettingsStore((s) => s.retryLoad);
+  const conflict = useSettingsStore((s) => s.conflict !== null && s.conflict === selectedAccount);
+  const reloadSettings = useSettingsStore((s) => s.reloadSettings);
   const setZones = useSettingsStore((s) => s.setZones);
   const isLoadingSymbols = useSettingsStore((s) => s.isLoadingSymbols);
   const availableSymbols = useSettingsStore((s) => s.availableSymbols);
@@ -171,6 +173,18 @@ export default function ZoneSettingsPanel({
         >
           {error || liveData.last_error}
         </Alert>
+      )}
+
+      {/* SET-08: kayıt reddedildi, sunucudaki ayarlar bu sayfanın yüklediğinden farklı */}
+      {conflict && (
+        <div data-testid="settings-conflict">
+          <Alert tone="warning" title={t('settings.conflict')}>
+            <p>{t('settings.conflict.text')}</p>
+            <Button size="sm" variant="outline" className="mt-2" onClick={reloadSettings} hint={t('settings.conflict.reload.hint')}>
+              {t('settings.conflict.reload')}
+            </Button>
+          </Alert>
+        </div>
       )}
 
       {/* Yüklenemedi (SET-07): „henüz sembol yok“ yerine hata ve yeniden deneme */}

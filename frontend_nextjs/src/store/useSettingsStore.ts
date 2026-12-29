@@ -2,6 +2,7 @@ import { distanceUnitOf, migrateFractalDistance } from '@/lib/symbolDistance';
 import { create } from 'zustand';
 import { t } from '@/i18n';
 import { apiUrl, getWorkerHeaders } from '@/lib/api';
+import { queueSettingsWrite } from '@/lib/settingsWriteQueue';
 import { engineOrderAfterSave, settingsToWorker } from '@/lib/symbolSetups';
 import { normalizeZoneLots } from '@/utils/zoneHelpers';
 import { GlobalSettings, ZoneSettings, SymbolDetail } from './types';
@@ -10,6 +11,12 @@ interface SettingsState {
   settings: GlobalSettings | null;
   /** Konto, für das `settings` geladen wurde (useAccountSettings); null = keins/unklar. */
   loadedAccount: string | null;
+  /** SET-08: `settings`'in worker'daki sürümü; null = yüklenmedi ya da sürüm vermeyen eski worker. */
+  revision: string | null;
+  /** Her başarılı yüklemede artar: kuyrukta bekleyen kayıt, arada yeniden yüklenen sayfanın sürümünü kullanmasın ve değiştirmesin. */
+  loadCount: number;
+  /** SET-08: kaydı „ayarlar başka yerde değişti“ diye reddedilen hesap. */
+  conflict: string | null;
   /** Ayar yüklemesi sürüyor ya da başarısız; `null` = istek yok. "Yüklendi" bilgisi `loadedAccount`'tadır. */
   load: { accountId: string; status: 'loading' } | { accountId: string; status: 'failed'; message: string } | null;
   /** „Yeniden dene“: artınca `useAccountSettings` yeniden ister. */
@@ -31,8 +38,16 @@ interface SettingsState {
   startLoad: (accountId: string) => void;
   failLoad: (accountId: string, message: string) => void;
   retryLoad: () => void;
+  /** Çakışmadan sonra: sayfadaki (kaydedilmemiş) ayarları bırakıp sunucudakini yükler. */
+  reloadSettings: () => void;
   /** Vom Worker geladene Einstellungen eines Kontos (setzt auch loadedAccount). */
-  setLoadedSettings: (accountId: string, settings: GlobalSettings) => void;
+  setLoadedSettings: (accountId: string, settings: GlobalSettings, revision?: string | null) => void;
+  /**
+   * Kayıt cevabındaki sürümü yalnız sayfa kayıttan önceki sürümdeyse benimser (SET-08): bayat sayfanın tek bölge kaydı
+   * sürümü ilerletseydi sonraki tam kayıt başkasının değişikliğini geri alırdı. `loadCount` yazma kuyruğa girmeden
+   * alınır: arada yeniden yüklenen sayfa yazılanı görmemiş olabilir (yükleme kuyruğu beklemez), sürümü de almaz.
+   */
+  adoptRevision: (accountId: string, loadCount: number, saved: { previous_revision?: unknown; revision?: unknown } | null | undefined) => void;
   /** Nach erfolgreichem Speichern: Engine-Reihenfolge aus den gesendeten Zonen (nur für `loadedAccount`). */
   applySavedOrder: (accountId: string, zones: ZoneSettings[]) => void;
   /** Tek bölge kaydından sonra worker'ın bildirdiği motor sırası (yalnız `loadedAccount` için). */
@@ -53,6 +68,8 @@ interface SettingsState {
 const initialState = {
   settings: null,
   loadedAccount: null,
+  revision: null,
+  conflict: null,
   load: null,
   engineOrder: [],
   availableSymbols: [],
@@ -90,10 +107,11 @@ export function settingsLoadedFor(state: Pick<SettingsState, 'loadedAccount' | '
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   ...initialState,
   loadRequest: 0,
+  loadCount: 0,
 
   setSettings: (settings) => {
     if (!settings) {
-      set({ settings: null, loadedAccount: null, load: null, engineOrder: [] });
+      set({ settings: null, loadedAccount: null, revision: null, conflict: null, load: null, engineOrder: [] });
       return;
     }
     set({ settings: sanitizeNumbers(settings) as GlobalSettings });
@@ -105,10 +123,24 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   retryLoad: () => set((state) => ({ loadRequest: state.loadRequest + 1 })),
 
-  setLoadedSettings: (accountId, settings) => {
+  reloadSettings: () => {
+    get().setSettings(null);
+    get().retryLoad();
+  },
+
+  setLoadedSettings: (accountId, settings, revision = null) => {
     get().setSettings(settings);
     // GET liefert die Zonen sortiert nach Engine-Platz (settingsFromWorker)
-    set({ loadedAccount: accountId, load: null, engineOrder: (settings.ZONES ?? []).map((z) => z.id) });
+    set((state) => ({
+      loadedAccount: accountId, revision, conflict: null, loadCount: state.loadCount + 1, load: null,
+      engineOrder: (settings.ZONES ?? []).map((z) => z.id),
+    }));
+  },
+
+  adoptRevision: (accountId, loadCount, saved) => {
+    const { loadedAccount, revision, ...now } = get();
+    if (loadedAccount !== accountId || now.loadCount !== loadCount || revision === null) return;
+    if (typeof saved?.revision === 'string' && saved.previous_revision === revision) set({ revision: saved.revision });
   },
 
   applySavedOrder: (accountId, zones) => {
@@ -144,22 +176,34 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const settings = fixed ? { ...current, ZONES: zones } : current;
     if (fixed) set({ settings });
 
-    const res = await fetch(apiUrl(`/settings/${selectedAccount}`), {
-      method: 'POST',
-      headers: {
-        ...getWorkerHeaders(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ settings: settingsToWorker(settings) }),
-    });
-    if (!res.ok) {
-      // Worker-Meldung (detail) durchreichen; ohne lesbaren Body bleibt die allgemeine Meldung
+    const { revision: revisionAtClick, loadCount } = get();
+    return queueSettingsWrite(selectedAccount, async () => {
+      // Kendi önceki kaydımız sürümü ilerletmiş olabilir; arada yeniden yükleme ya da hesap değişimi olduysa tıklandığı andaki kalır
+      const now = get();
+      const revision = now.loadedAccount === selectedAccount && now.loadCount === loadCount ? now.revision : revisionAtClick;
+      const res = await fetch(apiUrl(`/settings/${selectedAccount}`), {
+        method: 'POST',
+        headers: {
+          ...getWorkerHeaders(),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ settings: settingsToWorker(settings), ...(revision === null ? {} : { revision }) }),
+      });
       const body = await res.json().catch(() => null);
-      const detail = (body as { detail?: unknown } | null)?.detail;
-      throw new Error(typeof detail === 'string' && detail ? detail : t('settings.saveFailed'));
-    }
-    if (settings.ZONES) get().applySavedOrder(selectedAccount, settings.ZONES);
-    return settings;
+      if (!res.ok) {
+        // Worker-Meldung (detail) durchreichen; ohne lesbaren Body bleibt die allgemeine Meldung
+        const detail = (body as { detail?: unknown } | null)?.detail;
+        // 409: başka yerde değişti · 428: sayfa sürüm göndermedi (worker sayfa açıkken güncellendi). İkisinde de çare yeniden yüklemek
+        if (typeof detail === 'string' && /^(SETTINGS_CHANGED|UI_OUTDATED)\b/.test(detail)) {
+          if (get().loadedAccount === selectedAccount) set({ conflict: selectedAccount });
+          throw new Error(t('settings.conflict.text'));
+        }
+        throw new Error(typeof detail === 'string' && detail ? detail : t('settings.saveFailed'));
+      }
+      get().adoptRevision(selectedAccount, loadCount, body);
+      if (settings.ZONES) get().applySavedOrder(selectedAccount, settings.ZONES);
+      return settings;
+    });
   },
 
   getSymbolDetail: (symbol) => {

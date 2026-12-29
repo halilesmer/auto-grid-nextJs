@@ -88,11 +88,12 @@ export const useNewsStore = create<NewsState>()((set, get) => ({
     const { filter } = get();
     const now = new Date();
     const range = dayRange(filter, now);
+    // Sorulacak bir şey kalmasa da sıra ilerler: yoldaki eski isteğin cevabı uygulanmaz
+    const id = ++requestId;
     if (!range || !filter.impacts.length || !currencies.length) {
       set({ events: [], loaded: true, failed: false });
       return;
     }
-    const id = ++requestId;
     try {
       const res = await axiosInstance.get('/news/events', {
         params: {

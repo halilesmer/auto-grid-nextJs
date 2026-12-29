@@ -36,7 +36,7 @@ export function useAccountSettings(accountId: string | null, mode: 'always' | 'i
       .get(`/settings/${accountId}`, { timeout: 30_000 })
       .then((res) => {
         if (stale) return;
-        useSettingsStore.getState().setLoadedSettings(accountId, settingsFromWorker(res.data.settings || res.data));
+        useSettingsStore.getState().setLoadedSettings(accountId, settingsFromWorker(res.data.settings || res.data), res.data.revision ?? null);
       })
       .catch(async (err) => {
         console.error('Failed to fetch settings', err);

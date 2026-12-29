@@ -1,5 +1,6 @@
 """SET-01 Laden · SET-04 Bereinigen · SET-05 Merge · ZON-08 Start/Pause pro Zone (ui-state)."""
 import json
+from unittest.mock import ANY
 
 import pytest
 
@@ -18,7 +19,7 @@ def _write_settings(worker_dir, data, name=f"settings_{TEST_ACCOUNT_ID}_Auto_Gri
 # --------------------------------------------------------------------------- SET-01
 @pytest.mark.feature("SET-01")
 def test_ohne_datei_leere_einstellungen(client):
-    assert client.get(URL).json() == {"account_id": TEST_ACCOUNT_ID, "settings": {}}
+    assert client.get(URL).json() == {"account_id": TEST_ACCOUNT_ID, "settings": {}, "revision": ANY}
 
 
 @pytest.mark.feature("SET-01")

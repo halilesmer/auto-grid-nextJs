@@ -43,6 +43,29 @@ def worker_dir(tmp_path, monkeypatch):
     return tmp_path
 
 
+def _sends_zone_list(body) -> bool:
+    settings = body.get("settings") if isinstance(body, dict) else None
+    while isinstance(settings, dict) and isinstance(settings.get("settings"), dict):
+        settings = settings["settings"]
+    return isinstance(settings, dict) and ("ZONES" in settings or "SYMBOLS" in settings)
+
+
+class PageClient(TestClient):
+    """Ayarları yeni yüklemiş bir sayfa gibi davranır (SET-08): bölge listesi gönderen kayda güncel sürümü ekler.
+
+    Sürüm denetimini sınayan testler `"revision"` anahtarını kendileri yazar (`None` = eski sayfa).
+    """
+
+    def post(self, url, *args, **kwargs):
+        body = kwargs.get("json")
+        path = str(url)
+        if path.startswith("/api/settings/") and not path.endswith("/zone") and _sends_zone_list(body) and "revision" not in body:
+            loaded = self.get(path, headers=kwargs.get("headers"))
+            if loaded.status_code == 200:
+                kwargs["json"] = {**body, "revision": loaded.json()["revision"]}
+        return super().post(url, *args, **kwargs)
+
+
 @pytest.fixture
 def client(worker_dir, monkeypatch):
     """Ohne API-Schlüssel (WORKER_API_KEY leer) – wie ein Worker ohne gesetzte Variable."""
@@ -50,7 +73,7 @@ def client(worker_dir, monkeypatch):
     from main import app
 
     monkeypatch.setattr(auth, "WORKER_API_KEY", "")
-    return TestClient(app)
+    return PageClient(app)
 
 
 @pytest.fixture
