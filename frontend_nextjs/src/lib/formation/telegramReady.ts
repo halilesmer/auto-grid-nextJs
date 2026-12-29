@@ -155,7 +155,8 @@ export type TelegramList =
   | { kind: 'todo'; step: 'product'; reason: ProductReason; dead: DeadReason | null; rows: ProductGroup; favoriteCount: number; ticked: boolean }
   /** `limited`: das Häkchen hilft nicht, die Produkte liegen hinter der Grenze des Workers */
   | { kind: 'todo'; step: 'tick'; armed: ProductGroup; ticked: boolean; limited: boolean }
-  | { kind: 'done'; sent: AccountGroup[]; rest: AccountGroup | null; mineOnly: boolean };
+  /** `account`: das erste sendende Konto */
+  | { kind: 'done'; sent: AccountGroup[]; rest: AccountGroup | null; mineOnly: boolean; account: string };
 
 function deadReason(products: AccountProducts, personal: AlarmPersonal, src: RuleSources): DeadReason {
   if (personal.prefs.forms.length === 0) return 'forms';
@@ -180,7 +181,7 @@ export function telegramList(input: TelegramListInput): TelegramList {
   const sending = sendingAccounts(personal, rows, accounts, limit);
   if (sending.length > 0) {
     const rest = alarm ? accountProducts(personal, rows, alarm.id, alarm.favorites ?? []).rest : null;
-    return { kind: 'done', sent: sending.map((x) => named(x.account, x.products.telegram)), rest: alarm && rest && count(rest) > 0 ? named(alarm, rest) : null, mineOnly: sending.every((x) => x.products.formation.length === 0) };
+    return { kind: 'done', sent: sending.map((x) => named(x.account, x.products.telegram)), rest: alarm && rest && count(rest) > 0 ? named(alarm, rest) : null, mineOnly: sending.every((x) => x.products.formation.length === 0), account: sending[0].account.id };
   }
   if (accounts.some((a) => mightSend(personal, rows, a)) || sendingAccounts(personal, rows, accounts, limit, false).length > 0) return { kind: 'unknown' };
   const ticked = hasTick(personal, rows, accountId);

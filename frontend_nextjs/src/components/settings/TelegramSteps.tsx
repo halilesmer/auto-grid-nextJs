@@ -67,6 +67,8 @@ export default function TelegramSteps() {
       .join(', ');
 
   const openTable = () => {
+    // Die Glocke braucht ein Konto: ist keines gewählt oder gemerkt, gilt für den Alarm das erste sendende (1228-A7.1.9)
+    if (!steps.accountId && steps.list.kind === 'done') steps.chooseAccount(steps.list.account);
     useAlarmMenuStore.getState().request();
     useSettingsDialogStore.getState().hide();
     // Am Telefon hat nur /chart eine Glocke
