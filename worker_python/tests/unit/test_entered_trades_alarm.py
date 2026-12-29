@@ -302,6 +302,80 @@ def test_both_stop_columns_give_one_notice_for_my_trade(h, mine):
     assert h.events() == ([["myStop"]] if mine else [["stop"]])
 
 
+def _stage_sees_the_stop_later(h):
+    """İki Stop sütunu açık: işlem kontrolü Stop'u bildirir, taramanın aşaması aynı Stop'u ancak sonraki turda görür."""
+    h.prefs["admin"]["formation_alarm"] = alarm(stop=True, **MINE)
+    mark(record(form="ABCD"))
+    base = hit("ABCD", "H1", "valid", ["A", "B", "C", "D"])
+
+    def traded(kind):
+        return {**base, "candidate": {**base["candidate"], "trade": {"entry": 1.1, "entryIdx": 3, "stop": 1.09, "status": {"kind": kind, "stopNow": 1.09, "entryTime": ENTRY}}}}
+
+    h.hits = [traded("open")]
+    h.run()
+    h.candle(5, 1.1, 1.085, 1.086)
+    h.now = ENTRY + 6 * H1 + 5
+    h.run()
+    assert h.events() == [["myStop"]]
+    h.next_slot()
+    h.hits = [traded("stopped")]
+
+
+def test_an_error_after_the_stop_was_sent_does_not_send_it_again(h):
+    """Denetim 61 (1227-A3.61): sonraki turda `enteredPlan` hata verirse aşama aynı Stop'u ikinci kez bildirmez."""
+    _stage_sees_the_stop_later(h)
+    real = h.svc.call
+
+    def call(cmd, **fields):
+        if cmd == "enteredPlan":
+            raise RuntimeError("scan service down")
+        return real(cmd, **fields)
+
+    h.svc.call = call
+    h.run()
+    assert h.events() == [["myStop"]]
+
+
+def test_a_restart_after_the_stop_was_sent_does_not_send_it_again(h):
+    _stage_sees_the_stop_later(h)
+    h.worker = h.new_worker()
+    h.run()
+    assert h.events() == [["myStop"]]
+
+
+def test_an_error_right_after_the_delivery_does_not_lose_the_sent_mark(h, monkeypatch):
+    """İşaret bildirimle aynı işlemde yazılır: teslimden sonraki adım hata verse de kalır."""
+    from src.utils import formation_alarm
+
+    def boom(*_a):
+        raise RuntimeError("push broke")
+
+    monkeypatch.setattr(formation_alarm, "_push_notices", boom)
+    _stage_sees_the_stop_later(h)
+    h.worker = h.new_worker()
+    h.run()
+    assert h.events() == [["myStop"]]
+
+
+@pytest.mark.parametrize("how", ["exit", "delete"])
+def test_a_trade_that_left_the_plan_does_not_block_the_other_trades(h, how):
+    """Stop'unu "İşlemdekiler"in bildireceği bir işlem plandan düşünce aynı kullanıcının öteki işlemi yine kontrol edilir."""
+    left, stays = record(), record(form="ABCD")
+    mark(left)
+    mark(stays)
+    h.run()
+    assert ("admin", left["key"]) in h.worker._entered_stop
+    if how == "exit":
+        marks.exit_trade("admin", left["key"], 1.105, ENTRY + 2 * H1, None)
+    else:
+        marks.delete("admin", left["key"])
+    h.candle(5, 1.121, 1.1, 1.12)
+    h.now = ENTRY + 6 * H1 + 5
+    h.run()
+    assert h.events() == [["myTp1"]]
+    assert ("admin", left["key"]) not in h.worker._entered_stop
+
+
 def test_memory_of_finished_marks_is_removed(h):
     trade = record()
     mark(trade)

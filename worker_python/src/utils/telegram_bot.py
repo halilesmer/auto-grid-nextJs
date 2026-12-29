@@ -8,9 +8,11 @@
 - Yanıt thread'i (FRM-90, 1228-A7.2): bağlanamayan özel sohbete üç yanıttan biri (kod geçersiz, sohbet bağlı değil, sohbet başka kullanıcıda).
   Kullanıcısı yoktur: `tg_outbox` satırı yazılmaz, yeniden deneme yok. Sohbet başına dakikada bir, hepsi için dakikada en çok `REPLY_GLOBAL_MAX`
   (yabancılar botun Telegram kotasını tüketip formasyon mesajlarını geciktirmesin). Dil mesajın `from.language_code`'undan.
-- Gönderme thread'i: giden kuyruk (SQLite, `telegram_db`). Sohbet başına ≥1 sn ara; 429'da `retry_after`; 403'te bağlantı pasif; ağ ve
-  sunucu hatasında sınırlı yeniden deneme (üstel bekleme); 6 saatten eski satır düşer. Kuyruk yeniden başlatmada kaybolmaz; aynı bildirim
-  `dedupe` ile iki kez yazılmaz. Gönderim sonrası çökme en kötü durumda tek bir yinelemeye yol açar (en az bir kez).
+- Gönderme thread'i: giden kuyruk (SQLite, `telegram_db`). Sohbet başına ≥1 sn ara; 429'da `retry_after`. Geçici hata (ağ, zaman aşımı,
+  5xx, geçersiz anahtar, metin üretilemedi) deneme sayısıyla düşürmez: bekleme büyür, 5 dakikada durur. Kalıcı hata (400, 403) hemen düşer
+  (403 ve "chat not found": bağlantı pasif). Yalnız 6 saatten eski satır yaştan düşer. Alarm, yardım cevabından önce gider ve bir turda
+  sohbet başına sınırlı satır okunur (`due_messages`). Kuyruk yeniden başlatmada kaybolmaz; aynı bildirim `dedupe` ile iki kez yazılmaz.
+  Gönderim sonrası çökme en kötü durumda tek bir yinelemeye yol açar (en az bir kez).
 - Mesaj metni Deno servisinin `format` komutundan gelir (kullanıcının dilinde, tarayıcı metinleriyle).
 """
 from __future__ import annotations
@@ -30,8 +32,10 @@ from src.utils.worker_obs import obs_log
 API_BASE = "https://api.telegram.org"
 POLL_TIMEOUT_SEC = 25
 MIN_CHAT_INTERVAL_SEC = 1.0
-MAX_ATTEMPTS = 6
 MAX_AGE_SEC = 6 * 3600
+RETRY_BASE_SEC = 2.0
+FORMAT_RETRY_BASE_SEC = 30.0
+RETRY_MAX_SEC = 300.0
 IDENTITY_RETRY_SEC = 30
 HELD_RELEASE_SEC = 900
 REPLY_CHAT_INTERVAL_SEC = 60.0  # FRM-90: aynı sohbete en çok bir yanıt; toplam sınırın penceresi de budur
@@ -392,6 +396,7 @@ class TelegramBot:
         for row in tdb.due_messages(now):
             if now - row["created_at"] > MAX_AGE_SEC:
                 tdb.mark(row["id"], "dropped", now)
+                obs_log.info("[telegram] message too old, dropped")
                 continue
             chat_id = row["chat_id"]
             if chat_id is None:
@@ -406,19 +411,19 @@ class TelegramBot:
                 message = self._render(row)
             except Exception as exc:  # noqa: BLE001
                 obs_log.warning("[telegram] format failed: %s", type(exc).__name__)
-                self._retry(row, chat_id, now, row["attempts"] + 1, 30.0)
+                self._retry(row, None, now, FORMAT_RETRY_BASE_SEC)  # sohbetin suçu değil: öteki mesajları beklemez
                 continue
             if self._send(row, chat_id, message, now):
                 sent += 1
         return sent
 
-    def _retry(self, row: dict, chat_id: int, now: float, attempts: int, base: float) -> None:
-        if attempts >= MAX_ATTEMPTS:
-            tdb.mark(row["id"], "failed", now)
-            return
-        delay = min(base * (2 ** (attempts - 1)), 300.0)
+    def _retry(self, row: dict, chat_id: int | None, now: float, base: float) -> None:
+        """Geçici hata: satır kalır (6 saatlik yaşına kadar). `attempts` yalnız beklemeyi büyütür; `chat_id` verilirse sohbet de bekler."""
+        attempts = row["attempts"] + 1
+        delay = min(base * (2 ** min(attempts - 1, 16)), RETRY_MAX_SEC)
         tdb.reschedule(row["id"], now + delay, attempts)
-        self._chat_free_at[chat_id] = max(self._chat_free_at.get(chat_id, 0.0), now + delay)
+        if chat_id is not None:
+            self._chat_free_at[chat_id] = max(self._chat_free_at.get(chat_id, 0.0), now + delay)
 
     def _send(self, row: dict, chat_id: int, message: dict, now: float) -> bool:
         text = str(message.get("text") or "")
@@ -451,7 +456,7 @@ class TelegramBot:
                     obs_log.warning("[telegram] message rejected: %s", exc.kind)
                     return False
                 obs_log.info("[telegram] send failed: %s", exc.kind)
-                self._retry(row, chat_id, now, row["attempts"] + 1, 2.0)
+                self._retry(row, chat_id, now, RETRY_BASE_SEC)
                 return False
             tdb.mark(row["id"], "sent", now)
             self._chat_free_at[chat_id] = now + MIN_CHAT_INTERVAL_SEC

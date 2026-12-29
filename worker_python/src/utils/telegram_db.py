@@ -21,6 +21,7 @@ CODE_TTL_SEC = 600  # A1.2: 10 dk
 CODE_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")  # /start parametresi: en çok 64 karakter
 KEEP_DONE_SEC = 7 * 86400  # gönderilmiş satırlar (dedupe belleği)
 MAX_SINGLE_NOTICES = 3  # alarmNotify.ts: bir turda bundan fazla bildirim = tek özet mesaj
+MAX_PER_CHAT = 3  # bir gönderme turunda sohbet başına okunan satır: bir sohbetin birikmesi ötekileri durdurmaz
 
 
 def hash_code(code: str) -> str:
@@ -206,16 +207,26 @@ def release_held(now: float, before: float | None = None) -> int:
     return _transaction(run)
 
 
-def due_messages(now: float, limit: int = 50) -> list[dict]:
+def due_messages(now: float, per_chat: int = MAX_PER_CHAT) -> list[dict]:
+    """Vadesi gelen satırlar, adil sırayla: sohbet başına en çok `per_chat`; yardım cevabı bütün öteki satırlardan (alarm) sonra gelir,
+    kendi sohbetinde de. Her sohbetin ilk satırı hiçbir sohbetin ikincisinden sonra kalmaz. Burada satır atılmaz."""
+    help_payload = _json({"kind": "help"})
+
     def run(conn):
-        rows = conn.execute("SELECT * FROM tg_outbox WHERE status = 'pending' AND not_before <= ? ORDER BY id LIMIT ?", (now, limit)).fetchall()
+        rows = conn.execute(
+            "SELECT * FROM (SELECT o.*, o.payload = ? AS low, ROW_NUMBER() OVER ("
+            "PARTITION BY COALESCE(o.chat_id, l.chat_id, o.user_id) ORDER BY o.payload = ?, o.id) AS turn "
+            "FROM tg_outbox o LEFT JOIN tg_link l ON l.user_id = o.user_id WHERE o.status = 'pending' AND o.not_before <= ?) "
+            "WHERE turn <= ? ORDER BY low, turn, id",
+            (help_payload, help_payload, now, per_chat),
+        ).fetchall()
         return [{**{k: r[k] for k in ("id", "user_id", "chat_id", "attempts", "created_at")}, "payload": json.loads(r["payload"])} for r in rows]
 
     return _read(run)
 
 
 def mark(row_id: int, status: str, now: float) -> None:
-    """`sent` | `failed` | `dropped`: satır dedupe belleği olarak kalır, `prune` siler."""
+    """`sent` | `dropped`: satır dedupe belleği olarak kalır, `prune` siler."""
     _transaction(lambda conn: conn.execute("UPDATE tg_outbox SET status = ?, sent_at = ? WHERE id = ?", (status, now, row_id)))
 
 
