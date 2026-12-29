@@ -2,7 +2,7 @@
 date: 2026-12-28
 author: Claude
 type: fix
-status: done
+status: open
 pr: [952]
 features: [ENG-01, ENG-10, BKT-01, BKT-02]
 areas: [worker, frontend, tests]
