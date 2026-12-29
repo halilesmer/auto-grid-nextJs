@@ -92,7 +92,7 @@ def test_tp_und_sl_werden_bei_verlust_abstand_umgerechnet(fake_mt5):
     # USOUSD: 0,01 Lot = 0,10 $ je 0,01 Preis → 2 $ = 0,2 Preis
     cfg = extract_zone_config(
         make_zone(step_by_loss=True, take_profit=2, stop_loss=0, lot_size=0.01),
-        0, symbol_infos=dict(fake_mt5.symbols),
+        0, symbol_infos=dict(fake_mt5.symbols), mt5=fake_mt5,
     )
     assert cfg.take_profit == pytest.approx(0.2)
     assert cfg.stop_loss == 0.0

@@ -3,9 +3,10 @@ from dataclasses import dataclass
 from typing import Callable
 
 from src.core.grid_helpers import log_message as default_log_message
-from src.core.grid_orders import zone_magic
+from src.core.grid_orders import _get_mt5_instance, zone_magic
+from src.core.state import state
 from src.utils.trade_utils import snap_volume
-from .exceptions import InvalidGridStepError, InvalidZoneConfigError
+from .exceptions import InvalidGridStepError, InvalidZoneConfigError, MoneyDistanceUnknownError
 
 
 @dataclass(slots=True)
@@ -79,9 +80,42 @@ def is_fractal_zone(zone_dict: dict) -> bool:
     return isinstance(zone_dict, dict) and zone_dict.get("entry_mode") == "fractal"
 
 
-def money_per_price_unit(symbol: str, symbol_infos: dict | None) -> float | None:
+def take_profit_price(entry_price: float, distance: float, sign: int) -> float:
+    """TP fiyatı; `sign` +1 BUY, −1 SELL. Mesafe 0 ya da negatifse TP yok (0.0, 1227-A3.2)."""
+    return entry_price + sign * distance if distance > 0 else 0.0
+
+
+# Terminalin kâr hesabı kuruşa yuvarlanır: kısa bir hareket en büyük lot ile ölçülüp bölünür
+_PROFIT_PROBE_POINTS = 100
+
+
+def _per_unit_from_terminal(symbol: str, info, mt5) -> float | None:
+    """İlk başarılı değer sembol başına saklanır (tick değeriyle aynı ömür: bot süreci). Her turda
+    yeniden hesaplansa kurla birlikte kayar ve bot emirleri sürekli silip koyar, TP/SL değiştirirdi."""
+    cached = state.terminal_point_values.get(symbol)
+    if cached is not None:
+        return cached
+    mt5 = _get_mt5_instance(mt5)
+    point = float(getattr(info, "point", 0) or 0)
+    if mt5 is None or point <= 0:
+        return None
+    tick = mt5.symbol_info_tick(symbol)
+    if tick is None or not tick.ask > 0:
+        return None
+    move = point * _PROFIT_PROBE_POINTS
+    volume = float(getattr(info, "volume_max", 0) or 0) or 1.0
+    profit = mt5.order_calc_profit(mt5.ORDER_TYPE_BUY, symbol, volume, tick.ask, tick.ask + move)
+    if profit is None or not math.isfinite(profit) or profit <= 0:
+        return None
+    state.terminal_point_values[symbol] = profit / (volume * move)
+    return state.terminal_point_values[symbol]
+
+
+def money_per_price_unit(symbol: str, symbol_infos: dict | None, mt5=None) -> float | None:
     """1 lot pozisyonun fiyat 1,0 birim hareket ettiğinde kazandığı/kaybettiği tutar
-    (hesap para birimi). MT5: trade_tick_value / trade_tick_size; yoksa kontrat büyüklüğü."""
+    (hesap para birimi). MT5: trade_tick_value / trade_tick_size; tick değeri 0 ise terminalin
+    kâr hesabı (order_calc_profit); ikisi de yoksa None. Kontrat büyüklüğü kullanılmaz: kâr
+    para birimindedir, hesap para biriminde değil (1227-A3.43)."""
     info = (symbol_infos or {}).get(symbol)
     if info is None:
         return None
@@ -89,15 +123,16 @@ def money_per_price_unit(symbol: str, symbol_infos: dict | None) -> float | None
     tick_size = float(getattr(info, "trade_tick_size", 0) or 0)
     if tick_value > 0 and tick_size > 0:
         return tick_value / tick_size
-    contract = float(getattr(info, "trade_contract_size", 0) or 0)
-    return contract if contract > 0 else None
+    return _per_unit_from_terminal(symbol, info, mt5)
 
 
-def money_to_price_distance(amount: float, lot: float, symbol: str, symbol_infos: dict | None) -> float | None:
+def money_to_price_distance(
+    amount: float, lot: float, symbol: str, symbol_infos: dict | None, mt5=None
+) -> float | None:
     """"Zarara göre aralık": tutar ($) → fiyat mesafesi. `lot` hacimli bir pozisyon bu mesafede
     tam `amount` kadar zarar eder. Sembolün fiyat adımına (point) yuvarlanır, en az 1 point.
     Sembol bilgisi yoksa None."""
-    per_unit = money_per_price_unit(symbol, symbol_infos)
+    per_unit = money_per_price_unit(symbol, symbol_infos, mt5)
     if not per_unit or lot <= 0:
         return None
     distance = float(amount) / (lot * per_unit)
@@ -203,6 +238,7 @@ def extract_zone_config(
     zone_idx: int,
     log_message: Callable[[str, str], None] = default_log_message,
     symbol_infos: dict | None = None,
+    mt5=None,
 ) -> ZoneConfig:
     """`step_by_loss` açıksa grid_step / sell_grid_step / pullback / TP / SL değerleri fiyat
     değil tutar ($) olarak girilmiştir; burada ilgili lot ile fiyat mesafesine çevrilir
@@ -288,10 +324,11 @@ def extract_zone_config(
 
     if step_by_loss:
         def _conv(amount: float, lot: float) -> float:
-            d = money_to_price_distance(amount, lot, symbol, symbol_infos)
+            d = money_to_price_distance(amount, lot, symbol, symbol_infos, mt5)
             if d is None:
-                raise InvalidZoneConfigError(
-                    f"Zone {zone_idx + 1}: {symbol} için tick değeri yok, zarara göre aralık hesaplanamıyor"
+                raise MoneyDistanceUnknownError(
+                    f"Zone {zone_idx + 1}: {symbol} için tick değeri yok, zarara göre aralık hesaplanamıyor; "
+                    "bu bölge emir koymuyor"
                 )
             return d
 

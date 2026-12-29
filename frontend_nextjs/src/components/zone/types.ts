@@ -70,6 +70,8 @@ export interface ZoneGridFieldsProps {
   handleBlur: HandleBlurFn;
   /** Schalter „Abstand nach Verlust“: rechnet die vorhandenen Abstände in die andere Einheit um (ZoneCard) */
   onStepByLoss: (on: boolean) => void;
+  /** Symbol ohne Punktwert: die Einheit lässt sich nicht wechseln (1228-A8.4) */
+  stepByLossBlocked?: boolean;
   /** ENG-36: Schritt, der nicht gespeichert werden darf */
   stepError?: InvalidStep;
 }

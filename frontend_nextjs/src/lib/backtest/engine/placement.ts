@@ -3,7 +3,7 @@
  * Quelle: worker_python/src/core/grid_execution/placement.py (OrderPlacer.place_missing_orders).
  */
 import type { LevelSets } from '@/lib/analysis/levels';
-import type { ZoneConfig } from './config';
+import { takeProfitPrice, type ZoneConfig } from './config';
 import { normalizePrice, type SymbolInfos } from './helpers';
 import { sendPendingOrderHelper } from './orders';
 import { pyRound } from './pyRound';
@@ -46,7 +46,7 @@ export function placeMissingOrders(
   for (const side of sides) {
     for (const level of side.desired) {
       if (side.existing.some((el) => Math.abs(pyRound(level, 5) - pyRound(el, 5)) <= side.tolerance)) continue;
-      const tp = normalizePrice(level + side.sign * side.takeProfit, symbol, infos);
+      const tp = normalizePrice(takeProfitPrice(level, side.takeProfit, side.sign), symbol, infos);
       const sl = side.stopLoss > 0 ? normalizePrice(level - side.sign * side.stopLoss, symbol, infos) : null;
       if (sendPendingOrderHelper(broker, level, side.lot, tp, sl, zoneIdx, side.direction, symbol, infos, state, config.targetMagic)) {
         placed += 1;

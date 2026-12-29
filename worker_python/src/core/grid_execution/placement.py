@@ -5,7 +5,7 @@ from src.core.grid_helpers import (
     log_message as default_log_message,
 )
 from src.core.grid_orders import send_pending_order_helper
-from .config import ZoneConfig
+from .config import ZoneConfig, take_profit_price
 from .levels import LevelSets
 from .exceptions import OrderPlacementError, MT5ConnectionError
 
@@ -43,7 +43,7 @@ class OrderPlacer:
                 abs(round(level_price, 5) - round(el, 5)) <= round(buy_fill_tolerance, 5)
                 for el in existing_buy_levels
             ):
-                tp_price = normalize_price(level_price + config.take_profit, config.symbol, self.symbol_infos)
+                tp_price = normalize_price(take_profit_price(level_price, config.take_profit, 1), config.symbol, self.symbol_infos)
                 sl_price = (
                     normalize_price(level_price - config.stop_loss, config.symbol, self.symbol_infos)
                     if config.stop_loss > 0
@@ -70,7 +70,7 @@ class OrderPlacer:
                 abs(round(level_price, 5) - round(el, 5)) <= round(sell_fill_tolerance, 5)
                 for el in existing_sell_levels
             ):
-                tp_price = normalize_price(level_price - config.sell_take_profit, config.symbol, self.symbol_infos)
+                tp_price = normalize_price(take_profit_price(level_price, config.sell_take_profit, -1), config.symbol, self.symbol_infos)
                 sl_price = (
                     normalize_price(level_price + config.sell_stop_loss, config.symbol, self.symbol_infos)
                     if config.sell_stop_loss > 0
