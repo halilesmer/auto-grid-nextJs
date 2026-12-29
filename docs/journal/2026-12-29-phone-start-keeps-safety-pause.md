@@ -57,6 +57,8 @@ Decision 1227-A3.45 (coordinator, with the authority of the project owner, 2026-
 |---|---|
 | New tests before the fix | 16 failed. Green: the control test (START restarts what STOP stopped) and the test of a disabled zone |
 | New tests and the related test files after the fix | 142 passed |
+| Full worker tests, first run | 2 failed, 2104 passed. One test expected the old log line (see below). `test_sehr_alter_lock_blockiert_nicht` passed alone and in the precheck; the cause is not known (the machine load was high) |
+| `scripts/features/precheck.sh` | OK. Worker 2108 passed, 2 skipped. e2e 7202 tests, 0 failed, 1 flaky (`chart-dock-s5.spec.ts:274`, a known flaky file) |
 
 Changed tests: `test_bolgen_handler_etikettiert_seine_loglari` expects the new log line (`Zone 1: min_price …`). `test_older_version_can_read_the_file_with_the_entry_field` contains the new field. `test_exit_is_repeated_when_the_zone_state_could_not_be_written` patches `os.replace` directly, because `grid_orchestrator.py` does not import `os` now.
 
