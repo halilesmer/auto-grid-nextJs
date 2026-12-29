@@ -11,7 +11,7 @@ import { isAbortError } from '@/lib/apiError';
 import { DAY_SEC } from '@/lib/serverTime';
 import type { ApiCursor, SyncBody } from '@/services/formationHistoryApi';
 import type { ContextInput } from './context';
-import { HISTORY_FORMS, isEnded, recheck, type HistoryForm, type HistoryRecord } from './history';
+import { barsBeforeGap, HISTORY_FORMS, isEnded, recheck, type HistoryForm, type HistoryRecord } from './history';
 import type { HistoryScanRequest, HistoryScanResponse } from './historyScanRun';
 import { storedSettings, type HistorySettings } from './historyView';
 import { CANDLE_TIMEFRAMES, type CandleTimeframe, type ContextTimeframe } from './params';
@@ -66,6 +66,20 @@ export function backwardWindow(cursors: readonly CursorLike[], symbol: string, f
   return to <= from ? { kind: 'done' } : { kind: 'scan', from, to };
 }
 
+/**
+ * İşaretli boşluk (1229-A1.1): kayıtlı aralığın içinde `partial_from`'dan beri mumu eksik taranmış kısım, `[from, to)` = işaret (en erken, M15'e hizalı) … kayıtlı son
+ * (en geç). Worker işareti ancak bunu tek yazımda eksiksiz kapsayan bir taramayla kaldırır (`_upsert_cursor`). null: güncel sürümlü işaret yok, işaret aralık başından eski
+ * (seçilen aralık onu istemiyor) ya da kayıtlı sonda duruyor (onu ileri tarama kapatır: oradan sürer).
+ */
+export function markedGap(cursors: readonly ApiCursor[], symbol: string, forms: readonly HistoryForm[], rangeStart: number): Chunk | null {
+  const own = cursors.filter((c) => c.symbol === symbol && (forms as readonly string[]).includes(c.form) && c.rule_version >= RULE_VERSION[c.form as HistoryForm]);
+  const marks = own.map((c) => c.partial_from).filter((m): m is number => m !== null);
+  if (marks.length === 0) return null;
+  const from = floorM15(Math.min(...marks));
+  const to = Math.max(...own.map((c) => c.scanned_to));
+  return from < to && from >= floorM15(rangeStart) ? { from, to } : null;
+}
+
 /** `(from, to]` aralığını en yeniden en eskiye `days` günlük bitişik parçalara böler (başlar M15'e hizalı, en eski parça kısa olabilir) */
 export function chunkPlan(from: number, to: number, days: number = BACKWARD_CHUNK_DAYS): Chunk[] {
   const out: Chunk[] = [];
@@ -104,11 +118,15 @@ export function closedBars(bars: readonly FormationBar[], tf: ContextTimeframe, 
 /**
  * Bitmemiş kayıtları `to` anına kadarki mumlarla yeniden hesaplar (günlük, bulgu 2). Geriye parçada bir kayıt parça sonunda açıksa, onu sonra hiçbir tarama
  * güncellemez: ileri tarama yalnız son `LOAD_DAYS` kadar mum yükler, `rerun` ise giriş mumunu ister. Giriş mumu verilen mumlarda yoksa kayıt olduğu gibi kalır.
+ * Eksik mumun (`missing`) ötesine bakılmaz (`barsBeforeGap`, 1227-A3.40): kayıt boşluğun başında açık kalır, mumlar gelince `runOutcomeCheck` ilerletir.
  */
-export function recheckOpen(records: readonly HistoryRecord[], barsByTf: Record<ContextTimeframe, readonly FormationBar[]>, to: number): HistoryRecord[] {
+export function recheckOpen(
+  records: readonly HistoryRecord[], barsByTf: Record<ContextTimeframe, readonly FormationBar[]>, to: number,
+  missing?: Record<ContextTimeframe, readonly { from: number; to: number }[]>,
+): HistoryRecord[] {
   return records.map((rec) => {
     if (isEnded(rec.status, rec.big_open, rec.reentry_open)) return rec;
-    return recheck(rec, closedBars(barsByTf[rec.tf], rec.tf, to)) ?? rec;
+    return recheck(rec, barsBeforeGap(closedBars(barsByTf[rec.tf], rec.tf, to), missing?.[rec.tf] ?? [], rec.entry_time)) ?? rec;
   });
 }
 
@@ -177,6 +195,8 @@ export interface BackwardParams {
   signal: AbortSignal;
   onProgress?: (p: BackwardProgress) => void;
   deps: BackwardDeps;
+  /** İşaretli boşluk denemelerinin belleği (`gapRetry`): mumlar hâlâ eksikse bir sonraki M15 mumuna kadar yeniden bakılmaz */
+  gaps?: { waits: (symbol: string, from: number) => boolean; note: (symbol: string, from: number) => void };
 }
 
 /** Yazım istekleri hiç iptal edilmez: yarım bırakılmış parça paketi imleci kıpırdatmaz ama kullanıcı "Durdur"u parça sınırında bekler */
@@ -190,28 +210,32 @@ const isGapError = (err: unknown): boolean => {
   return res?.status === 409 && res.data?.detail?.code === 'gap';
 };
 
+/** `[from, to)` içinde eksik kalan mumların başları (bütün zaman dilimleri); boş = aralık eksiksiz */
+const holesIn = (loaded: Record<CandleTimeframe, LoadedCandles>, from: number, to: number): number[] =>
+  CANDLE_TIMEFRAMES.flatMap((tf) => loaded[tf].missing.filter((m) => m.to > from && m.from < to).map((m) => Math.max(m.from, from)));
+
 /** Bir parçanın tarama girdisi: her zaman dilimi yalnız parça sonuna kadar ve kendi vorlauf'uyla (ileri taramadaki `scanSymbol` ile aynı kurulum) */
 function inputOf(loaded: Record<CandleTimeframe, LoadedCandles>, chunk: Chunk): { input: ContextInput; holes: number[] } {
   const input: ContextInput = {};
-  const holes: number[] = [];
   for (const tf of CANDLE_TIMEFRAMES) {
     const res = loaded[tf];
     const lo = chunk.from - LOAD_DAYS[tf] * DAY_SEC;
     const bars = res.bars.filter((b) => b.time >= lo && b.time < chunk.to);
     const missing = res.missing.filter((m) => m.to > lo && m.from < chunk.to);
-    for (const m of missing) if (m.to > chunk.from) holes.push(Math.max(m.from, chunk.from));
     if (tf === 'D1') {
       const { d1, w1 } = splitDaily(bars, missing);
       input.D1 = d1;
       input.W1 = w1;
     } else input[tf] = { bars, missing };
   }
-  return { input, holes };
+  return { input, holes: holesIn(loaded, chunk.from, chunk.to) };
 }
 
 /**
  * Seçilen ürünleri sırayla geriye tarar. Her ürün için: önce bugünkü ileri tarama (imleç güncel olsun ve açık kayıtlar ilerlesin), sonra mumlar bir kez
  * yüklenir ve parçalar en yeniden en eskiye taranır. Parçalar arasında iptal sinyaline bakılır. Bir ürünün hatası diğerlerini durdurmaz; imleci o parçada kalır.
+ * Son olarak işaretli boşluk (`markedGap`): mumların tamamı geldiyse işaretten kayıtlı sona kadar yeniden taranır ve tek bir kapanış yazımı işareti kaldırır; biri hâlâ
+ * eksikse taranmaz (tarama işareti kaldıramaz, sonuç aynı kalır).
  */
 export async function runBackwardScan(p: BackwardParams): Promise<BackwardResult> {
   const forms = p.forms ?? HISTORY_FORMS;
@@ -235,35 +259,57 @@ export async function runBackwardScan(p: BackwardParams): Promise<BackwardResult
         report('symbol-done');
         continue;
       }
-      if (win.kind === 'done') {
-        report('symbol-done');
-        continue;
+      const body = { set_key: p.setKey, settings: storedSettings(p.settings), symbol, versions: versionsOf(forms) };
+      const load = async (from: number) => {
+        report('load');
+        const list = await Promise.all(
+          CANDLE_TIMEFRAMES.map(async (tf) => [tf, await deps.loadCandles(symbol, tf, from - LOAD_DAYS[tf] * DAY_SEC, p.end, signal)] as const),
+        );
+        return Object.fromEntries(list) as Record<CandleTimeframe, LoadedCandles>;
+      };
+      /** Parçaları sırayla tarar ve yazar; false = parça sınırında durduruldu */
+      const scanChunks = async (loaded: Record<CandleTimeframe, LoadedCandles>, chunks: Chunk[]): Promise<boolean> => {
+        const m15 = loaded.M15.bars;
+        const lastBar = m15[m15.length - 1];
+        if (!lastBar) throw new Error('no candles');
+        const nowTo = scanTime(lastBar.time, loaded.M15.liveFrom === lastBar.time);
+        const byTf = <T>(pick: (c: LoadedCandles) => T): Record<ContextTimeframe, T> => ({ D1: pick(loaded.D1), H4: pick(loaded.H4), H1: pick(loaded.H1), M15: pick(loaded.M15) });
+        const barsByTf = byTf<readonly FormationBar[]>((c) => c.bars);
+        const missing = byTf((c) => c.missing);
+        for (const [j, chunk] of chunks.entries()) {
+          if (signal.aborted) return false;
+          const started = performance.now();
+          const { input, holes } = inputOf(loaded, chunk);
+          const res = await deps.scan({
+            id: ++reqId, symbol, input, from: chunk.from, to: chunk.to, trend: p.settings.trend, entryRule: p.settings.entryRule, rules: p.rules ?? p.settings.rules, open: [], forms: [...forms],
+          });
+          if (!res.ok) throw new Error('scan failed');
+          const trades = recheckOpen(res.trades, barsByTf, nowTo, missing);
+          // Durdurma parça sınırında etkili olur: hesaplanmış parça yazılır (altı saniyelik iş boşa gitmez), yazım isteği iptal edilmez
+          for (const packet of syncPackets(trades, chunk, Math.min(chunk.to, ...holes))) cursors = await deps.sync({ ...body, ...packet }, WRITE_SIGNAL);
+          chunksDone += 1;
+          report('chunk', j + 1, chunks.length, Math.round(performance.now() - started));
+        }
+        return true;
+      };
+
+      let loaded: Record<CandleTimeframe, LoadedCandles> | null = null;
+      if (win.kind === 'scan') {
+        loaded = await load(win.from);
+        if (!(await scanChunks(loaded, chunkPlan(win.from, win.to, p.chunkDays)))) return result(true);
       }
-      report('load');
-      const loadedList = await Promise.all(
-        CANDLE_TIMEFRAMES.map(async (tf) => [tf, await deps.loadCandles(symbol, tf, win.from - LOAD_DAYS[tf] * DAY_SEC, p.end, signal)] as const),
-      );
-      const loaded = Object.fromEntries(loadedList) as Record<CandleTimeframe, LoadedCandles>;
-      const m15 = loaded.M15.bars;
-      const lastBar = m15[m15.length - 1];
-      if (!lastBar) throw new Error('no candles');
-      const nowTo = scanTime(lastBar.time, loaded.M15.liveFrom === lastBar.time);
-      const barsByTf: Record<ContextTimeframe, readonly FormationBar[]> = { D1: loaded.D1.bars, H4: loaded.H4.bars, H1: loaded.H1.bars, M15: loaded.M15.bars };
-      const chunks = chunkPlan(win.from, win.to, p.chunkDays);
-      for (const [j, chunk] of chunks.entries()) {
+      const gap = markedGap(cursors, symbol, forms, p.rangeStart);
+      if (gap && !p.gaps?.waits(symbol, gap.from)) {
         if (signal.aborted) return result(true);
-        const started = performance.now();
-        const { input, holes } = inputOf(loaded, chunk);
-        const res = await deps.scan({
-          id: ++reqId, symbol, input, from: chunk.from, to: chunk.to, trend: p.settings.trend, entryRule: p.settings.entryRule, rules: p.rules ?? p.settings.rules, open: [], forms: [...forms],
-        });
-        if (!res.ok) throw new Error('scan failed');
-        const trades = recheckOpen(res.trades, barsByTf, nowTo);
-        const body = { set_key: p.setKey, settings: storedSettings(p.settings), symbol, versions: versionsOf(forms) };
-        // Durdurma parça sınırında etkili olur: hesaplanmış parça yazılır (altı saniyelik iş boşa gitmez), yazım isteği iptal edilmez
-        for (const packet of syncPackets(trades, chunk, Math.min(chunk.to, ...holes))) cursors = await deps.sync({ ...body, ...packet }, WRITE_SIGNAL);
-        chunksDone += 1;
-        report('chunk', j + 1, chunks.length, Math.round(performance.now() - started));
+        // aralık başı işaretten eski olduğundan az önce yüklenen mumlar boşluğu da kapsar
+        loaded ??= await load(gap.from);
+        if (holesIn(loaded, gap.from, gap.to).length > 0) p.gaps?.note(symbol, gap.from);
+        else {
+          const chunks = chunkPlan(gap.from, gap.to, p.chunkDays);
+          if (!(await scanChunks(loaded, chunks))) return result(true);
+          // Kapanış yazımı: parçaların kayıtları yazıldı, tek yazım bütün aralığı eksiksiz bildirir (tek parçada son paket bunu zaten yaptı)
+          if (chunks.length > 1) cursors = await deps.sync({ ...body, scanned_from: gap.from, scanned_to: gap.to, complete_to: gap.to, trades: [] }, WRITE_SIGNAL);
+        }
       }
       report('symbol-done');
     } catch (err) {

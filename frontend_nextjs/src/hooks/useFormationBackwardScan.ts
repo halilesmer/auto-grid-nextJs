@@ -4,13 +4,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isAbortError } from '@/lib/apiError';
 import { ratesWindow, TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import { runBackwardScan, type BackwardDeps, type BackwardProgress, type BackwardResult } from '@/lib/formation/backwardScan';
+import { gapKey, gapRetry } from '@/lib/formation/gapRetry';
 import { HISTORY_FORMS } from '@/lib/formation/history';
 import { setKeyOf, type HistorySettings } from '@/lib/formation/historyView';
 import { openToCheck, runOutcomeCheck } from '@/lib/formation/openOutcomes';
 import { brokerNow, brokerToday, DAY_SEC, dayStart } from '@/lib/serverTime';
 import { formationHistoryApi } from '@/services/formationHistoryApi';
 import { loadAll } from '@/hooks/useMarketRates';
-import { asRecord, CHANNEL_NAME, LOCK_NAME, readHistorySet, scanInWorker, scanSymbol } from '@/hooks/useFormationHistorySync';
+import { asRecord, scanInWorker, scanSymbol } from '@/hooks/formationScanSymbol';
+import { CHANNEL_NAME, LOCK_NAME, readHistorySet } from '@/hooks/useFormationHistorySync';
 import { useUserPrefsStore } from '@/store/useUserPrefsStore';
 
 export interface BackwardScanStart {
@@ -98,6 +100,10 @@ export function useFormationBackwardScan(): BackwardScanState & { start: (p: Bac
         };
         const scanned = await runBackwardScan({
           symbols: p.symbols, settings: p.settings, setKey, cursors: got.cursors, rangeStart: p.rangeStart, now, end, forms: HISTORY_FORMS, signal, deps,
+          gaps: {
+            waits: (symbol, from) => gapRetry.waits(gapKey(accountId, setKey, symbol), from, now),
+            note: (symbol, from) => gapRetry.note(gapKey(accountId, setKey, symbol), from, now),
+          },
           onProgress: (progress) => {
             update((s) => ({
               ...s,

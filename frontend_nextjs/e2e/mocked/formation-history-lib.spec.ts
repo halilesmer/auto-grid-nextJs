@@ -14,7 +14,8 @@ import { expect, test } from '@playwright/test';
 import { TIMEFRAME_SEC } from '../../src/lib/analysis/candles';
 import { FormationContext } from '../../src/lib/formation/context';
 import { parseFixture } from '../../src/lib/formation/fixture';
-import { HISTORY_FORMS, historyTrades, isEnded, recheck, shownTrades, toRecord, type HistoryRecord } from '../../src/lib/formation/history';
+import { barsBeforeGap, HISTORY_FORMS, historyTrades, isEnded, recheck, shownTrades, toRecord, type HistoryRecord } from '../../src/lib/formation/history';
+import { runHistoryScan } from '../../src/lib/formation/historyScanRun';
 import { noteIdCheck, tradeLedgerOf } from '../../src/lib/formation/shownTrade';
 import { RULE_VERSION } from '../../src/lib/formation/ruleVersion';
 import { runOf } from '../../src/lib/formation/tradeStatus';
@@ -409,5 +410,51 @@ test.describe('Formationsverlauf: Cypher auf echten Kerzen (1202-A3)', () => {
 
     // Fenster nach dem Ende: weder Einstieg noch Ende liegen darin, also keine Aufzeichnung
     expect(historyTrades(mk(), rec.end_time! + H4, to).filter((r) => r.form === 'CYP')).toEqual([]);
+  });
+});
+
+test.describe('Eksik mumlar: ileri tarama (1227-A3.40)', () => {
+  // Aynı gerçek alış Cypher'i: giriş mumu 1765915200, stop ile bitiş mumu 1765958400; aradaki tek mum (1765944000) eksik
+  const path = 'e2e/fixtures/formation/cyp-buy-h4-01.json';
+  const load = () => {
+    const fx = named(path, parseFixture(JSON.parse(readFileSync(path, 'utf-8'))));
+    return { symbol: fx.symbol, bars: fx.bars as FormationBar[], trend: trendOf(fx.bars as FormationBar[]) };
+  };
+  const GAP = { from: 1765944000, to: 1765944000 + H4 };
+  const scan = (gap: boolean, open: HistoryRecord[], from?: number) => {
+    const { symbol, bars, trend } = load();
+    const h4 = gap ? bars.filter((b) => b.time < GAP.from || b.time >= GAP.to) : bars;
+    const res = runHistoryScan({
+      id: 1, symbol, trend, entryRule: true, from: from ?? bars[10].time, to: bars[bars.length - 1].time + H4, open, forms: ['CYP'],
+      input: { H4: { bars: h4, missing: gap ? [GAP] : [] }, D1: { bars: dailyOf(bars), missing: [] } },
+    });
+    if (!res.ok) throw new Error('scan failed');
+    return res.trades;
+  };
+
+  history('yeni bulunan işlem: boşluğun ötesindeki stop yazılmaz, kayıt boşluğun başına kadar açık; boşluk dolunca sonuç yazılır', () => {
+    expect(scan(false, []).map((r) => [r.status, r.end_time])).toEqual([['stopped', 1765958400]]);
+    const [rec] = scan(true, []);
+    expect(rec).toMatchObject({ entry_time: 1765915200, status: 'open', end_time: null, result_r: null, checked_to: GAP.from });
+    expect(scan(false, [rec]).map((r) => [r.status, r.end_time])).toEqual([['stopped', 1765958400]]);
+  });
+
+  history('kayıtlı açık işlem: yeniden hesap da boşlukta durur; boşluk dolunca sonucu yazar', () => {
+    const [rec] = scan(true, []);
+    // tarama penceresi girişten sonra başlar: kayıt yalnız `open` listesinden ilerler
+    const later = GAP.from;
+    expect(scan(true, [rec], later).map((r) => [r.key, r.status, r.checked_to])).toEqual([[rec.key, 'open', GAP.from]]);
+    expect(scan(false, [rec], later).map((r) => [r.key, r.status, r.end_time])).toEqual([[rec.key, 'stopped', 1765958400]]);
+  });
+
+  history('girişten önceki boşluk sonucu değiştirmez', () => {
+    const { symbol, bars } = load();
+    const [rec] = scan(false, []);
+    expect(rec.symbol).toBe(symbol);
+    const early = { from: rec.entry_time - H4, to: rec.entry_time };
+    expect(barsBeforeGap(bars, [early], rec.entry_time)).toHaveLength(bars.length);
+    expect(barsBeforeGap(bars, [], rec.entry_time)).toBe(bars);
+    // boşluk giriş mumunun içine uzanıyorsa giriş mumu yine kalır
+    expect(barsBeforeGap(bars, [{ from: rec.entry_time - H4, to: rec.entry_time + 60 }], rec.entry_time).at(-1)!.time).toBe(rec.entry_time);
   });
 });

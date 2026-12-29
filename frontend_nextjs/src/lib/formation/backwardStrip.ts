@@ -3,7 +3,7 @@
  * tahmini süre ve kalan süre. Arayüz ve ağ yok; motor `backwardScan.ts`.
  */
 import { DAY_SEC } from '@/lib/serverTime';
-import { BACKWARD_MAX_DAYS, backwardWindow, chunkPlan } from './backwardScan';
+import { BACKWARD_MAX_DAYS, backwardWindow, chunkPlan, markedGap, type Chunk } from './backwardScan';
 import type { HistoryForm } from './history';
 import { HISTORY_FIRST_SEC } from './historyView';
 import type { ApiCursor } from '@/services/formationHistoryApi';
@@ -84,18 +84,27 @@ export const FRESH_SEC = 3600;
  * "Uygula" planı (1213-A1.4.3): geriye planına (`backwardPlan`: aralık başı) ileri kısmı ekler. Geriye tamam olan bir ürün yalnız
  * imleci aralık sonunun (en geç şimdi) `FRESH_SEC`'inden daha geride kaldıysa ve bu oturumda az önce denetlenmediyse yeniden taranır.
  * Böylece aynı kural, ürün ve tarih için ikinci "Uygula" tarama başlatmaz.
+ * Seçilen aralıkta işaretli boşluğu (`markedGap`) olan ürün de taranır (1229-A1.1); `gapWaits`: boşluk az önce denendi ve mumlar hâlâ eksikti.
  */
 export function applyPlan(
   cursors: readonly ApiCursor[], symbols: readonly string[], forms: readonly HistoryForm[], rangeStart: number, rangeEnd: number, now: number,
   checked: (symbol: string) => boolean = () => false,
+  gapWaits: (symbol: string, from: number) => boolean = () => false,
 ): BackwardPlan {
   const base = backwardPlan(cursors, symbols, forms, rangeStart, now);
   // Aralığın son mumunda açılan işlem (en uzun D1) mum kapanınca kaydedilir: geçmiş aralıkta imleç bir gün ileride olmalı (1213-A1.4.4.1)
   const until = Math.min(rangeEnd + DAY_SEC, now - FRESH_SEC);
   const stale = symbols.filter((symbol) => !base.needed.includes(symbol) && !checked(symbol)
     && forms.some((form) => (cursors.find((c) => c.symbol === symbol && c.form === form)?.scanned_to ?? -Infinity) < until));
-  if (stale.length === 0) return base;
-  return { ...base, needed: symbols.filter((s) => base.needed.includes(s) || stale.includes(s)), done: base.done - stale.length };
+  const gaps = new Map<string, Chunk>();
+  for (const symbol of symbols) {
+    const gap = markedGap(cursors, symbol, forms, rangeStart);
+    if (gap && gap.from < rangeEnd && !gapWaits(symbol, gap.from)) gaps.set(symbol, gap);
+  }
+  if (stale.length === 0 && gaps.size === 0) return base;
+  const needed = symbols.filter((s) => base.needed.includes(s) || stale.includes(s) || gaps.has(s));
+  const chunks = [...gaps.values()].reduce((n, gap) => n + chunkPlan(gap.from, gap.to).length, base.chunks);
+  return { ...base, needed, chunks, done: base.done - (needed.length - base.needed.length) };
 }
 
 export type StripState = 'none' | 'running' | 'stopped' | 'done' | 'cached';

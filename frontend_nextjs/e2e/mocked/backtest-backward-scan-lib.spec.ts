@@ -155,7 +155,10 @@ class FakeServer {
       }
       const gap = body.scanned_from > c.to || (body.scanned_from < c.from && body.scanned_to < c.from);
       if (gap) throw { response: { status: 409, data: { detail: { code: 'gap', symbol: body.symbol, form, scanned_to: c.to, scanned_from: c.from } } } };
-      next.set(key, { from: Math.min(c.from, body.scanned_from), to: Math.max(c.to, body.complete_to), partial: partial === null ? c.partial : Math.min(c.partial ?? partial, partial) });
+      // İşaret yalnız onu ve kayıtlı sonu tek yazımda eksiksiz kapsayan bir yazımla kalkar (1229-A1.1)
+      const closes = c.partial !== null && body.scanned_from <= c.partial && c.partial < body.complete_to && body.complete_to >= c.to;
+      const marks = [closes ? null : c.partial, partial].filter((m): m is number => m !== null);
+      next.set(key, { from: Math.min(c.from, body.scanned_from), to: Math.max(c.to, body.complete_to), partial: marks.length > 0 ? Math.min(...marks) : null });
     }
     this.syncs.push(body);
     for (const [k, v] of next) this.cursors.set(k, v);
@@ -290,6 +293,99 @@ test('motor: durdurma çalışan parçanın taraması sırasında gelirse parça
   expect(res.chunksDone).toBe(1);
   expect(server.syncs).toHaveLength(1);
   expect(server.list().every((c) => c.scanned_from === NOW - 35 * DAY)).toBe(true);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+// eksik mumlar
+
+/** `[a, b)` mumları eksik: yüklenen mumlardan çıkar, `missing` olarak bildirilir */
+const withGap = (inner: BackwardDeps['loadCandles'], a: number, b: number, reason = 'error'): BackwardDeps['loadCandles'] => async (...args) => {
+  const c = await inner(...args);
+  return { ...c, bars: c.bars.filter((x) => x.time < a || x.time >= b), missing: [{ from: a, to: b, reason }] };
+};
+
+for (const reason of ['error', 'unavailable']) {
+  test(`motor: eksik mumların (${reason}) ötesindeki hedef yazılmaz: işlem boşluğun başına kadar hesaplanır ve açık kalır (1227-A3.40)`, TAG, async () => {
+    const server = new FakeServer(cursorsOf('EURUSD', NOW - 5 * DAY, NOW));
+    const r = rig(server);
+    // boşluk girişten (NOW − 6 gün) sonra, hedefe değen mumdan (NOW − 2 gün) önce: arada bir stop olmuş olabilir
+    const a = NOW - 4 * DAY;
+    await run(r, { deps: { ...r.deps, loadCandles: withGap(r.deps.loadCandles, a, NOW - 3 * DAY, reason) } });
+    expect(server.stored.get('open|EURUSD')).toMatchObject({ status: 'open', result_r: null, end_time: null, checked_to: a });
+    // boşluk dolunca yeniden hesaplanan kayıt hedefi görür
+    const again = await run(rig(server), { cursors: cursorsOf('EURUSD', NOW - 5 * DAY, NOW) });
+    expect(again.failed).toEqual([]);
+    expect(server.stored.get('open|EURUSD')!.status).toBe('target');
+  });
+}
+
+test('recheckOpen: girişten önceki boşluk sonucu etkilemez; giriş mumunun içindeki boşlukta kayıt giriş mumuna kadar hesaplanır (1227-A3.40)', TAG, () => {
+  const bars = { D1: [], H4: flatBars(H4, NOW - 30 * DAY, NOW, NOW - 2 * DAY), H1: [], M15: [] };
+  const missing = (from: number, to: number) => ({ D1: [], H4: [{ from, to }], H1: [], M15: [] });
+  const entry = NOW - 6 * DAY;
+  expect(recheckOpen([rec('open')], bars, NOW, missing(entry - DAY, entry))[0].status).toBe('target');
+  expect(recheckOpen([rec('open')], bars, NOW, missing(entry - DAY, entry + 60))[0]).toMatchObject({ status: 'open', checked_to: entry + H4 });
+  // öteki zaman diliminin boşluğu bu kaydın mumlarına dokunmaz
+  expect(recheckOpen([rec('open')], bars, NOW, { D1: [], H4: [], H1: [{ from: entry, to: NOW }], M15: [] })[0].status).toBe('target');
+});
+
+/** Geriye taramanın bıraktığı işaret: kayıtlı aralık [NOW − 100 gün, NOW], işaret NOW − 70 günde */
+const MARK = NOW - 70 * DAY;
+const marked = (): ApiCursor[] => cursorsOf('EURUSD', NOW - 100 * DAY, NOW).map((c) => ({ ...c, partial_from: MARK }));
+
+test('motor: işaretli boşluk dolduysa işaretten kayıtlı sona kadar yeniden taranır ve işaret kalkar; ikinci çalışmada tarama yok (1229-A1.1)', { tag: '@BKT-39' }, async () => {
+  const server = new FakeServer(marked());
+  const r = rig(server);
+  const res = await run(r);
+  expect(res.failed).toEqual([]);
+  // 70 gün: 30 günlük parçalar, en yeniden en eskiye, bitişik
+  expect(r.scans.map((s) => [s.from, s.to])).toEqual([[NOW - 30 * DAY, NOW], [NOW - 60 * DAY, NOW - 30 * DAY], [MARK, NOW - 60 * DAY]]);
+  expect(r.loads).toHaveLength(5);
+  for (const c of server.list()) expect([c.scanned_from, c.scanned_to, c.partial_from]).toEqual([NOW - 100 * DAY, NOW, null]);
+  const again = rig(server);
+  await run(again);
+  expect([again.scans.length, again.loads.length]).toEqual([0, 0]);
+});
+
+test('motor: işaretli boşluğun bir kısmı hâlâ eksikse taranmaz, işaret kalır; bir sonraki M15 mumuna kadar mum da yüklenmez (1229-A1.1)', { tag: '@BKT-39' }, async () => {
+  const server = new FakeServer(marked());
+  const r = rig(server);
+  const seen = new Map<string, number>();
+  const gaps = { waits: (symbol: string, from: number) => seen.get(symbol) === from, note: (symbol: string, from: number) => void seen.set(symbol, from) };
+  const deps = { ...r.deps, loadCandles: withGap(r.deps.loadCandles, NOW - 65 * DAY, NOW - 64 * DAY) };
+  await run(r, { deps, gaps });
+  expect([r.scans.length, r.loads.length, server.syncs.length]).toEqual([0, 5, 0]);
+  expect(server.list().every((c) => c.partial_from === MARK)).toBe(true);
+  await run(r, { deps, gaps });
+  expect(r.loads).toHaveLength(5);
+  // yeni mum: yeniden denenir; boşluk dolmuşsa işaret kalkar
+  seen.clear();
+  await run(r, { gaps });
+  expect(server.list().every((c) => c.partial_from === null)).toBe(true);
+});
+
+test('motor: işaret aralık başından eskiyse o aralık için yeniden tarama yok; geriye parçanın yeni işareti aynı çalışmada denenmez (1229-A1.1)', { tag: '@BKT-39' }, async () => {
+  const old = new FakeServer(marked());
+  const a = rig(old);
+  await run(a, {}, ['EURUSD'], NOW - 60 * DAY);
+  expect([a.scans.length, a.loads.length]).toEqual([0, 0]);
+  // yeni işaret: parça taraması boşluğun başını yazar; aynı mumlarla ikinci kez taranmaz, mumlar yeniden yüklenmez
+  const server = new FakeServer(cursorsOf('EURUSD', NOW - 5 * DAY, NOW));
+  const r = rig(server);
+  await run(r, { deps: { ...r.deps, loadCandles: withGap(r.deps.loadCandles, NOW - 50 * DAY, NOW - 49 * DAY) } });
+  expect([r.scans.length, r.loads.length]).toEqual([4, 5]);
+  expect(server.list().every((c) => c.partial_from === NOW - 50 * DAY)).toBe(true);
+});
+
+test('applyPlan: işaretli ürün "Uygula" ile yeniden taranır (parçalar sayılır); boşluk az önce denendiyse ya da aralığın dışındaysa taranmaz (1229-A1.1)', { tag: '@BKT-39' }, () => {
+  const plan = (start: number, end: number, waits?: (s: string, from: number) => boolean) => applyPlan(marked(), ['EURUSD'], HISTORY_FORMS, start, end, NOW, undefined, waits);
+  expect(plan(NOW - 90 * DAY, NOW)).toMatchObject({ needed: ['EURUSD'], done: 0, chunks: 3 });
+  expect(plan(NOW - 90 * DAY, NOW, (s, from) => s === 'EURUSD' && from === MARK)).toMatchObject({ needed: [], done: 1, chunks: 0 });
+  expect(plan(NOW - 60 * DAY, NOW)).toMatchObject({ needed: [], done: 1, chunks: 0 });
+  expect(plan(NOW - 90 * DAY, NOW - 80 * DAY)).toMatchObject({ needed: [], done: 1, chunks: 0 });
+  // geriye eksiği de olan ürün bir kez sayılır, parçalar toplanır
+  const both = cursorsOf('EURUSD', NOW - 80 * DAY, NOW).map((c) => ({ ...c, partial_from: MARK }));
+  expect(applyPlan(both, ['EURUSD'], HISTORY_FORMS, NOW - 100 * DAY, NOW, NOW)).toMatchObject({ needed: ['EURUSD'], done: 0, chunks: 4 });
 });
 
 test('şerit metni: tekil ve çoğul (en, de; 1209-B16.2)', { tag: '@BKT-37' }, () => {

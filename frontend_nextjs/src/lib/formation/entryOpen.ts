@@ -7,6 +7,9 @@
  * - Fenster: ab der Kerze des direkten Einstiegs (Einstieg am Schluss: ab der Kerze danach, denn erst mit dem Schluss steht das Verhältnis fest). Es schließt, sobald ein Docht
  *   der tieferen Zeiteinheit (bei fehlenden tieferen Kerzen: der Formations-Zeiteinheit) das Ziel erreicht, eine Kerze der Formations-Zeiteinheit jenseits des Stops
  *   schließt oder ein Docht den Not-SL (Stop ± ATR wie beim direkten Handel) erreicht, also wo der direkte Handel enden würde; dann gibt es keinen Handel.
+ *   In der Einstiegskerze einer Berührung zählt das Ziel erst nach der Berührung (1227-A3.47): maßgeblich ist die erste Kerze der tieferen Zeiteinheit, die den Einstieg
+ *   erreicht. Liegt das Ziel in derselben tieferen Kerze, zählt es nur, wenn die Reihenfolge sicher ist (Eröffnung schon am Einstieg oder Schluss am Ziel). Fehlt die tiefere
+ *   Kerze mit der Berührung, schließt die Einstiegskerze das Fenster nicht mit dem Ziel. Das Regelbuch schweigt dazu (Annahme).
  * - Umkehrkerze: ein volumenstarker Engulf der tieferen Zeiteinheit in Handelsrichtung (SIG-23 bis SIG-25, `strongEngulfs`), von dem ein Docht im Bereich zwischen Einstieg und
  *   Stop liegt (SIG-26). Das Regelbuch nennt für den Einstieg mit Engulf den Schluss der Engulf-Kerze und den Stop hinter der Engulf-Zone (SIG-23, SIG-27); darum der Engulf
  *   und nicht die Bestätigungskerze von CDT-13 (`reversalCandlesAt`, Band um einen Formationspunkt).
@@ -17,6 +20,7 @@
  */
 import { TIMEFRAME_SEC } from '@/lib/analysis/candles';
 import type { TimeframeView } from './context';
+import { fillEnd, wickEnd } from './frz';
 import type { CandleTimeframe, ContextTimeframe } from './params';
 import { lowerTfOf, type Env } from './reasons';
 import { strongEngulfs } from './reversal';
@@ -72,6 +76,8 @@ interface Cursor {
   lower: number;
   bar: number;
   freeUntil: number;
+  /** Berührung in der Einstiegskerze: die tieferen Kerzen haben den Einstieg schon erreicht */
+  touched: boolean;
   final?: Exclude<SecondEntry, { kind: 'waiting' }>;
 }
 const cursors = new WeakMap<TimeframeView, Map<string, Cursor>>();
@@ -117,7 +123,7 @@ export function secondEntryOf(env: Env, tf: ContextTimeframe, side: Side, d: Dir
       if (lowerBars[mid].time < from) lo = mid + 1;
       else hi = mid;
     }
-    state = { lowerFull, lower: lo, bar: d.idx + 1, freeUntil: from };
+    state = { lowerFull, lower: lo, bar: d.idx + 1, freeUntil: from, touched: d.by === 'close' };
     if (byKey && !cur) byKey.set(key, state);
   }
   const memoized = byKey !== undefined && byKey.get(key) === state;
@@ -135,6 +141,18 @@ export function secondEntryOf(env: Env, tf: ContextTimeframe, side: Side, d: Dir
   const fillAgainst = (b: FormationBar) => (buy ? (b.bidLow ?? b.low) : (b.askHigh ?? b.bidHigh ?? b.high));
   const hitsEmergency = (b: FormationBar) => emergency !== null && (buy ? fillAgainst(b) <= emergency : fillAgainst(b) >= emergency);
   const reachesTarget = (b: FormationBar) => (buy ? (b.bidHigh ?? b.high) >= d.tp1 : (b.askLow ?? b.bidLow ?? b.low) <= d.tp1);
+  // Der Einstieg ist erreicht wie bei der Berührung der Formation (`measureTouch`): Docht der sauberen Kerze und Füllpreis (Kauf am Ask, Verkauf am Bid)
+  const level = (price: number) => (buy ? price <= d.entry : price >= d.entry);
+  const entrySide = buy ? 'support' : 'resistance';
+  const reachesEntry = (b: FormationBar) => level(wickEnd(b, entrySide)) && level(fillEnd(b, entrySide));
+  const entryEnd = bars[d.idx].time + sec;
+  /** Ziel nach der Berührung? In der Einstiegskerze steht das erst mit der tieferen Kerze fest, die den Einstieg erreicht */
+  const targetCounts = (b: FormationBar): boolean => {
+    if (state.touched || b.time >= entryEnd) return true;
+    if (!reachesEntry(b)) return false;
+    state.touched = true;
+    return level(b.open) || (buy ? b.close >= d.tp1 : b.close <= d.tp1);
+  };
   // Formationskerzen, die bis `t` geschlossen haben: ein Docht am Ziel oder ein Schluss jenseits des Stops schließt das Fenster. Das Ziel zählt hier auch, wenn der tieferen
   // Zeiteinheit Kerzen fehlen (Datenlücke, keine Reihe); sonst hat schon ein Docht der tieferen Kerzen dieser Formationskerze das Fenster geschlossen
   const closedBefore = (t: number): Exclude<SecondEntry, { kind: 'waiting' | 'entered' }> | null => {
@@ -178,7 +196,7 @@ export function secondEntryOf(env: Env, tf: ContextTimeframe, side: Side, d: Dir
     const closed = closedBefore(b.time);
     if (closed) return finish(closed);
     const idx = barOf(b.time);
-    if (reachesTarget(b)) return finish({ kind: 'closed', idx, by: 'target' });
+    if (targetCounts(b) && reachesTarget(b)) return finish({ kind: 'closed', idx, by: 'target' });
     if (hitsEmergency(b)) return finish({ kind: 'closed', idx, by: 'stop' });
     const group = engulfs.get(b.time);
     if (!group || !group.some((x) => touchesZone(x, top, bottom))) continue;

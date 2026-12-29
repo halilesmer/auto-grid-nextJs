@@ -61,6 +61,24 @@ test('Lücke ist 409 und schreibt nichts; Cursor rückt nur bis complete_to; 422
   expect(get(st, 'set=bad key').status).toBe(422);
 });
 
+// dieselben Fälle wie test_formation_history_db.py (1227-A3.21): die Marke hat kein Ende, sie fällt nur mit EINER lückenlosen Schreibung von ihr bis zum gespeicherten Ende
+test('Marke partial_from: eine Vorwärtssuche hinter der Lücke, ein Teil oder die Stücke einzeln lassen sie stehen; erst eine Schreibung über alles entfernt sie', { tag: '@FRM-54' }, () => {
+  const st: FormationHistoryState = {};
+  const range = (from: number, to: number, complete = to) => post(st, body({ trades: [], scanned_from: T0 + from, scanned_to: T0 + to, complete_to: T0 + complete }));
+  const cursor = () => (get(st).body as { cursors: { scanned_from: number; scanned_to: number; partial_from: number | null }[] }).cursors[0];
+  range(0, 1000);
+  // Rückwärts-Stück mit Lücke ab −400
+  range(-600, 0, -400);
+  expect(cursor()).toMatchObject({ scanned_from: T0 - 600, scanned_to: T0 + 1000, partial_from: T0 - 400 });
+  range(1000, 2000);
+  expect(cursor()).toMatchObject({ scanned_to: T0 + 2000, partial_from: T0 - 400 });
+  range(0, 2000);
+  range(-600, 0);
+  expect(cursor().partial_from).toBe(T0 - 400);
+  range(-400, 2000);
+  expect(cursor()).toMatchObject({ scanned_from: T0 - 600, scanned_to: T0 + 2000, partial_from: null });
+});
+
 test('Sets: Liste, Trennung der Mengen, Grenze 100', { tag: '@FRM-54' }, () => {
   const st: FormationHistoryState = {};
   post(st, body());

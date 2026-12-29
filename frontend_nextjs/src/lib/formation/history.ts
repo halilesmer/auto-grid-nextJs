@@ -185,6 +185,17 @@ export function recheck(rec: HistoryRecord, bars: readonly FormationBar[]): Hist
   };
 }
 
+/**
+ * Kerzen, mit denen der Stand eines Handels gerechnet werden darf (1227-A3.40): bis zum Beginn des ersten fehlenden Bereichs nach dem Einstieg, die Einstiegskerze immer.
+ * Jenseits der Lücke ist der Ausgang unbekannt: ein Stop kann in den fehlenden Kerzen liegen, ein Ziel danach wäre dauerhaft falsch. Der Handel bleibt offen (`checked_to` =
+ * Beginn der Lücke) und wird neu gerechnet, sobald die Kerzen da sind. Eine Regel für alle Wege: Vorwärtssuche (`runHistoryScan`), Rückwärtssuche (`recheckOpen`) und
+ * Ergebnisrechnung (`runOutcomeCheck`).
+ */
+export function barsBeforeGap(bars: readonly FormationBar[], missing: readonly { from: number; to: number }[], entryTime: number): readonly FormationBar[] {
+  const hole = Math.min(...missing.filter((m) => m.to > entryTime).map((m) => m.from));
+  return Number.isFinite(hole) ? bars.filter((b) => b.time < hole || b.time <= entryTime) : bars;
+}
+
 /** So lange darf eine Antwort des Workers alt sein (`TAIL_CACHE_SEC` in market_sync.py): vorher ist die letzte Kerze nicht sicher fertig */
 export const TAIL_SETTLE_SEC = 30;
 
@@ -254,8 +265,8 @@ export function historyTrades(ctx: FormationContext, from: number, to: number, f
   const out: HistoryRecord[] = [];
   for (const shown of collectShown(ctx, from, to, -Infinity, forms)) {
     if (shown.verdict !== 'valid') continue;
-    const bars = ctx.view(shown.tf, to)?.bars;
-    const rec = bars ? toRecord(shown, ctx.symbol, bars) : null;
+    const view = ctx.view(shown.tf, to);
+    const rec = view ? toRecord(shown, ctx.symbol, barsBeforeGap(view.bars, view.missing, shown.entryTime)) : null;
     if (!rec) continue;
     const endedIn = isEnded(rec.status, rec.big_open, rec.reentry_open) && rec.end_time !== null && rec.end_time > from;
     if (shown.validAt > from || endedIn) out.push(rec);

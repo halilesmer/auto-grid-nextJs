@@ -1,5 +1,5 @@
 import { FormationContext, type ContextInput } from './context';
-import { historyTrades, recheck, type HistoryForm, type HistoryRecord } from './history';
+import { barsBeforeGap, historyTrades, recheck, type HistoryForm, type HistoryRecord } from './history';
 import type { TrendSettings } from './params';
 import type { FormationRules } from './rules';
 
@@ -28,8 +28,8 @@ export function runHistoryScan(request: HistoryScanRequest): HistoryScanResponse
     const ctx = new FormationContext(request.symbol, request.input, { trend: request.trend, entryRule: request.entryRule, rules: request.rules });
     const byKey = new Map<string, HistoryRecord>();
     for (const rec of request.open) {
-      const bars = ctx.view(rec.tf, request.to)?.bars;
-      const next = bars ? recheck(rec, bars) : null;
+      const view = ctx.view(rec.tf, request.to);
+      const next = view ? recheck(rec, barsBeforeGap(view.bars, view.missing, rec.entry_time)) : null;
       if (next) byKey.set(next.key, next);
     }
     // Neu gefundene gelten zu `to` und ersetzen den Nachgerechneten gleichen Schlüssels

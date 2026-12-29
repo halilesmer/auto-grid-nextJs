@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, Loader2 } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,7 @@ import { useFormationBackwardScan } from '@/hooks/useFormationBackwardScan';
 import { useFormat } from '@/i18n';
 import { BACKWARD_MAX_DAYS } from '@/lib/formation/backwardScan';
 import { applyPlan, BACKWARD_LOAD_MS, durationParts, estimateMs, FRESH_SEC, remainingMs, stripState, type BackwardPlan } from '@/lib/formation/backwardStrip';
+import { gapKey, gapRetry } from '@/lib/formation/gapRetry';
 import { HISTORY_FORMS, type HistoryRecord } from '@/lib/formation/history';
 import type { HistorySettings } from '@/lib/formation/historyView';
 import { openToCheck } from '@/lib/formation/openOutcomes';
@@ -66,7 +67,9 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
   const start = rangeFrom ?? now - BACKWARD_MAX_DAYS * DAY_SEC;
   // Çalışmanın kimliği: seçim değişince (hesap, kural, ürünler, aralık) eski çalışmanın sonucu yeni seçime ait sayılmaz ve çalışan tarama durur
   const key = `${accountId}|${setKey}|${symbols.join(',')}|${rangeFrom}|${rangeTo}`;
-  const plan = useMemo(() => applyPlan(cursors, symbols, HISTORY_FORMS, start, rangeTo, now), [cursors, symbols, start, rangeTo, now]);
+  /** İşaretli boşluk bu M15 mumunda denendi, mumlar hâlâ eksikti (1229-A1.1) */
+  const gapWaits = useCallback((s: string, from: number) => gapRetry.waits(gapKey(accountId, setKey, s), from, now), [accountId, setKey, now]);
+  const plan = useMemo(() => applyPlan(cursors, symbols, HISTORY_FORMS, start, rangeTo, now, undefined, gapWaits), [cursors, symbols, start, rangeTo, now, gapWaits]);
   /** Başlatılan çalışma: seçimin kimliği, parça sayısı, taranan ürünler ve sonucu hesaplanan kayıtlar */
   const [run, setRun] = useState<{ key: string; total: number; symbols: string[]; open: string[] } | null>(null);
   /** Sonucu "bitti" şeridi artık gösterilmeyen çalışma */
@@ -103,7 +106,7 @@ export function BackwardStrip({ accountId, symbols, settings, setKey, cursors, r
     // Effektin içinde doğrudan setState yok: karar bir sonraki mikro görevde
     queueMicrotask(() => {
       const fresh = Date.now() - FRESH_SEC * 1000;
-      const todo = applyPlan(cursors, symbols, HISTORY_FORMS, start, rangeTo, now, (s) => (checkedAt.get(`${accountId}|${setKey}|${s}`) ?? 0) > fresh);
+      const todo = applyPlan(cursors, symbols, HISTORY_FORMS, start, rangeTo, now, (s) => (checkedAt.get(`${accountId}|${setKey}|${s}`) ?? 0) > fresh, gapWaits);
       const open = openKeys();
       if (todo.needed.length === 0 && open.length === 0) {
         setRun(null);

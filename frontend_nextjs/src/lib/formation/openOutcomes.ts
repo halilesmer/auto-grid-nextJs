@@ -8,7 +8,7 @@ import { isAbortError } from '@/lib/apiError';
 import { DAY_SEC } from '@/lib/serverTime';
 import type { ApiCursor, ApiTrade } from '@/services/formationHistoryApi';
 import { closedBars, SYNC_PACKET_MAX, type BackwardDeps } from './backwardScan';
-import { isEnded, recheck, type HistoryRecord } from './history';
+import { barsBeforeGap, isEnded, recheck, type HistoryRecord } from './history';
 import { storedSettings, type HistorySettings } from './historyView';
 import { LOAD_DAYS } from './requests';
 import { splitDaily } from './weekly';
@@ -86,8 +86,7 @@ export async function runOutcomeCheck(p: OutcomeParams): Promise<OutcomeResult> 
         for (const rec of group) {
           // Eksik mumun ötesine bakılmaz: boşlukta kalmış bir stop, sonradan "hedef" diye kalıcı yazılmasın
           const holes = res.missing.filter((m) => m.to > rec.entry_time);
-          const hole = Math.min(...holes.map((m) => m.from));
-          const next = recheck(asRecord(rec), Number.isFinite(hole) ? bars.filter((b) => b.time < hole) : bars);
+          const next = recheck(asRecord(rec), barsBeforeGap(bars, res.missing, rec.entry_time));
           if (next && next.checked_to > rec.checked_to) updated.push(next);
           // `unavailable` / `invalid` kalıcıdır; öteki boşluklar dolunca yeniden bakılır
           const ended = next !== null && isEnded(next.status, next.big_open, next.reentry_open);
