@@ -9,6 +9,7 @@ Zusätzlich gibt es Test-Hebel:
     silent_reject_next()      order_send meldet OK, Order erscheint aber nicht im Buch
     remove_externally(...)    Pending Orders verschwinden ohne order_send des Bots (Broker/anderes
                               Terminal löscht sie; Historie mit ORDER_STATE_CANCELED o. Ä.)
+    broker_offset             Tick-Zeiten in Brokerzeit (Sekunden Abstand zu UTC; Vorgabe 0)
     set_closed_candle(...)    Schlusskurs der letzten geschlossenen Kerze (exit_condition)
     set_rates(sym, tf, bars)  vollständige OHLC-Kerzen (geschlossen, alt → neu) für Fraktale/ATR/SAR;
                               die laufende Kerze (Position 0) wird aus dem aktuellen Tick gebildet
@@ -247,6 +248,7 @@ class FakeMT5:
         self.deals: list[Deal] = []
         self._last_error = (1, "Success")
         self.clock = time.time  # Tick-Zeit; Musterlösungen (tests/parity) setzen eine simulierte Uhr
+        self.broker_offset = 0  # Sekunden Brokerzeit − UTC: set_price/set_tick_age stempeln Ticks damit wie echtes MT5
 
     # ------------------------------------------------------------------ Aufbau (Test-Hebel)
     def add_symbol(self, name: str, bid: float, ask: float | None = None, **info) -> SymbolInfo:
@@ -258,7 +260,7 @@ class FakeMT5:
         """Setzt den Kurs. Mit fill=True werden Pending Orders ausgeführt und TP/SL ausgelöst."""
         info = self.symbols[symbol]
         ask = round(bid + 10 * info.point, info.digits) if ask is None else ask
-        now_msc = int(self.clock() * 1000)
+        now_msc = int((self.clock() + self.broker_offset) * 1000)
         self.ticks[symbol] = Tick(bid=bid, ask=ask, time_msc=now_msc, time=now_msc // 1000)
         if fill:
             self._fill_pending(symbol)
@@ -266,7 +268,7 @@ class FakeMT5:
 
     def set_tick_age(self, symbol: str, seconds: float):
         """Letzten Tick künstlich altern lassen (Markt geschlossen / keine Ticks)."""
-        self.ticks[symbol].time_msc = int((self.clock() - seconds) * 1000)
+        self.ticks[symbol].time_msc = int((self.clock() + self.broker_offset - seconds) * 1000)
         self.ticks[symbol].time = self.ticks[symbol].time_msc // 1000
 
     def set_closed_candle(self, symbol: str, timeframe: int, close: float):

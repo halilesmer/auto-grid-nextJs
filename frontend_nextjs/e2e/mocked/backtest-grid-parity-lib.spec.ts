@@ -10,6 +10,8 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { SimEvent } from '../../src/lib/backtest/broker/simBroker';
 import { pyRound, pyRoundExact } from '../../src/lib/backtest/engine/pyRound';
+import type { Broker, Position } from '../../src/lib/backtest/engine/types';
+import { exitFollowsEntry } from '../../src/lib/backtest/engine/zoneSelector';
 import { defaultZone } from '../../src/utils/zoneHelpers';
 import {
   firstDifference,
@@ -50,9 +52,9 @@ function kindsInTick(events: SimEvent[], i: number, ev: string): unknown[] {
 }
 
 test.describe('BKT-02 Bot-Nachbau Grid', () => {
-  test('Genau die 25 Grid-, Ausstiegs- und Sofort-Einstieg-Szenarien', { tag: '@BKT-02' }, () => {
+  test('Genau die 26 Grid-, Ausstiegs- und Sofort-Einstieg-Szenarien', { tag: '@BKT-02' }, () => {
     // Ein neues Szenario in make_scenarios.py fällt hier auf und braucht eine bewusste Entscheidung
-    expect(GRID_SCENARIOS).toHaveLength(25);
+    expect(GRID_SCENARIOS).toHaveLength(26);
     expect(GRID_SCENARIOS.every((n) => /^(grid_|exit_|instant_)/.test(n))).toBe(true);
   });
 
@@ -147,6 +149,36 @@ test.describe('BKT-02 Bot-Nachbau Grid', () => {
     expect(loadScenario(name).ticks[3]).toEqual([15, 97.84]);
     expect(golden.find((e) => e.ev === 'place')).toMatchObject({ i: 3, type: 'BUY_LIMIT', price: 97.5 });
     expect(golden.filter((e) => e.ev === 'active')).toEqual([{ i: 0, t: 0, ev: 'active', zones: { 0: 'USOUSD' } }]);
+  });
+
+  test('Start über der Zone mit clear_on_exit: die Zone wartet, erst der Austritt nach dem Eintritt räumt auf', { tag: '@BKT-02' }, () => {
+    const name = 'exit_start_outside_waits';
+    const golden = loadGolden(name);
+    const { ticks, zones } = loadScenario(name);
+    const mid = (bid: number) => bid + 0.005;
+    const outside = (bid: number) => mid(bid) > Number(zones[0].max_price);
+    const firstInside = ticks.findIndex(([, bid]) => !outside(bid));
+    const left = ticks.findIndex(([, bid], i) => i > firstInside && outside(bid));
+    expect(firstInside).toBeGreaterThan(5);
+    // Vor dem Eintritt: Orders gesetzt, keine gelöscht
+    expect(golden.some((e) => e.ev === 'place' && e.i < firstInside)).toBe(true);
+    expect(golden.some((e) => e.ev === 'cancel' && e.i < firstInside)).toBe(false);
+    // Austritt: im selben Tick aufgeräumt, danach keine neue Order
+    expect(exitTick(golden)).toBe(left);
+    expect(kindsInTick(golden, left, 'cancel').length).toBeGreaterThan(0);
+    expect(golden.some((e) => e.ev === 'place' && e.i >= left)).toBe(false);
+  });
+
+  test('Mum Kapanışı: eine Kerze, die vor dem Öffnen der Position schloss, ist kein Ausstieg', { tag: '@BKT-02' }, () => {
+    const zone = { exit_condition: 'Mum Kapanışı', exit_timeframe: 'M15' };
+    const broker = { copyRatesFromPos: () => [{ time: 9900 }] } as unknown as Broker;
+    const opened = (sec?: number) => [{ time_msc: sec === undefined ? undefined : sec * 1000 }] as unknown as Position[];
+    expect(exitFollowsEntry(broker, zone, 'USOUSD', false, opened(10000))).toBe(false);
+    expect(exitFollowsEntry(broker, zone, 'USOUSD', false, opened(9899))).toBe(true);
+    expect(exitFollowsEntry(broker, zone, 'USOUSD', false, opened())).toBe(true);
+    expect(exitFollowsEntry(broker, zone, 'USOUSD', true, [])).toBe(true);
+    expect(exitFollowsEntry(broker, zone, 'USOUSD', false, [])).toBe(false);
+    expect(exitFollowsEntry(broker, { exit_condition: 'Anlık Fiyat' }, 'USOUSD', false, opened(10000))).toBe(true);
   });
 
   test('Gespeicherte magic 200007 gilt für Orders, Kommentar und Aufräumen', { tag: '@BKT-02' }, () => {

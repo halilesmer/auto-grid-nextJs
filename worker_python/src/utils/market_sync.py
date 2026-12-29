@@ -112,6 +112,26 @@ _tail_cache: dict[tuple, tuple[float, dict]] = {}
 _tail_lock = threading.Lock()
 # Girişi MT5'te de bulunamayan pozisyonlar (hesap başına): her istekte yeniden sorulmaz
 _entry_lookups_done: dict[str, set[int]] = {}
+# 1227-A3.23 / 1228-A10.1: terminal geçmişi yüklerken boş işlem listesi verebilir. Boş cevap, aynı aralık için en az bu
+# kadar sonra ikinci kez boş gelince "eşitlendi" sayılır. Bellektedir: worker yeniden başlarsa iki cevap yeniden gerekir
+EMPTY_DEALS_CONFIRM_SEC = 600
+_empty_deal_answers: dict[str, list[tuple[int, int, float]]] = {}  # hesap → (from, to, ilk boş cevap)
+_empty_deal_lock = threading.Lock()
+_empty_clock = time.monotonic
+
+
+def _confirm_empty(account_id: str, x: int, y: int) -> list[tuple[int, int]]:
+    """[x, y) için boş cevap geldi: en az EMPTY_DEALS_CONFIRM_SEC önce de boş gelen parçaları döndürür."""
+    if y <= x:
+        return []
+    now = _empty_clock()
+    with _empty_deal_lock:
+        seen = _empty_deal_answers.setdefault(account_id, [])
+        old = [(s, e) for s, e, at in seen if now - at >= EMPTY_DEALS_CONFIRM_SEC]
+        confirmed = db.subtract([(x, y)], db.subtract([(x, y)], old))
+        seen += [(s, e, now) for s, e in db.subtract([(x, y)], [(s, e) for s, e, _ in seen])]
+        seen[:] = [(p, q, at) for s, e, at in seen for p, q in db.subtract([(s, e)], confirmed)]
+    return confirmed
 
 
 def _align(a: int, b: int, tf_sec: int) -> tuple[int, int]:
@@ -206,6 +226,11 @@ def _timed_range(mt5, symbol: str, tf_name: str, tf, a: int, b: int):
     return rates
 
 
+def _newest_bar(mt5, symbol: str, tf) -> dict | None:
+    got = mt5.copy_rates_from_pos(symbol, tf, 0, 1)
+    return mm._bar(got[-1]) if got is not None and len(got) else None
+
+
 def _fetch_chunk(account: dict, symbol: str, tf_name: str, a: int, b: int) -> dict:
     """Tek bağlantı/kilit altında: [a, b) mumları, en yeni mum ve a'dan önce mum var mı."""
 
@@ -218,6 +243,9 @@ def _fetch_chunk(account: dict, symbol: str, tf_name: str, a: int, b: int) -> di
             mt5.symbol_select(symbol, True)  # Market Watch'ta olmayan sembolün geçmişi yüklenmez
         tf = getattr(mt5, tf_name)
         errors: list[str] = []
+        # Aralıktan ÖNCE okunan en yeni mum: ondan eski mumlar okuma sırasında zaten kapanmıştı. Sonradan okunan
+        # en yeni mum yetmez: okuma sırasında bir mum kapanırsa yarım okunan mum "tamam" kaydedilirdi (1227-A3.20)
+        opening = _newest_bar(mt5, symbol, tf)
         rates = _timed_range(mt5, symbol, tf_name, tf, a, b)  # MT5: bitiş dahil
         if mm._mt5_error(mt5, "copy_rates_range", rates, errors):
             raise mm.MarketDataError(f"[RATES] {errors[0]}")
@@ -229,9 +257,19 @@ def _fetch_chunk(account: dict, symbol: str, tf_name: str, a: int, b: int) -> di
             rates = _timed_range(mt5, symbol, tf_name, tf, a, b)
             if mm._mt5_error(mt5, "copy_rates_range", rates, errors):
                 raise mm.MarketDataError(f"[RATES] {errors[0]}")
-        newest = mt5.copy_rates_from_pos(symbol, tf, 0, 1)
-        latest = mm._bar(newest[-1]) if newest is not None and len(newest) else None
+        latest = _newest_bar(mt5, symbol, tf)
+        if latest is not None and (opening is None or opening["time"] < latest["time"]):
+            # Okuma sırasında yeni mum: bir mum kapandı ya da terminal geçmişi az önce yükledi (bayat `opening` ile
+            # yeni mumlar işaretsiz düşerdi). `latest` sınır olur, aralık ondan SONRA yeniden okunur
+            again = _timed_range(mt5, symbol, tf_name, tf, a, b)
+            if mm._mt5_error(mt5, "copy_rates_range", again, errors):
+                raise mm.MarketDataError(f"[RATES] {errors[0]}")
+            if again is not None and len(again):
+                rates, opening = again, latest
         bars = [mm._bar(r) for r in rates] if rates is not None else []
+        if opening is not None and (latest is None or opening["time"] < latest["time"]):
+            # Yeniden okuma boş kaldı: eski sınır geçerli, canlı mumun değerleri aralıktan (daha yeni)
+            latest = next((r for r in bars if r["time"] == opening["time"]), opening)
         has_before = False
         if not bars or bars[0]["time"] > a:
             before = mt5.copy_rates_from(symbol, tf, a - 1, 1)
@@ -530,18 +568,19 @@ def _chunks(pieces, step):
 
 
 def get_rates(account: dict, symbol: str, timeframe: str, a: int, b: int, busy: bool = False,
-              tick_spread: bool = False, tick_replay: bool = False, clean: bool = False) -> dict:
+              tick_spread: bool = False, tick_replay: bool = False, clean: bool = False, use_cache: bool = True) -> dict:
     """Mumlar [a, b): eksik parçalar MT5'ten çekilir, veritabanından verilir.
 
     MT5'e ulaşılamaz veya hesap meşgulse veritabanındakiler + `missing` döner.
-    Canlı mumu içeren yanıt TAIL_CACHE_SEC boyunca aynı istek için tekrar verilir.
+    Canlı mumu içeren yanıt TAIL_CACHE_SEC boyunca aynı istek için tekrar verilir. Önbellek sunucuya göredir (hesaba
+    göre değil): `use_cache=False` ile bu hesabın terminaline yeniden sorulur.
     """
     tf_sec = TIMEFRAMES[timeframe][1]
     source = str(account.get("server") or "")
     a, b = _align(a, b, tf_sec)
     key = (source, symbol, timeframe, a, b, tick_spread, tick_replay, clean)
     with _tail_lock:
-        hit = _tail_cache.get(key)
+        hit = _tail_cache.get(key) if use_cache else None
         if hit and time.monotonic() - hit[0] < TAIL_CACHE_SEC:
             return hit[1]
     t_req = time.monotonic()
@@ -1064,21 +1103,29 @@ def _fetch_deals(account: dict, pieces: list[tuple[int, int]], positions: list[i
         errors: list[str] = []
         deals = []
         done = []
+        empty = []
         for x, y in pieces:
             got = mt5.history_deals_get(x, y - 1)
             if mm._mt5_error(mt5, "history_deals_get", got, errors):
                 break
             deals += [_deal_dict(d) for d in got or ()]
             done.append((x, y))
+            if not got:
+                empty.append((x, y))
+        failed_positions = []
         for pid in positions[:MAX_ENTRY_LOOKUPS]:
             got = mt5.history_deals_get(position=pid)
+            if mm._mt5_error(mt5, "history_deals_get", got, []):
+                failed_positions.append(pid)  # 1227-A3.60: hata "giriş yok" demek değildir
+                continue
             deals += [_deal_dict(d) for d in got or ()]
         account_data = {
             "currency": getattr(acc, "currency", None),
             "balance": mm._plain(getattr(acc, "balance", None)),
             "margin_mode": mm._plain(getattr(acc, "margin_mode", None)),
         }
-        return {"deals": deals, "done": done, "errors": errors, "account": account_data}
+        return {"deals": deals, "done": done, "empty": empty, "failed_positions": failed_positions,
+                "errors": errors, "account": account_data}
 
     return mm._connected(account, collect)
 
@@ -1217,7 +1264,12 @@ def get_deals(account_id: str, account: dict, a: int, b: int, busy: bool = False
             missing = [{"from": x, "to": y, "reason": "error", "detail": exc.detail} for x, y in gaps]
         else:
             # En yeni kenar tamam sayılmaz: bir dahaki istekte yeniden eşitlenir
-            synced = [(x, min(y, settle)) for x, y in got["done"]]
+            synced = []
+            for x, y in got["done"]:
+                if (x, y) in got["empty"]:
+                    synced += _confirm_empty(account_id, x, min(y, settle))
+                else:
+                    synced.append((x, min(y, settle)))
             db.store_deals(account_id, got["deals"], synced, got["account"])
             failed = db.subtract(pieces, got["done"])
             missing = [{"from": x, "to": y, "reason": "error", "detail": "; ".join(got["errors"])} for x, y in failed]
@@ -1231,7 +1283,8 @@ def get_deals(account_id: str, account: dict, a: int, b: int, busy: bool = False
                     pass  # giriş deal'i olmayan pozisyon istemcide "giriş bilinmiyor" olur
                 else:
                     # MT5'te de girişi olmayanlar bir daha sorulmaz
-                    done.update(set(orphans[:MAX_ENTRY_LOOKUPS]) & set(db.positions_without_entry(account_id, a, b, ENTRY_IN)))
+                    done.update(set(orphans[:MAX_ENTRY_LOOKUPS]) - set(extra["failed_positions"])
+                                & set(db.positions_without_entry(account_id, a, b, ENTRY_IN)))
     if not busy:
         pending = db.entries_without_levels(account_id, a, b, ENTRY_IN)[:MAX_ENTRY_LOOKUPS]
         if pending:

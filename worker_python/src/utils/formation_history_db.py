@@ -179,10 +179,12 @@ def _upsert_cursor(conn: sqlite3.Connection, acc: str, set_key: str, symbol: str
     if scanned_from < row["scanned_from"] and scanned_to < row["scanned_from"]:
         raise CursorGapError(symbol, form, row["scanned_to"], row["scanned_from"])
     old_partial = row["partial_from"]
-    if partial_from is None:
-        merged_partial = old_partial if old_partial is not None and old_partial >= complete_to else None
-    else:
-        merged_partial = partial_from if old_partial is None else min(old_partial, partial_from)
+    # 1227-A3.21: işaret yalnız bu yazma boşluğu gerçekten taradıysa düşer. Boşluğun sonu saklanmadığı için "tarandı" =
+    # boşluğun başından kayıtlı sona kadar eksiksiz; daha azı işareti korur
+    if old_partial is not None and scanned_from <= old_partial < complete_to and complete_to >= row["scanned_to"]:
+        old_partial = None
+    marks = [m for m in (old_partial, partial_from) if m is not None]
+    merged_partial = min(marks) if marks else None
     conn.execute(
         "UPDATE cursors SET scanned_from=?, scanned_to=?, partial_from=?, updated_at=?"
         " WHERE account_id=? AND set_key=? AND symbol=? AND form=?",

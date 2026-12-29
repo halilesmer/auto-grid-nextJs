@@ -118,9 +118,14 @@ Kurz gesagt:
 - Eine leere Strecke gilt nur bis 4 Tage als Pause (Wochenende + Feiertag). Längere leere
   Strecken sind **nicht verfügbar**: Das Terminal kann die Historie gerade noch laden, und eine
   bestätigte Pause würde nie wieder abgefragt.
-- Die neueste MT5-Kerze (meist die laufende) wird nie gespeichert, nur mitgeliefert (`live_from`).
+- Die neueste MT5-Kerze (meist die laufende) wird nie gespeichert, nur mitgeliefert (`live_from`). Die Speichergrenze ist
+  eine Kerze, die **vor** dem Bereichsabruf die neueste war (1227-A3.20); kam während des Abrufs eine neue dazu,
+  wird der Bereich mit ihr als Grenze noch einmal gelesen.
 - Deals: abgeglichen gilt ein Zeitraum nur bis „jetzt − 36 h“ (24 h Überlappung + 12 h, weil der
   Broker-Abstand beim Abgleich nicht bekannt sein muss). Alles danach wird jedes Mal neu geholt.
+- **Leere Deal-Liste (1228-A10.1):** Das Terminal kann beim Laden der Historie eine leere Liste ohne Fehler
+  liefern. Ein leerer Zeitraum gilt erst als abgeglichen, wenn er mindestens 10 Minuten später noch einmal leer
+  kommt. Das Gedächtnis liegt im Speicher des Workers; nach einem Neustart sind wieder zwei Antworten nötig.
 
 **Anzeige im Chart (Schritt 3, ANA-05/06/11):** `frontend_nextjs/src/lib/analysis/candles.ts`.
 - Gezeichnet werden nur Kerzen, die `/rates` geliefert hat. Ein fehlender Bereich (`missing`:

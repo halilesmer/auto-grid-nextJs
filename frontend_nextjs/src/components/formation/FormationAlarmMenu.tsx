@@ -18,7 +18,9 @@ import { eventName } from '@/lib/formation/alarm';
 import { HISTORY_LIMIT, type HistoryEntry } from '@/lib/formation/alarmHistory';
 import { ruleHasNoSize } from '@/lib/formation/params';
 import { SCAN_FORMATIONS } from '@/lib/formation/scan';
+import { useAlarmMenuStore } from '@/store/useAlarmMenuStore';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
+import { isOpenRequestFresh } from '@/store/useSettingsDialogStore';
 import { legSummary } from '@/lib/formation/trdPath';
 import { cn } from '@/lib/utils';
 
@@ -139,6 +141,15 @@ export function FormationAlarmMenu({ alarm, pastView = false, loading = false }:
   if (loading) menuHint = t('chart.loading.control.hint');
   const fmt = useFormat();
   const [tab, setTab] = useState<'settings' | 'history'>('history');
+  // FRM-89: „Alarm tablosunu aç“ im Telegram-Reiter öffnet das Menü auf den Einstellungen
+  const requestedAt = useAlarmMenuStore((s) => s.requestedAt);
+  const acceptOpen = () => {
+    const at = useAlarmMenuStore.getState().requestedAt;
+    useAlarmMenuStore.getState().clear();
+    if (at === null || !isOpenRequestFresh(at)) return false;
+    setTab('settings');
+    return true;
+  };
   // Rollbalken erscheinen beim Scrollen und verschwinden kurz danach (Klasse alarm-scroll)
   const timers = useRef(new WeakMap<Element, ReturnType<typeof setTimeout>>());
   const revealScrollbar = (e: UIEvent<HTMLElement>) => {
@@ -179,6 +190,7 @@ export function FormationAlarmMenu({ alarm, pastView = false, loading = false }:
       size={phone ? 'xs' : 'icon-sm'}
       panelClassName="w-[970px] max-w-[calc(100vw-1rem)]"
       movableId="formation-alarm"
+      openRequest={{ at: requestedAt, accept: acceptOpen }}
       triggerProps={{ ...(phone ? { className: cn(PHONE_BUTTON.top, active && 'text-primary') } : {}), 'data-testid': 'formation-alarm', 'data-enabled': String(active), 'data-keep': '', disabled: pastView || loading, ...(loading ? { 'aria-busy': true } : {}) }}
     >
       <div className={cn('flex flex-col gap-3 p-3', rest === null && 'lg:h-[min(720px,calc(100dvh-11rem))]')} data-testid="formation-alarm-panel" onScrollCapture={revealScrollbar}>

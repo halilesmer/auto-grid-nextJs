@@ -416,10 +416,11 @@ const existingHints = defineArea(
 
     // --- Bölge: çıkışta temizleme ---
     'zone.exit.clearOnExit.tip':
-      'Açıkken fiyat setup’ın dışına çıktığında setup kendini temizler ve durur (“Otomatik temizlendi”); fiyat geri gelse de “Yeniden Başlat” denene kadar emir konmaz. Yanındaki seçenekler neyin, ne zaman temizleneceğini belirler. Kapalıyken setup’ın emirlerine dokunulmaz.',
+      'Açıkken fiyat setup’a girdikten sonra dışına çıktığında setup kendini temizler ve durur (“Otomatik temizlendi”); fiyat geri gelse de “Yeniden Başlat” denene kadar emir konmaz. Fiyat henüz girmediyse setup durmaz, emirleriyle fiyatı bekler; setup’ın açık pozisyonu varsa fiyat girmiş sayılır. Yanındaki seçenekler neyin, ne zaman temizleneceğini belirler. Kapalıyken setup’ın emirlerine dokunulmaz.',
     'zone.exit.side.hint':
-      'Hangi yönde çıkışta temizlik yapılacağı: herhangi, yalnızca yukarı (üst sınırın üstü) veya yalnızca aşağı (alt sınırın altı). Diğer yönde çıkışta emirlere dokunulmaz, setup yine de pasife alınır.',
-    'zone.exit.target.hint': 'Temizlikte hangi tarafın işlemleri silinsin/kapatılsın: hepsi, yalnızca BUY veya yalnızca SELL.',
+      'Hangi yönde çıkışta temizlik yapılacağı: herhangi, yalnızca yukarı (üst sınırın üstü) veya yalnızca aşağı (alt sınırın altı). Diğer yönde çıkışta açık pozisyonlara dokunulmaz, ama setup yine durur ve bekleyen emirlerinin hepsi silinir.',
+    'zone.exit.target.hint':
+      'Çıkışta hangi tarafın açık pozisyonları kapatılsın (kapsam “Tüm İşlemler” ise) ve hangi tarafın emirleri ilk silinsin: hepsi, yalnızca BUY veya yalnızca SELL. Setup durduğu için kalan bekleyen emirlerin hepsi hemen ardından silinir.',
     'zone.exit.scope.hint':
       'Sadece Bekleyen Emirler: yalnızca henüz dolmamış emirler silinir.\nTüm İşlemler: açık pozisyonlar da kapatılır (zarar gerçekleşebilir).',
     'zone.exit.trigger.hint':
@@ -519,7 +520,7 @@ const existingHints = defineArea(
     'formation.alarm.history.clear.empty.hint': 'Silinecek kayıt yok: geçmiş boş.',
     'sdlg.fa.workerOff.hint': "Uyarı: bu sunucuda worker'ın alarm taraması açık değil, bildirim gelmez. Sunucu yöneticisi FORMATION_ALARM_WORKER ayarını açmalıdır.",
     'formation.alarm.history.item.hint': '{symbol} {form} formasyonunu formasyon sayfasında açar.',
-    'formation.alarm.menu.hint': 'Formasyon alarmının ayarlarını açar. Favorilerde veya alarmı açık ürünlerde bir formasyon geçerli olunca ya da hedef noktasına ulaşınca bildirir. Uygulama açık olduğu sürece her sayfada çalışır; hiçbir işlem açmaz.',
+    'formation.alarm.menu.hint': 'Formasyon alarmının ayarlarını açar. Favorilerde veya alarmı açık ürünlerde bir formasyon geçerli olunca ya da hedef noktasına ulaşınca bildirir. Uygulama açıkken her sayfada bildirir, Telegram’a işaretli satırları kapalıyken de gönderir; hiçbir işlem açmaz.',
     'formation.asof.menu.hint': 'Aramanın hangi anda yapılacağını seçer: canlı ya da geçmişte bir an. Geçmişte arama yalnızca o anda kapanmış mumları kullanır; canlı veri ve alarm kullanılmaz.',
     'formation.asof.offTf.hint': 'Geçmiş an yalnız D1, H4, H1 ve M15’te vardır (formasyon araması).',
     'formation.shot.offTf.hint': 'Formasyon resmi yalnız D1, H4, H1 ve M15’te alınabilir.',
@@ -544,7 +545,7 @@ const existingHints = defineArea(
     'formation.alarm.form.option.hint': '{form} formasyonu için alarm verir veya vermez.',
     'formation.alarm.channel.system.hint': 'Sekme arka plandayken de görünen tarayıcı bildirimi gösterir. Açarken tarayıcı izin ister.',
     'formation.alarm.channel.sound.hint': 'Her bildirimde kısa bir ses çalar.',
-    'formation.alarm.favorites.hint': 'Hesabın tüm favori ürünleri için alarmı açar veya kapatır. Uygulama açıkken her yeni formasyon için bildirir; hiçbir işlem açmaz.',
+    'formation.alarm.favorites.hint': 'Hesabın tüm favori ürünleri için alarmı açar veya kapatır. Uygulama açıkken her yeni formasyonu bildirir, Telegram işaretliyse kapalıyken de gönderir; hiçbir işlem açmaz.',
     'formation.alarm.active.hint': 'Alarmın ana şalteri. Kapalıyken alarm taramaz ve bildirim vermez; tüm seçimler korunur ve düzenlenebilir.',
     'formation.alarm.extra.remove.hint': 'Bu üründeki alarmı kaldırır. Ürün favori ise Favoriler anahtarı onu yine de kapsar.',
     'formation.alarm.section.toggle.hint': 'Bölümü açar ya da kapatır.',
@@ -1187,10 +1188,11 @@ const existingHints = defineArea(
 
     // --- Zone: clear on exit ---
     'zone.exit.clearOnExit.tip':
-      'When on and the price leaves the setup, the setup clears itself and stops (“Auto-cleared”); even if the price comes back no orders are placed until you press “Restart”. The options next to it decide what is cleared and when. When off, the setup’s orders are left alone.',
+      'When on and the price leaves the setup after it was inside, the setup clears itself and stops (“Auto-cleared”); even if the price comes back no orders are placed until you press “Restart”. If the price has not been inside yet, the setup does not stop: it waits for the price with its orders. If the setup has an open position, the price counts as having been inside. The options next to it decide what is cleared and when. When off, the setup’s orders are left alone.',
     'zone.exit.side.hint':
-      'In which exit direction to clean up: any, only upwards (above the upper limit) or only downwards (below the lower limit). On an exit in the other direction the orders are left alone, but the setup is still deactivated.',
-    'zone.exit.target.hint': 'Which side’s trades are deleted/closed when cleaning up: all, BUY only or SELL only.',
+      'In which exit direction to clean up: any, only upwards (above the upper limit) or only downwards (below the lower limit). On an exit in the other direction open positions are left alone, but the setup still stops and all its pending orders are deleted.',
+    'zone.exit.target.hint':
+      'Which side’s open positions are closed at the exit (with the scope “All Trades”) and which side’s orders are deleted first: all, BUY only or SELL only. The setup stops, so all remaining pending orders are deleted right after that.',
     'zone.exit.scope.hint':
       'Pending Orders Only: only orders that are not filled yet are deleted.\nAll Trades: open positions are closed as well (a loss may be realised).',
     'zone.exit.trigger.hint':
@@ -1290,7 +1292,7 @@ const existingHints = defineArea(
     'formation.alarm.history.clear.empty.hint': 'There is nothing to delete: the history is empty.',
     'sdlg.fa.workerOff.hint': "Warning: the worker alarm scan is not on for this server, so no notifications come. The server administrator must turn on FORMATION_ALARM_WORKER.",
     'formation.alarm.history.item.hint': 'Opens the {form} formation of {symbol} on the formation page.',
-    'formation.alarm.menu.hint': 'Opens the settings of the formation alarm. It alerts you when a formation on a favorite or on a product with the alarm on becomes valid or reaches its target point. It runs on every page while the app is open and never opens a trade.',
+    'formation.alarm.menu.hint': 'Opens the settings of the formation alarm. It alerts you when a formation on a favorite or on a product with the alarm on becomes valid or reaches its target point. While the app is open it alerts on every page; rows ticked for Telegram are also sent when it is closed. It never opens a trade.',
     'formation.asof.menu.hint': 'Chooses the moment of the search: live, or a moment in the past. A past search uses only the candles that were closed at that moment; there is no live data and no alarm.',
     'formation.asof.offTf.hint': 'A past moment exists only on D1, H4, H1 and M15 (formation search).',
     'formation.shot.offTf.hint': 'The formation image is available on D1, H4, H1 and M15 only.',
@@ -1315,7 +1317,7 @@ const existingHints = defineArea(
     'formation.alarm.form.option.hint': 'Turns the alarm for the {form} formation on or off.',
     'formation.alarm.channel.system.hint': 'Shows a browser notification that is also visible while the tab is in the background. The browser asks for permission when you turn it on.',
     'formation.alarm.channel.sound.hint': 'Plays a short sound for every alert.',
-    'formation.alarm.favorites.hint': 'Turns the alarm on or off for all favorite products of the account. While the app is open it reports every new formation; it never opens a trade.',
+    'formation.alarm.favorites.hint': 'Turns the alarm on or off for all favorite products of the account. While the app is open it reports every new formation; with the Telegram tick it also sends it when the app is closed. It never opens a trade.',
     'formation.alarm.active.hint': 'Main switch of the alarm. When off, it neither searches nor alerts; all selections stay and stay editable.',
     'formation.alarm.extra.remove.hint': 'Removes the alarm from this product. If the product is a favorite, the Favorites switch still covers it.',
     'formation.alarm.section.toggle.hint': 'Opens or closes the section.',
@@ -1958,10 +1960,11 @@ const existingHints = defineArea(
 
     // --- Zone: Aufräumen beim Verlassen ---
     'zone.exit.clearOnExit.tip':
-      'Eingeschaltet räumt das Setup auf und stoppt (Status „Automatisch bereinigt“), sobald der Preis es verlässt; auch wenn der Preis zurückkehrt, werden erst nach „Neu starten“ wieder Orders gesetzt. Die Optionen daneben legen fest, was wann aufgeräumt wird. Ausgeschaltet bleiben die Orders des Setups unberührt.',
+      'Eingeschaltet räumt das Setup auf und stoppt (Status „Automatisch bereinigt“), sobald der Preis darin war und es verlässt; auch wenn der Preis zurückkehrt, werden erst nach „Neu starten“ wieder Orders gesetzt. War der Preis noch nicht darin, stoppt das Setup nicht, sondern wartet mit seinen Orders auf ihn; hat das Setup eine offene Position, gilt der Preis als eingetreten. Die Optionen daneben legen fest, was wann aufgeräumt wird. Ausgeschaltet bleiben die Orders des Setups unberührt.',
     'zone.exit.side.hint':
-      'Bei welcher Ausbruchsrichtung aufgeräumt wird: beliebig, nur nach oben (über der Obergrenze) oder nur nach unten (unter der Untergrenze). Bei Ausbruch in die andere Richtung bleiben die Orders unberührt, das Setup wird trotzdem deaktiviert.',
-    'zone.exit.target.hint': 'Welche Seite beim Aufräumen gelöscht/geschlossen wird: alle, nur BUY oder nur SELL.',
+      'Bei welcher Ausbruchsrichtung aufgeräumt wird: beliebig, nur nach oben (über der Obergrenze) oder nur nach unten (unter der Untergrenze). Bei Ausbruch in die andere Richtung bleiben offene Positionen unberührt, das Setup stoppt aber trotzdem und alle seine Pending Orders werden gelöscht.',
+    'zone.exit.target.hint':
+      'Welche Seite der offenen Positionen beim Verlassen geschlossen wird (bei Umfang „Alle Trades“) und welche Orders zuerst gelöscht werden: alle, nur BUY oder nur SELL. Da das Setup stoppt, werden alle übrigen Pending Orders direkt danach gelöscht.',
     'zone.exit.scope.hint':
       'Nur Pending Orders: nur noch nicht ausgeführte Orders werden gelöscht.\nAlle Trades: auch offene Positionen werden geschlossen (ein Verlust kann realisiert werden).',
     'zone.exit.trigger.hint':
@@ -2061,7 +2064,7 @@ const existingHints = defineArea(
     'formation.alarm.history.clear.empty.hint': 'Es gibt nichts zu löschen: der Verlauf ist leer.',
     'sdlg.fa.workerOff.hint': "Warnung: Die Alarm-Suche des Workers ist auf diesem Server nicht eingeschaltet, deshalb kommen keine Meldungen. Der Administrator muss FORMATION_ALARM_WORKER einschalten.",
     'formation.alarm.history.item.hint': 'Öffnet die Formation {form} von {symbol} auf der Formationsseite.',
-    'formation.alarm.menu.hint': 'Öffnet die Einstellungen des Formationsalarms. Er meldet, wenn eine Formation eines Favoriten oder eines Produkts mit eingeschaltetem Alarm gültig wird oder ihren Zielpunkt erreicht. Er läuft auf jeder Seite, solange die App offen ist, und löst nie eine Order aus.',
+    'formation.alarm.menu.hint': 'Öffnet die Einstellungen des Formationsalarms. Er meldet, wenn eine Formation eines Favoriten oder eines Produkts mit eingeschaltetem Alarm gültig wird oder ihren Zielpunkt erreicht. Solange die App offen ist, meldet er auf jeder Seite; Zeilen mit Telegram-Häkchen schickt er auch bei geschlossener App. Er löst nie eine Order aus.',
     'formation.asof.menu.hint': 'Wählt den Zeitpunkt der Suche: live oder ein Zeitpunkt in der Vergangenheit. Eine Suche in der Vergangenheit nimmt nur Kerzen, die zu diesem Zeitpunkt geschlossen waren; es gibt keine Live-Daten und keinen Alarm.',
     'formation.asof.offTf.hint': 'Ein Stand in der Vergangenheit gibt es nur auf D1, H4, H1 und M15 (Formationssuche).',
     'formation.shot.offTf.hint': 'Das Formationsbild gibt es nur auf D1, H4, H1 und M15.',
@@ -2086,7 +2089,7 @@ const existingHints = defineArea(
     'formation.alarm.form.option.hint': 'Schaltet den Alarm für die Formation {form} ein oder aus.',
     'formation.alarm.channel.system.hint': 'Zeigt eine Browser-Meldung, die auch bei verdecktem Tab sichtbar ist. Beim Einschalten fragt der Browser nach der Erlaubnis.',
     'formation.alarm.channel.sound.hint': 'Spielt bei jeder Meldung einen kurzen Ton.',
-    'formation.alarm.favorites.hint': 'Schaltet den Alarm für alle Favoriten des Kontos ein oder aus. Solange die App offen ist, meldet er jede neue Formation; er löst nie eine Order aus.',
+    'formation.alarm.favorites.hint': 'Schaltet den Alarm für alle Favoriten des Kontos ein oder aus. Solange die App offen ist, meldet er jede neue Formation; mit Telegram-Häkchen schickt er sie auch bei geschlossener App. Er löst nie eine Order aus.',
     'formation.alarm.active.hint': 'Hauptschalter des Alarms. Aus: keine Suche, keine Meldung; alle Auswahlen bleiben und bleiben bearbeitbar.',
     'formation.alarm.extra.remove.hint': 'Entfernt den Alarm von diesem Produkt. Ist das Produkt ein Favorit, deckt es der Schalter „Favoriten“ weiterhin ab.',
     'formation.alarm.section.toggle.hint': 'Öffnet oder schließt den Bereich.',

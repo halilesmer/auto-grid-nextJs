@@ -121,10 +121,44 @@ def _default_locale(user_id: str) -> str | None:
     return locale if isinstance(locale, str) else None
 
 
+def _default_state(user_id: str) -> dict | None:
+    """FRM-89: `linked` mesajı için kullanıcının alarm durumu (alanlar ve yalnız erişebildiği hesaplar, favorileriyle). Sayımı Deno
+    servisi yapar (`telegramReady.ts`, tarayıcıyla aynı tanım). `None` = bilinmiyor ya da tarama sunucuda kapalı: mesaj söz vermez."""
+    from src.api.access import can_access_account
+    from src.api.auth import ADMIN, ROLE_USER, Principal
+    from src.api.favorites import _read
+    from src.api.helpers import _load_accounts
+    from src.api.user_prefs import read_user_prefs
+    from src.utils import formation_alarm
+
+    if not formation_alarm.enabled():
+        return None
+    prefs = read_user_prefs(user_id)
+    if prefs is None:
+        return None
+    rows = prefs.get("formation_alarm_rows")
+    rows = rows if isinstance(rows, dict) else {}
+    principal = ADMIN if user_id == ADMIN.user_id else Principal(user_id=user_id, name="", role=ROLE_USER)
+    accounts = []
+    for account in _load_accounts():
+        acc_id = str(account.get("id"))
+        entry = rows.get(acc_id)
+        # Worker'ın taradığıyla aynı: sunucusu olan ve kullanıcının erişebildiği hesap
+        if not isinstance(entry, dict) or not str(account.get("server") or "").strip() or not can_access_account(principal, acc_id):
+            continue
+        accounts.append({"id": acc_id, "favorites": [s for s in _read(acc_id) if isinstance(s, str)] if entry.get("fav") is True else []})
+    return {
+        "prefs": {"formation_alarm": prefs.get("formation_alarm"), "formation_alarm_rows": rows},
+        "accounts": accounts,
+        "limit": formation_alarm.max_products(),
+    }
+
+
 class TelegramBot:
-    def __init__(self, formatter=None, locale_fn=None, clock=time.time):
+    def __init__(self, formatter=None, locale_fn=None, clock=time.time, state_fn=None):
         self._formatter = formatter or _default_formatter
         self._locale_fn = locale_fn or _default_locale
+        self._state_fn = state_fn or _default_state
         self._clock = clock
         self._username: str | None = None
         self._identity_tried = 0.0
@@ -229,7 +263,15 @@ class TelegramBot:
     def _render(self, row: dict) -> dict:
         payload = row["payload"]
         job: dict = {"kind": payload["kind"], "locale": self._locale_fn(row["user_id"])}
-        if payload["kind"] == "notice":
+        if payload["kind"] == "linked":
+            try:
+                state = self._state_fn(row["user_id"])
+            except Exception as exc:  # noqa: BLE001  (okunamayan durum mesajı geciktirmez; söz vermeyen metin gider)
+                obs_log.info("[telegram] alarm state unreadable: %s", type(exc).__name__)
+                state = None
+            if state is not None:
+                job["state"] = state
+        elif payload["kind"] == "notice":
             job.update(notice=payload["notice"], accountName=payload.get("account_name") or "", brokerTime=payload.get("broker_time"),
                        appUrl=app_url(), entryId=payload.get("entry"))
             if payload.get("trade"):
