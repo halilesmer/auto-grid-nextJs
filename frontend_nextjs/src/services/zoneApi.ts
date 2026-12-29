@@ -13,10 +13,11 @@ export const WORKER_OUTDATED = 'WORKER_OUTDATED';
  */
 async function updateZone(accountId: string, change: { id: string; zone?: ZoneSettings; is_active?: boolean }) {
   let res;
+  const { loadCount } = useSettingsStore.getState();
   try {
     res = await queueSettingsWrite(accountId, async () => {
       const answer = await axiosInstance.post(`/settings/${accountId}/zone`, change);
-      useSettingsStore.getState().adoptRevision(accountId, answer.data);
+      useSettingsStore.getState().adoptRevision(accountId, loadCount, answer.data);
       return answer;
     });
   } catch (err) {
@@ -37,9 +38,10 @@ export const zoneApi = {
 
   /** Bölge listesi içermeyen ayarlar içindir: liste gönderen kayıt sürüm ister (SET-08, mergeAndSaveSettings). */
   async saveSettings(accountId: string, settings: Partial<Omit<GlobalSettings, 'ZONES'>>) {
+    const { loadCount } = useSettingsStore.getState();
     const res = await queueSettingsWrite(accountId, async () => {
       const answer = await axiosInstance.post(`/settings/${accountId}`, { settings: settingsToWorker(settings) });
-      useSettingsStore.getState().adoptRevision(accountId, answer.data);
+      useSettingsStore.getState().adoptRevision(accountId, loadCount, answer.data);
       return answer;
     });
     return res.data;

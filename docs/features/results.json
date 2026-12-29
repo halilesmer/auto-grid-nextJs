@@ -1957,7 +1957,7 @@
     "e2e": {
       "datum": "2026-12-29",
       "status": "failed",
-      "tests": 4
+      "tests": 6
     }
   },
   "SYM-01": {

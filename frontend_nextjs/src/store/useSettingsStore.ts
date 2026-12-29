@@ -13,7 +13,7 @@ interface SettingsState {
   loadedAccount: string | null;
   /** SET-08: `settings`'in worker'daki sürümü; null = yüklenmedi ya da sürüm vermeyen eski worker. */
   revision: string | null;
-  /** Her başarılı yüklemede artar: kuyrukta bekleyen kayıt, arada yeniden yüklenen sürümü kullanmasın. */
+  /** Her başarılı yüklemede artar: kuyrukta bekleyen kayıt, arada yeniden yüklenen sayfanın sürümünü kullanmasın ve değiştirmesin. */
   loadCount: number;
   /** SET-08: kaydı „ayarlar başka yerde değişti“ diye reddedilen hesap. */
   conflict: string | null;
@@ -44,9 +44,10 @@ interface SettingsState {
   setLoadedSettings: (accountId: string, settings: GlobalSettings, revision?: string | null) => void;
   /**
    * Kayıt cevabındaki sürümü yalnız sayfa kayıttan önceki sürümdeyse benimser (SET-08): bayat sayfanın tek bölge kaydı
-   * sürümü ilerletseydi sonraki tam kayıt başkasının değişikliğini geri alırdı.
+   * sürümü ilerletseydi sonraki tam kayıt başkasının değişikliğini geri alırdı. `loadCount` yazma kuyruğa girmeden
+   * alınır: arada yeniden yüklenen sayfa yazılanı görmemiş olabilir (yükleme kuyruğu beklemez), sürümü de almaz.
    */
-  adoptRevision: (accountId: string, saved: { previous_revision?: unknown; revision?: unknown } | null | undefined) => void;
+  adoptRevision: (accountId: string, loadCount: number, saved: { previous_revision?: unknown; revision?: unknown } | null | undefined) => void;
   /** Nach erfolgreichem Speichern: Engine-Reihenfolge aus den gesendeten Zonen (nur für `loadedAccount`). */
   applySavedOrder: (accountId: string, zones: ZoneSettings[]) => void;
   /** Tek bölge kaydından sonra worker'ın bildirdiği motor sırası (yalnız `loadedAccount` için). */
@@ -136,9 +137,9 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     }));
   },
 
-  adoptRevision: (accountId, saved) => {
-    const { loadedAccount, revision } = get();
-    if (loadedAccount !== accountId || revision === null) return;
+  adoptRevision: (accountId, loadCount, saved) => {
+    const { loadedAccount, revision, ...now } = get();
+    if (loadedAccount !== accountId || now.loadCount !== loadCount || revision === null) return;
     if (typeof saved?.revision === 'string' && saved.previous_revision === revision) set({ revision: saved.revision });
   },
 
@@ -199,7 +200,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         }
         throw new Error(typeof detail === 'string' && detail ? detail : t('settings.saveFailed'));
       }
-      get().adoptRevision(selectedAccount, body);
+      get().adoptRevision(selectedAccount, loadCount, body);
       if (settings.ZONES) get().applySavedOrder(selectedAccount, settings.ZONES);
       return settings;
     });

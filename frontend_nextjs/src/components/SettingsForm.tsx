@@ -68,11 +68,12 @@ export default function SettingsForm({ variant = 'bar' }: { variant?: 'bar' | 'm
     setSaving(true);
     setError('');
     try {
+      const { loadCount } = useSettingsStore.getState();
       await queueSettingsWrite(selectedAccount, async () => {
         const res = await axiosInstance.post(`/settings/${selectedAccount}`, {
           settings: { LOOP_INTERVAL_SECONDS: loopInterval },
         });
-        useSettingsStore.getState().adoptRevision(selectedAccount, res.data);
+        useSettingsStore.getState().adoptRevision(selectedAccount, loadCount, res.data);
       });
       // Yanıt gelmeden hesap değiştiyse bu değer yeni hesaba yazılmaz (bulgu 49)
       if (settingsLoadedFor(useSettingsStore.getState(), selectedAccount)) {
