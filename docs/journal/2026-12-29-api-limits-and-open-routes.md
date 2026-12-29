@@ -3,7 +3,7 @@ date: 2026-12-29
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [963]
 features: [SYS-04, SYS-05, SYS-23, USR-03, USR-06, NWS-01, ACC-02, ANA-10]
 areas: [worker, tests, docs]
 ---
