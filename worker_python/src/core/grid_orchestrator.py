@@ -21,6 +21,7 @@ from .grid_order_manager import (
     handle_zone_exit,
     retry_exit_closes,
 )
+from .grid_execution.fractal_entry import refresh_fractal_record
 from .grid_execution.handler import handle_sliding_grid
 from .grid_execution.vanished import check_vanished_orders
 from .saved_stops import forget_restarted_remote_zones, save_zone_exits
@@ -87,6 +88,7 @@ def manage_dynamic_grid(
     active_zones = dict(active_zones or {})
 
     refresh_spread_guard(mt5, zones, symbol_infos)
+    refresh_fractal_record()
 
     if remote_paused:
         save_zone_exits()  # az önce düşen giriş kayıtları
