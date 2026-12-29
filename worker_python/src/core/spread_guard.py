@@ -6,6 +6,8 @@ from statistics import median
 
 from src.core import clock
 from src.core.broker_clock import QUOTE_AGE_SEC, BrokerClock, tick_stamp
+from src.core.state_files import CORRUPT_SUFFIX, CorruptFile, read_state_file
+from src.utils.atomic_json import UnreadableFile
 from src.utils.zone_magic import zone_magic
 
 WINDOW = 86400
@@ -49,6 +51,27 @@ def tick_spread(tick, wall, digits):
     if bid <= 0 or ask < bid or not (0 <= wall - stamp <= QUOTE_AGE_SEC):
         return None
     return round(ask - bid, digits)
+
+
+def _parse_record(data):
+    """Öğrenme dosyasının içeriği → (geçmişler, kilitler)."""
+    for symbol, h in data["histories"].items():
+        if not isinstance(symbol, str) or not isinstance(h, dict):
+            raise ValueError("invalid spread history")
+        samples = h["samples"]
+        if not isinstance(samples, list) or any(not isinstance(s, list) or len(s) != 2 or
+            not all(isinstance(v, (int, float)) and math.isfinite(v) for v in s) or s[1] < 0 for s in samples):
+            raise ValueError("invalid spread samples")
+        ref = h.get("reference")
+        if ref is not None and (not isinstance(ref, (int, float)) or not math.isfinite(ref) or ref < 0):
+            raise ValueError("invalid spread reference")
+    latches = data.get("latches", {})
+    for latch in latches.values():
+        if not isinstance(latch.get("signature"), str) or any(
+                v is not None and (not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0)
+                for v in (latch.get("limit"), latch.get("normal"))):
+            raise ValueError("invalid spread latch")
+    return data["histories"], {int(k): v for k, v in latches.items()}
 
 
 class SpreadGuard:
@@ -183,6 +206,12 @@ class SpreadGuard:
             self.recovery.pop(magic, None)
             self.status.pop(magic, None)
             return True
+        if not self.loaded:
+            # Kayıt okunamadı: kilitli mi, normal spread ne, bilinmiyor. Giriş kapalı, ama yeni kilit yazılmaz.
+            self.status[magic] = {"blocked": True, "reason": "learning", "spread": spread, "limit": None,
+                                  "samples": 0, "reference": None, "recovery_seconds": RECOVERY_SECONDS,
+                                  "updated_at": clock.wall()}
+            return False
         try:
             validate_spread_guard(z)
             limit = self.threshold(magic)
@@ -240,42 +269,41 @@ class SpreadGuard:
         return not blocked
 
     def load(self):
+        """Dosya yoksa ya da bozuksa öğrenme boş başlar: veri piyasadan yeniden gelir. O an okunamıyorsa kayıt
+        yüklenmemiş kalır (evaluate bölgeyi kapalı tutar, save yazmaz), sonraki turda yeniden denenir (1227-A3)."""
         if self.loaded:
             return
         from src.utils.paths import get_spread_state_path
         from src.core.grid_helpers import log_message
 
         self.path = get_spread_state_path(os.environ.get("ACTIVE_ACCOUNT_ID", "default"))
-        self.loaded = True
+        name = os.path.basename(self.path)
         try:
-            with open(self.path, encoding="utf-8") as f:
-                data = json.load(f)
-            for symbol, h in data["histories"].items():
-                if not isinstance(symbol, str) or not isinstance(h, dict):
-                    raise ValueError("invalid spread history")
-                samples = h["samples"]
-                if not isinstance(samples, list) or any(not isinstance(s, list) or len(s) != 2 or
-                    not all(isinstance(v, (int, float)) and math.isfinite(v) for v in s) or s[1] < 0 for s in samples):
-                    raise ValueError("invalid spread samples")
-                ref = h.get("reference")
-                if ref is not None and (not isinstance(ref, (int, float)) or not math.isfinite(ref) or ref < 0):
-                    raise ValueError("invalid spread reference")
-            latches = data.get("latches", {})
-            for key, latch in latches.items():
-                int(key)
-                if not isinstance(latch.get("signature"), str) or any(
-                        v is not None and (not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0)
-                        for v in (latch.get("limit"), latch.get("normal"))):
-                    raise ValueError("invalid spread latch")
-            self.histories = data["histories"]
-            self.latches = {int(k): v for k, v in latches.items()}
+            self.histories, self.latches = read_state_file(self.path, _parse_record)
         except FileNotFoundError:
             pass  # İlk çalıştırma: referans henüz yok, yapılandırılmış başlangıç kuralı uygulanır.
-        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
-            log_message(f"Spread öğrenme kaydı okunamadı, yeniden öğrenilecek: {exc}", "WARN")
+        except CorruptFile as exc:
+            self.logged.pop("load", None)
+            log_message(
+                f"⛔ Spread öğrenme kaydı bozuktu ({name}: {exc}); kopyası {name}{CORRUPT_SUFFIX}. Normal spread yeniden "
+                "öğreniliyor.",
+                "ERROR",
+            )
+        except UnreadableFile as exc:
+            if "load" not in self.logged:
+                self.logged["load"] = str(exc)
+                log_message(
+                    f"⛔ Spread öğrenme kaydı okunamadı ({name}: {exc}). Okunana kadar spread korumalı kurulumlar emir "
+                    "koymuyor. Her turda yeniden denenecek.",
+                    "ERROR",
+                )
+            return
+        self.loaded = True
+        if self.logged.pop("load", None):
+            log_message(f"✅ Spread öğrenme kaydı yüklendi ({name}).", "INFO")
 
     def save(self):
-        if not self.dirty or not self.path:
+        if not self.dirty or not self.loaded:
             return
         from src.core.grid_helpers import log_message
 
@@ -353,14 +381,16 @@ def refresh_spread_guard(mt5, zones, infos):
     from src.core.grid_helpers import log_message
 
     guard = state.spread_guard
-    if not any((z.get("spread_guard") or {}).get("enabled") for z in zones) and not guard.loaded:
-        return
-    guard.load()
+    if any((z.get("spread_guard") or {}).get("enabled") for z in zones):
+        guard.load()
+    elif guard.path is None:
+        return  # koruma bu oturumda hiç kullanılmadı
     symbols = {z["symbol"] for z in zones if (z.get("spread_guard") or {}).get("enabled")}
     guard.configure(zones, infos, {s: _symbol_point(mt5, s, infos) for s in symbols})
     reads = {s: _read_spread(mt5, s, infos) for s in symbols}
     spreads = {s: spread for s, (spread, _) in reads.items()}
-    guard.observe(spreads, clock.wall())
+    if guard.loaded:
+        guard.observe(spreads, clock.wall())
     for magic, (_, zone) in guard.zones.items():
         spread, clock_behind = reads.get(zone.get("symbol"), (None, False))
         guard.evaluate(magic, spread, clock.monotonic(), clock_behind)
