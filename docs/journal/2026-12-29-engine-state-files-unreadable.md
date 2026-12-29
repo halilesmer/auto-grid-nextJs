@@ -3,7 +3,7 @@ date: 2026-12-29
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [962]
 features: [ENG-24, ENG-31]
 areas: [worker, tests]
 ---
