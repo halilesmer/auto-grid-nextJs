@@ -3,7 +3,7 @@ date: 2026-12-29
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [960]
 features: [ZON-08, USR-09, NWS-02, USR-11, FRM-28, ACC-12, USR-02, SET-05, BOT-07]
 areas: [worker, tests]
 ---
