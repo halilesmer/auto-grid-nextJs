@@ -47,6 +47,23 @@ The load on the VPS is not known. `shot_browser.py` opens the start page of the 
 
 RSS counts shared memory more than one time, so the real use is lower.
 
+## Result on the VPS (2026-12-29, after PR 966)
+Edge is installed. The server has 4 cores and 8191 MB of memory.
+
+| Run | Time | Sum of RSS | Free memory before | Lowest free memory | Decrease |
+|---|---|---|---|---|---|
+| 1 | 5.3 s | 813 MB | 4484 MB | 4070 MB | 414 MB |
+| 2 | 4.0 s | 862 MB | 4510 MB | 4068 MB | 442 MB |
+| 3 | 3.3 s | 832 MB | 4519 MB | 4155 MB | 364 MB |
+
+After the runs, 4555 MB were free. Thus the browser does not keep memory.
+
+Decision: the screenshot (1229-A2.2) stays. The server has sufficient memory for one browser at a time.
+
+Limits of this measurement:
+- It opened the start page, not a chart with a formation.
+- The worker had restarted before the runs, and no alarm scan was active. The effect on the scan is not known.
+
 ## Open points
-- [ ] VPS: `GET /api/system/shot-browser`, then `POST /api/system/shot-browser/measure`. If memory or time is not acceptable, go back to 1229-A2.2.
-- [ ] Next step: a chart page that gets candles and formation from the worker, without an API key in the browser.
+- [x] VPS: measure time and memory.
+- [ ] Next step: a chart page that gets candles and formation from the worker, without an API key in the browser. Then measure again with this page, also during an alarm scan.
