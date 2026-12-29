@@ -55,6 +55,7 @@ Findings 57 and 58 of `2026-12-27-software-audit-two-passes.md`, and two rows of
 |---|---|
 | New tests before the fix | 35 failed |
 | `pytest tests/unit tests/api` after the fix | 2311 passed, 2 skipped |
+| `scripts/features/precheck.sh` | OK: worker 2311 passed; e2e 7234 of 7235 passed, 1 flaky (`backtest-exact-range.spec.ts:30`, not in the area of this change) |
 | `/security-review` (independent reader, static) | No bypass of the key check, no way for a user to store an unknown terminal. Two low points in `src/utils/`, see "Open points" |
 
 Not verified: the worker on the VPS (Uvicorn limit for WebSocket messages, real terminal folders).
