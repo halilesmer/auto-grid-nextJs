@@ -22,8 +22,12 @@ class GridState:
     opening_volumes: Dict[int, float] = field(default_factory=dict)
     # Bölge → uyarı verildiğindeki pozisyon sayısı (max pozisyon uyarısı her döngü tekrarlanmasın)
     limit_warned_zones: Dict[int, int] = field(default_factory=dict)
-    # Bölge → loglanan geçersiz ızgara adımı nedeni (aynı satır her döngü yazılmasın)
+    # Sembol → tick değeri 0 iken terminalden hesaplanan "1 lot, 1,0 fiyat" değeri (grid_execution/config)
+    terminal_point_values: Dict[str, float] = field(default_factory=dict)
+    # Bölge → loglanan geçersiz ayar nedeni: ızgara adımı, fiyat aralığı... (aynı satır her döngü yazılmasın)
     invalid_step_logged: Dict[int, str] = field(default_factory=dict)
+    # Bölge → loglanan "kâr al 0" uyarısı (bir kez)
+    no_take_profit_logged: Dict[int, str] = field(default_factory=dict)
     # Bilet → (TP, SL): fiyatın yanlış tarafında kalan TP/SL için bir kez yazılan uyarı
     tpsl_blocked_logged: Dict[int, tuple] = field(default_factory=dict)
     # (bölge, yön) → son "anında giriş" piyasa emrinin zamanı (monotonic; tekrar gönderme freni)
@@ -57,6 +61,16 @@ class GridState:
     # Kaldırılan fraktal ek kurgularının emirleri için kullanıcı kararı: "delete" / "keep" / "" (bekliyor)
     # (ayarlardaki LEGACY_SETUP_ORDERS, src/core/legacy_setup_orders.py)
     legacy_setup_orders_mode: str = ""
+    # Bölge → ui_state dosyasından son alınan durum. Bellekteki durak bundan farklıysa motor bölgeyi o zamandan
+    # beri kendisi durdurdu (grid_zone_state.resolve_zone_states)
+    applied_zone_states: Dict[int, str] = field(default_factory=dict)
+    # Son okunan ui_state dosyası: (kimliği, içeriği)
+    ui_states_seen: Any = None
+    # Bölge → dosyaya henüz yazılamayan durak (PAUSE / AUTO_CLEAR); yazılana kadar eski dosyanın önündedir
+    unsaved_zone_stops: Dict[int, str] = field(default_factory=dict)
+    zone_write_error_logged: Any = None
+    # Telefon STOP'unun durdurduğu bölgelerin magic'leri: START yalnız bunları açar (1227-A3.45, core/saved_stops.py)
+    remote_zones: Set[int] = field(default_factory=set)
     # Bölge silindi ama ui_state dosyası yeni sıraya taşınamadı: eski bölge listesi (taşınana kadar
     # dosya okunmaz, her ayar okumasında yeniden denenir; grid_zone_state.rekey_zone_state)
     ui_remap_pending: Any = None
@@ -101,6 +115,8 @@ class GridState:
         self.opening_volumes.clear()
         self.limit_warned_zones.clear()
         self.invalid_step_logged.clear()
+        self.no_take_profit_logged.clear()
+        self.terminal_point_values.clear()
         self.tpsl_blocked_logged.clear()
         self.instant_entry_sent.clear()
         self.fractal_tracked.clear()
@@ -113,6 +129,11 @@ class GridState:
         self.exit_close_pending.clear()
         self.entered_zones.clear()
         self.vanished_times.clear()
+        self.applied_zone_states.clear()
+        self.ui_states_seen = None
+        self.unsaved_zone_stops.clear()
+        self.zone_write_error_logged = None
+        self.remote_zones.clear()
         self.ui_remap_pending = None
         self.zone_order_known = False
         self.zone_restore_pending = False

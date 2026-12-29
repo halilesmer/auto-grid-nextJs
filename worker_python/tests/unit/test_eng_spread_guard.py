@@ -183,6 +183,9 @@ def test_neustart_verkuerzt_erholung_nicht(fake_mt5, simulated_clock):
 
 @pytest.mark.parametrize("money,percent,expected", [(False, 10, 0.005), (True, 10, 0.0005)])
 def test_grid_grenze_nimmt_kleineren_effektiven_abstand(fake_mt5, money, percent, expected):
+    # Tick-Wert wie beim Broker (1000 je Preiseinheit): die Schwelle rechnet ohne MT5-Modul (1227-A3.43)
+    fake_mt5.symbols["USOUSD"].trade_tick_size = 0.001
+    fake_mt5.symbols["USOUSD"].trade_tick_value = 1.0
     z = guarded(mode="grid", grid_percent=percent)
     z.update(order_type="BOTH", sync_buy_sell=False, grid_step=0.2, sell_grid_step=0.05,
              step_by_loss=money, lot_size=0.01, sell_lot_size=0.005)

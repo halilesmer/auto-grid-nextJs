@@ -241,8 +241,6 @@ def test_disabled_zone_or_other_symbol_forgets_the_entry(fake_mt5, change):
 @pytest.mark.feature("ENG-10")
 def test_exit_is_repeated_when_the_zone_state_could_not_be_written(fake_mt5, ui_state_file, monkeypatch):
     """AUTO_CLEAR yazılamadıysa eski dosya bölgeyi START'a döndürür: giriş kaydı kalmalı ki çıkış yeniden çalışsın."""
-    import src.core.grid_orchestrator as orchestrator
-
     m = fake_mt5
     ui_state_file.write_text(json.dumps({"0": "START"}))
     engine = EngineHarness(m, [make_zone(**AROUND, clear_on_exit=True)])
@@ -253,7 +251,7 @@ def test_exit_is_repeated_when_the_zone_state_could_not_be_written(fake_mt5, ui_
         raise PermissionError("in use")
 
     with monkeypatch.context() as patch:
-        patch.setattr(orchestrator.os, "replace", locked)
+        patch.setattr(os, "replace", locked)
         engine.tick()
     assert json.loads(ui_state_file.read_text()) == {"0": "START"}
     for _ in range(3):
@@ -280,7 +278,7 @@ def test_entry_that_could_not_be_saved_is_saved_later(bot, fake_mt5, monkeypatch
 @pytest.mark.feature("ENG-10")
 def test_older_version_can_read_the_file_with_the_entry_field():
     """Geri alma: önceki sürüm yalnız remote_stop ve exit_close alanlarına bakar; fazladan alan dosyayı bozmaz."""
-    stops = {"remote_stop": False, "exit_close": {"200001": "Farketmez (Hepsi)"}, "entered": {"200001": "USOUSD"}}
+    stops = {"remote_stop": False, "exit_close": {"200001": "Farketmez (Hepsi)"}, "entered": {"200001": "USOUSD"}, "remote_zones": [200001]}
     bot_stops.atomic_write_json(paths.get_stops_path(TEST_ACCOUNT_ID), {**stops, "unknown": 1})
     assert bot_stops.load_stops(TEST_ACCOUNT_ID) == (stops, None)
 

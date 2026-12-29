@@ -49,6 +49,9 @@ export function ZoneFieldsEditor({ zone, onUpdate, symbolDetails, handleChange, 
   const isFractal = zone.entry_mode === 'fractal';
   const symbolConfig = getSymbolConfig(zone.symbol, symbolDetails);
   const stepErrors = invalidSteps(zone, symbolDetails);
+  // 1228-A8.4: Symbol bekannt, aber kein Punktwert → nichts umrechenbar, also auch kein Einheitenwechsel.
+  // Solange die Symbolliste nicht geladen ist, bleibt der Schalter frei
+  const lossSwitchBlocked = !!symbolDetails[(zone.symbol ?? '').toUpperCase()] && symbolConfig.moneyPerUnit === null;
 
   const update = useCallback(
     (field: string, value: unknown) => {
@@ -156,6 +159,7 @@ export function ZoneFieldsEditor({ zone, onUpdate, symbolDetails, handleChange, 
         handleChange={handleChange}
         handleBlur={handleBlur}
         onStepByLoss={handleStepByLoss}
+        stepByLossBlocked={lossSwitchBlocked}
         stepError={stepErrors.find((x) => x.field === 'grid_step')}
       />
 

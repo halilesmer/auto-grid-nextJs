@@ -271,6 +271,19 @@ def test_format_in_three_languages(service, locale, title, account, time_label, 
     assert out["button"] == {"text": button, "url": f"{APP}/chart?alarm=12"}
 
 
+@pytest.mark.feature("FRM-90")
+def test_format_of_the_answers_for_chats_without_a_user(service):
+    """1228-A7.2: die freigegebenen Texte, in drei Sprachen."""
+    text = lambda kind, locale: service.call("format", kind=kind, locale=locale)["text"]  # noqa: E731
+    assert text("code_invalid", "tr") == "Bu bağlantının süresi dolmuş ya da daha önce kullanılmış. ChartFo’da Ayarlar › Bildirimler › Telegram’dan yeni bir bağlantı al."
+    assert text("not_linked", "tr") == "Merhaba. Bu sohbeti bağlamak için ChartFo’da Ayarlar › Bildirimler › Telegram’ı aç ve oradaki bağlantıya bas."
+    assert text("chat_taken", "tr") == "Bu Telegram başka bir ChartFo kullanıcısına bağlı. Burayı bağlamak için önce /stop yaz, sonra ChartFo’daki bağlantıyı yeniden aç."
+    paths = {"en": "Settings › Notifications › Telegram", "de": "Einstellungen › Benachrichtigungen › Telegram"}
+    for locale, path in paths.items():
+        assert path in text("code_invalid", locale) and path in text("not_linked", locale)
+        assert "/stop" in text("chat_taken", locale) and "ChartFo" in text("chat_taken", locale)
+
+
 def test_format_trade_block_missing_values_and_other_kinds(service):
     out = service.call("format", kind="notice", locale="en", notice={**NOTICE, "events": ["watch"]}, trade={"entry": 1.1, "stop": 1.05, "target": 1.2})
     assert out["text"].splitlines()[0] == "Formation entered Takip: EURUSD"

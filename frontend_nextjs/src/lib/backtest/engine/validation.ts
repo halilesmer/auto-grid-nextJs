@@ -3,7 +3,7 @@
  * Quelle: worker_python/src/core/grid_execution/validation.py (OrderValidator.validate_and_cleanup).
  */
 import type { LevelSets } from '@/lib/analysis/levels';
-import type { ZoneConfig } from './config';
+import { takeProfitPrice, type ZoneConfig } from './config';
 import { normalizePrice, normalizeVolume, type SymbolInfos } from './helpers';
 import { cancelOrder, remainingLotAtLevel } from './orders';
 import { pyRound } from './pyRound';
@@ -52,7 +52,7 @@ function isOrderValid(
     action: TRADE_ACTION_PENDING,
     type: order.type,
     price: orderPrice,
-    tp: normalizePrice(orderPrice + side.sign * side.takeProfit, symbol, infos),
+    tp: normalizePrice(takeProfitPrice(orderPrice, side.takeProfit, side.sign), symbol, infos),
     sl: side.stopLoss > 0 ? normalizePrice(orderPrice - side.sign * side.stopLoss, symbol, infos) : 0,
   });
   const expectedTp = sent.tp ?? 0;

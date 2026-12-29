@@ -293,15 +293,20 @@ def _build_desired(mt5, config, zone_idx, zone_key, side, f, m: _Market, tick, s
         gap = float(tick.bid) - entry if breakout else entry - float(tick.bid)
 
     tp_dist = 0.0
+    tp_unknown = False  # para TP'si hesaplanamıyor: yeni emir yok, mevcut emir değişmez (1227-A3.43)
     if config.fractal_tp_by_money:
         if config.fractal_tp_money > 0:
-            tp_dist = money_to_price_distance(config.fractal_tp_money, lot, config.symbol, symbol_infos) or 0.0
-            if tp_dist == 0.0:
+            tp_dist = money_to_price_distance(config.fractal_tp_money, lot, config.symbol, symbol_infos, mt5) or 0.0
+            tp_unknown = tp_dist == 0.0
+            if tp_unknown:
                 _log_once(
-                    (zone_idx, side, "tpmoney", f.time), "missing",
-                    f"⚠️ Fraktal: {label} için tutar → fiyat mesafesi hesaplanamadı (tick değeri yok); TP konmuyor.",
+                    (zone_idx, "tpmoney"), "missing",
+                    f"⚠️ Fraktal: {zone_label(zone_idx)} için tutar → fiyat mesafesi hesaplanamadı (tick değeri "
+                    "yok); bu bölge yeni emir koymuyor.",
                     "WARN", log_message,
                 )
+            else:
+                state.fractal_logged.pop((zone_idx, "tpmoney"), None)
     elif use_sl and config.fractal_rr > 0:  # Chance/Risiko braucht einen SL
         tp_dist = config.fractal_rr * risk
     tp = 0.0
@@ -313,9 +318,10 @@ def _build_desired(mt5, config, zone_idx, zone_key, side, f, m: _Market, tick, s
     price_ok = gap > stops and gap > 0
     eps = min_dist / 10
     stops_ok = (not use_sl or risk >= stops - eps) and (tp == 0.0 or abs(tp - entry) >= stops - eps)
+    stops_ok = stops_ok and not tp_unknown
     if not price_ok:
         _log_once(log_key, "near", f"⏸️ Fraktal: {label} fiyata çok yakın, emir bekliyor.", "INFO", log_message)
-    elif not stops_ok:
+    elif not stops_ok and not tp_unknown:
         _log_once(
             log_key, "stops",
             f"⚠️ Fraktal: {label} için SL/TP girişe broker'ın asgari mesafesinden ({stops}) yakın; emir konmuyor.",

@@ -296,12 +296,12 @@ function buildDesired(ctx: BuildContext, side: Side, f: BarFractal): DesiredOrde
   else gap = breakout ? tick.bid - entry : entry - tick.bid;
 
   let tpDist = 0;
+  let tpUnknown = false; // Geld-TP nicht berechenbar: keine neue Order, bestehende bleibt
   if (config.fractalTpByMoney) {
     if (config.fractalTpMoney > 0) {
       tpDist = moneyToPriceDistance(config.fractalTpMoney, lot, config.symbol, infos) || 0;
-      if (tpDist === 0) {
-        logOnce(state, sideLogKey(zoneIdx, side, f, 'tpmoney'), sideEntry('missing'), 'WARN', 'fractal.tpMoneyMissing', params);
-      }
+      tpUnknown = tpDist === 0;
+      if (tpUnknown) logOnce(state, sideLogKey(zoneIdx, side, f, 'tpmoney'), sideEntry('missing'), 'WARN', 'fractal.tpMoneyMissing', params);
     }
   } else if (useSl && config.fractalRr > 0) {
     // Chance/Risiko braucht einen SL
@@ -316,9 +316,9 @@ function buildDesired(ctx: BuildContext, side: Side, f: BarFractal): DesiredOrde
   // Kurs näher als stops_level an der Stufe: MT5 lehnt ab (3 Ablehnungen pausieren die Zone) → warten
   const priceOk = gap > stops && gap > 0;
   const eps = minDist / 10;
-  const stopsOk = (!useSl || risk >= stops - eps) && (tp === 0 || Math.abs(tp - entry) >= stops - eps);
+  const stopsOk = !tpUnknown && (!useSl || risk >= stops - eps) && (tp === 0 || Math.abs(tp - entry) >= stops - eps);
   if (!priceOk) logOnce(state, logKey, sideEntry('near'), 'INFO', 'fractal.nearPrice', params);
-  else if (!stopsOk) logOnce(state, logKey, sideEntry('stops'), 'WARN', 'fractal.stopsTooClose', { ...params, stops });
+  else if (!stopsOk && !tpUnknown) logOnce(state, logKey, sideEntry('stops'), 'WARN', 'fractal.stopsTooClose', { ...params, stops });
 
   return { ...base, sl: slPrice, tp, priceOk, stopsOk, consumed: false };
 }

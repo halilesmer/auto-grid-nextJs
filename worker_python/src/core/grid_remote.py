@@ -1,9 +1,14 @@
-import os
-import json
-from src.utils.paths import get_ui_state_path
 from src.core.grid_helpers import log_message
 from src.core.grid_orders import cancel_order, get_all_robot_orders
+from src.core.grid_zone_state import (
+    STOPPED_ZONE_STATES,
+    current_zone_states,
+    write_zone_states,
+    zone_enabled,
+)
 from src.core.saved_stops import save_remote_stop
+from src.core.state import state
+from src.utils.zone_magic import zone_magic
 
 BASE_MAGIC_NUMBER = 200000
 REMOTE_COMMAND_PREFIX = "GRID:"
@@ -78,17 +83,23 @@ def check_remote_commands(mt5, remote_paused, zones):
                 )
                 for ro in get_all_robot_orders(mt5) or []:
                     cancel_order(mt5, ro)
-                _sync_ui_states("PAUSE", zones)
+                state.remote_zones = _running_zones(zones)
+            first_save = not state.saved_stops["remote_stop"]
             # Sinyal ancak STOP diske yazılınca silinir: süreç bu arada ölse de STOP kaybolmaz
             if not save_remote_stop(True):
                 unsaved_stops.append(order)
                 continue
+            # Kayıttan sonra: süreç arada ölürse yeni süreç bu duraklatmaları güvenlik duraklaması sanırdı
+            if first_save:
+                _pause_remote_zones(zones)
         elif cmd == "START":
             if remote_paused:
+                if not _restart_remote_zones(zones):
+                    continue  # sinyal MT5'te kalır, START sonraki turda baştan denenir
                 remote_paused = False
                 active_zone_reset = True
+                state.remote_zones = set()
                 log_message("🚀 Motor uzaktan TEKRAR BAŞLATILDI. (GRID:START)", "WARN")
-                _sync_ui_states("START", zones)
             if not save_remote_stop(False):
                 continue
             # START'tan önceki bekleyen STOP geçersizdir; kalsaydı sonraki turda yeniden durdururdu
@@ -102,23 +113,40 @@ def check_remote_commands(mt5, remote_paused, zones):
     return command_found, remote_paused, active_zone_reset
 
 
-def _sync_ui_states(new_state, zones):
-    account_id = os.environ.get("ACTIVE_ACCOUNT_ID", "default")
-    states_file = get_ui_state_path(account_id)
-    try:
-        bg_states = {}
-        if os.path.exists(states_file):
-            with open(states_file, "r", encoding="utf-8") as f:
-                bg_states = json.load(f)
+def _running_zones(zones):
+    states = current_zone_states(zones)
+    return {
+        zone_magic(zone, idx)
+        for idx, zone in enumerate(zones)
+        if zone_enabled(zone) and states[idx] not in STOPPED_ZONE_STATES
+    }
 
-        target_count = len(zones) if zones else len(bg_states)
-        for i in range(max(1, target_count)):
-            if bg_states.get(str(i)) != "CLEAR":
-                bg_states[str(i)] = new_state
 
-        tmp_file = states_file + ".tmp"
-        with open(tmp_file, "w", encoding="utf-8") as f:
-            json.dump(bg_states, f)
-        os.replace(tmp_file, states_file)
-    except Exception:
-        pass
+def _pause_remote_zones(zones):
+    """Arayüz, STOP'un durdurduğu bölgeleri duraklamış gösterir (emirleri `remote_paused` engeller)."""
+    changes = {idx: "PAUSE" for idx, zone in enumerate(zones) if zone_magic(zone, idx) in state.remote_zones}
+    if changes:
+        write_zone_states(changes)
+
+
+def _restart_remote_zones(zones) -> bool:
+    """Yalnız STOP'un durdurduğu bölgeleri açar (1227-A3.45). Dönüş: bölge durumları yazıldı mı."""
+    states = current_zone_states(zones)
+    changes, still_stopped = {}, []
+    for idx, zone in enumerate(zones):
+        if not zone_enabled(zone):
+            continue
+        by_remote = states[idx] == "PAUSE" and zone_magic(zone, idx) in state.remote_zones
+        if by_remote or states[idx] not in STOPPED_ZONE_STATES:
+            changes[idx] = "START"
+        else:
+            still_stopped.append(f"{idx + 1} ({states[idx]})")
+    if changes and not write_zone_states(changes):
+        return False
+    if still_stopped:
+        log_message(
+            f"⏸️ START'ın açmadığı bölgeler: {', '.join(still_stopped)}. Onları telefon STOP'u durdurmadı; "
+            "arayüzden \"Yeniden Başlat\" ile açılırlar.",
+            "WARN",
+        )
+    return True

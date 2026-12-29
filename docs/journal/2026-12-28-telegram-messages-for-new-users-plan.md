@@ -3,7 +3,7 @@ date: 2026-12-28
 author: Claude
 type: plan
 status: open
-pr: [948, 949, 951, 954]
+pr: [948, 949, 951, 954, 957]
 features: [FRM-81, FRM-82, FRM-83, FRM-89, FRM-90, FRM-91]
 areas: [worker, frontend, tests]
 ---
@@ -184,6 +184,18 @@ keeps only 20 jobs. No change is made, because the turn is much shorter than 300
 
 Done when: a unit test shows one scan for two users with different accounts on the same server; a test shows two scans for two servers; a user with other settings gets the result of the own settings; a test with many different settings shows one candle read for each product and one calculation for each settings key; the golden test is unchanged; `/security-review` is clean; the turn time on the VPS is measured before and after.
 
+## Step 2 as built (2026-12-29)
+
+| Point | Result |
+|---|---|
+| 1228-A7.2.1 (coordinator) | An invalid code in a chat that is already linked gets the usual `help` answer. The text "get a new link" would mislead there. It says nothing about the code. |
+| Where the answers go out | A third thread of the bot (`telegram-reply`). No `tg_outbox` row, no second attempt. The poll loop only puts the answer into a bounded queue. |
+| Limits | One answer in one minute for each chat; 20 in one minute for all chats; the memory holds 1000 chats. A valid code and the message "linked" are not limited. The limits count at the send, so a delayed queue does not send a burst. |
+| Stale answer | An answer that waits is dropped when the link of the chat changed. An old "type /stop" must not remove a new link. |
+| Text | From the web i18n through `format`. The worker keeps each text after the first call, because the Deno service has one lock for the scan and for the messages. |
+| Malformed parameter | `/start <one word>` that is not a code pattern counts as an unknown code. `/start a b` counts as "other message". |
+| Service not ready | The answer is skipped. A service that is only not yet started is started by the call, as for the other messages. |
+
 ## Step 1 as built (2026-12-28)
 
 | Point | Result |
@@ -226,7 +238,7 @@ Known limits:
 ## Open points
 
 - [x] Step 1
-- [ ] Step 2
+- [x] Step 2
 - [x] Step 3
 - [ ] Faster calculation of the formation rules (almost all of the time). Start when there are 8 different settings, or
       when a turn takes more than 600 s.

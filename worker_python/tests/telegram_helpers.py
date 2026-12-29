@@ -50,8 +50,11 @@ class Clock:
         return self.now
 
 
-def update(update_id, chat_id, text, chat_type="private"):
-    return {"update_id": update_id, "message": {"message_id": update_id, "chat": {"id": chat_id, "type": chat_type}, "text": text}}
+def update(update_id, chat_id, text, chat_type="private", lang=None):
+    message = {"message_id": update_id, "chat": {"id": chat_id, "type": chat_type}, "text": text}
+    if lang is not None:
+        message["from"] = {"language_code": lang}
+    return {"update_id": update_id, "message": message}
 
 
 def fake_formatter(job):

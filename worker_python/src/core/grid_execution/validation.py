@@ -3,7 +3,7 @@ from typing import Callable
 from src.core.grid_helpers import normalize_price, normalize_volume, log_message as default_log_message
 from src.core.grid_orders import cancel_order, remaining_lot_at_level
 from src.utils.trade_utils import enforce_stops_level
-from .config import ZoneConfig
+from .config import ZoneConfig, take_profit_price
 from .levels import LevelSets, level_tolerance
 from .exceptions import OrderValidationError, MT5ConnectionError
 
@@ -60,7 +60,7 @@ class OrderValidator:
                     for al in levels.acceptable_buy
                 )
                 if is_valid:
-                    expected_tp = normalize_price(order_price + config.take_profit, config.symbol, self.symbol_infos)
+                    expected_tp = normalize_price(take_profit_price(order_price, config.take_profit, 1), config.symbol, self.symbol_infos)
                     expected_sl = (
                         normalize_price(order_price - config.stop_loss, config.symbol, self.symbol_infos)
                         if config.stop_loss > 0
@@ -109,7 +109,7 @@ class OrderValidator:
                     for al in levels.acceptable_sell
                 )
                 if is_valid:
-                    expected_tp = normalize_price(order_price - config.sell_take_profit, config.symbol, self.symbol_infos)
+                    expected_tp = normalize_price(take_profit_price(order_price, config.sell_take_profit, -1), config.symbol, self.symbol_infos)
                     expected_sl = (
                         normalize_price(order_price + config.sell_stop_loss, config.symbol, self.symbol_infos)
                         if config.sell_stop_loss > 0
