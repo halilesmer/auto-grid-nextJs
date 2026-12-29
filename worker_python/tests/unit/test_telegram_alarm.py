@@ -385,3 +385,43 @@ def test_single_notice_has_labelled_lines_in_the_designed_order(h, tg):  # noqa:
     lines = tg.sent(CHAT)[-1]["text"].splitlines()
     labels = [x.split(":")[0] for x in lines if ":" in x]
     assert labels[1:3] == ["Hesap", "Broker saati"]  # A3.6: etiketli satırlar alt alta
+
+
+@pytest.mark.feature("FRM-94")
+def test_a_telegram_notice_keeps_its_formation_and_candles_for_the_picture(h, monkeypatch):
+    from src.utils import telegram_shots
+
+    kept = {}
+    monkeypatch.setattr(telegram_shots, "keep", lambda entry, symbol, at, found, pages, batch: kept.update({entry: (symbol, at, found, pages)}))
+    link_admin()
+    h.hits = [hit("ABCD", "H1", "forming", ["A", "B", "C"])]
+    h.run()
+    assert kept == {}
+    h.next_slot()
+    h.hits = [hit("GAR", "H4", "forming", ["X", "A", "B", "C"]), hit("ABCD", "H1", "valid", ["A", "B", "C"])]
+    h.run()
+    entries = {n["form"]: n for n in h.notices()}
+    symbol, _, found, pages = kept[entries["ABCD"]["id"]]
+    assert symbol == "EURUSD" and found["form"] == "ABCD" and found["tf"] == "H1" and found["candidate"]["verdict"] == "valid"
+    assert pages and all("t" in p for p in pages) and pages[0]["t"][1] - pages[0]["t"][0] == 3600  # Kerzen der Zeiteinheit der Formation
+
+
+@pytest.mark.feature("FRM-94")
+def test_without_the_telegram_channel_nothing_is_kept_and_a_defect_loses_no_notice(h, monkeypatch):
+    from src.utils import telegram_shots
+
+    calls = []
+
+    def broken(*args, **_kw):
+        calls.append(args)
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(telegram_shots, "keep", broken)
+    link_admin()
+    go_valid(h)
+    assert len(calls) == 1 and len(queued("notice")) == 1
+    h.prefs["admin"]["formation_alarm"] = {"active": True, "telegram": False}
+    h.next_slot()
+    h.hits = [hit("BAT", "H1", "valid", ["X", "A", "B", "C"])]
+    h.run()
+    assert len(h.notices()) == 2 and len(calls) == 1

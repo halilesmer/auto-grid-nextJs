@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import secrets
 import threading
 import time
 import urllib.error
@@ -27,6 +28,7 @@ import urllib.request
 from collections import OrderedDict, deque
 
 from src.utils import telegram_db as tdb
+from src.utils import telegram_shots
 from src.utils.worker_obs import obs_log
 
 API_BASE = "https://api.telegram.org"
@@ -42,6 +44,8 @@ REPLY_CHAT_INTERVAL_SEC = 60.0  # FRM-90: aynı sohbete en çok bir yanıt; topl
 REPLY_GLOBAL_MAX = 20  # pencere başına bütün sohbetler
 REPLY_QUEUE_MAX = 20  # bekleyen yanıtlar; dolunca yenisi düşer
 REPLY_CHAT_MEMORY = 1000  # sohbet sınırının belleği; dolunca en eski düşer
+CAPTION_MAX = 1024  # Telegram: resim altı yazısı; uzunu metin mesajı olarak gider
+PHOTO_TIMEOUT_SEC = 30.0
 REPLY_LOCALES = ("tr", "en", "de")
 
 
@@ -68,10 +72,21 @@ class TelegramApiError(Exception):
         self.description = description.lower()[:200]
 
 
-def _http_post(url: str, payload: dict, timeout: float) -> tuple[int, dict]:
+def _multipart(payload: dict, photo: bytes) -> tuple[bytes, str]:
+    """Alanlar ve `photo` dosyası (`multipart/form-data`): gövde ve içerik türü. Liste ve nesneler JSON olarak yazılır."""
+    mark = f"chartfo-{secrets.token_hex(16)}"
+    parts = []
+    for name, value in payload.items():
+        text = value if isinstance(value, str) else json.dumps(value)
+        parts.append(f'--{mark}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{text}\r\n'.encode("utf-8"))
+    parts.append(f'--{mark}\r\nContent-Disposition: form-data; name="photo"; filename="formation.png"\r\nContent-Type: image/png\r\n\r\n'.encode("utf-8"))
+    return b"".join([*parts, photo, f"\r\n--{mark}--\r\n".encode("ascii")]), f"multipart/form-data; boundary={mark}"
+
+
+def _http_post(url: str, payload: dict, timeout: float, photo: bytes | None = None) -> tuple[int, dict]:
     """Tek HTTP isteği (testlerde değiştirilir). Ağ hatası `OSError`. HTTP hata koduları (4xx/5xx) dönüş değeridir."""
-    data = json.dumps(payload).encode("utf-8")
-    request = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"}, method="POST")
+    data, kind = (json.dumps(payload).encode("utf-8"), "application/json") if photo is None else _multipart(payload, photo)
+    request = urllib.request.Request(url, data=data, headers={"Content-Type": kind}, method="POST")
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 (https, sabit sunucu)
             status, raw = response.status, response.read()
@@ -88,14 +103,15 @@ def _http_post(url: str, payload: dict, timeout: float) -> tuple[int, dict]:
     return status, body if isinstance(body, dict) else {}
 
 
-def call_api(method: str, params: dict | None = None, timeout: float = 15.0):
+def call_api(method: str, params: dict | None = None, timeout: float = 15.0, photo: bytes | None = None):
     """Bot API çağrısı; dönen `result`. Hata: `TelegramApiError` (anahtarsız)."""
     tok = token()
     if not tok:
         raise TelegramApiError("auth")
     failed = False
     try:
-        status, body = _http_post(f"{API_BASE}/bot{tok}/{method}", params or {}, timeout)
+        extra = {} if photo is None else {"photo": photo}
+        status, body = _http_post(f"{API_BASE}/bot{tok}/{method}", params or {}, timeout, **extra)
     except Exception:  # noqa: BLE001  (URLError, zaman aşımı, SSL … hata metni URL taşıyabilir: bilerek atılır)
         failed = True
     if failed:  # `except` bloğunun dışında: `__context__` zinciri de anahtarı taşımaz
@@ -413,7 +429,9 @@ class TelegramBot:
                 obs_log.warning("[telegram] format failed: %s", type(exc).__name__)
                 self._retry(row, None, now, FORMAT_RETRY_BASE_SEC)  # sohbetin suçu değil: öteki mesajları beklemez
                 continue
-            if self._send(row, chat_id, message, now):
+            photo = self._photo(row, message)
+            now = max(now, self._clock())  # resim (olmasa da denemesi) saniyeler sürer: beklemeler gönderim anından sayılır
+            if self._send(row, chat_id, message, now, photo):
                 sent += 1
         return sent
 
@@ -425,9 +443,23 @@ class TelegramBot:
         if chat_id is not None:
             self._chat_free_at[chat_id] = max(self._chat_free_at.get(chat_id, 0.0), now + delay)
 
-    def _send(self, row: dict, chat_id: int, message: dict, now: float) -> bool:
+    @staticmethod
+    def _photo(row: dict, message: dict) -> bytes | None:
+        """FRM-94: tek formasyon bildiriminin resmi. Özet, kesinti ve kendi işlemlerinin mesajları metindir."""
+        payload = row["payload"]
+        if payload["kind"] != "notice" or not payload.get("entry") or len(str(message.get("text") or "")) > CAPTION_MAX:
+            return None
+        from src.api.user_prefs import read_user_prefs
+
+        return telegram_shots.picture(payload["entry"], lambda: read_user_prefs(row["user_id"]))
+
+    def _send(self, row: dict, chat_id: int, message: dict, now: float, photo: bytes | None = None) -> bool:
         text = str(message.get("text") or "")
         button = message.get("button")
+        if photo is not None:
+            done = self._send_photo(row, chat_id, text, button, now, photo)
+            if done is not None:
+                return done
         params: dict = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
         if isinstance(button, dict) and button.get("url"):
             params["reply_markup"] = {"inline_keyboard": [[{"text": str(button.get("text") or ""), "url": str(button["url"])}]]}
@@ -462,6 +494,33 @@ class TelegramBot:
             self._chat_free_at[chat_id] = now + MIN_CHAT_INTERVAL_SEC
             return True
         return False
+
+    def _send_photo(self, row: dict, chat_id: int, text: str, button: object, now: float, photo: bytes) -> bool | None:
+        """Resim, altında metin ve düğme. `None`: Telegram resmi reddetti, çağıran aynı bildirimi hemen metin olarak yollar. Belirsiz hatada
+        (ağ, 5xx) satır kuyrukta kalır ve sonraki deneme metindir: hemen yollamak bildirimi iki kez gösterebilirdi."""
+        params: dict = {"chat_id": chat_id, "caption": text}
+        if isinstance(button, dict) and button.get("url"):
+            params["reply_markup"] = {"inline_keyboard": [[{"text": str(button.get("text") or ""), "url": str(button["url"])}]]}
+        try:
+            call_api("sendPhoto", params, timeout=PHOTO_TIMEOUT_SEC, photo=photo)
+        except TelegramApiError as exc:
+            if exc.kind == "rate":
+                wait = (exc.retry_after or 5.0) + 1.0
+                tdb.reschedule(row["id"], now + wait, row["attempts"])  # 429 deneme sayılmaz
+                self._chat_free_at[chat_id] = now + wait
+                telegram_shots.give_back(row["payload"]["entry"], photo)
+                obs_log.info("[telegram] rate limited, wait %ss", int(wait))
+                return False
+            if exc.kind not in ("network", "server"):
+                obs_log.info("[telegram] picture not accepted (%s), text only", exc.kind)
+                return None
+            obs_log.info("[telegram] send failed: %s", exc.kind)
+            telegram_shots.pause()  # yükleme takılıyorsa arkadaki mesajlar her resimde yeniden beklemesin
+            self._retry(row, chat_id, now, RETRY_BASE_SEC)
+            return False
+        tdb.mark(row["id"], "sent", now)
+        self._chat_free_at[chat_id] = now + MIN_CHAT_INTERVAL_SEC
+        return True
 
     # ------------------------------------------------------------ thread'ler
     def _poll_loop(self) -> None:
@@ -536,6 +595,9 @@ def start_if_configured() -> TelegramBot | None:
     if not configured():
         obs_log.info("[telegram] not set up (TELEGRAM_BOT_TOKEN missing)")
         return None
+    from src.utils import shot_browser
+
+    threading.Thread(target=shot_browser.clean_up, name="shot-clean-up", daemon=True).start()  # FRM-92: kapanışta yarım kalan resmin artığı
     bot = get_bot()
     bot.start()
     obs_log.info("[telegram] bot started")

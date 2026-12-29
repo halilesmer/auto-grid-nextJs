@@ -7,6 +7,7 @@ import os
 import asyncio
 import time
 from collections import deque
+from typing import Literal
 import psutil
 from src.api.helpers import _load_accounts
 from src.utils import auto_updater
@@ -192,11 +193,18 @@ class ScanMeasureBody(BaseModel):
 @router.post("/system/scan-service/measure", dependencies=[Depends(require_admin)])
 async def scan_service_measure(body: ScanMeasureBody):
     """FRM-80: Bir ürün için mumları okur ve serviste tarar; süreleri döner. Alarm ve yazma yok (salt ölçüm)."""
+    from src.utils.scan_service import measure
+
+    return await _measure(body, measure)
+
+
+async def _measure(body: ScanMeasureBody, step):
+    """Hesabı ve saati çözer, `step(servis, get_rates, hesap, ürün, saat, fark)` ölçümünü koşar; hataları HTTP koduna çevirir."""
     import time as _time
 
     from src.api.market import _account_or_404, _clock_now
-    from src.utils import market_db, market_sync, mt5_market
-    from src.utils.scan_service import ScanServiceError, get_service, measure
+    from src.utils import market_db, market_sync, mt5_market, shot_browser
+    from src.utils.scan_service import ScanServiceError, get_service
 
     symbol = body.symbol.strip()
     if not symbol:
@@ -206,12 +214,12 @@ async def scan_service_measure(body: ScanMeasureBody):
     if server_now is None or offset is None:
         server_now, offset = _time.time(), 0
     try:
-        return await asyncio.to_thread(measure, get_service(), market_sync.get_rates, account, symbol, server_now, offset)
+        return await asyncio.to_thread(step, get_service(), market_sync.get_rates, account, symbol, server_now, offset)
     except market_db.MarketDbUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc))
     except mt5_market.MarketDataError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail)
-    except ScanServiceError as exc:
+    except (ScanServiceError, shot_browser.ShotError) as exc:
         raise HTTPException(status_code=503, detail=str(exc))
 
 
@@ -223,12 +231,13 @@ async def shot_browser_status():
     return await asyncio.to_thread(shot_browser.status)
 
 
+class ShotMeasureBody(ScanMeasureBody):
+    theme: Literal["light", "dark"] = "light"
+
+
 @router.post("/system/shot-browser/measure", dependencies=[Depends(require_admin)])
-async def shot_browser_measure():
-    """FRM-92: Uygulamanın açılış sayfasının resmini bir kez çeker ve atar; süre ve bellek döner. Telegram ve taramaya dokunmaz."""
+async def shot_browser_measure(body: ShotMeasureBody):
+    """FRM-92: Bir ürünün ilk formasyonunun resmini bir kez çeker; süre, bellek ve resim döner. Telegram'a ve alarma dokunmaz."""
     from src.utils import shot_browser
 
-    try:
-        return await asyncio.to_thread(shot_browser.measure)
-    except shot_browser.ShotError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+    return await _measure(body, lambda *args: shot_browser.measure(*args, theme=body.theme))

@@ -50,7 +50,14 @@ export interface LayoutInput {
   live?: number | null;
   /** Per Auge hinzugefügte Formation (1215-A1): ohne Abstandspfeil, der Weg zum „D?“ trägt darum selbst die Pfeilspitze (1224-A20.14) */
   added?: boolean;
+  /** Bild für Telegram (FRM-93): ohne Verhältniszahlen und ihre Linien (AB 1,272, D 1,382 …); Einstieg, Stop, Ziele, Punkte und Zonen bleiben */
+  plain?: boolean;
 }
+
+/** Beschriftungen, die im Bild für Telegram entfallen: Verhältnisse und Stufen (der Einstieg steht mit Namen und Preis da) */
+const PLAIN_HIDDEN = new Set(['levelOne', 'passedLevelOne', 'ext1382', 'ext1618', 'passed1382']);
+/** Linien der überschrittenen Stufen (ABCD-30) */
+const PASSED_LINES = new Set(['Z-ABCD-13', 'Z-ABCD-15']);
 
 /** Zonen im RSI-Pane: ihre „Preise“ sind RSI-Werte */
 const RSI_ZONES = new Set(['Z-CDT-04']);
@@ -260,7 +267,7 @@ export function shortFromY(spot: RingSpot, side: Candidate['side']): number {
 }
 
 export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
-  const { candidate, form, width, lastBar, barSec, stack, x, y, yRsi, text, fmt, opts, live, added = false } = input;
+  const { candidate, form, width, lastBar, barSec, stack, x, y, yRsi, text, fmt, opts, live, added = false, plain = false } = input;
   const spot = barSec ? ringSpot({ candidate, form, width, lastBar, barSec, x, y, opts, live }) : null;
   // D oku 1201-A1.5: Stop rot, Hedefe grün, Boyama; nur Formationen, deren Endpunkt D ist, und nur mit `opts`
   const dForm = FINAL_POINT[form] === 'D' && opts !== undefined;
@@ -508,13 +515,16 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
             const stop = level < 0;
             const k = d.levels.filter((l) => l >= 0).indexOf(level);
             const pair = d.levels.filter((l) => l >= 0).length === 2;
-            const targetName = pair ? text(k === 0 ? 'formation.draw.target1' : 'formation.draw.target2') : `${legName}${fmt(level)}`;
+            const single = plain ? text('formation.draw.target') : `${legName}${fmt(level)}`;
+            const targetName = pair ? text(k === 0 ? 'formation.draw.target1' : 'formation.draw.target2') : single;
             const name = stop ? text('formation.draw.stop') : targetName;
             const t: Tone = stop ? 'stop' : 'profit';
             prims.push({ kind: 'line', x1: right(lineStart), y1: py, x2: width - 6, y2: py, tone: t, role: stop ? 'stop' : 'takeProfit' });
             prims.push({ kind: 'text', x: width - 6, y: py - 4, text: name, tone: t, anchor: 'end' });
             continue;
           }
+          // Bild für Telegram: hier stehen nur Verhältnisse; „Hedef“ daneben wäre falsch (sie liegen auch jenseits des Einstiegs), das Ziel hat seine eigene Schrift
+          if (plain) continue;
           const tone: Tone = d.rules.length === 0 ? 'target' : 'ratio';
           prims.push({ kind: 'line', x1: right(lineStart), y1: py, x2: width - 6, y2: py, tone, role: tone === 'target' ? 'target' : 'ratio', dotted: true });
           prims.push({ kind: 'text', x: width - 6, y: py - 4, text: `${legName}${fmt(level)}`, tone, anchor: 'end' });
@@ -535,6 +545,8 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
           prims.push({ kind: 'line', x1: right(p.px), y1: p.py, x2: width - 6, y2: p.py, tone, role });
           return prims;
         }
+        // Bild für Telegram: die Stufe ohne Namen neben der Linie des Einstiegs wäre nur Unruhe; im Aufbau zeigt sie das erwartete D
+        if (plain && (d.levels?.[0] === 1 || PASSED_LINES.has(d.id)) && candidate.trade?.entry != null) return prims;
         prims.push({ kind: 'line', x1: right(p.px), y1: p.py, x2: width - 6, y2: p.py, tone: d.label === 'entry' ? 'entry' : 'target', role: 'target', dotted: true });
         return prims;
       }
@@ -569,6 +581,7 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
         if (!p0 || p0.py === null) return prims;
         const single = d.label ? (`formation.draw.${d.label}` as const) : 'formation.draw.levelOne';
         const key = p1 ? 'formation.draw.stop' : single;
+        if (plain && !p1 && PLAIN_HIDDEN.has(d.label ?? 'levelOne')) return prims;
         let labelTone: Tone = 'target';
         if (d.label === 'entry') labelTone = 'entry';
         else if (isTrade(d)) labelTone = d.label === 'bigTarget' ? 'profit' : 'stop';
