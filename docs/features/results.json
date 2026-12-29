@@ -1701,6 +1701,13 @@
       "tests": 8
     }
   },
+  "FRM-82": {
+    "unit": {
+      "datum": "2026-12-29",
+      "status": "passed",
+      "tests": 2
+    }
+  },
   "FRM-83": {
     "e2e": {
       "datum": "2026-12-20",
@@ -1745,7 +1752,21 @@
     "unit": {
       "datum": "2026-12-29",
       "status": "passed",
+      "tests": 26
+    }
+  },
+  "FRM-93": {
+    "e2e": {
+      "datum": "2026-12-29",
+      "status": "passed",
       "tests": 16
+    }
+  },
+  "FRM-94": {
+    "unit": {
+      "datum": "2026-12-29",
+      "status": "passed",
+      "tests": 15
     }
   },
   "LOG-01": {

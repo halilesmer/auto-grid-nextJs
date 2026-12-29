@@ -3806,7 +3806,7 @@ kategorien:
         titel: "Telegram-Meldung mit dem Bild der Formation"
         beschreibung: "1229-A2.3/A2.4. Eine einzelne Formationsmeldung geht als Bild mit Text und Knopf „Grafikte aç“ in einer Nachricht (`sendPhoto`; antippen vergrößert). Die Suche hebt Formation und Kerzen im Speicher auf (höchstens 24 Meldungen, 30 Minuten), das Bild entsteht beim Senden mit Thema, Sprache und Stil des Empfängers. Kein Bild (Browser, Speicher, Zeitgrenze 25 s, Neustart, Telegram lehnt es ab): der Text geht wie bisher; nach einem Fehler pausiert das Bild 15 Minuten. Ungewisser Netzfehler: die Meldung bleibt in der Warteschlange und geht als Text. Sammelmeldung, Ausfall und TP-/Stop-Meldungen der eigenen Trades bleiben Text. Abschalten: TELEGRAM_FORMATION_IMAGE=0 auf dem Server."
         code: [worker_python/src/utils/telegram_shots.py, worker_python/src/utils/telegram_bot.py, worker_python/src/utils/formation_alarm.py, frontend_nextjs/scan-service/main.ts, worker_python/tests/unit/test_telegram_shots.py]
-        tiers: [unit, manual]
+        tiers: [unit, manuell]
         pruefung:
           - "pytest worker_python/tests/unit/test_telegram_shots.py (@FRM-94) ausführen."
           - "Eine echte Formationsmeldung auf dem Telefon öffnen: das Bild antippen und vergrößern."
