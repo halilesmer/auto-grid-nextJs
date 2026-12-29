@@ -227,3 +227,28 @@ def test_purge_removes_trades_older_than_two_years_and_unused_sets():
 def test_reading_without_a_database_creates_no_file(tmp_path):
     assert db.list_trades(ACC, SET)["trades"] == [] and db.list_sets(ACC) == []
     assert not (tmp_path / "formation_history.sqlite").exists()
+
+
+@pytest.mark.feature("BKT-37")
+def test_partial_marker_survives_forward_scan():  # denetim 1227-A3 bulgu 21
+    push(a=T0 + 5000, b=T0 + 6000)
+    push(a=T0 + 4000, b=T0 + 5000, complete=T0 + 4200)
+    push(a=T0 + 6000, b=T0 + 7000)
+    assert db.list_trades(ACC, SET)["cursors"][0]["partial_from"] == T0 + 4200
+    push(a=T0 + 4000, b=T0 + 4500)  # boşluğun yalnız bir parçası tarandı
+    assert db.list_trades(ACC, SET)["cursors"][0]["partial_from"] == T0 + 4200
+
+
+@pytest.mark.feature("BKT-37")
+def test_partial_marker_drops_when_the_gap_was_scanned():
+    push(a=T0 + 5000, b=T0 + 6000)
+    push(a=T0 + 4000, b=T0 + 5000, complete=T0 + 4200)
+    push(a=T0 + 4000, b=T0 + 6000)  # boşluktan kayıtlı sona kadar eksiksiz
+    assert db.list_trades(ACC, SET)["cursors"][0]["partial_from"] is None
+
+
+@pytest.mark.feature("BKT-37")
+def test_partial_marker_stays_for_an_empty_leading_packet():
+    push(a=T0, b=T0 + 1000, complete=T0 + 600)
+    push(a=T0 + 600, b=T0 + 600)  # ön paket: hiçbir şey taranmadı
+    assert db.list_trades(ACC, SET)["cursors"][0]["partial_from"] == T0 + 600
