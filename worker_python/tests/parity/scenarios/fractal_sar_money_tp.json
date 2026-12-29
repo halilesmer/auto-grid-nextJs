@@ -6,7 +6,9 @@
   "digits": 3,
   "point": 0.001,
   "spread_points": 10,
-  "trade_contract_size": 1000.0
+  "trade_contract_size": 1000.0,
+  "trade_tick_value": 1.0,
+  "trade_tick_size": 0.001
  },
  "start": 1790553600,
  "zones": [
