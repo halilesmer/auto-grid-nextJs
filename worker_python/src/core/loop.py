@@ -68,7 +68,7 @@ def main_loop(mt5_module, account_id, password, server, mt5_path=None):
 
                 # Çözülemeyen adın fiyatı yoktur, "piyasa kapalı" sayılmaz: bölgesi durdurulursa emirleri silinmeli
                 waiting = {zone_symbol_of(zone) for zone in state.zones if symbol_pending(zone)}
-                symbols = state.active_symbols - waiting
+                symbols = [sym for sym in state.active_symbols if sym not in waiting]
                 if symbols and not any(is_market_open(mt5_module, sym) for sym in symbols):
                     refresh_spread_guard(mt5_module, state.zones, state.symbol_infos)
                     refresh_fractal_record()

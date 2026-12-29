@@ -58,7 +58,7 @@ Two tests held the old rule (capital letters). The coordinator approved the chan
 These functions do not ask MT5. The bot and the stream resolve the name before they use it.
 
 ## Precheck
-The correction for a waiting zone that the user stopped was committed while the precheck was in the lock queue. That run tested the corrected code.
+The correction for a waiting zone that the user stopped was committed while the precheck was in the lock queue. That run tested the corrected code and was red for two defects of this PR: the main loop used a set operation on `active_symbols` (three tests of `test_bot_turns_api.py` give a list), and `BacktestView.tsx` declared `zoneSymbol` two times (tsc and build). Both are corrected in the code, not in the tests.
 
 ## Rules
 - A zone with `symbol_pending(zone)` must not write a record with its symbol. It must not lose a record or an order because of a symbol comparison. The checks of `is_active` and of the zone state (PAUSE, AUTO_CLEAR, CLEAR) always apply.

@@ -179,7 +179,7 @@ export function BacktestView() {
 
   const symbolDetails = useSymbolDetails(accountKnown ? accountId : null);
   const symbolsLoading = useSettingsStore((s) => s.isLoadingSymbols);
-  const zoneSymbol = zone?.symbol;
+  const zoneSymbol = String(zone?.symbol ?? '');
   const symbol = useMemo(() => symbolDetailOf(symbolDetails, zoneSymbol) ?? null, [symbolDetails, zoneSymbol]);
 
   // Datenquelle (B5b): wählbar sind nur Serien (Server + Symbol + Zeitrahmen, 1107-A5.2) mit dem Symbol des Setups und
@@ -213,7 +213,6 @@ export function BacktestView() {
     : null;
   const deals = useDealsHistory(archive, false);
   const archiveReady = archive !== null && !deals.loading;
-  const zoneSymbol = String(zone?.symbol ?? '');
   const proposal = useMemo(() => {
     if (!archiveReady || !zoneSymbol) return undefined;
     return deals.data ? proposeCommission(deals.data.deals, zoneSymbol) : null;
