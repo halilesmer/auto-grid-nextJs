@@ -35,7 +35,8 @@ MAX_AGE_SEC = 6 * 3600
 IDENTITY_RETRY_SEC = 30
 HELD_RELEASE_SEC = 900
 REPLY_CHAT_INTERVAL_SEC = 60.0  # FRM-90: aynı sohbete en çok bir yanıt; toplam sınırın penceresi de budur
-REPLY_GLOBAL_MAX = 20  # pencere başına bütün sohbetler (bekleyen yanıt kuyruğu da bu kadar)
+REPLY_GLOBAL_MAX = 20  # pencere başına bütün sohbetler
+REPLY_QUEUE_MAX = 20  # bekleyen yanıtlar; dolunca yenisi düşer
 REPLY_CHAT_MEMORY = 1000  # sohbet sınırının belleği; dolunca en eski düşer
 REPLY_LOCALES = ("tr", "en", "de")
 
@@ -184,8 +185,8 @@ class TelegramBot:
         self._wake_event = threading.Event()
         self._threads: list[threading.Thread] = []
         self._identity_lock = threading.Lock()
-        # FRM-90: kullanıcısız yanıtlar. Sınır alanlarını yalnız yoklama thread'i yazar.
-        self._replies: queue.Queue[tuple[int, str, str]] = queue.Queue(maxsize=REPLY_GLOBAL_MAX)
+        # FRM-90: kullanıcısız yanıtlar. Yoklama yalnız kuyruğa yazar; sınır alanlarını yalnız yanıt thread'i kullanır.
+        self._replies: queue.Queue[tuple[int, str, str, str | None]] = queue.Queue(maxsize=REPLY_QUEUE_MAX)
         self._replied: OrderedDict[int, float] = OrderedDict()
         self._reply_times: deque[float] = deque()
         self._reply_texts: dict[tuple[str, str], str] = {}
@@ -266,12 +267,12 @@ class TelegramBot:
                 self.wake()
                 return
             if result == "chat_taken":
-                self._queue_reply(chat_id, "chat_taken", _reply_locale(message), now)
+                self._queue_reply(chat_id, "chat_taken", _reply_locale(message))
                 return
         link = tdb.link_by_chat(chat_id)
         if link is None:
             # süresi geçmiş, kullanılmış ve hiç var olmamış kod aynı yanıtı alır (kodun var olup olmadığı anlaşılmaz)
-            self._queue_reply(chat_id, "code_invalid" if with_code else "not_linked", _reply_locale(message), now)
+            self._queue_reply(chat_id, "code_invalid" if with_code else "not_linked", _reply_locale(message))
             return
         # bağlı sohbette geçersiz kod `help` alır (1228-A7.2.1: eski bağlantıya yeniden basılmış)
         user_id = link["user_id"]
@@ -285,27 +286,40 @@ class TelegramBot:
         self.wake()
 
     # ------------------------------------------------------------ kullanıcısız yanıtlar (FRM-90)
-    def _queue_reply(self, chat_id: int, kind: str, locale: str, now: float) -> None:
-        """Sınır içindeyse yanıtı yanıt thread'ine bırakır; yoklamayı bekletmez, sınır dışını sessizce düşürür."""
-        last = self._replied.get(chat_id)
-        if last is not None and now - last < REPLY_CHAT_INTERVAL_SEC:
-            return
-        while self._reply_times and now - self._reply_times[0] >= REPLY_CHAT_INTERVAL_SEC:
-            self._reply_times.popleft()
-        if len(self._reply_times) >= REPLY_GLOBAL_MAX:
-            return
+    def _queue_reply(self, chat_id: int, kind: str, locale: str) -> None:
+        """Yanıtı yanıt thread'ine bırakır; yoklamayı bekletmez, kuyruk doluysa düşürür. Sohbetin o anki sahibi de gider: bağlantı
+        değişirse yanıt geçersizleşir."""
         try:
-            self._replies.put_nowait((chat_id, kind, locale))
+            self._replies.put_nowait((chat_id, kind, locale, self._chat_owner(chat_id)))
         except queue.Full:
             return
+
+    @staticmethod
+    def _chat_owner(chat_id: int) -> str | None:
+        link = tdb.link_by_chat(chat_id)
+        return link["user_id"] if link else None
+
+    def _reply_allowed(self, chat_id: int, now: float) -> bool:
+        last = self._replied.get(chat_id)
+        if last is not None and now - last < REPLY_CHAT_INTERVAL_SEC:
+            return False
+        while self._reply_times and now - self._reply_times[0] >= REPLY_CHAT_INTERVAL_SEC:
+            self._reply_times.popleft()
+        return len(self._reply_times) < REPLY_GLOBAL_MAX
+
+    def _count_reply(self, chat_id: int, now: float) -> None:
         self._reply_times.append(now)
         self._replied[chat_id] = now
         self._replied.move_to_end(chat_id)
         while len(self._replied) > REPLY_CHAT_MEMORY:
             self._replied.popitem(last=False)
 
-    def _send_reply(self, chat_id: int, kind: str, locale: str) -> None:
-        """Tek deneme; hata (Deno servisi hazır değil, Telegram reddi, ağ) yanıtı düşürür. Loga yalnız hata türü girer."""
+    def _send_reply(self, chat_id: int, kind: str, locale: str, owner: str | None) -> None:
+        """Tek deneme; hata (Deno servisi hazır değil, Telegram reddi, ağ) yanıtı düşürür. Sınır gönderim anında sayılır (geciken
+        kuyruk toplu gitmez); başarısız deneme de sayılır. Loga yalnız hata türü girer."""
+        if not self._reply_allowed(chat_id, self._clock()):
+            return
+        counted = True
         try:
             text = self._reply_texts.get((kind, locale))
             if text is None:
@@ -314,11 +328,17 @@ class TelegramBot:
                 if not text:
                     return
                 self._reply_texts[(kind, locale)] = text
+            if self._chat_owner(chat_id) != owner:
+                counted = False  # beklerken bağlandı ya da çözüldü: eski öneri yanıltır
+                return
             call_api("sendMessage", {"chat_id": chat_id, "text": text, "disable_web_page_preview": True})
         except TelegramApiError as exc:
             obs_log.info("[telegram] reply failed: %s", exc.kind)
         except Exception as exc:  # noqa: BLE001
             obs_log.info("[telegram] reply skipped: %s", type(exc).__name__)
+        finally:
+            if counted:
+                self._count_reply(chat_id, self._clock())
 
     def process_replies_once(self) -> None:
         """Bekleyen yanıtları gönderir (testler; thread aynı işi `_reply_loop` içinde yapar)."""

@@ -230,3 +230,31 @@ def test_start_runs_the_reply_thread(tg, monkeypatch):
     for thread in b._threads:
         thread.join(timeout=5)
     assert len(tg.sent(CHAT)) == 1 and not any(t.is_alive() for t in b._threads)
+
+
+def test_late_answers_do_not_break_the_limits(bot, tg, clock, monkeypatch):
+    """Der Antwort-Thread hängt (Deno, Netz): die Grenzen gelten für das Senden, nicht für das Einreihen."""
+    monkeypatch.setattr(tb, "REPLY_GLOBAL_MAX", 2)
+    bot.handle_update(update(1, CHAT, "hello"))
+    clock.now = NOW + 70
+    bot.handle_update(update(2, CHAT, "hello"))
+    bot.handle_update(update(3, 1, "hello"))
+    bot.process_replies_once()
+    assert len(tg.sent(CHAT)) == 1 and len(tg.sent(1)) == 1
+    say(bot, "hello", chat=2, upd=4)  # zwei gerade gesendet: die Obergrenze ist erreicht
+    assert len(tg.sent()) == 2
+
+
+@pytest.mark.parametrize("first", ["hello", "/start unknown-code", "/start user-one"])
+def test_a_waiting_answer_is_dropped_when_the_link_changed(bot, tg, first):
+    """Eine alte Antwort („tippe /stop“, „verbinde dich“) kommt nicht mehr nach dem Neuverbinden an."""
+    if first == "/start user-one":
+        link(bot, USER2, CHAT, "user-two")
+        tdb.new_code(USER, "user-one", now=NOW)
+    bot.handle_update(update(1, CHAT, first))
+    bot.handle_update(update(2, CHAT, "/stop"))
+    tdb.new_code(USER, "fresh-code", now=NOW)
+    bot.handle_update(update(3, CHAT, "/start fresh-code"))
+    before = len(tg.sent(CHAT))
+    bot.process_replies_once()
+    assert len(tg.sent(CHAT)) == before

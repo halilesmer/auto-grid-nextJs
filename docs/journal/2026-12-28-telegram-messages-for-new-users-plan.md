@@ -190,7 +190,8 @@ Done when: a unit test shows one scan for two users with different accounts on t
 |---|---|
 | 1228-A7.2.1 (coordinator) | An invalid code in a chat that is already linked gets the usual `help` answer. The text "get a new link" would mislead there. It says nothing about the code. |
 | Where the answers go out | A third thread of the bot (`telegram-reply`). No `tg_outbox` row, no second attempt. The poll loop only puts the answer into a bounded queue. |
-| Limits | One answer in one minute for each chat; 20 in one minute for all chats; the memory holds 1000 chats. A valid code and the message "linked" are not limited. |
+| Limits | One answer in one minute for each chat; 20 in one minute for all chats; the memory holds 1000 chats. A valid code and the message "linked" are not limited. The limits count at the send, so a delayed queue does not send a burst. |
+| Stale answer | An answer that waits is dropped when the link of the chat changed. An old "type /stop" must not remove a new link. |
 | Text | From the web i18n through `format`. The worker keeps each text after the first call, because the Deno service has one lock for the scan and for the messages. |
 | Malformed parameter | `/start <one word>` that is not a code pattern counts as an unknown code. `/start a b` counts as "other message". |
 | Service not ready | The answer is skipped. A service that is only not yet started is started by the call, as for the other messages. |
