@@ -3,7 +3,7 @@ date: 2026-12-29
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [964]
 features: [SET-08, BOT-09, FRM-77, NWS-02]
 areas: [worker, frontend, tests]
 ---
