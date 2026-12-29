@@ -156,6 +156,7 @@ export class SimBroker implements Broker {
     this.now = time;
     this.seen.push([time, bid]);
     this.tick = this.makeTick(bid, pyRound(bid + this.spread, this.info.digits));
+    if (!this.tradeOpen) return; // Handelsseite zu: der Broker löst nichts aus
 
     const before = [...this.orders];
     this.fillPending();

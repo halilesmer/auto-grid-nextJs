@@ -1,7 +1,7 @@
 /**
  * Zombie-Bereinigung, TP/SL-Abgleich offener Positionen, Ergänzung von Teilfüllungen, Zonen-Ausstieg.
  * Quelle: worker_python/src/core/grid_order_manager.py (clean_zombie_orders, _tpsl_on_wrong_side,
- * process_partial_fills_and_tpsl, handle_zone_exit).
+ * process_partial_fills_and_tpsl, handle_zone_exit, retry_exit_closes).
  */
 import { extractZoneConfig, InvalidZoneConfigError, isFractalZone, maxPositionsOf, takeProfitPrice } from './config';
 import { levelTolerance } from './validation';
@@ -25,6 +25,7 @@ import {
   POSITION_TYPE_BUY,
   SELL_ORDER_TYPES,
   TRADE_ACTION_DEAL,
+  TRADE_RETCODE_MARKET_CLOSED,
   type Broker,
   type Order,
   type Position,
@@ -33,6 +34,8 @@ import {
 import { zoneIndexByMagic, zoneMagic } from './zoneMagic';
 
 const STOPPED = ['PAUSE', 'AUTO_CLEAR', 'CLEAR'];
+/** Ein abgelehntes Schließen beim Ausstieg versucht der Bot nach so vielen Sekunden neu (nach 10018: MARKET_CLOSED_CHECK_INTERVAL) */
+const EXIT_CLOSE_RETRY_SECONDS = 10;
 
 function zoneSymbol(zone: ZoneDict): string {
   return String(zget(zone, 'symbol', '')).toUpperCase().trim();
@@ -156,6 +159,71 @@ function matchesTarget(target: unknown, isBuy: boolean): boolean {
   );
 }
 
+/** Positionen der Zone auf der Zielseite zum Markt schließen (_close_zone_positions); ohne Tick oder abgelehnt = `failed` */
+function closeZonePositions(broker: Broker, robotPositions: Position[], magic: number, target: unknown, state: EngineState): { closed: number; failed: number } {
+  let closed = 0;
+  let failed = 0;
+  for (const pos of robotPositions) {
+    const isBuy = pos.type === POSITION_TYPE_BUY;
+    if (pos.magic !== magic || !matchesTarget(target, isBuy)) continue;
+    const tick = broker.symbolInfoTick(pos.symbol);
+    if (!tick) {
+      failed += 1;
+      continue;
+    }
+    const ok = safeSendOrder(
+      broker,
+      {
+        action: TRADE_ACTION_DEAL,
+        position: pos.ticket,
+        symbol: pos.symbol,
+        volume: pos.volume,
+        type: isBuy ? ORDER_TYPE_SELL : ORDER_TYPE_BUY,
+        price: isBuy ? tick.bid : tick.ask,
+        deviation: MAX_DEVIATION,
+        magic: pos.magic,
+        comment: 'Zone_Exit_Close',
+        type_time: ORDER_TIME_GTC,
+        type_filling: ORDER_FILLING_IOC,
+      },
+      state,
+    );
+    if (ok) closed += 1;
+    else failed += 1;
+  }
+  return { closed, failed };
+}
+
+function scheduleExitCloseRetry(magic: number, target: unknown, state: EngineState): void {
+  const delay = state.lastRetcode === TRADE_RETCODE_MARKET_CLOSED ? state.MARKET_CLOSED_CHECK_INTERVAL : EXIT_CLOSE_RETRY_SECONDS;
+  state.exitClosePending.set(magic, { target, retryAt: state.now() + delay });
+}
+
+/**
+ * Beim Zonenausstieg abgelehntes Schließen neu versuchen, unabhängig vom Kurs (ENG-10). Der Eintrag entfällt, wenn alles
+ * zu ist, die Zone nicht mehr da ist oder nicht mehr AUTO_CLEAR ist (neu gestartet).
+ */
+export function retryExitCloses(broker: Broker, zones: readonly ZoneDict[], robotPositions: Position[], state: EngineState): void {
+  if (state.exitClosePending.size === 0) return;
+  const indexByMagic = zoneIndexByMagic(zones);
+  for (const [magic, { target, retryAt }] of [...state.exitClosePending]) {
+    const idx = indexByMagic.get(magic);
+    if (idx === undefined || state.activeZonesState.get(idx) !== 'AUTO_CLEAR') {
+      state.exitClosePending.delete(magic);
+      continue;
+    }
+    if (state.now() < retryAt) continue;
+    const { closed, failed } = closeZonePositions(broker, robotPositions, magic, target, state);
+    if (failed > 0) {
+      scheduleExitCloseRetry(magic, target, state);
+      continue;
+    }
+    state.exitClosePending.delete(magic);
+    // 0: die Position ist inzwischen über ihren eigenen TP/SL zu
+    if (closed > 0) state.log('INFO', 'zone.exitClosedLater', { zone: idx + 1, count: closed });
+  }
+}
+
 /**
  * Aufräumen beim Verlassen der Zone. Rückgabe true: Zone wird mit `clear_on_exit` gestoppt
  * (AUTO_CLEAR); false: `clear_on_exit` aus, die Orders der Zone bleiben.
@@ -193,39 +261,21 @@ export function handleZoneExit(
     const isBuy = BUY_ORDER_TYPES.includes(order.type);
     const isSell = SELL_ORDER_TYPES.includes(order.type);
     if (target === 'Farketmez (Hepsi)' || (isBuy && matchesTarget(target, true)) || (isSell && matchesTarget(target, false))) {
-      cancelOrder(broker, order, state);
-      cancelled += 1;
+      if (cancelOrder(broker, order, state)) cancelled += 1;
     }
   }
   state.log('INFO', 'zone.exitOrdersCancelled', { count: cancelled });
 
   // Die UI speichert „Tüm İşlemler“; „Pozisyon“/„Tümü“/„Hepsi“ sind alte Werte
   if (['Tüm', 'Pozisyon', 'Hepsi'].some((key) => scope.includes(key))) {
-    let closed = 0;
-    for (const pos of robotPositions) {
-      if (pos.magic !== magic || !matchesTarget(target, pos.type === POSITION_TYPE_BUY)) continue;
-      const tick = broker.symbolInfoTick(pos.symbol);
-      if (!tick) continue;
-      safeSendOrder(
-        broker,
-        {
-          action: TRADE_ACTION_DEAL,
-          position: pos.ticket,
-          symbol: pos.symbol,
-          volume: pos.volume,
-          type: pos.type === POSITION_TYPE_BUY ? ORDER_TYPE_SELL : ORDER_TYPE_BUY,
-          price: pos.type === POSITION_TYPE_BUY ? tick.bid : tick.ask,
-          deviation: MAX_DEVIATION,
-          magic: pos.magic,
-          comment: 'Zone_Exit_Close',
-          type_time: ORDER_TIME_GTC,
-          type_filling: ORDER_FILLING_IOC,
-        },
-        state,
-      );
-      closed += 1;
-    }
+    const { closed, failed } = closeZonePositions(broker, robotPositions, magic, target, state);
     state.log('INFO', 'zone.exitPositionsClosed', { count: closed });
+    if (failed > 0) {
+      scheduleExitCloseRetry(magic, target, state);
+      state.log('ERROR', 'zone.exitCloseFailed', { zone: zoneIdx + 1, count: failed });
+    } else {
+      state.exitClosePending.delete(magic);
+    }
   }
   return true;
 }

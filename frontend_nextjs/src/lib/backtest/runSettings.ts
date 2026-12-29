@@ -24,6 +24,20 @@ export interface RunSettingsValue {
   conversionRate?: 'close' | 'snapshot';
 }
 
+type ChoiceField = 'timeframe' | 'spreadMode' | 'fill' | 'path' | 'conversionRate';
+
+/**
+ * Alle Werte der Auswahlfelder; tsc verlangt genau die Werte des Typs. Quelle für die Prüfung der Vorlagen (presets.ts)
+ * und für den Worker (backtest_presets.py RunForm; tests/api/test_backtest_presets_api.py vergleicht beide Listen).
+ */
+export const RUN_SETTING_CHOICES: { [K in ChoiceField]: Record<NonNullable<RunSettingsValue[K]>, true> } = {
+  timeframe: { M1: true, M5: true, M15: true, H1: true },
+  spreadMode: { candle: true, fixed: true, max: true, tick: true },
+  fill: { gap: true, parity: true },
+  path: { auto: true, lowFirst: true, highFirst: true, both: true },
+  conversionRate: { close: true, snapshot: true },
+};
+
 export const DEFAULT_RUN_SETTINGS: RunSettingsValue = {
   csvImportId: null,
   timeframe: 'M1',

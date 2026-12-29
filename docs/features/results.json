@@ -305,9 +305,9 @@
   },
   "ANA-17": {
     "e2e": {
-      "datum": "2026-12-24",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 42
+      "tests": 1
     }
   },
   "ANA-18": {
@@ -403,14 +403,14 @@
   },
   "BKT-02": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 43
+      "tests": 49
     }
   },
   "BKT-03": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 30
     }
@@ -422,9 +422,9 @@
       "tests": 2
     },
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 85
+      "tests": 102
     },
     "unit": {
       "datum": "2026-11-17",
@@ -439,37 +439,37 @@
       "tests": 58
     },
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 17
+      "tests": 18
     }
   },
   "BKT-06": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 13
     }
   },
   "BKT-07": {
     "e2e": {
-      "datum": "2026-12-24",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 1
+      "tests": 18
     }
   },
   "BKT-08": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 3
     }
   },
   "BKT-09": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 60
+      "tests": 65
     },
     "unit": {
       "datum": "2026-11-17",
@@ -479,7 +479,7 @@
   },
   "BKT-10": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 9
     }
@@ -491,21 +491,21 @@
       "tests": 28
     },
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 7
     }
   },
   "BKT-12": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 7
     }
   },
   "BKT-13": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 1
     }
@@ -517,7 +517,7 @@
       "tests": 32
     },
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 18
     }
@@ -529,28 +529,28 @@
       "tests": 7
     },
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 10
     }
   },
   "BKT-16": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 19
     }
   },
   "BKT-17": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 5
     }
   },
   "BKT-18": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 1
     }
@@ -562,7 +562,7 @@
       "tests": 11
     },
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 11
     }
@@ -574,7 +574,7 @@
       "tests": 7
     },
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 12
     },
@@ -591,9 +591,9 @@
       "tests": 3
     },
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 13
+      "tests": 22
     },
     "unit": {
       "datum": "2026-11-17",
@@ -608,9 +608,9 @@
       "tests": 7
     },
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 16
+      "tests": 17
     },
     "unit": {
       "datum": "2026-11-17",
@@ -625,7 +625,7 @@
       "tests": 14
     },
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 10
     },
@@ -642,7 +642,7 @@
       "tests": 14
     },
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 11
     },
@@ -654,84 +654,84 @@
   },
   "BKT-25": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 10
     }
   },
   "BKT-26": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 14
     }
   },
   "BKT-27": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 7
     }
   },
   "BKT-28": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 12
+      "tests": 14
     }
   },
   "BKT-29": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 2
     }
   },
   "BKT-30": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 25
+      "tests": 27
     }
   },
   "BKT-31": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 21
+      "tests": 27
     }
   },
   "BKT-32": {
     "e2e": {
-      "datum": "2026-12-08",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 19
     }
   },
   "BKT-33": {
     "e2e": {
-      "datum": "2026-12-09",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 3
     }
   },
   "BKT-34": {
     "e2e": {
-      "datum": "2026-12-09",
-      "status": "passed",
-      "tests": 2
-    }
-  },
-  "BKT-35": {
-    "e2e": {
-      "datum": "2026-12-09",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 11
     }
   },
+  "BKT-35": {
+    "e2e": {
+      "datum": "2026-12-29",
+      "status": "passed",
+      "tests": 12
+    }
+  },
   "BKT-36": {
     "e2e": {
-      "datum": "2026-12-09",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 31
     }
@@ -743,9 +743,9 @@
       "tests": 1
     },
     "e2e": {
-      "datum": "2026-12-09",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 16
+      "tests": 19
     },
     "unit": {
       "datum": "2026-12-13",
@@ -760,16 +760,16 @@
       "tests": 4
     },
     "e2e": {
-      "datum": "2026-12-13",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 3
     }
   },
   "BKT-39": {
     "e2e": {
-      "datum": "2026-12-13",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 8
+      "tests": 18
     }
   },
   "BOT-01": {
@@ -1061,9 +1061,9 @@
       "tests": 3
     },
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 5
+      "tests": 4
     },
     "unit": {
       "datum": "2026-11-15",
@@ -1097,7 +1097,7 @@
   },
   "ENG-33": {
     "e2e": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 1
     },

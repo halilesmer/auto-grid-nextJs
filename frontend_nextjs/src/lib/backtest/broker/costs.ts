@@ -165,13 +165,18 @@ const convert = (amount: number, conv: RateConversion): number => (conv.invert ?
 /** Berechnungsarten, deren Gewinn Preisdifferenz × Vertragsgröße × Lot in der Gewinnwährung ist (Forex, CFD, Index, CFD mit Hebel) */
 export const CONVERTIBLE_CALC_MODES: readonly number[] = [0, 2, 3, 4];
 
-/** Gewinn einer geschlossenen Position auf Cent, wie der Deal bei MT5; mit `conv` zum Kurs des Schließens */
-export function profitOf(c: SymbolCosts, buy: boolean, volume: number, open: number, close: number, conv?: RateConversion): number {
-  if (!conv) return cents(profitRaw(c, buy, volume, open, close));
+/** Gewinn einer Position, ungerundet; mit `conv` zu diesem Kurs umgerechnet, sonst mit dem Schnappschuss-Tickwert */
+export function profitAt(c: SymbolCosts, buy: boolean, volume: number, open: number, close: number, conv?: RateConversion): number {
+  if (!conv) return profitRaw(c, buy, volume, open, close);
   const diff = buy ? close - open : open - close;
   // Preisdifferenz auf ganze Ticks glätten wie in profitRaw (Preisrauschen darf keinen Cent kippen)
   const clean = (Math.round((diff / c.tickSize) * 1e6) / 1e6) * c.tickSize;
-  return cents(convert(clean * conv.contractSize * volume, conv));
+  return convert(clean * conv.contractSize * volume, conv);
+}
+
+/** Gewinn einer geschlossenen Position auf Cent, wie der Deal bei MT5; mit `conv` zum Kurs des Schließens */
+export function profitOf(c: SymbolCosts, buy: boolean, volume: number, open: number, close: number, conv?: RateConversion): number {
+  return cents(profitAt(c, buy, volume, open, close, conv));
 }
 
 /** Kosten des Spreads für `volume` Lot, nur zur Anzeige ("davon Spread"): Preisabstand in Ticks × Verlust-Tickwert */

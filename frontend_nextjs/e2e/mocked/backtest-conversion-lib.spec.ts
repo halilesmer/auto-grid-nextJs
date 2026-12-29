@@ -119,3 +119,45 @@ test('Broker: ohne Umrechnung oder mit Gewinnwährung = Konto bleibt der Gewinn 
   expect(r.profit).toBe(10);
   expect(r.fallbacks).toBe(0);
 });
+
+/**
+ * 1227-A3.64: offener Gewinn mit demselben Kurs wie der geschlossene. `equityAround`: Equity direkt vor und nach dem
+ * Schließen zum selben Kurs und zur selben Zeit; ohne Kommission und Schlupf müssen beide gleich sein (auf Cent).
+ */
+function equityAround(options: Parameters<typeof roundTrip>[0]) {
+  const broker = new PathBroker({
+    info: options.info ?? INFO, costs: COSTS, start: 0, firstBid: 100, fill: 'gap', commissionPerLot: 0, slFirst: false,
+    timeframes: [], zoneLabel: () => null, conversion: options.conversion,
+  });
+  broker.beginCandle(0, 100, 0);
+  broker.setMarket(100, 0);
+  broker.orderSend({ action: TRADE_ACTION_DEAL, symbol: 'TEST', type: options.side === 'buy' ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, volume: 1, price: 100, magic: 200001 });
+  broker.setMarket(options.exit, options.exitAt);
+  const seen = broker.positionsGet()[0].profit;
+  const open = broker.equity();
+  const fallbacksOpen = broker.convFallbacks;
+  broker.closeAll();
+  return { open, seen, closed: broker.equity(), fallbacksOpen, fallbacks: broker.convFallbacks };
+}
+
+test('Offener Gewinn: derselbe Kurs wie beim Schließen, Kauf und Verkauf, direkt, umgekehrt und Symbol selbst', { tag: '@BKT-28' }, () => {
+  const direct = { pair: { kind: 'pair', name: 'EURUSD', invert: false } as const, series: SERIES };
+  const inverse = { pair: { kind: 'pair', name: 'USDCHF', invert: true } as const, series: SERIES };
+  const self = { pair: { kind: 'self', name: 'TEST', invert: true } as const, series: null };
+  for (const conversion of [direct, inverse, self]) {
+    for (const [side, exit] of [['buy', 110], ['buy', 95], ['sell', 90], ['sell', 104]] as const) {
+      const r = equityAround({ side, exit, exitAt: 70, conversion });
+      expect(Math.abs(r.open - r.closed), `${conversion.pair.name} ${side} ${exit}`).toBeLessThanOrEqual(0.005);
+      expect(r.seen).toBe(r.open); // der Bot liest denselben Gewinn (positionsGet)
+    }
+  }
+  // Zahl von Hand: 10,00 EUR × 1,2 = 12,00, nicht 10,00 (Tickwert von heute)
+  expect(equityAround({ side: 'buy', exit: 110, exitAt: 70, conversion: direct }).open).toBeCloseTo(12, 9);
+});
+
+test('Offener Gewinn ohne Kurs oder ohne Umrechnung: Schnappschuss; der Zähler zählt nur Buchungen', { tag: '@BKT-28' }, () => {
+  const old: RateSeries = { t: [0], c: [1.5], s: [0], point: 0.00001 };
+  const gap = equityAround({ side: 'buy', exit: 110, exitAt: 60 + MAX_RATE_AGE_SEC + 10, conversion: { pair: { kind: 'pair', name: 'EURUSD', invert: false }, series: old } });
+  expect(gap).toEqual({ open: 10, seen: 10, closed: 10, fallbacksOpen: 0, fallbacks: 1 });
+  expect(equityAround({ side: 'buy', exit: 110, exitAt: 70 }).open).toBe(10);
+});

@@ -1,8 +1,13 @@
 """BKT-11: real SQLite persistence, ownership, validation and safe retries."""
+import re
 import secrets
+from typing import Literal, get_args, get_origin
 from uuid import uuid4
 
 import pytest
+
+from src.api.backtest_presets import ZONE_BOOLS, ZONE_NUMBERS, ZONE_STRINGS, PresetRange, RunForm
+from tests.conftest import WORKER_ROOT
 
 URL = '/api/backtest/presets'
 pytestmark = pytest.mark.feature('BKT-11')
@@ -154,3 +159,68 @@ def test_custom_range_with_bad_time_or_unknown_key_is_rejected(client, identitie
     body['range'] = {'custom': custom}
     assert client.post(URL, json=body, headers=identities[0]).status_code == 422
 
+
+
+# --- 1227-A3.16: Arayüzün gönderdiği her değer worker'da geçerlidir; kaynak arayüzün kodudur ---
+FRONTEND = WORKER_ROOT.parent / 'frontend_nextjs' / 'src'
+
+
+def frontend_source(*parts):
+    return FRONTEND.joinpath(*parts).read_text(encoding='utf-8')
+
+
+def frontend_choices():
+    """RUN_SETTING_CHOICES (runSettings.ts): alan → değerler. tsc, listenin RunSettingsValue tipiyle aynı olduğunu denetler."""
+    block = re.search(r'RUN_SETTING_CHOICES[^=]*= \{\n(.*?)\n\};', frontend_source('lib', 'backtest', 'runSettings.ts'), re.S)
+    assert block, 'RUN_SETTING_CHOICES not found in runSettings.ts'
+    return {field: set(re.findall(r'(\w+): true', values)) for field, values in re.findall(r'^\s*(\w+): \{(.*?)\},$', block[1], re.M)}
+
+
+def worker_choices(field):
+    return set(get_args(RunForm.model_fields[field].annotation))
+
+
+def test_runform_accepts_frontend_defaults(client, identities):
+    """DEFAULT_RUN_SETTINGS (runSettings.ts): spreadMode 'tick' ve conversionRate 'close' 422 alıyordu."""
+    body = payload()
+    body['form'] = {'csvImportId': None, 'timeframe': 'M1', 'spreadMode': 'tick', 'spreadPoints': 0, 'commission': None,
+                    'swapEnabled': True, 'startCapital': 10000, 'fill': 'gap', 'slFirst': True, 'path': 'auto',
+                    'closeAtEnd': False, 'approximate': False, 'conversionRate': 'close'}
+    created = client.post(URL, json=body, headers=identities[0])
+    assert created.status_code == 201, created.text
+    assert client.get(URL, headers=identities[0]).json()['presets'][0]['form'] == body['form']
+
+
+def test_form_without_conversion_rate_never_comes_back_as_null(client, identities):
+    # parsePresetData null'u geçersiz sayar; alanı bilmeyen eski arayüzün şablonu da okunabilir kalmalı
+    created = client.post(URL, json=payload(), headers=identities[0])
+    assert created.status_code == 201
+    assert created.json()['preset']['form'].get('conversionRate', 'close') == 'close'
+
+
+def test_run_form_choices_match_the_frontend():
+    choices = frontend_choices()
+    assert {'timeframe', 'spreadMode', 'fill', 'path', 'conversionRate'} <= set(choices)
+    assert {field: worker_choices(field) for field in choices} == choices
+    # Worker'da başka seçim listesi yok: yeni bir Literal alan arayüz listesinde de olmalı
+    literal_fields = {name for name, field in RunForm.model_fields.items() if get_origin(field.annotation) is Literal}
+    assert literal_fields == set(choices)
+
+
+def test_run_form_fields_match_the_frontend():
+    interface = re.search(r'export interface RunSettingsValue \{(.*?)\n\}', frontend_source('lib', 'backtest', 'runSettings.ts'), re.S)
+    assert interface
+    assert set(re.findall(r'^  (\w+)\??:', interface[1], re.M)) == set(RunForm.model_fields)
+
+
+def test_range_presets_match_the_frontend():
+    block = re.search(r'RANGE_PRESETS = \[(.*?)\]', frontend_source('lib', 'serverTime.ts'), re.S)
+    assert block
+    assert set(re.findall(r"'(\w+)'", block[1])) == set(get_args(PresetRange.model_fields['preset'].annotation))
+
+
+def test_zone_fields_match_the_frontend():
+    block = re.search(r'function defaultZone\(\).*?return \{(.*?)\n  \};', frontend_source('utils', 'zoneHelpers.ts'), re.S)
+    assert block
+    fields = set(re.findall(r'^    (\w+):', block[1], re.M)) - {'id', 'is_active'}
+    assert fields == ZONE_NUMBERS | ZONE_BOOLS | ZONE_STRINGS

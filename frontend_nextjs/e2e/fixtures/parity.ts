@@ -23,6 +23,8 @@ export interface Scenario {
   zones: ZoneDict[];
   history: Partial<Record<Timeframe, HistoryBar[]>>;
   ticks: [number, number, number?][];
+  /** Zeitfenster [von, bis) in Sekunden ab Start mit geschlossener Handelsseite (10018) */
+  closed?: [number, number][];
 }
 
 function readJson<T>(file: string): T {
@@ -69,6 +71,7 @@ export function runScenario(input: Scenario): SimEvent[] {
   let active: ActiveZones = {};
   let shown: ActiveZones = {};
   scenario.ticks.forEach(([dt, bid, spreadPoints], i) => {
+    broker.setTradeOpen(!(scenario.closed ?? []).some(([from, to]) => from <= dt && dt < to));
     broker.marketStep(i, dt, scenario.start + dt, bid, spreadPoints);
     [, active] = manageDynamicGrid(broker, scenario.zones, active, infos, state);
     if (!sameZones(active, shown)) {

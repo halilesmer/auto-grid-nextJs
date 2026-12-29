@@ -229,6 +229,103 @@ test.describe('Lauf mit Handelsseiten', () => {
   });
 });
 
+/**
+ * 1227-A3.28: Zonenausstieg bei geschlossener Handelsseite. Kauf 2649 (Kerze D, 10:01), Kerze X (10:02) fällt durch die
+ * Untergrenze 2600 bis 2599 und ist zu: der Broker lehnt das Schließen mit 10018 ab. Der Bot versucht es nach 60 s neu
+ * (grid_order_manager.retry_exit_closes, ENG-10), der Nachbau auch.
+ */
+test.describe('Zonenausstieg bei geschlossener Handelsseite (10018)', () => {
+  const EXIT_ZONE = { ...ZONE, clear_on_exit: true, clear_scope: 'Tüm İşlemler', take_profit: 500, levels_above: 0, levels_below: 1, max_positions: 1 };
+  const D = [T1 + 60, 2650, 2650, 2648.8, 2648.8, 20];
+  const X = [T1 + 120, 2648.8, 2648.8, 2599, 2599, 20];
+  const flat = (minute: number, price: number) => [T1 + minute * 60, price, price, price, price, 20];
+  const CLOSED_X = closedBetween(36_120, 36_180);
+  const open: RunModel = { ...MODEL, closeAtEnd: false };
+  const after = (price: number) => [3, 4, 5].map((i) => flat(i, price));
+
+  test('Kontrolle: Seite offen, der Bot schließt in der Ausstiegs-Kerze', { tag: '@BKT-21' }, () => {
+    const result = run(candles([A, D, X, ...after(2599)]), { zone: EXIT_ZONE, model: open });
+    expect(result.trades).toHaveLength(1);
+    expect(result.trades[0]).toMatchObject({ entryPrice: 2649, exitReason: 3 });
+    expect(result.trades[0].exitTime).toBeLessThan(T1 + 180);
+    expect(codes(result, 'zone.exitPositionsClosed').map((l) => l.params?.count)).toEqual([1]);
+    expect(codes(result, 'zone.exitCloseFailed')).toEqual([]);
+    expect(codes(result, 'zone.exitClosedLater')).toEqual([]);
+  });
+
+  test('Seite zu: neuer Versuch 60 s nach der Ablehnung schließt die Position; das Protokoll sagt, was geschah', { tag: '@BKT-21' }, () => {
+    const result = run(candles([A, D, X, ...after(2599)]), { zone: EXIT_ZONE, model: open, ...withSessions(CLOSED_X) });
+    expect(result.summary.openPositions).toBe(0);
+    expect(result.trades).toHaveLength(1);
+    expect(result.trades[0]).toMatchObject({ entryPrice: 2649, exitPrice: 2599, exitReason: 3 });
+    const exited = codes(result, 'zone.exited')[0].time ?? 0;
+    expect(exited).toBeGreaterThan(T1 + 120);
+    expect(result.trades[0].exitTime).toBe(Math.floor(exited + 60));
+    expect(codes(result, 'zone.exitPositionsClosed').map((l) => l.params?.count)).toEqual([0]);
+    expect(codes(result, 'zone.exitCloseFailed').map((l) => [l.level, l.params])).toEqual([['ERROR', { zone: 1, count: 1 }]]);
+    expect(codes(result, 'zone.exitClosedLater').map((l) => l.params)).toEqual([{ zone: 1, count: 1 }]);
+  });
+
+  test('Abgelehntes Löschen zählt nicht als gelöscht; füllt die Order beim Öffnen, schließt der neue Versuch auch sie', { tag: '@BKT-21' }, () => {
+    const result = run(candles([A, D, X, ...after(2599)]), { zone: { ...EXIT_ZONE, max_positions: 10 }, model: open, ...withSessions(CLOSED_X) });
+    expect(codes(result, 'zone.exitOrdersCancelled').map((l) => l.params?.count)).toEqual([0]);
+    expect(codes(result, 'zone.exitCloseFailed').map((l) => l.params?.count)).toEqual([1]);
+    expect(codes(result, 'zone.exitClosedLater').map((l) => l.params?.count)).toEqual([2]);
+    expect(result.summary.openPositions).toBe(0);
+  });
+
+  test('Seite über mehrere Kerzen zu: je 60 s ein Versuch, der erste nach der Öffnung schließt', { tag: '@BKT-21' }, () => {
+    const result = run(candles([A, D, X, ...[3, 4, 5, 6, 7].map((i) => flat(i, 2599))]), {
+      zone: EXIT_ZONE, model: open, ...withSessions(closedBetween(36_120, 36_300)),
+    });
+    const exited = codes(result, 'zone.exited')[0].time ?? 0;
+    expect(result.trades.map((t) => t.exitTime)).toEqual([Math.floor(exited + 180)]);
+    expect(codes(result, 'zone.exitCloseFailed')).toHaveLength(1);
+  });
+
+  test('Kehrt der Kurs vor der Öffnung in die Zone zurück, schließt der neue Versuch trotzdem (wie der Bot)', { tag: '@BKT-21' }, () => {
+    const result = run(candles([A, D, X, ...after(2640)]), { zone: EXIT_ZONE, model: open, ...withSessions(CLOSED_X) });
+    expect(result.trades.map((t) => [t.exitPrice, t.exitReason])).toEqual([[2640, 3]]);
+    expect(result.summary.openPositions).toBe(0);
+  });
+
+  test('Schließt die Position vor dem neuen Versuch per TP, entfällt er ohne Meldung', { tag: '@BKT-21' }, () => {
+    const zone = { ...EXIT_ZONE, take_profit: 1 };
+    const result = run(candles([A, D, X, ...after(2655)]), { zone, model: open, ...withSessions(CLOSED_X) });
+    expect(result.trades.map((t) => t.exitReason)).toEqual([5]);
+    expect(codes(result, 'zone.exitCloseFailed')).toHaveLength(1);
+    expect(codes(result, 'zone.exitClosedLater')).toEqual([]);
+  });
+
+  test('Nur die gewählte Seite: der neue Versuch schließt keine Position der anderen Seite', { tag: '@BKT-21' }, () => {
+    const zone = { ...EXIT_ZONE, clear_target_side: 'Sadece SELL İşlemleri' };
+    const result = run(candles([A, D, X, ...after(2599)]), { zone, model: open, ...withSessions(CLOSED_X) });
+    expect(result.trades).toEqual([]);
+    expect(result.summary.openPositions).toBe(1);
+    expect(codes(result, 'zone.exitCloseFailed')).toEqual([]);
+  });
+
+  /** 1227-A3.65: die Pause endet mitten im Wegstück; der Kurs dort muss ein Kurs des Symbols sein (Punktraster 0,01) */
+  for (const [name, close] of [['fallend', 2550.37], ['steigend', 2569.31]] as const) {
+    test(`Pause endet mitten im Wegstück, Kurs ${name}: der Schließpreis liegt auf dem Punktraster`, { tag: '@BKT-21' }, () => {
+      const deep = [T1 + 120, 2648.8, 2648.8, 2560, 2560, 20];
+      const next = [T1 + 180, 2560, Math.max(2560, close), Math.min(2560, close), close, 20];
+      const result = run(candles([A, D, deep, next]), { zone: EXIT_ZONE, model: open, ...withSessions(CLOSED_X) });
+      const at = (codes(result, 'zone.exited')[0].time ?? 0) + 60;
+      expect(at).toBeGreaterThan(T1 + 180);
+      expect(at).toBeLessThan(T1 + 239);
+      expect(result.trades).toHaveLength(1);
+      const price = result.trades[0].exitPrice;
+      expect(Math.round(price * 100) / 100).toBe(price);
+      // Der zuletzt erreichte Punkt der Geraden, nie ein Kurs, der erst später käme
+      const line = 2560 + ((close - 2560) * (at - (T1 + 180))) / 59;
+      const ahead = (price - line) * Math.sign(close - 2560);
+      expect(ahead).toBeLessThan(1e-6);
+      expect(ahead).toBeGreaterThan(-0.01);
+    });
+  }
+});
+
 test.describe('Bot-Nachbau: 10018 wie ENG-32/33', () => {
   const info = snapshot();
   const make = () => {

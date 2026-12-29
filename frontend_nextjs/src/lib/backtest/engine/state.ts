@@ -86,6 +86,11 @@ export class EngineState {
   readonly marketClosedUntil = new Map<string, number>();
   /** Symbol → Zeit, bis zu der nach 10018 beim Löschen kein neuer Versuch kommt (cancel_closed_until, ENG-33) */
   readonly cancelClosedUntil = new Map<string, number>();
+  /**
+   * Zone (Magic) → Zielseite und Zeit des nächsten Versuchs: Schließen beim Zonenausstieg, das der Broker abgelehnt hat
+   * (exit_close_pending, ENG-10)
+   */
+  readonly exitClosePending = new Map<number, { target: unknown; retryAt: number }>();
   /** Pause nach 10018 in Sekunden (MARKET_CLOSED_CHECK_INTERVAL) */
   readonly MARKET_CLOSED_CHECK_INTERVAL = 60;
 
@@ -95,12 +100,18 @@ export class EngineState {
     private readonly sink: (entry: EngineLogEntry) => void = () => {},
   ) {}
 
-  /** Früheste Zeit nach `now`, zu der eine 10018-Pause endet; null = keine läuft (der Lauf weckt den Bot dann) */
+  /**
+   * Früheste Zeit nach `now`, zu der eine 10018-Pause endet (Order, Löschen, Schließen beim Zonenausstieg); null = keine
+   * läuft (der Lauf weckt den Bot dann)
+   */
   nextClosedRetry(now: number): number | null {
     let next: number | null = null;
-    for (const map of [this.marketClosedUntil, this.cancelClosedUntil]) {
-      for (const until of map.values()) if (until > now && (next === null || until < next)) next = until;
-    }
+    const consider = (until: number) => {
+      if (until > now && (next === null || until < next)) next = until;
+    };
+    for (const until of this.marketClosedUntil.values()) consider(until);
+    for (const until of this.cancelClosedUntil.values()) consider(until);
+    for (const pending of this.exitClosePending.values()) consider(pending.retryAt);
     return next;
   }
 

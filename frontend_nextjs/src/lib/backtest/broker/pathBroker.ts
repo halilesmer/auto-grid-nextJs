@@ -40,6 +40,7 @@ import {
   brokerDay,
   cents,
   commissionHalf,
+  profitAt,
   profitOf,
   CONVERTIBLE_CALC_MODES,
   type RateConversion,
@@ -212,7 +213,9 @@ export class PathBroker extends SimBroker {
   /** BKT-31: Orders, die nach dem „Löschen“ und vor der Op-Zeit gefüllt wurden */
   removeRaced = 0;
   private readonly conversion: { pair: ConversionPair; series: RateSeries | null } | null;
-  /** BKT-28: Anzahl Umrechnungen ohne Kurs (Lücke über 4 Tage): sie rechneten mit dem Schnappschuss */
+  private readonly bidRate: { time: number; rate: number | null } = { time: NaN, rate: null };
+  private readonly askRate: { time: number; rate: number | null } = { time: NaN, rate: null };
+  /** BKT-28: Anzahl Buchungen ohne Kurs (Lücke über 4 Tage): sie rechneten mit dem Schnappschuss */
   convFallbacks = 0;
 
   constructor(options: PathBrokerOptions) {
@@ -309,18 +312,20 @@ export class PathBroker extends SimBroker {
     this.forming = null;
   }
 
-  /** Kurs und Uhr setzen; Ask = Bid + Spread (oder der gegebene Ask eines Ticks) */
+  /**
+   * Ask zu einem Bid in der laufenden Kerze: Bid + Spread, auf dem Ask-Raster und innerhalb der echten Ask-Grenzen der
+   * Minute (BKT-22). Er steigt nie, wenn der Bid fällt.
+   */
+  askAt(bid: number): number {
+    const quote = this.snapNearest(this.round(bid + this.spreadPrice), this.askPhase);
+    return this.askBounds ? Math.min(Math.max(quote, this.askBounds.lo), this.askBounds.hi) : quote;
+  }
+
+  /** Kurs und Uhr setzen; Ask = askAt(Bid) (oder der gegebene Ask eines Ticks) */
   setMarket(bid: number, time: number, ask?: number): void {
     this.now = time;
     this.applyDueSltp();
-    let quote = ask;
-    if (quote === undefined) {
-      quote = this.round(bid + this.spreadPrice);
-      // BKT-22: Marktpreis auf dem Ask-Raster und innerhalb der echten Ask-Grenzen der Minute
-      quote = this.snapNearest(quote, this.askPhase);
-      if (this.askBounds) quote = Math.min(Math.max(quote, this.askBounds.lo), this.askBounds.hi);
-    }
-    this.tick = this.makeTick(bid, quote);
+    this.tick = this.makeTick(bid, ask ?? this.askAt(bid));
     this.profitStale = true;
     for (const position of this.positions) {
       const info = this.opens.get(position.ticket);
@@ -644,7 +649,9 @@ export class PathBroker extends SimBroker {
 
   private floating(p: Position): number {
     const buy = p.type === POSITION_TYPE_BUY;
-    return profitRaw(this.costs, buy, p.volume, p.price_open, buy ? this.tick.bid : this.tick.ask);
+    const price = buy ? this.tick.bid : this.tick.ask;
+    // BKT-28: derselbe Kurs wie beim Schließen, sonst springt die Equity im Moment des Schließens (1227-A3.64)
+    return profitAt(this.costs, buy, p.volume, p.price_open, price, this.rateConversion(buy, this.now, price, false));
   }
 
   private register(position: Position, price: number): void {
@@ -684,19 +691,31 @@ export class PathBroker extends SimBroker {
 
   /**
    * BKT-28: Umrechnung zum Kurs von `time`; undefined = Schnappschuss. `symbolPrice`: Kurs des Symbols selbst
-   * (gilt, wenn das Paar das Symbol ist, z. B. USDJPY).
+   * (gilt, wenn das Paar das Symbol ist, z. B. USDJPY). `booked`: Betrag wird gebucht (Schließen, Swap); nur dann zählt
+   * ein fehlender Kurs in convFallbacks, der offene Gewinn wird je Bot-Durchlauf und Kerze neu gerechnet.
    */
-  private rateConversion(buy: boolean, time: number, symbolPrice: number): RateConversion | undefined {
+  private rateConversion(buy: boolean, time: number, symbolPrice: number, booked = true): RateConversion | undefined {
     const conv = this.conversion;
     if (!conv) return undefined;
     const contractSize = this.costs.contractSize;
     if (conv.pair.kind === 'self') return { rate: symbolPrice, invert: conv.pair.invert, contractSize };
-    const rate = conv.series ? rateAt(conv.series, Math.floor(time), buy) : null;
+    const rate = this.seriesRate(conv.series, Math.floor(time), buy);
     if (rate === null || !(rate > 0)) {
-      this.convFallbacks += 1;
+      if (booked) this.convFallbacks += 1;
       return undefined;
     }
     return { rate, invert: conv.pair.invert, contractSize };
+  }
+
+  /** rateAt mit Merker je Seite: der offene Gewinn fragt denselben Zeitpunkt für jede Position */
+  private seriesRate(series: RateSeries | null, time: number, buy: boolean): number | null {
+    if (!series) return null;
+    const memo = buy ? this.bidRate : this.askRate;
+    if (memo.time !== time) {
+      memo.time = time;
+      memo.rate = rateAt(series, time, buy);
+    }
+    return memo.rate;
   }
 
   private closePosition(position: Position, price: number, reason: CloseReason): void {

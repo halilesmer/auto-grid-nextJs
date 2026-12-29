@@ -9,7 +9,7 @@
  */
 import { handleSlidingGrid } from './handler';
 import { getCurrentMarketPrice, isEnabled, zget, type SymbolInfos } from './helpers';
-import { cleanZombieOrders, handleZoneExit, processPartialFillsAndTpsl } from './orderManager';
+import { cleanZombieOrders, handleZoneExit, processPartialFillsAndTpsl, retryExitCloses } from './orderManager';
 import { getAllRobotOrders, getAllRobotPositions } from './orders';
 import type { EngineState } from './state';
 import type { Broker, ZoneDict } from './types';
@@ -51,7 +51,7 @@ export interface TurnHead {
 
 /**
  * Kopf eines Durchlaufs: Zonenkommandos, Spread-Wächter, Lesung 1, Kurslesung, Zombie-Löschen, Lesung 2,
- * Verschwundene, TP/SL (grid_orchestrator.py :60-111). Die Zonenschleife folgt in `turnZones`.
+ * Verschwundene, TP/SL, abgelehntes Schließen beim Ausstieg (grid_orchestrator.py :60-111). Die Zonenschleife folgt in `turnZones`.
  */
 export function turnHead(
   broker: Broker,
@@ -98,6 +98,7 @@ export function turnHead(
 
   checkVanishedOrders(broker, zones, robotOrders, robotPositions, state);
   processPartialFillsAndTpsl(broker, robotPositions, robotOrders, zones, infos, state);
+  retryExitCloses(broker, zones, robotPositions, state);
   return { done: null, prices, active: activeZones, symbols };
 }
 

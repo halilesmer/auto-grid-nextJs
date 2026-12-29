@@ -23,7 +23,7 @@ import { toTimeframe, zget, zoneLogId } from '@/lib/backtest/engine/helpers';
 import { BOT_REACT_DELAY_S, sltpDelaySeconds } from '@/lib/backtest/botDelay';
 import { DEFAULT_PROFILE, type CalibrationProfile } from '@/lib/backtest/calibration';
 import { botTurnsActive, TURN_PHASES_DEFAULT, type BotTurns } from '@/lib/backtest/botTurns';
-import { zoneSymbolOf } from '@/lib/backtest/engine/zoneSelector';
+import { boundPrice, zoneBounds, zoneSymbolOf } from '@/lib/backtest/engine/zoneSelector';
 import type { ConversionPair, RateSeries } from '@/lib/backtest/broker/conversion';
 import { RunError, RunLog, type RunLogLine } from '@/lib/backtest/runContext';
 import { downsampleCurve, EquityTrack, type RunSummary } from '@/lib/backtest/runSummary';
@@ -193,20 +193,42 @@ export function warmupSeconds(zone: ZoneDict, dataTimeframe: Timeframe): number 
   return Math.min(Math.ceil(bars * longest * 1.4), 100_000 * TF_SECONDS[dataTimeframe]);
 }
 
-/** Wacheinstiege des Bots an den Zonengrenzen: der Bot prüft den Mittelkurs (Bid + Spread/2) gegen min/max */
-function wakeLevels(zone: ZoneDict, point: number, digits: number, spreadPrice: number): number[] {
+/** Preis in ganzen Punkten; Gleitkomma-Rauschen (auch bei BTC: 1e7 Punkte) kippt keinen Punkt */
+function wholePoints(price: number, point: number, up: boolean): number {
+  const steps = price / point;
+  const nearest = Math.round(steps);
+  if (Math.abs(steps - nearest) < 1e-6) return nearest;
+  return up ? Math.ceil(steps) : Math.floor(steps);
+}
+
+/**
+ * Bid-Kurse beiderseits der Zonengrenzen, an denen der Lauf den Bot weckt: der letzte vor und der erste nach dem Wechsel
+ * innen/außen. Es entscheidet derselbe Vergleich wie im Bot (Mittelkurs aus Bid und Ask des Brokers, auf 5 Stellen, die
+ * Grenze gehört zur Zone), keine eigene Formel. Eine zweite Formel (Grenze − Spread ÷ 2) kannte weder die Gleichheit an
+ * der Grenze noch Rundung, Ask-Raster und Ask-Grenzen; dann sah der geweckte Bot noch keinen Ausstieg (1227-A3.29).
+ * `way`: Eckpunkte des Kerzenwegs, nur Wechsel darin zählen. Der Mittelkurs fällt nie, wenn der Bid steigt: Halbierung.
+ */
+function wakeLevels(zone: ZoneDict, point: number, digits: number, askAt: (bid: number) => number, way: readonly number[]): number[] {
   const factor = 10 ** digits;
+  const bidAt = (k: number) => Math.round(k * point * factor) / factor;
+  const mid = (k: number) => boundPrice((askAt(bidAt(k)) + bidAt(k)) / 2);
+  const low = wholePoints(Math.min(...way), point, false);
+  const high = wholePoints(Math.max(...way), point, true);
+  const [midLow, midHigh] = [mid(low), mid(high)];
+  const { min, max } = zoneBounds(zone);
   const levels: number[] = [];
-  for (const key of ['min_price', 'max_price']) {
-    const bound = Number(zget(zone, key, 0));
-    if (!Number.isFinite(bound) || bound <= 0) continue;
-    const steps = (bound - spreadPrice / 2) / point;
-    // Liegt der Quotient (Gleitkomma-Rauschen) knapp unter einer ganzen Zahl, zählt die ganze Zahl (auch bei BTC: 1e7 Stufen)
-    const nearest = Math.round(steps);
-    const below = (Math.abs(steps - nearest) < 1e-6 ? nearest : Math.floor(steps)) * point;
-    levels.push(Math.round(below * factor) / factor, Math.round((below + point) * factor) / factor);
+  for (const [bound, passed] of [[min, (m: number) => m >= min], [max, (m: number) => m > max]] as const) {
+    if (!Number.isFinite(bound) || bound <= 0 || passed(midLow) || !passed(midHigh)) continue;
+    let before = low;
+    let after = high;
+    while (after - before > 1) {
+      const k = Math.floor((before + after) / 2);
+      if (passed(mid(k))) after = k;
+      else before = k;
+    }
+    levels.push(bidAt(before), bidAt(after));
   }
-  return levels.sort((a, b) => a - b);
+  return levels.sort((x, y) => x - y);
 }
 
 function nextWake(levels: readonly number[], cur: number, to: number): number | null {
@@ -319,6 +341,7 @@ export function runBacktest(input: RunInput): RunResult {
     state.fractalDone.set(key, set);
   }
   const infos = broker.symbolInfos();
+  const pointPrice = (price: number, up: boolean) => Number((wholePoints(price, info.point, up) * info.point).toFixed(info.digits));
   const sessions = model.tradeSessions === false ? null : snapshot.tradeSessions;
   let active: ActiveZones = {};
   let lastBot = -Infinity;
@@ -526,7 +549,7 @@ export function runBacktest(input: RunInput): RunResult {
     curMinute = t0;
     const way = candleWaypoints(rates.o[i], rates.h[i], rates.l[i], rates.c[i], model.path);
     const times = waypointTimes(way, t0, tEnd);
-    const wakes = wakeLevels(zone, info.point, info.digits, broker.spreadPrice);
+    const wakes = wakeLevels(zone, info.point, info.digits, (bid) => broker.askAt(bid), way);
     let events = 0;
     const countEvent = () => {
       events += 1;
@@ -550,7 +573,9 @@ export function runBacktest(input: RunInput): RunResult {
           else if (wake !== null) next = timeAt(wake);
           if (retryAt < next) {
             countEvent();
-            cur = b === a || tb === ta ? cur : a + ((b - a) * (retryAt - ta)) / (tb - ta);
+            // Der zuletzt erreichte Kurs des Symbols, kein Wert zwischen zwei Punkten (1227-A3.65); zu `a` hin
+            // gerundet, damit keine Marke als erreicht gilt, die erst später käme
+            if (b !== a && tb !== ta) cur = pointPrice(a + ((b - a) * (retryAt - ta)) / (tb - ta), b < a);
             broker.setMarket(cur, retryAt);
             runBot();
             continue;

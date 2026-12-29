@@ -36,9 +36,11 @@ class StrictModel(BaseModel):
 
 
 class RunForm(StrictModel):
+    # Seçim listelerinin kaynağı arayüzdür: RUN_SETTING_CHOICES (frontend_nextjs/src/lib/backtest/runSettings.ts).
+    # test_run_form_choices_match_the_frontend iki tarafı karşılaştırır (1227-A3.16).
     csvImportId: None = None
     timeframe: Literal["M1", "M5", "M15", "H1"]
-    spreadMode: Literal["candle", "fixed", "max"]
+    spreadMode: Literal["candle", "fixed", "max", "tick"]
     spreadPoints: float = Field(ge=0)
     commission: float | None = Field(default=None, ge=0)
     swapEnabled: bool
@@ -48,6 +50,8 @@ class RunForm(StrictModel):
     path: Literal["auto", "lowFirst", "highFirst", "both"]
     closeAtEnd: bool
     approximate: bool
+    # BKT-28; alanı göndermeyen eski arayüz için arayüzün varsayılanı ("null" dönmez, arayüz onu geçersiz sayar)
+    conversionRate: Literal["close", "snapshot"] = "close"
 
 
 class PresetRange(StrictModel):
