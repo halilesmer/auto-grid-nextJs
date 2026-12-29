@@ -2,9 +2,8 @@ import { create } from 'zustand';
 import { toast } from '@/components/ui/animated-toast';
 import { t } from '@/i18n';
 import { getApiErrorMessage } from '@/lib/apiError';
-import { fillOf, filledAtOf, recordOfHit, type EnteredMark } from '@/lib/formation/enteredTrade';
+import { fillOf, filledAtOf, recordOfHit, type Candles, type EnteredMark } from '@/lib/formation/enteredTrade';
 import type { ScanHit } from '@/lib/formation/scan';
-import type { FormationBar } from '@/lib/formation/types';
 import { enteredTradesApi, type MarkBody, type StatusBody } from '@/services/enteredTradesApi';
 
 interface EnteredTradesState {
@@ -25,7 +24,7 @@ interface EnteredTradesState {
    * Füllung (Emir → Handel) aus den Treffern eines Produkts: jede Suche ruft sie (Chart, Favoriten, Alarm). Die Zeit der Füllung ist der Schluss der Einstiegskerze;
    * `bars` (Kerzen der Zeiteinheit `barsTf`) rechnen den Stand nach, ohne sie kommt er aus dem Treffer.
    */
-  fillFromHits: (symbol: string, hits: readonly ScanHit[], barsTf?: string | null, bars?: readonly FormationBar[]) => Promise<void>;
+  fillFromHits: (symbol: string, hits: readonly ScanHit[], candlesTf?: string | null, candles?: Candles) => Promise<void>;
   exit: (body: Parameters<typeof enteredTradesApi.exit>[0]) => Promise<boolean>;
   unfill: (key: string) => Promise<boolean>;
   remove: (key: string) => Promise<boolean>;
@@ -93,13 +92,13 @@ export const useEnteredTradesStore = create<EnteredTradesState>((set, get) => ({
     set((s) => ({ marks: withMark(s.marks, mark, true), all: withMark(s.all, mark, false) }));
     return true;
   },
-  fillFromHits: async (symbol, hits, barsTf, bars) => {
+  fillFromHits: async (symbol, hits, candlesTf, candles) => {
     const marks = get().marks;
     if (!marks || !marks.some((m) => m.kind === 'order' && m.state === 'entered' && m.symbol === symbol)) return;
     for (const hit of hits) {
       const order = fillOf(hit, symbol, marks);
       if (!order || filling.has(order.key)) continue;
-      const rec = recordOfHit(hit, symbol, hit.tf === barsTf ? bars : undefined);
+      const rec = recordOfHit(hit, symbol, hit.tf === candlesTf ? candles : undefined);
       if (!rec) continue;
       filling.add(order.key);
       try {
