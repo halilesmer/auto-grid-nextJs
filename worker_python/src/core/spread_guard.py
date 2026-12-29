@@ -5,6 +5,7 @@ import os
 from statistics import median
 
 from src.core import clock
+from src.core.broker_clock import QUOTE_AGE_SEC, BrokerClock, tick_stamp
 from src.utils.zone_magic import zone_magic
 
 WINDOW = 86400
@@ -42,10 +43,10 @@ def tick_spread(tick, wall, digits):
     if tick is None:
         return None
     bid, ask = getattr(tick, "bid", None), getattr(tick, "ask", None)
-    stamp = (getattr(tick, "time_msc", 0) or 0) / 1000 or getattr(tick, "time", 0)
-    if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (bid, ask, stamp)):
+    stamp = tick_stamp(tick)
+    if stamp is None or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (bid, ask)):
         return None
-    if bid <= 0 or ask < bid or stamp <= 0 or not (0 <= wall - stamp <= 60):
+    if bid <= 0 or ask < bid or not (0 <= wall - stamp <= QUOTE_AGE_SEC):
         return None
     return round(ask - bid, digits)
 
@@ -62,20 +63,53 @@ class SpreadGuard:
         self.path = None
         self.dirty = False
         self.logged = {}
+        self.points = {}
         # Broker saat kanıtı bot oturumunda kalır; öğrenme dosyasına yazılmaz.
-        self.tick_account = None
-        self.tick_offset = None
-        self.tick_candidates = {}
+        self.broker_clock = BrokerClock()
 
-    def configure(self, zones, infos):
+    @property
+    def tick_offset(self):
+        return self.broker_clock.offset
+
+    def configure(self, zones, infos, points=None):
         self.zones = {zone_magic(z, i): (i, z) for i, z in enumerate(zones)}
         self.infos = infos
+        self.points = points or {}
         for magic in set(self.status) | set(self.latches):
             if magic not in self.zones:
                 self.status.pop(magic, None)
                 self.latches.pop(magic, None)
                 self.recovery.pop(magic, None)
                 self.dirty = True
+        # Eski sürüm normal spread 0 iken sınırı 0 kilitledi: öyle bir kilit hiç açılamaz (1228-A8.2)
+        for latch in self.latches.values():
+            if latch["limit"] == 0:
+                latch["limit"] = None
+                self.dirty = True
+
+    def normal_spread(self, magic):
+        """Sembolün normal spread'i: öğrenilmiş medyan (en az bir puan), yoksa elle girilen başlangıç değeri."""
+        _, z = self.zones[magic]
+        h = self.histories.get(z["symbol"], {})
+        ref = h.get("reference") if len(h.get("samples", [])) >= MIN_SAMPLES else None
+        if ref is not None:
+            return max(ref, self.points.get(z["symbol"], 0))  # ölçülen 0, sınırı 0 yapmasın (1228-A8.2)
+        cfg = z["spread_guard"]
+        return cfg["initial_spread"] if cfg["mode"] == "relative" and cfg["bootstrap"] == "manual" else None
+
+    def _recovered(self, magic, latch, spread, limit):
+        """Kilit ne zaman açılır (1228-A8.3): sınırın %80'inin altı ya da sınırın altında kalan normal spread.
+
+        Kilitten önceki normal de geçerlidir: uzun süren geniş spread ya da hafta sonu öğrenilen değeri bozar.
+        Kilitte sınır yoksa ihlal de olmadı (öğrenme, bozuk ayar, geri kalan saat): sınırı aşmamak yeter."""
+        if latch["limit"] is None:
+            return True
+        current = self.normal_spread(magic)
+        if current is not None and latch.get("normal") is None:
+            latch["normal"] = current
+            self.dirty = True
+        return spread < limit * 0.8 or any(
+            normal is not None and spread <= normal < limit for normal in (current, latch.get("normal")))
 
     def threshold(self, magic):
         i, z = self.zones[magic]
@@ -83,10 +117,7 @@ class SpreadGuard:
         if cfg["mode"] == "fixed":
             return cfg["max_spread"]
         if cfg["mode"] == "relative":
-            h = self.histories.get(z["symbol"], {})
-            ref = h.get("reference") if len(h.get("samples", [])) >= MIN_SAMPLES else None
-            if ref is None and cfg["bootstrap"] == "manual":
-                ref = cfg["initial_spread"]
+            ref = self.normal_spread(magic)
             return ref * cfg["multiplier"] if ref is not None else None
         from src.core.grid_execution.config import extract_zone_config
 
@@ -101,8 +132,8 @@ class SpreadGuard:
         return min(steps) * cfg["grid_percent"] / 100
 
     def observe(self, spreads, wall):
-        learned_symbols = {z["symbol"] for _, z in self.zones.values()
-                           if (z.get("spread_guard") or {}).get("enabled") and z["spread_guard"].get("mode") == "relative"}
+        # Her yöntem öğrenir: normal spread, "katı" yönteminde sınırı, hepsinde kilidin açılmasını belirler
+        learned_symbols = {z["symbol"] for _, z in self.zones.values() if (z.get("spread_guard") or {}).get("enabled")}
         for symbol in learned_symbols:
             h = self.histories.setdefault(symbol, {"samples": [], "reference": None})
             samples = [s for s in h["samples"] if wall - WINDOW < s[0] <= wall]
@@ -126,7 +157,7 @@ class SpreadGuard:
                 except (ValueError, TypeError, KeyError):
                     continue
                 # Süresi dolan öğrenme verisi yeniden toplanmalı; eski kilit öğrenmeyi durdurmasın.
-                old_limit = latch["limit"] if latch and live_limit is not None else live_limit
+                old_limit = latch["limit"] if latch and latch["limit"] and live_limit is not None else live_limit
                 if old_limit is not None and (spread > old_limit or latch is not None):
                     frozen = True
             # Yüksek spread örnekleri normal referansa katılmaz; ilk öğrenme her durumda sürer.
@@ -136,7 +167,12 @@ class SpreadGuard:
                     h["reference"] = median(s[1] for s in samples)
                 self.dirty = True
 
-    def evaluate(self, magic, spread, monotonic):
+    def evaluate(self, magic, spread, monotonic, clock_behind=False):
+        """spread None: taze fiyat yok ya da broker saati henüz kanıtlanmadı. Giriş kapalıdır ama bu bir ihlal
+        değildir: kilit yazılmaz, ilk taze tick'te spread karar verir (1228-A8.3).
+
+        clock_behind: tick biraz "gelecekte", VPS saati geri kalmış. Sınırsız kilit yazılır (30 sn bekletir): yoksa
+        her ikinci okumada bekleyen emirler silinip yeniden konurdu."""
         from src.core.grid_execution.exceptions import InvalidZoneConfigError
         _, z = self.zones[magic]
         cfg = (z.get("spread_guard") or {})
@@ -170,19 +206,18 @@ class SpreadGuard:
             reason = "high"
         if reason != "ready":
             if not latch:
-                self.latches[magic] = {"signature": signature, "limit": limit}
-                self.dirty = True
-            elif latch["limit"] is None and limit is not None:
-                latch["limit"] = limit
+                if reason != "invalid_tick" or clock_behind:
+                    latch = self.latches[magic] = {"signature": signature, "limit": None, "normal": None}
+                    self.dirty = True
+            if reason == "high" and latch["limit"] is None:
+                # Yalnız gerçek ihlal sınırı ve o anki normal spread'i kilide yazar
+                latch["limit"], latch["normal"] = limit, self.normal_spread(magic)
                 self.dirty = True
             self.recovery.pop(magic, None)
             blocked = True
         elif latch:
             # Yeni öğrenilen sınır da 30 sn toparlanma koşulundan geçer.
-            if latch["limit"] is None:
-                latch["limit"] = limit
-                self.dirty = True
-            if spread < limit * 0.8:
+            if self._recovered(magic, latch, spread, limit):
                 start = self.recovery.setdefault(magic, monotonic)
                 if monotonic - start >= RECOVERY_SECONDS:
                     self.latches.pop(magic)
@@ -228,8 +263,9 @@ class SpreadGuard:
             latches = data.get("latches", {})
             for key, latch in latches.items():
                 int(key)
-                if not isinstance(latch.get("signature"), str) or (latch.get("limit") is not None and
-                    (not isinstance(latch["limit"], (int, float)) or not math.isfinite(latch["limit"]) or latch["limit"] < 0)):
+                if not isinstance(latch.get("signature"), str) or any(
+                        v is not None and (not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0)
+                        for v in (latch.get("limit"), latch.get("normal"))):
                     raise ValueError("invalid spread latch")
             self.histories = data["histories"]
             self.latches = {int(k): v for k, v in latches.items()}
@@ -255,59 +291,32 @@ class SpreadGuard:
                 self.logged["save"] = str(exc)
 
 
-def _broker_tick_wall(guard, account, symbol, tick, wall):
-    """İlerleyen tick ile broker farkını doğrula; eski tick için farkı değiştirme."""
-    identity = (account.login, getattr(account, "server", None))
-    if guard.tick_account != identity:
-        guard.tick_account = identity
-        guard.tick_offset = None
-        guard.tick_candidates.clear()
-    if guard.tick_offset is not None:
-        return wall + guard.tick_offset
-
-    # UTC tick ve parite girdileri zaten doğru zaman tabanını kullanır.
-    if tick_spread(tick, wall, 8) is not None:
-        guard.tick_offset = 0
-        return wall
-    stamp = (getattr(tick, "time_msc", 0) or 0) / 1000 or getattr(tick, "time", 0)
-    if not isinstance(stamp, (int, float)) or not math.isfinite(stamp) or stamp <= 0:
-        guard.tick_candidates.pop(symbol, None)
-        return None
-    offset = round((stamp - wall) / 1800) * 1800
-    age = wall + offset - stamp
-    # Fark ölçümü 60 saniyelik giriş sınırından daha taze tick ister.
-    if not -12 * 3600 <= offset <= 14 * 3600 or not 0 <= age <= 2 or tick_spread(tick, wall + offset, 8) is None:
-        guard.tick_candidates.pop(symbol, None)
-        return None
-    previous = guard.tick_candidates.get(symbol)
-    if previous is not None:
-        old_stamp, old_wall, old_offset = previous
-        elapsed = wall - old_wall
-        progress = stamp - old_stamp
-        if old_offset == offset and 1 <= elapsed <= 60 and progress >= 1 and abs(progress - elapsed) <= 2:
-            guard.tick_offset = offset
-            guard.tick_candidates.clear()
-            return wall + offset
-        if stamp == old_stamp:
-            return None  # Aynı tick tekrar okununca broker saatinin ilerlediği kanıtlanmaz.
-    guard.tick_candidates[symbol] = (stamp, wall, offset)
-    return None
+def _info_value(info, name, default):
+    return info.get(name, default) if isinstance(info, dict) else getattr(info, name, default)
 
 
 def _read_spread(mt5, symbol, infos):
-    info = infos.get(symbol)
-    digits = info.get("digits", 8) if isinstance(info, dict) else getattr(info, "digits", 8)
+    """(taze tick'in spread'i ya da None, VPS saati tick'in gerisinde mi)"""
     from src.core.state import state
 
     if mt5 is None:
-        return None
+        return None, False
     account = mt5.account_info()
     tick = mt5.symbol_info_tick(symbol)
     if account is None or tick is None:
-        state.spread_guard.tick_candidates.pop(symbol, None)
-        return None
-    broker_wall = _broker_tick_wall(state.spread_guard, account, symbol, tick, clock.wall())
-    return tick_spread(tick, broker_wall, digits) if broker_wall is not None else None
+        return None, False
+    reading = state.broker_clock.observe(account, symbol, tick, clock.wall())
+    if reading is None:
+        return None, False
+    if reading.broker_wall is None:
+        return None, reading.ahead
+    return tick_spread(tick, reading.broker_wall, _info_value(infos.get(symbol), "digits", 8)), reading.ahead
+
+
+def _symbol_point(mt5, symbol, infos):
+    info = infos.get(symbol) or (mt5.symbol_info(symbol) if mt5 is not None else None)
+    point = _info_value(info, "point", 0)
+    return point if isinstance(point, (int, float)) and math.isfinite(point) and point > 0 else 0
 
 
 def _clear_blocked(mt5, guard):
@@ -321,6 +330,24 @@ def _clear_blocked(mt5, guard):
             cancel_order(mt5, order)
 
 
+def _log_limit_below_normal(guard, magic, zone, current):
+    """Sınır normal spread'in üstünde değilse ihlalden sonra kurulum kapalı kalır; neden ayar başına bir kez yazılır."""
+    from src.core.grid_helpers import log_message
+
+    if not current or current["reason"] not in ("high", "recovering"):
+        return
+    normal, limit = guard.normal_spread(magic), current["limit"]
+    before = guard.latches.get(magic, {}).get("normal")
+    if before is not None and normal is not None:
+        normal = min(normal, before)  # ihlalden önceki normal de kilidi açar
+    key, signature = ("below_normal", magic), json.dumps(zone["spread_guard"], sort_keys=True)
+    if normal is None or limit is None or limit > normal or guard.logged.get(key) == signature:
+        return
+    guard.logged[key] = signature
+    log_message(f"Spread koruması: {zone['symbol']} | magic {magic} | sınır {limit}, normal spread {normal}: "
+                "sınır normal spread'in üstünde olmadığı için kurulum kapalı kalır", "WARN")
+
+
 def refresh_spread_guard(mt5, zones, infos):
     from src.core.state import state
     from src.core.grid_helpers import log_message
@@ -329,17 +356,20 @@ def refresh_spread_guard(mt5, zones, infos):
     if not any((z.get("spread_guard") or {}).get("enabled") for z in zones) and not guard.loaded:
         return
     guard.load()
-    guard.configure(zones, infos)
     symbols = {z["symbol"] for z in zones if (z.get("spread_guard") or {}).get("enabled")}
-    spreads = {s: _read_spread(mt5, s, infos) for s in symbols}
+    guard.configure(zones, infos, {s: _symbol_point(mt5, s, infos) for s in symbols})
+    reads = {s: _read_spread(mt5, s, infos) for s in symbols}
+    spreads = {s: spread for s, (spread, _) in reads.items()}
     guard.observe(spreads, clock.wall())
     for magic, (_, zone) in guard.zones.items():
-        guard.evaluate(magic, spreads.get(zone.get("symbol")), clock.monotonic())
+        spread, clock_behind = reads.get(zone.get("symbol"), (None, False))
+        guard.evaluate(magic, spread, clock.monotonic(), clock_behind)
         current = guard.status.get(magic)
         if current and guard.logged.get(magic) != current["reason"]:
             log_message(f"Spread koruması: {zone['symbol']} | magic {magic} | {current['reason']} | "
                         f"spread {current['spread']} | sınır {current['limit']}", "WARN" if current["blocked"] else "INFO")
             guard.logged[magic] = current["reason"]
+        _log_limit_below_normal(guard, magic, zone, current)
     _clear_blocked(mt5, guard)
     guard.save()
 
@@ -352,7 +382,8 @@ def entry_allowed(mt5, magic):
     if magic not in guard.zones:
         return True
     zone = guard.zones[magic][1]
-    allowed = guard.evaluate(magic, _read_spread(mt5, zone["symbol"], guard.infos), clock.monotonic())
+    spread, clock_behind = _read_spread(mt5, zone["symbol"], guard.infos)
+    allowed = guard.evaluate(magic, spread, clock.monotonic(), clock_behind)
     if not allowed:
         _clear_blocked(mt5, guard)
     guard.save()

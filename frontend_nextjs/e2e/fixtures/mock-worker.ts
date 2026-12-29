@@ -394,6 +394,25 @@ export class MockWorker {
     );
   }
 
+  /** Gemeinsame Speicherstrecke (settings._update_settings); Rückgabe: Fehlertext für 422. */
+  private saveSettings(id: string, previous: Json, incoming: Json): string | null {
+    const s = this.state;
+    const badStep = stepError(previous, incoming);
+    if (badStep) return badStep;
+    // Wie settings.update_settings: flach zusammenführen, Magic vergeben, gruppiert speichern (ZON-19)
+    const merged = { ...previous, ...toFlat(incoming) };
+    for (const zone of settingsZones(merged)) {
+      const error = spreadGuardError(zone);
+      if (error) return error;
+    }
+    s.settings[id] = toGrouped(dropFractalSetupFields(assignZoneMagics(previous, merged)));
+    // Wie settings._remap_ui_state_of_stopped_bot: einen laufenden Bot zieht er beim Einlesen selbst um
+    if (!s.botRunning[id] && s.uiState[id]) {
+      s.uiState[id] = remapUiStates(s.uiState[id], settingsZones(previous), settingsZones(s.settings[id]));
+    }
+    return null;
+  }
+
   settingsOf(accountId: string): Json {
     return this.state.settings[accountId] ?? {};
   }
@@ -666,6 +685,7 @@ export class MockWorker {
     const seg = url.pathname.replace(/^\/api/, '').split('/').filter(Boolean);
     if (seg[0] === 'logs' && seg[1] === 'download') return seg[2] ?? null;
     if (seg[0] === 'accounts' && seg[2] === 'media') return seg[1];
+    if (seg[0] === 'settings' && seg[2] === 'zone') return seg[1];
     if (['settings', 'ui-state', 'symbols', 'logs', 'favorites'].includes(seg[0]) && seg.length === 2) return seg[1];
     if (seg[0] === 'formation-history' && (seg.length === 2 || seg.length === 3)) return seg[1];
     if (seg[0] === 'ui-prefs' && (seg.length === 2 || seg.length === 3)) return seg[1];
@@ -1277,21 +1297,29 @@ export class MockWorker {
         if ('LEGACY_SETUP_ORDERS' in incoming && !['delete', 'keep'].includes(String(incoming.LEGACY_SETUP_ORDERS))) {
           return { status: 422, body: { detail: 'LEGACY_SETUP_ORDERS: delete | keep' } };
         }
-        const badStep = stepError(previous, incoming);
-        if (badStep) return { status: 422, body: { detail: badStep } };
-        // Wie settings.update_settings: flach zusammenführen, Magic vergeben, gruppiert speichern (ZON-19)
-        const merged = { ...previous, ...toFlat(incoming) };
-        for (const zone of settingsZones(merged)) {
-          const error = spreadGuardError(zone);
-          if (error) return { status: 422, body: { detail: error } };
-        }
-        s.settings[id] = toGrouped(dropFractalSetupFields(assignZoneMagics(previous, merged)));
-        // Wie settings._remap_ui_state_of_stopped_bot: einen laufenden Bot zieht er beim Einlesen selbst um
-        if (!s.botRunning[id] && s.uiState[id]) {
-          s.uiState[id] = remapUiStates(s.uiState[id], settingsZones(previous), settingsZones(s.settings[id]));
-        }
+        const error = this.saveSettings(id, previous, incoming);
+        if (error) return { status: 422, body: { detail: error } };
         return ok({ status: 'saved', account_id: id });
       }
+    }
+    // Wie settings.update_zone (ZON-11): eine Zone ersetzen/anhängen oder nur is_active, sonst wie das volle Speichern
+    if (seg[0] === 'settings' && seg[2] === 'zone' && seg.length === 3 && method === 'POST') {
+      const id = seg[1];
+      const { id: zoneId, zone, is_active } = (body ?? {}) as { id?: string; zone?: Json; is_active?: boolean };
+      const zoneBroken = zone !== undefined && (zone.id !== zoneId || typeof zone.symbol !== 'string');
+      if (!zoneId || (zone === undefined) === (is_active === undefined) || zoneBroken) {
+        return { status: 422, body: { detail: 'zone or is_active' } };
+      }
+      const previous = toFlat(unwrapSettings(s.settings[id]));
+      const zones = settingsZones(previous).map((z) => ({ ...z }));
+      const found = zones.some((z) => z.id === zoneId);
+      if (!found && !zone) return { status: 404, body: { detail: 'Zone not found' } };
+      const changed = (z: Json): Json => (zone ? { ...zone } : { ...z, is_active });
+      const next: Json[] = zones.map((z): Json => (z.id === zoneId ? changed(z) : z));
+      if (!found && zone) next.push({ ...zone });
+      const error = this.saveSettings(id, previous, { ZONES: next });
+      if (error) return { status: 422, body: { detail: error } };
+      return ok({ status: 'saved', account_id: id, zone_ids: settingsZones(s.settings[id]).map((z) => z.id) });
     }
     if (seg[0] === 'ui-state' && seg.length === 2) {
       const id = seg[1];

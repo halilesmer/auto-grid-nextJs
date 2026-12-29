@@ -12,6 +12,7 @@ import type { HistoryEntry } from '@/lib/formation/alarmHistory';
 import { formationUrl, notificationPermission } from '@/lib/formation/alarmNotify';
 import { save, serverSnapshot, snapshot, subscribe, type Stored } from '@/lib/formation/alarmStore';
 import { SCAN_FORMATIONS, type ScanFormation } from '@/lib/formation/scan';
+import { reports } from '@/lib/formation/telegramReady';
 import { useAlarmFeedStore } from '@/store/useAlarmFeedStore';
 import { useFavoritesScanStore } from '@/store/useFavoritesScanStore';
 import { useTelegramStore } from '@/store/useTelegramStore';
@@ -31,6 +32,19 @@ function changeRow(current: Stored, accountId: string, row: string, change: (rul
   }
   const scope = `${accountId}|${row}`;
   return { ...current, rules: { ...current.rules, [scope]: change(current.rules[scope] ?? inherited) } };
+}
+
+/**
+ * Meldung „Alarm ist an“ (1228-A7.3): sie verspricht Telegram nur, wenn die Zeile das Häkchen trägt und ein Chat verbunden ist.
+ * Ist die Bindung noch nicht gelesen, wird sie dafür einmal gelesen.
+ */
+async function announceOn(key: 'formation.alarm.enabled' | 'formation.alarm.favorites.enabled', rule: AlarmRule, params?: { symbol: string }) {
+  // Ohne Häkchen, ohne etwas zu melden, mit ausgeschaltetem Hauptschalter oder ohne Suche im Worker geht nichts in den Chat
+  const { active, prefs } = snapshot();
+  const ticked = rule.telegram && reports(rule, prefs.forms) && active && useAlarmFeedStore.getState().workerEnabled !== false;
+  if (ticked && useTelegramStore.getState().info === null) await useTelegramStore.getState().refresh();
+  const sent = ticked && useTelegramStore.getState().info?.linked === true;
+  toast.info(t(sent ? `${key}.telegram` : key, params), { duration: 6000 });
 }
 
 /**
@@ -90,7 +104,7 @@ export function useAlarmRules(accountId: string | null) {
       if (accountId === null) return;
       const scope = `${accountId}|${symbol}`;
       update((current) => ({ ...current, enabled: [...current.enabled.filter((x) => x !== scope), scope], rules: { ...current.rules, [scope]: rule ?? favoritesRule(current.prefs) } }));
-      if (!quiet && prefsReady()) toast.info(t('formation.alarm.enabled', { symbol }), { duration: 6000 });
+      if (!quiet && prefsReady()) void announceOn('formation.alarm.enabled', rule ?? favoritesRule(snapshot().prefs), { symbol });
       if (rule?.system) void askPermission();
     },
     [accountId, update, askPermission],
@@ -107,7 +121,25 @@ export function useAlarmRules(accountId: string | null) {
     },
     [accountId, update],
   );
-  return { stored, permission, favorites, favoritesEnabled, favoriteSet, own, ownRule, favoritesRow: inherited, locked, setRuleField, setRowAll, setAllRows, addRow, removeRow };
+  /** Schalter „Favoriler“; `ask: false` fragt den Browser nicht nach der Erlaubnis (Schrittliste im Telegram-Reiter, 1228-A7.1.4) */
+  const setFavorites = useCallback(
+    async (on: boolean, { ask = true }: { ask?: boolean } = {}) => {
+      if (accountId === null) return;
+      // Der Schalter speichert sofort; die Abfrage des Browsers kann offen bleiben (Chrome unterdrückt sie still oder niemand antwortet)
+      update((current) => ({
+        ...current,
+        favoritesEnabled: on ? [...current.favoritesEnabled.filter((x) => x !== accountId), accountId] : current.favoritesEnabled.filter((x) => x !== accountId),
+      }));
+      if (on && prefsReady()) void announceOn('formation.alarm.favorites.enabled', favoritesRule(snapshot().prefs));
+      // Beim Einschalten fragt der Browser nach der Erlaubnis; wird sie erteilt, geht die Systemmeldung an
+      if (ask && on && notificationPermission() === 'default') {
+        await Notification.requestPermission();
+        if (notificationPermission() === 'granted') update((current) => ({ ...current, prefs: { ...current.prefs, system: true } }));
+      }
+    },
+    [accountId, update],
+  );
+  return { stored, permission, favorites, favoritesEnabled, favoriteSet, own, ownRule, favoritesRow: inherited, locked, setRuleField, setRowAll, setAllRows, addRow, removeRow, setFavorites };
 }
 
 /**
@@ -155,23 +187,6 @@ export function useFormationAlarm(pageAccount: string | null) {
     [accountId, router],
   );
 
-  const setFavorites = useCallback(
-    async (on: boolean) => {
-      if (accountId === null) return;
-      // Der Schalter speichert sofort; die Abfrage des Browsers kann offen bleiben (Chrome unterdrückt sie still oder niemand antwortet)
-      update((current) => ({
-        ...current,
-        favoritesEnabled: on ? [...current.favoritesEnabled.filter((x) => x !== accountId), accountId] : current.favoritesEnabled.filter((x) => x !== accountId),
-      }));
-      if (on && prefsReady()) toast.info(t('formation.alarm.favorites.enabled'), { duration: 6000 });
-      // Beim Einschalten fragt der Browser nach der Erlaubnis; wird sie erteilt, geht die Systemmeldung an
-      if (on && notificationPermission() === 'default') {
-        await Notification.requestPermission();
-        if (notificationPermission() === 'granted') update((current) => ({ ...current, prefs: { ...current.prefs, system: true } }));
-      }
-    },
-    [accountId, update],
-  );
   const setForm = useCallback(
     (form: ScanFormation, on: boolean) =>
       update((current) => ({ ...current, prefs: { ...current.prefs, forms: SCAN_FORMATIONS.filter((x) => (x === form ? on : current.prefs.forms.includes(x))) } })),
@@ -196,7 +211,7 @@ export function useFormationAlarm(pageAccount: string | null) {
     account: alarmAccount, accountId, pageAccount: pageAccount !== null, active: stored.active, prefs: stored.prefs, favoritesEnabled, favoriteCount: rules.favorites.symbols.length, favorites: rules.favorites,
     favoritesRow: rules.favoritesRow, rows: own, ownRule: rules.ownRule, locked: rules.locked, allRowsState,
     status, permission, history, clearHistory, openEntry,
-    setFavorites, setRuleField: rules.setRuleField, setRowAll: rules.setRowAll, setAllRows: rules.setAllRows, removeRow: rules.removeRow, addRow: rules.addRow,
+    setFavorites: rules.setFavorites, setRuleField: rules.setRuleField, setRowAll: rules.setRowAll, setAllRows: rules.setAllRows, removeRow: rules.removeRow, addRow: rules.addRow,
     setEvent, setForm, setSound, setSystem, setActive,
   };
 }

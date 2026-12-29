@@ -4,7 +4,7 @@ import { distanceUnitOf, migrateFractalDistance } from '@/lib/symbolDistance';
 import { useCallback, useState } from 'react';
 import { useBotRuntimeStore, useSettingsStore } from '@/store';
 import { settingsLoadedFor } from '@/store/useSettingsStore';
-import { zoneApi } from '@/services/zoneApi';
+import { WORKER_OUTDATED, zoneApi } from '@/services/zoneApi';
 import { getApiErrorMessage } from '@/lib/apiError';
 import { insertSetup } from '@/lib/symbolSetups';
 import { toast } from '@/components/ui/animated-toast';
@@ -108,13 +108,15 @@ export function useZoneActions(
 
       setSavingZoneId(zoneId);
       try {
-        const remoteSettings = await zoneApi.getSettings(selectedAccount);
-        await zoneApi.saveZone(selectedAccount, zone, remoteSettings);
+        await zoneApi.saveZone(selectedAccount, zone);
         // Hesap değiştiyse bu setup yeni hesabın "kaydedilmiş" referansına girmez (bulgu 49)
         if (settingsLoadedFor(useSettingsStore.getState(), selectedAccount)) onZoneSaved?.(zone);
         toast.success(t('zone.saved.text', { symbol: zone.symbol }), { title: t('common.saved') });
       } catch (err: unknown) {
-        const message = await getApiErrorMessage(err, t('zone.saveFailed'));
+        const message =
+          (err as Error).message === WORKER_OUTDATED
+            ? t('zone.alert.workerOutdated')
+            : await getApiErrorMessage(err, t('zone.saveFailed'));
         toast.error(message, { title: 'Hata' });
       } finally {
         setSavingZoneId(null);
@@ -147,6 +149,8 @@ export function useZoneActions(
         const error = err as { message?: string };
         if (error.message === 'ZONE_NOT_SAVED') {
           alert(t('zone.alert.notSaved'));
+        } else if (error.message === WORKER_OUTDATED) {
+          alert(t('zone.alert.workerOutdated'));
         } else {
           console.error('Bölge güncellenemedi', err);
           alert(t('zone.alert.toggleFailed'));

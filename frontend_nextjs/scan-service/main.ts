@@ -7,7 +7,7 @@
  *
  * Commands:
  *   ping  -> { version, deno }
- *   plan  { symbol, serverNow, offsetSec } -> { requests: [{ tf, from, to }] }  (the windows the worker reads, MT5 seconds, per timeframe)
+ *   plan  { symbol, serverNow, offsetSec } -> { requests: [{ tf, from, to, since }] }  (the windows the worker reads, MT5 seconds, per timeframe; missing candles before `since` do not change the search)
  *   prepare { trend?, rules? } -> { trend, rules, key }  (the raw user settings as the browser reads them: sanitized; key = trend fingerprint + rules suffix, FRM-81)
  *   evaluate { accountId, symbol, prefs: { formation_alarm?, formation_alarm_rows? }, favoriteSymbols, hits, memory } -> { ruled, notices, memory }
  *     (FRM-81: the browser's `compareAlarm`; FRM-82: a notice gets `trade` {entry?, stop?, target?} from its hit; memory null = no remembered state = silent baseline; no row applies = ruled false, nothing changes)
@@ -16,7 +16,8 @@
  *     (FRM-86: which account, row and candles apply to each entered trade; which accounts watch each marked order, 1222-A6.2)
  *   orderFills { symbol, hits, orders } -> { orders: [{ key, trade | null, filledAt }] }  (1222-A6.2: marked orders in a scan result: filled, or waiting = trade null)
  *   enteredCheck { tf, serverNow, pages, items: [{ mark, seen, rule }] } -> { bars, settled, results: [{ key, seen, notice } | null] }  (FRM-86, `enteredAlarm.ts`)
- *   format { kind, locale, notice?, accountName?, brokerTime?, trade?, appUrl?, entryId? } -> { text, button }  (FRM-82: Telegram text in the language of the user, `alarmTelegram.ts`)
+ *   format { kind, locale, notice?, accountName?, brokerTime?, trade?, appUrl?, entryId?, state? } -> { text, button }  (FRM-82: Telegram text in the language of the user, `alarmTelegram.ts`)
+ *     `state` (FRM-89, kind `linked`): { prefs, accounts: [{ id, favorites }], limit } = the products that go to the chat (`telegramReady.ts`)
  *   scan  { symbol, to, trend?, rules?, pages: { [tf]: page[] } } -> { hits, gap, ms, at, digits }  (pages = answers of get_rates, in order)
  * Nothing here may import the browser API, `@/store/*`, `@/i18n` (index) or entryRuleSwitch.ts.
  */
@@ -34,7 +35,7 @@ import type { ScanHit } from '@/lib/formation/scan';
 import { sanitizeTrendSettings, trendFingerprint } from '@/lib/formation/trdPath';
 import { CANDLE_TIMEFRAMES, DEFAULT_TREND_SETTINGS, type CandleTimeframe, type TrendSettings } from '@/lib/formation/params';
 import type { FormationRules } from '@/lib/formation/rules';
-import { formationRequests } from '@/lib/formation/requests';
+import { formationRequests, historyStart } from '@/lib/formation/requests';
 import { scanFromCandles, type TfCandles } from '@/lib/formation/scanCandles';
 import { brokerToday, DAY_SEC, dayStart } from '@/lib/serverTime';
 
@@ -60,7 +61,7 @@ function plan(job: Job) {
     requests: CANDLE_TIMEFRAMES.map((tf) => {
       const r = requests[tf];
       const win = ratesWindow(r.from, r.to, TIMEFRAME_SEC[tf]);
-      return { tf, from: win.from, to: win.to };
+      return { tf, from: win.from, to: win.to, since: historyStart(tf, to) };
     }),
   };
 }

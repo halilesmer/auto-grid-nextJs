@@ -11,8 +11,12 @@ Kural özeti:
   (okunamayanda hafıza korunur, sonraki turda yeniden denenir).
 - Seçim (aşamalar, kanallar, zaman dilimleri, satırlar) her ürünün değerlendirmesinden önce yeniden okunur: tur sürerken yapılan değişiklik sıradaki üründen geçerlidir (1223-A1.1).
 - Her turda `can_access_account` (A1.9): erişimi olmayan hesap satırı atlanır. Kullanıcı başına en çok 50 ürün (A1.7); fazlası atlanır, durumda görünür.
-- Tekilleştirme: aynı hesap + ürün + trend/kural ayarı bir kez taranır, sonuç her kullanıcıya ayrı `evaluate`. Mumlar zaman dilimi önbelleğinden
-  (`scanCadence` mantığı: yeni mumu başlamayan zaman dilimi yeniden okunmaz; M5 M15 takvimiyle).
+- Ortak tarama (FRM-91, 1228-A7.4): aynı broker sunucusu + ürün + trend/kural ayarı bir kez taranır; sonuç her üyeye (kullanıcı, hesap) ayrı
+  `evaluate`. Mumlar, kuyruk ve saat önbellekleri sunucuya göredir; farklı ayar mumları yeniden okumaz, yalnız hesaplamayı yineler. Mumlar
+  (sunucu, ürün) üyelerinin erişimi olan herhangi bir hesabıyla okunur: cevap vermeyen terminalin yerine sıradaki hesap; o hesabın adı ya da
+  numarası başka kullanıcının hiçbir çıktısına girmez. En çok kullanıcılı gruplar önce hesaplanır. Hafıza, geçmiş, kanallar, ayarlar ve kesinti
+  sayacı (yalnız bütün hesaplar okuyamazsa artar) kişiye aittir; hafıza anahtarı `hesap|ürün` + ayar parmak izidir.
+- Zaman dilimi önbelleği (`scanCadence` mantığı: yeni mumu başlamayan zaman dilimi yeniden okunmaz; M5 M15 takvimiyle).
 - Yeni M15 mumu yoksa (piyasa kapalı) hafızası olan ürün taranmaz; sayaç artmaz. Hafızası olmayan ürün yine de bir kez sessizce hatırlanır.
 - Brokerdaki geçmiş tarama penceresinden kısaysa (ilk mumdan önceki `unavailable`) bu boşluk değildir: eldeki mumlarla taranır (`_drop_history_start`).
 - Okunamayan mum ya da `gap`: karşılaştırma yok, hafıza korunur. Bir hesapta bir M15 diliminde denenen ürünlerin hiçbiri okunamadıysa dilim
@@ -26,6 +30,7 @@ Hesap numarası loga ve duruma yazılmaz (durumda kısaltılmış özet kimliği
 from __future__ import annotations
 
 import atexit
+import functools
 import hashlib
 import json
 import os
@@ -46,6 +51,8 @@ SLOT_SEC = 900  # M15
 MAX_PRODUCTS_DEFAULT = 50
 OUTAGE_SLOTS = 3  # ardışık okunamayan M15 dilimi
 CLOSED_RECHECK_SEC = 60
+SYNC_RETRY_SEC = 120  # M5'i henüz yüklenmemiş ürün bu kadar sonra yeniden okunur (her 30 sn'de pahalı okuma olmasın)
+SYNCING = "syncing"  # `_read_symbol`: mumlar yükleniyor, bu kontrolde taranmaz
 MAX_SINGLE_NOTICES = 3  # alarmNotify.ts
 TF_SEC = {"D1": 86400, "H4": 14400, "H1": 3600, "M15": 900, "M5": 300}
 RECENT_NOTICES = 20
@@ -133,6 +140,25 @@ class _User:
         self.active = True
 
 
+def _loading(pages: list[dict], since: int) -> set[str]:
+    """Arama penceresinde (`since`'den sonra) M5'i henüz okunamamış mumların geçici nedenleri. Tarayıcının boşluk kuralıyla aynı pencere
+    (`gapInHistory`); `unavailable` boşluk sayılmaz."""
+    return {m["reason"] for p in pages for m in p.get("clean_missing") or () if m.get("reason") in ("busy", "syncing") and m["to"] > since}
+
+
+class _Product:
+    """Bir broker sunucusunun bir ürünü, bu tur için: mumlar bir kez okunur, bütün ayar grupları aynı okumayı kullanır."""
+
+    def __init__(self, server: str, symbol: str):
+        self.server = server
+        self.symbol = symbol
+        self.readers: list[str] = []  # bu ürünü alarmında tutan, erişimi denetlenmiş hesaplar
+        self.lock = threading.Lock()  # iki tarama iş parçacığı aynı ürünü aynı anda okumaz
+        self.tail: str | None = None
+        self.read: dict | str | None = None  # str: `SYNCING`
+        self.read_done = False
+
+
 class FormationAlarmWorker:
     def __init__(self, service=None, get_rates=None, accounts_fn=None, users_fn=None, prefs_fn=None, favorites_fn=None, clock_fn=None, limit: int | None = None, services: int | None = None):
         self._service = service
@@ -147,13 +173,20 @@ class FormationAlarmWorker:
         self._clock_fn = clock_fn
         self._limit = limit
         self._done: dict[tuple[str, str, str], int] = {}  # (kullanıcı, hesap, ürün) -> işlenen M15 dilimi
-        self._tf_cache: dict[tuple[str, str, str], tuple[int, int, int, list]] = {}
+        self._tf_cache: dict[tuple[str, str, str], tuple[int, int, int, list]] = {}  # (sunucu, ürün, zaman dilimi)
         self._entered_done: dict[tuple[str, str], int] = {}  # (kullanıcı, işlem anahtarı) -> kontrol edilen M15 dilimi
         self._entered_failing: dict[tuple[str, str], int] = {}  # ilk hesabın mumları bu dilimden beri okunamıyor
         self._entered_stop: set[tuple[str, str]] = set()  # Stop'u "İşlemdekiler" bildiren, okunabilen işlemler
         self._order_asked: set[tuple[str, str]] = set()  # (kullanıcı, emir anahtarı): işaretten sonra hemen arandı
         self._order_bad: dict[tuple[str, str], int] = {}  # (hesap, ürün) -> emir taramasında okunamadığı son dilim
-        self._tail: dict[tuple[str, str], tuple[int, str, float]] = {}  # (hesap, ürün) -> (dilim, sonuç, kontrol zamanı)
+        self._tail: dict[tuple[str, str], tuple[int, str, float]] = {}  # (sunucu, ürün) -> (dilim, sonuç, kontrol zamanı)
+        self._reader: dict[str, str] = {}  # sunucu -> en son cevap veren hesap (ilk o denenir)
+        self._fail_cost: dict[tuple[str, str], float] = {}  # (sunucu, hesap): başarısız okumanın süresi; başarıya kadar sona bırakılır, en yavaşı en sona
+        self._sync_until: dict[tuple[str, str], float] = {}  # (sunucu, ürün): mumlar yüklenirken bu ana kadar yeniden okunmaz
+        self._unread: set[tuple[str, str]] = set()  # bu kontrolde mumları okunamayan (sunucu, ürün)
+        self._counts_lock = threading.Lock()
+        self._counts: dict[str, int] = {}
+        self._last_scan_turn: dict | None = None
         self._status: dict = {"enabled": True, "ticks": 0, "last_tick_at": None, "last_turn_ms": None, "users": {}}
         self._recent: deque[dict] = deque(maxlen=RECENT_NOTICES)
         self._stop = threading.Event()
@@ -174,6 +207,7 @@ class FormationAlarmWorker:
         return self._service
 
     def _rates(self, *args, **kwargs):
+        self._tl.touched = True  # `_with_reader`: cevap terminalden mi, önbellekten mi
         if self._get_rates is not None:
             return self._get_rates(*args, **kwargs)
         from src.utils import market_sync
@@ -287,16 +321,18 @@ class FormationAlarmWorker:
         return user
 
     # ------------------------------------------------------------ okuma
-    def _read_tail(self, account: dict, acc_id: str, symbol: str, slot: int, now: float) -> str:
+    def _read_tail(self, account: dict, acc_id: str, symbol: str, slot: int, now: float, cached_ok: bool = True) -> str:
         """`fresh` (bu dilimde M15 mumu var), `closed` (yok: piyasa kapalı), `failed` (okunamadı)."""
         from src.utils.scan_service import read_pages
 
-        key = (acc_id, symbol)
-        cached = self._tail.get(key)
+        key = (str(account.get("server") or ""), symbol)
+        cached = self._tail.get(key) if cached_ok else None
         if cached and cached[0] == slot and (cached[1] == "fresh" or (cached[1] == "closed" and now - cached[2] < CLOSED_RECHECK_SEC)):
             return cached[1]
+        # ikinci görüş (`cached_ok=False`) alt katmanın sunucu başına mum önbelleğini de atlar, yoksa aynı cevap döner
+        rates = self._rates if cached_ok else functools.partial(self._rates, use_cache=False)
         try:
-            pages = read_pages(self._rates, account, symbol, "M15", slot - 4 * SLOT_SEC, slot + SLOT_SEC)
+            pages = read_pages(rates, account, symbol, "M15", slot - 4 * SLOT_SEC, slot + SLOT_SEC)
         except Exception as exc:  # noqa: BLE001
             obs_log.info("[formation-alarm] tail read failed (%s): %s", account_label(acc_id), type(exc).__name__)
             return "failed"
@@ -307,17 +343,24 @@ class FormationAlarmWorker:
         self._tail[key] = (slot, result, now)
         return result
 
-    def _read_symbol(self, account: dict, acc_id: str, symbol: str, server_now: float, offset: int, slot: int) -> dict | None:
-        """Plan + zaman dilimi önbelleğiyle mumlar. Okunamazsa `None`."""
+    def _tail_or_none(self, account: dict, acc_id: str, symbol: str, slot: int, now: float, cached_ok: bool = True) -> str | None:
+        result = self._read_tail(account, acc_id, symbol, slot, now, cached_ok)
+        return None if result == "failed" else result
+
+    def _read_symbol(self, account: dict, acc_id: str, symbol: str, server_now: float, offset: int, slot: int, now: float | None = None) -> dict | str | None:
+        """Plan + zaman dilimi önbelleğiyle mumlar. Okunamazsa `None`; M5 hâlâ yükleniyorsa `SYNCING` (`_with_reader` bir hesap daha dener; o da
+        tamamlayamazsa ürün bir süre yeniden okunmaz). Geçici eksik taşıyan okuma önbelleğe girmez (FRM-81): girseydi zaman dilimi dolana kadar (D1'de bir gün) her
+        kontrolde aynı boşlukla taranır ve ürün hiç bildirim vermezdi."""
         from src.utils.scan_service import read_pages
 
         plan = self._svc().call("plan", symbol=symbol, serverNow=server_now, offsetSec=offset)
         pages: dict[str, list] = {}
+        loading: set[str] = set()
         for req in plan["requests"]:
             tf = req["tf"]
             cadence = SLOT_SEC if tf == "M5" else TF_SEC[tf]  # M5 M15 takvimiyle (scanSymbol.ts)
             tf_slot = int(server_now // cadence) * cadence
-            key = (acc_id, symbol, tf)
+            key = (str(account.get("server") or ""), symbol, tf)
             hit = self._tf_cache.get(key)
             if hit and hit[0] == tf_slot and hit[1] == req["from"] and hit[2] == req["to"]:
                 pages[tf] = hit[3]
@@ -332,9 +375,69 @@ class FormationAlarmWorker:
             if read is None:
                 self._tf_cache.pop(key, None)
                 return None
-            self._tf_cache[key] = (tf_slot, req["from"], req["to"], read)
             pages[tf] = read
+            reasons = _loading(read, req.get("since", req["from"]))
+            if reasons:
+                loading |= reasons
+                self._tf_cache.pop(key, None)
+                continue
+            self._tf_cache[key] = (tf_slot, req["from"], req["to"], read)
+        product = (str(account.get("server") or ""), symbol)
+        if "busy" in loading:
+            return None  # bu terminal meşgul: sıradaki hesap
+        if loading:
+            self._sync_until[product] = (time.time() if now is None else now) + SYNC_RETRY_SEC
+            return SYNCING
+        self._sync_until.pop(product, None)
         return {"to": plan["to"], "pages": pages}
+
+    def _reader_order(self, product: _Product) -> list[str]:
+        """Önce en son cevap veren hesap; cevap vermemiş olanlar sona, yavaş başarısız olan en sona (asılı bir terminal ortak okuyucu
+        süreci tutarken ötekiler hemen reddedilir: onlar bir sonraki kontrolde asılı olandan önce denenmeli)."""
+        good = self._reader.get(product.server)
+
+        def rank(acc_id: str):
+            cost = self._fail_cost.get((product.server, acc_id))
+            return (cost is not None, cost or 0.0, acc_id != good)
+
+        return sorted(product.readers, key=rank)
+
+    def _with_reader(self, product: _Product, accounts: dict[str, dict], read):
+        """`read(hesap, kimlik)` sırayla her hesapla; `None` olmayan ilk sonuç döner, hepsi başarısızsa `None`. Erişim: `readers` yalnız bu
+        turda `can_access_account` geçen satırlardan kurulur; `data_query` kuralı `get_rates` içinde aynen geçerlidir. `SYNCING`: bu
+        terminalde mumlar yükleniyor, bir hesap daha denenir (yalnız bir: her denemesi pahalı olabilir)."""
+        syncing = 0
+        for acc_id in self._reader_order(product):
+            self._tl.touched = False
+            started = time.monotonic()
+            out = read(accounts[acc_id], acc_id)
+            key = (product.server, acc_id)
+            if out == SYNCING:
+                syncing += 1
+                if syncing == 2:
+                    break
+                continue
+            if out is not None:
+                self._tl.reader = acc_id  # iki iş parçacığı `_reader`'ı değiştirir; ikinci görüş bu cevabı vereni dışlamalı
+                if self._tl.touched:  # önbellekten gelen cevap hesap hakkında bir şey söylemez
+                    self._reader[product.server] = acc_id
+                    self._fail_cost.pop(key, None)
+                return out
+            self._fail_cost[key] = max(time.monotonic() - started, self._fail_cost.get(key, 0.0))
+        return SYNCING if syncing else None
+
+    def _second_opinion(self, product: _Product, accounts: dict[str, dict], first: str, slot: int, now: float) -> str:
+        """Bir terminal "bu dilimde mum yok" dedi. Brokera bağlı olmayan terminal de böyle der ve o sunucudaki herkesi sustururdu:
+        bir başka hesaba daha sorulur (yalnız bir tane: piyasa gerçekten kapalıysa her hesap sorulmaz)."""
+        other = next((a for a in self._reader_order(product) if a != first), None)
+        if other is not None and self._tail_or_none(accounts[other], other, product.symbol, slot, now, cached_ok=False) == "fresh":
+            self._reader[product.server] = other
+            return "fresh"
+        return "closed"
+
+    def _count(self, key: str, value: int = 1) -> None:
+        with self._counts_lock:
+            self._counts[key] = self._counts.get(key, 0) + value
 
     # ------------------------------------------------------------ tur
     def run_once(self, now: float | None = None) -> dict:
@@ -357,16 +460,23 @@ class FormationAlarmWorker:
                     users.append(self._build_user(principal, accounts))
                 except Exception as exc:  # noqa: BLE001
                     obs_log.warning("[formation-alarm] user work list failed: %s", type(exc).__name__)
-            clocks: dict[str, tuple[float, int]] = {}
+            clocks: dict[str, tuple[float, int, str]] = {}  # sunucu -> (broker saati, fark, soran hesap)
             prepared: dict[str, dict] = {}
             attempts: dict[tuple[str, str], list[bool]] = {}
-            groups: dict[tuple[str, str, str], list[_User]] = {}
+            products: dict[tuple[str, str], _Product] = {}
+            groups: dict[tuple[str, str, str], list[tuple[_User, str]]] = {}  # (sunucu, ürün, ayar) -> (kullanıcı, hesap)
             preps: dict[str, dict] = {}
+            self._unread.clear()
+            self._counts = {"scans": 0, "calc_only": 0, "shared_groups": 0, "read_ms": 0, "scan_ms": 0}
+
+            def server_of(acc_id: str) -> str:
+                return str(accounts[acc_id].get("server") or "")
 
             def clock(acc_id: str) -> tuple[float, int, int]:
-                if acc_id not in clocks:
-                    clocks[acc_id] = self._clock(acc_id, str(accounts[acc_id].get("server") or ""), now)
-                server_now, offset = clocks[acc_id]
+                server = server_of(acc_id)
+                if server not in clocks:
+                    clocks[server] = (*self._clock(acc_id, server, now), acc_id)
+                server_now, offset, _ = clocks[server]
                 return server_now, offset, int(server_now // SLOT_SEC) * SLOT_SEC
 
             # Önce girilen işlemler: sonuçları, taramanın hangi Stop'u ayrıca bildirmeyeceğini söyler
@@ -375,6 +485,12 @@ class FormationAlarmWorker:
             for user in users:
                 if not user.readable or not (user.products or user.order_products):
                     continue
+                items = [*user.products, *user.order_products]
+                # Okuyabilecek hesaplar: bu dilimde işi biten üyelerin hesabı da (yeni üyenin terminali cevap vermeyebilir)
+                for acc_id, symbol in items:
+                    product = products.setdefault((server_of(acc_id), symbol), _Product(server_of(acc_id), symbol))
+                    if acc_id not in product.readers:
+                        product.readers.append(acc_id)
                 try:
                     ckey = json.dumps([user.trend_raw, user.rules_raw], sort_keys=True, default=str)
                     if ckey not in prepared:
@@ -384,46 +500,47 @@ class FormationAlarmWorker:
                     obs_log.warning("[formation-alarm] prepare failed: %s", exc)
                     continue
                 preps[user.uid] = prep
-                for acc_id, symbol in [*user.products, *user.order_products]:
+                for acc_id, symbol in items:
                     if self._done.get((user.uid, acc_id, symbol)) == clock(acc_id)[2]:
                         continue
-                    groups.setdefault((acc_id, symbol, prep["key"]), []).append(user)
-            units: dict[tuple[str, str], list[tuple[str, list[_User]]]] = {}
-            for (acc_id, symbol, pkey), members in groups.items():
-                units.setdefault((acc_id, symbol), []).append((pkey, members))
+                    groups.setdefault((server_of(acc_id), symbol, prep["key"]), []).append((user, acc_id))
+            # En çok kullanıcılı gruplar önce: tur M15 mumunu aşarsa geç kalan en az kişiyi ilgilendiren olsun
+            ordered = sorted(groups.items(), key=lambda g: (-len({u.uid for u, _ in g[1]}), -len(g[1])))
+            self._count("settings", len({preps[u.uid]["key"] for u in users if u.uid in preps}))
+            self._count("shared_groups", sum(1 for _, members in ordered if len({u.uid for u, _ in members}) > 1))
             attempts_lock = threading.Lock()
 
             def note(uid: str, acc_id: str, ok: bool) -> None:
                 with attempts_lock:
                     attempts.setdefault((uid, acc_id), []).append(ok)
 
-            def work(unit):
-                """Ein (Konto, Produkt): seine Gruppen nacheinander (Speicher und Lesen sind je Produkt eigen)."""
-                (acc_id, symbol), variants = unit
+            def work(group):
+                """Bir grup: (sunucu, ürün) okuması paylaşılır, hesaplama ayar başına."""
+                (server, symbol, pkey), members = group
                 svc = self._acquire()
                 try:
-                    for pkey, members in variants:
-                        self._do_group(svc, accounts[acc_id], acc_id, symbol, pkey, members, clock(acc_id), preps, note, now)
+                    self._do_group(svc, products[(server, symbol)], accounts, pkey, members, clock(members[0][1]), preps, note, now)
                 finally:
                     self._release(svc)
 
-            for acc_id, _ in units:
-                clock(acc_id)  # Uhren vor den Threads lesen (das Wörterbuch wird nicht gleichzeitig beschrieben)
+            for _, members in ordered:
+                clock(members[0][1])  # Uhren vor den Threads lesen (das Wörterbuch wird nicht gleichzeitig beschrieben)
             n = self._services_wanted()
             self._ensure_pool()
-            if n > 1 and len(units) > 1:
+            if n > 1 and len(ordered) > 1:
                 with ThreadPoolExecutor(max_workers=n, thread_name_prefix="formation-alarm") as pool:
-                    list(pool.map(work, units.items()))
+                    list(pool.map(work, ordered))
             else:
-                for item in units.items():
+                for item in ordered:
                     work(item)
+            self._count("unread", len(self._unread))
             self._accounts_by_id = accounts
-            self._outages(attempts, {a: int(c[0] // SLOT_SEC) * SLOT_SEC for a, c in clocks.items()}, {u.uid: u.tg_accounts for u in users})
+            self._outages(attempts, {a: clock(a)[2] for _, a in attempts}, {u.uid: u.tg_accounts for u in users})
             self._prune(users)
             self._release_telegram()
             ms = round((time.monotonic() - t0) * 1000)
             # Die Runde war länger als ein M15-Abschnitt: die nächste Runde beginnt mit dem laufenden Abschnitt (der Stand wird verglichen, nichts geht verloren)
-            over = any(int(self._clock(a, str(accounts[a].get("server") or ""), now)[0] // SLOT_SEC) != int(c[0] // SLOT_SEC) for a, c in clocks.items())
+            over = any(int(self._clock(c[2], server, now)[0] // SLOT_SEC) != int(c[0] // SLOT_SEC) for server, c in clocks.items())
             self._publish(users, ms, now, over)
             return self._status
 
@@ -470,60 +587,104 @@ class FormationAlarmWorker:
             return None
         return {"formation_alarm": alarm, "formation_alarm_rows": prefs.get("formation_alarm_rows")}
 
-    def _do_group(self, svc, account: dict, acc_id: str, symbol: str, pkey: str, members: list, clk: tuple, preps: dict, note, now: float) -> None:
+    def _do_group(self, svc, product: _Product, accounts: dict[str, dict], pkey: str, members: list, clk: tuple, preps: dict, note, now: float) -> None:
+        """Bir (sunucu, ürün, ayar) grubu. Mumlar herhangi bir okuyucu hesapla bir kez okunur; hafıza, değerlendirme, geçmiş ve kanallar
+        üyenin kendi hesabıyladır (`accounts[üyenin hesabı]`, hiçbir zaman okuyanınki)."""
         from src.utils.scan_service import ScanServiceError
 
         server_now, offset, slot = clk
-        scope = f"{acc_id}|{symbol}"
-        extra = {u.uid for u in members if (acc_id, symbol) in u.order_products}  # yalnız emir için (1222-A6.2)
+        symbol = product.symbol
+
+        def only_order(user: _User, acc_id: str) -> bool:  # yalnız emir için taranan ürün (1222-A6.2)
+            return (acc_id, symbol) in user.order_products
 
         def unread(who: list) -> None:
-            if any((acc_id, symbol) in u.orders for u in who):
-                self._order_bad[(acc_id, symbol)] = slot
-            for u in who:
-                if u.uid not in extra:
+            if who:
+                self._unread.add((product.server, symbol))
+            for u, acc_id in who:
+                if (acc_id, symbol) in u.orders:
+                    self._order_bad[(acc_id, symbol)] = slot
+                if not only_order(u, acc_id):
                     note(u.uid, acc_id, False)
 
-        try:
-            memories = {u.uid: db.get_memory(u.uid, scope, pkey) for u in members}
-            tail = self._read_tail(account, acc_id, symbol, slot, now)
-            if tail == "failed":
-                unread(members)
+        def guarded(step):
+            """Bir üyenin hatası grubun öteki üyelerini durdurmaz."""
+            try:
+                step()
+            except ScanServiceError as exc:
+                obs_log.warning("[formation-alarm] scan service: %s", exc)  # Deno hatası mum sorunu değildir: sayaç artmaz, bir sonraki kontrolde yeniden
+            except Exception as exc:  # noqa: BLE001
+                obs_log.warning("[formation-alarm] product failed: %s", type(exc).__name__)  # nur der Typ: Fehlertexte können eine Kontonummer tragen
+
+        def run() -> None:
+            memories: dict[tuple[str, str], dict | None] = {}
+            for u, acc_id in members:
+                guarded(lambda: memories.__setitem__((u.uid, acc_id), db.get_memory(u.uid, f"{acc_id}|{symbol}", pkey)))
+            known = [(u, a) for u, a in members if (u.uid, a) in memories]
+            with product.lock:
+                if product.tail is None:
+                    started = time.monotonic()
+                    self._tl.touched = False
+                    tail = self._with_reader(product, accounts, lambda account, a: self._tail_or_none(account, a, symbol, slot, now))
+                    if tail == "closed" and self._tl.touched:
+                        tail = self._second_opinion(product, accounts, self._tl.reader, slot, now)
+                    product.tail = tail or "failed"
+                    self._count("read_ms", round((time.monotonic() - started) * 1000))
+            if product.tail == "failed":
+                unread(known)
                 return
             # Piyasa kapalı (bu dilimde yeni M15 mumu yok): hafızası olan ürün taranmaz, sayaç artmaz
-            todo = [u for u in members if tail == "fresh" or (memories[u.uid] is None and u.uid not in extra)]
+            todo = [(u, a) for u, a in known if product.tail == "fresh" or (memories[(u.uid, a)] is None and not only_order(u, a))]
             if not todo:
                 return
-            read = self._read_symbol(account, acc_id, symbol, server_now, offset, slot)
+            with product.lock:
+                reused = product.read_done
+                if not reused:
+                    started = time.monotonic()
+                    if self._sync_until.get((product.server, symbol), 0.0) > now:
+                        product.read = SYNCING
+                    else:
+                        product.read = self._with_reader(product, accounts, lambda account, a: self._read_symbol(account, a, symbol, server_now, offset, slot, now))
+                    product.read_done = True
+                    self._count("read_ms", round((time.monotonic() - started) * 1000))
+            read = product.read
             scan = None
-            if read is not None:
-                prep = preps[todo[0].uid]
+            if isinstance(read, dict):
+                prep = preps[todo[0][0].uid]
+                started = time.monotonic()
                 scan = svc.call("scan", symbol=symbol, to=read["to"], trend=prep["trend"], rules=prep["rules"], pages=read["pages"])
-            if read is None or scan["gap"] is not None:
+                self._count("scan_ms", round((time.monotonic() - started) * 1000))
+                self._count("scans")
+                if reused:
+                    self._count("calc_only")
+            if scan is None or scan["gap"] is not None:
                 # Okunamayan mum: karşılaştırma yok, hafıza korunur, sayaç artar
                 unread(todo)
                 return
-            self._order_bad.pop((acc_id, symbol), None)
-            for u in todo:
+
+            def member(u: _User, acc_id: str) -> None:
+                self._order_bad.pop((acc_id, symbol), None)
                 watched = entered_alarm.watch_orders(svc, u, acc_id, symbol, scan["hits"])
-                if u.uid in extra:
+                if only_order(u, acc_id):
                     if watched:
                         self._done[(u.uid, acc_id, symbol)] = slot
-                    continue
+                    return
                 note(u.uid, acc_id, True)
                 prefs = self._current_prefs(u)
                 if prefs is None:
-                    continue  # kapatıldı ya da okunamadı: bildirim yok, hafıza korunur, ürün bu dilimde bitmiş sayılmaz
-                out = svc.call("evaluate", accountId=acc_id, symbol=symbol, prefs=prefs, favoriteSymbols=u.favorites.get(acc_id, []), hits=scan["hits"], memory=memories[u.uid], enteredStops=u.entered_stops)
+                    return  # kapatıldı ya da okunamadı: bildirim yok, hafıza korunur, ürün bu dilimde bitmiş sayılmaz
+                out = svc.call("evaluate", accountId=acc_id, symbol=symbol, prefs=prefs, favoriteSymbols=u.favorites.get(acc_id, []), hits=scan["hits"], memory=memories[(u.uid, acc_id)], enteredStops=u.entered_stops)
                 if out["ruled"]:
                     notices = out["notices"]
                     batch = "many" if len(notices) > MAX_SINGLE_NOTICES else "single"
-                    self._deliver(u.uid, account, acc_id, server_now, notices, lambda extra, _out=out, _u=u: db.save_result(_u.uid, acc_id, scope, pkey, _out["memory"], notices, batch, extra=extra))
+                    scope = f"{acc_id}|{symbol}"
+                    self._deliver(u.uid, accounts[acc_id], acc_id, server_now, notices, lambda extra: db.save_result(u.uid, acc_id, scope, pkey, out["memory"], notices, batch, extra=extra))
                 self._done[(u.uid, acc_id, symbol)] = slot
-        except ScanServiceError as exc:
-            obs_log.warning("[formation-alarm] scan service: %s", exc)  # Deno hatası mum sorunu değildir: sayaç artmaz, bir sonraki kontrolde yeniden
-        except Exception as exc:  # noqa: BLE001
-            obs_log.warning("[formation-alarm] product failed: %s", type(exc).__name__)  # nur der Typ: Fehlertexte können eine Kontonummer tragen
+
+            for u, acc_id in todo:
+                guarded(lambda: member(u, acc_id))
+
+        guarded(run)
 
     def _deliver(self, uid: str, account: dict, acc_id: str, server_now: float, notices: list[dict], save) -> None:
         """Hafıza + geçmiş + Telegram kuyruğu tek işlemde (`save(extra)`), sonra WebSocket ve durum listesi."""
@@ -616,7 +777,10 @@ class FormationAlarmWorker:
                 except Exception:  # noqa: BLE001
                     pass
             out[user.uid] = info
-        self._status = {"enabled": True, "ticks": self._status.get("ticks", 0) + 1, "last_tick_at": int(now), "last_turn_ms": ms, "turn_over_slot": over_slot, "services": self._services_wanted(), "users": out}
+        counts = dict(self._counts)
+        if counts["scans"]:  # 30 sn sonraki boş kontrol ölçümü silmesin
+            self._last_scan_turn = {"at": int(now), "ms": ms, "over_slot": over_slot, **counts}
+        self._status = {"enabled": True, "ticks": self._status.get("ticks", 0) + 1, "last_tick_at": int(now), "last_turn_ms": ms, "turn_over_slot": over_slot, "services": self._services_wanted(), **counts, "last_scan_turn": self._last_scan_turn, "users": out}
 
     def status(self) -> dict:
         return {**self._status, "running": self._thread is not None and self._thread.is_alive(), "max_products": self._limit if self._limit is not None else max_products(), "recent_notices": list(self._recent)}

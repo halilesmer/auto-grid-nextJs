@@ -254,7 +254,7 @@ test.describe('ZON Zonen', () => {
   test('Start/Pause: scheitert das Speichern, geht der Motorzustand zurück', { tag: '@ZON-08' }, async ({ worker, dashboard }) => {
     worker.setBotRunning(DEMO_ID);
     await dashboard.open(DEMO_ID);
-    worker.overrides.set(`POST /api/settings/${DEMO_ID}`, { status: 500, body: { detail: 'Disk voll' } });
+    worker.overrides.set(`POST /api/settings/${DEMO_ID}/zone`, { status: 500, body: { detail: 'Disk voll' } });
     const toggle = () => dashboard.zone().getByRole('button', { name: msg('zone.header.started') }).click();
     expect(await dashboard.withDialog(toggle)).toBe(msg('zone.alert.toggleFailed'));
     // Der Befehl ging vor dem Speichern raus (PAUSE); danach wieder START, passend zum unveränderten is_active
@@ -293,7 +293,7 @@ test.describe('ZON Zonen', () => {
     await expect(zone.getByRole('button', { name: msg('zone.header.started') })).toBeVisible();
     await expect.poll(() => worker.state.uiState[DEMO_ID]).toEqual({ '0': 'START' });
     // is_active bleibt unverändert, nur der Motorzustand wird gesetzt
-    expect(worker.callsTo('POST', `/api/settings/${DEMO_ID}`)).toHaveLength(0);
+    expect(worker.callsTo('POST', /\/api\/settings\//)).toHaveLength(0);
   });
 
   test('Telefon-Stopp sperrt den Zonen-Button', { tag: '@ZON-08' }, async ({ worker, dashboard }) => {

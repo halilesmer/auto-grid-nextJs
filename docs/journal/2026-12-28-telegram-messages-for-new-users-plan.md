@@ -3,7 +3,7 @@ date: 2026-12-28
 author: Claude
 type: plan
 status: open
-pr: []
+pr: [948, 949, 951]
 features: [FRM-81, FRM-82, FRM-83, FRM-89, FRM-90, FRM-91]
 areas: [worker, frontend, tests]
 ---
@@ -60,14 +60,14 @@ If a catalog number is used by other work first, the PR takes the next free numb
 
 ### Step 1 · List in the Telegram tab and texts (1228-A7.1, 1228-A7.3)
 
-- [ ] One pure function decides the state (`frontend_nextjs/src/lib/formation/`). The browser and the scan service (`format`, kind `linked`) use the same function. "Mesajlar açık" appears only when a message can really go out.
-- [ ] States of step 1 of the list: no account ("Hesap ekle"); more than one account and none selected (one button for each account); done (account name).
-- [ ] States of step 2, the first match applies: main switch off ("Alarmı aç"); no stage, timeframe or formation selected ("Alarm tablosunu aç"); favorites row on with an empty list ("Ürün ekle"); favorites exist but the row is off ("Favorilerin alarmını aç"); no product ("Ürün ekle" with the search in the tab).
-- [ ] State of step 3: no row goes to Telegram ("Telegram'ı aç"). Stored ticks stay as they are.
-- [ ] Done: one line with the products. If only a part of the rows goes to Telegram, the line says which part. This is not a warning.
-- [ ] Worker scan off: the warning of the tab "Formasyon alarmı" in a short form. Settings not readable: "Yeniden dene", never "Mesajlar açık".
-- [ ] Texts: the two alarm toasts (with and without the Telegram tick), the hints `formation.alarm.menu.hint` and `formation.alarm.favorites.hint`, and the bot message `formation.alarm.telegram.linked` (no product, or the number of products). If the state is not readable, the bot message makes no promise.
-- [ ] tr/en/de, a `hint` for each button, an entry in the settings search index.
+- [x] One pure function decides the state (`frontend_nextjs/src/lib/formation/`). The browser and the scan service (`format`, kind `linked`) use the same function. "Mesajlar açık" appears only when a message can really go out.
+- [x] States of step 1 of the list: no account ("Hesap ekle"); more than one account and none selected (one button for each account); done (account name).
+- [x] States of step 2, the first match applies: main switch off ("Alarmı aç"); no stage, timeframe or formation selected ("Alarm tablosunu aç"); favorites row on with an empty list ("Ürün ekle"); favorites exist but the row is off ("Favorilerin alarmını aç"); no product ("Ürün ekle" with the search in the tab).
+- [x] State of step 3: no row goes to Telegram ("Telegram'ı aç"). Stored ticks stay as they are.
+- [x] Done: one line with the products. If only a part of the rows goes to Telegram, the line says which part. This is not a warning.
+- [x] Worker scan off: the warning of the tab "Formasyon alarmı" in a short form. Settings not readable: "Yeniden dene", never "Mesajlar açık".
+- [x] Texts: the two alarm toasts (with and without the Telegram tick), the hints `formation.alarm.menu.hint` and `formation.alarm.favorites.hint`, and the bot message `formation.alarm.telegram.linked` (no product, or the number of products). If the state is not readable, the bot message makes no promise.
+- [x] tr/en/de, a `hint` for each button, an entry in the settings search index.
 
 Removed: only the old sentences in these texts.
 
@@ -125,17 +125,78 @@ Do these steps in step 3:
 3. Calculate the groups with the most users first. When a turn is longer than one M15 candle, the messages come late, but they are not lost.
 4. Write the measured maximum number of different settings into this entry. If the maximum is less than 50, propose a faster calculation (for example: the trend part once for each trend setting) before the merge. The project owner decides.
 
+#### Result of step 3 (measured 2026-12-28, before the change)
+
+VPS, read only: 4 users, 14 products (1 user, 1 account), 1 broker server, 1 scan service.
+
+| Value | Result |
+|---|---|
+| One full turn after a new M15 candle | 75.6 s |
+| One `scan` job (calculation of one product) | 2.6 to 9.0 s, average 5.2 s (11 jobs) |
+| Candle reads and evaluations of the turn | about 15 s |
+| Share of the trend part in the calculation | about 1 to 2 % (Mac, CPU profile: 1.7 % with synthetic candles, 0.8 % with the real candles of the golden test) |
+| Share of the rule part | almost all of the rest |
+
+Maximum number of different settings in one M15 candle: `15 s + n x 14 x 5.2 s <= 900 s` gives **n = 12**.
+Assumptions: 14 common products, 1 broker server, 1 scan service, the same calculation time for each setting.
+The estimate of 16 in the table above is too high.
+
+Decisions of the coordinator (the project owner left them to it):
+
+- Merge without a faster calculation. The shared scan is better than the previous state, and the limit is far.
+- Rejected: the trend part once for each trend setting. It saves only 1 to 2 %. The estimate in this plan was wrong.
+- `FORMATION_ALARM_SERVICES` stays as it is.
+
+The status route (administrator) shows `settings` and the turn time (`last_scan_turn.ms`).
+
+A defect found in the measurement is in `2026-12-28-alarm-scan-stale-loading-read.md`.
+
 Done when: a unit test shows one scan for two users with different accounts on the same server; a test shows two scans for two servers; a user with other settings gets the result of the own settings; a test with many different settings shows one candle read for each product and one calculation for each settings key; the golden test is unchanged; `/security-review` is clean; the turn time on the VPS is measured before and after.
+
+## Step 1 as built (2026-12-28)
+
+| Point | Result |
+|---|---|
+| Accounts (decision of the coordinator session, during step 1) | The list evaluates all accounts that the user can access, as the bot does. If one of them can send, the state is "Mesajlar açık", with the account name at each product when there is more than one account. The three steps apply to the alarm account only when no account can send. |
+| Deviation from the design | "Hesap ekle" opens the account form above the Telegram tab. The animation on the design page opens the section "MT5 hesapları" first. |
+| One function | `frontend_nextjs/src/lib/formation/telegramReady.ts`: the tab and the scan service (`format`, kind `linked`) use it. |
+
+Corrected after the review (each with a test):
+
+| Finding | Correction |
+|---|---|
+| A later failed read of the settings left old values in memory | The list promises nothing when the settings are not `ready` |
+| The product limit of the worker was not applied | The same order and cut as the worker, on (account, product) pairs. A product after the limit does not count as sent |
+| A row with only "İşlemdekiler" | It can send, but the text names only the TP and stop messages of entered trades (tab and bot) |
+| "Telegram'ı aç" also ticked silent rows | It ticks only rows that report. The hint says that the favorites row is shared by all accounts |
+| The bell is locked in the past view of the chart | The button "Alarm tablosunu aç" is off and its hint says why |
+| The selected account was deleted on another device | The list reads the favorites of the alarm account itself (no endless loading) |
+| The toast "arrives in Telegram" with the main switch or the scan off | It makes no promise then |
+| Codex: the toast promised Telegram for a row that reports nothing | The toast uses the same rule as the list |
+| Codex: unread favorites of one account could fill the product limit | The list shows "unknown" then |
+| Codex: "Ürün ekle" did not save for the account that replaced a deleted one | The list writes the favorites of that account |
+| Codex: ticked rows after the product limit left a button with no effect | Step 3 names the limit and opens the alarm table |
+
+Defect found in the live check after PR 949 (1228-A7.1.9): with two accounts and no selected or remembered account, the list said "Mesajlar açık", but "Alarm tablosunu aç" opened the bell without a table ("hesap seçilmedi"). Correction: the button first remembers the first account that sends as the alarm account. The selection of the app does not change.
+
+Known limits:
+
+- The browser does not know `FORMATION_ALARM_MAX_PRODUCTS`. It uses the default 50 (`PRODUCT_LIMIT`). The bot uses the value of the worker.
+- The favorites row is shared by all accounts (`prefs.telegram`). This is the present data layout.
+- A favorites row that has only "İşlemdekiler" and an empty favorites list can still send a message for an entered trade. The list says "Ürün ekle" then, as the approved design says for an empty list. It does not promise too much.
 
 ## Verification
 
 - The design page was rendered for each path: 10 paths, 6 further states, widths 1280, 720 and 375 px, no error.
 - The texts "today" on the page agree with the i18n files.
+- Step 1: unit (pytest), library and mocked e2e tests for each state (`telegram-ready*.spec.ts`), screenshots light and dark at desktop width and 375 px against the design.
 - Not verified: the behavior with a real new user key, and the present scan time on the VPS.
 
 ## Open points
 
-- [ ] Step 1
+- [x] Step 1
 - [ ] Step 2
-- [ ] Step 3
+- [x] Step 3
+- [ ] Faster calculation of the formation rules (almost all of the time). Start when there are 8 different settings, or
+      when a turn takes more than 600 s.
 - [ ] Live check with a new user key after step 1 (project owner)
