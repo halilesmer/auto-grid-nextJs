@@ -151,6 +151,37 @@ The status route (administrator) shows `settings` and the turn time (`last_scan_
 
 A defect found in the measurement is in `2026-12-28-alarm-scan-stale-loading-read.md`.
 
+#### Result after the change (measured 2026-12-28/29, UTC)
+
+VPS, read only: 14 products, 1 broker server, 1 scan service, 1 setting. All turns: 14 scans, `unread` 0.
+
+| Turn | Time | Candle reads (`read_ms`) | Calculation (`scan_ms`) | Rest |
+|---|---|---|---|---|
+| Before, 19:15 | 75.6 s | not separate | not separate | |
+| 23:42 (first turn after the update, empty cache) | 125.3 s | 63.4 s | 51.1 s | 10.8 s |
+| 23:45 | 58.5 s | 4.7 s | 52.6 s | 1.1 s |
+| 00:00 (new hour) | 111.8 s | 6.7 s | 54.6 s | 50.4 s |
+| 00:15 | 63.3 s | 4.9 s | 57.5 s | 0.9 s |
+| 03:00 (new hour) | 56.0 s | 5.6 s | 48.7 s | 1.7 s |
+
+The calculation of one product takes 3.5 to 4.1 s (`scan_ms` / 14).
+
+Maximum number of different settings, with 4.1 s for each product: `rest + n x 14 x 4.1 s <= 900 s`, where rest is
+all time that is not `scan_ms`.
+
+| Turn | Rest | n |
+|---|---|---|
+| Between full hours (00:15) | 5.8 s | **15** |
+| Worst turn at a new hour (00:00) | 57.1 s | **14** |
+
+The evaluation (about 16 ms for each product and user) does not change these numbers. The turns after a new H4 or D1
+candle were not measured with a filled cache.
+
+The 50 s of the 00:00 turn that are not in `read_ms` and `scan_ms` have no known cause. The 03:00 turn did not show
+them. From the code: the check of the entered trades (`entered_alarm`) runs before the scan and reads the candles of the
+timeframe of each entered trade one time for each M15 candle. `read_ms` and `scan_ms` do not count it, and the job list
+keeps only 20 jobs. No change is made, because the turn is much shorter than 300 s.
+
 Done when: a unit test shows one scan for two users with different accounts on the same server; a test shows two scans for two servers; a user with other settings gets the result of the own settings; a test with many different settings shows one candle read for each product and one calculation for each settings key; the golden test is unchanged; `/security-review` is clean; the turn time on the VPS is measured before and after.
 
 ## Step 1 as built (2026-12-28)
@@ -190,7 +221,7 @@ Known limits:
 - The design page was rendered for each path: 10 paths, 6 further states, widths 1280, 720 and 375 px, no error.
 - The texts "today" on the page agree with the i18n files.
 - Step 1: unit (pytest), library and mocked e2e tests for each state (`telegram-ready*.spec.ts`), screenshots light and dark at desktop width and 375 px against the design.
-- Not verified: the behavior with a real new user key, and the present scan time on the VPS.
+- Not verified: the behavior with a real new user key.
 
 ## Open points
 
@@ -199,4 +230,6 @@ Known limits:
 - [x] Step 3
 - [ ] Faster calculation of the formation rules (almost all of the time). Start when there are 8 different settings, or
       when a turn takes more than 600 s.
+- [ ] Find the cause of the long 00:00 turn when a turn takes more than 300 s: measure the time of the check of the
+      entered trades and put it in the status.
 - [ ] Live check with a new user key after step 1 (project owner)
