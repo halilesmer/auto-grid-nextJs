@@ -9,6 +9,8 @@ import {
   resultPipsOf, resultShownOf, rowDistanceOf, sectionsOf, statusUpdateOf, tradeKeyOf, type EnteredMark,
 } from '../../src/lib/formation/enteredTrade';
 import type { ScanHit } from '../../src/lib/formation/scan';
+import { runScan } from '../../src/lib/formation/scanRun';
+import { CYPHER_ENTRY, cypherCase } from '../fixtures/formation-cypher';
 
 const T0 = 1_760_000_000;
 const H4 = 14_400;
@@ -51,6 +53,38 @@ test('Schlüssel: Emir-Schlüssel ohne letzten Punkt, Handelsschlüssel gleicht 
   expect(recordOfHit(hit(), SYMBOL)).toBeNull();
   // ohne Eingaben des Stands (alter Treffer) lässt sich keine Kopie schreiben
   expect(recordOfHit(hit({ entered: true, withRun: false }), SYMBOL)).toBeNull();
+});
+
+// 1227-A3.40: die Kopie trägt keinen Stand von jenseits fehlender Kerzen
+test('Kopie des Handels: mit Kerzen nur bis zum Beginn der Lücke, ohne Kerzen offen, wenn der Stand des Treffers über eine Lücke geht', { tag: '@FRM-77' }, () => {
+  const E = T0 + 5 * H4;
+  const run = { entryTime: E, side: 'buy', entry: 1.1, stop: 1.0, emergencyStop: null, fixed: { tp1: 1.2, tp2: 1.3 } };
+  const h = hit({ entered: true, status: 'tp1' });
+  Object.assign(h.candidate.trade!.status!, { run });
+  const bar = (i: number, high: number, close: number) => ({ time: E + i * H4, open: 1.1, high, low: 1.09, close });
+  const missing = [{ from: E + 2 * H4, to: E + 3 * H4 }];
+  // Kerze 2 fehlt, TP1 kommt erst in Kerze 3
+  const bars = [bar(0, 1.11, 1.1), bar(1, 1.11, 1.1), bar(3, 1.21, 1.2), bar(4, 1.2, 1.19)];
+  expect(recordOfHit(h, SYMBOL, { bars, missing })).toMatchObject({ status: 'open', checked_to: missing[0].from });
+  expect(recordOfHit(h, SYMBOL, { bars, missing: [] })?.status).toBe('tp1');
+  // ohne Kerzen: der Stand des Treffers gilt, außer die Suche hat über eine Lücke gerechnet (`gapAfterEntry`)
+  expect(recordOfHit(h, SYMBOL)?.status).toBe('tp1');
+  Object.assign(h.candidate.trade!.status!, { gapAfterEntry: true });
+  expect(recordOfHit(h, SYMBOL)).toMatchObject({ status: 'open', big_open: false, end_time: null, checked_to: E + H4 });
+});
+
+test('Suche: `runScan` nennt am Stand eines Treffers die fehlenden Kerzen nach dem Einstieg, sonst nichts', { tag: '@FRM-77' }, () => {
+  const { bars, d1, trend } = cypherCase();
+  const entry = CYPHER_ENTRY;
+  const at = entry + 3 * H4;
+  const scan = (missing: { from: number; to: number }[]) => {
+    const res = runScan({ id: 1, symbol: SYMBOL, input: { H4: { bars: bars.filter((b) => b.time < at), missing }, D1: { bars: d1, missing: [] } }, at, trend });
+    return res.ok ? res.hits.find((x) => x.form === 'CYP' && x.candidate.trade?.status?.entryTime === entry)?.candidate.trade?.status : undefined;
+  };
+  expect(scan([])).toBeDefined();
+  expect('gapAfterEntry' in scan([])!).toBe(false);
+  expect(scan([{ from: entry + H4, to: entry + 2 * H4 }])?.gapAfterEntry).toBe(true);
+  expect('gapAfterEntry' in scan([{ from: entry - 40 * H4, to: entry - 39 * H4 }])!).toBe(false);
 });
 
 test('markable: gültig, nicht beendet, mit Einstieg, ohne Sperre', { tag: '@FRM-77' }, () => {
