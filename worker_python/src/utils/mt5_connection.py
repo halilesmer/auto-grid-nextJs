@@ -9,6 +9,7 @@ from src.utils.mt5_helpers import (
     get_mt5_symbols_helper,
     backup_mt5_logs_helper,
     connect_internal_helper,
+    session_mismatch,
 )
 
 # RLock: connect_to_mt5 kilidi tutarken connect_internal_helper aynı kilidi
@@ -71,7 +72,7 @@ def connect_to_mt5(account_config, timeout_sec=60, allow_restart=True, data_quer
             if MT5_AVAILABLE and mt5.terminal_info() is not None:
                 login_id = int(account_config.get("login", 0))
                 acc = mt5.account_info()
-                if acc is not None and acc.login == login_id:
+                if acc is not None and acc.login == login_id and session_mismatch(account_config, acc, mt5) is None:
                     return True, None
         except Exception:
             pass

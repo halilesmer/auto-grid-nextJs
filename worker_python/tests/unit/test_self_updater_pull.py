@@ -112,3 +112,41 @@ def test_gescheiterter_pull_ohne_lokale_aenderungen(repos):
     assert git(vps, "status", "--porcelain") == ""
     assert (vps / "VERSION").read_text() == "v1\n"
     assert git(vps, "stash", "list") == ""
+
+
+@pytest.mark.feature("UPD-02")
+def test_stash_cakismasi_hata_bildirir_ve_agaci_temiz_birakir(repos):
+    vps, _ = repos
+    (vps / "VERSION").write_text("lokal\n")
+    (vps / "neu_lokal.txt").write_text("untracked\n")
+
+    ok, message = updater.execute_git_pull("main")
+
+    assert not ok and "stash" in message
+    assert (vps / "VERSION").read_text() == "v2\n"  # çekilen commit'in temiz hâli, çakışma işareti yok
+    assert "auto-stash-before-pull" in git(vps, "stash", "list")  # yerel değişiklik silinmedi
+    assert "lokal" in git(vps, "stash", "show", "-p", "stash@{0}")
+    assert (vps / "neu_lokal.txt").read_text() == "untracked\n"
+    assert git(vps, "status", "--porcelain").split() == ["??", "neu_lokal.txt"]
+    assert updater.has_pending_update()  # sonraki tur temiz ağaçla pip ve yeniden başlatmayı tamamlar
+
+
+@pytest.mark.feature("UPD-02")
+def test_stash_cakismasinda_da_yeni_paketler_kurulur(repos, monkeypatch, tmp_path):
+    vps, _ = repos
+    dev = tmp_path / "dev"
+    (dev / "worker_python").mkdir()
+    (dev / "worker_python" / "requirements.txt").write_text("paket\n")
+    git(dev, "add", "-A")
+    git(dev, "commit", "-qm", "v3")
+    git(dev, "push", "-q", "origin", "main")
+    (vps / "VERSION").write_text("lokal\n")
+    installs = []
+    monkeypatch.setattr(
+        updater, "_pip_install", lambda path: installs.append(path) or subprocess.CompletedProcess([], 0, "", "")
+    )
+
+    ok, _ = updater.execute_git_pull("main")
+
+    assert not ok and len(installs) == 1  # worker başka yoldan yeniden başlatılırsa paket eksik kalmaz
+    assert updater.has_pending_update()

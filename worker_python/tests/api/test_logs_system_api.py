@@ -229,8 +229,9 @@ def test_update_pruefung(client, monkeypatch):
         "has_update": True, "local_ver": "v0.7.61", "remote_ver": "v0.7.62"}
 
     monkeypatch.setattr(system, "check_for_updates", lambda branch: (False, "kein git"))
-    body = client.get("/api/system/update/check").json()
-    assert body["has_update"] is False and body["error"] == "kein git"
+    # 1227-A3.62: hata "güncel" gibi görünmesin diye ayrı bir durum (200 değil)
+    res = client.get("/api/system/update/check")
+    assert res.status_code == 503 and res.json()["detail"] == "kein git"
 
 
 # --------------------------------------------------------------------------- UPD-05
@@ -349,3 +350,15 @@ def test_worker_log_liefert_letzte_zeilen(client, worker_dir, monkeypatch):
     assert "geheim123" not in "".join(client.get("/api/system/worker/log", params={"lines": 10}).json()["lines"])
     path.unlink()
     assert client.get("/api/system/worker/log").json()["lines"] == []
+
+
+@pytest.mark.feature("LOG-02")
+def test_logs_loeschen_leert_auch_die_mt5_kopien(client, account_logs, bot_running):
+    (account_logs / "notiz.txt").write_text("bleibt")
+
+    assert client.delete(LOGS_URL).status_code == 200
+
+    copies = sorted((account_logs / "mt5_terminal").glob("*.log"))
+    assert [c.read_bytes() for c in copies] == [b"", b""]
+    assert (account_logs / "notiz.txt").read_text() == "bleibt"
+    assert json.loads((account_logs / f"met_{TEST_ACCOUNT_ID}.json").read_text())["open_positions"] == 3

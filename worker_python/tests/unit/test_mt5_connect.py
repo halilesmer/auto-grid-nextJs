@@ -578,3 +578,65 @@ def test_python_pipe_state_ohne_terminal_und_mit_kanal(mt5_env):
     assert me.python_pipe_state(account["mt5_path"]) == "no_terminal"
     sim.start_terminal(age=600)
     assert me.python_pipe_state(account["mt5_path"]) == "ready"
+
+
+# --------------------------------------------------------------------------- 1227-A3.32 erken çıkış
+def _connected(sim, account, clock, **changed):
+    """API süreci terminale bağlı kalır; sonra hesabın ayarı değişir."""
+    ok, _, detail, _ = _connect(account, clock, 15, allow_restart=False, data_query=True)
+    assert ok, detail
+    sim.login_calls = 0
+    return {**account, **changed}
+
+
+@pytest.mark.feature("ANA-13")
+def test_erken_cikis_live_hesabi_demo_oturumla_kabul_etmez(mt5_env):
+    sim, clock, account, _ = mt5_env
+    sim.start_terminal(age=600)
+    live = _connected(sim, account, clock, type="LIVE")
+
+    ok, _, detail, _ = _connect(live, clock, 15, allow_restart=False, data_query=True)
+
+    assert not ok and "LIVE" in detail
+    assert sim.login_calls == 0
+
+
+@pytest.mark.feature("ANA-13")
+def test_erken_cikis_sunucu_degisince_yeniden_giris_yapar(mt5_env):
+    sim, clock, account, _ = mt5_env
+    sim.start_terminal(age=600)
+    moved = _connected(sim, account, clock, server="Yeni-Server")
+
+    ok, _, detail, _ = _connect(moved, clock, 15, allow_restart=False, data_query=True)
+
+    assert ok, detail
+    assert sim.login_calls == 1
+
+
+@pytest.mark.feature("ANA-13")
+def test_start_live_hesabi_demo_oturumla_kabul_etmez(mt5_env):
+    """Denetimin test_early_exit_checks_env testi: veri sorgusu olmayan yol yeniden giriş yapar ve reddeder."""
+    sim, clock, account, _ = mt5_env
+    sim.start_terminal(age=600)
+    live = _connected(sim, account, clock, type="LIVE")
+
+    ok, _, detail, _ = _connect(live, clock, 15, allow_restart=False)
+
+    assert not ok and "LIVE" in detail
+
+
+@pytest.mark.feature("ANA-13")
+def test_sunucu_adi_uymasa_da_calisan_botun_oturumu_yeniden_kurulmaz(mt5_env, monkeypatch):
+    """Bot çalışırken hesap düzenlenemez: fark yalnız yazımdır, her veri sorgusu yeniden giriş yapmamalı."""
+    import src.utils.bot_manager as bm
+
+    sim, clock, account, _ = mt5_env
+    sim.start_terminal(age=600)
+    account = {**account, "id": "1001"}
+    other_name = _connected(sim, account, clock, server="Fake-Demo-Alias")
+    monkeypatch.setattr(bm, "is_bot_running", lambda account_id: account_id == "1001")
+
+    ok, _, detail, _ = _connect(other_name, clock, 15, allow_restart=False, data_query=True)
+
+    assert ok, detail
+    assert sim.login_calls == 0

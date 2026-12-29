@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from src.api import auth, users_store
 from src.api.auth import Principal, get_principal, require_admin
-from src.api.helpers import _load_accounts, _save_accounts
+from src.api.helpers import _load_accounts, _save_accounts, accounts_write_lock, load_accounts_for_write
 from src.api.models import UserCreate
 from src.utils.atomic_json import UnreadableFile
 from src.utils.mt5_connection import safe_log
@@ -92,12 +92,17 @@ async def delete_user(user_id: str):
     except Exception as exc:  # noqa: BLE001
         print(f"⚠️ [USERS] Telegram bağlantısı silinemedi: {type(exc).__name__}")
     # Hesaplar ve çalışan botlar kalır; sahipsiz (yöneticiye ait) olurlar
-    accounts = _load_accounts()
-    released = 0
-    for account in accounts:
-        if account.get("owner") == user_id:
-            account["owner"] = None
-            released += 1
-    if released:
-        _save_accounts(accounts)
+    async with accounts_write_lock():
+        try:
+            accounts = await load_accounts_for_write()
+        except UnreadableFile as exc:
+            safe_log(f"❌ [USERS] accounts.json okunamadı ({exc}), hesap sahipleri değiştirilmedi")
+            raise HTTPException(status_code=500, detail="accounts.json is not readable; account owners were not changed.") from exc
+        released = 0
+        for account in accounts:
+            if account.get("owner") == user_id:
+                account["owner"] = None
+                released += 1
+        if released:
+            _save_accounts(accounts)
     return {"status": "deleted", "user_id": user_id, "released_accounts": released}

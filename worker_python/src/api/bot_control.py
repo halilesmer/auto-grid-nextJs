@@ -14,9 +14,8 @@ from src.utils.mt5_connection import (
     shutdown_mt5,
 )
 from src.utils.mt5_helpers import (
-    build_detailed_symbols,
-    _read_cache_file,
-    _write_cache_file,
+    read_account_symbols,
+    store_cached_symbols,
 )
 from src.utils.bot_manager import (
     find_bot_processes,
@@ -228,13 +227,17 @@ async def _start_bot(account_id: str):
             _log_step(account_id, f"[START] Telefondan verilen STOP kaydedilemedi: {exc}", type="error")
             raise HTTPException(status_code=500, detail="The stop from the phone could not be saved. Try again.")
 
+    if already_running:
+        # Sağlıklı botun terminal oturumuna dokunulmaz: login oturumu yeniden kurar (1227-A3.54)
+        _log_step(account_id, "[START] Bot süreci zaten çalışıyor, yeni süreç açılmadı.")
+        return {"status": "success", "message": f"MT5 Connected, bot already running for {account_id}"}
+
     # 0. Önceki çalışmadan kalan metrikleri (eski startup_error / mt5_connected)
     #    sil; aksi halde arayüz bağlantı sürerken bayat hatayı gösterir.
-    if not already_running:
-        try:
-            os.remove(get_metrics_path(account_id))
-        except OSError:
-            pass
+    try:
+        os.remove(get_metrics_path(account_id))
+    except OSError:
+        pass
 
     # 1. MT5'e Bağlan
     _log_step(
@@ -242,8 +245,11 @@ async def _start_bot(account_id: str):
         f"[START] MT5'e bağlanılıyor (sunucu: {account_config.get('server')}, "
         f"login: {account_config.get('login')}, zaman aşımı 120 sn)...",
     )
-    ok, is_timeout, detail = await asyncio.to_thread(
-        connect_to_mt5_with_timeout, account_config, 120
+    # 1. + 2. Bağlan ve SUBPROCESS BAŞLAMADAN ÖNCE sembolleri broker_symbols.json'a yaz
+    ok, is_timeout, detail, detailed_symbols = await asyncio.to_thread(
+        read_account_symbols, connect_to_mt5_with_timeout, get_mt5_symbols,
+        shutdown_mt5,  # FastAPI bağlantısını kapat ki alt süreç MT5'i sorunsuz kilitleyebilsin
+        account_config, 120,
     )
     if not ok:
         _log_step(
@@ -252,33 +258,17 @@ async def _start_bot(account_id: str):
             type="error",
         )
         raise HTTPException(status_code=500, detail=f"MT5 Connection Failed: {detail}")
-    _log_step(account_id, "[START] MT5 bağlantısı BAŞARILI. Semboller alınıyor...")
+    _log_step(account_id, "[START] MT5 bağlantısı BAŞARILI.")
 
-    # 2. SUBPROCESS BAŞLAMADAN ÖNCE: Sembolleri çek ve broker_symbols.json dosyasını OLUŞTUR!
-    try:
-        symbols_temp = await asyncio.to_thread(get_mt5_symbols)
-        detailed_symbols = build_detailed_symbols(symbols_temp)
-        if detailed_symbols:
-            cache_data = _read_cache_file()
-            cache_data[account_id] = {s["name"]: s for s in detailed_symbols}
-            _write_cache_file(cache_data)
-            _log_step(account_id, f"[START] {len(detailed_symbols)} sembol önbelleğe alındı.")
-        else:
-            _log_step(account_id, "[START] MT5'ten sembol alınamadı (Market Watch boş?).", type="warning")
-    except Exception as exc:
-        _log_step(account_id, f"[START] Sembol önbelleği oluşturulamadı: {exc}", type="warning")
-    finally:
-        # FastAPI bağlantısını kapat ki alt süreç MT5'i sorunsuz kilitleyebilsin
-        await asyncio.to_thread(shutdown_mt5)
+    if detailed_symbols:
+        store_cached_symbols(account_id, detailed_symbols)
+        _log_step(account_id, f"[START] {len(detailed_symbols)} sembol önbelleğe alındı.")
+    elif detailed_symbols is None:
+        _log_step(account_id, f"[START] Sembol önbelleği oluşturulamadı: {detail}", type="warning")
+    else:
+        _log_step(account_id, "[START] MT5'ten sembol alınamadı (Market Watch boş?).", type="warning")
 
     # 3. Alt süreci başlat
-    if already_running:
-        _log_step(account_id, "[START] Bot süreci zaten çalışıyor, yeni süreç açılmadı.")
-        return {
-            "status": "success",
-            "message": f"MT5 Connected, bot already running for {account_id}",
-        }
-
     if manual_start and not is_bot_running(account_id):
         # Kullanıcı duran botu başlattı: bölge duraklamaları ve telefon STOP'u sıfırlanır (1227-A3.1).
         # Diğer bütün başlatmalar (güncelleme, bekçi, worker/VPS açılışı) onları korur.
@@ -295,7 +285,7 @@ async def _start_bot(account_id: str):
 
     pid = None
     try:
-        with open(get_pid_path(account_id), "r") as f:
+        with open(get_pid_path(account_id), "r", encoding="utf-8") as f:
             pid = f.read().strip()
     except OSError:
         pass

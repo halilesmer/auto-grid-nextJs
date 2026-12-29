@@ -1,12 +1,12 @@
 /**
  * Welche Zone ist aktiv, hat der Kurs sie verlassen?
  * Quelle: worker_python/src/core/grid_zone_selector.py (is_zone_exited, zone_symbol_of,
- * zone_contains_price, detect_zone_entry).
+ * exit_follows_entry, zone_contains_price, detect_zone_entry).
  */
 import { getCurrentMarketPrice, pyFloat, toTimeframe, zget } from './helpers';
 import { pyRound } from './pyRound';
 import type { EngineState } from './state';
-import type { Broker, ZoneDict } from './types';
+import type { Broker, Position, ZoneDict } from './types';
 
 export function zoneSymbolOf(zone: ZoneDict): string {
   return String(zget(zone, 'symbol', '')).toUpperCase().trim();
@@ -28,6 +28,19 @@ function inRange(zone: ZoneDict, price: number): boolean {
 export function isZoneExited(broker: Broker, zone: ZoneDict, currentAvgPrice: number, symbol: string): boolean {
   if (zget(zone, 'exit_condition', 'Anlık Fiyat') === 'Anlık Fiyat') return !inRange(zone, currentAvgPrice);
   return !inRange(zone, closedCandleClose(broker, zone, symbol, currentAvgPrice));
+}
+
+/**
+ * Ist ein Kurs außerhalb der Zone ein Ausstieg (1227-A3.5)? Nur wenn der Kurs schon in der Zone war oder sie eine
+ * offene Position hat; sonst liegt die Zone vor dem Kurs und wartet auf ihn. „Mum Kapanışı“: eine Kerze, die vor
+ * dem Öffnen der Position schloss, ist kein Ausstieg. Ohne Öffnungszeit (Paritätsmodus) zählt die Position.
+ */
+export function exitFollowsEntry(broker: Broker, zone: ZoneDict, symbol: string, priceEntered: boolean, zonePositions: readonly Position[]): boolean {
+  if (priceEntered) return true;
+  if (zonePositions.length === 0 || zget(zone, 'exit_condition', 'Anlık Fiyat') === 'Anlık Fiyat') return zonePositions.length > 0;
+  const running = broker.copyRatesFromPos(symbol, toTimeframe(zget(zone, 'exit_timeframe', 'M15')), 0, 1);
+  if (!running || running.length === 0) return true;
+  return zonePositions.some((p) => Math.trunc((p.time_msc ?? 0) / 1000) < running[0].time);
 }
 
 /** Liegt der Kurs der Zone (Mittelkurs bzw. Schlusskurs der Ausstiegskerze) in ihrem Bereich? Ohne Tick: false */

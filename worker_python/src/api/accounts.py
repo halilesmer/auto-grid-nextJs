@@ -7,7 +7,14 @@ from src.api.access import account_access
 from src.api.auth import Principal, get_principal
 from src.api.models import AccountModel
 from src.api.errors import DuplicateAccountProblem
-from src.api.helpers import _load_accounts, _public_account, _save_accounts, canonical_login
+from src.api.helpers import (
+    _load_accounts,
+    _public_account,
+    _save_accounts,
+    accounts_write_lock,
+    canonical_login,
+    load_accounts_for_write,
+)
 from src.api.system import find_mt5_terminals
 from src.utils import account_data, account_media, market_db
 from src.utils.bot_manager import is_bot_running
@@ -165,17 +172,18 @@ async def create_account(account: AccountModel, principal: Principal = Depends(g
     try:
         if not _has_password(account):
             raise HTTPException(status_code=422, detail="Password is required")
-        accounts = _load_accounts()
-        _check_mt5_path(principal, account.mt5_path, accounts)
-        existing = _conflict(accounts, account)
-        if existing:
-            raise _duplicate_error(principal, account, existing)
-        record = account.model_dump()
-        record["owner"] = _admin_owner(account.owner) if principal.is_admin else principal.user_id
-        accounts.append(record)
-        await _claim_id(str(record["id"]), record["owner"])
-        _save_accounts(accounts)
-        return {"status": "created", "account": _public_account(accounts[-1])}
+        async with accounts_write_lock():
+            accounts = await load_accounts_for_write()
+            _check_mt5_path(principal, account.mt5_path, accounts)
+            existing = _conflict(accounts, account)
+            if existing:
+                raise _duplicate_error(principal, account, existing)
+            record = account.model_dump()
+            record["owner"] = _admin_owner(account.owner) if principal.is_admin else principal.user_id
+            accounts.append(record)
+            await _claim_id(str(record["id"]), record["owner"])
+            _save_accounts(accounts)
+            return {"status": "created", "account": _public_account(accounts[-1])}
     except HTTPException:
         raise
     except Exception as exc:
@@ -191,42 +199,43 @@ async def update_account(
     account_id: str, account: AccountModel, principal: Principal = Depends(get_principal)
 ):
     try:
-        accounts = _load_accounts()
-        idx = next(
-            (i for i, a in enumerate(accounts) if str(a.get("id")) == str(account_id)),
-            None,
-        )
-        if idx is None:
-            raise HTTPException(
-                status_code=404, detail=f"Account '{account_id}' not found"
+        async with accounts_write_lock():
+            accounts = await load_accounts_for_write()
+            idx = next(
+                (i for i, a in enumerate(accounts) if str(a.get("id")) == str(account_id)),
+                None,
             )
-        _ensure_bot_stopped(account_id)
-        _check_mt5_path(principal, account.mt5_path, accounts, accounts[idx].get("mt5_path") or "", skip=idx)
-        existing = _conflict(accounts, account, skip=idx)
-        if existing:
-            raise _duplicate_error(principal, account, existing)
-        updated = account.model_dump()
-        # Sahip güncellemede kaybolmasın (model_dump ile tüm kayıt değişiyor); yalnızca
-        # yönetici, ve yalnızca alanı gönderdiyse değiştirir
-        if principal.is_admin and "owner" in account.model_fields_set:
-            updated["owner"] = _admin_owner(account.owner)
-        else:
-            updated["owner"] = accounts[idx].get("owner")
-        # Şifre API'den hiç dönmediği için form onu boş gönderir: boş/eksik = değişmedi
-        if not _has_password(account):
-            stored = accounts[idx].get("password")
-            if not stored:
-                raise HTTPException(status_code=422, detail="Password is required")
-            updated["password"] = stored
-        if str(updated.get("id")) != str(account_id):
-            # Umbenennen: das Archiv der alten Kennung bleibt dem alten Besitzer, die neue Kennung erbt kein fremdes
-            await _note_archive_owner(str(account_id), accounts[idx].get("owner"))
-            await _claim_id(str(updated["id"]), updated.get("owner"))
-        elif updated.get("owner") != accounts[idx].get("owner"):
-            await _claim_media(str(updated["id"]), updated.get("owner"))  # Besitzerwechsel: Medien des alten Besitzers weg
-        accounts[idx] = updated
-        _save_accounts(accounts)
-        return {"status": "updated", "account": _public_account(accounts[idx])}
+            if idx is None:
+                raise HTTPException(
+                    status_code=404, detail=f"Account '{account_id}' not found"
+                )
+            _ensure_bot_stopped(account_id)
+            _check_mt5_path(principal, account.mt5_path, accounts, accounts[idx].get("mt5_path") or "", skip=idx)
+            existing = _conflict(accounts, account, skip=idx)
+            if existing:
+                raise _duplicate_error(principal, account, existing)
+            updated = account.model_dump()
+            # Sahip güncellemede kaybolmasın (model_dump ile tüm kayıt değişiyor); yalnızca
+            # yönetici, ve yalnızca alanı gönderdiyse değiştirir
+            if principal.is_admin and "owner" in account.model_fields_set:
+                updated["owner"] = _admin_owner(account.owner)
+            else:
+                updated["owner"] = accounts[idx].get("owner")
+            # Şifre API'den hiç dönmediği için form onu boş gönderir: boş/eksik = değişmedi
+            if not _has_password(account):
+                stored = accounts[idx].get("password")
+                if not stored:
+                    raise HTTPException(status_code=422, detail="Password is required")
+                updated["password"] = stored
+            if str(updated.get("id")) != str(account_id):
+                # Umbenennen: das Archiv der alten Kennung bleibt dem alten Besitzer, die neue Kennung erbt kein fremdes
+                await _note_archive_owner(str(account_id), accounts[idx].get("owner"))
+                await _claim_id(str(updated["id"]), updated.get("owner"))
+            elif updated.get("owner") != accounts[idx].get("owner"):
+                await _claim_media(str(updated["id"]), updated.get("owner"))  # Besitzerwechsel: Medien des alten Besitzers weg
+            accounts[idx] = updated
+            _save_accounts(accounts)
+            return {"status": "updated", "account": _public_account(accounts[idx])}
     except HTTPException:
         raise
     except Exception as exc:
@@ -236,19 +245,20 @@ async def update_account(
 @router.delete("/accounts/{account_id}", dependencies=[Depends(account_access)])
 async def delete_account(account_id: str):
     try:
-        _ensure_bot_stopped(account_id)
-        accounts = _load_accounts()
-        filtered = [a for a in accounts if str(a.get("id")) != str(account_id)]
-        if len(filtered) == len(accounts):
-            raise HTTPException(
-                status_code=404, detail=f"Account '{account_id}' not found"
-            )
-        owner = next((a.get("owner") for a in accounts if str(a.get("id")) == str(account_id)), None)
-        await _note_archive_owner(str(account_id), owner)
-        _save_accounts(filtered)
-        # 1107-A6.3: Nur der Kontoeintrag verschwindet. Deal-Archiv, Berichte, CSV-Importe und Favoriten
-        # bleiben; legt derselbe Besitzer die Kennung wieder an, ist alles wieder da (andere Besitzer: _claim_id).
-        return {"status": "deleted", "account_id": account_id}
+        async with accounts_write_lock():
+            _ensure_bot_stopped(account_id)
+            accounts = await load_accounts_for_write()
+            filtered = [a for a in accounts if str(a.get("id")) != str(account_id)]
+            if len(filtered) == len(accounts):
+                raise HTTPException(
+                    status_code=404, detail=f"Account '{account_id}' not found"
+                )
+            owner = next((a.get("owner") for a in accounts if str(a.get("id")) == str(account_id)), None)
+            await _note_archive_owner(str(account_id), owner)
+            _save_accounts(filtered)
+            # 1107-A6.3: Nur der Kontoeintrag verschwindet. Deal-Archiv, Berichte, CSV-Importe und Favoriten
+            # bleiben; legt derselbe Besitzer die Kennung wieder an, ist alles wieder da (andere Besitzer: _claim_id).
+            return {"status": "deleted", "account_id": account_id}
     except HTTPException:
         raise
     except Exception as exc:

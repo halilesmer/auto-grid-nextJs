@@ -138,6 +138,10 @@ def scenarios() -> dict[str, dict]:
     add("exit_clear_pending", "Kurs verlässt die Zone nach oben: Pending Orders löschen, AUTO_CLEAR",
         [make_zone(id="z1", order_type="BUY", min_price=96.0, max_price=97.5, clear_on_exit=True)],
         walk([97.0, 96.7, 97.8, 97.3], seed=11))
+    add("exit_start_outside_waits", "Start über der Zone mit clear_on_exit: die Zone wartet mit ihren Orders auf den "
+        "Kurs; erst der Austritt nach dem Eintritt räumt auf (1227-A3.5)",
+        [make_zone(id="z1", order_type="BUY", min_price=96.5, max_price=97.5, clear_on_exit=True)],
+        walk([97.9, 96.8, 97.9, 97.1], seed=30))
     add("exit_clear_all_sell_side", "Ausstieg nach unten, alles schließen, nur SELL-Ausgang zählt",
         [make_zone(id="z1", order_type="BOTH", min_price=96.5, max_price=98.0, clear_on_exit=True,
                    clear_scope="Tüm İşlemler", clear_exit_side="SELL (Aşağı)")],

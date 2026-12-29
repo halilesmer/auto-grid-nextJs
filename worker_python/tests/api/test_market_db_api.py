@@ -31,6 +31,7 @@ DEALS_URL = f"/api/history/{TEST_ACCOUNT_ID}/deals"
 @pytest.fixture(autouse=True)
 def fresh_entry_lookups(monkeypatch):
     monkeypatch.setattr(market_sync, "_entry_lookups_done", {})
+    monkeypatch.setattr(market_sync, "_empty_deal_answers", {})
     monkeypatch.setattr(market_sync, "_tail_cache", {})
 
 
@@ -978,3 +979,227 @@ def test_migration_loescht_bestaetigte_pausen_ausser_csv(client, broker):
             "SELECT source, state FROM rate_coverage WHERE from_t = ?", (SAT,)))
         assert conn.execute("PRAGMA user_version").fetchone()[0] == market_db.SCHEMA_VERSION >= 12
     assert rows == [("csv:" + "a" * 32, "gap_confirmed"), ("srv", "complete")]
+
+
+# --------------------------------------------------------------------------- Denetim 1227-A3, veri katmanı
+def _fake_deals(n, t0):
+    return [dict({c: None for c in market_db.DEAL_COLUMNS}, ticket=i + 1, position_id=i + 1, time=t0 + i,
+                 time_msc=(t0 + i) * 1000, type=0, entry=0, magic=1, symbol="X", volume=.01, price=1.0, profit=0)
+            for i in range(n)]
+
+
+@pytest.mark.feature("ANA-04")
+def test_unclosed_candle_not_stored(client, broker):
+    # Bulgu 20: die neueste Kerze wird nach dem Bereich gelesen; dazwischen beginnt eine neue
+    M1 = broker.TIMEFRAME_M1
+    half = dict(_bars(LIVE, LIVE + 60)[0], close=1.1)
+    broker.set_rates(SYMBOL, M1, _bars(MON, LIVE) + [half])
+    orig, done = broker.copy_rates_from_pos, []
+
+    def from_pos(*a):
+        if not done:
+            done.append(1)
+            broker.set_rates(SYMBOL, M1, _bars(MON, LIVE) + [dict(half, close=1.9)] + _bars(LIVE + 60, LIVE + 120))
+        return orig(*a)
+
+    broker.copy_rates_from_pos = from_pos
+    get_rates(client, MON, LIVE + 60)
+    market_sync._tail_cache.clear()
+    r = get_rates(client, MON, LIVE + 60)
+    assert dict(zip(r["t"], r["c"])).get(LIVE) == 1.9
+
+
+@pytest.mark.feature("ANA-04")
+def test_candle_that_closes_during_the_range_read_is_not_stored_half(client, broker):
+    # Wie MT5: Position 0 ist die laufende Kerze und steht auch im Bereich. Sie schließt direkt nach dem Bereichsabruf.
+    half = dict(_bars(LIVE, LIVE + 60)[0], close=1.1)
+    full = dict(half, close=1.9)
+    closed = []
+
+    def copy_rates_range(symbol, timeframe, date_from, date_to):
+        bars = _bars(MON, LIVE) + [full if closed else half] + (_bars(LIVE + 60, LIVE + 120) if closed else [])
+        found = [b for b in bars if date_from <= b["time"] <= date_to]
+        closed.append(1)
+        return found
+
+    broker.copy_rates_range = copy_rates_range
+    broker.copy_rates_from_pos = lambda *a: _bars(LIVE + 60, LIVE + 120) if closed else [half]
+    get_rates(client, MON, LIVE + 60)
+    with market_db.reading() as conn:
+        row = conn.execute("SELECT c FROM rates WHERE t_mt5=?", (LIVE,)).fetchone()
+    assert row is None or row[0] == 1.9  # nie halb gespeichert
+    market_sync._tail_cache.clear()
+    r = get_rates(client, MON, LIVE + 60)
+    assert dict(zip(r["t"], r["c"])).get(LIVE) == 1.9
+
+
+@pytest.mark.feature("ANA-07")
+@pytest.mark.parametrize("n", [32_000, 33_000, 70_000])
+def test_many_positions(client, broker, n):
+    market_db.store_deals("1001", _fake_deals(n, 1000), [])
+    assert len(market_db.read_deals("1001", 0, 10**6)) == n
+
+
+@pytest.mark.feature("ANA-07")
+def test_many_positions_keep_the_earlier_entries_in_time_order(client, broker):
+    entries = _fake_deals(33_000, 1000)
+    exits = [dict(d, ticket=100_000 + i, time=10**6 + i, time_msc=(10**6 + i) * 1000, entry=1)
+             for i, d in enumerate(entries)]
+    market_db.store_deals("1001", entries + exits, [])
+    got = market_db.read_deals("1001", 10**6, 2 * 10**6)
+    assert [d["ticket"] for d in got] == [d["ticket"] for d in entries + exits]
+
+
+def _one_deal_later(broker, at):
+    from types import SimpleNamespace
+    deal = SimpleNamespace(**dict(_fake_deals(1, at)[0], order=1, commission=0, swap=0, fee=0, comment="", reason=0))
+    calls = []
+
+    def history_deals_get(*a, **k):
+        calls.append(a)
+        return () if len(calls) <= 1 or not a else (deal,)
+
+    broker.history_deals_get = history_deals_get
+    return calls
+
+
+@pytest.mark.feature("ANA-07")
+def test_empty_deals_not_synced(client, broker):
+    old = int(time.time()) - 90 * 86400
+    _one_deal_later(broker, old)
+    p = {"from": old - 86400, "to": old + 86400}
+    client.get(DEALS_URL, params=p)
+    assert len(client.get(DEALS_URL, params=p).json()["deals"]) == 1
+
+
+@pytest.mark.feature("ANA-07")
+def test_two_empty_answers_ten_minutes_apart_mark_the_range_as_synced(client, broker, monkeypatch):
+    old = int(time.time()) - 90 * 86400
+    calls = []
+
+    def history_deals_get(*a, **k):
+        calls.append(a)
+        return ()
+
+    broker.history_deals_get = history_deals_get
+    clock = [1000.0]
+    monkeypatch.setattr(market_sync, "_empty_clock", lambda: clock[0], raising=False)
+    p = {"from": old - 86400, "to": old + 86400}
+    client.get(DEALS_URL, params=p)
+    clock[0] += 599
+    client.get(DEALS_URL, params=p)
+    assert len(calls) == 2  # zu früh: weiter offen
+    clock[0] += 1
+    client.get(DEALS_URL, params=p)
+    assert len(calls) == 3
+    client.get(DEALS_URL, params=p)
+    assert len(calls) == 3  # bestätigt leer: nicht mehr gefragt
+
+
+@pytest.mark.feature("ANA-07")
+def test_failed_entry_lookup_is_tried_again(client, broker):
+    # Bulgu 60: ein Fehler beim Nachschlagen des Einstiegs ist nicht „MT5 hat keinen Einstieg“
+    now = int(time.time()) + 3 * 3600
+    broker.add_deal(SYMBOL, 1, 1, now - 3 * 86400, volume=0.1, price=2650.0, magic=200001, position_id=4242)
+    broker.add_deal(SYMBOL, 0, 0, now - 40 * 86400, volume=0.1, price=2600.0, magic=200001, position_id=4242)
+    original, lookups = broker.history_deals_get, []
+
+    def history_deals_get(date_from=None, date_to=None, **kw):
+        if "position" in kw:
+            lookups.append(kw["position"])
+            if len(lookups) == 1:
+                broker._last_error = (-10004, "no connection")
+                return None
+            broker._last_error = (1, "Success")
+        return original(date_from, date_to, **kw)
+
+    broker.history_deals_get = history_deals_get
+    a = now - 5 * 86400
+    client.get(DEALS_URL, params={"from": a})
+    body = client.get(DEALS_URL, params={"from": a}).json()
+    assert [d["entry"] for d in body["deals"]] == [0, 1]
+
+
+@pytest.mark.feature("ANA-04")
+def test_failed_backup_no_retry_storm(client, broker, monkeypatch, capsys):
+    attempts, real = [0], os.replace
+
+    def replace(a, b):
+        if "market-" in str(b):
+            attempts[0] += 1
+            raise OSError(28, "disk full")
+        return real(a, b)
+
+    market_db.store_deals("1001", _fake_deals(1, 1000), [])
+    for f in os.listdir(market_db.backups_dir()):
+        os.remove(os.path.join(market_db.backups_dir(), f))
+    monkeypatch.setattr(market_db.os, "replace", replace)
+    clock = [1000.0]
+    monkeypatch.setattr(market_db, "_backup_clock", lambda: clock[0], raising=False)
+    capsys.readouterr()
+    for _ in range(5):
+        with market_db.reading():
+            pass
+    assert attempts[0] == 1
+    assert not [f for f in os.listdir(market_db.backups_dir()) if ".tmp" in f]
+    clock[0] += 3600
+    for _ in range(5):
+        with market_db.reading():
+            pass
+    assert attempts[0] == 2
+    assert capsys.readouterr().out.count("Günlük yedek alınamadı") == 1
+    monkeypatch.setattr(market_db.os, "replace", real)
+    clock[0] += 3600
+    with market_db.reading():
+        pass
+    assert [f for f in os.listdir(market_db.backups_dir()) if f.endswith(".sqlite")]
+
+
+@pytest.mark.feature("ANA-04")
+def test_unavailable_checked_at(client, broker):
+    U = market_db.STATE_UNAVAILABLE
+    market_db.store_rates("s", "X", 1, [], [(0, 6000, U)], checked_at=1000)
+    market_db.store_rates("s", "X", 1, [], [(5400, 6000, U)], checked_at=100_000)
+    got = [(c["from_t"], c["to_t"], c["checked_at"]) for c in market_db.rate_coverage("s", "X", 1, 0, 6000)]
+    assert got == [(0, 5400, 1000), (5400, 6000, 100_000)]
+
+
+@pytest.mark.feature("ANA-04")
+def test_complete_neighbours_still_merge(client, broker):
+    C = market_db.STATE_COMPLETE
+    market_db.store_rates("s", "X", 1, [], [(0, 60, C)], checked_at=1000)
+    market_db.store_rates("s", "X", 1, [], [(60, 120, C)], checked_at=2000)
+    assert [(c["from_t"], c["to_t"]) for c in market_db.rate_coverage("s", "X", 1, 0, 200)] == [(0, 120)]
+
+
+def _freelist():
+    conn = sqlite3.connect(market_db.db_path())
+    try:
+        return conn.execute("PRAGMA freelist_count").fetchone()[0]
+    finally:
+        conn.close()
+
+
+@pytest.mark.feature("ANA-04")
+def test_reclaim(client, broker):
+    market_db.store_deals("1001", _fake_deals(30_000, 1000), [])
+    with market_db.writing() as c:
+        c.execute("DELETE FROM deals")
+    before, size = _freelist(), market_db.size_bytes()
+    market_db.reclaim_space()
+    assert _freelist() == 0 and before > 100 and market_db.size_bytes() < size / 2
+
+
+@pytest.mark.feature("ANA-04")
+def test_stale_newest_candle_before_the_read_does_not_drop_the_loaded_history(client, broker):
+    # Terminal lädt beim ersten Zugriff: vor dem Bereichsabruf ist die „neueste“ Kerze alt, danach ist alles da
+    calls = []
+    orig = broker.copy_rates_from_pos
+
+    def from_pos(*a):
+        calls.append(1)
+        return _bars(FRI_20, FRI_20 + 60) if len(calls) == 1 else orig(*a)
+
+    broker.copy_rates_from_pos = from_pos
+    body = get_rates(client, MON, MON + 3600)
+    assert body["t"] == list(range(MON, MON + 3600, 60)) and body["missing"] == []

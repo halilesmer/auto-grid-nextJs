@@ -106,7 +106,7 @@ def test_pausiertes_setup_stoppt_nur_sich_selbst(fake_mt5):
 def test_austritt_eines_setups_raeumt_nur_seine_orders(fake_mt5, ui_state_file):
     m = fake_mt5
     zones = [
-        make_zone(min_price=90, max_price=97, clear_on_exit=True, clear_scope="Sadece Bekleyen Emirler"),
+        make_zone(min_price=90, max_price=97.2, clear_on_exit=True, clear_scope="Sadece Bekleyen Emirler"),
         make_zone(min_price=90, max_price=120),
     ]
     engine = EngineHarness(m, zones)

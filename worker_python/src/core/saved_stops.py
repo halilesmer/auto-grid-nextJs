@@ -1,4 +1,4 @@
-"""Motorun kalıcı durdurmaları: telefondan STOP (ENG-13) ve bekleyen çıkış kapatmaları (ENG-10).
+"""Motorun kalıcı durdurmaları: telefondan STOP (ENG-13), bekleyen çıkış kapatmaları ve girilen bölgeler (ENG-10).
 
 Dosya biçimi ve sıfırlama kuralı: src/utils/bot_stops.py. `state.saved_stops` diskteki içeriktir; yalnız değişince yazılır.
 """
@@ -22,6 +22,8 @@ def restore_saved_stops():
     state.exit_close_pending.update(
         {int(magic): (target, clock.monotonic()) for magic, target in state.saved_stops["exit_close"].items()}
     )
+    state.entered_zones.clear()
+    state.entered_zones.update({int(magic): symbol for magic, symbol in state.saved_stops["entered"].items()})
     if error:
         log_message(
             f"🛑 Kayıtlı durdurma okunamadı ({error}). Güvenlik için bot durdurulmuş sayılıyor; "
@@ -53,6 +55,7 @@ def save_remote_stop(stopped: bool) -> bool:
     return _save({**state.saved_stops, "remote_stop": stopped})
 
 
-def save_exit_closes() -> bool:
+def save_zone_exits() -> bool:
     pending = {str(magic): target for magic, (target, _retry_at) in state.exit_close_pending.items()}
-    return _save({**state.saved_stops, "exit_close": pending})
+    entered = {str(magic): symbol for magic, symbol in state.entered_zones.items()}
+    return _save({**state.saved_stops, "exit_close": pending, "entered": entered})
