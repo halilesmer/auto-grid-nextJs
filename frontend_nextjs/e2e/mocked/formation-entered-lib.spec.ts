@@ -71,6 +71,8 @@ test('Kopie des Handels: mit Kerzen nur bis zum Beginn der Lücke, ohne Kerzen o
   expect(recordOfHit(h, SYMBOL)?.status).toBe('tp1');
   Object.assign(h.candidate.trade!.status!, { gapAfterEntry: true });
   expect(recordOfHit(h, SYMBOL)).toMatchObject({ status: 'open', big_open: false, end_time: null, checked_to: E + H4 });
+  // die Kerzen des Charts nennen Bereiche ohne geprüfte Kurse (`clean_missing`) nicht, die Suche schon: ihr Hinweis gilt auch mit Kerzen
+  expect(recordOfHit(h, SYMBOL, { bars, missing: [] })).toMatchObject({ status: 'open', end_time: null, checked_to: E + H4 });
 });
 
 test('Suche: `runScan` nennt am Stand eines Treffers die fehlenden Kerzen nach dem Einstieg, sonst nichts', { tag: '@FRM-77' }, () => {

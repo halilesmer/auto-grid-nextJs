@@ -93,7 +93,7 @@ export interface Candles {
 
 /**
  * Kopie des Handels für das Kennzeichen (Felder wie `HistoryTradeModel`). Mit `candles` (Kerzen der Zeiteinheit) rechnet `recheckLive` den Stand nach (auch das Wiedereinstiegs-Fenster);
- * ohne Kerzen kommt der Stand aus dem Treffer, außer er geht über fehlende Kerzen (`gapAfterEntry`). `null`, wenn der Treffer keinen eingegangenen Handel mit Eingaben hat.
+ * ohne Kerzen kommt der Stand aus dem Treffer. Nennt die Suche fehlende Kerzen nach dem Einstieg (`gapAfterEntry`), beginnt die Kopie offen. `null`, wenn der Treffer keinen eingegangenen Handel mit Eingaben hat.
  */
 export function recordOfHit(hit: ScanHit, symbol: string, candles?: Candles): HistoryRecord | null {
   const status = hit.candidate.trade?.status;
@@ -102,14 +102,15 @@ export function recordOfHit(hit: ScanHit, symbol: string, candles?: Candles): Hi
   const validAt = status.entryTime + TIMEFRAME_SEC[hit.tf];
   const key = `${hit.candidate.side}|${status.entryTime}|${hit.candidate.trade!.entry}`;
   const base = baseRecordOf({ form: hit.form, tf: hit.tf, key, points: '', verdict: hit.candidate.verdict, candidate: hit.candidate, run, entryTime: status.entryTime, validAt }, symbol);
+  // Die Suche kennt fehlende Kerzen nach dem Einstieg: die Kopie beginnt offen, der Abgleich rechnet sie nach. Auch mit Kerzen: die des Charts nennen Bereiche ohne geprüfte
+  // Kurse (`clean_missing`) nicht
+  if (status.gapAfterEntry) return base;
   // Die letzte Kerze gilt hier als laufend (FRM-86): ein Schluss jenseits des Stops beendet das Kennzeichen nicht vorschnell; der Abgleich (`useEnteredTradesSync`) kennt die Uhr und holt es nach
   // Fehlen Kerzen nach dem Einstieg, zählt nur, was davor liegt (`barsBeforeGap`): der Worker nimmt Stände nur vorwärts an, ein falscher Stand bliebe
   const bars = candles ? barsBeforeGap(candles.bars, candles.missing, status.entryTime) : [];
   // Uhr = letzte Kerze der ganzen Reihe: liegt sie hinter der Lücke, ist die letzte Kerze davor sicher geschlossen
   const rechecked = bars.length > 0 ? recheckLive(base, bars, candles!.bars[candles!.bars.length - 1].time) : null;
   if (rechecked) return rechecked;
-  // Die Suche hat den Stand über eine Lücke gerechnet: die Kopie beginnt offen, der Abgleich rechnet sie nach
-  if (status.gapAfterEntry) return base;
   const fromHit = { ...base, ...rateOf(status, run.big !== undefined), checked_to: validAt };
   // Ein Treffer ohne Kerzen kennt das Wiedereinstiegs-Fenster nicht: nach TP2 gilt der Handel dann als noch offen (bleibt vorsichtig, der nächste Abgleich korrigiert)
   return fromHit.status === 'tp12' && hit.form === 'ABCD' ? { ...fromHit, reentry_open: true, end_time: null } : fromHit;
