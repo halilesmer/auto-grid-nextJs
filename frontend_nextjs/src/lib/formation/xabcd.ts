@@ -954,10 +954,23 @@ export function sig38Blocks(
 }
 
 /**
+ * Umgebung mit Zonen zum Schluss der Kerze `k` (1227-A3.17). `env.t` kann nach dem Schluss der letzten Kerze liegen (die Suche läuft auch in der offenen Kerze): dann kennt
+ * `env` schon tiefere Kerzen und Zonen von danach, und die gehören nicht zu `k`. Nur genau zum Schluss ist es dieselbe Umgebung. Ohne `ctx` gilt `env` für
+ * die letzte Kerze, für frühere gibt es dann keine (null).
+ */
+export function envAtClose(env: Env, tf: ContextTimeframe, k: number): Env | null {
+  const { bars } = env.views.get(tf)!;
+  const close = bars[k].time + TIMEFRAME_SEC[tf];
+  if (env.t !== close && env.ctx) return buildEnv(env.ctx, close, tf);
+  if (k !== bars.length - 1) return null;
+  return env.withZones ? env.withZones() : env;
+}
+
+/**
  * SIG-38 für Gartley und Bat (1216-A14.1.2): entschieden wird an der Berührung, mit allem, was zum Schluss der Berührungskerze bekannt war: die volumenstarke Kerze davor
  * und die Zonen-Ausnahme. Spätere Kerzen ändern das nicht (kausal): ein gesperrter Einstieg wartet weiter auf die Umkehrkerze, ein eingegangener Handel verschwindet nicht,
- * auch wenn D weiterläuft und die Zone dann nicht mehr am D liegt. Zum Schluss der Berührungskerze ist `env` die Umgebung dieses Schlusses; später die Umgebung der Berührung
- * (`buildEnv`), D und Preis sind dann die der Berührung (`touchEnd`).
+ * auch wenn D weiterläuft und die Zone dann nicht mehr am D liegt. Die Umgebung ist immer die zum Schluss der Berührungskerze (`envAtClose`), D und Preis sind die der
+ * Berührung (`touchEnd`).
  */
 export function sig38VetoAtTouch(
   env: Env,
@@ -969,11 +982,7 @@ export function sig38VetoAtTouch(
   if (touch === null) return false;
   const view = env.views.get(tf)!;
   return sig38Blocks(view, s.es, touch.idx, abcdState, () => {
-    const atLast = touch.idx === view.bars.length - 1;
-    let at: typeof env | null = null;
-    if (atLast) at = env;
-    else if (env.ctx) at = buildEnv(env.ctx, view.bars[touch.idx].time + TIMEFRAME_SEC[tf], tf);
-    const full = at && (at.withZones ? at.withZones() : at);
+    const full = envAtClose(env, tf, touch.idx);
     if (!full) return 'unmet';
     const atTouch = { ...s, d: { ...s.d!, idx: touch.idx, price: touch.touchEnd } };
     return zonesNear(full, tf, atTouch, touch.touchEnd, 0, true).length > 0 ? 'met' : 'unmet';

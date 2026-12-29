@@ -133,7 +133,7 @@ type CursorLike = { symbol: string; form: string; rule_version: number; scanned_
 
 /**
  * Bir ürünün tarama planı (1206-A2.1): imleci olmayan ya da kural sürümü eskimiş formasyonlar (`stale`), güncel imleçlerin en eskisi (`freshTo`, güncel yoksa null)
- * ve taramanın başlayacağı an (`from`): eskimiş formasyon varsa `now − 10 gün`, yoksa `freshTo`. Böylece hiçbir formasyonun imleci aradan atlanmaz (worker boşlukta 409 verir).
+ * ve taramanın başlayacağı an (`from`): eskimiş formasyon varsa `now − 10 gün` (güncel bir imleç daha eskiyse o), yoksa `freshTo`. Böylece hiçbir formasyonun imleci aradan atlanmaz (worker boşlukta 409 verir).
  */
 export interface ScanPlan {
   from: number;
@@ -150,7 +150,9 @@ export function scanPlan(cursors: readonly CursorLike[], symbol: string, forms: 
     if (c && c.rule_version >= RULE_VERSION[form]) freshTo = freshTo === null ? c.scanned_to : Math.min(freshTo, c.scanned_to);
     else stale.push(form);
   }
-  return { from: stale.length > 0 || freshTo === null ? fallback : freshTo, stale, freshTo };
+  const oldest = stale.length > 0 ? fallback : Infinity;
+  const from = freshTo === null ? fallback : Math.min(oldest, freshTo);
+  return { from, stale, freshTo };
 }
 
 /**

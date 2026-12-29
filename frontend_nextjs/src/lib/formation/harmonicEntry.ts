@@ -12,14 +12,14 @@ import { TIMEFRAME_SEC } from '../analysis/candles';
 import type { FormationContext } from './context';
 import { outward, wickEnd } from './frz';
 import { ABCD_PARAMS, type CandleTimeframe, type ContextTimeframe, type HARMONIC_PARAMS } from './params';
-import { buildEnv, lowerTfOf, touches, type Env } from './reasons';
+import { lowerTfOf, touches, type Env } from './reasons';
 import { reversalAt, strongEngulfs } from './reversal';
 import { rsiExtreme } from './sig';
 import { emergencyStopOf, entryGate, fibPrice, targetEnd } from './trade';
 import { tradeStatusOf } from './tradeStatus';
 import { harmonicFreeze, harmonicStop, harmonicTrade, type FibRun, type HarmonicFreeze, type TradeInput, withTrade } from './tradeApply';
 import { TRADE_RULES, type Candidate, type CheckState, type FormationBar, type Side } from './types';
-import { NORISK_WAIT, SIG38_NO_TRADE, SIG38_WAIT, SPREAD_WAIT, sig38Blocks, type XabcdShape } from './xabcd';
+import { NORISK_WAIT, SIG38_NO_TRADE, SIG38_WAIT, SPREAD_WAIT, envAtClose, sig38Blocks, type XabcdShape } from './xabcd';
 
 export interface HarmonicEntry {
   /** Handelsblock; null: die Umkehrkerze steht, aber das Ziel liegt schon hinter ihrem Schluss (wie AB=CD, Entscheidung 4): kein Handelsblock */
@@ -45,22 +45,18 @@ interface Turn {
   d: { idx: number; price: number };
 }
 
-/** Umgebung der letzten Kerze mit Zonen (frühere Schlüsse der Suche rechnen ohne) */
-const zonesOfLast = (env: Env): Env | null => (env.withZones ? env.withZones() : env);
-
 /** Ergebnis der Zonen-Prüfung je Kontext: hängt nur an Kerzen bis zu ihrem Schluss */
 const zoneStore = new WeakMap<FormationContext, Map<string, boolean>>();
 
-/** Umkehrkerze an einer Zone zum Schluss der Kerze `k` (`reversalAt` in der Umgebung dieses Schlusses) */
+/** Umkehrkerze an einer Zone zum Schluss der Kerze `k` (`reversalAt` in der Umgebung dieses Schlusses, `envAtClose`: nie mit Kerzen aus der offenen Kerze danach, 1227-A3.17) */
 function atZone(env: Env, tf: ContextTimeframe, side: Side, k: number, d: { idx: number; price: number }, scans: readonly CandleTimeframe[]): boolean {
   const { bars } = env.views.get(tf)!;
-  const live = k === bars.length - 1;
   let store = env.ctx && zoneStore.get(env.ctx);
   if (env.ctx && !store) zoneStore.set(env.ctx, (store = new Map()));
   const key = `${tf}|${bars[k].time}|${side}|${bars[d.idx].time}|${d.price}|${scans.join()}`;
   let hit = store?.get(key);
   if (hit === undefined) {
-    const zones = live ? zonesOfLast(env) : buildEnv(env.ctx!, bars[k].time + TIMEFRAME_SEC[tf], tf);
+    const zones = envAtClose(env, tf, k);
     hit = !!zones && reversalAt(zones, tf, side, d, scans) === 'met';
     store?.set(key, hit);
   }
