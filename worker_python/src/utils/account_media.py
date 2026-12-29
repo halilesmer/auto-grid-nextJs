@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from src.utils import paths
+from src.utils.atomic_json import UnreadableFile, read_json_for_write
+from src.utils.mt5_connection import safe_log
 
 MAX_ITEMS = 3
 MAX_BYTES = {"image": 10 * 1024 * 1024, "pdf": 10 * 1024 * 1024, "note": 1024 * 1024}
@@ -97,16 +99,33 @@ def _dir(account_id: str) -> str:
     return paths.get_media_dir(account_id)
 
 
-def _read_index(account_id: str) -> dict:
+def _load_index(account_id: str) -> Optional[dict]:
+    """index.json; yoksa None. Var ama okunamıyorsa MediaError: boş sayılsaydı sonraki yükleme eski kayıtları
+    silerek yazar, hesap açma da klasörü silerdi."""
+    path = os.path.join(_dir(account_id), "index.json")
     try:
-        with open(os.path.join(_dir(account_id), "index.json"), "r", encoding="utf-8") as f:
-            data = json.load(f)
-        items = data.get("items")
-        if isinstance(items, list):
-            return {"owner": data.get("owner"), "items": items}
-    except (OSError, ValueError, AttributeError):
-        pass
-    return {"owner": None, "items": []}
+        data = read_json_for_write(path)
+        items = data.get("items") if isinstance(data, dict) else None
+        if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+            raise UnreadableFile("unexpected structure")
+    except FileNotFoundError:
+        return None
+    except UnreadableFile as exc:
+        safe_log(f"❌ [MEDIA] {account_id}/index.json okunamadı ({exc}), hiçbir şey değiştirilmedi")
+        raise MediaError(
+            500, "index.json is not readable; nothing was changed. Try again, or repair the file on the worker."
+        ) from exc
+    return {"owner": data.get("owner"), "items": items}
+
+
+def _read_index(account_id: str) -> dict:
+    return _load_index(account_id) or {"owner": None, "items": []}
+
+
+def check_index(account_id: str) -> None:
+    """Index okunamıyorsa MediaError. `claim_account`'tan önceki adımlar başlamadan çağrılır."""
+    with lock_for(account_id):
+        _load_index(account_id)
 
 
 def _write_index(account_id: str, index: dict) -> None:
@@ -200,18 +219,15 @@ def delete_item(account_id: str, media_id: str) -> None:
 
 def claim_account(account_id: str, owner: Optional[str]) -> bool:
     """Hesap bu id ile oluşturuldu/adlandırıldı. Klasörün sahibi farklıysa klasör silinir (True).
-    Okunamayan index = sahip bilinmiyor = silinir. Silme başarısızsa hata fırlar (fail-closed)."""
+    Index yoksa sahip bilinmiyor = silinir. Okunamıyorsa hiçbir şey silinmez, MediaError fırlar; silme
+    başarısızsa da hata fırlar (fail-closed: hesap açılmaz, kimse eski dosyaları devralmaz)."""
     directory = _dir(account_id)
     with lock_for(account_id):
         if not os.path.isdir(directory):
             return False
-        try:
-            with open(os.path.join(directory, "index.json"), "r", encoding="utf-8") as f:
-                stored = json.load(f).get("owner")
-            if stored == owner:
-                return False
-        except (OSError, ValueError, AttributeError):
-            pass
+        index = _load_index(account_id)
+        if index is not None and index["owner"] == owner:
+            return False
         shutil.rmtree(directory)
     return True
 

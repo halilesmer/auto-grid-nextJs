@@ -237,11 +237,10 @@ async def update_zone(account_id: str, payload: ZonePayload):
         return {symbol_setups.ZONES_KEY: zones}
 
     async with _save_locks.setdefault(account_id, asyncio.Lock()):
-        # unwrap: iç içe eski dosyada bölgeler görünmez, liste boş sayılıp diğerleri kaybolurdu
-        return await _update_settings(account_id, incoming, unwrap_stored=True)
+        return await _update_settings(account_id, incoming)
 
 
-async def _update_settings(account_id: str, build_incoming, unwrap_stored: bool = False):
+async def _update_settings(account_id: str, build_incoming):
     """Ortak kayıt hattı. `build_incoming(previous)` kaydedilecek veriyi verir; kilit çağırandadır."""
     path = _find_settings_file(account_id) or os.path.join(
         CONFIGS_DIR, f"settings_{account_id}.json"
@@ -249,9 +248,8 @@ async def _update_settings(account_id: str, build_incoming, unwrap_stored: bool 
     try:
         os.makedirs(CONFIGS_DIR, exist_ok=True)
 
-        existing_data = await _read_stored_settings(path)
-        if unwrap_stored:
-            existing_data = _unwrap(existing_data)
+        # unwrap: iç içe eski dosyada bölgeler görünmez; yeni değerler GET'te kaybolur, magic'ler değişirdi
+        existing_data = _unwrap(await _read_stored_settings(path))
 
         # Kayıttan önceki hâl: bölge magic'leri ve durum sıraları buna göre korunur
         previous = symbol_setups.to_flat(copy.deepcopy(existing_data)) if isinstance(existing_data, dict) else {}

@@ -99,6 +99,12 @@ def _load_for_write() -> list[dict]:
     return users
 
 
+def stored_users() -> list[dict]:
+    """Yönetici listesi için kullanıcılar: okunamayan dosya boş liste değil `UnreadableFile`."""
+    with _lock:
+        return _load_for_write()
+
+
 def public_user(user: dict) -> dict:
     """API yanıtı için kullanıcı: anahtar özeti asla dışarı verilmez."""
     return {"id": user["id"], "name": user.get("name", ""), "created_at": user.get("created_at")}

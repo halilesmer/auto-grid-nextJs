@@ -30,7 +30,7 @@ from src.utils.bot_manager import (
 )
 from src.utils.bot_stops import adopt_stop_of_old_bot, reset_for_manual_start
 from src.utils.turn_log import read_turns
-from src.utils.bot_watchdog import account_exists, account_lock, is_watched, unwatch, watch
+from src.utils.bot_watchdog import account_exists, account_lock, is_watched, keep_for_next_start, unwatch, watch
 from src.utils.paths import (
     get_metrics_path,
     get_pid_path,
@@ -87,6 +87,7 @@ def startup_maintenance(persisted: dict | None = None):
         accounts = _load_accounts()
     except Exception as exc:
         print(f"⚠️ WARNING: Başlangıç bakımı: accounts.json okunamadı: {exc}")
+        keep_for_next_start(persisted or {})  # sonraki Start öteki botları listeden düşürmesin
         return
 
     for acc in accounts:
