@@ -44,8 +44,8 @@ Repair findings 20, 21, 22, 23, 24, 35 and 36 of the software audit (`2026-12-27
 |---|---|
 | New tests before the fix | 12 failed, 92 passed (the 32,000 control was green) |
 | Test from the review (stale newest candle before the range) | red before its correction |
-| `pytest tests/unit tests/api` | RESULT_FULL |
-| `scripts/features/precheck.sh` | RESULT_PRECHECK |
+| `pytest tests/unit tests/api` | 1891 passed, 2 skipped (inside `precheck.sh`, before the merge of `main`); after the merge: 131 passed in the data, history and shared alarm test files |
+| `scripts/features/precheck.sh` | `PRECHECK OK` · e2e ran=7148 passed=7148 failed=0 flaky=0 (before the merge of `main`; CI runs the merged state) |
 
 Measurement of the space return on the Mac (test database, 41,399 free pages, 162 MB to 0 MB): 1.0 s in 42 steps, longest hold of the write lock 77 ms.
 
