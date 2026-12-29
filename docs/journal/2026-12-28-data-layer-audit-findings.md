@@ -3,7 +3,7 @@ date: 2026-12-28
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [953]
 features: [ANA-04, ANA-07, FRM-54]
 areas: [worker, tests]
 ---
