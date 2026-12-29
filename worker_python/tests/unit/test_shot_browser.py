@@ -27,6 +27,7 @@ def fake_browser(tmp_path, body: str) -> str:
 def ready(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_PUBLIC_URL", "https://app.example.com/")
     monkeypatch.setattr(sb, "free_memory_mb", lambda: 8000)
+    monkeypatch.setattr(sb, "_check_page", lambda url: None)
 
     def use(body: str) -> str:
         path = fake_browser(tmp_path, body)
@@ -101,3 +102,74 @@ def test_status_without_browser(monkeypatch):
     assert out["browser"] is None and out["total_mb"] > 0 and out["free_mb"] > 0 and out["cpus"] >= 1
     with pytest.raises(sb.ShotError, match="no browser"):
         sb.measure()
+
+
+def alive(pid: int) -> bool:
+    return sb.psutil.pid_exists(pid) and sb.psutil.Process(pid).status() != sb.psutil.STATUS_ZOMBIE
+
+
+# Edge başlatıcısı işi başka bir sürece devredip çıkabilir: o süreç yalnız komut satırındaki profil klasöründen tanınır
+HANDOVER = "subprocess.Popen([sys.executable, '-c', {code!r}, *sys.argv[1:]], start_new_session=True)"
+
+
+def test_browser_that_hands_over_and_exits_is_still_measured(ready):
+    ready(HANDOVER.format(code=f"import sys, time; time.sleep(0.8); out = [a.split('=', 1)[1] for a in sys.argv if a.startswith('--screenshot=')][0]; open(out, 'wb').write({PNG!r})"))
+    out = sb.measure()
+    assert out["ms"] >= 800 and out["bytes"] == len(PNG)
+
+
+def test_browser_that_hands_over_and_hangs_is_ended(ready, tmp_path):
+    pid_file = tmp_path / "pid"
+    ready(HANDOVER.format(code=f"import os, time; open({str(pid_file)!r}, 'w').write(str(os.getpid())); time.sleep(60)"))
+    with pytest.raises(sb.ShotError, match="time limit"):
+        sb.measure(timeout=2.0)
+    pid = int(pid_file.read_text())
+    deadline = time.monotonic() + 5
+    while alive(pid) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not alive(pid)
+
+
+def test_unexpected_error_carries_no_path(ready, monkeypatch):
+    ready(f"open(out, 'wb').write({PNG!r})")
+
+    def broken(*_args):
+        raise PermissionError(13, "denied", "C:/Users/someone/shot.png")
+
+    monkeypatch.setattr(sb, "_run", broken)
+    with pytest.raises(sb.ShotError) as err:
+        sb.measure()
+    assert str(err.value) == "measurement failed: PermissionError"
+
+
+def test_a_page_that_does_not_answer_is_not_measured(tmp_path, monkeypatch):
+    path = fake_browser(tmp_path, f"open({str(tmp_path / 'started')!r}, 'w').write('x')")
+    monkeypatch.setattr(sb, "find_browser", lambda: path)
+    monkeypatch.setattr(sb, "free_memory_mb", lambda: 8000)
+    monkeypatch.setenv("APP_PUBLIC_URL", "http://127.0.0.1:1")
+    with pytest.raises(sb.ShotError, match="did not answer") as err:
+        sb.measure()
+    assert "127.0.0.1" not in str(err.value) and not (tmp_path / "started").exists()
+
+
+def test_a_process_that_only_mentions_the_folder_name_stays_alive(ready):
+    # Yalnız tarayıcının profil parametresi sayılır: adı başka yerde geçen bir kabuk ya da düzenleyici kapatılmaz
+    other = sb.subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", f"notes about {sb.PROFILE_PREFIX}x"])
+    try:
+        ready(f"open(out, 'wb').write({PNG!r})")
+        sb.measure()
+        assert other.poll() is None
+    finally:
+        other.kill()
+        other.wait()
+
+
+def test_a_browser_left_by_an_interrupted_measurement_is_ended(ready, tmp_path):
+    left = sb.subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", f"--user-data-dir={tmp_path}/{sb.PROFILE_PREFIX}old/profile"])
+    try:
+        ready(f"open(out, 'wb').write({PNG!r})")
+        sb.measure()
+        left.wait(timeout=5)  # hâlâ açıksa TimeoutExpired; dönüş kodu sayılmaz, süreci psutil toplar
+    finally:
+        left.kill()
+        left.wait()

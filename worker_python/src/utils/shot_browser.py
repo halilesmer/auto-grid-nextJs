@@ -7,7 +7,8 @@ Telegram'a, taramaya ve ayarlara dokunmaz, yalnız yönetici ucu çağırır.
 - Tarayıcı kurulmaz: Windows'un Edge'i, yoksa Chrome aranır. Açılan adres yalnız uygulamanın kendi adresidir (`APP_PUBLIC_URL`),
   anahtar ya da hesap bilgisi verilmez; profil geçici klasördedir ve silinir.
 - Canlı botların yanında koşar: boş bellek `MIN_FREE_MB` altındaysa hiç başlamaz, tek seferde tek ölçüm, süre sınırı aşılırsa bütün
-  süreç ağacı kapatılır, öncelik düşüktür.
+  süreçler kapatılır, öncelik düşüktür. Başlatıcı işi başka bir sürece devredip çıkabilir: tarayıcı süreçleri ağaçtan ve komut
+  satırındaki geçici profil klasöründen tanınır. Yarıda kalan bir ölçümün (worker yeniden başladı) artığı sonraki ölçümde kapatılır.
 - Hata metni ve dönen değerler dosya yolu ve adres taşımaz.
 """
 from __future__ import annotations
@@ -18,6 +19,9 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.request
+from collections.abc import Iterable
 from pathlib import Path
 
 import psutil
@@ -25,6 +29,8 @@ import psutil
 MIN_FREE_MB = 1500
 TIMEOUT_SEC = 40.0
 SAMPLE_SEC = 0.1
+MARK_SCAN_SEC = 0.5  # bütün süreçlerin komut satırına bakmak pahalıdır
+PROFILE_PREFIX = "chartfo-shot-"
 WINDOW = "790,1150"  # tasarımdaki grafik genişliği
 PNG_HEAD = b"\x89PNG\r\n\x1a\n"
 
@@ -68,7 +74,30 @@ def _tree(proc: psutil.Process) -> list[psutil.Process]:
         return []
 
 
-def _memory_mb(procs: list[psutil.Process]) -> int:
+def _marked(mark: str) -> list[psutil.Process]:
+    """Profil parametresi (`--user-data-dir`) geçici klasörü gösteren süreçler; adın başka yerde geçmesi sayılmaz (kabuk, düzenleyici)."""
+    found = []
+    for p in psutil.process_iter():
+        try:
+            if p.pid != os.getpid() and any(arg.startswith("--user-data-dir=") and mark in arg for arg in p.cmdline()) and p.status() != psutil.STATUS_ZOMBIE:
+                found.append(p)
+        except (psutil.Error, OSError):
+            continue
+    return found
+
+
+def _check_page(url: str) -> None:
+    """Hata sayfasının resmi de geçerli bir PNG'dir: sayfa yanıt vermiyorsa ölçüm yanıltır."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=10):  # noqa: S310 (adres ortam değişkeninden)
+            return
+    except urllib.error.HTTPError as exc:
+        raise ShotError(f"the app page did not answer: status {exc.code}") from None
+    except (OSError, ValueError) as exc:
+        raise ShotError(f"the app page did not answer: {type(exc).__name__}") from None
+
+
+def _memory_mb(procs: Iterable[psutil.Process]) -> int:
     total = 0
     for p in procs:
         try:
@@ -78,7 +107,8 @@ def _memory_mb(procs: list[psutil.Process]) -> int:
     return total // 2**20
 
 
-def _kill(procs: list[psutil.Process]) -> None:
+def _kill(procs: Iterable[psutil.Process]) -> None:
+    procs = list(procs)
     for p in procs:
         try:
             p.kill()
@@ -101,10 +131,21 @@ def measure(timeout: float = TIMEOUT_SEC) -> dict:
         free_before = free_memory_mb()
         if free_before < MIN_FREE_MB:
             raise ShotError(f"not enough free memory: {free_before} MB, {MIN_FREE_MB} MB needed")
-        with tempfile.TemporaryDirectory(prefix="chartfo-shot-", ignore_cleanup_errors=True) as folder:
+        _check_page(url)
+        _kill(_marked(PROFILE_PREFIX))
+        with tempfile.TemporaryDirectory(prefix=PROFILE_PREFIX, ignore_cleanup_errors=True) as folder:
             return _run(browser, url, Path(folder), timeout, free_before)
+    except (OSError, subprocess.SubprocessError, psutil.Error) as exc:
+        raise ShotError(f"measurement failed: {type(exc).__name__}") from None  # metinleri yol ve adres taşıyabilir
     finally:
         _lock.release()
+
+
+def _is_picture(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    with path.open("rb") as f:
+        return f.read(len(PNG_HEAD)) == PNG_HEAD
 
 
 def _run(browser: str, url: str, folder: Path, timeout: float, free_before: int) -> dict:
@@ -118,27 +159,34 @@ def _run(browser: str, url: str, folder: Path, timeout: float, free_before: int)
         child = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags)
     except OSError as exc:
         raise ShotError(f"browser did not start: {type(exc).__name__}") from None
-    procs: list[psutil.Process] = []
+    seen: set[psutil.Process] = set()
     peak = count = 0
     free_low = free_before
+    next_scan = 0.0
+    marked: list[psutil.Process] = []
     try:
         root = psutil.Process(child.pid)
-        while child.poll() is None:
-            procs = _tree(root) or procs
-            peak, count = max(peak, _memory_mb(procs)), max(count, len(procs))
+        while True:
+            now = time.monotonic()
+            running = child.poll() is None
+            if not running or now >= next_scan:
+                marked = _marked(folder.name)
+                next_scan = now + MARK_SCAN_SEC
+            current = {*_tree(root), *marked}
+            seen |= current
+            peak, count = max(peak, _memory_mb(current)), max(count, len(current))
             free_low = min(free_low, free_memory_mb())
-            if time.monotonic() - started > timeout:
+            if not running and (not marked or _is_picture(picture)):
+                break
+            if now - started > timeout:
                 raise ShotError(f"time limit of {timeout:g} s exceeded")
             time.sleep(SAMPLE_SEC)
-        ms = round((time.monotonic() - started) * 1000)
-    except psutil.NoSuchProcess:
-        ms = round((time.monotonic() - started) * 1000)
     finally:
-        _kill(procs)
+        _kill({*seen, *_marked(folder.name)})
         if child.poll() is None:
             child.kill()
         child.wait(timeout=5)
-    data = picture.read_bytes() if picture.is_file() else b""
-    if not data.startswith(PNG_HEAD):
+    ms = round((now - started) * 1000)
+    if not _is_picture(picture):
         raise ShotError("the browser made no picture")
-    return {"ms": ms, "peak_mb": peak, "processes": count, "bytes": len(data), "free_mb_before": free_before, "free_mb_low": free_low}
+    return {"ms": ms, "peak_mb": peak, "processes": count, "bytes": picture.stat().st_size, "free_mb_before": free_before, "free_mb_low": free_low}

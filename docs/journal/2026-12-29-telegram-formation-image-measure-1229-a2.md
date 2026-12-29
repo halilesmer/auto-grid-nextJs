@@ -29,11 +29,19 @@ The owner proposed it. We made both images of the same Butterfly from the same c
 ## First step: measurement (this change)
 The load on the VPS is not known. `shot_browser.py` opens the start page of the app one time in Edge or Chrome, takes a picture and deletes it. It does not start when less than 1500 MB of memory is free.
 
+## Defects found before the merge
+| Defect | Correction |
+|---|---|
+| A browser starter can give the work to a second process and stop. The first version did not see the second process. | The measurement also finds processes by their `--user-data-dir`. |
+| The first correction compared the folder name with the full command line. It stopped a shell that only contained the name. | Only the `--user-data-dir` argument counts. |
+| An error page is also a correct PNG. | The page must answer before the browser starts. |
+| Unexpected errors carried the path and the address. | The text names only the error type. |
+
 ## Verification
 | Check | Result |
 |---|---|
 | `test_shot_browser.py`, `test_shot_browser_api.py` | passed, with a fake browser |
-| Real headless Chromium on the Mac, `/chart` of the local app | 1.1 s, peak 588 MB, 5 processes |
+| Real headless Chromium on the Mac, `/chart` of the local app | 0.9 s to 1.1 s, peak 589 MB, 5 processes, no process stays |
 | Full chart page with a formation, mocked worker, Mac | open 0.5 to 0.8 s, picture below 0.1 s |
 | Image scaled to 1280 px and 800 px (Telegram sizes) | prices and labels are readable |
 
