@@ -180,7 +180,7 @@ test.describe('USR-16 Grafik tercihleri: Göç ve başka tarayıcı', () => {
   });
 
   test('Tercihler yüklenmeden yapılan değişiklik reddedilir ve yazılmaz', { tag: '@USR-16' }, async ({ page, worker }) => {
-    worker.userPrefsGetDelayMs = 4000;
+    worker.holdUserPrefs(); // cevap bu testte hiç gelmez
     await openChart(page);
     await page.getByTestId('layers-button').click();
     await page.getByRole('switch', { name: msg('analysis.settings.pauses') }).click();

@@ -16,7 +16,7 @@ async function openSettings(page: Page) {
 test.describe('USR-13 Yükleme kapısı', () => {
   test('Tercihler yüklenmeden alanlar kilitli; yükleme bitince kayıtlı süre varsayılanın üstüne yazılmaz', { tag: '@USR-13' }, async ({ page, worker, dashboard }) => {
     worker.userPrefs.admin = { tooltip_delay: { mode: 'instant', ms: 3000 } };
-    worker.userPrefsGetDelayMs = 4000;
+    const release = worker.holdUserPrefs();
     await dashboard.open(DEMO_ID);
     await openSettings(page);
 
@@ -26,6 +26,7 @@ test.describe('USR-13 Yükleme kapısı', () => {
     await expect(page.getByTestId('settings-theme-dark')).toBeDisabled();
     expect(worker.callsTo('PUT', /\/api\/me\/prefs\//)).toHaveLength(0);
 
+    release();
     // Yükleme bitince kilit açılır; „Eigene“ kayıtlı 3 sn ile yazılır (varsayılan süre değil)
     await expect(page.getByTestId('pref-load-tooltip_delay')).toHaveCount(0, { timeout: 12_000 });
     await expect(page.getByTestId('settings-delay-custom')).toBeEnabled();

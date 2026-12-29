@@ -756,31 +756,37 @@ test.describe('Zeichnungen', () => {
   });
 });
 
-test('Gösterge çizgisi: Langdruck und Doppeltipp auf die RSI-Linie öffnen ihr Menü', TAG, async ({ page, worker }) => {
-  const finger = await openFree(page, worker);
-  const legend = page.locator('[data-indicator-row="RSI"]').first();
-  const pane = await legend.evaluate((el) => {
-    const top = el.getBoundingClientRect().top;
-    const r = [...document.querySelectorAll('[data-testid="chart-workspace"] table tr')].filter((q) => q.querySelector('canvas') && q.children.length === 3).map((q) => q.getBoundingClientRect()).filter((q) => q.top <= top + 1).at(-1)!;
-    return { x: r.x, y: r.y, width: r.width, height: r.height };
+// Feste Uhr: der Mock rechnet die Kerzen aus der Uhrzeit. In einem langen Anstieg steht der RSI über 75, seine Linie liegt dann oben im Bereich unter der
+// Zeile „RSI“ (34 von 116 px), und weder Maus noch Finger erreichen sie dort (29.12.2026, 12–20 Uhr). Um 10:20 liegt sie an allen drei Stellen frei
+test.describe('Gösterge çizgisi bei fester Uhr', () => {
+  test.use({ fakeNow: '2026-12-28T10:20:00Z' });
+  test('Gösterge çizgisi: Langdruck und Doppeltipp auf die RSI-Linie öffnen ihr Menü', TAG, async ({ page, worker }) => {
+    const finger = await openFree(page, worker);
+    const legend = page.locator('[data-indicator-row="RSI"]').first();
+    const pane = await legend.evaluate((el) => {
+      const top = el.getBoundingClientRect().top;
+      const r = [...document.querySelectorAll('[data-testid="chart-workspace"] table tr')].filter((q) => q.querySelector('canvas') && q.children.length === 3).map((q) => q.getBoundingClientRect()).filter((q) => q.top <= top + 1).at(-1)!;
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    });
+    // Die Linie sucht die Maus (das Kreuz meldet den Treffer), berührt wird sie mit dem Finger. Die Zeile zeigt den Treffer einen Frame nach der Bewegung
+    const frames = () => page.evaluate(() => new Promise<void>((done) => { requestAnimationFrame(() => requestAnimationFrame(() => done())); }));
+    let at: Pt | null = null;
+    for (const f of [0.35, 0.5, 0.25]) for (let y = pane.y + 24; y < pane.y + pane.height - 4 && !at; y += 3) {
+      const x = pane.x + pane.width * f;
+      await page.mouse.move(x, y); await frames();
+      if ((await legend.getAttribute('data-emphasis')) === 'hover') at = { x, y };
+    }
+    expect(at, 'RSI-Linie nicht gefunden').not.toBeNull();
+    await page.mouse.move(5, 5);
+    await finger.press(at!, 620);
+    await expect(page.getByTestId('indicator-line-menu')).toBeVisible();
+    await expect(menus(page)).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    await finger.doubleTap(at!);
+    await expect(page.getByTestId('indicator-line-menu')).toBeVisible();
+    await expect(menus(page)).toHaveCount(1);
   });
-  // Die Linie sucht die Maus (das Kreuz meldet den Treffer), berührt wird sie mit dem Finger
-  let at: Pt | null = null;
-  for (const f of [0.35, 0.5, 0.25]) for (let y = pane.y + 24; y < pane.y + pane.height - 4 && !at; y += 3) {
-    const x = pane.x + pane.width * f;
-    await page.mouse.move(x, y); await page.waitForTimeout(15);
-    if ((await legend.getAttribute('data-emphasis')) === 'hover') at = { x, y };
-  }
-  expect(at, 'RSI-Linie nicht gefunden').not.toBeNull();
-  await page.mouse.move(5, 5);
-  await finger.press(at!, 620);
-  await expect(page.getByTestId('indicator-line-menu')).toBeVisible();
-  await expect(menus(page)).toHaveCount(1);
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(400);
-  await finger.doubleTap(at!);
-  await expect(page.getByTestId('indicator-line-menu')).toBeVisible();
-  await expect(menus(page)).toHaveCount(1);
 });
 
 test('Produktliste: Langdruck auf eine Zeile öffnet das Alarm-Menü des Produkts und wählt es nicht', TAG, async ({ page, worker }) => {
