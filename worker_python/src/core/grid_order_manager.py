@@ -19,7 +19,9 @@ from src.core.grid_orders import (
     zone_magic,
 )
 from src.core import clock
+from src.core.grid_zone_selector import zone_symbol_of
 from src.core.state import state
+from src.utils.symbol_name import symbol_pending
 from src.utils.trade_utils import safe_send_order, TradeState
 
 MARKET_CLOSED_RETCODE = 10018
@@ -35,10 +37,12 @@ def clean_zombie_orders(mt5, robot_orders, zones, active_zones_state):
         is_zone_active = False
         zone_sym = ""
         if 0 <= order_zone_idx < len(zones):
+            if symbol_pending(zones[order_zone_idx]):
+                continue  # emrin sembolü bölgeninki mi, bilinmiyor
             is_zone_active = (
                 str(zones[order_zone_idx].get("is_active", True)).lower() != "false"
             )
-            zone_sym = str(zones[order_zone_idx].get("symbol", "")).upper().strip()
+            zone_sym = zone_symbol_of(zones[order_zone_idx])
 
         if active_zones_state.get(order_zone_idx) in ["PAUSE", "AUTO_CLEAR", "CLEAR"]:
             is_zone_active = False
@@ -104,8 +108,8 @@ def process_partial_fills_and_tpsl(
         if not (0 <= pos_zone_idx < len(zones)):
             continue
         z_data = zones[pos_zone_idx]
-        zone_sym = str(z_data.get("symbol", "")).upper().strip()
-        if not zone_sym or pos.symbol != zone_sym:
+        zone_sym = zone_symbol_of(z_data)
+        if symbol_pending(z_data) or not zone_sym or pos.symbol != zone_sym:
             continue
         # Fraktal bölgesi: SL/TP emirle birlikte fraktaldan hesaplandı (elle değişiklik de korunur);
         # ızgara TP/SL senkronu ve kısmi dolum tamamlaması uygulanmaz

@@ -20,6 +20,7 @@ import { chartResultIdentity, workspaceKey } from '@/lib/chart-workspace/setting
 import { useBacktestStore } from '@/store/useBacktestStore';
 import type { ZoneSettings } from '@/store/types';
 import { zoneLevels } from '@/lib/analysis/levels';
+import { indexSymbols } from '@/lib/symbolName';
 
 const DISPLAY_TFS: Timeframe[] = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'];
 type ReplaySpeed = '1' | '5' | '10' | 'max';
@@ -160,7 +161,7 @@ export function BacktestChart({
     [zone],
   );
   const levels = useMemo(
-    () => zoneLevels(zone, lastPrice, [], { [context.params.symbol.name.toUpperCase()]: context.params.symbol }, { point: context.params.symbol.point, digits: context.params.symbol.digits }),
+    () => zoneLevels(zone, lastPrice, [], indexSymbols([context.params.symbol]), { point: context.params.symbol.point, digits: context.params.symbol.digits }),
     [zone, lastPrice, context.params.symbol],
   );
   const lines = useMemo<OverlayLine[]>(() => [

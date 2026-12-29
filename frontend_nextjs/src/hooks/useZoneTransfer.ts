@@ -11,6 +11,7 @@ import { normalizeZoneLots } from '@/utils/zoneHelpers';
 import { toast } from '@/components/ui/animated-toast';
 import { t } from '@/i18n';
 import { randomId } from '@/lib/randomId';
+import { sameSymbol, symbolDetailOf } from '@/lib/symbolName';
 
 /** Wartet auf den gespeicherten Dashboard-Vergleichsstand; erst danach wird der Entwurf geändert. */
 export function useZoneTransfer(accountId: string | null, savedSettingsStr: string | null) {
@@ -38,14 +39,14 @@ export function useZoneTransfer(accountId: string | null, savedSettingsStr: stri
     if (loadedAccount !== pending.accountId || !savedSettingsStr || symbolsLoading) return;
     const settings = useSettingsStore.getState().settings;
     if (!settings || useAccountStore.getState().selectedAccount !== pending.accountId) return;
-    const symbol = details[pending.zone.symbol.toUpperCase()];
+    const symbol = symbolDetailOf(details, pending.zone.symbol);
     if (!symbol) {
       useZoneTransferStore.getState().clear();
       toast.error(t('backtest.transfer.symbolMissing'));
       return;
     }
     const previous = settings.ZONES.find((z) => z.id === pending.targetId);
-    if (pending.targetId && (!previous || previous.symbol.toUpperCase() !== pending.zone.symbol.toUpperCase())) {
+    if (pending.targetId && (!previous || !sameSymbol(previous.symbol, pending.zone.symbol, details))) {
       useZoneTransferStore.getState().clear();
       toast.error(t('backtest.transfer.targetMissing'));
       return;

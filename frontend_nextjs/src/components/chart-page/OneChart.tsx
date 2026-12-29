@@ -99,6 +99,7 @@ import { useConnectionStore } from '@/store/useConnectionStore';
 import { useFavoritesScanStore } from '@/store/useFavoritesScanStore';
 import type { ZoneSettings } from '@/store/types';
 import { usePublishChartBell } from '@/store/useChartBellStore';
+import { sameSymbol, symbolDetailOf } from '@/lib/symbolName';
 
 const NO_BARS: Bar[] = [];
 const NO_HITS: ScanHit[] = [];
@@ -211,7 +212,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   // The symbol hook clears the list of another account in its effect. Until then the store holds that list: no candles from it.
   // 1219-A1.5 (UI-37): a check of the list's account, not a requestAnimationFrame. Without a drawn frame the candle request waited.
   const listMine = useSettingsStore((s) => s.symbolsAccount === accountId);
-  const selected = listMine && urlSymbol ? details[urlSymbol.toUpperCase()] : null;
+  const selected = listMine && urlSymbol ? symbolDetailOf(details, urlSymbol) : null;
   const accepted = selected?.name ?? null;
 
   const formationTf = hasFormations(timeframe);
@@ -397,8 +398,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   };
 
   // The setup layers of the symbol: the setup of the URL if it is one of this symbol, else its first setup (1107-A21.2)
-  const symbolKey = (accepted ?? urlSymbol)?.toUpperCase().trim() ?? null;
-  const setups = useMemo(() => (zones && symbolKey ? zones.filter((z) => z.symbol?.toUpperCase().trim() === symbolKey) : []), [zones, symbolKey]);
+  const symbolKey = (accepted ?? urlSymbol)?.trim() ?? null;
+  const setups = useMemo(() => (zones && symbolKey ? zones.filter((z) => sameSymbol(z.symbol, symbolKey, details)) : []), [zones, symbolKey, details]);
   const zone = setups.find((z) => z.id === zoneId) ?? setups[0] ?? null;
   const prefs = useAnalysisPrefsStore(useShallow((s) => ({ showZoneLines: s.showZoneLines, showZoneCard: s.showZoneCard, showLevels: s.showLevels, showTrades: s.showTrades, showOrders: s.showOrders, showPauses: s.showPauses, showHistory: s.showHistory, showFractals: s.showFractals, showGaps: s.showGaps })));
   const showTrend = useAnalysisPrefsStore((s) => s.showTrend);
@@ -894,7 +895,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const stripButton = <StripButton buttonRef={stripBtnRef} open={stripOpen} total={stripTotal} onToggle={() => setStripOpen((v) => !v)} />;
   const timeframeSelect = <TimeframeSelect value={timeframe} onChange={onTimeframe} options={CHART_TIMEFRAMES} counts={tfCounts} states={tfStates} trailing={phoneLayout ? undefined : stripButton} />;
   // Der Broker schreibt manche Namen anders als die Adresse (EURUSDm): der Favorit trägt den Brokernamen
-  const favoriteName = details[(urlSymbol ?? '').toUpperCase()]?.name ?? null;
+  const favoriteName = symbolDetailOf(details, urlSymbol)?.name ?? null;
   const drawn = shownData && accepted && mergedKey === contextKey;
   // Floating group: on the phone only with a past moment, else up to 106 rem container (in the band with the switch)
   const floatingGroup = compact ? (pastAt !== null && 'flex') || 'hidden' : 'flex @min-[106rem]/formation-main:hidden';

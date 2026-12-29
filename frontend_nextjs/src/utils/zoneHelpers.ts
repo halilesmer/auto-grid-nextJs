@@ -2,6 +2,7 @@ import { stepFieldsUsed } from '@/lib/backtest/engine/config';
 import { distanceUnitOf } from '@/lib/symbolDistance';
 import type { ZoneSettings, SymbolDetail } from '@/store/types';
 import { randomId } from '@/lib/randomId';
+import { symbolDetailOf } from '@/lib/symbolName';
 
 export function defaultZone(): ZoneSettings {
   return {
@@ -122,7 +123,7 @@ export function priceDistanceToLoss(distance: number, lot: number, symbolConfig:
 }
 
 export function getSymbolConfig(symbol: string, symbolDetails: Record<string, SymbolDetail>): SymbolConfig {
-  const detail = symbolDetails[symbol.toUpperCase()];
+  const detail = symbolDetailOf(symbolDetails, symbol);
   if (!detail) {
     return {
       min: 0, step: 0.00001, precision: 5,
@@ -174,7 +175,7 @@ export function normalizeLot(value: number, cfg: SymbolConfig): number {
  */
 export function normalizeZoneLots(zone: ZoneSettings, symbolDetails: Record<string, SymbolDetail>): ZoneSettings {
   const cfg = getSymbolConfig(zone.symbol ?? '', symbolDetails);
-  const known = !!symbolDetails[(zone.symbol ?? '').toUpperCase()];
+  const known = !!symbolDetailOf(symbolDetails, zone.symbol);
   const fix = (value: number) => (known || !(value > 0) ? normalizeLot(value, cfg) : value);
   const lot = typeof zone.lot_size === 'number' ? fix(zone.lot_size) : zone.lot_size;
   const sellLot = typeof zone.sell_lot_size === 'number' ? fix(zone.sell_lot_size) : zone.sell_lot_size;
@@ -203,7 +204,7 @@ export interface InvalidStep {
  */
 export function invalidSteps(zone: ZoneSettings, symbolDetails: Record<string, SymbolDetail>): InvalidStep[] {
   const byLoss = !!zone.step_by_loss;
-  const point = symbolDetails[(zone.symbol ?? '').toUpperCase()]?.point;
+  const point = symbolDetailOf(symbolDetails, zone.symbol)?.point;
   const pointMin = point && point > 0 ? point : null;
   const min = byLoss ? 0.01 : pointMin;
   const fields = stepFieldsUsed(zone.entry_mode === 'fractal' ? 'fractal' : 'grid', zone.order_type, zone.sync_buy_sell !== false);

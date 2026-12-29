@@ -68,9 +68,13 @@ class SymbolSettings(BaseModel):
 
 
 class ZonePayload(BaseModel):
-    """Tek bölgenin kaydı (ZON-11): `zone` bütün alanlarıyla (yoksa eklenir) ya da yalnız `is_active`."""
+    """Tek bölgenin kaydı (ZON-11): `zone` bütün alanlarıyla (yoksa eklenir) ya da yalnız `is_active`.
+
+    `existing`: sayfa bu bölgeyi sunucudan yüklemiş ya da daha önce kaydetmiş; listede yoksa başka yerde silinmiştir ve
+    geri eklenmez. Alan yoksa (eski arayüz) bilinmeyen bölge eklenir."""
     id: str = Field(min_length=1)
     zone: dict | None = None
+    existing: StrictBool | None = None
     is_active: StrictBool | None = None
 
     @model_validator(mode="after")

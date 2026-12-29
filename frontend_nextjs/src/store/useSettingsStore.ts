@@ -6,6 +6,7 @@ import { queueSettingsWrite } from '@/lib/settingsWriteQueue';
 import { engineOrderAfterSave, settingsToWorker } from '@/lib/symbolSetups';
 import { normalizeZoneLots } from '@/utils/zoneHelpers';
 import { GlobalSettings, ZoneSettings, SymbolDetail } from './types';
+import { symbolDetailOf } from '@/lib/symbolName';
 
 interface SettingsState {
   settings: GlobalSettings | null;
@@ -26,6 +27,11 @@ interface SettingsState {
    * `zone_states`, `zone_market_*` und ui-state-Befehle zählen nach diesem Platz, nicht nach `ZONES`.
    */
   engineOrder: string[];
+  /**
+   * Worker'da en az bir kez görülen bölgeler (son yüklemeden beri): yüklenen ya da kaydedilen. `engineOrder`'dan farkı: başka
+   * yerde silinen bölge burada kalır, kart kaydı onu „yeni“ sayıp geri koymaz (ZON-11).
+   */
+  serverIds: string[];
   availableSymbols: string[];
   symbolDetails: Record<string, SymbolDetail>;
   isLoadingSymbols: boolean;
@@ -52,6 +58,8 @@ interface SettingsState {
   applySavedOrder: (accountId: string, zones: ZoneSettings[]) => void;
   /** Tek bölge kaydından sonra worker'ın bildirdiği motor sırası (yalnız `loadedAccount` için). */
   setEngineOrder: (accountId: string, zoneIds: string[]) => void;
+  /** Kayıt, sunucudaki hâl değiştiği için reddedildi: uyarı yalnız `loadedAccount` için görünür (SET-08). */
+  markConflict: (accountId: string) => void;
   setGlobalSettings: (globals: Partial<Pick<GlobalSettings, 'ORDER_TYPE' | 'SYMBOL' | 'LOOP_INTERVAL_SECONDS'>>) => void;
   setZones: (zones: ZoneSettings[] | ((prev: ZoneSettings[]) => ZoneSettings[])) => void;
   /** Speichert alle Einstellungen; liefert den tatsächlich gesendeten Stand (Lots ggf. auf das Symbol-Minimum angehoben). */
@@ -72,6 +80,7 @@ const initialState = {
   conflict: null,
   load: null,
   engineOrder: [],
+  serverIds: [],
   availableSymbols: [],
   symbolDetails: {},
   isLoadingSymbols: false,
@@ -111,7 +120,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   setSettings: (settings) => {
     if (!settings) {
-      set({ settings: null, loadedAccount: null, revision: null, conflict: null, load: null, engineOrder: [] });
+      set({ settings: null, loadedAccount: null, revision: null, conflict: null, load: null, engineOrder: [], serverIds: [] });
       return;
     }
     set({ settings: sanitizeNumbers(settings) as GlobalSettings });
@@ -131,9 +140,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setLoadedSettings: (accountId, settings, revision = null) => {
     get().setSettings(settings);
     // GET liefert die Zonen sortiert nach Engine-Platz (settingsFromWorker)
+    const ids = (settings.ZONES ?? []).map((z) => z.id);
     set((state) => ({
       loadedAccount: accountId, revision, conflict: null, loadCount: state.loadCount + 1, load: null,
-      engineOrder: (settings.ZONES ?? []).map((z) => z.id),
+      engineOrder: ids, serverIds: ids,
     }));
   },
 
@@ -144,13 +154,16 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
 
   applySavedOrder: (accountId, zones) => {
-    if (get().loadedAccount !== accountId) return;
-    set({ engineOrder: engineOrderAfterSave(zones) });
+    get().setEngineOrder(accountId, engineOrderAfterSave(zones));
   },
 
   setEngineOrder: (accountId, zoneIds) => {
     if (get().loadedAccount !== accountId) return;
-    set({ engineOrder: zoneIds });
+    set((state) => ({ engineOrder: zoneIds, serverIds: [...new Set([...state.serverIds, ...zoneIds])] }));
+  },
+
+  markConflict: (accountId) => {
+    if (get().loadedAccount === accountId) set({ conflict: accountId });
   },
 
   // Yüklenmeden ayar nesnesi kurulmaz: bölgesiz bir nesne sonraki kayıtta kayıtlı bölgeleri silerdi (SET-07)
@@ -171,7 +184,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     if (!current || !settingsLoadedFor(get(), selectedAccount)) throw new Error(t('settings.notLoaded'));
 
     // Nie einen Lot ≤ 0 oder unter dem Symbol-Minimum speichern (auch UI-Stand angleichen)
-    const zones = current.ZONES?.map((z) => migrateFractalDistance(normalizeZoneLots(z, symbolDetails), distanceUnitOf(symbolDetails[z.symbol.toUpperCase()]).size));
+    const zones = current.ZONES?.map((z) => migrateFractalDistance(normalizeZoneLots(z, symbolDetails), distanceUnitOf(symbolDetailOf(symbolDetails, z.symbol)).size));
     const fixed = !!zones && zones.some((z, i) => z !== current.ZONES[i]);
     const settings = fixed ? { ...current, ZONES: zones } : current;
     if (fixed) set({ settings });
@@ -195,7 +208,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         const detail = (body as { detail?: unknown } | null)?.detail;
         // 409: başka yerde değişti · 428: sayfa sürüm göndermedi (worker sayfa açıkken güncellendi). İkisinde de çare yeniden yüklemek
         if (typeof detail === 'string' && /^(SETTINGS_CHANGED|UI_OUTDATED)\b/.test(detail)) {
-          if (get().loadedAccount === selectedAccount) set({ conflict: selectedAccount });
+          get().markConflict(selectedAccount);
           throw new Error(t('settings.conflict.text'));
         }
         throw new Error(typeof detail === 'string' && detail ? detail : t('settings.saveFailed'));
@@ -207,8 +220,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
 
   getSymbolDetail: (symbol) => {
-    const details = get().symbolDetails;
-    return details[symbol.toUpperCase()];
+    return symbolDetailOf(get().symbolDetails, symbol);
   },
 
   setSymbolsAccount: (accountId) => set({ symbolsAccount: accountId }),

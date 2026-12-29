@@ -15,7 +15,7 @@ from src.core.grid_orders import (
     send_pending_order_helper,
 )
 from src.core.grid_remote import check_remote_commands
-from src.core.grid_zone_selector import get_active_zone as _get_active_zone
+from src.core.grid_zone_selector import get_active_zone as _get_active_zone, zone_symbol_of
 from src.core.grid_zone_state import (
     STOPPED_ZONE_STATES,
     current_zone_states,
@@ -24,6 +24,7 @@ from src.core.grid_zone_state import (
     restore_zone_states,
 )
 from src.core.grid_orchestrator import manage_dynamic_grid as _manage_dynamic_grid
+from src.utils.symbol_name import symbol_pending
 from src.utils.symbol_setups import settings_zones
 from src.core.legacy_setup_orders import legacy_mode_of
 
@@ -62,7 +63,8 @@ def load_dynamic_settings():
     try:
         previous_zones = state.zones
         # Her kurulum bir bölge (ZON-19): sembol sırası, sembol içinde kurulum sırası
-        state.zones = settings_zones(settings)
+        # Sembol adları brokerın yazdığı gibi (1227-A3.48): motorun geri kalanı adı birebir karşılaştırır
+        state.zones = state.symbol_names.resolve_zones(mt5, settings_zones(settings), log_message)
         # Bölge silindiyse sıraya bağlı durumu magic'e göre taşı (ENG-27)
         try:
             rekey_zone_state(state, previous_zones, state.zones, log=log_message)
@@ -74,9 +76,9 @@ def load_dynamic_settings():
         state.loop_interval_seconds = settings.get("LOOP_INTERVAL_SECONDS", 1.0)
         state.legacy_setup_orders_mode = legacy_mode_of(settings)
         state.active_symbols.clear()
-        for zone in state.zones:
-            if "symbol" in zone and zone["symbol"]:
-                state.active_symbols.add(str(zone["symbol"]).upper().strip())
+        state.active_symbols.update(
+            sym for sym in (zone_symbol_of(z) for z in state.zones if not symbol_pending(z)) if sym
+        )
 
         for sym in state.active_symbols:
             if sym not in state.symbol_infos:

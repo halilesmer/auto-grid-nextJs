@@ -49,6 +49,7 @@ import { RunResultView } from './RunResultView';
 import { RunSettings } from './RunSettings';
 import { DEFAULT_RUN_SETTINGS, isDataTimeframe, type DataTimeframe, type RunSettingsValue } from '@/lib/backtest/runSettings';
 import { useRunText } from './runText';
+import { symbolDetailOf } from '@/lib/symbolName';
 
 /** Archiv für den Kommissionsvorschlag und das Margin-Modell: das letzte Jahr */
 const ARCHIVE_DAYS = 365;
@@ -178,7 +179,7 @@ export function BacktestView() {
 
   const symbolDetails = useSymbolDetails(accountKnown ? accountId : null);
   const symbolsLoading = useSettingsStore((s) => s.isLoadingSymbols);
-  const symbol = zone?.symbol ? (symbolDetails[zone.symbol.toUpperCase()] ?? null) : null;
+  const symbol = symbolDetailOf(symbolDetails, zone?.symbol) ?? null;
 
   // Datenquelle (B5b): wählbar sind nur Serien (Server + Symbol + Zeitrahmen, 1107-A5.2) mit dem Symbol des Setups und
   // einem Zeitrahmen des Laufs; der Worker liefert für ein anderes Symbol oder einen anderen Zeitrahmen nichts

@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { axiosInstance } from '@/lib/api';
 import { queueSettingsWrite } from '@/lib/settingsWriteQueue';
 import { settingsFromWorker, settingsToWorker } from '@/lib/symbolSetups';
@@ -14,9 +15,18 @@ export const WORKER_OUTDATED = 'WORKER_OUTDATED';
 async function updateZone(accountId: string, change: { id: string; zone?: ZoneSettings; is_active?: boolean }) {
   let res;
   const { loadCount } = useSettingsStore.getState();
+  // Sunucudan yüklenen ya da daha önce kaydedilen bölge „mevcut“tur; başka hesap yüklüyse bilinmez, alan gönderilmez
+  const existing = () => {
+    const { loadedAccount, serverIds } = useSettingsStore.getState();
+    return loadedAccount === accountId ? serverIds.includes(change.id) : undefined;
+  };
+  const existingAtClick = existing();
   try {
     res = await queueSettingsWrite(accountId, async () => {
-      const answer = await axiosInstance.post(`/settings/${accountId}/zone`, change);
+      const answer = await axiosInstance.post(`/settings/${accountId}/zone`, change.zone
+        // Kuyrukta bekleyen ilk kayıt bölgeyi bu arada eklemiş olabilir
+        ? { ...change, existing: existingAtClick || existing() }
+        : change);
       useSettingsStore.getState().adoptRevision(accountId, loadCount, answer.data);
       return answer;
     });
@@ -24,6 +34,11 @@ async function updateZone(accountId: string, change: { id: string; zone?: ZoneSe
     const response = (err as { response?: { status?: number; data?: { detail?: unknown } } }).response;
     // FastAPI'nin tanımadığı yol için cevabı; hesap ya da bölge bulunamadı cevaplarının metni başkadır
     if (response?.status === 404 && response.data?.detail === 'Not Found') throw new Error(WORKER_OUTDATED);
+    // Bölge başka yerde silindi (409): hiçbir şey yazılmadı, sayfa bayat (SET-08 uyarısı)
+    if (response?.status === 409 && /^ZONE_MISSING\b/.test(String(response.data?.detail))) {
+      useSettingsStore.getState().markConflict(accountId);
+      throw new Error(t('settings.conflict.text'));
+    }
     throw err;
   }
   // Worker sembole göre gruplar: motor sırası kayıtla değişebilir
@@ -48,8 +63,8 @@ export const zoneApi = {
   },
 
   /**
-   * Tek bir bölgeyi kaydeder: worker listeyi kendisi okur, aynı id'li bölgeyi değiştirir (yoksa sona
-   * ekler). Diğer bölgelere ve ayarlara dokunulmaz.
+   * Tek bir bölgeyi kaydeder: worker listeyi kendisi okur, aynı id'li bölgeyi değiştirir; hiç kaydedilmemiş
+   * bölgeyi sona ekler, başka yerde silinmiş olanı eklemez (409, `existing`). Diğer bölgelere ve ayarlara dokunulmaz.
    */
   async saveZone(accountId: string, zone: ZoneSettings) {
     await updateZone(accountId, { id: zone.id, zone });

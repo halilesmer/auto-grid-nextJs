@@ -86,7 +86,7 @@ function ChartRoot() {
   const symbol = useMemo(() => {
     if (urlSymbol) return urlSymbol;
     const zone = zones?.find((z) => z.id === zoneId) ?? zones?.[0];
-    return zone?.symbol?.toUpperCase().trim() || null;
+    return zone?.symbol?.trim() || null;
   }, [urlSymbol, zones, zoneId]);
 
   const chrome: ChartChrome = {

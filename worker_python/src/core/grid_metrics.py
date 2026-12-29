@@ -1,7 +1,9 @@
 from src.utils.trade_utils import TradeState
 from src.core.grid_helpers import is_market_open
+from src.core.grid_zone_selector import zone_symbol_of
 from src.core import trading_hours
 from src.core.legacy_setup_orders import is_legacy_setup_order
+from src.utils.symbol_name import match_symbol
 
 BASE_MAGIC_NUMBER = 200000
 # Analiz grafiği (ANA-06) için pozisyon/emir listesi: metrik dosyası küçük kalsın
@@ -50,7 +52,7 @@ def _order_row(o) -> dict:
 def calculate_live_metrics(mt5, active_symbols, connection_lost, remote_paused, zone_states=None, zones=None):
     from src.core.state import state
     zone_symbols = {
-        str(i): str(z.get("symbol") or "").upper().strip()
+        str(i): match_symbol(zone_symbol_of(z), active_symbols) or zone_symbol_of(z)
         for i, z in enumerate(zones or [])
     }
     metrics = {

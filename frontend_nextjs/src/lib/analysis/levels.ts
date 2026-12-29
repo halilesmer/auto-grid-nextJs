@@ -7,7 +7,9 @@
  */
 import type { SymbolDetail, ZoneSettings } from '@/store/types';
 import { getSymbolConfig, lossToPriceDistance, normalizeLot } from '@/utils/zoneHelpers';
+import { gridSteps, InvalidZoneConfigError } from '@/lib/backtest/engine/config';
 import { pyRound } from '@/lib/backtest/engine/pyRound';
+import { symbolDetailOf } from '@/lib/symbolName';
 
 /** Offene Position wie in den Live-Metriken (grid_metrics.py): type 0 = BUY, 1 = SELL */
 export interface LevelPosition {
@@ -48,9 +50,8 @@ export function zoneLevels(
   if (zone.entry_mode === 'fractal') return { buy: [], sell: [], unavailable: 'fractal' };
   if (price === null || !Number.isFinite(price) || price <= 0) return { buy: [], sell: [], unavailable: 'noPrice' };
 
-  const symbol = (zone.symbol ?? '').toUpperCase();
-  const detail = symbolDetails[symbol];
-  const cfg = getSymbolConfig(symbol, symbolDetails);
+  const detail = symbolDetailOf(symbolDetails, zone.symbol);
+  const cfg = getSymbolConfig(zone.symbol ?? '', symbolDetails);
   const detailGrid = detail && detail.point > 0 ? detail : null;
   const grid = pricePoint && pricePoint.point > 0 ? pricePoint : detailGrid;
   if (!grid) return { buy: [], sell: [], unavailable: 'noSymbolInfo' };
@@ -60,9 +61,19 @@ export function zoneLevels(
     return detail ? normalizeLot(capped, cfg) : Math.max(0.01, capped);
   };
 
-  const sync = zone.sync_buy_sell ?? true;
-  let step = Math.max(0.00001, zone.grid_step);
-  let sellStep = sync ? step : Math.max(0.00001, zone.sell_grid_step ?? step);
+  const sync = zone.sync_buy_sell === undefined ? true : Boolean(zone.sync_buy_sell);
+  const orderType = (zone.order_type ?? 'BUY').toUpperCase();
+  let step: number;
+  let sellStep: number;
+  try {
+    const steps = gridSteps({ ...zone }, 'grid', orderType, sync, zone.step_by_loss ? 0 : grid.point, 0);
+    step = steps.gridStep;
+    sellStep = steps.sellGridStep;
+  } catch (err) {
+    // Ungültiger Schritt: der Bot setzt keine Orders (ENG-36), also gibt es keine Stufen
+    if (err instanceof InvalidZoneConfigError) return { buy: [], sell: [] };
+    throw err;
+  }
   let pullback = zone.pullback_distance ?? 0.5;
   let sellPullback = sync ? pullback : (zone.sell_pullback_distance ?? pullback);
 
@@ -81,7 +92,7 @@ export function zoneLevels(
 
   const sets = levelSets(
     {
-      orderType: (zone.order_type ?? 'BUY').toUpperCase(),
+      orderType,
       minPrice: zone.min_price,
       maxPrice: zone.max_price,
       gridStep: step,

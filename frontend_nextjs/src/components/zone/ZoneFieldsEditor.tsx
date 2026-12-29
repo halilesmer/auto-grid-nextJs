@@ -21,6 +21,7 @@ import { useT } from '@/i18n';
 import { ZoneSpreadFields } from './ZoneSpreadFields';
 import { FieldSwitch } from './FieldSwitch';
 import type { SpreadGuardStatus } from '@/lib/spreadGuardSettings';
+import { symbolDetailOf } from '@/lib/symbolName';
 
 /** Kasten des columns-Layouts (1108-A5): weißer Kartengrund, Rahmen, Radius 8, Schatten --shadow-float. */
 function Box({ title, testId, children }: { title: string; testId: string; children: ReactNode }) {
@@ -51,7 +52,7 @@ export function ZoneFieldsEditor({ zone, onUpdate, symbolDetails, handleChange, 
   const stepErrors = invalidSteps(zone, symbolDetails);
   // 1228-A8.4: Symbol bekannt, aber kein Punktwert → nichts umrechenbar, also auch kein Einheitenwechsel.
   // Solange die Symbolliste nicht geladen ist, bleibt der Schalter frei
-  const lossSwitchBlocked = !!symbolDetails[(zone.symbol ?? '').toUpperCase()] && symbolConfig.moneyPerUnit === null;
+  const lossSwitchBlocked = !!symbolDetailOf(symbolDetails, zone.symbol) && symbolConfig.moneyPerUnit === null;
 
   const update = useCallback(
     (field: string, value: unknown) => {

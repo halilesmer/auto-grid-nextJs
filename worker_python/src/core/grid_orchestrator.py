@@ -21,12 +21,14 @@ from .grid_order_manager import (
     handle_zone_exit,
     retry_exit_closes,
 )
+from .grid_execution.config import has_price_bounds
 from .grid_execution.fractal_entry import refresh_fractal_record
 from .grid_execution.handler import handle_sliding_grid
 from .grid_execution.vanished import check_vanished_orders
 from .saved_stops import forget_restarted_remote_zones, save_zone_exits
 from .legacy_setup_orders import cancel_legacy_orders, without_legacy_orders
 from .spread_guard import refresh_spread_guard
+from src.utils.symbol_name import symbol_pending
 
 
 def _is_enabled(zone):
@@ -37,7 +39,7 @@ def _zone_symbols(zones):
     """Bölgelerdeki semboller, ilk görünme sırasıyla (boş semboller atlanır)."""
     symbols = []
     for zone in zones:
-        sym = zone_symbol_of(zone)
+        sym = "" if symbol_pending(zone) else zone_symbol_of(zone)
         if sym and sym not in symbols:
             symbols.append(sym)
     return symbols
@@ -54,6 +56,8 @@ def _forget_entries(zones, states_before, active_zones_state):
     index_by_magic = zone_index_by_magic(zones)
     for magic, sym in list(state.entered_zones.items()):
         idx = index_by_magic.get(magic)
+        if idx is not None and symbol_pending(zones[idx]):
+            continue  # sembolü bilinmeyen bölgenin kaydı "sembol değişti" sayılmaz
         zone_state = active_zones_state.get(idx)
         restarted = states_before.get(idx) == "PAUSE" and zone_state not in STOPPED_ZONE_STATES
         if (
@@ -97,6 +101,8 @@ def manage_dynamic_grid(
 
     # Silinen / pasifleştirilen / sembolü değişen bölgeleri unut
     for idx, sym in list(active_zones.items()):
+        if 0 <= idx < len(zones) and symbol_pending(zones[idx]):
+            continue
         if not (0 <= idx < len(zones)) or not _is_enabled(zones[idx]) or zone_symbol_of(zones[idx]) != sym:
             del active_zones[idx]
 
@@ -147,7 +153,7 @@ def manage_dynamic_grid(
     probe.mark_z0()  # ENG-35: zone döngüsü başlıyor
     for idx, zone in enumerate(zones):
         sym = zone_symbol_of(zone)
-        if sym not in prices or not _is_enabled(zone):
+        if sym not in prices or symbol_pending(zone) or not _is_enabled(zone):
             continue
         zone_ok, entered = _manage_zone(
             mt5,
@@ -205,7 +211,9 @@ def _manage_zone(
     if robot_orders is None or robot_positions is None:
         return False, entered
 
-    if entered:
+    # Fiyat sınırı sayı değilse giriş/çıkış bilinemez: durum olduğu gibi kalır, grid nedeni bir kez loglar ve emir koymaz
+    bounds_ok = has_price_bounds(zone)
+    if entered and bounds_ok:
         exit_cond = zone.get("exit_condition", "Anlık Fiyat")
 
         close_price = current_avg_price
@@ -257,8 +265,9 @@ def _manage_zone(
             if should_mark_cleared:
                 _mark_auto_clear(zone_idx, magic, active_zones_state)
 
-    entered = detect_zone_entry(mt5, zone, zone_idx, entered)
-    if entered and active_zones_state.get(zone_idx) not in ("AUTO_CLEAR", "CLEAR"):
+    if bounds_ok:
+        entered = detect_zone_entry(mt5, zone, zone_idx, entered)
+    if bounds_ok and entered and active_zones_state.get(zone_idx) not in ("AUTO_CLEAR", "CLEAR"):
         state.entered_zones[magic] = zone_symbol
 
     is_zone_active = _is_enabled(zone)

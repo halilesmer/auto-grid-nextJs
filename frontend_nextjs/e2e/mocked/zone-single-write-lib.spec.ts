@@ -5,6 +5,7 @@
 import { expect, test } from '@playwright/test';
 import type { InternalAxiosRequestConfig } from 'axios';
 import { createJSONStorage } from 'zustand/middleware';
+import { t } from '../../src/i18n';
 import { axiosInstance } from '../../src/lib/api';
 import { settingsFromWorker, settingsToWorker, type WorkerSettings } from '../../src/lib/symbolSetups';
 import { zoneApi } from '../../src/services/zoneApi';
@@ -20,6 +21,8 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 let server: ZoneSettings[] = [];
 let posts: string[] = [];
 let states: string[] = [];
+/** `existing` alanı, istek sırasıyla */
+let flags: (boolean | undefined)[] = [];
 /** 'outdated' = tek bölge ucu olmayan eski worker */
 let worker: 'current' | 'outdated' = 'current';
 
@@ -57,7 +60,14 @@ async function adapter(config: InternalAxiosRequestConfig) {
     return reply({ status: 'saved' });
   }
   if (url === `/settings/${ACCOUNT}/zone` && worker === 'current') {
-    const { id, zone: full, is_active } = body as { id: string; zone?: ZoneSettings; is_active?: boolean };
+    const { id, zone: full, is_active, existing } = body as { id: string; zone?: ZoneSettings; is_active?: boolean; existing?: boolean };
+    flags.push(existing);
+    if (existing && !server.some((z) => z.id === id)) {
+      return Promise.reject(Object.assign(new Error('Request failed with status code 409'), {
+        isAxiosError: true,
+        response: { status: 409, data: { detail: 'ZONE_MISSING: this setup was deleted elsewhere' }, statusText: 'Conflict', headers: {}, config },
+      }));
+    }
     if (full) server = server.some((z) => z.id === id) ? server.map((z) => (z.id === id ? full : z)) : [...server, full];
     else server = server.map((z) => (z.id === id ? { ...z, is_active: is_active! } : z));
     return reply({ status: 'saved', zone_ids: server.map((z) => z.id) });
@@ -73,6 +83,7 @@ test.beforeEach(() => {
   server = [zone('a', 'AAA'), zone('b', 'BBB')];
   posts = [];
   states = [];
+  flags = [];
   worker = 'current';
   useConnectionStore.setState({ baseUrl: 'http://fake.invalid', apiKey: '' });
   useSettingsStore.getState().resetSettings();
@@ -114,4 +125,22 @@ test('kayıttan sonra motor sırası worker’ın bildirdiği sıradır', { tag:
   useSettingsStore.getState().setLoadedSettings(ACCOUNT, { ZONES: server } as GlobalSettings);
   await zoneApi.saveZone(ACCOUNT, zone('c', 'AAA'));
   expect(useSettingsStore.getState().engineOrder).toEqual(['a', 'b', 'c']);
+});
+
+test('başka yerde silinen bölge kart kaydıyla geri gelmez; yalnız hiç kaydedilmemiş kart yenidir', { tag: '@ZON-11' }, async () => {
+  const store = useSettingsStore.getState();
+  store.setLoadedSettings(ACCOUNT, { ZONES: server } as GlobalSettings, 'r1');
+  await zoneApi.saveZone(ACCOUNT, zone('c', 'AAA'));
+  await zoneApi.saveZone(ACCOUNT, zone('c', 'AAA', { lot_size: 0.02 }));
+  expect(flags).toEqual([false, true]);
+
+  server = server.filter((z) => z.id === 'a'); // başka cihaz b ve c'yi sildi
+  // Bu kayıt motor sırasını [a] yapar; b yine de "yeni" sayılmaz
+  await zoneApi.saveZone(ACCOUNT, zone('a', 'AAA', { lot_size: 0.03 }));
+  for (const id of ['b', 'c']) {
+    useSettingsStore.setState({ conflict: null });
+    await expect(zoneApi.saveZone(ACCOUNT, zone(id, 'BBB'))).rejects.toThrow(t('settings.conflict.text'));
+    expect(useSettingsStore.getState().conflict).toBe(ACCOUNT);
+  }
+  expect(server.map((z) => z.id)).toEqual(['a']);
 });

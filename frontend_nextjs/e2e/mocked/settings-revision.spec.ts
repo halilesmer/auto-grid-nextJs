@@ -73,6 +73,21 @@ test.describe('SET-08 Ayar sürümü', () => {
     expect(storedIds(worker)).toEqual([zoneA().id]);
   });
 
+  test('başka cihazın sildiği bölgenin kart kaydı onu geri koymaz, uyarı çıkar', { tag: ['@SET-08', '@ZON-11'] }, async ({ page, worker, dashboard }) => {
+    await dashboard.open(DEMO_ID);
+    await openSetup(dashboard.zone());
+    await dashboard.zoneField(msg('zone.field.maxPrice')).fill('96');
+    worker.setZones(DEMO_ID, [zoneB()]);
+    await dashboard.zone().getByTestId('zone-save').click();
+
+    const conflict = page.getByTestId('settings-conflict');
+    await expect(conflict).toContainText(msg('settings.conflict'));
+    expect(storedIds(worker)).toEqual(['zone-b']);
+    await conflict.getByRole('button', { name: msg('settings.conflict.reload') }).click();
+    await expect(conflict).toBeHidden();
+    await expect(page.getByTestId('zone-card')).toHaveCount(1);
+  });
+
   test('sürüm vermeyen eski worker: kayıt bugünkü gibi çalışır', { tag: '@SET-08' }, async ({ page, worker, dashboard }) => {
     worker.withoutRevision = true;
     await dashboard.open(DEMO_ID);

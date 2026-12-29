@@ -206,6 +206,29 @@ test.describe('ZON-20 Symbolkarten', () => {
     ]);
   });
 
+  test('Symbol mit kleinem Suffix: gespeichert wird der Name des Brokers, die Karte einer alten Datei behält ihre Schreibweise (1227-A3.48)', { tag: '@ENG-37' }, async ({ page, worker, dashboard }) => {
+    worker.state.symbols = worker.state.symbols.map((s) => (['EURUSD', 'XAUUSD'].includes(s.name) ? { ...s, name: `${s.name}m` } : s));
+    worker.setZones(DEMO_ID, [makeZone({ id: 'zone-x', symbol: 'XAUUSDM', min_price: 1800, max_price: 2000 })]);
+    await dashboard.open(DEMO_ID);
+    const add = async (typed: string, exists: boolean) => {
+      await page.getByRole('button', { name: msg('zone.panel.add'), exact: true }).first().click();
+      const dialog = page.getByTestId('add-symbol-dialog');
+      await dialog.getByPlaceholder(msg('zone.symbol.placeholder')).fill(typed);
+      // Nur getippt, nicht gewählt: die Liste schließen, sie liegt über dem Knopf
+      await dialog.getByText(msg('zone.addSymbol.text')).click();
+      await expect(dialog.getByText(msg('zone.addSymbol.exists', { symbol: 'XAUUSDm' }))).toHaveCount(exists ? 1 : 0);
+      await dialog.getByRole('button', { name: msg('zone.addSymbol.confirm'), exact: true }).click();
+      await expect(dialog).toBeHidden();
+    };
+    await add('eurusdm', false);
+    await add('xauusdm', true);
+    await dashboard.saveAllSettings();
+    expect(worker.settingsOf(DEMO_ID).SYMBOLS).toEqual([
+      { symbol: 'XAUUSDM', setups: [expect.objectContaining({ id: 'zone-x' }), expect.anything()] },
+      { symbol: 'EURUSDm', setups: [expect.anything()] },
+    ]);
+  });
+
   test('Verwerfen setzt das Symbolfeld zurück; Fokus und Verlassen ohne Eingabe ändern nichts', { tag: '@ZON-20' }, async ({ page, worker, dashboard }) => {
     worker.setZones(DEMO_ID, [makeZone({ id: 'zone-a' }), makeZone({ id: 'zone-x', symbol: 'XAUUSDm', min_price: 1800, max_price: 2000 })]);
     await dashboard.open(DEMO_ID);

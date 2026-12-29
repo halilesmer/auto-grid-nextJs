@@ -17,6 +17,7 @@ from src.utils.mt5_market import MARGIN_MODE_HEDGING
 from src.core.grid_zone_selector import zone_symbol_of
 from src.core.grid_zone_state import restore_zone_states
 from src.core.saved_stops import restore_saved_stops
+from src.utils.symbol_name import symbol_pending
 
 
 def _write_startup_error(account_id, message):
@@ -80,6 +81,16 @@ def run_startup_checks(mt5_module) -> bool:
             "⚠️ Hesap bilgisi alınamadı ama terminal bağlı. Devam ediliyor...",
             "WARN",
         )
+
+    # Ayarlar bağlantıdan önce okundu: semboller şimdi brokerın adını alır (1227-A3.48)
+    state.symbol_names.forget_misses()
+    state.zones = state.symbol_names.resolve_zones(mt5_module, state.zones, log_message)
+    names = state.active_symbols | {zone_symbol_of(zone) for zone in state.zones if symbol_pending(zone)}
+    # Liste okunamadığı için çözülemeyen ad başlangıcı durdurmaz: bölgesi bekler. Listede olmayan ad aşağıda bildirilir
+    state.active_symbols = {
+        state.symbol_names.resolve(mt5_module, name) for name in names
+        if state.symbol_names.find(mt5_module, name) or state.symbol_names.is_unknown(name)
+    }
 
     # Döngü her turda MT5'e sormaz: hesap türü oturum boyunca değişmez
     state.account_margin_mode = account_info.margin_mode if account_info is not None else None
