@@ -35,6 +35,7 @@ Thus an open trade shows the stop that operates now.
 
 ## Difference to the trade block in the chart
 
-The stop price of an open trade and of a stopped trade is the same as in the block.
+The stop price of an open trade and of a trade stopped by a close is the same as in the block.
+For a trade stopped by a touch the block shows the close stop and the emergency stop below it. The message shows only the emergency stop.
 For an ended trade after TP1 (`breakeven`, `tp12`, `tp123`) the block shows the entry, and the message keeps the first stop.
 The block shows the emergency stop price also after TP1. The message does not.
