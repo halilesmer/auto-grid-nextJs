@@ -4,6 +4,7 @@
 Deno servisindedir (`enteredPlan`, `enteredCheck`: listeyle aynı TypeScript). Kurallar:
 - İşaret yazıldıktan sonraki ilk tur durumu sessizce hatırlar; sonra her M15 diliminde bir kontrol. Yalnız yeni ulaşılan ve sütunu açık olan olay bildirilir.
 - İşaretin durumu burada YAZILMAZ: MT5 pozisyonu açıkken işlem bitmez, bunu yalnız tarayıcı bilir (1216-A9.5). Hafıza ayrı tablodadır (`entered_memory`).
+- Gönderilen Stop, bildirimle aynı işlemde hafızaya `stopSent` yazılır: "Stop" aşaması sonraki bir hatadan ya da yeniden başlatmadan sonra da susar.
 - "İşlemden çıktım" denmiş, silinmiş ya da "Hayır" denmiş işaret bildirmez. Bağlı MT5 pozisyonu kapandıysa bir kez daha bakılır: TP ya da SL'yi broker
   doldurmuş olabilir (kapanış fiyatı söyler).
 - Alarm kapalıysa hafıza düşer: açılınca geriye dönük bildirim gelmez.
@@ -80,6 +81,19 @@ def check(worker, users: list, accounts: dict[str, dict], clock) -> None:
             _check_user(worker, user, accounts, clock, pages)
         except Exception as exc:  # noqa: BLE001  (bir kullanıcının işaretleri taramayı durdurmaz)
             obs_log.warning("[entered-alarm] user failed: %s", type(exc).__name__)
+        # Hata olsa da yazılır: gönderilmiş Stop'u "Stop" aşaması ikinci kez bildirmesin
+        user.entered_stops = _muted_stops(worker, user.uid)
+
+
+def _muted_stops(worker, uid: str) -> list[str]:
+    """"Stop" aşamasının susacağı işlemler: Stop'u gönderilmiş olanlar (hafızadaki `stopSent`, yeniden başlatmadan sonra da durur) ve
+    Stop'unu "İşlemdekiler"in bildireceği, okunabilen işlemler (`_entered_stop`)."""
+    keys = {k for u, k in worker._entered_stop if u == uid}
+    try:
+        keys |= {k for k, seen in db.get_entered_memory(uid).items() if seen.get("stopSent")}
+    except Exception as exc:  # noqa: BLE001  (okunamayan hafıza: bellektekiyle yetinilir; tekrar, kayıptan iyidir)
+        obs_log.warning("[entered-alarm] sent marks unreadable: %s", type(exc).__name__)
+    return sorted(keys)
 
 
 def _check_user(worker, user, accounts: dict[str, dict], clock, pages: dict) -> None:
@@ -126,8 +140,6 @@ def _check_user(worker, user, accounts: dict[str, dict], clock, pages: dict) -> 
             _check_mark(worker, user.uid, mark, seen, plan["candidates"], accounts, clock, pages)
         except Exception as exc:  # noqa: BLE001
             obs_log.warning("[entered-alarm] trade failed: %s", type(exc).__name__)  # yalnız tür: hata metni hesap numarası taşıyabilir
-    # "Stop" aşaması yalnız kendi Stop bildirimi gerçekten çalışan işlemde susar: okunamayan işlemin Stop'u kaybolmasın
-    user.entered_stops = [k for k in plans if (user.uid, k) in worker._entered_stop]
 
 
 def _plan_orders(worker, user, orders: list[tuple[dict, list[str]]], stored: dict, accounts: dict[str, dict], clock) -> None:
@@ -193,8 +205,12 @@ def _check_mark(worker, uid: str, mark: dict, seen: dict | None, candidates: lis
         result = out["results"][0]
         if result is not None:
             notices = [result["notice"]] if result["notice"] else []
-            if notices or result["seen"] != seen:
-                worker._deliver(uid, accounts[acc_id], acc_id, server_now, notices, lambda extra: db.save_entered(uid, acc_id, mark["key"], result["seen"], notices, extra=extra))
+            remembered = result["seen"]
+            # "Gönderildi" işareti bildirimle AYNI işlemde: sonraki adımın hatası ya da yeniden başlatma onu düşürmez
+            if (seen or {}).get("stopSent") or any("myStop" in n["events"] for n in notices):
+                remembered = {**remembered, "stopSent": True}
+            if notices or remembered != seen:
+                worker._deliver(uid, accounts[acc_id], acc_id, server_now, notices, lambda extra: db.save_entered(uid, acc_id, mark["key"], remembered, notices, extra=extra))
             # İlk bakışta zaten stop olmuş işlem sessizce hatırlandı: onu "Stop" aşaması bildirsin
             if cand["rule"]["events"]["myStop"] and (seen is not None or "myStop" not in result["seen"]["events"]):
                 worker._entered_stop.add(me)

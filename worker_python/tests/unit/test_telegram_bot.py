@@ -184,26 +184,6 @@ def test_403_makes_the_link_inactive_and_nothing_more_is_queued(bot, tg):
     assert tdb.get_link(USER)["active"] is True
 
 
-def test_network_error_retries_with_growing_wait_then_gives_up(bot, tg, caplog):
-    link(bot)
-    bot.process_outbox_once(NOW)
-    notice(1)
-    tg.script["sendMessage"] = [url_error() for _ in range(tb.MAX_ATTEMPTS)]
-    t = NOW + 10
-    waits = []
-    with caplog.at_level(logging.DEBUG):
-        for attempt in range(tb.MAX_ATTEMPTS):
-            assert bot.process_outbox_once(t) == 0
-            rows = tdb.due_messages(t + 1000)
-            if not rows:
-                break
-            waits.append(rows[0]["attempts"])
-            t += 400  # über jede Wartezeit hinaus
-    assert waits == [1, 2, 3, 4, 5]
-    assert tdb.pending_count() == 0  # nach MAX_ATTEMPTS aufgegeben
-    assert TOKEN not in caplog.text
-
-
 def test_a_network_error_is_retried_and_then_delivered(bot, tg):
     link(bot)
     bot.process_outbox_once(NOW)
@@ -212,6 +192,142 @@ def test_a_network_error_is_retried_and_then_delivered(bot, tg):
     assert bot.process_outbox_once(NOW + 10) == 0
     assert bot.process_outbox_once(NOW + 10.5) == 0  # Wartezeit
     assert bot.process_outbox_once(NOW + 20) == 1
+
+
+def test_two_minute_network_loss(bot, tg):
+    """Denetim 30 (1227-A3.30): 2 dakikalık ağ kesintisi mesajı düşürmez."""
+    link(bot)
+    bot.process_outbox_once(NOW)
+    notice(1)
+    t = NOW + 10
+    tg.script["sendMessage"] = []
+    while t < NOW + 130:
+        tg.script["sendMessage"] = [url_error()]
+        bot.process_outbox_once(t)
+        t += 1
+    tg.script["sendMessage"] = []
+    n = 0
+    while t < NOW + 3600:
+        n += bot.process_outbox_once(t)
+        t += 10
+    assert n == 1
+
+
+@pytest.mark.parametrize("failure", ["network", "server", "auth"])
+def test_a_temporary_error_keeps_the_message_until_it_is_six_hours_old(bot, tg, failure):
+    """Deneme sayısı atma nedeni değildir; bekleme büyür, 5 dakikada durur."""
+    link(bot)
+    bot.process_outbox_once(NOW)
+    notice(1)
+
+    def broken():
+        if failure == "network":
+            return url_error()
+        return (502 if failure == "server" else 401, {"ok": False, "description": "boom"})
+
+    t = NOW + 10
+    tried = []
+    while t < NOW + tb.MAX_AGE_SEC - 300:
+        tg.script["sendMessage"] = [broken()]
+        before = len(tg.sent(CHAT))
+        bot.process_outbox_once(t)
+        if len(tg.sent(CHAT)) > before:
+            tried.append(t)
+        t += 1 if t < NOW + 900 else 300  # önce saniye saniye (bekleme ölçülür), sonra seyrek
+    assert tdb.pending_count() == 1
+    gaps = [b - a for a, b in zip(tried, tried[1:]) if b < NOW + 900]  # saniye adımıyla ölçülen kısım
+    assert gaps[:3] == [2, 4, 8] and max(gaps) == tb.RETRY_MAX_SEC == 300
+    assert len(tried) > 60  # ~6 saat boyunca denendi
+    tg.script["sendMessage"] = []
+    bot.process_outbox_once(NOW + tb.MAX_AGE_SEC + tb.RETRY_MAX_SEC + 1)  # sıradaki vadesinde
+    assert tdb.pending_count() == 0 and len(tg.sent(CHAT)) == len(tried) + 1  # yaşlandı: gönderilmeden düşer
+
+
+@pytest.mark.parametrize("status,description", [
+    (400, "Bad Request: chat not found"),
+    (400, "Bad Request: message is too long"),
+    (403, "Forbidden: bot was blocked by the user"),
+])
+def test_a_permanent_error_drops_the_message_at_once_and_writes_a_log_line(bot, tg, caplog, status, description):
+    link(bot)
+    bot.process_outbox_once(NOW)
+    notice(1)
+    tg.script["sendMessage"] = [(status, {"ok": False, "description": description})]
+    with caplog.at_level(logging.INFO):
+        assert bot.process_outbox_once(NOW + 10) == 0
+    assert tdb.pending_count() == 0
+    assert "[telegram]" in caplog.text
+
+
+def test_a_message_that_gets_too_old_writes_a_log_line(bot, tg, caplog):
+    link(bot)
+    bot.process_outbox_once(NOW)
+    notice(1)
+    with caplog.at_level(logging.INFO):
+        bot.process_outbox_once(NOW + tb.MAX_AGE_SEC + 5)
+    assert "[telegram]" in caplog.text
+
+
+def test_a_format_failure_is_retried_and_does_not_block_the_chat(tg, clock):
+    """Metin üretilemeyen satır (tarama servisi kapalı, bozuk satır) sayıyla düşmez ve sohbetin öteki mesajlarını bekletmez."""
+    broken = {"S1": True}
+
+    def formatter(job):
+        if broken.get((job.get("notice") or {}).get("symbol")):
+            raise RuntimeError("no formatter")
+        return fake_formatter(job)
+
+    b = TelegramBot(formatter=formatter, locale_fn=lambda u: "tr", clock=clock)
+    link(b)
+    b.process_outbox_once(NOW)
+    notice(1)
+    notice(2)
+    t = NOW + 10
+    for _ in range(12):  # eski sınır: 6 deneme
+        b.process_outbox_once(t)
+        t += 400
+    assert [m["text"].split("|")[2] for m in tg.sent(CHAT)[1:]] == ["S2"]
+    broken.clear()
+    assert b.process_outbox_once(t) == 1
+
+
+def test_help_flood_blocks_others(bot, tg):
+    """Denetim 37 (1227-A3.37): bir sohbetin yardım cevapları başka kullanıcının alarmını bekletmez."""
+    link(bot)
+    link(bot, USER2, CHAT2, "code-zz", 2)
+    for i in range(5):
+        bot.process_outbox_once(NOW + i * 2)
+    for i in range(60):
+        bot.handle_update(update(10 + i, CHAT, "hallo"))
+    notice(7, USER2)
+    bot._chat_free_at[CHAT] = NOW + 100
+    assert bot.process_outbox_once(NOW + 20) == 1
+
+
+def test_an_alarm_goes_out_before_the_help_answers_of_the_same_chat(bot, tg):
+    link(bot)
+    bot.process_outbox_once(NOW)
+    for i in range(10):
+        bot.handle_update(update(10 + i, CHAT, "hallo"))
+    notice(7)
+    assert bot.process_outbox_once(NOW + 10) == 1
+    assert tg.sent(CHAT)[-1]["text"].split("|")[2] == "S7"
+    assert tdb.pending_count() == 10  # yardım cevapları düşmez, sırasını bekler
+
+
+def test_the_backlog_of_one_chat_does_not_stop_the_others(bot, tg):
+    """Alarm birikmesi de: bir turda sohbet başına sınırlı satır okunur."""
+    link(bot)
+    link(bot, USER2, CHAT2, "code-zz", 2)
+    for i in range(5):
+        bot.process_outbox_once(NOW + i * 2)
+    for n in range(100, 160):
+        notice(n)
+    notice(7, USER2)
+    bot._chat_free_at[CHAT] = NOW + 100
+    assert bot.process_outbox_once(NOW + 20) == 1
+    assert tg.sent(CHAT2)[-1]["text"].split("|")[2] == "S7"
+    assert tdb.pending_count() == 60
 
 
 def test_queue_survives_a_restart_and_a_notice_goes_out_only_once(tg, clock):
