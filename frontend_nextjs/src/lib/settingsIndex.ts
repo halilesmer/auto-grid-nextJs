@@ -39,6 +39,7 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
   { id: 'faChannels', section: 'notifications', tab: 'formation', title: 'formation.alarm.channels', desc: 'sdlg.fa.channels.desc', anchor: row('row-fa-channels') },
   { id: 'faProducts', section: 'notifications', tab: 'formation', title: 'sdlg.fa.products', desc: 'sdlg.fa.products.desc', anchor: row('row-fa-products') },
   { id: 'telegram', section: 'notifications', tab: 'telegram', title: 'sdlg.tg.title', desc: 'sdlg.tg.desc.unlinked', anchor: row('row-telegram') },
+  { id: 'telegramStatus', section: 'notifications', tab: 'telegram', title: 'sdlg.tg.ready.title', desc: 'sdlg.tg.ready.desc', anchor: row('row-telegram-status'), conditional: true },
 
   { id: 'chartTf', section: 'chart', title: 'sdlg.tf', desc: 'sdlg.tf.desc', anchor: row('row-chart-tf') },
   { id: 'chartColors', section: 'chart', title: 'sdlg.colors', desc: 'sdlg.colors.desc', anchor: row('row-chart-colors') },
