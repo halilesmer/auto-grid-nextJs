@@ -11,11 +11,15 @@ import {
 } from '../../src/lib/formation/backwardScan';
 import { applyPlan, backwardPlan, FRESH_SEC, stripState } from '../../src/lib/formation/backwardStrip';
 import { HISTORY_FORMS, type HistoryRecord } from '../../src/lib/formation/history';
+import { runHistoryScan } from '../../src/lib/formation/historyScanRun';
+import { scanPlan } from '../../src/lib/formation/historyView';
 import { DEFAULT_TREND_SETTINGS } from '../../src/lib/formation/params';
 import { RULE_VERSION } from '../../src/lib/formation/ruleVersion';
 import type { FormationBar } from '../../src/lib/formation/types';
 import type { ApiCursor, SyncBody } from '../../src/services/formationHistoryApi';
 import { translate } from '../../src/i18n/translate';
+import { CYPHER_END, CYPHER_ENTRY, cypherCase } from '../fixtures/formation-cypher';
+import { handleFormationHistory, type FormationHistoryState } from '../fixtures/formation-history-mock';
 
 const TAG = { tag: '@BKT-37' };
 const DAY = 86400;
@@ -449,3 +453,58 @@ test('stripState: "henüz taranmadı" durumu yok; taranıyor > bitti > durduruld
   expect(stripState({ ...none, justDone: true, cancelled: true })).toBe('done');
   expect(stripState({ ...none, running: true, justDone: true })).toBe('running');
 });
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+// Kural sürümü artınca eski yanlış kayıt onarılır (1227-A3.40)
+
+for (const raised of [true, false]) {
+  test(`kural sürümü ${raised ? 'arttı: eski sürümle yanlış yazılmış bitmiş kayıt 10 günden eskiyse bile "Uygula" ile gerçek sonuca döner' : 'artmadı: aynı kayıt yanlış kalır (denetim)'}`, TAG, async () => {
+    // Gerçek alış Cypher'i: giriş 1765915200, stop ile bitiş 1765958400; eski tarama eksik mumun ötesinde TP1 + TP2 yazmıştı
+    const fx = cypherCase();
+    const { bars } = fx;
+    const settings = { trend: fx.trend, entryRule: true };
+    const now = bars[bars.length - 1].time + H4;
+    const entry = CYPHER_ENTRY;
+    expect(now - entry).toBeGreaterThan(10 * DAY);
+    const version = RULE_VERSION.CYP;
+    const old = raised ? version - 1 : version;
+    const input = { H4: { bars, missing: [] }, D1: { bars: fx.d1, missing: [] } };
+    const scan = (from: number, to: number) => {
+      const res = runHistoryScan({ id: 1, symbol: fx.symbol, input, from, to, trend: settings.trend, entryRule: true, open: [], forms: ['CYP'] });
+      if (!res.ok) throw new Error('scan failed');
+      return res.trades;
+    };
+    const truth = scan(entry - DAY, now).find((t) => t.entry_time === entry)!;
+    expect(truth).toMatchObject({ status: 'stopped', end_time: CYPHER_END });
+
+    // Worker'ın yazım kuralları: `formation_history_db` taklidi (gerçeği: test_formation_history_db.py)
+    const state: FormationHistoryState = {};
+    const sync = (over: Record<string, unknown>): ApiCursor[] => {
+      const res = handleFormationHistory(state, () => true, 'POST', ['formation-history', '1', 'sync'], new URLSearchParams(), { set_key: 'k', settings: {}, symbol: fx.symbol, ...over });
+      expect(res.status).toBe(200);
+      return (res.body as { cursors: ApiCursor[] }).cursors.map((c) => ({ ...c }));
+    };
+    const wrong = { ...truth, rule_version: old, status: 'tp12', stop_by: null, result_r: 2, end_time: entry + 20 * H4, checked_to: now };
+    const cursors = sync({ versions: { CYP: old }, scanned_from: now - 60 * DAY, scanned_to: now, complete_to: now, trades: [wrong] });
+
+    const candles: Partial<Record<string, FormationBar[]>> = { D1: fx.d1, H4: bars, M15: [{ ...bars[bars.length - 1], time: now - 900 }] };
+    const res = await runBackwardScan({
+      symbols: [fx.symbol], settings, setKey: 'k', cursors, rangeStart: now - 20 * DAY, now, end: now, signal: new AbortController().signal, forms: ['CYP'],
+      deps: {
+        // ileri tarama (`scanSymbol`): imleç eskiyse son 10 gün yeni sürümle
+        forward: async (symbol, known) => {
+          const plan = scanPlan(known, symbol, ['CYP'], now);
+          return plan.stale.length === 0 ? known : sync({ versions: { CYP: version }, scanned_from: plan.from, scanned_to: now, complete_to: now, trades: scan(plan.from, now) });
+        },
+        loadCandles: async (_symbol, tf) => ({ bars: candles[tf] ?? [], missing: [], liveFrom: null }),
+        scan: async (request) => ({ id: request.id, ok: true, ms: 1, trades: scan(request.from, request.to) }),
+        sync: async (body) => sync(body as unknown as Record<string, unknown>),
+      },
+    });
+    expect(res.failed).toEqual([]);
+    const stored = state['1'].k.trades[truth.key];
+    expect(Object.keys(state['1'].k.trades)).toContain(truth.key);
+    if (raised) expect(stored).toMatchObject({ rule_version: version, status: 'stopped', end_time: truth.end_time, result_r: truth.result_r });
+    else expect(stored).toMatchObject({ rule_version: version, status: 'tp12', result_r: 2 });
+  });
+}

@@ -11,7 +11,7 @@ import type { AlarmRows } from './alarmRows';
 import { favoritesRule, reportsMine } from './alarmScope';
 import type { NoticeTrade } from './alarmTelegram';
 import { filledAtOf, fillOf, isEntered, orderKeyOf, recordOfHit, type EnteredMark } from './enteredTrade';
-import { recheckLive, TAIL_SETTLE_SEC, type HistoryRecord } from './history';
+import { barsBeforeGap, recheckLive, TAIL_SETTLE_SEC, type HistoryRecord } from './history';
 import { LOAD_DAYS } from './requests';
 import type { ScanHit } from './scan';
 import { rerun, type TradeStatusKind } from './tradeStatus';
@@ -146,13 +146,15 @@ export interface EnteredResult {
 
 /**
  * Ein Kennzeichen gegen die Kerzen seiner Zeiteinheit. `seen` null = zum ersten Mal gesehen: der Stand wird still gemerkt. Abgewählte Ereignisse werden
- * gemerkt, aber nicht gemeldet (späteres Einschalten meldet nichts nach). `null`, wenn die Kerzen den Einstieg nicht zeigen.
+ * gemerkt, aber nicht gemeldet (späteres Einschalten meldet nichts nach). `missing`: Bereiche ohne Kerzen. `null`, wenn die Kerzen den Einstieg nicht zeigen.
  */
-export function checkEntered(mark: EnteredMark, bars: readonly Bar[], now: number, seen: EnteredSeen | null, rule: AlarmRule): EnteredResult | null {
+export function checkEntered(mark: EnteredMark, bars: readonly Bar[], now: number, seen: EnteredSeen | null, rule: AlarmRule, missing: readonly { from: number; to: number }[]): EnteredResult | null {
   const stored = mark.trade!;
   // Position in MT5 geschlossen: nur die Kerzen davor zählen, danach gehört dem Nutzer nichts mehr
   const exit = mark.exit;
-  const mine = exit ? bars.filter((b) => b.time + TIMEFRAME_SEC[stored.tf] <= exit.time) : bars;
+  const before = exit ? bars.filter((b) => b.time + TIMEFRAME_SEC[stored.tf] <= exit.time) : bars;
+  // Fehlende Kerzen (1227-A3.40): jenseits der Lücke ist der Ausgang unbekannt, der Handel bleibt dort offen; der Preis der Schließung (`reachedByExit`) hängt nicht an Kerzen
+  const mine = barsBeforeGap(before, missing, stored.entry_time);
   const checked = recheckLive(stored, mine, now);
   // Der Browser kann den Stand vor dem Worker geschrieben haben; ein beendetes Kennzeichen gilt, wie es dort steht
   const ended = mark.ended ? stored : null;

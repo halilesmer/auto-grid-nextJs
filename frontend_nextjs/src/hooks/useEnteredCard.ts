@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from '@/components/ui/animated-toast';
-import { orderKeyOf, pillOf, pipsBetween, recordOfHit, resultPipsOf, tradeKeyOf, type EnteredMark, type EnteredSource, type PillInfo } from '@/lib/formation/enteredTrade';
+import { orderKeyOf, pillOf, pipsBetween, recordOfHit, resultPipsOf, tradeKeyOf, type Candles, type EnteredMark, type EnteredSource, type PillInfo } from '@/lib/formation/enteredTrade';
 import type { ScanHit } from '@/lib/formation/scan';
-import type { FormationBar } from '@/lib/formation/types';
 import { useEnteredTradesStore } from '@/store/useEnteredTradesStore';
 
 export interface Balloon {
@@ -19,18 +18,18 @@ export interface Balloon {
 
 /**
  * Karte „İşleme girdim“ (FRM-77): Zustand jedes Treffers, Ballon, Schreiben der Kennzeichen und die Füllung (Emir → Handel).
- * `bars`: Kerzen der Zeiteinheit des Charts (zum Nachrechnen des Stands beim Schreiben); `price`: Schluss der laufenden M15-Kerze.
+ * `candles`: Kerzen der Zeiteinheit des Charts (zum Nachrechnen des Stands beim Schreiben); `price`: Schluss der laufenden M15-Kerze.
  */
 /** Breite des Ballons in px (Klasse `w-72` in `EnteredTradeAsk`) */
 const BALLOON_WIDTH = 288;
 /** Höhe des höchsten Menüs im Chart in px (Titel, Zeile, Stand, drei Einträge), für die untere Grenze */
 const CHART_MENU_HEIGHT = 190;
 
-export function useEnteredCard({ symbol, hits, bars, barsTf, price, digits, nowSec, onShowConditions }: {
+export function useEnteredCard({ symbol, hits, candles, candlesTf, price, digits, nowSec, onShowConditions }: {
   symbol: string | null;
   hits: readonly ScanHit[];
-  bars: readonly FormationBar[] | undefined;
-  barsTf: string | null;
+  candles: Candles | undefined;
+  candlesTf: string | null;
   price: number | null;
   digits: number | null;
   nowSec: () => number;
@@ -48,8 +47,8 @@ export function useEnteredCard({ symbol, hits, bars, barsTf, price, digits, nowS
   // Füllung: die Suche zeigt den eingegangenen Handel eines Emirs → das Kennzeichen wandert auf den Handelsschlüssel (die Zeit kommt von der Einstiegskerze).
   // Die Favoriten- und Alarm-Suche (FormationScanRunner) ruft dieselbe Aktion für ihre Produkte.
   useEffect(() => {
-    if (symbol && marks && hits.length > 0) void store.getState().fillFromHits(symbol, hits, barsTf, bars);
-  }, [symbol, marks, hits, bars, barsTf, store]);
+    if (symbol && marks && hits.length > 0) void store.getState().fillFromHits(symbol, hits, candlesTf, candles);
+  }, [symbol, marks, hits, candles, candlesTf, store]);
 
   const close = useCallback(() => setBalloon(null), []);
   const open = useCallback((hit: ScanHit, rect: DOMRect) => {
@@ -91,7 +90,7 @@ export function useEnteredCard({ symbol, hits, bars, barsTf, price, digits, nowS
       },
       tradeAnswer: async (hit: ScanHit, entered: boolean) => {
         if (!symbol) return;
-        const rec = recordOfHit(hit, symbol, hit.tf === barsTf ? bars : undefined);
+        const rec = recordOfHit(hit, symbol, hit.tf === candlesTf ? candles : undefined);
         if (!rec) return toast.error(`${symbol}`);
         done(await store.getState().put({ kind: 'trade', state: entered ? 'entered' : 'declined', source, marked_at: Math.floor(nowSec()), trade: rec }));
       },
@@ -106,7 +105,7 @@ export function useEnteredCard({ symbol, hits, bars, barsTf, price, digits, nowS
         done(await store.getState().exit({ key: mark.key, price, time: Math.floor(nowSec()), result_pips: pipsBetween(rec.entry, price, rec.side, digits) }));
       },
     };
-  }, [symbol, bars, barsTf, price, digits, nowSec, store, balloon?.source, onShowConditions]);
+  }, [symbol, candles, candlesTf, price, digits, nowSec, store, balloon?.source, onShowConditions]);
 
   return { infoOf, balloon, open, openAt, close, resultNow, actions, tradeKeyOf, resultPipsOf };
 }

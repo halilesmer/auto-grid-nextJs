@@ -20,10 +20,9 @@ import { EnteredTradesTab } from '@/components/formation/EnteredTradesTab';
 import { useEnteredCard } from '@/hooks/useEnteredCard';
 import { useEnteredPositions } from '@/hooks/useEnteredPositions';
 import { useEnteredTradesSync } from '@/hooks/useEnteredTradesSync';
-import { countersOf, orderKeyOf, tradeKeyOf, type EnteredMark } from '@/lib/formation/enteredTrade';
+import { countersOf, orderKeyOf, tradeKeyOf, type Candles, type EnteredMark } from '@/lib/formation/enteredTrade';
 import { useEnteredMt5Store } from '@/store/useEnteredMt5Store';
 import { useEnteredTradesStore } from '@/store/useEnteredTradesStore';
-import type { FormationBar } from '@/lib/formation/types';
 import { ChartSideRail } from '@/components/chart-page/ChartSideRail';
 import { ChartTopBar, type ChartChrome } from '@/components/chart-page/ChartTopBar';
 import { PhoneButton } from '@/components/chart-page/phone/PhoneButton';
@@ -376,8 +375,8 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     symbol: scanSymbol,
     // Ein Rückblick füllt keine Emirs: nur der heutige Stand der Suche
     hits: pastAt === null ? hits : NO_HITS,
-    bars: contextTf && pastAt === null ? (ratesData?.bars as unknown as FormationBar[] | undefined) : undefined,
-    barsTf: contextTf,
+    candles: contextTf && pastAt === null ? ((ratesData ?? undefined) as unknown as Candles | undefined) : undefined,
+    candlesTf: contextTf,
     price: enteredPrice,
     digits: scan.digits,
     nowSec: now,

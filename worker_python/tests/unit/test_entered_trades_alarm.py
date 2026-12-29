@@ -402,6 +402,36 @@ def test_a_gap_after_the_entry_waits_instead_of_guessing(h):
     assert h.events() == [["myTp1"]]
 
 
+@pytest.mark.parametrize("hidden,later,event", [((1.1, 1.085, 1.086), (1.121, 1.1, 1.12), "myStop"), ((1.121, 1.1, 1.12), (1.1, 1.085, 1.086), "myTp1")])
+def test_nothing_is_reported_from_beyond_a_permanent_gap(h, hidden, later, event):
+    """1227-A3.40: `unavailable` ist keine Wartezeit für den Worker; der Dienst rechnet trotzdem nur bis zum Beginn der Lücke. Kommen die Kerzen, meldet er einmal, was wirklich war."""
+    mark(record())
+    h.run()
+    real, hole = h.get_rates, ENTRY + 5 * H1
+    h.candle(5, *hidden)
+    h.candle(6, *later)
+
+    def rates(account, symbol, tf, *args, **kw):
+        page = real(account, symbol, tf, *args, **kw)
+        if tf != "H1":
+            return page
+        keep = [i for i, t in enumerate(page["t"]) if t != hole]
+        return {**page, **{k: [page[k][i] for i in keep] for k in "tohlcs"}, "missing": [{"from": hole, "to": hole + H1, "reason": "unavailable"}]}
+
+    h.worker._get_rates = rates
+    h.now = ENTRY + 7 * H1 + 5
+    h.run()
+    h.next_hour()
+    h.run()
+    assert h.events() == []
+    h.worker._get_rates = real
+    h.next_hour()
+    h.run()
+    h.next_hour()
+    h.run()
+    assert h.events() == [[event]]
+
+
 def test_an_account_that_was_taken_away_is_not_read(h):
     h.prefs[USER] = {"formation_alarm_rows": {ACC: {"fav": True}}, "formation_alarm": alarm(**MINE)}  # ACC gehört dem Administrator
     mark(record(), USER)

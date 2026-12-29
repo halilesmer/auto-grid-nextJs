@@ -745,7 +745,7 @@
     "e2e": {
       "datum": "2026-12-29",
       "status": "passed",
-      "tests": 19
+      "tests": 24
     },
     "unit": {
       "datum": "2026-12-13",
@@ -1674,7 +1674,7 @@
     "e2e": {
       "datum": "2026-12-29",
       "status": "passed",
-      "tests": 25
+      "tests": 29
     }
   },
   "FRM-78": {
@@ -1717,9 +1717,9 @@
   },
   "FRM-86": {
     "e2e": {
-      "datum": "2026-12-22",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 17
+      "tests": 22
     }
   },
   "FRM-87": {

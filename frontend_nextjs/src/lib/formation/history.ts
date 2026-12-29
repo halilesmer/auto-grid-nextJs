@@ -188,8 +188,8 @@ export function recheck(rec: HistoryRecord, bars: readonly FormationBar[]): Hist
 /**
  * Kerzen, mit denen der Stand eines Handels gerechnet werden darf (1227-A3.40): bis zum Beginn des ersten fehlenden Bereichs nach dem Einstieg, die Einstiegskerze immer.
  * Jenseits der Lücke ist der Ausgang unbekannt: ein Stop kann in den fehlenden Kerzen liegen, ein Ziel danach wäre dauerhaft falsch. Der Handel bleibt offen (`checked_to` =
- * Beginn der Lücke) und wird neu gerechnet, sobald die Kerzen da sind. Eine Regel für alle Wege: Vorwärtssuche (`runHistoryScan`), Rückwärtssuche (`recheckOpen`) und
- * Ergebnisrechnung (`runOutcomeCheck`).
+ * Beginn der Lücke) und wird neu gerechnet, sobald die Kerzen da sind. Eine Regel für alle Wege: Vorwärtssuche (`runHistoryScan`), Rückwärtssuche (`recheckOpen`),
+ * Ergebnisrechnung (`runOutcomeCheck`) und die eigenen Handel (FRM-77, FRM-86: `useEnteredTradesSync`, `recordOfHit`, `checkEntered`).
  */
 export function barsBeforeGap(bars: readonly FormationBar[], missing: readonly { from: number; to: number }[], entryTime: number): readonly FormationBar[] {
   const hole = Math.min(...missing.filter((m) => m.to > entryTime).map((m) => m.from));
