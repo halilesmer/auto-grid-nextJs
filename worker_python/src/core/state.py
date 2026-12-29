@@ -40,6 +40,14 @@ class GridState:
     # "bölge_id:sembol:zaman_dilimi:taraf" → işlenmiş (dolmuş / elle silinmiş) fraktalların zamanları; dosyada kalıcı
     fractal_done: Dict[str, Set[int]] = field(default_factory=dict)
     fractal_done_loaded: bool = False
+    # Kayıt bozuktu: {"until": bozukluk anı, "keys": [görünen fraktalları atlanmış anahtarlar]}; dosyada kalıcı
+    fractal_rebuild: Any = None
+    # Kayıt bu turda okunmak istendi (tur başına tek deneme) · bellekte dosyaya yazılmamış değişiklik var
+    fractal_done_tried: bool = False
+    fractal_done_dirty: bool = False
+    # Okuma / yazma hatası loglandı (düzelene kadar bir kez)
+    fractal_read_error_logged: bool = False
+    fractal_write_error_logged: bool = False
     # Tekrarlanmasın diye bir kez yazılan fraktal log anahtarları
     fractal_logged: Dict[tuple, Any] = field(default_factory=dict)
     # Botun koyduğu bekleyen emirler: bilet → (bölge magic, konma zamanı monotonic, fiyat).
@@ -123,6 +131,11 @@ class GridState:
         self.fractal_own_cancels.clear()
         self.fractal_done.clear()
         self.fractal_done_loaded = False
+        self.fractal_rebuild = None
+        self.fractal_done_tried = False
+        self.fractal_done_dirty = False
+        self.fractal_read_error_logged = False
+        self.fractal_write_error_logged = False
         self.fractal_logged.clear()
         self.placed_orders.clear()
         self.market_closed_until.clear()
