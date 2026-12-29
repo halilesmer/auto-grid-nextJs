@@ -1,10 +1,11 @@
-"""FRM-81: taramanın okudukları — favoriler dosyası (bulgu 1227-A3.38) ve kısa geçmiş (bulgu 1227-A3.13)."""
+"""FRM-81: taramanın okudukları — favoriler dosyası (bulgu 1227-A3.38), kısa geçmiş (bulgu 1227-A3.13) ve henüz yüklenmemiş M5 (1228-A7.4)."""
 import json
 
 import pytest
 
 from src.api import favorites
 from src.utils import formation_alarm_db as db
+from src.utils.scan_service import ScanService
 from tests.unit.test_formation_alarm_worker import ACC, h, hit, shared_deno_dir  # noqa: F401
 
 pytestmark = pytest.mark.feature("FRM-81")
@@ -175,3 +176,83 @@ def test_late_loaded_history_does_not_notify_again(h):
     h.now += DAY  # D1 yeni mumla yeniden okunur
     h.run()
     assert h.scan_calls == scans + 1 and len(h.notices()) == 1
+
+
+FORMING = [hit("ABCD", "H1", "forming", ["A", "B", "C"])]
+VALID = [hit("ABCD", "H1", "valid", ["A", "B", "C"])]
+
+
+@pytest.fixture
+def loading(h):
+    """D1 cevabı `clean_missing` taşır (M5 henüz yüklenmedi), `reason` doluyken. Tarama gerçek serviste: boşluk kuralı servisindir."""
+    state = {"reason": None, "old": False}
+    rates = h.get_rates
+
+    def get_rates(account, symbol, timeframe, a, b, *args, **kwargs):
+        page = rates(account, symbol, timeframe, a, b, *args, **kwargs)
+        if state["reason"] and timeframe == "D1":
+            start = a if state["old"] else b - 2 * 86400  # `old`: arama penceresinden önce (yalnız haftalık geçmiş)
+            page["clean_missing"] = [{"from": start, "to": start + 86400, "reason": state["reason"]}]
+        return page
+
+    def call(cmd, **fields):
+        out = ScanService.call(h.svc, cmd, **fields)
+        if cmd == "scan":
+            h.scan_calls += 1
+            return {**out, "hits": h.hits}
+        return out
+
+    h.get_rates = get_rates
+    h.svc.call = call
+    h.worker = h.new_worker()
+    return state
+
+
+def d1_reads(h):
+    return sum(1 for _, tf in h.rate_calls if tf == "D1")
+
+
+def restart_while_loading(h, loading):
+    """Bir oluşum görüldü; worker yeniden başlar ve ilk okumada D1 henüz tamam değildir."""
+    h.hits = FORMING
+    h.run()
+    h.next_slot()
+    h.hits = VALID
+    loading["reason"] = "syncing"
+    h.worker = h.new_worker()
+    h.run()
+
+
+def test_a_read_with_syncing_candles_is_read_again_and_the_notice_arrives(h, loading):
+    restart_while_loading(h, loading)
+    assert h.notices() == []
+    loading["reason"] = None
+    h.now += 150
+    h.run()
+    assert [n["events"] for n in h.notices()] == [["valid"]]
+
+
+def test_a_syncing_product_is_not_scanned_and_not_read_at_every_check(h, loading):
+    restart_while_loading(h, loading)
+    scans, reads = h.scan_calls, d1_reads(h)
+    assert h.worker.status()["unread"] == 1
+    h.now += 30
+    h.run()
+    assert (h.scan_calls, d1_reads(h)) == (scans, reads)  # beklemede: ne okuma ne hesap
+    assert h.worker.status()["unread"] == 1
+    h.now += 150
+    h.run()
+    assert (h.scan_calls, d1_reads(h)) == (scans, reads + 1)  # yeniden okundu, hâlâ yükleniyor
+
+
+@pytest.mark.parametrize("reason,old", [("unavailable", False), ("syncing", True)])
+def test_missing_candles_that_do_not_stop_the_search_are_accepted(h, loading, reason, old):
+    loading["old"] = old
+    restart_while_loading(h, {"reason": None})  # `loading` kapalıyken: bildirim gelir
+    h.worker = h.new_worker()
+    loading["reason"] = reason
+    h.next_slot()
+    h.hits = [hit("ABCD", "H1", "valid", ["A", "B", "C", "D"])]
+    h.run()
+    assert [n["events"] for n in h.notices()][0] == ["target"]
+    assert h.worker.status()["unread"] == 0

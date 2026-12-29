@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { useIsAdmin } from '@/store/useAuthStore';
 import { SettingsRow } from './parts';
 import { TelegramQr } from './TelegramQr';
+import TelegramSteps from './TelegramSteps';
 
 const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
@@ -208,6 +209,7 @@ export default function TelegramTab() {
       <SettingsRow label={t('sdlg.tg.title')} desc={view === 'linked' ? t('sdlg.tg.desc.linked') : t('sdlg.tg.desc.unlinked')} testId="row-telegram">
         {body}
       </SettingsRow>
+      {view === 'linked' && <TelegramSteps />}
       <ConfirmModal
         open={confirm}
         onClose={() => setConfirm(false)}
