@@ -26,7 +26,7 @@ Repair findings 46, 51, 52 and 53 of the software audit (`2026-12-27-software-au
 |---|---|
 | `worker_python/src/api/settings.py` | `GET` gives `revision`. A save gives `previous_revision` and `revision`. A save with `ZONES` or `SYMBOLS` needs the loaded revision: old value → 409 `SETTINGS_CHANGED`, no value → 428 `UI_OUTDATED`. Nothing is written |
 | `worker_python/src/api/models.py` | `SettingsPayload.revision` |
-| `store/useSettingsStore.ts` | Holds the revision. `adoptRevision` takes a new value only when the page had `previous_revision` |
+| `store/useSettingsStore.ts` | Holds the revision. `adoptRevision` takes a new value only when the page had `previous_revision` and did not load again since the write was queued (`loadCount`) |
 | `lib/settingsWriteQueue.ts` | Writes of one account go one after the other |
 | `components/ZoneSettingsPanel.tsx` | `Alert` with "Reload" after a refusal. The inputs stay until "Reload" |
 | `app/hooks/useDashboard.ts` | The reference for "unsaved" is cleared when the settings are dropped |
@@ -42,14 +42,15 @@ Repair findings 46, 51, 52 and 53 of the software audit (`2026-12-27-software-au
 | The empty default file of the bot counts as no file | The bot writes it at its first start. Without this rule, the first save of a new account got 409 |
 | The page adopts a revision only from its own base | An old page can save one zone. If it then took the new revision, its next "save all" would pass and put back the deleted zones |
 | Only a save with a zone list needs a revision | The check interval and the decision for old orders do not replace the list. An old page can still save them |
+| No new revision after a load that overtook a queued write | The review found this case: the load gives the state before the write. The page does not show the write, so its next "save all" must be refused |
 | No automatic merge | Decision of the coordinator |
 
 ## Verification
 | Check | Result |
 |---|---|
 | New tests before the fix | Worker: 11 failed or error. Frontend: 8 failed |
-| Worker tests after the fix | @@WORKER@@ |
-| `scripts/features/precheck.sh` | @@PRECHECK@@ |
+| Worker tests after the fix (in the precheck) | 2269 passed, 2 skipped |
+| `scripts/features/precheck.sh` | OK: catalog, worker, lint, tsc, e2e 7245 passed, 0 failed, 0 flaky |
 
 Not verified: a real worker and a real account.
 
