@@ -10,7 +10,7 @@ import { eventName, hitKey, MY_EVENTS, type AlarmEvent, type AlarmNotice } from 
 import type { ScanFormation, ScanHit } from './scan';
 import { telegramSummary, type TelegramState } from './telegramReady';
 
-export type TelegramKind = 'notice' | 'many' | 'outage_stopped' | 'outage_resumed' | 'test' | 'linked' | 'unlinked' | 'help';
+export type TelegramKind = 'notice' | 'many' | 'outage_stopped' | 'outage_resumed' | 'test' | 'linked' | 'unlinked' | 'help' | 'code_invalid' | 'not_linked' | 'chat_taken';
 
 export interface TelegramNotice {
   symbol: string;
@@ -187,6 +187,10 @@ export function formatTelegram(job: TelegramJob): TelegramMessage {
     case 'test':
     case 'unlinked':
     case 'help':
+    // FRM-90: Antworten an Chats ohne Benutzer (kein Name, Konto oder Code im Text)
+    case 'code_invalid':
+    case 'not_linked':
+    case 'chat_taken':
       return { text: t(`formation.alarm.telegram.${job.kind}`), button: null };
     default:
       throw new Error(`bad job: kind ${String((job as { kind: unknown }).kind)}`);

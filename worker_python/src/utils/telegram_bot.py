@@ -4,7 +4,10 @@
   Anahtar loga, hata metnine ve durum uçlarına HİÇ girmez: URL yalnız `call_api` içinde kurulur, ağ hataları anahtarsız `TelegramApiError`
   olur (zincirleme yok), loglar yalnız hata türünü yazar.
 - Yoklama thread'i: `getUpdates` uzun yoklama (webhook ile birlikte çalışmaz: başlangıçta `deleteWebhook`; dışarıya uç açılmaz).
-  Offset kalıcıdır (`tg_kv`). `/start <kod>` bağlar, `/stop` çözer, bağlı sohbetin başka mesajı kısa yardım alır; tanınmayan sohbet yok sayılır.
+  Offset kalıcıdır (`tg_kv`). `/start <kod>` bağlar, `/stop` çözer, bağlı sohbetin başka mesajı kısa yardım alır. Grup ve kanallar yok sayılır.
+- Yanıt thread'i (FRM-90, 1228-A7.2): bağlanamayan özel sohbete üç yanıttan biri (kod geçersiz, sohbet bağlı değil, sohbet başka kullanıcıda).
+  Kullanıcısı yoktur: `tg_outbox` satırı yazılmaz, yeniden deneme yok. Sohbet başına dakikada bir, hepsi için dakikada en çok `REPLY_GLOBAL_MAX`
+  (yabancılar botun Telegram kotasını tüketip formasyon mesajlarını geciktirmesin). Dil mesajın `from.language_code`'undan.
 - Gönderme thread'i: giden kuyruk (SQLite, `telegram_db`). Sohbet başına ≥1 sn ara; 429'da `retry_after`; 403'te bağlantı pasif; ağ ve
   sunucu hatasında sınırlı yeniden deneme (üstel bekleme); 6 saatten eski satır düşer. Kuyruk yeniden başlatmada kaybolmaz; aynı bildirim
   `dedupe` ile iki kez yazılmaz. Gönderim sonrası çökme en kötü durumda tek bir yinelemeye yol açar (en az bir kez).
@@ -14,10 +17,12 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import threading
 import time
 import urllib.error
 import urllib.request
+from collections import OrderedDict, deque
 
 from src.utils import telegram_db as tdb
 from src.utils.worker_obs import obs_log
@@ -29,6 +34,10 @@ MAX_ATTEMPTS = 6
 MAX_AGE_SEC = 6 * 3600
 IDENTITY_RETRY_SEC = 30
 HELD_RELEASE_SEC = 900
+REPLY_CHAT_INTERVAL_SEC = 60.0  # FRM-90: aynı sohbete en çok bir yanıt; toplam sınırın penceresi de budur
+REPLY_GLOBAL_MAX = 20  # pencere başına bütün sohbetler (bekleyen yanıt kuyruğu da bu kadar)
+REPLY_CHAT_MEMORY = 1000  # sohbet sınırının belleği; dolunca en eski düşer
+REPLY_LOCALES = ("tr", "en", "de")
 
 
 def token() -> str:
@@ -154,6 +163,13 @@ def _default_state(user_id: str) -> dict | None:
     }
 
 
+def _reply_locale(message: dict) -> str:
+    sender = message.get("from")
+    code = sender.get("language_code") if isinstance(sender, dict) else None
+    base = code.split("-")[0].lower() if isinstance(code, str) else ""
+    return base if base in REPLY_LOCALES else "en"
+
+
 class TelegramBot:
     def __init__(self, formatter=None, locale_fn=None, clock=time.time, state_fn=None):
         self._formatter = formatter or _default_formatter
@@ -168,6 +184,11 @@ class TelegramBot:
         self._wake_event = threading.Event()
         self._threads: list[threading.Thread] = []
         self._identity_lock = threading.Lock()
+        # FRM-90: kullanıcısız yanıtlar. Sınır alanlarını yalnız yoklama thread'i yazar.
+        self._replies: queue.Queue[tuple[int, str, str]] = queue.Queue(maxsize=REPLY_GLOBAL_MAX)
+        self._replied: OrderedDict[int, float] = OrderedDict()
+        self._reply_times: deque[float] = deque()
+        self._reply_texts: dict[tuple[str, str], str] = {}
 
     # ------------------------------------------------------------ kimlik
     @property
@@ -237,15 +258,22 @@ class TelegramBot:
         command = parts[0].split("@")[0].lower() if parts else ""
         now = self._clock()
         update_id = update["update_id"]
-        if command == "/start" and len(parts) == 2 and tdb.CODE_RE.fullmatch(parts[1]):
-            result, user_id = tdb.consume_code(parts[1], chat_id, now)
+        with_code = command == "/start" and len(parts) == 2
+        if with_code:
+            result, user_id = tdb.consume_code(parts[1], chat_id, now) if tdb.CODE_RE.fullmatch(parts[1]) else ("invalid", None)
             if result == "linked" and user_id:
                 tdb.enqueue(user_id, f"upd:{update_id}", {"kind": "linked"}, chat_id=chat_id, now=now)
                 self.wake()
-            return  # geçersiz kod, süresi geçmiş kod ya da dolu sohbet: yanıt yok (bilgi sızdırmaz)
+                return
+            if result == "chat_taken":
+                self._queue_reply(chat_id, "chat_taken", _reply_locale(message), now)
+                return
         link = tdb.link_by_chat(chat_id)
         if link is None:
-            return  # tanınmayan sohbet yok sayılır
+            # süresi geçmiş, kullanılmış ve hiç var olmamış kod aynı yanıtı alır (kodun var olup olmadığı anlaşılmaz)
+            self._queue_reply(chat_id, "code_invalid" if with_code else "not_linked", _reply_locale(message), now)
+            return
+        # bağlı sohbette geçersiz kod `help` alır (1228-A7.2.1: eski bağlantıya yeniden basılmış)
         user_id = link["user_id"]
         if not link["active"]:
             tdb.set_active(chat_id, True)  # kullanıcı yazdı: sohbet yeniden ulaşılabilir
@@ -255,6 +283,59 @@ class TelegramBot:
         else:
             tdb.enqueue(user_id, f"upd:{update_id}", {"kind": "help"}, chat_id=chat_id, now=now)
         self.wake()
+
+    # ------------------------------------------------------------ kullanıcısız yanıtlar (FRM-90)
+    def _queue_reply(self, chat_id: int, kind: str, locale: str, now: float) -> None:
+        """Sınır içindeyse yanıtı yanıt thread'ine bırakır; yoklamayı bekletmez, sınır dışını sessizce düşürür."""
+        last = self._replied.get(chat_id)
+        if last is not None and now - last < REPLY_CHAT_INTERVAL_SEC:
+            return
+        while self._reply_times and now - self._reply_times[0] >= REPLY_CHAT_INTERVAL_SEC:
+            self._reply_times.popleft()
+        if len(self._reply_times) >= REPLY_GLOBAL_MAX:
+            return
+        try:
+            self._replies.put_nowait((chat_id, kind, locale))
+        except queue.Full:
+            return
+        self._reply_times.append(now)
+        self._replied[chat_id] = now
+        self._replied.move_to_end(chat_id)
+        while len(self._replied) > REPLY_CHAT_MEMORY:
+            self._replied.popitem(last=False)
+
+    def _send_reply(self, chat_id: int, kind: str, locale: str) -> None:
+        """Tek deneme; hata (Deno servisi hazır değil, Telegram reddi, ağ) yanıtı düşürür. Loga yalnız hata türü girer."""
+        try:
+            text = self._reply_texts.get((kind, locale))
+            if text is None:
+                # metin sabittir ve bir kez üretilir: Deno servisinin kilidi tarama ve formasyon mesajlarıyla ortaktır
+                text = str(self._formatter({"kind": kind, "locale": locale}).get("text") or "")
+                if not text:
+                    return
+                self._reply_texts[(kind, locale)] = text
+            call_api("sendMessage", {"chat_id": chat_id, "text": text, "disable_web_page_preview": True})
+        except TelegramApiError as exc:
+            obs_log.info("[telegram] reply failed: %s", exc.kind)
+        except Exception as exc:  # noqa: BLE001
+            obs_log.info("[telegram] reply skipped: %s", type(exc).__name__)
+
+    def process_replies_once(self) -> None:
+        """Bekleyen yanıtları gönderir (testler; thread aynı işi `_reply_loop` içinde yapar)."""
+        while True:
+            try:
+                item = self._replies.get_nowait()
+            except queue.Empty:
+                return
+            self._send_reply(*item)
+
+    def _reply_loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                item = self._replies.get(timeout=1.0)
+            except queue.Empty:
+                continue
+            self._send_reply(*item)
 
     # ------------------------------------------------------------ giden
     def wake(self) -> None:
@@ -403,7 +484,8 @@ class TelegramBot:
             return
         self._stop.clear()
         self._threads = [threading.Thread(target=self._poll_loop, name="telegram-poll", daemon=True),
-                         threading.Thread(target=self._send_loop, name="telegram-send", daemon=True)]
+                         threading.Thread(target=self._send_loop, name="telegram-send", daemon=True),
+                         threading.Thread(target=self._reply_loop, name="telegram-reply", daemon=True)]
         for t in self._threads:
             t.start()
 

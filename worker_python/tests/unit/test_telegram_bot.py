@@ -71,7 +71,7 @@ def test_new_code_invalidates_the_old_one(bot):
     assert tdb.get_link(USER) is not None
 
 
-def test_wrong_code_and_a_foreign_code_do_not_link_and_stay_silent(bot, tg):
+def test_wrong_code_and_a_foreign_code_do_not_link_and_queue_nothing(bot, tg):
     tdb.new_code(USER, "mine-1", now=NOW)
     bot.handle_update(update(1, CHAT2, "/start wrong-code"))
     bot.handle_update(update(2, CHAT2, "/start " + "x" * 65))  # zu lang: kein Code
@@ -96,7 +96,7 @@ def test_stop_unlinks_drops_pending_and_confirms(bot, tg):
     assert not notice(2)  # ohne Bindung wird nichts mehr eingereiht
 
 
-def test_other_messages_get_a_short_help_and_strangers_and_groups_are_ignored(bot, tg):
+def test_other_messages_get_a_short_help_and_strangers_and_groups_queue_nothing(bot, tg):
     link(bot)
     bot.process_outbox_once(NOW)
     bot.handle_update(update(2, CHAT, "hello"))
