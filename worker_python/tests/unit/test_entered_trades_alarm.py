@@ -357,6 +357,25 @@ def test_an_error_right_after_the_delivery_does_not_lose_the_sent_mark(h, monkey
     assert h.events() == [["myStop"]]
 
 
+@pytest.mark.parametrize("how", ["exit", "delete"])
+def test_a_trade_that_left_the_plan_does_not_block_the_other_trades(h, how):
+    """Stop'unu "İşlemdekiler"in bildireceği bir işlem plandan düşünce aynı kullanıcının öteki işlemi yine kontrol edilir."""
+    left, stays = record(), record(form="ABCD")
+    mark(left)
+    mark(stays)
+    h.run()
+    assert ("admin", left["key"]) in h.worker._entered_stop
+    if how == "exit":
+        marks.exit_trade("admin", left["key"], 1.105, ENTRY + 2 * H1, None)
+    else:
+        marks.delete("admin", left["key"])
+    h.candle(5, 1.121, 1.1, 1.12)
+    h.now = ENTRY + 6 * H1 + 5
+    h.run()
+    assert h.events() == [["myTp1"]]
+    assert ("admin", left["key"]) not in h.worker._entered_stop
+
+
 def test_memory_of_finished_marks_is_removed(h):
     trade = record()
     mark(trade)

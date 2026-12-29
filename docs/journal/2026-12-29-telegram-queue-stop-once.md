@@ -46,6 +46,17 @@ The old test `test_network_error_retries_with_growing_wait_then_gives_up` record
 | `scripts/features/precheck.sh` | see the PR |
 | Live on the VPS | not verified |
 
+## Follow-up: a trade that left the plan stopped the check of a user (same PR)
+The coordinator session found this defect in the review of the diff. It is not one of the audit findings.
+
+| Item | Content |
+|---|---|
+| Cause | `_check_user` removed gone keys with `del state[gone]` from three structures. `_entered_stop` is a set, and a set has no item removal: `TypeError` |
+| Effect | When a trade with its stop in `_entered_stop` left the plan (exit, deleted mark, no row covers it), `_check_user` ended with `TypeError` for this user in each turn. The other entered trades of the user were not examined until the worker restarted |
+| Since | `e6ba89b06`, 2026-12-22 (FRM-86, PR 901) |
+| Fix | The set is reduced with `-=`. The two dictionaries use `del` as before |
+| Test | `test_a_trade_that_left_the_plan_does_not_block_the_other_trades` (`exit`, `delete`): red before the change (`user failed: TypeError`), then green. 151 tests of the four alarm and Telegram test files passed |
+
 ## Open points
 - A message that waited through a long network loss can arrive up to 5 minutes after the network is back.
 - If the user sets "İşlemdekiler" to off after the stop message and before the search sees the stop, the worker removes the memory row and the stage can report the stop (read, not run).

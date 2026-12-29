@@ -128,9 +128,10 @@ def _check_user(worker, user, accounts: dict[str, dict], clock, pages: dict) -> 
     _plan_orders(worker, user, [(m, watched[m["key"]]) for m in waiting if m["key"] in watched], stored, accounts, clock)
     # Hafıza: silinen, çıkılan ya da artık hiçbir satırın kapsamadığı işlem düşer
     db.drop_entered_memory(user.uid, [k for k in memory if k not in plans])
-    for state in (worker._entered_done, worker._entered_failing, worker._entered_stop):
+    for state in (worker._entered_done, worker._entered_failing):
         for gone in [k for k in state if k[0] == user.uid and k[1] not in plans]:
             del state[gone]
+    worker._entered_stop -= {k for k in worker._entered_stop if k[0] == user.uid and k[1] not in plans}
     for mark in marks:
         plan = plans.get(mark["key"])
         seen = memory.get(mark["key"])
