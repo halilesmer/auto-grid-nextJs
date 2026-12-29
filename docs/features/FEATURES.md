@@ -4,7 +4,7 @@
 > Aktualisieren: `scripts/features/run.sh` (oder in Claude Code `/feature-test`).
 > Manuelles Ergebnis eintragen: `scripts/features/run.sh sign ENG-13 bestanden`.
 
-**Stand:** 2026-12-28 · **293/359** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
+**Stand:** 2026-12-29 · **293/359** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
 
 Legende: 🧪 unit · 🔌 api · 🖥️ e2e (gemockt) · 🌐 live (DEMO-Konto) · 👤 manuell — ✅ bestanden · ❌ fehlgeschlagen · 🐞 bekannter Fehler (xfail) · ⏭️ übersprungen · ⏳ noch kein Ergebnis
 
@@ -1087,7 +1087,7 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - **Erwartet:** Grün für alle Szenarien, in Python und in TypeScript.
 - [x] **BKT-02** Bot-Nachbau Grid im Browser (B2) — 🖥️ e2e ✅ 2026-11-15
   - Die Grid-Logik des Bots (Platzierung, Prüfung, Sofort-Einstieg, Order-Verwaltung, Zonenwahl und -zustand, Orchestrator) als TypeScript in frontend_nextjs/src/lib/backtest/engine/, eine Datei je Python-Modul mit Quelle im Kopf; Grid-Stufen aus src/lib/analysis/levels.ts. Dazu src/lib/backtest/broker/simBroker.ts im Paritätsmodus (Füllung zum Orderpreis wie der FakeMT5). Gemessen an den Musterlösungen aus BKT-01. Die Engine schreibt Log-Codes statt Texte (Übersetzung mit dem Run-Log, B4); Fraktal-Zonen: BKT-03.
-  - **Prüfung:** Playwright-Logiktest e2e/mocked/backtest-grid-parity-lib.spec.ts (ohne Browserseite) mit den 25 Grid-, Exit- und Sofort-Einstieg-Szenarien und pyround.json ausführen; ein Test vergleicht den schnellen Weg von pyRound mit dem exakten (über 100.000 Werte mit Dezimalstellen und über 120.000 Werte ohne Stellen, auch Halbwerte, Nachbar-Doubles, -0 und die gesamte Exponentenspanne).
+  - **Prüfung:** Playwright-Logiktest e2e/mocked/backtest-grid-parity-lib.spec.ts (ohne Browserseite) mit den 26 Grid-, Exit- und Sofort-Einstieg-Szenarien und pyround.json ausführen; ein Test vergleicht den schnellen Weg von pyRound mit dem exakten (über 100.000 Werte mit Dezimalstellen und über 120.000 Werte ohne Stellen, auch Halbwerte, Nachbar-Doubles, -0 und die gesamte Exponentenspanne).
   - **Erwartet:** Jede Ereignisfolge ist gleich der Golden-Datei des Szenarios; je B2.1-Szenario bestätigt ein Wächter, dass es seinen Pfad erreicht (sltp bei Stops Level, mehr als 10 Füllungen bei max_positions 0 …); pyRound gleicht Pythons round() in allen Grenzfällen.
 - [x] **BKT-03** Bot-Nachbau Fraktal im Browser (B3) — 🖥️ e2e ✅ 2026-11-15
   - Fraktal-Einstieg des Bots (ENG-21, ENG-26, ENG-30) als TypeScript in frontend_nextjs/src/lib/backtest/engine/: fractalEntry.ts (manage_fractal_orders: neueste N Fraktale je Seite, verbrauchte Fraktale, Erledigt-Liste, Positionsgrenze, nächste Order ab Verlust, SAR-Nachzug) und fractalSignals.ts (ATR, Parabolic SAR); die 5-Kerzen-Regel ist fractalsOf in src/lib/analysis/fractals.ts, die auch der Chart nutzt. Gemessen an den Musterlösungen aus BKT-01. Ohne fractal_state-Datei (der Lauf startet frisch) und ohne Orders entfernter Zusatz-Setups.

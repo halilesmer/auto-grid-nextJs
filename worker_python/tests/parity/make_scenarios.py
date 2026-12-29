@@ -182,7 +182,8 @@ def scenarios() -> dict[str, dict]:
         walk([97.0, 97.3, 96.8, 97.5, 96.6, 97.0, 97.8, 97.1], step=0.01, seed=17, every=30), hist)
     add("fractal_sar_money_tp", "Fraktal mit SAR-SL und TP als Geldbetrag",
         [fractal_zone(id="z1", fractal_sl_mode="sar", fractal_tp_by_money=True, fractal_tp_money=5.0)],
-        walk([97.0, 97.65, 97.9, 97.2], step=0.01, seed=18, every=20), hist)
+        walk([97.0, 97.65, 97.9, 97.2], step=0.01, seed=18, every=20), hist,
+        symbol={"trade_tick_value": 1.0, "trade_tick_size": 0.001})
     hist2 = {"M15": history_bars(900, 30, shape=FRACTAL_SHAPE_TWO)}
     add("fractal_next_loss_pips", "ENG-30 Abstand: nach der Füllung bei 97,45 wird die BUY STOP 97,8 gelöscht "
         "und erst neu gesetzt, wenn der Kurs 0,3 gegen die Position läuft; am Ende SL-Ausstiege",
@@ -206,7 +207,7 @@ def scenarios() -> dict[str, dict]:
         [fractal_zone(id="z1", sync_buy_sell=False, sell_lot_size=0.02, fractal_use_sl=False,
                       fractal_tp_by_money=True, fractal_tp_money=1.5)],
         walk([97.4, 97.42, 97.2, 97.6, 97.3], step=0.01, seed=35, every=20), hist2,
-        symbol={"trade_stops_level": 100})
+        symbol={"trade_stops_level": 100, "trade_tick_value": 1.0, "trade_tick_size": 0.001})
     add("fractal_live_m1", "M1 ohne Historie: keine Order, bis 6 Kerzen da sind; danach Fraktale aus den Ticks",
         [fractal_zone(id="z1", fractal_timeframe="M1")], walk(OSC, step=0.01, seed=36))
     add("fractal_atr_fallback", "ATR-Periode 40 bei 30 Kerzen: kein ATR, SL aus Kerze ± Puffer; rr 0 = kein TP",

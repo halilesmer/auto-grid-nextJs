@@ -2388,7 +2388,7 @@ kategorien:
         code: [frontend_nextjs/src/lib/backtest/engine/orchestrator.ts, frontend_nextjs/src/lib/backtest/engine/pyRound.ts, frontend_nextjs/src/lib/backtest/broker/simBroker.ts, frontend_nextjs/src/lib/analysis/levels.ts, frontend_nextjs/e2e/fixtures/parity.ts, worker_python/tests/parity/runner.py]
         tiers: [e2e]
         pruefung:
-          - Playwright-Logiktest e2e/mocked/backtest-grid-parity-lib.spec.ts (ohne Browserseite) mit den 25 Grid-, Exit- und Sofort-Einstieg-Szenarien und pyround.json ausführen; ein Test vergleicht den schnellen Weg von pyRound mit dem exakten (über 100.000 Werte mit Dezimalstellen und über 120.000 Werte ohne Stellen, auch Halbwerte, Nachbar-Doubles, -0 und die gesamte Exponentenspanne).
+          - Playwright-Logiktest e2e/mocked/backtest-grid-parity-lib.spec.ts (ohne Browserseite) mit den 26 Grid-, Exit- und Sofort-Einstieg-Szenarien und pyround.json ausführen; ein Test vergleicht den schnellen Weg von pyRound mit dem exakten (über 100.000 Werte mit Dezimalstellen und über 120.000 Werte ohne Stellen, auch Halbwerte, Nachbar-Doubles, -0 und die gesamte Exponentenspanne).
         erwartet: Jede Ereignisfolge ist gleich der Golden-Datei des Szenarios; je B2.1-Szenario bestätigt ein Wächter, dass es seinen Pfad erreicht (sltp bei Stops Level, mehr als 10 Füllungen bei max_positions 0 …); pyRound gleicht Pythons round() in allen Grenzfällen.
 
       - id: BKT-03

@@ -53,7 +53,8 @@ The stop loss had no such defect: each place already tests `stop_loss > 0`.
 | Parity scenario `grid_take_profit_zero` (new), one test in `zones.spec.ts` (ZON-13, disabled switch) | The twin and the bot put the same orders |
 | Changed: `test_ohne_tick_wert_gilt_kontraktgroesse_und_rundung_auf_point` is now `test_ohne_tick_wert_gilt_die_gewinnrechnung_und_rundung_auf_point` | It asserted the old fallback |
 | Changed setup only: `_cfg` in `test_eng_step_by_loss.py`, `test_tp_und_sl_werden_bei_verlust_abstand_umgerechnet`, `test_grid_grenze_nimmt_kleineren_effektiven_abstand` | Pass the fake terminal or a tick value |
-| Parity scenario `grid_step_by_loss` | The symbol now has a tick value (1.0 for each 0.001). The golden result is unchanged |
+| Parity scenarios `grid_step_by_loss`, `fractal_sar_money_tp`, `fractal_stops_level` | The symbol now has a tick value (1.0 for each 0.001). The golden results are unchanged. Without it, the twin places no order, because it has no terminal |
+| `backtest-grid-parity-lib.spec.ts` | The count of grid scenarios is 26, not 25 |
 
 `FakeMT5` got `order_calc_profit`.
 
