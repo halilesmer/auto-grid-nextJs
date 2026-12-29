@@ -15,14 +15,17 @@ silinip silinmeyeceğine kullanıcı karar verir (src/core/legacy_setup_orders.p
 
 Elle müdahale korunur: fraktal emri bot silmeden kaybolursa (doldu, MT5'te elle silindi, süresi
 doldu) o fraktal "işlenmiş" sayılır ve data/fractal_state_<hesap>.json'a yazılır; aynı fraktala
-bir daha emir konmaz, diğer fraktalların emirleri etkilenmez.
+bir daha emir konmaz, diğer fraktalların emirleri etkilenmez. Dosya o an okunamıyorsa hangi fraktalın
+işlendiği bilinmez: okunana kadar yeni fraktal emri konmaz ve dosyaya yazılmaz. Dosya bozuksa o anda
+görünen fraktallar işlenmiş sayılır, bot yeni oluşanlarla sürer (_skip_visible_after_damage).
 """
 import datetime
-import json
 import os
 from dataclasses import dataclass
 from typing import Callable
 
+from src.core import clock
+from src.core.broker_clock import OFFSET_RANGE
 from src.core.grid_helpers import (
     get_mt5_timeframe,
     log_message as default_log_message,
@@ -39,6 +42,8 @@ from src.core.grid_orders import (
     send_pending_order_helper,
 )
 from src.core.state import state
+from src.core.state_files import CORRUPT_SUFFIX, CorruptFile, read_state_file
+from src.utils.atomic_json import UnreadableFile, atomic_write_json
 from src.utils.symbol_distance import distance_unit_of
 from src.utils.paths import get_fractal_state_path
 
@@ -100,29 +105,117 @@ def _state_file() -> str:
     return get_fractal_state_path(os.environ.get("ACTIVE_ACCOUNT_ID", "default"))
 
 
-def _load_done() -> None:
+def _parse_record(data) -> tuple[dict, dict | None]:
+    """Dosya içeriği → (anahtar başına işlenmiş zamanlar, onarım kaydı: _skip_visible_after_damage)."""
+    # Eski biçim: anahtar başına tek zaman (int)
+    done = {str(k): {int(t) for t in (v if isinstance(v, list) else [v])} for k, v in data["done"].items()}
+    rebuild = data.get("rebuild")
+    if rebuild is not None:
+        rebuild = {"until": int(rebuild["until"]), "keys": [str(k) for k in rebuild["keys"]]}
+    return done, rebuild
+
+
+def _newest(times: set) -> set:
+    # Yalnızca en yeni FRACTAL_MAX_ORDERS fraktal aday olabilir; daha eski kayıtlar gereksiz
+    return times if len(times) <= FRACTAL_MAX_ORDERS else set(sorted(times)[-FRACTAL_MAX_ORDERS:])
+
+
+def refresh_fractal_record() -> None:
+    """Tur başı: okunamayan kayıt bu turda bir kez daha okunabilir, yazılamayan kayıt yeniden yazılır."""
+    state.fractal_done_tried = False
+    if state.fractal_done_dirty:
+        _load_done()
+        _save_done()
+
+
+def _load_done() -> bool:
+    """Dönüş: "işlenmiş" kaydı biliniyor mu. Dosya yoksa boş kayıt geçerlidir; okunamıyorsa bilinmiyordur:
+    yeni fraktal emri konmaz, dosyaya yazılmaz, sonraki turda yeniden denenir. Bozuksa kayıt yeniden kurulur."""
     if state.fractal_done_loaded:
-        return
-    state.fractal_done_loaded = True
+        return True
+    if state.fractal_done_tried:
+        return False  # tur başına tek deneme: kilitli dosya her bölgede yeniden beklenmesin
+    state.fractal_done_tried = True
+    path = _state_file()
     try:
-        with open(_state_file(), "r", encoding="utf-8") as f:
-            data = json.load(f)
-        for k, v in (data.get("done") or {}).items():
-            # Eski biçim: anahtar başına tek zaman (int)
-            state.fractal_done[str(k)] = {int(t) for t in (v if isinstance(v, list) else [v])}
-    except (OSError, ValueError, AttributeError, TypeError):
-        pass
+        stored, state.fractal_rebuild = read_state_file(path, _parse_record)
+    except FileNotFoundError:
+        stored = {}
+    except CorruptFile as exc:
+        stored = {}
+        # Mum zamanı broker saatindedir: en büyük saat farkı eklenir ki o anki hiçbir fraktal dışarıda kalmasın
+        state.fractal_rebuild = {"until": int(clock.wall()) + OFFSET_RANGE[1], "keys": []}
+        state.fractal_done_dirty = True
+        state.fractal_read_error_logged = False
+        name = os.path.basename(path)
+        default_log_message(
+            f"⛔ Fraktal kaydı bozuktu ({name}: {exc}); kopyası {name}{CORRUPT_SUFFIX}. Mevcut fraktallar atlandı: "
+            "yeni emir yalnız bundan sonra oluşan fraktallara konur, bekleyen emirler kalır.",
+            "ERROR",
+        )
+    except UnreadableFile as exc:
+        if not state.fractal_read_error_logged:
+            state.fractal_read_error_logged = True
+            default_log_message(
+                f"⛔ Fraktal kaydı okunamadı ({os.path.basename(path)}: {exc}). Okunana kadar yeni fraktal emri "
+                "konmuyor, mevcut emir ve pozisyonlar yönetiliyor. Her turda yeniden denenecek.",
+                "ERROR",
+            )
+        return False
+    # Okunamadığı sürede işlenen fraktallar listeye eklenir
+    for key, times in stored.items():
+        state.fractal_done[key] = _newest(times | state.fractal_done.get(key, set()))
+    state.fractal_done_loaded = True
+    if state.fractal_read_error_logged:
+        state.fractal_read_error_logged = False
+        default_log_message(f"✅ Fraktal kaydı yüklendi ({os.path.basename(path)}).", "INFO")
+    return True
 
 
 def _save_done() -> None:
+    """Yazılamayan kayıt bellekte geçerli kalır, sonraki turda yeniden denenir. Okunamamış dosyaya yazılmaz."""
+    if not state.fractal_done_dirty or not state.fractal_done_loaded:
+        return
     path = _state_file()
-    tmp = path + ".tmp"
+    record = {"done": {k: sorted(v) for k, v in state.fractal_done.items()}}
+    if state.fractal_rebuild:
+        record["rebuild"] = state.fractal_rebuild
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"done": {k: sorted(v) for k, v in state.fractal_done.items()}}, f)
-        os.replace(tmp, path)
-    except OSError:
-        pass
+        atomic_write_json(path, record, indent=None)
+    except OSError as exc:
+        if not state.fractal_write_error_logged:
+            state.fractal_write_error_logged = True
+            default_log_message(
+                f"Fraktal kaydı yazılamadı ({os.path.basename(path)}: {type(exc).__name__}); "
+                "her turda yeniden denenecek.",
+                "ERROR",
+            )
+        return
+    state.fractal_done_dirty = False
+    state.fractal_write_error_logged = False
+
+
+def _skip_visible_after_damage(zone_key: str, config: ZoneConfig, m: "_Market", zone_orders) -> None:
+    """Kayıt bozuktu, hangi fraktalın işlendiği bilinmiyor: bölge bozukluktan sonra ilk kez işlenirken görünen
+    fraktallar işlenmiş sayılır. Anahtar başına bir kez; duraklamış bölge ya da başka zaman dilimi günler sonra da
+    gelebilir, bu yüzden `rebuild` dosyada kalır. `until`: bozukluk anı; daha yeni fraktal işlenmiş olamaz.
+    Bekleyen emri duran fraktal da işlenmemiştir, atlanmaz (emri silinirdi)."""
+    rebuild = state.fractal_rebuild
+    if not rebuild:
+        return
+    pending = {parse_fractal_comment(getattr(o, "comment", "")) for o in zone_orders}
+    changed = False
+    for side, items in (("U", m.ups), ("D", m.downs)):
+        key = _done_key(zone_key, config, side)
+        if key in rebuild["keys"]:
+            continue
+        rebuild["keys"].append(key)
+        times = {f.time for f in items if f.time <= rebuild["until"] and (1, side, f.time) not in pending}
+        state.fractal_done[key] = _newest(times | state.fractal_done.get(key, set()))
+        changed = True
+    if changed:
+        state.fractal_done_dirty = True
+        _save_done()
 
 
 def _done_key(zone_key: str, config: ZoneConfig, side: str) -> str:
@@ -135,9 +228,7 @@ def _mark_done(key: str, bar_time: int) -> bool:
     if int(bar_time) in times:
         return False
     times.add(int(bar_time))
-    # Yalnızca en yeni FRACTAL_MAX_ORDERS fraktal aday olabilir; daha eski kayıtlar gereksiz
-    if len(times) > FRACTAL_MAX_ORDERS:
-        state.fractal_done[key] = set(sorted(times)[-FRACTAL_MAX_ORDERS:])
+    state.fractal_done[key] = _newest(times)
     return True
 
 
@@ -170,6 +261,7 @@ def _update_done(zone_idx, zone_key, config, zone_orders, zone_positions, log_me
             changed = True
 
     if changed:
+        state.fractal_done_dirty = True
         _save_done()
 
     # Artık hiçbir bölgenin izlemediği biletler (bot kaydı) birikmesin
@@ -412,7 +504,7 @@ def manage_fractal_orders(
     zone_orders = [o for o in robot_orders if o.magic == config.target_magic]
     zone_positions = [p for p in robot_positions if p.magic == config.target_magic]
 
-    _load_done()
+    record_known = _load_done()
     _update_done(zone_idx, zone_key, config, zone_orders, zone_positions, log_message)
 
     tick = mt5.symbol_info_tick(symbol)
@@ -428,10 +520,12 @@ def manage_fractal_orders(
     if m is None:
         return False  # mumlar yok: emirlere dokunulmaz
 
+    if record_known:
+        _skip_visible_after_damage(zone_key, config, m, zone_orders)
     allow = allow_new_orders and not _at_limit(zone_idx, config, len(zone_positions), log_message)
     candidates = _manage_orders(
         mt5, config, zone_idx, zone_key, m, tick, zone_orders, zone_positions, symbol_infos,
-        consecutive_errors, active_zones_state, log_message, allow,
+        consecutive_errors, active_zones_state, log_message, allow, record_known,
     )
     if config.fractal_use_sl and config.fractal_sl_mode == "sar":
         _trail_sar(mt5, config, zone_idx, zone_positions, m.sar_vals[-1], m.sar_long[-1], tick, symbol_infos,
@@ -509,9 +603,10 @@ def _loss_gate_open(mt5, config, zone_idx, direction, zone_positions, tick, log_
 
 def _manage_orders(
     mt5, config, zone_idx, zone_key, m, tick, zone_orders, zone_positions, symbol_infos,
-    consecutive_errors, active_zones_state, log_message, allow_new_orders,
+    consecutive_errors, active_zones_state, log_message, allow_new_orders, record_known,
 ) -> set[int]:
-    """Hedef emirleri kurar, mevcut emirleri eşleştirir/siler, eksikleri koyar.
+    """Hedef emirleri kurar, mevcut emirleri eşleştirir/siler, eksikleri koyar. record_known=False ("işlenmiş"
+    kaydı okunamadı): eksikler konmaz, gerisi aynıdır.
     Dönüş: değerlendirilen fraktalların zamanları (log kayıtlarının temizliği için)."""
     symbol = config.symbol
     zone_name = f"{zone_label(zone_idx)}"
@@ -575,7 +670,7 @@ def _manage_orders(
                 "INFO", log_message,
             )
             continue
-        if not d.placeable:
+        if not d.placeable or not record_known:
             continue
         comment = fractal_comment(config.target_magic, d.side, d.fractal.time)
         ok = send_pending_order_helper(
