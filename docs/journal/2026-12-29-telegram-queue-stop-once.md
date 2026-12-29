@@ -3,7 +3,7 @@ date: 2026-12-29
 author: Claude
 type: fix
 status: done
-pr: []
+pr: [959]
 features: [FRM-82, FRM-86]
 areas: [worker]
 ---
