@@ -47,6 +47,8 @@ interface DropdownMenuProps {
   floating?: boolean;
   /** Panel verschiebbar (1215-A1): Kennung für die gemerkte Position (`window-move`); Panel wird ein `dialog`. Pos1 und Doppelklick bringen es unter den Auslöser zurück. */
   movableId?: string;
+  /** Öffnen von außen (FRM-89, „Alarm tablosunu aç“): ein neuer Wert fragt `accept`; nur ein sichtbarer, nicht gesperrter Auslöser antwortet */
+  openRequest?: { at: number | null; accept: () => boolean };
   /** Zusätzliche Attribute des Auslöser-Buttons (z. B. data-testid, Klassen). */
   triggerProps?: Omit<ButtonProps, 'hint' | 'variant' | 'size' | 'onClick' | 'aria-label' | 'aria-expanded' | 'children'> &
     Record<`data-${string}`, string>;
@@ -70,6 +72,7 @@ export function DropdownMenu({
   fitHeight = false,
   floating = false,
   movableId,
+  openRequest,
   triggerProps,
   children,
 }: DropdownMenuProps) {
@@ -84,6 +87,16 @@ export function DropdownMenu({
   const [inModal, setInModal] = useState(false);
   const sheet = phone && !inModal;
   const panelRef = useRef<HTMLDivElement>(null);
+  const requestedAt = openRequest?.at ?? null;
+  const acceptRef = useRef(openRequest?.accept);
+  useEffect(() => { acceptRef.current = openRequest?.accept; });
+  const triggerDisabled = triggerProps?.disabled === true;
+  useEffect(() => {
+    const trigger = ref.current?.querySelector('button');
+    // verborgen (z. B. `max-sm:hidden`) heißt: eine andere Glocke ist zuständig
+    if (requestedAt === null || triggerDisabled || !trigger || trigger.getClientRects().length === 0) return;
+    if (acceptRef.current?.()) setOpen(true);
+  }, [requestedAt, triggerDisabled]);
   // Verschieben nur auf breiten Bildschirmen (13–26 Zoll); schmal bleibt die Randkorrektur unten wie bisher
   const [wide, setWide] = useState(false);
   useLayoutEffect(() => {

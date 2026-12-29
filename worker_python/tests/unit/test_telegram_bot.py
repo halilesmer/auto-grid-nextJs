@@ -271,3 +271,56 @@ def test_the_token_never_reaches_logs_or_error_text(bot, tg, caplog):
     err = caught.value
     assert TOKEN not in str(err) and TOKEN not in repr(err) and err.__context__ is None and err.__cause__ is None
     assert TOKEN not in caplog.text
+
+
+# ------------------------------------------------------------------ FRM-89: Stand in der Bot-Meldung `linked`
+def capture(jobs):
+    def formatter(job):
+        jobs.append(job)
+        return fake_formatter(job)
+
+    return formatter
+
+
+@pytest.mark.feature("FRM-89")
+def test_linked_message_carries_the_state_of_the_user(tg, clock):
+    jobs: list[dict] = []
+    state = {"prefs": {"formation_alarm": {"telegram": True}}, "accounts": [], "limit": 50}
+    b = TelegramBot(formatter=capture(jobs), locale_fn=lambda u: "tr", clock=clock, state_fn=lambda uid: state if uid == USER else None)
+    link(b)
+    assert b.process_outbox_once(NOW) == 1
+    assert jobs[-1]["kind"] == "linked" and jobs[-1]["state"] == state
+
+
+@pytest.mark.feature("FRM-89")
+def test_linked_message_without_a_readable_state_promises_nothing(tg, clock):
+    jobs: list[dict] = []
+
+    def broken(uid):
+        raise OSError("unreadable")
+
+    b = TelegramBot(formatter=capture(jobs), locale_fn=lambda u: "tr", clock=clock, state_fn=broken)
+    link(b)
+    assert b.process_outbox_once(NOW) == 1
+    assert "state" not in jobs[-1]
+
+
+@pytest.mark.feature("FRM-89")
+def test_state_counts_only_accounts_the_user_may_access(monkeypatch):
+    from src.api import helpers, user_prefs
+    from src.utils import formation_alarm
+
+    accounts = [{"id": "1", "server": "s", "owner": USER}, {"id": "2", "server": "s", "owner": USER2}, {"id": "3", "server": "", "owner": USER}]
+    rows = {key: {"fav": True, "rows": {}} for key in ("1", "2", "3")}
+    monkeypatch.setattr(helpers, "_load_accounts", lambda: accounts)
+    monkeypatch.setattr("src.api.access._load_accounts", lambda: accounts)
+    monkeypatch.setattr(user_prefs, "read_user_prefs", lambda uid: {"formation_alarm": {"telegram": True}, "formation_alarm_rows": rows})
+    monkeypatch.setattr("src.api.favorites._read", lambda account_id: [f"P{account_id}"])
+    monkeypatch.setattr(formation_alarm, "enabled", lambda: True)
+
+    state = tb._default_state(USER)
+    assert state["accounts"] == [{"id": "1", "favorites": ["P1"]}]
+    assert state["limit"] == formation_alarm.max_products()
+    # Alarm-Suche auf dem Server aus: kein Stand, also kein Versprechen
+    monkeypatch.setattr(formation_alarm, "enabled", lambda: False)
+    assert tb._default_state(USER) is None
