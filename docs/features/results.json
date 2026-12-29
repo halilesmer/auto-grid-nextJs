@@ -18,9 +18,9 @@
   },
   "ACC-02": {
     "api": {
-      "datum": "2026-12-27",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 7
+      "tests": 10
     },
     "e2e": {
       "datum": "2026-12-27",
@@ -241,9 +241,9 @@
   },
   "ANA-10": {
     "api": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 7
+      "tests": 11
     },
     "e2e": {
       "datum": "2026-11-15",
@@ -1853,9 +1853,9 @@
   },
   "NWS-01": {
     "api": {
-      "datum": "2026-12-27",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 3
+      "tests": 4
     },
     "unit": {
       "datum": "2026-12-27",
@@ -2032,9 +2032,9 @@
   },
   "SYS-04": {
     "api": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 2
+      "tests": 8
     },
     "e2e": {
       "datum": "2026-11-15",
@@ -2049,9 +2049,9 @@
   },
   "SYS-05": {
     "api": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 3
+      "tests": 14
     },
     "live": {
       "datum": "2026-11-09",
@@ -2146,6 +2146,13 @@
       "datum": "2026-12-23",
       "status": "passed",
       "tests": 4
+    }
+  },
+  "SYS-23": {
+    "api": {
+      "datum": "2026-12-29",
+      "status": "passed",
+      "tests": 19
     }
   },
   "TLS-01": {
@@ -2502,9 +2509,9 @@
   },
   "USR-03": {
     "api": {
-      "datum": "2026-12-28",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 54
+      "tests": 64
     },
     "e2e": {
       "datum": "2026-11-15",
@@ -2528,9 +2535,9 @@
   },
   "USR-06": {
     "api": {
-      "datum": "2026-11-15",
+      "datum": "2026-12-29",
       "status": "passed",
-      "tests": 1
+      "tests": 2
     }
   },
   "USR-07": {

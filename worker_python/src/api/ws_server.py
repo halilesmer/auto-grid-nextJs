@@ -51,6 +51,9 @@ WS_REVALIDATE_SECONDS = 5.0
 # So viele Prüfungen dürfen nacheinander an einem Lesefehler scheitern (accounts.json gerade nicht lesbar). Danach wird
 # geschlossen (1011, der Browser verbindet neu): ohne Prüfung gilt keine Berechtigung
 WS_REVALIDATE_MAX_ERRORS = 3
+# Größte Nachricht vom Client (1227-A3.57); die Web-App schickt keine. main.py gibt den Wert auch uvicorn (ws_max_size),
+# das sonst bis 16 MB puffert, bevor der Endpunkt sie sieht
+WS_MAX_MESSAGE_BYTES = 64 * 1024
 
 
 async def _revalidate(websocket: WebSocket, provided: str | None, account_id: str | None):
@@ -556,8 +559,15 @@ async def websocket_endpoint(websocket: WebSocket):
     guard = asyncio.create_task(_revalidate(websocket, provided, account_id))
     try:
         while True:
-            data = await websocket.receive_text()
-            print(f"Received from WS client: {data}")
+            message = await websocket.receive()
+            if message["type"] == "websocket.disconnect":
+                break
+            size = len(message.get("bytes") or (message.get("text") or "").encode("utf-8"))
+            if size > WS_MAX_MESSAGE_BYTES:
+                await websocket.close(code=1009)  # message too big
+                break
+            # Yalnız die Größe: der Inhalt gehört nicht ins Worker-Log
+            print(f"[WS] Nachricht vom Client: {size} Bytes")
     except WebSocketDisconnect:
         pass
     finally:
