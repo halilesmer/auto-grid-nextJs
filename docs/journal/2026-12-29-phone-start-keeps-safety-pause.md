@@ -58,6 +58,8 @@ Decision 1227-A3.45 (coordinator, with the authority of the project owner, 2026-
 | New tests before the fix | 16 failed. Green: the control test (START restarts what STOP stopped) and the test of a disabled zone |
 | New tests and the related test files after the fix | 142 passed |
 
+Changed tests: `test_bolgen_handler_etikettiert_seine_loglari` expects the new log line (`Zone 1: min_price …`). `test_older_version_can_read_the_file_with_the_entry_field` contains the new field. `test_exit_is_repeated_when_the_zone_state_could_not_be_written` patches `os.replace` directly, because `grid_orchestrator.py` does not import `os` now.
+
 Not verified: a real terminal, the MT5 app on a phone, and a real file lock on Windows.
 
 ## Open points
