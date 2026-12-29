@@ -3,7 +3,7 @@ date: 2026-12-29
 author: Claude
 type: decision
 status: done
-pr: []
+pr: [970]
 features: [FRM-82, FRM-85, FRM-86]
 areas: [frontend, tests]
 ---
