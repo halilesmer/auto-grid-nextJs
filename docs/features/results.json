@@ -1748,6 +1748,18 @@
       "tests": 16
     }
   },
+  "FRM-92": {
+    "api": {
+      "datum": "2026-12-29",
+      "status": "passed",
+      "tests": 3
+    },
+    "unit": {
+      "datum": "2026-12-29",
+      "status": "passed",
+      "tests": 16
+    }
+  },
   "LOG-01": {
     "api": {
       "datum": "2026-11-15",
