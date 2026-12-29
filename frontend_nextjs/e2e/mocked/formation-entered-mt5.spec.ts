@@ -10,6 +10,7 @@ import { msg } from '../fixtures/i18n';
 import { seedFixtureTrend } from '../fixtures/formation-trend';
 import { H4, zig, type Row } from '../fixtures/formation-rows';
 import { openCardTab } from '../fixtures/card';
+import { VERSION } from '../../src/app/version';
 
 test.beforeEach(({ page }) => seedFixtureTrend(page));
 
@@ -66,8 +67,8 @@ test('MT5 pozisyonu tek adaya uyar: soru yok, işaret MT5 kaynaklı doğar, pil 
   const found = page.getByTestId('entered-mt5-found');
   await expect(found).toContainText('EURUSD');
   await expect(found.getByTestId('entered-mt5-wrong')).toBeVisible();
-  // kart hesap numarasını göstermez
-  expect(await page.locator('body').innerText()).not.toContain(DEMO_ID);
+  // kart hesap numarasını göstermez (sürüm yazısı hariç: v0.7.1001 sahte hesap numarasını içerir)
+  expect((await page.locator('body').innerText()).replaceAll(VERSION, '')).not.toContain(DEMO_ID);
   // liste: MT5 kaynağı ve hesap adı
   await openCardTab(page, 'entered');
   const listRow = page.getByTestId('entered-open').getByTestId('entered-row');

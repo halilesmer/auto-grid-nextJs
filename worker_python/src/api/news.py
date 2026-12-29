@@ -1,8 +1,9 @@
 """Haber kartı (NWS-01): yaklaşan ekonomik olaylar. Hesaba bağlı değil; giriş yapmış her rol erişir."""
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
+from src.api.auth import get_principal
 from src.utils import econ_calendar
 
 router = APIRouter(tags=["News"])
@@ -21,7 +22,7 @@ def _parse_time(value: str | None, name: str) -> datetime | None:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
-@router.get("/news/events")
+@router.get("/news/events", dependencies=[Depends(get_principal)])
 def news_events(
     from_: str | None = Query(None, alias="from"),
     to: str | None = None,

@@ -114,7 +114,7 @@ Hinweise:
      ```
   3. Im Frontend (egal ob lokal oder auf Vercel) oben rechts auf den Verbindungs-Chip klicken, „VPS verbinden“ öffnen, die Tunnel-Adresse und denselben Schlüssel eintragen, testen, verbinden. Adresse und Schlüssel bleiben nur im `localStorage` dieses Browsers – lokal reicht alternativ weiterhin `NEXT_PUBLIC_WORKER_API_KEY` in `frontend_nextjs/.env.local` als Startwert (`npm run dev:frontend` danach neu starten, `NEXT_PUBLIC_*`-Variablen werden nur beim Start eingelesen).
   
-  Ist `WORKER_API_KEY` gesetzt, verlangt der Worker den Schlüssel bei jedem `/api/*`-Request im Header `X-API-Key` (sonst `401`) und beim WebSocket `/ws/stream` als Query-Parameter `?api_key=…` (Browser können bei WebSockets keine Header setzen; sonst wird die Verbindung abgelehnt). Ist die Variable nicht gesetzt, läuft alles wie bisher ohne Schlüssel.
+  Ist `WORKER_API_KEY` gesetzt, verlangt der Worker den Schlüssel bei jedem HTTP-Request (`/api/*`, auch `/docs`, `/redoc` und `/openapi.json`) im Header `X-API-Key` (sonst `401`) und beim WebSocket `/ws/stream` als Query-Parameter `?api_key=…` (Browser können bei WebSockets keine Header setzen; sonst wird die Verbindung abgelehnt). Ist die Variable nicht gesetzt, läuft alles wie bisher ohne Schlüssel.
   
   **Mehrere Benutzer:** `WORKER_API_KEY` ist der Administrator-Schlüssel. Weitere Benutzer bekommen persönliche Schlüssel, die der Administrator im Frontend auf der Seite „Benutzer“ (`/users`) anlegt; damit sehen sie nur ihre eigenen Konten. Einrichtung und Betrieb: [`docs/mehrbenutzer.md`](mehrbenutzer.md).
 
