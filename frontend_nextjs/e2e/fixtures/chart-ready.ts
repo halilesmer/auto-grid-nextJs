@@ -2,6 +2,14 @@ import type { Page } from '@playwright/test';
 import { expect } from './test';
 
 /**
+ * Waits until the chart takes the pointer. Until the first view is in place the workspace is `inert` (`interactionReady` in ChartWorkspace.tsx):
+ * a click then lands on the box behind it and nothing opens. Candles, the RSI value and also the end of the search (`data-scan-ms`) can come earlier.
+ */
+export async function chartInteractive(page: Page) {
+  await expect(page.locator('[data-testid="chart-workspace"]:not([inert])')).toBeVisible();
+}
+
+/**
  * Waits until the chart holds still: the candles of all four timeframes are loaded (also the running candle) and the view has stopped moving.
  *
  * Call it before a pointer gesture at fixed pixels (a drawing tool, a click or a double click on a drawing) and
@@ -21,6 +29,7 @@ export async function chartReady(page: Page) {
   // 1218-A1: only a formation timeframe (M15, H1, H4, D1; default H4) loads the candles of the other timeframes (a search starts by hand and there is no search button elsewhere)
   const tf = new URL(page.url()).searchParams.get('tf') ?? 'H4';
   if (['M15', 'H1', 'H4', 'D1'].includes(tf)) await expect(page.getByTestId('chart-page')).toHaveAttribute('data-rates-ready', 'true');
+  await chartInteractive(page);
   const signature = () => page.getByTestId('analysis-chart').evaluate((el) => {
     const rows = [...el.querySelectorAll('table tr')].map((row) => Math.round(row.getBoundingClientRect().height));
     const box = el.getBoundingClientRect();
