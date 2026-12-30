@@ -4,7 +4,7 @@
 > Aktualisieren: `scripts/features/run.sh` (oder in Claude Code `/feature-test`).
 > Manuelles Ergebnis eintragen: `scripts/features/run.sh sign ENG-13 bestanden`.
 
-**Stand:** 2026-12-30 · **305/370** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
+**Stand:** 2026-12-30 · **305/371** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
 
 Legende: 🧪 unit · 🔌 api · 🖥️ e2e (gemockt) · 🌐 live (DEMO-Konto) · 👤 manuell — ✅ bestanden · ❌ fehlgeschlagen · 🐞 bekannter Fehler (xfail) · ⏭️ übersprungen · ⏳ noch kein Ergebnis
 
@@ -29,7 +29,7 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
 | 13 | **UI** – Oberfläche | 34/42 |
 | 14 | **ANA** – Analyse (Chart, Statistik, Backtest) | 26/30 |
 | 15 | **BKT** – Backtest (Musterlösungen, Nachbau, Rechner) | 28/39 |
-| 16 | **FRM** – Formationserkennung | 72/91 |
+| 16 | **FRM** – Formationserkennung | 72/92 |
 | 17 | **NWS** – Nachrichten (Wirtschaftskalender) | 1/3 |
 | 18 | **TLS** – Werkzeuge (Rechner) | 1/1 |
 
@@ -1621,6 +1621,10 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - 1229-A2.3/A2.4. Eine einzelne Formationsmeldung geht als Bild mit Text und Knopf „Grafikte aç“ in einer Nachricht (`sendPhoto`; antippen vergrößert). Die Suche hebt Formation und Kerzen im Speicher auf (höchstens 24 Meldungen, 30 Minuten), das Bild entsteht beim Senden mit Thema, Sprache und Stil des Empfängers. Kein Bild (Browser, Speicher, Zeitgrenze 25 s, Neustart, Telegram lehnt es ab): der Text geht wie bisher; nach einem Fehler pausiert das Bild 15 Minuten. Ungewisser Netzfehler: die Meldung bleibt in der Warteschlange und geht als Text. Sammelmeldung, Ausfall und TP-/Stop-Meldungen der eigenen Trades bleiben Text. Abschalten: TELEGRAM_FORMATION_IMAGE=0 auf dem Server.
   - **Prüfung:** pytest worker_python/tests/unit/test_telegram_shots.py (@FRM-94) ausführen. → Eine echte Formationsmeldung auf dem Telefon öffnen: das Bild antippen und vergrößern.
   - **Erwartet:** Bild, Text und Knopf stehen in einer Nachricht; ohne Bild kommt der Text. Keine Meldung geht wegen des Bilds verloren.
+- [ ] **FRM-95** Telegram: eingeladene Empfänger (Serverseite) — 🧪 unit ⏳ · 🔌 api ⏳ · 👤 manuell ⏳
+  - 1229-A3, Schritt 2. Ein Benutzer mit verbundenem Telegram lädt bis zu 10 Personen ein (Link einmal gültig, 24 Stunden, gespeichert nur als sha256; Anzeigename des Absenders Pflicht). Die Person braucht kein ChartFo-Konto; Antwort in ihrer Telegram-Sprache (tr, de, en). Sie bekommt nur Formationsmeldungen (beobachtet, gültig, Zielpunkt, Stop) als Text mit „Absender: <Name>“, ohne Kontoname, Knopf, Link und Bild; nie die TP-/Stop-Meldungen eigener Trades, Suchausfälle oder Testnachrichten. Dasselbe Signal aus zwei Konten erhält sie einmal (gleiche Formation, Ereignisse und Preise). Ohne aktive Verbindung des Absenders geht nichts an sie, die Liste bleibt. Zustände: empfängt, pausiert, nicht erreichbar (403), ausgetreten, offene Einladung. `/stop` mit mehreren Quellen fragt per Knopf. Routen unter /api/me/telegram (Vertrag im Journal 2026-12-30). Benutzer löschen entfernt alles. Die Oberfläche folgt in Schritt 3.
+  - **Prüfung:** pytest worker_python/tests/unit/test_telegram_recipients.py, tests/unit/test_telegram_recipient_texts.py und tests/api/test_telegram_recipients_api.py (@FRM-95) ausführen. → Mit einem zweiten Telegram-Konto eine Einladung öffnen: Begrüßung, eine Formationsmeldung ohne Kontoname und Knopf, dann /stop.
+  - **Erwartet:** Die eingeladene Person bekommt nur Formationsmeldungen und kann sich jederzeit abmelden; die Meldungen des Benutzers bleiben unverändert.
 - [x] **FRM-89** Telegram-Reiter: Schrittliste bis zur ersten Nachricht *(teilweise)* — 🧪 unit ✅ 2026-12-30 · 🖥️ e2e ⏳
   - 1228-A7.1/A7.3. Im verbundenen Telegram-Reiter steht unter der Verbindung eine zweite Zeile: „Mesaj gelmesi için“ mit den drei Schritten MT5-Konto, Produkt mit Alarm, Telegram-Häkchen; nur der nächste fehlende Schritt hat einen Knopf. Konto: keines → „Hesap ekle“ (vorhandenes Formular), mehrere ohne Wahl → ein Knopf je Konto, die Wahl gilt nur für den Alarm. Produkt, erster passender Grund: Hauptschalter aus, Zeile ohne Phase/Zeiteinheit/Formation, Favoriten an aber leer, Favoriten aus (ohne Frage nach der Browser-Erlaubnis), kein Produkt (Suche im Reiter). „Telegram’ı aç“ setzt das Häkchen in allen meldenden Zeilen des Kontos. Liste und Bot werten alle zugänglichen Konten aus: kann irgendeines in den Chat senden, steht „Mesajlar açık“ (bei mehreren Konten mit Kontoname je Produkt); geht vom Alarmkonto ein Teil nicht an Telegram, nennt die Zeile ihn ohne Warnung. Sendet keines, gelten die drei Schritte dem Alarmkonto. Produkte hinter der Grenze des Workers (50 Paare Konto/Produkt) zählen nicht als gesendet; melden nur Zeilen „İşlemdekiler“, nennen Liste und Bot allein die TP- und Stop-Meldungen. Suche auf dem Server aus: kurze Warnung; Einstellungen nicht lesbar: „Yeniden dene“. „Alarm tablosunu aç“ schließt die Einstellungen und öffnet die Glocke auf den Einstellungen. Die Meldungen „Alarm an“ und die /start-Antwort des Bots versprechen Telegram nur, wenn wirklich etwas an den Chat geht; der Bot zählt nur Konten, auf die der Nutzer Zugriff hat.
   - **Prüfung:** pytest tests/unit/test_telegram_bot.py ausführen (@FRM-89): der Bot gibt den Stand nur lesbar und nur für zugängliche Konten weiter. → Playwright e2e/mocked/telegram-ready-lib.spec.ts und telegram-ready.spec.ts (@FRM-89) ausführen: jeder Zustand der Liste und beide Fassungen der Meldungen.

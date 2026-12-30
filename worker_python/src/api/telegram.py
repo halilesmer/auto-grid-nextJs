@@ -1,18 +1,21 @@
 """FRM-82: Telegram bağlantısı (plan 1219-A1, Faz 2). Arayüz Faz 3'tedir; bu uçlar yalnız mantıktır.
 
 Her uç isteği yapan kullanıcıya bağlıdır (kimlik anahtardan gelir, yoldan değil). Sohbet kimliği ve bot anahtarı yanıtlara girmez.
+FRM-95 davetliler: `/me/telegram/{recipients,invites,sender-name}`; başkasının kayıt numarası 404. Davet bağlantısı yalnız oluşturma cevabındadır.
 """
 import asyncio
 import secrets
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel
 
 from src.api.access import can_access_account
 from src.api.auth import Principal, get_principal
 from src.utils import formation_alarm_db as alarm_db
 from src.utils import telegram_bot as bot
 from src.utils import telegram_db as tdb
+from src.utils import telegram_guests as guests
 from src.utils.paths import safe_user_id
 
 router = APIRouter(tags=["Telegram"])
@@ -84,6 +87,99 @@ async def test_telegram(principal: Principal = Depends(get_principal)):
 async def unlink_telegram(principal: Principal = Depends(get_principal)):
     had = await asyncio.to_thread(tdb.unlink, _uid(principal))
     return {"linked": False, "was_linked": had}
+
+
+# ---------------------------------------------------------------------- davetliler (FRM-95)
+class SenderName(BaseModel):
+    sender_name: str
+
+
+class Invite(BaseModel):
+    sender_name: str | None = None
+
+
+def _username() -> str:
+    if not bot.configured():
+        raise HTTPException(status_code=503, detail="telegram is not set up")
+    username = bot.get_bot().ensure_username()
+    if not username:
+        raise HTTPException(status_code=503, detail="telegram bot is not reachable")
+    return username
+
+
+@router.get("/me/telegram/recipients")
+async def list_recipients(principal: Principal = Depends(get_principal)):
+    return await asyncio.to_thread(guests.overview, _uid(principal))
+
+
+@router.get("/me/telegram/sender-name")
+async def get_sender_name(principal: Principal = Depends(get_principal)):
+    return {"sender_name": await asyncio.to_thread(guests.sender_name, _uid(principal))}
+
+
+@router.put("/me/telegram/sender-name")
+async def put_sender_name(body: SenderName, principal: Principal = Depends(get_principal)):
+    try:
+        return {"sender_name": await asyncio.to_thread(guests.set_sender_name, _uid(principal), body.sender_name)}
+    except guests.BadName as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+def _make_invite(uid: str, name: str | None) -> dict:
+    username = _username()
+    code = guests.new_invite_code()
+    try:
+        info = guests.create_invite(uid, code, name=name)
+    except guests.NotLinked:
+        raise HTTPException(status_code=409, detail="telegram is not linked")
+    except guests.LimitReached:
+        raise HTTPException(status_code=409, detail="recipient limit reached")
+    except guests.BadName as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return {**info, "url": f"https://t.me/{username}?start={code}"}
+
+
+@router.post("/me/telegram/invites")
+async def create_invite(body: Invite, response: Response, principal: Principal = Depends(get_principal)):
+    result = await asyncio.to_thread(_make_invite, _uid(principal), body.sender_name)
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.delete("/me/telegram/invites/{invite_id}")
+async def cancel_invite(invite_id: int, principal: Principal = Depends(get_principal)):
+    if not await asyncio.to_thread(guests.cancel_invite, _uid(principal), invite_id):
+        raise HTTPException(status_code=404, detail="invitation not found")
+    return {"cancelled": True}
+
+
+async def _switch(fn, principal: Principal, recipient_id: int, state: str) -> dict:
+    result = await asyncio.to_thread(fn, _uid(principal), recipient_id)
+    if result == "missing":
+        raise HTTPException(status_code=404, detail="recipient not found")
+    if result == "state":
+        raise HTTPException(status_code=409, detail="recipient is not in a state for this action")
+    return {"state": state}
+
+
+@router.post("/me/telegram/recipients/{recipient_id}/pause")
+async def pause_recipient(recipient_id: int, principal: Principal = Depends(get_principal)):
+    return await _switch(guests.pause, principal, recipient_id, "paused")
+
+
+@router.post("/me/telegram/recipients/{recipient_id}/resume")
+async def resume_recipient(recipient_id: int, principal: Principal = Depends(get_principal)):
+    return await _switch(guests.resume, principal, recipient_id, "active")
+
+
+@router.delete("/me/telegram/recipients/{recipient_id}")
+async def remove_recipient(recipient_id: int, principal: Principal = Depends(get_principal)):
+    result = await asyncio.to_thread(guests.remove, _uid(principal), recipient_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="recipient not found")
+    if result["notified"] and bot.configured():
+        bot.get_bot().wake()
+    return {"removed": True, **result}
 
 
 def _entry(principal: Principal, entry_id: int) -> dict:

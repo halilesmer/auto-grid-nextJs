@@ -11,7 +11,10 @@ import type { ScanFormation, ScanHit } from './scan';
 import type { Trade } from './types';
 import { telegramSummary, type TelegramState } from './telegramReady';
 
-export type TelegramKind = 'notice' | 'many' | 'outage_stopped' | 'outage_resumed' | 'test' | 'linked' | 'unlinked' | 'help' | 'code_invalid' | 'not_linked' | 'chat_taken';
+export type TelegramKind =
+  | 'notice' | 'many' | 'outage_stopped' | 'outage_resumed' | 'test' | 'linked' | 'unlinked' | 'help' | 'code_invalid' | 'not_linked' | 'chat_taken'
+  // FRM-95 (1229-A3): messages to invited persons
+  | 'invite_welcome' | 'invite_invalid' | 'invite_own' | 'invite_already' | 'removed' | 'left' | 'stop_choice' | 'guest_help';
 
 export interface TelegramNotice {
   symbol: string;
@@ -26,6 +29,11 @@ export interface TelegramJob {
   locale?: unknown;
   notice?: TelegramNotice;
   accountName?: string;
+  /** FRM-95: name of the user who sends. In `notice` and `many` it marks the message of an invited person: no account name, button or link */
+  sender?: string;
+  /** `left`: whose messages end now, and whose messages still arrive */
+  senders?: string[];
+  remaining?: string[];
   /** Brokerzeit als Sekunden (MT5-Zeitachse: die Broker-Wanduhr als UTC-Zahl) */
   brokerTime?: number;
   trade?: NoticeTrade;
@@ -114,6 +122,9 @@ const LISTED_ITEMS = 15;
 export interface TelegramMessage {
   text: string;
   button: { text: string; url: string } | null;
+  /** `stop_choice`: labels of the buttons for the own link and for "all" */
+  own?: string;
+  all?: string;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -148,7 +159,13 @@ const STOP_KEYS: Record<NoticeStopState | 'plain', string> = {
 export function formatTelegram(job: TelegramJob): TelegramMessage {
   const locale: Locale = isLocale(job.locale) ? job.locale : DEFAULT_LOCALE;
   const t = (key: string, params?: Record<string, string | number>) => translate(locale, key as MessageKey, params);
-  const name = (job.accountName ?? '').trim();
+  // The message of an invited person (1229-A3.6) has the sender in place of the account, and nothing that opens the app
+  const guest = typeof job.sender === 'string';
+  const sender = (job.sender ?? '').trim();
+  const name = guest ? '' : (job.accountName ?? '').trim();
+  const appUrl = guest ? undefined : job.appUrl;
+  const from = guest && sender ? t('formation.alarm.telegram.sender', { name: sender }) : null;
+  const list = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string').join(', ') : '');
   switch (job.kind) {
     case 'notice': {
       const n = job.notice;
@@ -158,13 +175,14 @@ export function formatTelegram(job: TelegramJob): TelegramMessage {
         t('formation.alarm.system.detail', { form: t(`formation.form.${n.form}`), side: t(`formation.side.${n.side}`), tf: n.tf }),
       ];
       if (name) lines.push(t('formation.alarm.telegram.account', { name }));
+      if (from) lines.push(from);
       if (Number.isFinite(job.brokerTime)) lines.push(t('formation.alarm.telegram.time', { time: brokerClock(job.brokerTime as number) }));
       const trade = job.trade;
       if (trade && Number.isFinite(trade.entry)) lines.push(t('formation.alarm.telegram.entry', { price: price(trade.entry as number) }));
       if (trade && Number.isFinite(trade.stop)) lines.push(t(STOP_KEYS[trade.stopState ?? 'plain'] ?? STOP_KEYS.plain, { price: price(trade.stop as number), tf: n.tf }));
       if (trade && Number.isFinite(trade.emergency)) lines.push(t('formation.alarm.telegram.emergency', { price: price(trade.emergency as number) }));
       if (trade && Number.isFinite(trade.target)) lines.push(t('formation.alarm.telegram.target', { price: price(trade.target as number) }));
-      const url = chartUrl(job.appUrl, job.entryId);
+      const url = chartUrl(appUrl, job.entryId);
       return { text: lines.join('\n'), button: url ? { text: t('formation.alarm.telegram.open'), url } : null };
     }
     case 'many': {
@@ -177,10 +195,11 @@ export function formatTelegram(job: TelegramJob): TelegramMessage {
         // FRM-85: ein Stop ist keine neue Formation; dann nennt der Titel nur die Zahl der Meldungen
         const lines = [t(items.some(named) ? 'formation.alarm.notice.many.stop' : 'formation.alarm.notice.many', { count })];
         if (name) lines.push(t('formation.alarm.telegram.account', { name }));
+        if (from) lines.push(from);
         if (Number.isFinite(job.brokerTime)) lines.push(t('formation.alarm.telegram.time', { time: brokerClock(job.brokerTime as number) }));
         for (const it of items.slice(0, LISTED_ITEMS)) {
           lines.push('', `${it.symbol} · ${t(`formation.form.${it.form}`)} ${t(`formation.side.${it.side}`)} · ${it.tf}${named(it) ? ` · ${t(`formation.alarm.history.event.${eventName(it.events!)}`)}` : ''}`);
-          const url = chartUrl(job.appUrl, it.entry);
+          const url = chartUrl(appUrl, it.entry);
           if (url) lines.push(url);
         }
         if (items.length > LISTED_ITEMS) lines.push('', t('formation.alarm.telegram.more', { count: items.length - LISTED_ITEMS }));
@@ -190,8 +209,8 @@ export function formatTelegram(job: TelegramJob): TelegramMessage {
       const symbols = [...new Set(Array.isArray(job.symbols) ? job.symbols.filter((s): s is string => typeof s === 'string') : [])];
       const named = symbols.slice(0, NAMED_SYMBOLS).join(', ');
       const body = symbols.length > NAMED_SYMBOLS ? t('formation.alarm.notice.more', { symbols: named }) : named;
-      const base = appBase(job.appUrl);
-      return { text: [t('formation.alarm.notice.many', { count }), body].filter(Boolean).join('\n'), button: base ? { text: t('formation.alarm.telegram.open'), url: `${base}/chart` } : null };
+      const base = appBase(appUrl);
+      return { text: [t('formation.alarm.notice.many', { count }), from, body].filter(Boolean).join('\n'), button: base ? { text: t('formation.alarm.telegram.open'), url: `${base}/chart` } : null };
     }
     case 'outage_stopped': {
       // A3.9: Titel, Konto, Dauer: letzter guter Lauf und Zahl der Abschnitte; ohne bekannte Zeit nur die Zahl
@@ -219,6 +238,20 @@ export function formatTelegram(job: TelegramJob): TelegramMessage {
       if (count === 0) return { text: t('formation.alarm.telegram.linked.none'), button: null };
       return { text: t(mineOnly ? 'formation.alarm.telegram.linked.mine' : 'formation.alarm.telegram.linked.ready', { count }), button: null };
     }
+    case 'invite_welcome':
+    case 'removed':
+      return { text: t(`formation.alarm.telegram.${job.kind}`, { name: sender || '—' }), button: null };
+    case 'left': {
+      const lines = [t('formation.alarm.telegram.left', { names: list(job.senders) || '—' })];
+      if (list(job.remaining)) lines.push(t('formation.alarm.telegram.left.remaining', { names: list(job.remaining) }));
+      return { text: lines.join('\n'), button: null };
+    }
+    case 'stop_choice':
+      return { text: t('formation.alarm.telegram.stop_choice'), button: null, own: t('formation.alarm.telegram.stop_choice.own'), all: t('formation.alarm.telegram.stop_choice.all') };
+    case 'invite_invalid':
+    case 'invite_own':
+    case 'invite_already':
+    case 'guest_help':
     case 'test':
     case 'unlinked':
     case 'help':

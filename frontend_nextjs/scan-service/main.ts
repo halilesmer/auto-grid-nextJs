@@ -17,6 +17,8 @@
  *   orderFills { symbol, hits, orders } -> { orders: [{ key, trade | null, filledAt }] }  (1222-A6.2: marked orders in a scan result: filled, or waiting = trade null)
  *   enteredCheck { tf, serverNow, pages, items: [{ mark, seen, rule }] } -> { bars, settled, results: [{ key, seen, notice } | null] }  (FRM-86, `enteredAlarm.ts`)
  *   format { kind, locale, notice?, accountName?, brokerTime?, trade?, appUrl?, entryId?, state? } -> { text, button }  (FRM-82: Telegram text in the language of the user, `alarmTelegram.ts`; FRM-90: `code_invalid` | `not_linked` | `chat_taken` need only `locale`)
+ *     FRM-95: `sender` marks the message of an invited person (no account name, button or link); kinds `invite_welcome`, `removed` {sender},
+ *     `left` {senders, remaining}, `stop_choice` -> also {own, all} (button labels), `invite_invalid`, `invite_own`, `invite_already`, `guest_help`
  *     `state` (FRM-89, kind `linked`): { prefs, accounts: [{ id, favorites }], limit } = the products that go to the chat (`telegramReady.ts`)
  *   scan  { symbol, to, trend?, rules?, pages: { [tf]: page[] } } -> { hits, gap, ms, at, digits }  (pages = answers of get_rates, in order)
  * Nothing here may import the browser API, `@/store/*`, `@/i18n` (index) or entryRuleSwitch.ts.

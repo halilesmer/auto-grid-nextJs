@@ -8,6 +8,8 @@
 - `entered_orders` (1222-A6.2): işaretli emir; `data` boş = tarama onu girişten önce gördü, dolu = worker'ın gördüğü dolum (işlem kopyası).
 - `tg_*` (FRM-82, Faz 2): Telegram bağlantısı, bağlama kodu (yalnız hash), yoklama offset'i ve giden kuyruk. Mantığı `telegram_db.py`'dedir;
   tablolar burada durur, çünkü bildirim kuyruğa hafıza ve geçmişle AYNI işlemde yazılır (`extra` geri çağrısı): çökme bildirimi kaybettirmez.
+  FRM-95 (1229-A3): `tg_sender` (davetlinin gördüğü ad), `tg_invite` (yalnız kod özeti), `tg_recipient` (davetli kişiler; mantığı
+  `telegram_guests.py`) ve `tg_outbox.recipient_id` / `guest`.
 Hafıza ile bildirimler aynı işlemde yazılır: yeniden başlatmada aynı bildirim ikinci kez çıkmaz.
 Hesap numarası (`account_id`) yalnız bu dosyada durur; loga, mesaja ve günlüğe yazılmaz.
 """
@@ -19,7 +21,7 @@ from typing import Any
 
 from src.utils.paths import get_formation_alarm_db_path, safe_user_id
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 HISTORY_LIMIT = 100  # tarayıcıdaki HISTORY_LIMIT (alarmHistory.ts)
 
 _write_lock = threading.RLock()  # RLock: `_transaction` tutarken ilk `_connect` şemayı aynı kilitle kurar
@@ -89,9 +91,33 @@ CREATE TABLE IF NOT EXISTS tg_outbox (
     attempts INTEGER NOT NULL DEFAULT 0,
     not_before REAL NOT NULL DEFAULT 0,
     created_at REAL NOT NULL,
-    sent_at REAL
+    sent_at REAL,
+    recipient_id INTEGER,
+    guest INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS tg_outbox_due ON tg_outbox (status, not_before);
+CREATE TABLE IF NOT EXISTS tg_sender (
+    user_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tg_invite (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    code_hash TEXT NOT NULL UNIQUE,
+    created_at REAL NOT NULL,
+    expires_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tg_recipient (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    chat_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    locale TEXT NOT NULL,
+    state TEXT NOT NULL,
+    since REAL NOT NULL,
+    updated_at REAL NOT NULL,
+    UNIQUE (user_id, chat_id)
+);
 CREATE TABLE IF NOT EXISTS outage (
     user_id TEXT NOT NULL,
     account_id TEXT NOT NULL,
@@ -116,6 +142,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
     # Faz 3b (A3.9): son başarılı M15 diliminin başı (broker saati, saniye); 0 = bilinmiyor
     if "last_ok" not in {r[1] for r in conn.execute("PRAGMA table_info(outage)")}:
         conn.execute("ALTER TABLE outage ADD COLUMN last_ok INTEGER NOT NULL DEFAULT 0")
+    # Sürüm 6 (FRM-95): davetli satırları. Her sütun ayrı denetlenir: yarıda kalan taşıma yeniden çalışır. Yeni tablolar SCHEMA'dadır.
+    outbox = {r[1] for r in conn.execute("PRAGMA table_info(tg_outbox)")}
+    if "recipient_id" not in outbox:
+        conn.execute("ALTER TABLE tg_outbox ADD COLUMN recipient_id INTEGER")
+    if "guest" not in outbox:
+        conn.execute("ALTER TABLE tg_outbox ADD COLUMN guest INTEGER NOT NULL DEFAULT 0")
 
 
 def _connect() -> sqlite3.Connection:
