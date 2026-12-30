@@ -232,7 +232,7 @@ test('Pfeiltasten, Home und End wandern durch die Knöpfe des Menüs', { tag: '@
   await openPage(page, worker);
   await rightClick(page);
   await expect(menu(page)).toBeFocused();
-  const buttons = menu(page).locator('button:not(:disabled)');
+  const buttons = menu(page).locator('button:not(:disabled):not([data-window-grip])'); // der Griff verschiebt mit den Pfeiltasten das Menü (UI-43)
   const count = await buttons.count();
   expect(count).toBeGreaterThan(3);
   await page.keyboard.press('ArrowDown');

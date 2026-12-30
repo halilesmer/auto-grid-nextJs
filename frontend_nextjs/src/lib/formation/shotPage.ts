@@ -10,6 +10,7 @@ import { FormationContext } from './context';
 import { expectedD } from './drawingLayout';
 import { sanitizeEntrySettings, type EntrySettings } from './entrySettings';
 import { sanitizeFormationStyle, type FormationStyle } from './lineStyle';
+import { sanitizeHiddenLines, type HiddenLines } from './lineList';
 import { CONTEXT_TIMEFRAMES } from './params';
 import type { ScanHit } from './scan';
 import { splitDaily } from './weekly';
@@ -24,7 +25,7 @@ export interface ShotInput {
   /** Einstellungen des Benutzers, wie sie gespeichert sind */
   theme?: string;
   locale?: string;
-  formation_style?: { style?: unknown; entry?: unknown };
+  formation_style?: { style?: unknown; entry?: unknown; hidden?: unknown };
 }
 
 export interface ShotClip { x: number; y: number; width: number; height: number }
@@ -41,6 +42,8 @@ export interface ShotScene {
   locale: Locale;
   style: FormationStyle;
   entry: EntrySettings;
+  /** Vom Benutzer ausgeblendete Linien (1230-A1.2): sie fehlen auch im Bild */
+  hidden: HiddenLines;
 }
 
 /** Größe des Bilds in CSS-Pixeln (Entwurf 1229-A2.1); die Leiste links vom Chart (52 px) liegt außerhalb des Ausschnitts */
@@ -72,6 +75,7 @@ export function shotScene(raw: unknown): ShotScene {
     style,
     // Standbild: kein Blinken; das Verhältnis neben „Giriş“ gehört nicht ins Bild (1229-A2.1.2), die Preise am Rand immer
     entry: { ...sanitizeEntrySettings(saved.entry), source: false, dGrey: false, pulse: false, axis: true },
+    hidden: sanitizeHiddenLines(saved.hidden),
   };
 }
 
