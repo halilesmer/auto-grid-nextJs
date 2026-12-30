@@ -114,11 +114,17 @@ export function orderStates(symbol: string, hits: readonly ScanHit[], orders: re
 
 /**
  * Preise der Meldung: am Ziel Einstieg und das Ziel, an dem gefüllt wurde (Fib-Ziele wandern mit dem Extrem), am Stop Einstieg und der Stop, der auslöste
- * (Schließung in MT5 = ihr Preis, Docht = Not-SL, sonst der zuletzt geltende, auch nachgezogene Stop)
+ * (Schließung in MT5 = ihr Preis, Docht = Not-SL, sonst der zuletzt geltende, auch nachgezogene Stop). Schluss oder Berührung sagt die Meldung nur,
+ * wenn die Kerzen es zeigen, nie für eine Schließung in MT5 (1229-A3.13.7)
  */
 function pricesOf(mark: EnteredMark, rec: HistoryRecord, bars: readonly Bar[], events: readonly MyEvent[]): NoticeTrade {
   const run = rerun(rec.run, bars);
-  if (events.includes('myStop')) return { entry: rec.entry, stop: mark.exit?.price ?? (rec.stop_by === 'wick' ? rec.run.emergencyStop : run?.stopNow) ?? rec.stop };
+  if (events.includes('myStop')) {
+    if (mark.exit) return { entry: rec.entry, stop: mark.exit.price };
+    if (rec.stop_by === 'wick' && rec.run.emergencyStop !== null) return { entry: rec.entry, stop: rec.run.emergencyStop, stopState: 'touched' };
+    // ohne Nachrechnung (`run`) kennt nur der Eintrag den ersten Stop; er kann nachgezogen gewesen sein
+    return { entry: rec.entry, stop: run?.stopNow ?? rec.stop, ...(rec.stop_by === 'close' && run ? { stopState: 'closedBeyond' } : {}) };
+  }
   const target = events.includes('myTp2') ? (run?.tp2Fill ?? rec.tp2) : (run?.tp1Fill ?? rec.tp1);
   return { entry: rec.entry, ...(target === null ? {} : { target }) };
 }

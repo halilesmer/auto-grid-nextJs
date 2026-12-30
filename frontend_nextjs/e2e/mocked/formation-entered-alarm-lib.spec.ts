@@ -81,6 +81,9 @@ frm('Erstes Sehen ist still, danach jedes Ereignis einmal mit Preisen; abgewähl
   expect(both).toMatchObject({ seen: { final: true }, notice: { events: ['myTp1', 'myTp2'], trade: { target: 1.14 } } });
   const wick = checkEntered(mark(rec()), bars([1.1, 1.079, 1.095]), after(2), nothing, mine, [])!;
   expect(wick.notice).toMatchObject({ events: ['myStop'], trade: { entry: 1.1, stop: 1.08 } });
+  expect(wick.notice!.trade).toEqual({ entry: 1.1, stop: 1.08, stopState: 'touched' });
+  const close = checkEntered(mark(rec()), bars([1.1, 1.085, 1.086]), after(2), nothing, mine, [])!;
+  expect(close.notice!.trade).toEqual({ entry: 1.1, stop: 1.09, stopState: 'closedBeyond' });
 });
 
 frm('Konto: verbundenes Konto allein, sonst eigene Zeile vor Favorit vor der Zeile „Favoriler“; Zeilen mit „İşlemdekiler“ zuerst', () => {
@@ -107,6 +110,8 @@ frm('Wandernde Fib-Ziele: die Meldung nennt den Preis, an dem gefüllt wurde', (
 frm('MT5-Position geschlossen: der Preis der Schließung sagt Stop oder Ziel; Kerzen danach zählen nicht', () => {
   const closed = (price: number, seen = nothing) => checkEntered(mark(rec(), { exit: { price, time: T0 + 2 * H1 + 60 }, ended: true }), bars([1.1, 1.095, 1.1], [1.15, 1.07, 1.075]), after(3), seen, mine, [])!;
   expect(closed(1.09).notice).toMatchObject({ events: ['myStop'], trade: { stop: 1.09 } });
+  // von MT5 geschlossen (1229-A3.13.7): weder Schluss noch Berührung behaupten
+  expect(closed(1.09).notice!.trade).toEqual({ entry: 1.1, stop: 1.09 });
   expect(closed(1.12).notice?.events).toEqual(['myTp1']);
   expect(closed(1.105)).toEqual({ seen: { events: [], final: true }, notice: null });
   // Nach TP1 ist ein Schließen am alten Stop der Rest, kein Stop
