@@ -2,9 +2,9 @@
 date: 2026-12-29
 author: Claude
 type: plan
-status: open
-pr: []
-features: [FRM-82, FRM-83, FRM-85, FRM-86, FRM-90]
+status: done
+pr: [968, 970, 979, 982, 983]
+features: [FRM-82, FRM-83, FRM-85, FRM-86, FRM-90, FRM-95, FRM-96]
 areas: [worker, frontend, tests]
 ---
 
@@ -46,6 +46,13 @@ Authority: full (`yetki: tam`). The coordinator makes the open decisions and wri
 | 1229-A3.11 | Without an active Telegram link of the user, no message goes to the invited persons. The list stays. |
 | 1229-A3.12 | The line of the stop names the timeframe: "Stop: 1.0815 (H1 mum kapanışıyla)". A second line gives the emergency stop: "Acil stop: 1.0803 (fiyat değince)". A stop message names the stop that operated. |
 | 1229-A3.13.7 | When MT5 closed an entered trade at its stop, the message does not say "mum kapanışı". |
+| 1229-A3.12.2 | An open trade shows the stop that operates now, with its label. After TP1 there is no line for the emergency stop. |
+| 1229-A3.13.8 | An invited person gets text only, without the formation picture. |
+| 1229-A3.13.9 | A person can accept an open invitation while the link of the user is not active. Messages start after the user links again. Old messages do not follow. |
+| 1229-A3.13.10 | When two accounts report the same signal, an invited person gets it one time. |
+| 1229-A3.13.11 | An invited person always gets the formation stop, also when the user has it silent because of "İşlemdekiler: Stop". The stop stage and the Telegram channel of the alarm row still apply. |
+| 1229-A3.13.12 | Before the first invitation, the panel asks for the sender name. The design did not show this step. |
+| 1229-A3.13.13 | The sender name can change only in the open invitation panel, thus not while the list is full. |
 
 ## Steps
 
@@ -58,3 +65,19 @@ Authority: full (`yetki: tam`). The coordinator makes the open decisions and wri
 
 The steps operate in sequence, because steps 1 and 2 change `alarmTelegram.ts` and step 3 uses the routes of step 2.
 The work for the formation image (1229-A2) will change the send code in `telegram_bot.py`. Do not change that code in the two works at the same time.
+
+## Result
+
+| Step | PR | State |
+|---|---|---|
+| 1 | 970 | Merged 2026-12-30 |
+| 2 | 979, 982 | Merged 2026-12-30. PR 982 adds decision 1229-A3.13.11. |
+| 3 | 983 | Merged 2026-12-30 |
+| 4 | none | The project owner did the live test with a second Telegram account on 2026-12-30 and reported that all six parts operate: invitation, acceptance, formation message, pause, `/stop`, removal. |
+
+The six parts of the live test did not include these cases. The automatic tests cover them:
+
+- `/stop` of a person who has more than one sender
+- the end of an invitation after 24 hours, and the limit of 10 persons
+- the formation stop for an invited person while the user has it silent (1229-A3.13.11)
+- one message for the same signal from two accounts (1229-A3.13.10)

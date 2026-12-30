@@ -2,7 +2,7 @@
 date: 2026-12-30
 author: Claude
 type: change
-status: open
+status: done
 pr: [979, 982]
 features: [FRM-95]
 areas: [worker, frontend, tests]
@@ -57,6 +57,4 @@ Later change (1230-A1): the link can be shown again, and the answers have more f
 - An unreachable person keeps a place. At 10 places the user must delete the entry before a new invitation.
 - The stop button data has the time of the message. An old button does nothing to a later link or invitation.
 
-## Open
-
-- Step 3 (settings) and step 4 (live test with a second Telegram account).
+Step 3 (settings) is PR 983. Step 4 (live test) is done; its limits are in the plan entry.

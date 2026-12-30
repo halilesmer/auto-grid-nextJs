@@ -3,7 +3,7 @@ date: 2026-12-30
 author: Claude
 type: change
 status: open
-pr: []
+pr: [985]
 features: [FRM-95, FRM-96]
 areas: [worker, frontend, tests]
 ---
