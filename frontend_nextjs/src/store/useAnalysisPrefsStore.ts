@@ -6,6 +6,8 @@ import { encodeTrendTemplates, parseTrendTemplates, type TrendTemplates } from '
 import { writeChartPref } from '@/lib/chart-workspace/chartPrefs';
 import { DEFAULT_FORMATION_RULES, sanitizeFormationRules, type FormationRules } from '@/lib/formation/rules';
 import { DEFAULT_ENTRY_SETTINGS, sanitizeEntrySettings, type EntrySettings } from '@/lib/formation/entrySettings';
+import { NO_HIDDEN_LINES, sanitizeHiddenLines, switchLines, type HiddenLines } from '@/lib/formation/lineList';
+import type { ScanFormation } from '@/lib/formation/scan';
 import { DEFAULT_FORMATION_STYLE, sanitizeFormationStyle, type FormationLineRole, type FormationStyle, type LineStyleSpec } from '@/lib/formation/lineStyle';
 
 /**
@@ -75,12 +77,17 @@ interface AnalysisPrefsState extends AnalysisPrefs {
   setEntrySettings: (patch: Partial<EntrySettings>) => void;
   /** Seçeneklerin hepsini ve dört yeni çizgi rolünü varsayılana döndürür; `keys` verilirse yalnız o seçenekleri */
   resetEntrySettings: (keys?: (keyof EntrySettings)[], roles?: FormationLineRole[]) => void;
+  /** Formasyon başına kapatılan çizgiler (1230-A1.2): `formation_style` tercihinin içinde `hidden` */
+  hiddenLines: HiddenLines;
+  /** Çizgileri açar ya da kapatır; işlem çizgileri bütün formasyonlarda ortaktır (`switchLines`) */
+  switchFormationLines: (form: ScanFormation, ids: readonly string[], on: boolean) => void;
   /** S7: kullanıcı tercihlerinden (worker) gelen değeri uygular; kullanıcı eylemleri `writeChartPref` yolunu kullanır. */
-  applyPrefs: (patch: { layers?: Partial<AnalysisPrefs> & { showTrend?: boolean }; trend?: unknown; formationRules?: unknown; trendTemplates?: unknown; formationStyle?: unknown; entrySettings?: unknown }) => void;
+  applyPrefs: (patch: { layers?: Partial<AnalysisPrefs> & { showTrend?: boolean }; trend?: unknown; formationRules?: unknown; trendTemplates?: unknown; formationStyle?: unknown; entrySettings?: unknown; hiddenLines?: unknown }) => void;
   previewBackup: AnalysisPrefs | null;
   /** Stil der Formationslinien beim Öffnen der Chart-Einstellungen: Abbrechen stellt ihn wieder her */
   styleBackup: FormationStyle | null;
   entryBackup: EntrySettings | null;
+  hiddenBackup: HiddenLines | null;
   beginPreview: () => void;
   finishPreview: (commit: boolean) => void;
   setPref: <K extends keyof AnalysisPrefs>(key: K, value: AnalysisPrefs[K]) => void;
@@ -117,9 +124,9 @@ export const useAnalysisPrefsStore = create<AnalysisPrefsState>()(
   persist(
     (set, get) => {
       /** Formasyon çizgi stili: önizleme açıkken yerel (onayda yazılır), değilse hemen kullanıcı tercihine */
-      const commitStyle = (formationStyle: FormationStyle, entrySettings: EntrySettings = get().entrySettings) => {
-        if (get().styleBackup) { set({ formationStyle, entrySettings }); return; }
-        writeChartPref('formation_style', { style: formationStyle, entry: entrySettings }, () => set({ formationStyle, entrySettings }));
+      const commitStyle = (formationStyle: FormationStyle, entrySettings: EntrySettings = get().entrySettings, hiddenLines: HiddenLines = get().hiddenLines) => {
+        if (get().styleBackup) { set({ formationStyle, entrySettings, hiddenLines }); return; }
+        writeChartPref('formation_style', { style: formationStyle, entry: entrySettings, hidden: hiddenLines }, () => set({ formationStyle, entrySettings, hiddenLines }));
       };
       return {
       ...DEFAULTS,
@@ -171,31 +178,37 @@ export const useAnalysisPrefsStore = create<AnalysisPrefsState>()(
         for (const role of roles ?? (keys ? [] : (['entry', 'distance', 'stop', 'takeProfit'] as const))) style[role] = DEFAULT_FORMATION_STYLE[role];
         commitStyle(style, sanitizeEntrySettings(base));
       },
+      hiddenLines: NO_HIDDEN_LINES,
+      switchFormationLines: (form, ids, on) => {
+        const next = switchLines({ style: get().formationStyle, entry: get().entrySettings, hidden: get().hiddenLines }, form, ids, on);
+        commitStyle(next.style, next.entry, next.hidden);
+      },
       previewBackup: null,
       styleBackup: null,
       entryBackup: null,
+      hiddenBackup: null,
       beginPreview: () => {
         const state = get(), backup = { ...DEFAULTS };
         if (state.previewBackup) return;
         for (const key of Object.keys(DEFAULTS) as (keyof AnalysisPrefs)[]) backup[key] = state[key];
-        set({ previewBackup: backup, styleBackup: state.formationStyle, entryBackup: state.entrySettings });
+        set({ previewBackup: backup, styleBackup: state.formationStyle, entryBackup: state.entrySettings, hiddenBackup: state.hiddenLines });
       },
       finishPreview: commit => {
         const backup = get().previewBackup;
         if (!backup) return;
-        const style = get().styleBackup, entry = get().entryBackup;
-        const restore = { ...(style ? { formationStyle: style } : {}), ...(entry ? { entrySettings: entry } : {}) };
+        const style = get().styleBackup, entry = get().entryBackup, hidden = get().hiddenBackup;
+        const restore = { ...(style ? { formationStyle: style } : {}), ...(entry ? { entrySettings: entry } : {}), ...(hidden ? { hiddenLines: hidden } : {}) };
         if (commit) {
           const state = get();
-          set({ previewBackup: null, styleBackup: null, entryBackup: null });
+          set({ previewBackup: null, styleBackup: null, entryBackup: null, hiddenBackup: null });
           // Önizleme yerelde kalmıştı: onayda tek yazım (kabul edilmezse eski değere döner)
-          const layers = layersOf(state), live = { ...state.formationStyle }, liveEntry = state.entrySettings;
+          const layers = layersOf(state), live = { ...state.formationStyle }, liveEntry = state.entrySettings, liveHidden = state.hiddenLines;
           const layersChanged = (Object.keys(DEFAULTS_KEYS) as (keyof AnalysisPrefs)[]).some(k => backup[k] !== state[k]);
-          const styleChanged = (!!style && JSON.stringify(style) !== JSON.stringify(live)) || (!!entry && JSON.stringify(entry) !== JSON.stringify(liveEntry));
+          const styleChanged = (!!style && JSON.stringify(style) !== JSON.stringify(live)) || (!!entry && JSON.stringify(entry) !== JSON.stringify(liveEntry)) || (!!hidden && JSON.stringify(hidden) !== JSON.stringify(liveHidden));
           set({ ...backup, ...restore });
           if (layersChanged) writeChartPref('analysis_layers', layers, () => set(layers));
-          if (styleChanged) writeChartPref('formation_style', { style: live, entry: liveEntry }, () => set({ formationStyle: live, entrySettings: liveEntry }));
-        } else set({ ...backup, previewBackup: null, styleBackup: null, entryBackup: null, ...restore });
+          if (styleChanged) writeChartPref('formation_style', { style: live, entry: liveEntry, hidden: liveHidden }, () => set({ formationStyle: live, entrySettings: liveEntry, hiddenLines: liveHidden }));
+        } else set({ ...backup, previewBackup: null, styleBackup: null, entryBackup: null, hiddenBackup: null, ...restore });
       },
       setPref: (key, value) => {
         if (get().previewBackup) { set({ [key]: value } as Pick<AnalysisPrefs, typeof key>); return; } // Önizleme: yerel, onayda yazılır
@@ -221,6 +234,7 @@ export const useAnalysisPrefsStore = create<AnalysisPrefsState>()(
         if (patch.trendTemplates !== undefined) next.trendTemplates = parseTrendTemplates(patch.trendTemplates);
         if (patch.formationStyle !== undefined) next.formationStyle = sanitizeFormationStyle(patch.formationStyle);
         if (patch.entrySettings !== undefined) next.entrySettings = sanitizeEntrySettings(patch.entrySettings);
+        if (patch.hiddenLines !== undefined) next.hiddenLines = sanitizeHiddenLines(patch.hiddenLines);
         set(next);
       },
     };
@@ -238,13 +252,13 @@ export const useAnalysisPrefsStore = create<AnalysisPrefsState>()(
       partialize: (s) => {
         const out = { ...DEFAULTS };
         for (const key of Object.keys(DEFAULTS) as (keyof AnalysisPrefs)[]) out[key] = (s.previewBackup ?? s)[key];
-        return { ...out, showTrend: s.showTrend, trend: s.trend, formationRules: s.formationRules, trendTemplates: s.trendTemplates, formationStyle: s.styleBackup ?? s.formationStyle, entrySettings: s.entryBackup ?? s.entrySettings };
+        return { ...out, showTrend: s.showTrend, trend: s.trend, formationRules: s.formationRules, trendTemplates: s.trendTemplates, formationStyle: s.styleBackup ?? s.formationStyle, entrySettings: s.entryBackup ?? s.entrySettings, hiddenLines: s.hiddenBackup ?? s.hiddenLines };
       },
       // Wie ThemeSync: erst nach der Hydration lesen (rehydrate() in OneChart und FormationScanRunner), sonst SSR-Abweichung
       skipHydration: true,
       // Nur bekannte boolesche Felder übernehmen (alter/kaputter Speicherstand)
       merge: (persisted, current) => {
-        const p = (persisted ?? {}) as Partial<Record<keyof AnalysisPrefs | 'showTrend' | 'trend' | 'formationRules' | 'trendTemplates' | 'formationStyle' | 'entrySettings', unknown>>;
+        const p = (persisted ?? {}) as Partial<Record<keyof AnalysisPrefs | 'showTrend' | 'trend' | 'formationRules' | 'trendTemplates' | 'formationStyle' | 'entrySettings' | 'hiddenLines', unknown>>;
         const next = { ...current };
         if (typeof p.showTrend === 'boolean') next.showTrend = p.showTrend;
         // Gleiche Werte: das Objekt bleibt, sonst startet jede Auswahlprüfung der Seite die Suche neu (R1-05)
@@ -259,6 +273,7 @@ export const useAnalysisPrefsStore = create<AnalysisPrefsState>()(
         next.trendTemplates = parseTrendTemplates({ templates: p.trendTemplates });
         next.formationStyle = sanitizeFormationStyle(p.formationStyle);
         next.entrySettings = sanitizeEntrySettings(p.entrySettings);
+        next.hiddenLines = sanitizeHiddenLines(p.hiddenLines);
         for (const key of Object.keys(DEFAULTS) as (keyof AnalysisPrefs)[]) {
           if (typeof p[key] === 'boolean') next[key] = p[key] as boolean;
         }

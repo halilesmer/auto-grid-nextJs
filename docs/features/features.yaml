@@ -2094,6 +2094,15 @@ kategorien:
         pruefung:
           - "Einstellungen öffnen, „gorunum“, „karanlık“ und „rsi“ tippen; ein Ergebnis anklicken."
         erwartet: "Die Tests @UI-42 bestehen. Die Treffer öffnen die richtige Stelle und die Zeile ist markiert."
+      - id: UI-43
+        titel: "Menüs der Formationslinien verschieben"
+        beschreibung: "1230-A1.3 (Halil 2026-12-30). Das Menü einer Formationslinie oder -markierung lässt sich an seiner Titelzeile ziehen; die Zeile bleibt beim Scrollen oben. Der Griff nimmt auch Pfeiltasten (16 px, mit Umschalt 64), Doppelklick oder Pos1 setzt das Menü zurück. Es bleibt immer im Bild und behält seine Stelle, wenn sich der Inhalt ändert. Jedes Öffnen beginnt wieder am Zeiger. Am Telefon ist das Menü ein Blatt am unteren Rand und nicht verschiebbar."
+        code: [frontend_nextjs/src/components/ui/context-menu.tsx, frontend_nextjs/src/components/ui/window-move.tsx, frontend_nextjs/e2e/mocked/formation-lines-picker.spec.ts]
+        tiers: [e2e, manuell]
+        pruefung:
+          - "Playwright e2e/mocked/formation-lines-picker.spec.ts (@UI-43) ausführen."
+          - "Rechtsklick auf eine Formationslinie, das Menü an der Titelzeile ziehen, schließen und neu öffnen."
+        erwartet: "Die Tests @UI-43 bestehen. Das Menü folgt der Maus, bleibt im Bild und öffnet sich wieder am Zeiger."
 
   # ---------------------------------------------------------------------------
   - id: ANA
@@ -2365,7 +2374,7 @@ kategorien:
 
       - id: ANA-28
         titel: Zeit bis Kerzenschluss unter dem letzten Preislabel
-        beschreibung: "Entscheidung 1124-A9 (ersetzt 1123-A10.1 = B, die Brokerzeit). Unter dem Label des letzten Preises zeigt der Chart auf /chart eine zweite Box in derselben Farbe mit der Zeit bis zum Schluss der letzten Kerze, jede Sekunde neu. Schluss = Öffnung der letzten Kerze + Dauer des Zeitrahmens in Brokerzeit (D1: Mitternacht der Brokerzeit; W1: nächster Sonntag 00:00; MN: Monatsende nach Kalender, barEnd in calendarBars.ts). Format: unter 1 Stunde MM:SS (52:47), unter 1 Tag SS:MM:ss (02:50:53), ab 1 Tag Tage + SS:MM (3g 02:50; Tagesbuchstabe tr g, en d, de T); Sekunden werden abgeschnitten. Ist der Schluss vorbei, zählt die Box sofort den Schluss der nächsten Kerze, ohne auf deren ersten Preis zu warten (wie TradingView, 1125-D1); ist 60 s nach dem Schluss noch keine neue Kerze da (Wochenende, Markt zu), ist die Box versteckt und kommt mit der nächsten Kerze zurück. Die Box ist ein Preisachsen-Element (priceAxisViews) der Kerzenserie mit fester Koordinate direkt unter dem letzten Wert, bewegt sich also mit dem Preis und wird von alignLabels nicht verschoben (src/lib/chart-workspace/priceClock.ts). Sichtbar nur im Live-Chart der Chart-Seite (auch W1 und MN), ab 1024 px Breite, mit eingeschaltetem Preislabel und Einstellung „Fiyat etiketinde geri sayım“ (gespeicherter Schlüssel priceClock, Standard an; Gruppe Ölçekler ve çizgiler, nach „Son fiyat etiketi“). Unsichtbar beim Blick in die Vergangenheit (at=), im Backtest, ohne bekannte Brokerzeit und am Telefon. Der Chart zeichnet in <canvas>; der gezeigte Text steht als data-price-clock am Chart-Element."
+        beschreibung: "Entscheidung 1124-A9 (ersetzt 1123-A10.1 = B, die Brokerzeit). Unter dem Label des letzten Preises zeigt der Chart auf /chart eine zweite Box in derselben Farbe mit der Zeit bis zum Schluss der letzten Kerze, jede Sekunde neu. Schluss = Öffnung der letzten Kerze + Dauer des Zeitrahmens in Brokerzeit (D1: Mitternacht der Brokerzeit; W1: nächster Sonntag 00:00; MN: Monatsende nach Kalender, barEnd in calendarBars.ts). Format: unter 1 Stunde MM:SS (52:47), unter 1 Tag SS:MM:ss (02:50:53), ab 1 Tag Tage + SS:MM (3g 02:50; Tagesbuchstabe tr g, en d, de T); Sekunden werden abgeschnitten. Ist der Schluss vorbei, zählt die Box sofort den Schluss der nächsten Kerze, ohne auf deren ersten Preis zu warten (wie TradingView, 1125-D1); ist 60 s nach dem Schluss noch keine neue Kerze da (Wochenende, Markt zu), ist die Box versteckt und kommt mit der nächsten Kerze zurück. Die Box ist ein Preisachsen-Element (priceAxisViews) der Kerzenserie, das sich direkt unter dem letzten Wert anstellt: es bewegt sich mit dem Preis, und die Bibliothek schiebt Einstieg, Stop und Ziele an ihm vorbei, statt sie zu verdecken (1230-A1.4, src/lib/chart-workspace/priceClock.ts). Sichtbar nur im Live-Chart der Chart-Seite (auch W1 und MN), ab 1024 px Breite, mit eingeschaltetem Preislabel und Einstellung „Fiyat etiketinde geri sayım“ (gespeicherter Schlüssel priceClock, Standard an; Gruppe Ölçekler ve çizgiler, nach „Son fiyat etiketi“). Unsichtbar beim Blick in die Vergangenheit (at=), im Backtest, ohne bekannte Brokerzeit und am Telefon. Der Chart zeichnet in <canvas>; der gezeigte Text steht als data-price-clock am Chart-Element."
         code: [frontend_nextjs/src/lib/chart-workspace/priceClock.ts, frontend_nextjs/src/lib/chart-workspace/settings.ts, frontend_nextjs/src/components/chart-workspace/ChartWorkspace.tsx, frontend_nextjs/src/components/chart-workspace/SettingsDialog.tsx, frontend_nextjs/src/components/analysis/chart/ChartCore.tsx, frontend_nextjs/src/components/chart-page/OneChart.tsx, frontend_nextjs/e2e/mocked/chart-price-clock.spec.ts, frontend_nextjs/e2e/mocked/chart-price-clock-lib.spec.ts]
         tiers: [unit, e2e, manuell]
         pruefung:
@@ -3769,7 +3778,7 @@ kategorien:
 
       - id: FRM-87
         titel: "Preisachse: Schilder für Stop, Hedef 1 und Hedef 2"
-        beschreibung: "1222-B1 (Halil 2026-12-22). Neben dem Einstieg tragen auch Stop (rot) und die Ziele (grün) ein Schild mit ihrem Preis an der Preisachse, sobald der Preis feststeht, auch solange auf den Einstieg gewartet wird, und bei allen Formationen (bisher nur D-Formationen mit offenem Handel). Der Preis ist der gezeichnete: ein nach TP1 nachgezogener Stop gilt. Ungültige Formationen haben keine Schilder, nicht berechnete Werte auch nicht. Die Schilder hängen nicht an den Linien-Schaltern (1223-A1, Halil 2026-12-23): sie bleiben auch bei ausgeschalteter Stop- oder Ziellinie; nur „Preise an der Achse zeigen“ blendet sie aus. Das große AB=CD-Ziel hat kein Schild."
+        beschreibung: "1222-B1 (Halil 2026-12-22). Neben dem Einstieg tragen auch Stop (rot) und die Ziele (grün) ein Schild mit ihrem Preis an der Preisachse, sobald der Preis feststeht, auch solange auf den Einstieg gewartet wird, und bei allen Formationen (bisher nur D-Formationen mit offenem Handel). Der Preis ist der gezeichnete: ein nach TP1 nachgezogener Stop gilt. Ungültige Formationen haben keine Schilder, nicht berechnete Werte auch nicht. Die Schilder hängen nicht an den Linien-Schaltern (1223-A1, Halil 2026-12-23): sie bleiben auch bei ausgeschalteter Stop- oder Ziellinie; nur „Preise an der Achse zeigen“ blendet sie aus. Seit 1230-A1.2 gilt das auch für den Einstieg. Das große AB=CD-Ziel hat kein Schild."
         code: [frontend_nextjs/src/lib/formation/axisLevels.ts, frontend_nextjs/src/components/formation/FormationLayer.tsx]
         tiers: [e2e]
         pruefung:
@@ -3852,6 +3861,25 @@ kategorien:
           - "Einladung schließen, Seite neu laden, „Daveti gör“: derselbe Link; „Tekrar davet et“: neuer Link, der alte wird vom Bot abgelehnt."
           - "Mit verbundenem Telegram eine Person einladen, mit einem zweiten Telegram-Konto annehmen, pausieren, fortsetzen, entfernen."
         erwartet: "Die Tests @FRM-96 bestehen; die eingeladene Person erscheint in der Liste und lässt sich pausieren und entfernen."
+
+      - id: FRM-97
+        titel: "Linien der Formation einzeln ein- und ausschalten"
+        beschreibung: "1230-A1.2 (Halil 2026-12-30). Zeile „Formasyon çizgileri n/m ›“ in jedem Menü einer Formationslinie oder -markierung und Block „Hangi çizgiler görünsün“ in den Chart-Einstellungen (Formasyon-Linien). Jede gezeichnete Linie der elf Formationen steht dort in Gruppen (Verhältnisse je Schenkel, Niveaus, Zonen, Form, Warten, İşlem): Gruppenzeile schaltet alle, jede Linie hat ihren Knopf, das Info-Symbol erklärt die Gruppe und jede Linie. Linie und Schrift verschwinden zusammen; die Wahl gilt je Formation und liegt im Benutzerwert `formation_style` unter `hidden`. Gruppe „İşlem“ (Einstieg, Stop, Ziele, Fläche, Abstandspfeil) gilt für alle Formationen. Gestrichelter Rand: die Linie wird in diesem Chart gerade nicht gezeichnet. „Hepsini göster“ und „Yalnız işlem kalsın“. Ohne den Weg zum erwarteten D bleiben Ring, „D?“ und Preis. Das Bild für Telegram folgt derselben Wahl. Liste: lib/formation/lineList.ts; eine neue Zeichnung wird dort eingetragen."
+        code: [frontend_nextjs/src/lib/formation/lineList.ts, frontend_nextjs/src/lib/formation/drawingLayout.ts, frontend_nextjs/src/components/formation/FormationLinePicker.tsx, frontend_nextjs/src/components/formation/FormationLinesBlock.tsx, frontend_nextjs/src/components/formation/FormationLineMenu.tsx, frontend_nextjs/src/i18n/messages/formationLines.ts, frontend_nextjs/src/store/useAnalysisPrefsStore.ts, frontend_nextjs/e2e/mocked/formation-lines-lib.spec.ts, frontend_nextjs/e2e/mocked/formation-lines-picker.spec.ts]
+        tiers: [e2e, manuell]
+        pruefung:
+          - "Playwright e2e/mocked/formation-lines-lib.spec.ts und formation-lines-picker.spec.ts (@FRM-97) ausführen."
+          - "Auf /chart eine Formation wählen, Rechtsklick auf eine Linie, „Formasyon çizgileri“ öffnen, einzelne Linien und Gruppen ausschalten, andere Formation ansehen."
+        erwartet: "Die Tests @FRM-97 bestehen. Ausgeschaltete Linien fehlen mit ihrer Schrift, nur bei dieser Formation, auch nach dem Neuladen."
+      - id: FRM-98
+        titel: "Giriş, Stop und Hedef stehen am Preis der Achse"
+        beschreibung: "1230-A1.1 (Halil 2026-12-30). Der Name (Giriş, Stop, Hedef bzw. Hedef 1 und Hedef 2, B) steht als farbiges Schild direkt links am Preis der Achse. Name und Preis sind dasselbe Element der Bibliothek (`title` der Preislinie): schieben sich Schilder auseinander, wandern beide zusammen. Die Zeichnung endet vor der Spalte dieser Namen; die Schriften an der Linie entfallen. Ist „Preise an der Achse zeigen“ aus oder ist die Formation per Auge hinzugefügt, bleiben die Schriften an der Linie. Auch der Einstieg behält Name und Preis, wenn seine Linie aus ist."
+        code: [frontend_nextjs/src/lib/formation/axisLevels.ts, frontend_nextjs/src/lib/formation/drawingLayout.ts, frontend_nextjs/src/components/formation/FormationLayer.tsx, frontend_nextjs/e2e/mocked/formation-lines-lib.spec.ts, frontend_nextjs/e2e/mocked/formation-lines-picker.spec.ts]
+        tiers: [e2e, manuell]
+        pruefung:
+          - "Playwright e2e/mocked/formation-lines-lib.spec.ts und formation-lines-picker.spec.ts (@FRM-98) ausführen."
+          - "Auf /chart eine Formation mit offenem Handel ansehen: jeder Name steht auf der Höhe seines Preises, auch wenn zwei Preise nah beieinander liegen."
+        erwartet: "Die Tests @FRM-98 bestehen. Name und Preis stehen immer auf gleicher Höhe."
 
       - id: FRM-89
         titel: "Telegram-Reiter: Schrittliste bis zur ersten Nachricht"

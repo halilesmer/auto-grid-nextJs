@@ -99,6 +99,23 @@ function clockWith(startMs: number, state: Partial<PriceClockState> = {}) {
   return { clock, view, updates, attrs, advance: (ms: number) => { nowMs += ms; } };
 }
 
+// 1230-A1.4: with a fixed coordinate the library ignored the clock, and the stop label could lie below it. Now the clock takes part in the alignment, first after the price label.
+test('Die Uhr stellt sich direkt unter dem Preislabel an und hat keine feste Koordinate', { tag: '@ANA-28' }, () => {
+  const t = clockWith(Date.UTC(2026, 10, 23, 11, 30, 0));
+  try {
+    const views = t.clock.priceAxisViews();
+    const view = views[0];
+    // The library remembers the aligned place per array: the same one until the views are updated
+    expect(t.clock.priceAxisViews()).toBe(views);
+    t.clock.updateAllViews();
+    expect(t.clock.priceAxisViews()).not.toBe(views);
+    expect(view.fixedCoordinate?.()).toBeUndefined();
+    expect(view.coordinate()).toBeGreaterThan(100);
+    expect(view.coordinate()).toBeLessThan(100.01);
+    expect(t.attrs.get('data-price-clock-y')).toBe((100 + axisLabelHeight(11)).toFixed(1));
+  } finally { t.clock.detached(); delete (globalThis as { window?: unknown }).window; }
+});
+
 test('Tik ohne neue Sekunde im letzten Zeichnen löst kein Neuzeichnen aus', { tag: '@ANA-28' }, () => {
   // H1 bar opened 11:00, now 12:00:00 → the bar closes in 00:00 (closed); take 11:30:00 for 30:00 left
   const t = clockWith(Date.UTC(2026, 10, 23, 11, 30, 0));

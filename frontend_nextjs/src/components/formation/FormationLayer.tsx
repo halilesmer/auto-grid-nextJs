@@ -7,7 +7,8 @@ import { type MessageKey, useFormat, useLocale, useT } from '@/i18n';
 import { kPointOf, layoutDArrow, type DArrowModel, type KPoint } from '@/lib/formation/dArrow';
 import { CARD_HEAD_H, CARD_R, CHAR_PX, TAG_AUTO, nudgeTag, pillWidth, placeTag, separateLabels, type TagOffset, type TextWidth } from '@/lib/formation/labelFit';
 import { ruleText } from '@/lib/formation/ruleTexts';
-import { tradeAxisLevels } from '@/lib/formation/axisLevels';
+import { axisNames, axisNameWidth, tradeAxisLevels, type AxisSpec } from '@/lib/formation/axisLevels';
+import { hiddenKeys } from '@/lib/formation/lineList';
 import { pipOf } from '@/lib/formation/xabcd';
 import { Tooltip } from '@/components/ui/tooltip';
 import { HEAD_PX, headPoints, layoutDrawings, layoutExpectedD, shaftOf, slantTo, type ArrowLine, type DLayout, type DrawingGroup, type Prim, type Tone } from '@/lib/formation/drawingLayout';
@@ -19,7 +20,7 @@ import type { ChartScene } from '@/components/analysis/chart/ChartCore';
 import { useChartWorkspaceStore } from '@/store/useChartWorkspaceStore';
 import { PANES_CHANGED_EVENT } from '@/components/chart-workspace/runtime';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
-import { canvasColor, dashOf, type FormationLineRole, type FormationStyle } from '@/lib/formation/lineStyle';
+import { canvasColor, dashOf, FORMATION_LINE_ROLES, type FormationLineRole, type FormationStyle } from '@/lib/formation/lineStyle';
 import type { EntrySettings } from '@/lib/formation/entrySettings';
 import { MARK_OF_ROLE, type EntryMark } from '@/lib/formation/entryOptions';
 import { lineMenuAllows } from '@/lib/chart-workspace/lineMenu';
@@ -434,6 +435,7 @@ const DRAG_THRESHOLD_PX = 4;
 
 const NO_D: DLayout = { badges: [], head: null, rings: [], arrows: [], bands: [] };
 const NO_HITS: readonly ScanHit[] = [];
+const NO_KEYS: ReadonlySet<string> = new Set();
 
 /** 1216-A2.1, 1216-A6.5: echte Breite einer 11-px-Schrift für `separateLabels`, die Karte und die Abzeichen; die Zeichenschätzung ist bewusst großzügig und ließe die Niveau-Schrift rechts der Pille zu selten passen */
 let measureCtx: CanvasRenderingContext2D | null | undefined;
@@ -448,6 +450,15 @@ function textWidthOf(el: Element): TextWidth | undefined {
   };
 }
 
+/** Breite einer Schrift der Preisachse (Canvas der Bibliothek, `layout`) */
+function axisTextWidth(layout: { fontSize: number; fontFamily: string }): (text: string) => number {
+  if (measureCtx === undefined) measureCtx = document.createElement('canvas').getContext('2d');
+  const ctx = measureCtx;
+  if (!ctx) return (text) => text.length * layout.fontSize * 0.6;
+  ctx.font = `${layout.fontSize}px ${layout.fontFamily}`;
+  return (text) => ctx.measureText(text).width;
+}
+
 /** Zeichnungen der Erkennung als SVG über dem Chart (für `renderOverlay` jedes `ChartView`); das Overlay endet vor der Preisachse. */
 export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, points, running, asOf, active, onActive, onCapture, onPriceBottom, visible, rsiVisible, others = NO_HITS, onSelectHit, atr, symbol, entered, plain }: FormationLayerProps) {
   const t = useT();
@@ -459,6 +470,9 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
   const formationStyle = useAnalysisPrefsStore(s => s.formationStyle);
   const entry = useAnalysisPrefsStore(s => s.entrySettings);
   const rules = useAnalysisPrefsStore(s => s.formationRules);
+  const hiddenLines = useAnalysisPrefsStore(s => s.hiddenLines);
+  // Gizli roller (Bu çizgiyi gizle): yazıları da çizilmez. Anahtar, renk değişince grafiğin yeniden bağlanmasını önler
+  const hiddenRoleKey = FORMATION_LINE_ROLES.filter(r => !formationStyle[r].visible).join(',');
   // Canlı fiyat (A1.3): geçmiş görünümde yok; redraw kapanışı değil bunu okur, `running` değişince yeniden çizilir
   const liveRef = useRef<number | null>(null);
   useEffect(() => { liveRef.current = asOf ? null : (running?.close ?? null); }, [asOf, running]);
@@ -523,11 +537,12 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
   const badgesRef = useRef<SVGSVGElement>(null);
   const redrawRef = useRef<(() => void) | null>(null);
   const shown = selectedHidden ? null : hit;
+  const axisOn = entry.axis;
   const enteredInfo = shown ? (entered?.info ?? null) : null;
   const markedText = enteredInfo?.state === 'in' ? t('entered.tag.in') : null;
   const doneText = enteredInfo?.state === 'done' && enteredInfo.mark ? t('entered.done', { result: t(`formation.hist.result.${resultKindOfMark(enteredInfo.mark)}` as MessageKey) }) : null;
   const exitedText = enteredInfo?.state === 'out' ? t('entered.result.exit') : doneText;
-  const [overlay, setOverlay] = useState<{ width: number; height: number; left: number; priceHeight: number; groups: DrawingGroup[]; extras: { id: string; side: 'buy' | 'sell'; groups: DrawingGroup[] }[]; asOfX: number | null; d: DLayout; dArrow: DArrowModel | null; kPoint: KPoint | null }>({ width: 0, height: 0, left: 0, priceHeight: 0, groups: [], extras: [], asOfX: null, d: NO_D, dArrow: null, kPoint: null });
+  const [overlay, setOverlay] = useState<{ width: number; /** Zeichenbreite ohne die Spalte der Namen am Preisschild */ drawW: number; /** Schlüssel der Linien, die der gewählte Treffer gerade hat */ drawn: ReadonlySet<string>; height: number; left: number; priceHeight: number; groups: DrawingGroup[]; extras: { id: string; side: 'buy' | 'sell'; groups: DrawingGroup[] }[]; asOfX: number | null; d: DLayout; dArrow: DArrowModel | null; kPoint: KPoint | null }>({ width: 0, drawW: 0, drawn: NO_KEYS, height: 0, left: 0, priceHeight: 0, groups: [], extras: [], asOfX: null, d: NO_D, dArrow: null, kPoint: null });
 
   useEffect(() => {
     const { chart, host } = binding;
@@ -543,7 +558,11 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
     const indexOf = new Map(points.map((p, i) => [p.time, i]));
     const redraw = () => {
       const left = chart.priceScale('left').width();
-      const width = host.clientWidth - left - chart.priceScale('right').width();
+      const fullWidth = host.clientWidth - left - chart.priceScale('right').width();
+      // 1230-A1.1: Giriş, Stop und Hedef stehen als Schild direkt am Preis der Achse (Canvas, unter diesem SVG): die Zeichnung endet vor der Spalte dieser Namen
+      const named = axisOn && !!shown && shown.candidate.verdict !== 'invalid';
+      const names = named ? axisNames(['entry', ...tradeAxisLevels(shown.candidate).map((l) => l.kind)], (key) => t(key as never)) : [];
+      const width = fullWidth - axisNameWidth(names, chart.options().layout.fontSize, axisTextWidth(chart.options().layout));
       const panes = chart.panes();
       const top = panes[0]?.getHeight() ?? 0;
       const subHeight = panes.slice(1).reduce((sum, pane) => sum + pane.getHeight(), 0);
@@ -555,6 +574,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       };
       const rsiSeries = rsi.current, rsiTop = paneTop(rsiSeries);
       if (width <= 0 || top <= 0) return;
+      const drawn = new Set<string>();
       // Zeiten hinter der letzten Kerze (erwartetes D) liegen in Kerzenabständen rechts davon
       const lastPoint = points[points.length - 1];
       const x = (time: number) => {
@@ -588,7 +608,10 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       // FRM-78: die Karte eines gekennzeichneten Handels trägt „işlemdesiniz“ (die Breite folgt dem Text, darum vor `separateLabels`)
       const tagText = markedText ?? exitedText;
       const tagColor = markedText ? 'var(--foreground)' : 'var(--muted-foreground)';
-      const dArrow = dArrowBase?.tag && tagText ? { ...dArrowBase, tag: { ...dArrowBase.tag, main: tagText, sub: markedText ? dArrowBase.tag.sub : '', color: tagColor, border: tagColor } } : dArrowBase;
+      // Das bloße „Giriş“ am Anfang der Linie steht schon am Preis der Achse; mit Quelle (XA 1,272) bleibt es
+      const dArrowNamed = named && dArrowBase?.level?.label === t('formation.dArrow.entry') ? { ...dArrowBase, level: { ...dArrowBase.level, label: '' } } : dArrowBase;
+      const axisPrices = named ? [shown.candidate.trade?.entry, dArrowBase?.entryPrice, ...tradeAxisLevels(shown.candidate).map((l) => l.price)].filter((p) => p != null) : [];
+      const dArrow = dArrowNamed?.tag && tagText ? { ...dArrowNamed, tag: { ...dArrowNamed.tag, main: tagText, sub: markedText ? dArrowNamed.tag.sub : '', color: tagColor, border: tagColor } } : dArrowNamed;
       const d = layoutExpectedD({
         items: [...(shown ? [{ id: selectedId, form: shown.form, candidate: shown.candidate }] : []), ...others.filter((o) => o.tf === tf && o.candidate !== shown?.candidate).map((o) => ({ id: `${o.form}-${o.tf}`, form: o.form, candidate: o.candidate }))],
         selectedId,
@@ -611,6 +634,10 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       const drawingsOf = (h: ScanHit, added = false) => layoutDrawings({
         added,
         plain,
+        hidden: hiddenKeys(hiddenLines, h.form),
+        hiddenRoles: new Set(hiddenRoleKey.split(',').filter(Boolean) as FormationLineRole[]),
+        axisPrices: named && !added ? axisPrices : undefined,
+        drawn: added ? undefined : drawn,
         candidate: h.candidate,
         form: h.form,
         width,
@@ -638,7 +665,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       const asOfX = lastX === null ? null : lastX + chart.timeScale().options().barSpacing / 2;
       // 1124-F11.1: Abzeichen, D?-Abzeichen und Niveau-Schrift weichen den festen Schriften und einander aus
       const fitted = dArrow ? separateLabels(dArrow, d.badges, top, measure, d.head ? { id: d.head.id, label: d.head.label, status: d.head.status } : null) : null;
-      setOverlay({ width, left, height: top + subHeight, priceHeight: top, groups, extras, asOfX, d: fitted ? { ...d, badges: fitted.badges } : d, dArrow: fitted ? fitted.model : null, kPoint: shown ? kPointOf({ candidate: shown.candidate, form: shown.form, x, y, text: label, fmt: fmtN, dateTime: (sec) => dateTime(sec * 1000) }) : null });
+      setOverlay({ width: fullWidth, drawW: width, drawn, left, height: top + subHeight, priceHeight: top, groups, extras, asOfX, d: fitted ? { ...d, badges: fitted.badges } : d, dArrow: fitted ? fitted.model : null, kPoint: shown ? kPointOf({ candidate: shown.candidate, form: shown.form, x, y, text: label, fmt: fmtN, dateTime: (sec) => dateTime(sec * 1000) }) : null });
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
     chart.timeScale().subscribeSizeChange(redraw);
@@ -689,7 +716,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
     // ChartCore baut den Chart beim Unmount vor diesem Effekt ab
     const unregister = binding.onDispose(dispose);
     return () => { unregister(); dispose(); };
-  }, [binding, rsi, bars, points, shown, tf, others, atr, symbol, locale, t, number, onPriceBottom, entry, rules, markedText, exitedText, dateTime, plain]);
+  }, [binding, rsi, bars, points, shown, tf, others, atr, symbol, locale, t, number, onPriceBottom, entry, rules, markedText, exitedText, dateTime, plain, axisOn, hiddenLines, hiddenRoleKey]);
 
   // Die Preisachse kann sich mit der laufenden Kerze oder den Einstellungen ändern: Zeichnungen folgen im nächsten Frame
   useEffect(() => {
@@ -701,34 +728,35 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
   const dArrowModel = overlay.dArrow;
   const axisSpecs = useMemo(() => {
     if (!entry.axis) return [];
-    const specs: { kind: 'entry' | 'b' | 'stop' | 'target'; price: number; color: string }[] = [];
+    const specs: AxisSpec[] = [];
     const m = dArrowModel;
     const trade = shown?.candidate.trade;
     const entryColor = formationStyle.entry.color || 'var(--info)';
-    const entryOn = formationStyle.entry.visible;
-    if (m && m.state !== 'invalid' && m.state !== 'open' && m.entryPrice != null && entryOn) specs.push({ kind: 'entry', price: m.entryPrice, color: entryColor });
+    if (m && m.state !== 'invalid' && m.state !== 'open' && m.entryPrice != null) specs.push({ kind: 'entry', price: m.entryPrice, color: entryColor });
     if (m?.bPrice != null) specs.push({ kind: 'b', price: m.bPrice, color: 'var(--warning)' });
     if (!shown) return specs;
-    if (entryOn && shown.candidate.verdict === 'valid' && trade?.entry != null && !specs.some((sp) => sp.kind === 'entry')) specs.push({ kind: 'entry', price: trade.entry, color: entryColor });
+    if (shown.candidate.verdict === 'valid' && trade?.entry != null && !specs.some((sp) => sp.kind === 'entry')) specs.push({ kind: 'entry', price: trade.entry, color: entryColor });
     for (const level of tradeAxisLevels(shown.candidate)) {
       const role = level.kind === 'stop' ? formationStyle.stop : formationStyle.takeProfit;
-      // 1223-A1: etiket çizgi anahtarına bağlı değil (çizgisiz grafikte de fiyat okunur); yalnız `entry.axis` kapatır
+      // 1223-A1, 1230-A1.2: etiket (giriş, stop, hedef) çizgi anahtarına bağlı değil (çizgisiz grafikte de fiyat okunur); yalnız `entry.axis` kapatır
       specs.push({ kind: level.kind, price: level.price, color: role.color || (level.kind === 'stop' ? 'var(--danger)' : 'var(--success)') });
     }
     return specs;
   }, [entry.axis, dArrowModel, shown, formationStyle]);
-  const axisKey = axisSpecs.map((sp) => `${sp.kind}:${sp.price}:${sp.color}`).join('|');
+  const axisTitles = axisNames(axisSpecs.map((sp) => sp.kind), (key) => t(key as never));
+  const axisKey = axisSpecs.map((sp, i) => `${sp.kind}:${sp.price}:${sp.color}:${axisTitles[i]}`).join('|');
   useEffect(() => {
     if (!axisKey || !visible) return;
     const { candles } = binding;
     const read = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name);
-    const lines = axisSpecs.map((sp) => candles.createPriceLine({ price: sp.price, color: canvasColor(sp.color, read), lineVisible: false, axisLabelVisible: true, title: '' }));
+    const lines = axisSpecs.map((sp, i) => candles.createPriceLine({ price: sp.price, color: canvasColor(sp.color, read), lineVisible: false, axisLabelVisible: true, title: axisTitles[i] }));
     return () => { for (const l of lines) { try { candles.removePriceLine(l); } catch { /* Chart wurde schon abgebaut */ } } };
     // axisSpecs her çizimde yeni bir dizi olabilir; içeriği axisKey taşır
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [binding, axisKey, visible]);
 
-  const activeSet = active ? new Set(active) : null;
+  // Hervorhebung einer ausgeblendeten Zeichnung: nichts zu zeigen, also auch nichts abblenden
+  const activeSet = active && !(active.length > 0 && !active.some((id) => overlay.groups.some((g) => g.id === id)) && active.some((id) => shown?.candidate.drawings.some((d) => d.id === id))) ? new Set(active) : null;
   return (
     <>
     {asOf && overlay.asOfX !== null && overlay.asOfX >= 0 && (
@@ -741,6 +769,8 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       ref={overlayRef}
       data-testid="formation-overlay"
       data-axis-levels={visible ? axisSpecs.map((sp) => `${sp.kind}:${sp.price}`).join('|') : ''}
+      data-axis-names={visible ? axisTitles.join('|') : ''}
+      data-draw-width={Math.round(overlay.drawW)}
       className="absolute left-0 top-0 z-10 overflow-hidden"
       width={overlay.width}
       height={overlay.height}
@@ -800,7 +830,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       {overlay.dArrow && <DArrowView model={overlay.dArrow} aria={t('formation.dArrow.aria', { title: overlay.dArrow.tip.title })} opts={entry} style={formationStyle} onMenu={openLineMenu} toolActive={toolActive} onDrawing={onDrawing || byTouch} height={overlay.priceHeight} tagOffset={tagShift[tagKey] ?? TAG_AUTO} onTagOffset={onTagOffset} entered={enteredInfo && entered ? { marked: enteredInfo.state === 'in', hint: t(({ ask: 'entered.pill.ask.hint', order: 'entered.pill.order.hint', in: 'entered.pill.in.hint', out: 'entered.pill.out.hint', done: 'entered.pill.done.hint', moved: 'entered.pill.moved.hint' } as const)[enteredInfo.state]), onOpen: entered.onOpen } : undefined} />}
       {overlay.d.bands.map((b, i) => (
         <g key={`band-${i}`} data-testid="formation-d-band">
-          <rect x={b.x} y={b.top} width={Math.max(0, overlay.width - b.x)} height={Math.max(2, b.bottom - b.top)} fill="var(--info)" fillOpacity={0.14} stroke="var(--info)" strokeDasharray="6 5" />
+          <rect x={b.x} y={b.top} width={Math.max(0, overlay.drawW - b.x)} height={Math.max(2, b.bottom - b.top)} fill="var(--info)" fillOpacity={0.14} stroke="var(--info)" strokeDasharray="6 5" />
           <text x={b.x + 6} y={b.top - 4} fill="var(--info)" fontSize={11} stroke="var(--card)" strokeWidth={3} strokeLinejoin="round" paintOrder="stroke">{b.label}</text>
         </g>
       ))}
@@ -815,7 +845,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
         const pick = () => { const h = [hit, ...others].filter((o): o is ScanHit => !!o).find((o) => `${o.form}-${o.tf}` === b.id); if (h && !b.selected) onSelectHit?.(h); };
         // Jedes Abzeichen lässt sich nach allen Seiten ziehen, „oluşuyor“ wie „✓“ (1208-A3.5, 1208-A4.1, 1216-A6.4); die Verschiebung bleibt im Zeichenbereich
         const key = `${symbol ?? ''}-${b.id}`;
-        const clampOf = (v: { dx: number; dy: number }) => ({ dx: Math.max(2 - b.bx, Math.min(overlay.width - b.w - 2 - b.bx, v.dx)), dy: Math.max(2 - b.by, Math.min(overlay.priceHeight - b.h - 2 - b.by, v.dy)) });
+        const clampOf = (v: { dx: number; dy: number }) => ({ dx: Math.max(2 - b.bx, Math.min(overlay.drawW - b.w - 2 - b.bx, v.dx)), dy: Math.max(2 - b.by, Math.min(overlay.priceHeight - b.h - 2 - b.by, v.dy)) });
         const moved = badgeShift[key] ? clampOf(badgeShift[key]) : { dx: 0, dy: 0 };
         const bx = b.bx + moved.dx;
         const by = b.by + moved.dy;
@@ -883,7 +913,8 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
     </svg>
     {lineMenu && (() => {
       const mark = (MARK_OF_ROLE as Record<string, EntryMark | undefined>)[lineMenu.target] ?? (['entry', 'status', 'distance', 'ring', 'stops'].includes(lineMenu.target) ? (lineMenu.target as EntryMark) : null);
-      return mark ? <FormationEntryMenu x={lineMenu.x} y={lineMenu.y} mark={mark} onClose={closeLineMenu} onRestoreTag={onTagRestore} tagMoved={!!tagShift[tagKey] && (tagShift[tagKey].dx !== 0 || tagShift[tagKey].dy !== null)} /> : <FormationLineMenu x={lineMenu.x} y={lineMenu.y} role={lineMenu.target as FormationLineRole} onClose={closeLineMenu} />;
+      const picker = shown ? { form: shown.form, drawn: overlay.drawn } : undefined;
+      return mark ? <FormationEntryMenu lines={picker} x={lineMenu.x} y={lineMenu.y} mark={mark} onClose={closeLineMenu} onRestoreTag={onTagRestore} tagMoved={!!tagShift[tagKey] && (tagShift[tagKey].dx !== 0 || tagShift[tagKey].dy !== null)} /> : <FormationLineMenu lines={picker} x={lineMenu.x} y={lineMenu.y} role={lineMenu.target as FormationLineRole} onClose={closeLineMenu} />;
     })()}
     </>
   );

@@ -90,6 +90,9 @@ export function labelBar(chart: Pick<IChartApi, 'timeScale'>, series: Pick<ISeri
   return bar && 'close' in bar ? { close: bar.close as number } : null;
 }
 
+/** The clock asks for this much below the price label: less than any other label can lie from it, so it is the first one that the library pushes down */
+const JUST_BELOW = 1e-3;
+
 export interface PriceClockState {
   /** Broker offset (broker clock − UTC) in seconds; `null` hides the clock */
   offsetSec: number | null;
@@ -105,7 +108,8 @@ export interface PriceClockState {
 
 /**
  * Second label under the last price label: the time left to the close of the last bar (as TradingView shows it). It is a price axis view of the candle
- * series with a fixed coordinate, so the two boxes move together and the label alignment of the library does not shift it.
+ * series that asks for a place just below the price label (`JUST_BELOW`): the label alignment of the library then puts it directly under that label and
+ * moves every other label (stop, entry, target) past it. A fixed coordinate would take it out of the alignment and it would cover them (1230-A1.4).
  * Both boxes follow the bar that the library uses for its label: the last bar at or left of the right edge of the view.
  * A fill under the two labels gives them one width (the wider text sets it), so they look like one box.
  */
@@ -118,16 +122,17 @@ export class PriceClock implements ISeriesPrimitive<Time> {
   private state: PriceClockState = { offsetSec: null, backColor: '#000', fontSize: 12, lastBarTime: null, timeframe: 'H1', dayUnit: 'd' };
   private readonly view: ISeriesPrimitiveAxisView;
   private readonly fill: IPrimitivePaneView;
+  private axisViews: readonly ISeriesPrimitiveAxisView[] = [];
   constructor(private readonly chart: IChartApi, private readonly series: ISeriesApi<'Candlestick'>, private readonly host: HTMLElement, private readonly now: () => number = Date.now) {
     this.view = {
-      coordinate: () => -1e6,
-      fixedCoordinate: () => this.publishY(),
+      coordinate: () => this.publishY(),
       text: () => this.drawText(),
       textColor: () => contrastText(toRgb(this.state.backColor)),
       backColor: () => this.state.backColor,
       visible: () => this.open(),
       tickVisible: () => false,
     };
+    this.updateAllViews();
     this.fill = {
       zOrder: () => 'bottom',
       renderer: () => ({ draw: (target) => this.drawFill(target) }),
@@ -135,7 +140,12 @@ export class PriceClock implements ISeriesPrimitive<Time> {
   }
   attached(p: SeriesAttachedParameter<Time>) { this.param = p; this.sync(); }
   detached() { this.stop(); this.param = null; this.host.removeAttribute('data-price-clock'); this.host.removeAttribute('data-price-clock-y'); this.host.removeAttribute('data-price-label-y'); }
-  priceAxisViews(): readonly ISeriesPrimitiveAxisView[] { return [this.view]; }
+  /**
+   * The library keeps the aligned place of a label only while it gets the same array: a new array on each call loses the place between the alignment and
+   * the drawing, and the clock covers the price. A new array for each update of the views makes it read the coordinate and the text again.
+   */
+  priceAxisViews(): readonly ISeriesPrimitiveAxisView[] { return this.axisViews; }
+  updateAllViews() { this.axisViews = [this.view]; }
   priceAxisPaneViews(): readonly IPrimitivePaneView[] { return [this.fill]; }
   paneViews(): readonly IPrimitivePaneView[] { return []; }
   update(state: PriceClockState) { this.state = state; this.sync(); }
@@ -159,24 +169,26 @@ export class PriceClock implements ISeriesPrimitive<Time> {
     const bar = labelBar(this.chart, this.series);
     return bar ? this.series.priceFormatter().format(bar.close) : null;
   }
-  private publishY(): number | undefined {
+  private publishY(): number {
     const y = this.labelY();
-    if (y === null) return undefined;
+    if (y === null) return -1e6;
     const clockY = y + axisLabelHeight(this.state.fontSize);
     this.host.setAttribute('data-price-label-y', y.toFixed(1));
     this.host.setAttribute('data-price-clock-y', clockY.toFixed(1));
-    return clockY;
+    return y + JUST_BELOW;
   }
   /** The clock is switched on and a price label exists (the timer runs); `visible` also needs an open bar */
   private shown() { return this.state.offsetSec !== null && this.state.lastBarTime !== null && this.labelY() !== null; }
   private open() { return this.shown() && this.remaining() !== null; }
   private drawFill(target: DrawTarget) {
-    const y = this.labelY(), price = this.labelPrice();
-    if (!this.open() || y === null || price === null) return;
+    const labelY = this.labelY(), price = this.labelPrice();
+    if (!this.open() || labelY === null || price === null) return;
     const h = axisLabelHeight(this.state.fontSize);
     // The library puts the labels at the inner edge of the axis: the left edge on a right axis, the right edge on a left axis
     const leftAxis = this.series.options().priceScaleId === 'left';
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
+      // At the lower edge the library moves both labels up until the clock fits
+      const y = Math.min(labelY, mediaSize.height - 1.5 * h);
       const { fontFamily } = this.chart.options().layout;
       context.font = `${this.state.fontSize}px ${fontFamily}`;
       const width = axisLabelPadding(this.state.fontSize) + Math.ceil(Math.max(context.measureText(price).width, context.measureText(this.text()).width));

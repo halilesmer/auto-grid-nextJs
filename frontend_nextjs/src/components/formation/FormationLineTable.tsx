@@ -11,6 +11,7 @@ import { FORMATION_LINE_ROLES } from '@/lib/formation/lineStyle';
 import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
 import { lineRoleLabel } from './FormationLineMenu';
 import { useResetConfirm } from '@/components/ResetConfirm';
+import { FormationLinesBlock } from './FormationLinesBlock';
 import { FormationEntryBlock } from './FormationEntryBlock';
 
 /**
@@ -29,6 +30,7 @@ export function FormationLineTable() {
   const roles = FORMATION_LINE_ROLES.filter(role => wholeTable || matchesSearch(filter, t(lineRoleLabel(role)), ...lineControlTexts(t)));
   return (
     <>
+    <FormationLinesBlock />
     {roles.length > 0 && <section aria-label={t('formation.line.table')} className="mt-6 first:mt-0">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <Tooltip content={t('formation.line.table.hint')}><h4 tabIndex={0} className="cursor-help text-xs font-medium uppercase tracking-wide text-muted-foreground"><Highlight text={t('formation.line.table')} /></h4></Tooltip>

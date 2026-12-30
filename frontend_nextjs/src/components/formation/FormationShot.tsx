@@ -39,7 +39,7 @@ declare global {
 function applySettings(scene: ShotScene, key: string) {
   useThemeStore.setState({ theme: scene.theme, resolvedTheme: scene.theme });
   useLocaleStore.setState({ locale: scene.locale });
-  useAnalysisPrefsStore.setState({ formationStyle: scene.style, entrySettings: scene.entry });
+  useAnalysisPrefsStore.setState({ formationStyle: scene.style, entrySettings: scene.entry, hiddenLines: scene.hidden });
   // Keine Oszillatoren im Bild: eigenes, leeres Dokument, RSI-Ebene aus. Erst laden: der Chart lädt den Speicher sonst beim ersten Bild und ersetzt das Dokument
   useChartWorkspaceStore.getState().hydrate();
   useChartWorkspaceStore.setState((s) => ({ oscScope: 'product', documents: { ...s.documents, [key]: { ...emptyChartDocument(), overlays: { rsi: false } } } }));

@@ -414,7 +414,7 @@ frm('Z-LIB-07: das Ziel-Häkchen sitzt an der Kerze, die das Ziel erreicht, nich
   // Kerze 45: der Fall von 131 (Index 38) läuft 3,875 je Kerze; Index 44 hat Tief 107,65, Index 45 hat 103,775 ≤ 106,625
   expect(reachedAt).toBe(45);
   const marker = layoutOf(c, 'LIB').find((g) => g.id === 'Z-LIB-07')!;
-  expect(marker.prims).toEqual([{ kind: 'rect', x: 36, y: 300 - 106.625 - 9, w: 18, h: 18, tone: 'mark' }]);
+  expect(marker.prims).toEqual([{ kind: 'rect', x: 36, y: 300 - 106.625 - 9, w: 18, h: 18, tone: 'mark', keys: ['Z-LIB-07'] }]);
 });
 
 frm('Z-CYP-06: der Marker der Cypher bleibt am Endpunkt D, auch mit anderen Ankern', () => {
@@ -429,7 +429,7 @@ frm('Z-CYP-06: der Marker der Cypher bleibt am Endpunkt D, auch mit anderen Anke
     verdict: 'valid',
   };
   const marker = layoutOf(candidate, 'CYP').find((g) => g.id === 'Z-CYP-06')!;
-  expect(marker.prims).toEqual([{ kind: 'rect', x: 20 - 9, y: 300 - 108 - 9, w: 18, h: 18, tone: 'mark' }]);
+  expect(marker.prims).toEqual([{ kind: 'rect', x: 20 - 9, y: 300 - 108 - 9, w: 18, h: 18, tone: 'mark', keys: ['Z-CYP-06'] }]);
 });
 
 frm('Analyse findet Paar, P3 und Berührung selbst und liefert alle Bedingungen', () => {

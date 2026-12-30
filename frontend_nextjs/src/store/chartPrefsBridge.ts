@@ -38,7 +38,7 @@ export function currentChartPref(key: ChartPrefKey): Record<string, unknown> {
     case 'analysis_trend': return { trend: an().trend };
     case 'formation_rules': return { rules: an().formationRules };
     case 'analysis_trend_templates': return encodeTrendTemplates(an().trendTemplates);
-    case 'formation_style': return { style: an().formationStyle, entry: an().entrySettings };
+    case 'formation_style': return { style: an().formationStyle, entry: an().entrySettings, hidden: an().hiddenLines };
     case 'chart_osc_scope': return { mode: s.oscScope };
     case 'chart_osc_standard': return encodeOscStandard(s.oscStandard);
   }
@@ -67,7 +67,7 @@ export function applyChartPref(key: ChartPrefKey, value: Record<string, unknown>
     case 'analysis_trend': an().applyPrefs({ trend: value.trend }); break;
     case 'formation_rules': an().applyPrefs({ formationRules: value.rules }); break;
     case 'analysis_trend_templates': an().applyPrefs({ trendTemplates: value }); break;
-    case 'formation_style': an().applyPrefs({ formationStyle: value.style, entrySettings: value.entry }); break;
+    case 'formation_style': an().applyPrefs({ formationStyle: value.style, entrySettings: value.entry, hiddenLines: value.hidden ?? {} }); break;
     case 'chart_osc_scope': ws().applyPrefs({ oscScope: parseOscScope(value) }); break;
     case 'chart_osc_standard': ws().applyPrefs({ oscStandard: parseOscStandard(value) }); break;
   }
@@ -88,7 +88,7 @@ export function defaultChartPref(key: ChartPrefKey): Record<string, unknown> {
     case 'analysis_layers': return { showTrend: false, showZoneLines: true, showZoneCard: true, showLevels: true, showTrades: true, showOrders: true, showPauses: true, showHistory: true, showFractals: true, showGaps: true };
     case 'analysis_trend': return { trend: DEFAULT_TREND_SETTINGS };
     case 'formation_rules': return { rules: DEFAULT_FORMATION_RULES };
-    case 'formation_style': return { style: DEFAULT_FORMATION_STYLE, entry: DEFAULT_ENTRY_SETTINGS };
+    case 'formation_style': return { style: DEFAULT_FORMATION_STYLE, entry: DEFAULT_ENTRY_SETTINGS, hidden: {} };
     case 'chart_osc_scope': return { mode: 'standard' };
     case 'chart_osc_standard': return {};
   }
