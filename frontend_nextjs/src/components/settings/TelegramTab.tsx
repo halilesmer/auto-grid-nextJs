@@ -5,11 +5,13 @@ import { Check, Copy, ExternalLink } from 'lucide-react';
 import ConfirmModal from '@/components/ConfirmModal';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
+import { useTelegramGuests } from '@/hooks/useTelegramGuests';
 import { useTelegramLink } from '@/hooks/useTelegramLink';
 import { useLocale, useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { useIsAdmin } from '@/store/useAuthStore';
 import { SettingsRow } from './parts';
+import TelegramGuests from './TelegramGuests';
 import { TelegramQr } from './TelegramQr';
 import TelegramSteps from './TelegramSteps';
 
@@ -25,6 +27,8 @@ export default function TelegramTab() {
   const isAdmin = useIsAdmin();
   const tg = useTelegramLink();
   const { view, info } = tg;
+  const guests = useTelegramGuests();
+  const receivers = guests.data?.persons.filter((p) => p.state === 'active').length ?? 0;
   const [copied, setCopied] = useState(false);
   const [sent, setSent] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -169,7 +173,10 @@ export default function TelegramTab() {
           <Button onClick={() => void test()} loading={tg.busy === 'test'} disabled={busy} hint={t('sdlg.tg.test.hint')} data-testid="telegram-test">
             {t('sdlg.tg.test')}
           </Button>
-          <Button variant="danger" onClick={() => setConfirm(true)} disabled={busy} hint={t('sdlg.tg.unlink.hint')} data-testid="telegram-unlink">
+          <Button variant="danger" onClick={() => {
+            void guests.refresh();
+            setConfirm(true);
+          }} disabled={busy} hint={t('sdlg.tg.unlink.hint')} data-testid="telegram-unlink">
             {t('sdlg.tg.unlink')}
           </Button>
         </div>
@@ -210,6 +217,7 @@ export default function TelegramTab() {
         {body}
       </SettingsRow>
       {view === 'linked' && <TelegramSteps />}
+      {view !== 'loading' && view !== 'failed' && <TelegramGuests guests={guests} linked={view === 'linked'} />}
       <ConfirmModal
         open={confirm}
         onClose={() => setConfirm(false)}
@@ -218,7 +226,7 @@ export default function TelegramTab() {
           await tg.unlink();
         }}
         title={t('sdlg.tg.unlink.title')}
-        message={t('sdlg.tg.unlink.text')}
+        message={receivers > 0 ? t('sdlg.tg.unlink.textGuests', { count: receivers }) : t('sdlg.tg.unlink.text')}
         confirmLabel={t('sdlg.tg.unlink')}
         confirmHint={t('sdlg.tg.unlink.confirm.hint')}
         variant="danger"
