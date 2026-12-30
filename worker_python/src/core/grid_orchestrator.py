@@ -1,6 +1,7 @@
 from src.core.grid_helpers import (
     get_current_market_price,
     get_mt5_timeframe,
+    is_market_open,
     log_message,
 )
 from src.core.grid_orders import get_all_robot_orders, get_all_robot_positions, zone_index_by_magic, zone_magic
@@ -21,23 +22,30 @@ from .grid_order_manager import (
     handle_zone_exit,
     retry_exit_closes,
 )
+from .grid_execution.config import has_price_bounds
 from .grid_execution.fractal_entry import refresh_fractal_record
 from .grid_execution.handler import handle_sliding_grid
 from .grid_execution.vanished import check_vanished_orders
 from .saved_stops import forget_restarted_remote_zones, save_zone_exits
 from .legacy_setup_orders import cancel_legacy_orders, without_legacy_orders
 from .spread_guard import refresh_spread_guard
+from src.utils.symbol_name import symbol_pending
 
 
 def _is_enabled(zone):
     return str(zone.get("is_active", True)).lower() != "false"
 
 
+def _symbol_changed(zone, sym):
+    """Bölgenin sembolü kayıttakinden farklı mı? Adı çözülemeyen bölgede bilinmez: değişmedi sayılır."""
+    return not symbol_pending(zone) and zone_symbol_of(zone) != sym
+
+
 def _zone_symbols(zones):
     """Bölgelerdeki semboller, ilk görünme sırasıyla (boş semboller atlanır)."""
     symbols = []
     for zone in zones:
-        sym = zone_symbol_of(zone)
+        sym = "" if symbol_pending(zone) else zone_symbol_of(zone)
         if sym and sym not in symbols:
             symbols.append(sym)
     return symbols
@@ -59,7 +67,7 @@ def _forget_entries(zones, states_before, active_zones_state):
         if (
             idx is None
             or not _is_enabled(zones[idx])
-            or zone_symbol_of(zones[idx]) != sym
+            or _symbol_changed(zones[idx], sym)
             or (zone_state in ("AUTO_CLEAR", "CLEAR") and idx not in state.unsaved_zone_stops)
             or restarted
         ):
@@ -97,7 +105,7 @@ def manage_dynamic_grid(
 
     # Silinen / pasifleştirilen / sembolü değişen bölgeleri unut
     for idx, sym in list(active_zones.items()):
-        if not (0 <= idx < len(zones)) or not _is_enabled(zones[idx]) or zone_symbol_of(zones[idx]) != sym:
+        if not (0 <= idx < len(zones)) or not _is_enabled(zones[idx]) or _symbol_changed(zones[idx], sym):
             del active_zones[idx]
 
     robot_positions = get_all_robot_positions(mt5)
@@ -106,7 +114,9 @@ def manage_dynamic_grid(
         return False, active_zones
 
     symbols = _zone_symbols(zones)
-    if not symbols:
+    # Yalnız adı çözülemeyen bölgeler varsa tur sürer: kullanıcının durdurduğu bölgenin emirleri yine silinir
+    only_pending = not symbols and any(symbol_pending(zone) for zone in zones)
+    if not symbols and not only_pending:
         return False, active_zones
 
     prices = {}
@@ -116,9 +126,11 @@ def manage_dynamic_grid(
         if buy is not None and sell is not None:
             prices[sym] = (buy + sell) / 2.0
     probe.mark_snap()  # ENG-35: fiyat okuması bitti (ölçüm, davranış aynı)
-    if not prices:
+    if not prices and not only_pending:
         return False, active_zones
 
+    if only_pending:  # döngünün piyasa kontrolü bu bölgelerde yoktur: emrin kendi sembolüne bakılır
+        robot_orders = [order for order in robot_orders if is_market_open(mt5, order.symbol)]
     clean_zombie_orders(mt5, robot_orders, zones, active_zones_state)
     # Kaldırılan ek kurguların emirleri yalnızca kullanıcı onayıyla silinir (ENG-29)
     cancel_legacy_orders(mt5, legacy_orders_mode, log_message)
@@ -147,7 +159,7 @@ def manage_dynamic_grid(
     probe.mark_z0()  # ENG-35: zone döngüsü başlıyor
     for idx, zone in enumerate(zones):
         sym = zone_symbol_of(zone)
-        if sym not in prices or not _is_enabled(zone):
+        if sym not in prices or symbol_pending(zone) or not _is_enabled(zone):
             continue
         zone_ok, entered = _manage_zone(
             mt5,
@@ -205,7 +217,9 @@ def _manage_zone(
     if robot_orders is None or robot_positions is None:
         return False, entered
 
-    if entered:
+    # Fiyat sınırı sayı değilse giriş/çıkış bilinemez: durum olduğu gibi kalır, grid nedeni bir kez loglar ve emir koymaz
+    bounds_ok = has_price_bounds(zone)
+    if entered and bounds_ok:
         exit_cond = zone.get("exit_condition", "Anlık Fiyat")
 
         close_price = current_avg_price
@@ -257,8 +271,9 @@ def _manage_zone(
             if should_mark_cleared:
                 _mark_auto_clear(zone_idx, magic, active_zones_state)
 
-    entered = detect_zone_entry(mt5, zone, zone_idx, entered)
-    if entered and active_zones_state.get(zone_idx) not in ("AUTO_CLEAR", "CLEAR"):
+    if bounds_ok:
+        entered = detect_zone_entry(mt5, zone, zone_idx, entered)
+    if bounds_ok and entered and active_zones_state.get(zone_idx) not in ("AUTO_CLEAR", "CLEAR"):
         state.entered_zones[magic] = zone_symbol
 
     is_zone_active = _is_enabled(zone)

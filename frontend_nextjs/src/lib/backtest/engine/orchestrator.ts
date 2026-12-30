@@ -7,6 +7,7 @@
  * Durchlauf lief; für sie prüft der nächste Durchlauf den Ausstieg. Der Backtest-Runner übergibt
  * genau eine Zone.
  */
+import { hasPriceBounds } from './config';
 import { handleSlidingGrid } from './handler';
 import { getCurrentMarketPrice, isEnabled, zget, type SymbolInfos } from './helpers';
 import { cleanZombieOrders, handleZoneExit, processPartialFillsAndTpsl, retryExitCloses } from './orderManager';
@@ -158,7 +159,9 @@ function manageZone(
   let robotPositions = getAllRobotPositions(broker);
   if (robotOrders === null || robotPositions === null) return [false, entered];
 
-  if (entered) {
+  // Ist eine Preisgrenze keine Zahl, sind Ein- und Ausstieg unbekannt: der Zustand bleibt, das Grid meldet den Grund einmal
+  const boundsOk = hasPriceBounds(zone);
+  if (entered && boundsOk) {
     const exitCond = zget(zone, 'exit_condition', 'Anlık Fiyat');
     const closePrice = exitCond !== 'Anlık Fiyat' ? closedCandleClose(broker, zone, symbol, currentAvgPrice) : currentAvgPrice;
     if (isZoneExited(broker, zone, currentAvgPrice, symbol)) {
@@ -176,8 +179,8 @@ function manageZone(
     }
   }
 
-  entered = detectZoneEntry(broker, zone, idx, entered, state);
-  if (entered && !['AUTO_CLEAR', 'CLEAR'].includes(state.activeZonesState.get(idx) ?? '')) state.enteredZones.add(magic);
+  if (boundsOk) entered = detectZoneEntry(broker, zone, idx, entered, state);
+  if (boundsOk && entered && !['AUTO_CLEAR', 'CLEAR'].includes(state.activeZonesState.get(idx) ?? '')) state.enteredZones.add(magic);
 
   // Nicht nur PAUSE: auch AUTO_CLEAR/CLEAR setzen keine Orders (sonst löscht die Zombie-Bereinigung sie jeden Durchlauf)
   let zoneActive = isEnabled(zone);

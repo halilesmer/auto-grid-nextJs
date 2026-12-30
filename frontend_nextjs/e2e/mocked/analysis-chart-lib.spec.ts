@@ -187,6 +187,18 @@ test.describe('ANA-05 Grid-Stufen wie der Bot', () => {
     expect(zoneLevels(narrow, 97.25, [], details)).toEqual({ buy: [97.5], sell: [] });
   });
 
+  test('ungültiger Schritt der handelnden Seite: keine Stufen, wie der Bot', { tag: ['@ANA-05', '@ENG-36'] }, () => {
+    const none = { buy: [], sell: [] };
+    const levels = (patch: object) => zoneLevels(makeZone(patch), 97.25, [], details);
+    for (const grid_step of [0, -0.5, 0.0005, null, '', 'abc']) expect(levels({ grid_step }), String(grid_step)).toEqual(none);
+    expect(levels({ step_by_loss: true, grid_step: 0 })).toEqual(none);
+    expect(levels({ order_type: 'BOTH', sync_buy_sell: false, sell_grid_step: 0 })).toEqual(none);
+    // Fehlendes Feld und Zahl als Text wie im Bot; der ungenutzte SELL-Schritt stört nicht
+    expect(levels({ grid_step: undefined }).buy).toEqual([97.2, 97.15, 97.1, 97.3, 97.35, 97.4]);
+    expect(levels({ grid_step: '0.5' })).toEqual(levels({ grid_step: 0.5 }));
+    expect(levels({ sync_buy_sell: false, sell_grid_step: 0 })).toEqual(levels({}));
+  });
+
   test('„Abstand nach Verlust“ rechnet vom letzten Einstieg, ohne Tick-Wert keine Stufen', { tag: '@ANA-05' }, () => {
     const zone = makeZone({ magic: 200001, step_by_loss: true, grid_step: 5, lot_size: 0.01 });
     const pos = [{ ticket: 5, magic: 200001, type: 0, price_open: 97.1, time: 1 }];

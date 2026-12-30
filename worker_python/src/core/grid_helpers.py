@@ -29,7 +29,7 @@ def zone_label(zone_idx, zones=None) -> str:
         return f"Setup (sıra {zone_idx + 1})"
     symbol = str(zones[zone_idx].get("symbol") or "")
     number = sum(1 for z in zones[: zone_idx + 1] if str(z.get("symbol") or "") == symbol)
-    return f"{symbol.upper().strip()} · Setup {number}"
+    return f"{symbol.strip()} · Setup {number}"
 
 
 def zone_log_id(zone, idx) -> str:

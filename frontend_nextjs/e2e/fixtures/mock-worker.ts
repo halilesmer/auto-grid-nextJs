@@ -1361,7 +1361,7 @@ export class MockWorker {
     // Wie settings.update_zone (ZON-11): eine Zone ersetzen/anhängen oder nur is_active, sonst wie das volle Speichern
     if (seg[0] === 'settings' && seg[2] === 'zone' && seg.length === 3 && method === 'POST') {
       const id = seg[1];
-      const { id: zoneId, zone, is_active } = (body ?? {}) as { id?: string; zone?: Json; is_active?: boolean };
+      const { id: zoneId, zone, is_active, existing } = (body ?? {}) as { id?: string; zone?: Json; is_active?: boolean; existing?: boolean | null };
       const zoneBroken = zone !== undefined && (zone.id !== zoneId || typeof zone.symbol !== 'string');
       if (!zoneId || (zone === undefined) === (is_active === undefined) || zoneBroken) {
         return { status: 422, body: { detail: 'zone or is_active' } };
@@ -1371,6 +1371,7 @@ export class MockWorker {
       const zones = settingsZones(previous).map((z) => ({ ...z }));
       const found = zones.some((z) => z.id === zoneId);
       if (!found && !zone) return { status: 404, body: { detail: 'Zone not found' } };
+      if (!found && existing) return { status: 409, body: { detail: 'ZONE_MISSING: this setup was deleted elsewhere; nothing was saved. Reload the page.' } };
       const changed = (z: Json): Json => (zone ? { ...zone } : { ...z, is_active });
       const next: Json[] = zones.map((z): Json => (z.id === zoneId ? changed(z) : z));
       if (!found && zone) next.push({ ...zone });

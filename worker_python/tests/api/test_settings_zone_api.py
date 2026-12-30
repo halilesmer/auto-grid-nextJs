@@ -225,3 +225,26 @@ def test_sira_kaydiyla_duraklatma_dogru_bolgede_kalir(client):
     with open(get_ui_state_path(ACC), encoding="utf-8") as f:
         assert json.load(f) == {"2": "PAUSE"}
     assert recorded_zone_order(get_ui_state_path(ACC)) == [_stored(client)[z]["magic"] for z in ("a", "c", "b")]
+
+
+def test_geloeschte_zone_kommt_durch_kartenspeichern_nicht_zurueck(client, worker_dir):
+    """Başka yerde silinen bölge: sayfa onu „kayıtlı“ diye gönderir, worker hiçbir şey yazmaz (1227-A3 kalanı)."""
+    _save_all(client, [_zone("a")])
+    before = _path(worker_dir).read_bytes()
+
+    response = client.post(URL, json={"id": "b", "zone": _zone("b"), "existing": True})
+
+    assert response.status_code == 409
+    assert response.json()["detail"].startswith("ZONE_MISSING")
+    assert _path(worker_dir).read_bytes() == before
+
+
+@pytest.mark.parametrize("extra", [{}, {"existing": None}, {"existing": False}], ids=["alte-seite", "null", "neu"])
+def test_neue_zone_und_alte_seite_haengen_an(client, extra):
+    _save_all(client, [_zone("a")])
+
+    assert client.post(URL, json={"id": "b", "zone": _zone("b"), **extra}).status_code == 200
+    assert client.post(URL, json={"id": "a", "zone": _zone("a", lot_size=0.05), "existing": True}).status_code == 200
+
+    stored = _stored(client)
+    assert list(stored) == ["a", "b"] and stored["a"]["lot_size"] == 0.05

@@ -42,7 +42,7 @@ function collectable(accountId: string) {
       continue;
     }
     const spread = typeof params.symbol.spread === 'number' ? params.symbol.spread : 0;
-    const symbolName = params.symbol.name.toUpperCase().trim();
+    const symbolName = params.symbol.name;
     if (typeof params.symbol.spread !== 'number' && !noSpread.includes(symbolName)) noSpread.push(symbolName);
     found.push({
       magic, symbol: symbolName, zone: { ...params.zone }, trades: run.results[0].trades,

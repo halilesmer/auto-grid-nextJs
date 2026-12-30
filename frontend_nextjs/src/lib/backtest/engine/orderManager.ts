@@ -32,14 +32,11 @@ import {
   type ZoneDict,
 } from './types';
 import { zoneIndexByMagic, zoneMagic } from './zoneMagic';
+import { zoneSymbolOf } from './zoneSelector';
 
 const STOPPED = ['PAUSE', 'AUTO_CLEAR', 'CLEAR'];
 /** Ein abgelehntes Schließen beim Ausstieg versucht der Bot nach so vielen Sekunden neu (nach 10018: MARKET_CLOSED_CHECK_INTERVAL) */
 const EXIT_CLOSE_RETRY_SECONDS = 10;
-
-function zoneSymbol(zone: ZoneDict): string {
-  return String(zget(zone, 'symbol', '')).toUpperCase().trim();
-}
 
 /** Orders inaktiver/gestoppter/gelöschter Zonen oder mit falschem Symbol löschen (Zone über die Magic) */
 export function cleanZombieOrders(broker: Broker, robotOrders: Order[], zones: readonly ZoneDict[], state: EngineState): void {
@@ -50,7 +47,7 @@ export function cleanZombieOrders(broker: Broker, robotOrders: Order[], zones: r
     let sym = '';
     if (idx >= 0 && idx < zones.length) {
       active = isEnabled(zones[idx]);
-      sym = zoneSymbol(zones[idx]);
+      sym = zoneSymbolOf(zones[idx]);
     }
     if (STOPPED.includes(state.activeZonesState.get(idx) ?? '')) active = false;
     if (!active || (sym && order.symbol !== sym)) {
@@ -93,7 +90,7 @@ export function processPartialFillsAndTpsl(
     const idx = indexByMagic.get(pos.magic) ?? -1;
     if (!(idx >= 0 && idx < zones.length)) continue;
     const zone = zones[idx];
-    const sym = zoneSymbol(zone);
+    const sym = zoneSymbolOf(zone);
     if (!sym || pos.symbol !== sym) continue;
     // Fraktal: SL/TP stehen mit der Order fest; kein Abgleich, keine Ergänzung
     if (isFractalZone(zone)) continue;

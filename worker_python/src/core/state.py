@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from typing import Dict, Set, Any
 from src.core.spread_guard import SpreadGuard
 from src.utils.bot_stops import no_stops
+from src.utils.symbol_name import SymbolResolver
 
 
 @dataclass
@@ -12,6 +13,8 @@ class GridState:
     loop_interval_seconds: float = 3.0
     active_symbols: Set[str] = field(default_factory=set)
     symbol_infos: Dict[str, Any] = field(default_factory=dict)
+    # Ayardaki sembol adı → brokerın adı (1227-A3.48)
+    symbol_names: SymbolResolver = field(default_factory=SymbolResolver)
 
     filling_mode: Dict[str, Any] = field(default_factory=dict)
     # Bölge indeksi → sembol (girilmiş bölgeler; aynı sembolün bölgeleri aynı anda çalışır)
@@ -118,6 +121,7 @@ class GridState:
 
     def reset(self):
         self.spread_guard = SpreadGuard()
+        self.symbol_names = SymbolResolver()
         self.active_zones_state.clear()
         self.consecutive_errors.clear()
         self.opening_volumes.clear()

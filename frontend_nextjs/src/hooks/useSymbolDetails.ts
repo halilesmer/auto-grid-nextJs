@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useBotRuntimeStore, useSettingsStore } from '@/store';
 import { zoneApi } from '@/services/zoneApi';
 import type { SymbolDetail } from '@/store/types';
+import { indexSymbols } from '@/lib/symbolName';
 
 /**
  * Seçili hesabın sembollerini bir kez çeker ve global store'a yazar.
@@ -49,13 +50,9 @@ function fetchSymbolsOnce(account: string): Promise<void> {
             return { name: key, ...detail } as SymbolDetail;
           });
 
-      const details: Record<string, SymbolDetail> = {};
-      syms.forEach((s) => {
-        if (s.name) details[s.name.toUpperCase()] = s;
-      });
       const st = settings.getState();
       st.setAvailableSymbols(syms.map((s) => s.name));
-      st.setSymbolDetails(details);
+      st.setSymbolDetails(indexSymbols(syms));
       st.setSymbolsError(syms.length === 0 ? error : null);
     })
     .catch((err) => {

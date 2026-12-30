@@ -9,6 +9,7 @@ import type { EngineState } from './state';
 import { snapVolume } from './tradeUtils';
 import type { Timeframe, ZoneDict } from './types';
 import { zoneMagic } from './zoneMagic';
+import { zoneSymbolOf } from './zoneSelector';
 
 /** Ungültige Zone; `code` ist der Log-Code (der Run-Log übersetzt ihn), nicht der Text */
 export class InvalidZoneConfigError extends Error {
@@ -97,6 +98,33 @@ function choice<T extends string>(value: unknown, allowed: readonly T[], fallbac
 
 /** Lot-Obergrenze des Bots, unabhängig von volume_max des Brokers */
 export const MAX_LOT = 5.0;
+
+function isNumber(raw: unknown): boolean {
+  try {
+    return !Number.isNaN(pyFloat(raw));
+  } catch {
+    return false;
+  }
+}
+
+/** Sind beide Preisgrenzen Zahlen (config.has_price_bounds)? Sonst entfallen Ein- und Ausstieg der Zone */
+export function hasPriceBounds(zone: ZoneDict): boolean {
+  return isNumber(zget(zone, 'min_price', 0)) && isNumber(zget(zone, 'max_price', 0));
+}
+
+/** Zahl aus der Zone; Text, leer oder NaN lässt die Zone aus (config._number) */
+function numberOf(zone: ZoneDict, field: string, fallback: unknown, zoneIdx: number): number {
+  const raw = zget(zone, field, fallback);
+  if (!isNumber(raw)) throw new InvalidZoneConfigError('config.badStep', { zone: zoneIdx + 1, field });
+  return pyFloat(raw);
+}
+
+/** Wie numberOf, auf eine ganze Zahl abgeschnitten (unendlich gibt es in Python dort nicht) */
+function wholeOf(zone: ZoneDict, field: string, fallback: unknown, zoneIdx: number): number {
+  const value = Math.trunc(numberOf(zone, field, fallback, zoneIdx));
+  if (!Number.isFinite(value)) throw new InvalidZoneConfigError('config.badStep', { zone: zoneIdx + 1, field });
+  return value;
+}
 
 /** Höchstzahl Positionen; 0 = unbegrenzt (500) */
 export function maxPositionsOf(zone: ZoneDict, fallback = 10): number {
@@ -188,46 +216,57 @@ function checkedStep(value: number, used: boolean, minStep: number, zoneIdx: num
   return Number.isNaN(value) ? 0.00001 : Math.max(0.00001, value);
 }
 
+/**
+ * Grid-Schritte beider Seiten, wie der Bot sie liest; auch die Stufen-Vorschau (lib/analysis/levels.ts) rechnet damit.
+ * Geprüft werden nur die Seiten mit Orders (stepFieldsUsed); Fraktal nutzt den Schritt nicht.
+ */
+export function gridSteps(
+  zone: ZoneDict, entryMode: string, orderType: string, sync: boolean, minStep: number, zoneIdx: number,
+): { gridStep: number; sellGridStep: number } {
+  const used = stepFieldsUsed(entryMode, orderType, sync);
+  const raw = zget(zone, 'grid_step', 0.05);
+  const gridStep = checkedStep(parseStep(raw), used.includes('grid_step'), minStep, zoneIdx, 'grid_step');
+  // Bei Sync ist sell = grid: oben schon geprüft
+  if (sync) return { gridStep, sellGridStep: gridStep };
+  const sellRaw = parseStep(zget(zone, 'sell_grid_step', raw));
+  return { gridStep, sellGridStep: checkedStep(sellRaw, used.includes('sell_grid_step'), minStep, zoneIdx, 'sell_grid_step') };
+}
+
 export function extractZoneConfig(zone: ZoneDict, zoneIdx: number, infos: SymbolInfos, state: EngineState): ZoneConfig {
   const orderType = String(zget(zone, 'order_type', 'BUY')).toUpperCase();
 
-  const minPrice = pyFloat(zget(zone, 'min_price', 0));
-  const maxPrice = pyFloat(zget(zone, 'max_price', 0));
+  const minPrice = numberOf(zone, 'min_price', 0, zoneIdx);
+  const maxPrice = numberOf(zone, 'max_price', 0, zoneIdx);
   if (minPrice >= maxPrice) throw new InvalidZoneConfigError('config.minNotBelowMax', { zone: zoneIdx + 1, minPrice, maxPrice });
 
-  const rawStep = zget(zone, 'grid_step', 0.05);
-  let gridStep = parseStep(rawStep);
-  let tp = pyFloat(zget(zone, 'take_profit', 0.05));
-  let sl = pyFloat(zget(zone, 'stop_loss', 0.0));
-  const symbol = String(zget(zone, 'symbol', '')).toUpperCase().trim();
+  let tp = numberOf(zone, 'take_profit', 0.05, zoneIdx);
+  let sl = numberOf(zone, 'stop_loss', 0.0, zoneIdx);
+  const symbol = zoneSymbolOf(zone);
   if (!symbol) throw new InvalidZoneConfigError('config.noSymbol', { zone: zoneIdx + 1 });
   const lot = lotOf(zget(zone, 'lot_size', 0.01), symbol, infos, zoneIdx, 'BUY', state);
 
   const sync = Boolean(zget(zone, 'sync_buy_sell', true));
-  let sellGridStep: number;
   let sellLot: number;
   let sellTp: number;
   let sellSl: number;
   let sellPullback: number;
   if (sync) {
-    sellGridStep = gridStep;
     sellLot = lot;
     sellTp = tp;
     sellSl = sl;
-    sellPullback = pyFloat(zget(zone, 'pullback_distance', 0.5));
+    sellPullback = numberOf(zone, 'pullback_distance', 0.5, zoneIdx);
   } else {
-    sellGridStep = parseStep(zget(zone, 'sell_grid_step', rawStep));
     const rawSellLot = zget(zone, 'sell_lot_size', null);
     sellLot = rawSellLot === null || rawSellLot === '' ? lot : lotOf(rawSellLot, symbol, infos, zoneIdx, 'SELL', state);
-    sellTp = pyFloat(zget(zone, 'sell_take_profit', tp));
-    sellSl = pyFloat(zget(zone, 'sell_stop_loss', sl));
-    sellPullback = pyFloat(zget(zone, 'sell_pullback_distance', zget(zone, 'pullback_distance', 0.5)));
+    sellTp = numberOf(zone, 'sell_take_profit', tp, zoneIdx);
+    sellSl = numberOf(zone, 'sell_stop_loss', sl, zoneIdx);
+    sellPullback = numberOf(zone, 'sell_pullback_distance', zget(zone, 'pullback_distance', 0.5), zoneIdx);
   }
 
   const entryMode = choice(zone.entry_mode, ENTRY_MODES, 'grid');
   // Fraktal-Modus nutzt Grid/TP/SL nicht: keine Umrechnung Betrag → Preis
   const stepByLoss = Boolean(zget(zone, 'step_by_loss', false)) && entryMode === 'grid';
-  let pullback = pyFloat(zget(zone, 'pullback_distance', 0.5));
+  let pullback = numberOf(zone, 'pullback_distance', 0.5, zoneIdx);
   // Eigene SELL-Anzahl nur bei BOTH ohne Sync (nur dann zeigt die UI das Feld)
   const fractalOrderCount = fractalCount(zget(zone, 'fractal_order_count', 1), 1);
   let sellFractalOrderCount = fractalOrderCount;
@@ -235,13 +274,8 @@ export function extractZoneConfig(zone: ZoneDict, zoneIdx: number, infos: Symbol
     sellFractalOrderCount = fractalCount(zget(zone, 'sell_fractal_order_count', fractalOrderCount), fractalOrderCount);
   }
 
-  // Geprüft werden nur die Seiten mit Orders; Fraktal nutzt den Schritt nicht. Im Betrags-Modus reicht > 0,
-  // sonst mindestens ein point
-  const used = stepFieldsUsed(entryMode, orderType, sync);
-  const minStep = stepByLoss ? 0 : infos[symbol]?.point || 0;
-  gridStep = checkedStep(gridStep, used.includes('grid_step'), minStep, zoneIdx, 'grid_step');
-  // Bei Sync ist sell = grid: oben schon geprüft
-  sellGridStep = checkedStep(sellGridStep, used.includes('sell_grid_step'), minStep, zoneIdx, 'sell_grid_step');
+  // Im Betrags-Modus reicht > 0, sonst mindestens ein point
+  let { gridStep, sellGridStep } = gridSteps(zone, entryMode, orderType, sync, stepByLoss ? 0 : infos[symbol]?.point || 0, zoneIdx);
 
   if (stepByLoss) {
     const conv = (amount: number, l: number) => {
@@ -274,9 +308,9 @@ export function extractZoneConfig(zone: ZoneDict, zoneIdx: number, infos: Symbol
     stopLoss: sl,
     symbol,
     syncBuySell: sync,
-    levelsBelow: pyInt(zget(zone, 'levels_below', 5)),
-    levelsAbove: pyInt(zget(zone, 'levels_above', 5)),
-    maxPositions: maxPositionsOf(zone),
+    levelsBelow: wholeOf(zone, 'levels_below', 5, zoneIdx),
+    levelsAbove: wholeOf(zone, 'levels_above', 5, zoneIdx),
+    maxPositions: wholeOf(zone, 'max_positions', 10, zoneIdx) || 500,
     isBreakout: Boolean(zget(zone, 'is_breakout', false)),
     pullbackDistance: pullback,
     sellGridStep,
@@ -292,17 +326,17 @@ export function extractZoneConfig(zone: ZoneDict, zoneIdx: number, infos: Symbol
     fractalOrderMode: choice(zone.fractal_order_mode, FRACTAL_ORDER_MODES, 'breakout'),
     fractalUseSl: Boolean(zget(zone, 'fractal_use_sl', true)),
     fractalSlMode: choice(zone.fractal_sl_mode, FRACTAL_SL_MODES, 'atr'),
-    fractalSlBuffer: Math.max(0, pyFloat(zget(zone, 'fractal_sl_buffer', 0.05))),
-    fractalAtrPeriod: Math.max(1, pyInt(zget(zone, 'fractal_atr_period', 14))),
-    fractalAtrMultiplier: Math.max(0, pyFloat(zget(zone, 'fractal_atr_multiplier', 1.5))),
-    fractalSarStep: Math.max(0.001, pyFloat(zget(zone, 'fractal_sar_step', 0.02))),
-    fractalSarMax: Math.max(0.001, pyFloat(zget(zone, 'fractal_sar_max', 0.2))),
-    fractalRr: Math.max(0, pyFloat(zget(zone, 'fractal_rr', 2.0))),
+    fractalSlBuffer: Math.max(0, numberOf(zone, 'fractal_sl_buffer', 0.05, zoneIdx)),
+    fractalAtrPeriod: Math.max(1, wholeOf(zone, 'fractal_atr_period', 14, zoneIdx)),
+    fractalAtrMultiplier: Math.max(0, numberOf(zone, 'fractal_atr_multiplier', 1.5, zoneIdx)),
+    fractalSarStep: Math.max(0.001, numberOf(zone, 'fractal_sar_step', 0.02, zoneIdx)),
+    fractalSarMax: Math.max(0.001, numberOf(zone, 'fractal_sar_max', 0.2, zoneIdx)),
+    fractalRr: Math.max(0, numberOf(zone, 'fractal_rr', 2.0, zoneIdx)),
     fractalOrderCount,
     sellFractalOrderCount,
     fractalTpByMoney: Boolean(zget(zone, 'fractal_tp_by_money', false)),
-    fractalTpMoney: Math.max(0, pyFloat(zget(zone, 'fractal_tp_money', 10.0))),
-    fractalNextLoss: Math.max(0, pyFloat(zget(zone, 'fractal_next_loss', 0) || 0)),
+    fractalTpMoney: Math.max(0, numberOf(zone, 'fractal_tp_money', 10.0, zoneIdx)),
+    fractalNextLoss: Math.max(0, zone.fractal_next_loss ? numberOf(zone, 'fractal_next_loss', 0, zoneIdx) : 0),
     fractalNextLossUnitVersion,
     fractalNextLossMode: choice(zone.fractal_next_loss_mode, FRACTAL_NEXT_LOSS_MODES, 'money'),
   };

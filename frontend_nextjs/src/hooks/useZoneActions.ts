@@ -12,6 +12,7 @@ import { defaultZone, getSymbolConfig, invalidSteps, normalizeZoneLots } from '@
 import { invalidStepMessage } from '@/utils/invalidStepMessage';
 import type { ZoneSettings } from '@/store/types';
 import { t } from '@/i18n';
+import { sameSymbol, symbolDetailOf } from '@/lib/symbolName';
 
 export interface UseZoneActionsReturn {
   toggleActive: (zoneId: string, currentActive: boolean) => Promise<void>;
@@ -64,15 +65,19 @@ export function useZoneActions(
 
   const renameSymbol = useCallback(
     (from: string, to: string) => {
-      setZones((prevZones) => prevZones.map((z) => (z.symbol === from ? { ...z, symbol: to } : z)));
+      setZones((prevZones) => {
+        // Hat das Symbol schon eine Karte, gilt deren Schreibweise (der Worker gruppiert nach dem gespeicherten Namen)
+        const symbol = prevZones.find((z) => z.symbol !== from && sameSymbol(z.symbol, to, symbolDetails))?.symbol ?? to;
+        return prevZones.map((z) => (z.symbol === from ? { ...z, symbol } : z));
+      });
     },
-    [setZones]
+    [setZones, symbolDetails]
   );
 
   const getSymbolError = useCallback(
     (zoneSymbol: string): string | null => {
       if (!zoneSymbol.trim()) return t('zone.alert.noSymbol');
-      if (Object.keys(symbolDetails).length > 0 && !symbolDetails[zoneSymbol.toUpperCase().trim()]) {
+      if (Object.keys(symbolDetails).length > 0 && !symbolDetailOf(symbolDetails, zoneSymbol)) {
         return t('zone.alert.unsupportedSymbol');
       }
       return null;
@@ -103,7 +108,7 @@ export function useZoneActions(
 
       // Nie einen Lot ≤ 0 oder unter dem Symbol-Minimum speichern (auch UI-Stand angleichen)
       const details = useSettingsStore.getState().symbolDetails;
-      const zone = migrateFractalDistance(normalizeZoneLots(stored, details), distanceUnitOf(details[stored.symbol.toUpperCase()]).size);
+      const zone = migrateFractalDistance(normalizeZoneLots(stored, details), distanceUnitOf(symbolDetailOf(details, stored.symbol)).size);
       if (zone !== stored) setZones((prevZones) => prevZones.map((z) => (z.id === zoneId ? zone : z)));
 
       setSavingZoneId(zoneId);

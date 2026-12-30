@@ -13,6 +13,7 @@ import time
 
 from src.utils import mt5_connection as mc
 from src.utils.mt5_helpers import SYMBOL_COST_FIELDS
+from src.utils.symbol_name import SymbolResolver
 
 CONNECT_TIMEOUT_SEC = 15
 # Son M1 mumlarını ararken geriye bakış: hafta sonunu ve uzun bayram aralarını (Paskalya) kapsar
@@ -162,7 +163,7 @@ def time_check(account_config: dict, symbol: str) -> dict:
 
     Bağlantı + sorgu tek kilit altında: arada başka bir istek terminali başka hesaba geçiremez.
     """
-    return _connected(account_config, lambda mt5: collect_time_check(mt5, account_config, symbol))
+    return _connected(account_config, lambda mt5: collect_time_check(mt5, account_config, SymbolResolver().resolve(mt5, symbol)))
 
 
 def _connected(account_config: dict, collect):
@@ -187,8 +188,10 @@ def measure_clock(account_config: dict, symbol: str | None) -> dict:
 
     def collect(mt5):
         _check_account(mt5, account_config)
-        tick, utc_at = _offset_reading(mt5, symbol) if symbol else (None, time.time())
-        name, best, best_utc = _freshest_reading(mt5, symbol, tick, utc_at)
+        # İlk bölgenin adı eski dosyada büyük harfle yazılmış olabilir (1227-A3.48)
+        wanted = SymbolResolver().resolve(mt5, symbol) or None
+        tick, utc_at = _offset_reading(mt5, wanted) if wanted else (None, time.time())
+        name, best, best_utc = _freshest_reading(mt5, wanted, tick, utc_at)
         if best is None:
             raise MarketDataError("[TICK] Market Watch'ta tick yok; broker saati ölçülemedi.")
         return {**broker_offset(best.time, best_utc), "source_symbol": name, "measured_at": round(best_utc, 3)}

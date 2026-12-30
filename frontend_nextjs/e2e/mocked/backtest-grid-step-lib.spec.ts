@@ -6,6 +6,7 @@ import { expect, test } from '@playwright/test';
 import { extractZoneConfig, InvalidZoneConfigError } from '../../src/lib/backtest/engine/config';
 import { handleSlidingGrid } from '../../src/lib/backtest/engine/handler';
 import type { SymbolInfos } from '../../src/lib/backtest/engine/helpers';
+import { manageDynamicGrid } from '../../src/lib/backtest/engine/orchestrator';
 import { EngineState, type EngineLogEntry } from '../../src/lib/backtest/engine/state';
 import type { Broker, ZoneDict } from '../../src/lib/backtest/engine/types';
 import type { ZoneSettings } from '../../src/store/types';
@@ -57,6 +58,26 @@ test('Der Grund steht einmal im Log, nach einer Reparatur erneut', { tag: '@ENG-
   run(broken);
   expect(logs.filter((l) => l.code === 'config.badStep')).toHaveLength(2);
 });
+
+for (const [name, patch, code] of [
+  ['Preisgrenzen vertauscht', { min_price: 110, max_price: 90 }, 'config.minNotBelowMax'],
+  ['Text als Preis', { max_price: 'abc' }, 'config.badStep'],
+  ['leerer Preis', { min_price: null }, 'config.badStep'],
+  ['Text als TP', { take_profit: 'abc' }, 'config.badStep'],
+] as const) {
+  test(`Ein Durchlauf mit ungültiger Zone (${name}) meldet den Grund einmal`, { tag: '@ENG-36' }, () => {
+    const logs: EngineLogEntry[] = [];
+    const state = newState(logs);
+    const broker = {
+      positionsGet: () => [],
+      ordersGet: () => [],
+      symbolInfoTick: () => ({ bid: 100, ask: 100.01, time: 1, time_msc: 1000 }),
+    } as unknown as Broker;
+    let active = {};
+    for (let i = 0; i < 3; i++) active = manageDynamicGrid(broker, [zone(patch)], active, INFOS, state)[1];
+    expect(logs.filter((l) => l.level === 'ERROR').map((l) => l.code)).toEqual([code]);
+  });
+}
 
 test('Oberfläche prüft wie der Bot: fehlendes Feld nimmt den Ersatzwert, Zahl als Text gilt', { tag: '@ENG-36' }, () => {
   const check = (patch: Record<string, unknown>) => invalidSteps(zone(patch) as unknown as ZoneSettings, {}).map((s) => s.field);

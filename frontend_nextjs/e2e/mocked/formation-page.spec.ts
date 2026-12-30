@@ -819,7 +819,7 @@ test.describe('FRM-25 freie Produktwahl', () => {
     worker.state.settings[DEMO_ID] = { LOOP_INTERVAL_SECONDS: 2, SYMBOLS: groupZones([makeZone({ symbol: 'EURUSDm' })]) };
     await page.goto(`/chart?account=${DEMO_ID}`);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
-    await expect(symbolInput(page)).toHaveValue('EURUSDM');
+    await expect(symbolInput(page)).toHaveValue('EURUSDm');
     // Der Listeneintrag zeigt: Die Symbole sind geladen, das Verlassen des Feldes vergleicht wirklich
     await symbolInput(page).click();
     await expect(page.getByRole('option', { name: /EURUSDm/ })).toBeVisible();
