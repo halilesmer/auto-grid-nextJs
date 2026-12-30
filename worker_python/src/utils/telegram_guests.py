@@ -3,9 +3,15 @@
 Tablolar `formation_alarm.sqlite` içindedir (`formation_alarm_db.py`), kuyruk `telegram_db.py`'dedir. Her değişiklik tek işlemdedir
 (`BEGIN IMMEDIATE`): kod bir kez tüketilir ve sınır yarışta aşılmaz.
 - Davet: tek kişilik, 24 saat; yalnız SHA-256 özeti saklanır. Önek ve uzunluk kendi bağlama kodundan ayırır.
+- Bağlantı yeniden gösterilebilir (1230-A1): kod = HMAC(bot anahtarı, `nonce`). Dosyada yalnız `nonce` ve özet durur; dosya tek başına bağlantıyı
+  vermez. Bot anahtarı değişirse ya da davet eski sürümdense (`nonce` boş) yalnız `renew_invite` kalır.
+- Süresi dolan davet 7 gün listede kalır (`expired`), yer tutmaz ve kabul edilemez.
 - Kişi durumları: `active` (alıyor), `paused`, `unreachable` (403), `left` (kendisi ayrıldı). Çıkarılan kişinin kaydı silinir.
 Sohbet kimliği, ad ve kod API yanıtlarına (ad dışında) ve loga girmez.
 """
+import base64
+import hashlib
+import hmac
 import secrets
 import time
 import unicodedata
@@ -16,9 +22,11 @@ from src.utils.telegram_db import enqueue_in, hash_code
 
 MAX_RECIPIENTS = 10  # 1229-A3.9
 INVITE_TTL_SEC = 86400  # 1229-A3.1
+INVITE_KEEP_SEC = 7 * 86400  # 1230-A1.3: süresi dolan davet bu kadar daha listede
 INVITE_PREFIX = "inv-"
 INVITE_CODE_LEN = len(INVITE_PREFIX) + 32  # kendi bağlama kodu 22 karakterdir: ikisi karışmaz
 SENDER_NAME_MAX = 40
+LABEL_MAX = 40
 PERSON_NAME_MAX = 64
 
 
@@ -34,6 +42,10 @@ class LimitReached(Exception):
     pass
 
 
+class NotShown(Exception):
+    """Davet açık, ama bağlantısı yeniden hesaplanamaz (eski sürüm ya da bot anahtarı değişti)."""
+
+
 def _plain(value) -> str:
     """Düz tek satır: denetim ve yön karakterleri (Unicode C*) atılır, boşluklar birleşir."""
     if not isinstance(value, str):
@@ -46,6 +58,22 @@ def new_invite_code() -> str:
     return INVITE_PREFIX + secrets.token_urlsafe(24)
 
 
+def new_nonce() -> str:
+    return secrets.token_urlsafe(24)
+
+
+def derive_code(key: str, nonce: str) -> str:
+    digest = hmac.new(key.encode("utf-8"), b"chartfo-invite-v1:" + nonce.encode("utf-8"), hashlib.sha256).digest()
+    return INVITE_PREFIX + base64.urlsafe_b64encode(digest[:24]).decode("ascii")
+
+
+def _shown_code(row, key: str) -> str | None:
+    if not key or not row["nonce"]:
+        return None
+    code = derive_code(key, row["nonce"])
+    return code if hmac.compare_digest(hash_code(code), row["code_hash"]) else None
+
+
 def is_invite_code(code: str) -> bool:
     return len(code) == INVITE_CODE_LEN and code.startswith(INVITE_PREFIX)
 
@@ -56,6 +84,14 @@ def clean_sender_name(value) -> str:
     if not name or len(name) > SENDER_NAME_MAX:
         raise BadName(f"sender name must have 1 to {SENDER_NAME_MAX} characters")
     return name
+
+
+def clean_label(value) -> str | None:
+    """Kullanıcının davete yazdığı not („Kimin için?“); boş = yok."""
+    label = _plain(value)
+    if len(label) > LABEL_MAX:
+        raise BadName(f"label must have at most {LABEL_MAX} characters")
+    return label or None
 
 
 def _sender(conn, uid: str) -> str | None:
@@ -81,11 +117,12 @@ def _used(conn, uid: str, now: float) -> int:
             + conn.execute("SELECT COUNT(*) FROM tg_invite WHERE user_id = ? AND expires_at > ?", (uid, now)).fetchone()[0])
 
 
-def create_invite(user_id: str, code: str, now: float | None = None, name=None) -> dict:
+def create_invite(user_id: str, code: str, now: float | None = None, name=None, nonce: str | None = None, label=None) -> dict:
     """Yeni davet. `name` verilirse gönderen adı da aynı işlemde yazılır. Hata: `NotLinked`, `BadName`, `LimitReached`."""
     uid = safe_user_id(user_id)
     t = time.time() if now is None else now
     cleaned = None if name is None else clean_sender_name(name)
+    note = clean_label(label)
 
     def run(conn):
         if conn.execute("SELECT 1 FROM tg_link WHERE user_id = ? AND active = 1", (uid,)).fetchone() is None:
@@ -96,10 +133,66 @@ def create_invite(user_id: str, code: str, now: float | None = None, name=None) 
             raise LimitReached()
         if cleaned is not None:
             conn.execute("INSERT INTO tg_sender (user_id, name) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET name = excluded.name", (uid, cleaned))
-        cur = conn.execute("INSERT INTO tg_invite (user_id, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?)", (uid, hash_code(code), t, t + INVITE_TTL_SEC))
-        return {"id": int(cur.lastrowid), "created_at": int(t), "expires_at": int(t + INVITE_TTL_SEC)}
+        cur = conn.execute("INSERT INTO tg_invite (user_id, code_hash, created_at, expires_at, nonce, label) VALUES (?, ?, ?, ?, ?, ?)",
+                           (uid, hash_code(code), t, t + INVITE_TTL_SEC, nonce, note))
+        return {"id": int(cur.lastrowid), "label": note, "created_at": int(t), "expires_at": int(t + INVITE_TTL_SEC)}
 
     return _transaction(run)
+
+
+def _invite_row(conn, uid: str, invite_id: int, now: float):
+    """Listede duran davet (açık ya da son 7 günde dolmuş)."""
+    return conn.execute("SELECT * FROM tg_invite WHERE id = ? AND user_id = ? AND expires_at > ?", (invite_id, uid, now - INVITE_KEEP_SEC)).fetchone()
+
+
+def open_link(user_id: str, invite_id: int, key: str, now: float | None = None) -> dict | None:
+    """Açık davetin aynı kodu. `None`: açık davet yok; `NotShown`: kod yeniden hesaplanamaz."""
+    uid = safe_user_id(user_id)
+    t = time.time() if now is None else now
+    row = _read(lambda conn: _invite_row(conn, uid, invite_id, t))
+    if row is None or row["expires_at"] <= t:
+        return None
+    code = _shown_code(row, key)
+    if code is None:
+        raise NotShown()
+    return {"id": row["id"], "code": code, "label": row["label"], "created_at": int(row["created_at"]), "expires_at": int(row["expires_at"])}
+
+
+def renew_invite(user_id: str, invite_id: int, key: str, now: float | None = None) -> dict | None:
+    """Aynı kayda yeni kod ve 24 saat; eski kod hemen geçersizdir. Süresi dolmuş davet yeniden yer tutar (sınır denetlenir). `None`: kayıt yok."""
+    uid = safe_user_id(user_id)
+    t = time.time() if now is None else now
+    nonce = new_nonce()
+    code = derive_code(key, nonce)
+
+    def run(conn):
+        row = _invite_row(conn, uid, invite_id, t)
+        if row is None:
+            return None
+        if conn.execute("SELECT 1 FROM tg_link WHERE user_id = ? AND active = 1", (uid,)).fetchone() is None:
+            raise NotLinked()
+        if row["expires_at"] <= t and _used(conn, uid, t) >= MAX_RECIPIENTS:
+            raise LimitReached()
+        conn.execute("UPDATE tg_invite SET code_hash = ?, nonce = ?, created_at = ?, expires_at = ? WHERE id = ?",
+                     (hash_code(code), nonce, t, t + INVITE_TTL_SEC, invite_id))
+        return {"id": invite_id, "code": code, "label": row["label"], "created_at": int(t), "expires_at": int(t + INVITE_TTL_SEC)}
+
+    return _transaction(run)
+
+
+def set_invite_label(user_id: str, invite_id: int, value, now: float | None = None) -> tuple[bool, str | None]:
+    """(kayıt var mı, temizlenmiş not). Hata: `BadName`."""
+    uid = safe_user_id(user_id)
+    t = time.time() if now is None else now
+    label = clean_label(value)
+
+    def run(conn):
+        if _invite_row(conn, uid, invite_id, t) is None:
+            return False
+        conn.execute("UPDATE tg_invite SET label = ? WHERE id = ?", (label, invite_id))
+        return True
+
+    return _transaction(run), label
 
 
 def cancel_invite(user_id: str, invite_id: int) -> bool:
@@ -138,16 +231,20 @@ def accept_invite(code: str, chat_id: int, name: str, locale: str, now: float | 
 
 
 # ---------------------------------------------------------------------- kullanıcının listesi
-def overview(user_id: str, now: float | None = None) -> dict:
+def overview(user_id: str, now: float | None = None, key: str = "") -> dict:
+    """`expired` ayrı listedir: eski arayüz `invites` içinde yalnız açık davet bekler. `viewable`: bağlantısı `key` ile yeniden gösterilebilir."""
     uid = safe_user_id(user_id)
     t = time.time() if now is None else now
 
     def run(conn):
         persons = [{"id": r["id"], "name": r["name"], "state": r["state"], "since": int(r["since"]), "updated_at": int(r["updated_at"])}
                    for r in conn.execute("SELECT * FROM tg_recipient WHERE user_id = ? ORDER BY id", (uid,))]
-        invites = [{"id": r["id"], "created_at": int(r["created_at"]), "expires_at": int(r["expires_at"])}
+        invites = [{"id": r["id"], "label": r["label"], "viewable": _shown_code(r, key) is not None, "created_at": int(r["created_at"]), "expires_at": int(r["expires_at"])}
                    for r in conn.execute("SELECT * FROM tg_invite WHERE user_id = ? AND expires_at > ? ORDER BY id", (uid, t))]
-        return {"sender_name": _sender(conn, uid), "limit": MAX_RECIPIENTS, "used": _used(conn, uid, t), "persons": persons, "invites": invites}
+        expired = [{"id": r["id"], "label": r["label"], "created_at": int(r["created_at"]), "expires_at": int(r["expires_at"])}
+                   for r in conn.execute("SELECT * FROM tg_invite WHERE user_id = ? AND expires_at <= ? AND expires_at > ? ORDER BY id", (uid, t, t - INVITE_KEEP_SEC))]
+        return {"sender_name": _sender(conn, uid), "limit": MAX_RECIPIENTS, "used": _used(conn, uid, t), "persons": persons,
+                "invites": invites, "expired": expired}
 
     return _read(run)
 
@@ -264,4 +361,4 @@ def leave(chat_id: int, recipient_id: int, now: float | None = None) -> bool:
 
 
 def prune(now: float) -> None:
-    _transaction(lambda conn: conn.execute("DELETE FROM tg_invite WHERE expires_at <= ?", (now,)))
+    _transaction(lambda conn: conn.execute("DELETE FROM tg_invite WHERE expires_at <= ?", (now - INVITE_KEEP_SEC,)))

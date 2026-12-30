@@ -32,7 +32,7 @@ def overview(client, headers):
 
 def test_invite_accept_list_pause_resume_remove(client, multi, bot, tg):  # noqa: F811
     h = multi["anna"]
-    assert overview(client, h) == {"sender_name": None, "limit": 10, "used": 0, "persons": [], "invites": []}
+    assert overview(client, h) == {"sender_name": None, "limit": 10, "used": 0, "persons": [], "invites": [], "expired": []}
     assert client.post(f"{BASE}/invites", headers=h, json={"sender_name": "Halil"}).status_code == 409  # eigenes Telegram fehlt
     do_link(client, bot, h, 777, 1)
     assert client.post(f"{BASE}/invites", headers=h, json={}).status_code == 422
@@ -41,11 +41,11 @@ def test_invite_accept_list_pause_resume_remove(client, multi, bot, tg):  # noqa
     res = make_invite(client, h)
     assert res.headers["cache-control"] == "no-store"
     body = res.json()
-    assert set(body) == {"id", "url", "created_at", "expires_at"} and body["expires_at"] - body["created_at"] == 86400
+    assert set(body) == {"id", "url", "label", "created_at", "expires_at", "remaining"} and body["expires_at"] - body["created_at"] == 86400
     assert re.fullmatch(r"https://t\.me/grid_test_bot\?start=[A-Za-z0-9_-]{1,64}", body["url"])
     open_ = overview(client, h)
     assert open_["sender_name"] == "Halil" and open_["used"] == 1
-    assert open_["invites"] == [{"id": body["id"], "created_at": body["created_at"], "expires_at": body["expires_at"]}]
+    assert open_["invites"] == [{"id": body["id"], "label": None, "viewable": True, "created_at": body["created_at"], "expires_at": body["expires_at"]}]
     accept(bot, res, 888, 2)
     view = overview(client, h)
     assert view["invites"] == [] and view["used"] == 1
@@ -92,6 +92,9 @@ def test_ids_of_another_user_are_404(client, multi, bot):  # noqa: F811
     pid = overview(client, anna)["persons"][0]["id"]
     for who in (ben, multi["admin"]):
         assert client.delete(f"{BASE}/invites/{invite_id}", headers=who).status_code == 404
+        assert client.get(f"{BASE}/invites/{invite_id}/link", headers=who).status_code == 404
+        assert client.post(f"{BASE}/invites/{invite_id}/renew", headers=who).status_code == 404
+        assert client.put(f"{BASE}/invites/{invite_id}/label", headers=who, json={"label": "x"}).status_code == 404
         assert client.post(f"{BASE}/recipients/{pid}/pause", headers=who).status_code == 404
         assert client.post(f"{BASE}/recipients/{pid}/resume", headers=who).status_code == 404
         assert client.delete(f"{BASE}/recipients/{pid}", headers=who).status_code == 404
@@ -101,7 +104,8 @@ def test_ids_of_another_user_are_404(client, multi, bot):  # noqa: F811
 
 
 def test_every_endpoint_needs_a_key(client, multi):  # noqa: F811
-    for method, path in (("get", "/recipients"), ("post", "/invites"), ("delete", "/invites/1"), ("post", "/recipients/1/pause"),
+    for method, path in (("get", "/recipients"), ("post", "/invites"), ("delete", "/invites/1"), ("get", "/invites/1/link"), ("post", "/invites/1/renew"), ("put", "/invites/1/label"),
+                         ("post", "/recipients/1/pause"),
                          ("post", "/recipients/1/resume"), ("delete", "/recipients/1"), ("get", "/sender-name"), ("put", "/sender-name")):
         assert getattr(client, method)(BASE + path).status_code == 401, path
 
@@ -120,3 +124,62 @@ def test_deleting_a_user_removes_invitations_and_persons(client, multi, bot):  #
     assert client.delete(f"/api/users/{anna}", headers=multi["admin"]).status_code == 200
     view = tg_guests.overview(anna, 0)
     assert view["persons"] == [] == view["invites"] and tg_guests.sender_name(anna) is None
+
+
+# ---------------------------------------------------------------- 1230-A1: Einladung ansehen und erneut einladen
+def test_the_open_invitation_can_be_shown_again_and_renewed(client, multi, bot):  # noqa: F811
+    h = multi["anna"]
+    do_link(client, bot, h, 777, 1)
+    made = client.post(f"{BASE}/invites", headers=h, json={"sender_name": "Halil", "label": "  Ayşe "})
+    first = made.json()
+    assert first["label"] == "Ayşe" and first["remaining"] == 86400
+    for _ in range(2):
+        res = client.get(f"{BASE}/invites/{first['id']}/link", headers=h)
+        assert res.status_code == 200 and res.headers["cache-control"] == "no-store"
+        assert res.json()["url"] == first["url"] and res.json()["expires_at"] == first["expires_at"] and 0 < res.json()["remaining"] <= 86400
+    res = client.post(f"{BASE}/invites/{first['id']}/renew", headers=h)
+    assert res.status_code == 200 and res.headers["cache-control"] == "no-store"
+    second = res.json()
+    assert second["id"] == first["id"] and second["url"] != first["url"] and second["label"] == "Ayşe"
+    assert client.get(f"{BASE}/invites/{first['id']}/link", headers=h).json()["url"] == second["url"]
+    assert overview(client, h)["used"] == 1
+    accept(bot, made, 888, 2)  # der alte Link gilt nicht mehr
+    assert overview(client, h)["persons"] == []
+    accept(bot, res, 888, 3)
+    assert [p["state"] for p in overview(client, h)["persons"]] == ["active"]
+    assert client.get(f"{BASE}/invites/{first['id']}/link", headers=h).status_code == 404
+    assert client.post(f"{BASE}/invites/{first['id']}/renew", headers=h).status_code == 404
+
+
+def test_the_label_can_be_changed_and_cleared(client, multi, bot):  # noqa: F811
+    h = multi["anna"]
+    do_link(client, bot, h, 777, 1)
+    iid = make_invite(client, h).json()["id"]
+    path = f"{BASE}/invites/{iid}/label"
+    assert client.put(path, headers=h, json={"label": " Ayşe  K. "}).json() == {"label": "Ayşe K."}
+    assert overview(client, h)["invites"][0]["label"] == "Ayşe K."
+    assert client.put(path, headers=h, json={"label": "x" * 41}).status_code == 422
+    assert client.put(path, headers=h, json={"label": ""}).json() == {"label": None}
+    assert client.post(f"{BASE}/invites", headers=h, json={"label": "x" * 41}).status_code == 422
+    assert overview(client, h)["used"] == 1
+
+
+def test_after_a_change_of_the_bot_token_only_renewing_helps(client, multi, bot, monkeypatch):  # noqa: F811
+    h = multi["anna"]
+    do_link(client, bot, h, 777, 1)
+    iid = make_invite(client, h).json()["id"]
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "999:another-token")
+    assert overview(client, h)["invites"][0]["viewable"] is False
+    res = client.get(f"{BASE}/invites/{iid}/link", headers=h)
+    assert res.status_code == 409 and res.json()["detail"] == "link cannot be shown"
+    assert client.post(f"{BASE}/invites/{iid}/renew", headers=h).status_code == 200
+    assert overview(client, h)["invites"][0]["viewable"] is True
+
+
+def test_renewing_needs_the_own_telegram(client, multi, bot):  # noqa: F811
+    h = multi["anna"]
+    do_link(client, bot, h, 777, 1)
+    iid = make_invite(client, h).json()["id"]
+    assert client.delete(BASE, headers=h).status_code == 200
+    res = client.post(f"{BASE}/invites/{iid}/renew", headers=h)
+    assert res.status_code == 409 and res.json()["detail"] == "telegram is not linked"

@@ -359,7 +359,10 @@ export class MockWorker {
     limit: 10,
     inviteTtlSec: 86400,
     persons: [] as { id: number; name: string; state: 'active' | 'paused' | 'unreachable' | 'left'; since: number; updated_at: number }[],
-    invites: [] as { id: number; created_at: number; expires_at: number }[],
+    /** `rev` zählt die Links einer Einladung; `viewable: false` = Einladung der Vorgängerversion */
+    invites: [] as { id: number; created_at: number; expires_at: number; label?: string | null; viewable?: boolean; rev?: number }[],
+    /** 1230-A1: ansehen, erneuern, Notiz, abgelaufene Liste. `false` = Worker davor */
+    inviteAgain: true,
     seq: 0,
   };
   /** Die älteste offene Einladung wird angenommen (die Person drückt im Bot auf Start) */
@@ -1134,14 +1137,17 @@ export class MockWorker {
         if (!tg.guests) return gone;
         const now = Math.floor(Date.now() / 1000);
         // wie der Worker: GET und Anlegen zählen abgelaufene nicht; DELETE findet sie, bis aufgeräumt wird
-        if (method !== 'DELETE') tg.invites = tg.invites.filter((i) => i.expires_at > now);
-        const used = () => tg.persons.filter((x) => x.state !== 'left').length + tg.invites.length;
+        if (method !== 'DELETE') tg.invites = tg.invites.filter((i) => i.expires_at > now - (tg.inviteAgain ? 7 * 86400 : 0));
+        const valid = () => tg.invites.filter((i) => i.expires_at > now);
+        const used = () => tg.persons.filter((x) => x.state !== 'left').length + valid().length;
+        const times = (i: (typeof tg.invites)[number]) => ({ id: i.id, created_at: i.created_at, expires_at: i.expires_at });
+        const withUrl = (i: (typeof tg.invites)[number]) => ({ ...times(i), ...(tg.inviteAgain && { label: i.label ?? null, remaining: i.expires_at - now }), url: `https://t.me/${tg.botUsername}?start=inv-ornek-${i.id}${i.rev ? `-${i.rev}` : ''}` });
         const clean = (v: unknown) => {
           const name = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
           return name && name.length <= 40 ? name : null;
         };
         const badName: Reply = { status: 422, body: { detail: 'sender name must have 1 to 40 characters' } };
-        if (seg[2] === 'recipients' && seg.length === 3 && method === 'GET') return ok({ sender_name: tg.senderName, limit: tg.limit, used: used(), persons: tg.persons, invites: tg.invites });
+        if (seg[2] === 'recipients' && seg.length === 3 && method === 'GET') return ok({ sender_name: tg.senderName, limit: tg.limit, used: used(), persons: tg.persons, ...(tg.inviteAgain ? { invites: valid().map((i) => ({ ...times(i), label: i.label ?? null, viewable: i.viewable !== false })), expired: tg.invites.filter((i) => i.expires_at <= now).map((i) => ({ ...times(i), label: i.label ?? null })) } : { invites: valid().map(times) }) });
         if (seg[2] === 'sender-name' && method === 'GET') return ok({ sender_name: tg.senderName });
         if (seg[2] === 'sender-name' && method === 'PUT') {
           const name = clean(body?.sender_name);
@@ -1157,9 +1163,30 @@ export class MockWorker {
           if (!name && !tg.senderName) return { status: 422, body: { detail: 'sender name required' } };
           if (used() >= tg.limit) return { status: 409, body: { detail: 'recipient limit reached' } };
           if (name) tg.senderName = name;
-          const invite = { id: ++tg.seq, created_at: now, expires_at: now + tg.inviteTtlSec };
+          const invite = { id: ++tg.seq, created_at: now, expires_at: now + tg.inviteTtlSec, label: clean(body?.label) };
           tg.invites.push(invite);
-          return ok({ ...invite, url: `https://t.me/${tg.botUsername}?start=inv-ornek-${invite.id}` });
+          return ok(withUrl(invite));
+        }
+        if (seg[2] === 'invites' && seg.length === 5) {
+          if (!tg.inviteAgain) return gone;
+          const invite = tg.invites.find((i) => i.id === Number(seg[3]));
+          const missing: Reply = { status: 404, body: { detail: 'invitation not found' } };
+          if (!invite) return missing;
+          if (seg[4] === 'link' && method === 'GET') {
+            if (invite.expires_at <= now) return missing;
+            return invite.viewable === false ? { status: 409, body: { detail: 'link cannot be shown' } } : ok(withUrl(invite));
+          }
+          if (seg[4] === 'renew' && method === 'POST') {
+            if (!tg.linked || tg.blocked) return { status: 409, body: { detail: 'telegram is not linked' } };
+            if (invite.expires_at <= now && used() >= tg.limit) return { status: 409, body: { detail: 'recipient limit reached' } };
+            Object.assign(invite, { created_at: now, expires_at: now + tg.inviteTtlSec, viewable: true, rev: (invite.rev ?? 0) + 1 });
+            return ok(withUrl(invite));
+          }
+          if (seg[4] === 'label' && method === 'PUT') {
+            invite.label = clean(body?.label);
+            return ok({ label: invite.label });
+          }
+          return gone;
         }
         if (seg[2] === 'invites' && method === 'DELETE') {
           const before = tg.invites.length;

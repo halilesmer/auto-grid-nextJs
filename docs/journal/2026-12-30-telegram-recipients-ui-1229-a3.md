@@ -21,7 +21,7 @@ Plan and decisions: `2026-12-29-telegram-invited-recipients-plan.md`. Routes: `2
 
 ## Facts that are not visible in the code alone
 
-- The invitation link lives only in the state of the component. A change of the settings tab also loses it.
+- The invitation link lives only in the state of the component. A change of the settings tab also loses it. Since 1230-A1 the page can get it again from the worker (`2026-12-30-telegram-invite-view-again-1230-a1.md`).
 - An invitation that is not in `GET /recipients` is "accepted" only when more than 15 s remain. Else it is "expired": the worker removes expired invitations from the answer.
 - An old answer never replaces a newer one: each request has a sequence number.
 - The page also asks every 5 s while the invitation panel is open. Without this, a failed read after `POST /invites` stops the polling, and an accepted invitation stays "waiting" (found in review).
