@@ -99,7 +99,7 @@ def test_ohne_sync_gelten_eigene_sell_werte_und_magic_je_zone():
     )
     assert (cfg.sell_grid_step, cfg.sell_lot_size, cfg.sell_take_profit, cfg.sell_stop_loss) == (0.4, 0.03, 0.6, 2.0)
     assert cfg.sell_pullback_distance == 0.9
-    assert cfg.symbol == "USOUSD"
+    assert cfg.symbol == "usousd"
     assert cfg.target_magic == 200003  # Zone-Index 2 → 200000 + 2 + 1
 
 

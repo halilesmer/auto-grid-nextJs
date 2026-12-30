@@ -23,7 +23,8 @@ def _pandas_ta_available() -> bool:
 
 
 def calculate_rsi(df: pd.DataFrame, period: int = 14) -> pd.DataFrame:
-    """Saf Pandas ile RSI Hesaplama"""
+    """Saf Pandas ile RSI Hesaplama. Sınır durumları MT5'in kendi RSI'ı gibi (MQL5/Indicators/Examples/RSI.mq5):
+    ortalama kayıp 0 ise 100, kazanç da 0 ise (hiç hareket yok) 50."""
     delta = df['close'].diff()
     gain = (delta.where(delta > 0, 0)).fillna(0)
     loss = (-delta.where(delta < 0, 0)).fillna(0)
@@ -32,7 +33,8 @@ def calculate_rsi(df: pd.DataFrame, period: int = 14) -> pd.DataFrame:
     avg_loss = loss.ewm(com=(period - 1), min_periods=period).mean()
 
     rs = avg_gain / avg_loss
-    df['RSI_14'] = 100 - (100 / (1 + rs))
+    rsi = 100 - (100 / (1 + rs))
+    df['RSI_14'] = rsi.mask((avg_loss == 0) & (avg_gain > 0), 100.0).mask((avg_loss == 0) & (avg_gain == 0), 50.0)
     return df
 
 def calculate_macd(df: pd.DataFrame, fast: int = 12, slow: int = 26, signal: int = 9) -> pd.DataFrame:
@@ -77,6 +79,10 @@ def get_latest_indicators(df: pd.DataFrame) -> dict:
     macd_sig = latest_row.get('MACDs_12_26_9', 0.0)
     macd_hist = latest_row.get('MACDh_12_26_9', 0.0)
     
+    if pd.isna(rsi_val):
+        # pandas-ta hareketsiz piyasada 0/0 = NaN verir; değer kendi kuralımızdan gelir
+        rsi_val = calculate_rsi(df[['close']].copy(), 14)['RSI_14'].iloc[-1]
+
     # NaN temizliği
     return {
         "rsi": 0.0 if pd.isna(rsi_val) else float(rsi_val),

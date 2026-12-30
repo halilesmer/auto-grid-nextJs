@@ -5,6 +5,7 @@ from typing import Callable
 from src.core.grid_helpers import log_message as default_log_message
 from src.core.grid_orders import _get_mt5_instance, zone_magic
 from src.core.state import state
+from src.utils.symbol_name import clean_symbol
 from src.utils.trade_utils import snap_volume
 from .exceptions import InvalidGridStepError, InvalidZoneConfigError, MoneyDistanceUnknownError
 
@@ -177,6 +178,27 @@ def _lot_of(raw, symbol: str, symbol_infos: dict | None, zone_idx: int, side: st
     return result
 
 
+def is_number(raw, kind: Callable = float) -> bool:
+    try:
+        value = kind(raw)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return value == value  # NaN
+
+
+def has_price_bounds(zone_dict: dict) -> bool:
+    """Bölgenin alt ve üst fiyatı sayı mı? Değilse giriş/çıkış denetimi atlanır, nedeni extract_zone_config söyler."""
+    return is_number(zone_dict.get("min_price", 0)) and is_number(zone_dict.get("max_price", 0))
+
+
+def _number(zone_dict: dict, field: str, default, zone_idx: int, kind: Callable = float):
+    """Ayardaki sayı; metin, boş ya da NaN ise bölge atlanır (handler nedeni bir kez loglar)."""
+    raw = zone_dict.get(field, default)
+    if not is_number(raw, kind):
+        raise InvalidZoneConfigError(f"Zone {zone_idx + 1}: {field} geçersiz ({raw!r}); sayı değil, bu bölge emir koymuyor")
+    return kind(raw)
+
+
 def max_positions_of(zone_dict: dict) -> int:
     """Bölgenin pozisyon sınırı (0 = sınırsız → 500). Max-pozisyon koruması (handler) ve kısmi
     dolum tamamlaması (grid_order_manager) aynı sınırı kullanmalı: biri emir koyup diğeri
@@ -250,16 +272,16 @@ def extract_zone_config(
     # dışı emir temizliği ve max-pozisyon koruması çalışmaya devam eder (eski davranış).
     order_type = str(zone_dict.get("order_type", "BUY")).upper()
 
-    min_price = float(zone_dict.get("min_price", 0))
-    max_price = float(zone_dict.get("max_price", 0))
+    min_price = _number(zone_dict, "min_price", 0, zone_idx)
+    max_price = _number(zone_dict, "max_price", 0, zone_idx)
     if min_price >= max_price:
         raise InvalidZoneConfigError(f"Zone {zone_idx + 1}: min_price ({min_price}) must be < max_price ({max_price})")
 
     raw_step = zone_dict.get("grid_step", 0.05)
     grid_step = parse_step(raw_step)
-    tp_val = float(zone_dict.get("take_profit", 0.05))
-    sl_val = float(zone_dict.get("stop_loss", 0.0))
-    symbol = zone_dict.get("symbol", "").upper().strip()
+    tp_val = _number(zone_dict, "take_profit", 0.05, zone_idx)
+    sl_val = _number(zone_dict, "stop_loss", 0.0, zone_idx)
+    symbol = clean_symbol(zone_dict.get("symbol"))
     if not symbol:
         raise InvalidZoneConfigError(f"Zone {zone_idx + 1}: symbol is required")
     lot_val = _lot_of(zone_dict.get("lot_size", 0.01), symbol, symbol_infos, zone_idx, "BUY", log_message)
@@ -271,7 +293,7 @@ def extract_zone_config(
         sell_lot_val = lot_val
         sell_tp_val = tp_val
         sell_sl_val = sl_val
-        sell_pullback_distance = float(zone_dict.get("pullback_distance", 0.50))
+        sell_pullback_distance = _number(zone_dict, "pullback_distance", 0.50, zone_idx)
     else:
         raw_sell_step = zone_dict.get("sell_grid_step", raw_step)
         sell_grid_step = parse_step(raw_sell_step)
@@ -281,18 +303,19 @@ def extract_zone_config(
             if raw_sell_lot in (None, "")
             else _lot_of(raw_sell_lot, symbol, symbol_infos, zone_idx, "SELL", log_message)
         )
-        sell_tp_val = float(zone_dict.get("sell_take_profit", tp_val))
-        sell_sl_val = float(zone_dict.get("sell_stop_loss", sl_val))
-        sell_pullback_distance = float(
-            zone_dict.get("sell_pullback_distance", zone_dict.get("pullback_distance", 0.50))
+        sell_tp_val = _number(zone_dict, "sell_take_profit", tp_val, zone_idx)
+        sell_sl_val = _number(zone_dict, "sell_stop_loss", sl_val, zone_idx)
+        sell_pullback_distance = _number(
+            zone_dict, "sell_pullback_distance", zone_dict.get("pullback_distance", 0.50), zone_idx
         )
 
-    levels_below = int(zone_dict.get("levels_below", 5))
-    levels_above = int(zone_dict.get("levels_above", 5))
+    levels_below = _number(zone_dict, "levels_below", 5, zone_idx, int)
+    levels_above = _number(zone_dict, "levels_above", 5, zone_idx, int)
+    _number(zone_dict, "max_positions", 10, zone_idx, int)
     max_positions_allowed = max_positions_of(zone_dict)
 
     is_breakout = bool(zone_dict.get("is_breakout", False))
-    pullback_distance = float(zone_dict.get("pullback_distance", 0.50))
+    pullback_distance = _number(zone_dict, "pullback_distance", 0.50, zone_idx)
 
     # Kalıcı bölge numarası (ayarlardaki `magic`); eski bölgelerde sıradan
     target_magic = zone_magic(zone_dict, zone_idx)
@@ -309,8 +332,8 @@ def extract_zone_config(
             zone_dict.get("sell_fractal_order_count", fractal_order_count), fractal_order_count
         )
     fractal_timeframe = _choice(zone_dict.get("fractal_timeframe"), FRACTAL_TIMEFRAMES, "H4")
-    fractal_rr = max(0.0, float(zone_dict.get("fractal_rr", 2.0)))
-    fractal_tp_money = max(0.0, float(zone_dict.get("fractal_tp_money", 10.0)))
+    fractal_rr = max(0.0, _number(zone_dict, "fractal_rr", 2.0, zone_idx))
+    fractal_tp_money = max(0.0, _number(zone_dict, "fractal_tp_money", 10.0, zone_idx))
     # Izgara adımı yalnız emir konan yönlerde denetlenir; fraktal modu adımı kullanmaz. Tutar
     # modunda değer paradır (> 0), fiyat modunda sembolün bir point'inden küçük olamaz
     used = step_fields_used(entry_mode, order_type, is_sync)
@@ -373,17 +396,17 @@ def extract_zone_config(
         fractal_order_mode=_choice(zone_dict.get("fractal_order_mode"), FRACTAL_ORDER_MODES, "breakout"),
         fractal_use_sl=bool(zone_dict.get("fractal_use_sl", True)),
         fractal_sl_mode=_choice(zone_dict.get("fractal_sl_mode"), FRACTAL_SL_MODES, "atr"),
-        fractal_sl_buffer=max(0.0, float(zone_dict.get("fractal_sl_buffer", 0.05))),
-        fractal_atr_period=max(1, int(zone_dict.get("fractal_atr_period", 14))),
-        fractal_atr_multiplier=max(0.0, float(zone_dict.get("fractal_atr_multiplier", 1.5))),
-        fractal_sar_step=max(0.001, float(zone_dict.get("fractal_sar_step", 0.02))),
-        fractal_sar_max=max(0.001, float(zone_dict.get("fractal_sar_max", 0.2))),
+        fractal_sl_buffer=max(0.0, _number(zone_dict, "fractal_sl_buffer", 0.05, zone_idx)),
+        fractal_atr_period=max(1, _number(zone_dict, "fractal_atr_period", 14, zone_idx, int)),
+        fractal_atr_multiplier=max(0.0, _number(zone_dict, "fractal_atr_multiplier", 1.5, zone_idx)),
+        fractal_sar_step=max(0.001, _number(zone_dict, "fractal_sar_step", 0.02, zone_idx)),
+        fractal_sar_max=max(0.001, _number(zone_dict, "fractal_sar_max", 0.2, zone_idx)),
         fractal_rr=fractal_rr,
         fractal_order_count=fractal_order_count,
         sell_fractal_order_count=sell_fractal_order_count,
         fractal_tp_by_money=bool(zone_dict.get("fractal_tp_by_money", False)),
         fractal_tp_money=fractal_tp_money,
-        fractal_next_loss=max(0.0, float(zone_dict.get("fractal_next_loss", 0.0) or 0.0)),
+        fractal_next_loss=max(0.0, _number(zone_dict, "fractal_next_loss", 0.0, zone_idx) if zone_dict.get("fractal_next_loss") else 0.0),
         fractal_next_loss_unit_version=(zone_dict.get("fractal_next_loss_unit_version") if zone_dict.get("fractal_next_loss_unit_version") is not None else 0),
         fractal_next_loss_mode=_choice(zone_dict.get("fractal_next_loss_mode"), FRACTAL_NEXT_LOSS_MODES, "money"),
     )

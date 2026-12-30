@@ -79,3 +79,29 @@ def test_rechenfehler_in_pandas_ta_nutzt_reines_pandas(monkeypatch, ta_ungepruef
 def test_zu_wenig_kerzen_liefert_nullen():
     assert ic.get_latest_indicators(_kerzen(20)) == {"rsi": 0.0, "macd": 0.0, "macd_signal": 0.0, "macd_hist": 0.0}
     assert ic.get_latest_indicators(None)["rsi"] == 0.0
+
+
+# MT5s eigene Regel (MQL5/Indicators/Examples/RSI.mq5): keine Verluste → 100, gar keine Bewegung → 50
+@pytest.mark.feature("MET-03")
+@pytest.mark.parametrize("schritt, erwartet", [(0.0, 50.0), (1.0, 100.0), (-1.0, 0.0)],
+                         ids=["ohne-bewegung", "nur-gewinne", "nur-verluste"])
+@pytest.mark.parametrize("pandas_ta", [False, True], ids=["reines-pandas", "pandas-ta-liefert-nan"])
+def test_rsi_randfaelle_wie_mt5(monkeypatch, schritt, erwartet, pandas_ta):
+    monkeypatch.setattr(ic, "_pandas_ta_ok", pandas_ta)
+    df = pd.DataFrame({"close": [100 + schritt * i for i in range(60)]})
+    if pandas_ta:
+        class Ta:
+            def rsi(self, **_):  # pandas_ta rechnet 100 · gain / (gain + loss): 0/0 = NaN
+                df["RSI_14"] = float("nan") if schritt == 0 else (100.0 if schritt > 0 else 0.0)
+
+            def macd(self, **_):
+                ic.calculate_macd(df)
+
+        monkeypatch.setattr(pd.DataFrame, "ta", property(lambda self: Ta()), raising=False)
+    assert ic.get_latest_indicators(df)["rsi"] == pytest.approx(erwartet)
+
+
+@pytest.mark.feature("MET-03")
+def test_rsi_vor_der_ersten_periode_bleibt_leer():
+    df = ic.calculate_rsi(pd.DataFrame({"close": [100.0] * 20}), 14)
+    assert df["RSI_14"].iloc[:13].isna().all() and (df["RSI_14"].iloc[13:] == 50.0).all()

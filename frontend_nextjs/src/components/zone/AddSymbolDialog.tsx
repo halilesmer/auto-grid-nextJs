@@ -8,6 +8,7 @@ import { InputField } from '@/components/ui/InputField';
 import { Modal } from '@/components/ui/modal';
 import { useT } from '@/i18n';
 import type { SymbolDetail } from '@/store/types';
+import { sameSymbol } from '@/lib/symbolName';
 
 interface AddSymbolDialogProps {
   open: boolean;
@@ -25,7 +26,9 @@ export function AddSymbolDialog({ open, onClose, existingSymbols, symbolDetails,
   const [symbol, setSymbol] = useState('');
   const isValid = symbol !== '' && validateSymbol(symbol);
   const isInvalidInput = symbol !== '' && !isValid;
-  const exists = isValid && existingSymbols.includes(symbol);
+  // Dieselbe Karte auch bei anderer Schreibweise (alte Dateien: Großbuchstaben)
+  const card = isValid ? existingSymbols.find((s) => sameSymbol(s, symbol, symbolDetails)) : undefined;
+  const exists = card !== undefined;
 
   const close = () => {
     setSymbol('');
@@ -34,7 +37,7 @@ export function AddSymbolDialog({ open, onClose, existingSymbols, symbolDetails,
 
   const add = () => {
     if (!isValid) return;
-    onAdd(symbol);
+    onAdd(card ?? symbol);
     close();
   };
 

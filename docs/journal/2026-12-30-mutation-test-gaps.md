@@ -4,7 +4,7 @@ author: Claude
 type: test
 status: open
 pr: []
-features: [ENG-03, ENG-08, ENG-10, ENG-18, ENG-19, ENG-20, ENG-22, ENG-23, ENG-31, BKT-01]
+features: [ENG-03, ENG-08, ENG-10, ENG-18, ENG-19, ENG-20, ENG-22, ENG-23, ENG-31, BKT-01, BKT-02, BKT-03]
 areas: [worker]
 ---
 

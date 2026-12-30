@@ -19,6 +19,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { useZoneTransferStore } from '@/store/useZoneTransferStore';
 import { normalizeZoneLots } from '@/utils/zoneHelpers';
+import { indexSymbols, sameSymbol, symbolDetailOf } from '@/lib/symbolName';
 
 export function TransferDialog({ zone, onClose }: { zone: ZoneSettings; onClose: () => void }) {
   const t = useT();
@@ -46,7 +47,7 @@ export function TransferDialog({ zone, onClose }: { zone: ZoneSettings; onClose:
     ]).then(([settings, symbols]) => {
       const raw = symbols.data?.symbols;
       const items: SymbolDetail[] = Array.isArray(raw) ? raw : Object.entries(raw ?? {}).map(([name, data]) => ({ ...(data as SymbolDetail), name }));
-      const details = Object.fromEntries(items.filter((s) => typeof s?.name === 'string').map((s) => [s.name.toUpperCase(), s]));
+      const details = indexSymbols(items);
       if (!controller.signal.aborted) setState({ key, zones: settingsFromWorker(settings.data.settings ?? settings.data).ZONES, details, error: null });
     }).catch(async (error) => {
       if (isAbortError(error)) return;
@@ -57,8 +58,8 @@ export function TransferDialog({ zone, onClose }: { zone: ZoneSettings; onClose:
   }, [accountId, accounts, key, t]);
 
   const ready = state?.key === key;
-  const matching = ready ? state.zones.filter((z) => z.symbol.toUpperCase() === zone.symbol.toUpperCase()) : [];
-  const symbol = ready ? state.details[zone.symbol.toUpperCase()] : null;
+  const matching = ready ? state.zones.filter((z) => sameSymbol(z.symbol, zone.symbol, state.details)) : [];
+  const symbol = ready ? symbolDetailOf(state.details, zone.symbol) : null;
   const normalized = symbol && state ? normalizeZoneLots(zone, state.details) : zone;
   const lotsChanged = normalized.lot_size !== zone.lot_size || normalized.sell_lot_size !== zone.sell_lot_size;
   const numbers = setupNumbers(ready ? state.zones : []);

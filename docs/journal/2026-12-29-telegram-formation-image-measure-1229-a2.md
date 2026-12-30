@@ -3,8 +3,8 @@ date: 2026-12-29
 author: Claude
 type: plan
 status: open
-features: [FRM-92]
-areas: [worker, tests]
+features: [FRM-92, FRM-93, FRM-94]
+areas: [worker, frontend, tests]
 ---
 
 # Formation image in the Telegram message (1229-A2): decisions and measurement
@@ -66,4 +66,31 @@ Limits of this measurement:
 
 ## Open points
 - [x] VPS: measure time and memory.
-- [ ] Next step: a chart page that gets candles and formation from the worker, without an API key in the browser. Then measure again with this page, also during an alarm scan.
+- [ ] VPS: measure again with the chart page, also during an alarm scan.
+- [ ] A real message on the phone of the owner.
+
+## Second step: chart page and message (1229-A2.2 to A2.5)
+| Part | Behavior |
+|---|---|
+| Page `/shot` | Draws one formation with the chart of the app. It has no connection, no key and no account. The worker gives candles and formation through `window.chartfoShot`. |
+| `shot_browser.py` | Controls the browser through DevTools on 127.0.0.1 with a random port. |
+| `telegram_shots.py` | Keeps formation and candles in memory from the scan until the message goes out. |
+| `telegram_bot.py` | Sends image, text and button in one `sendPhoto` message. If there is no image, the text goes alone. |
+
+Assumptions that Claude made (the owner gave full authority on 2026-12-29):
+- After an image error, images stop for 15 minutes. The text continues.
+- The memory keeps 24 formations for a maximum of 30 minutes.
+- `TELEGRAM_FORMATION_IMAGE=0` on the server turns the images off.
+
+## Defects found in the second step
+| Defect | Correction |
+|---|---|
+| Without the ratio numbers, each ratio line got the label "Target". For the Libra, one of these lines was on the loss side of the entry. | The image does not draw the ratio lines. A test compares each target label with the entry. |
+| The scan service put a new field into each notice. The notices were then different from the notices of the browser. | The position of the formation is in a separate list (`places`). |
+| A browser that does not read its socket could stop the send thread, and thus all Telegram messages. | The watch thread stops the browser 2 seconds after the time limit. |
+| A child process that started after the last sample stayed. | `close()` reads the process tree again. |
+| A restart of the worker during an image left the browser and its folder. | The worker removes them at the start and before each memory check. |
+| Telegram answer 429 ("wait") made the image go away and sent the text at once. | The message waits and keeps its image. |
+| Notices of a summary message removed the image of a different user from the memory. | More than the limit of single notices in one turn: the entries of this turn go away. |
+| On a computer with a high load, a short image had only one memory sample, from the start of the browser. The peak was then 0 MB. | `close()` takes one more sample before it stops the browser. |
+| `psutil` can give `SystemError` for a process that is about to end (seen on macOS). The error stopped the watch thread. | The search ignores such a process. The tests passed 30 of 30 times with 10 copies at the same time. |

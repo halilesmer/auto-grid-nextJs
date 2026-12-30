@@ -23,10 +23,12 @@ import { toTimeframe, zget, zoneLogId } from '@/lib/backtest/engine/helpers';
 import { BOT_REACT_DELAY_S, sltpDelaySeconds } from '@/lib/backtest/botDelay';
 import { DEFAULT_PROFILE, type CalibrationProfile } from '@/lib/backtest/calibration';
 import { botTurnsActive, TURN_PHASES_DEFAULT, type BotTurns } from '@/lib/backtest/botTurns';
+import { hasPriceBounds } from '@/lib/backtest/engine/config';
 import { boundPrice, zoneBounds, zoneSymbolOf } from '@/lib/backtest/engine/zoneSelector';
 import type { ConversionPair, RateSeries } from '@/lib/backtest/broker/conversion';
 import { RunError, RunLog, type RunLogLine } from '@/lib/backtest/runContext';
 import { downsampleCurve, EquityTrack, type RunSummary } from '@/lib/backtest/runSummary';
+import { sameSymbol } from '@/lib/symbolName';
 
 export const MAX_EVENTS_PER_CANDLE = 100_000;
 /** So viele Punkte behält die Equity-Kurve höchstens (Tief und Hoch je Gruppe bleiben) */
@@ -209,6 +211,7 @@ function wholePoints(price: number, point: number, up: boolean): number {
  * `way`: Eckpunkte des Kerzenwegs, nur Wechsel darin zählen. Der Mittelkurs fällt nie, wenn der Bid steigt: Halbierung.
  */
 function wakeLevels(zone: ZoneDict, point: number, digits: number, askAt: (bid: number) => number, way: readonly number[]): number[] {
+  if (!hasPriceBounds(zone)) return [];
   const factor = 10 ** digits;
   const bidAt = (k: number) => Math.round(k * point * factor) / factor;
   const mid = (k: number) => boundPrice((askAt(bidAt(k)) + bidAt(k)) / 2);
@@ -248,11 +251,12 @@ function averageRange(rates: LoadedRates, first: number, end: number): number {
 export function runBacktest(input: RunInput): RunResult {
   const { snapshot, rates, dataTimeframe, model } = input;
   const dataSec = TF_SECONDS[dataTimeframe];
-  const symbol = zoneSymbolOf(input.zone);
-  if (!symbol) throw new RunError('run.noSymbol');
-  if (symbol !== snapshot.info.name.toUpperCase().trim()) {
-    throw new RunError('run.symbolMismatch', { zone: symbol, symbol: snapshot.info.name });
+  const saved = zoneSymbolOf(input.zone);
+  if (!saved) throw new RunError('run.noSymbol');
+  if (!sameSymbol(saved, snapshot.info.name)) {
+    throw new RunError('run.symbolMismatch', { zone: saved, symbol: snapshot.info.name });
   }
+  const symbol = snapshot.info.name.trim();
   const timeframes = strategyTimeframes(input.zone);
   for (const timeframe of timeframes) {
     if (TF_SECONDS[timeframe] < dataSec || TF_SECONDS[timeframe] % dataSec !== 0) {
@@ -290,7 +294,7 @@ export function runBacktest(input: RunInput): RunResult {
   if (rates.liveFrom !== null) log.add('WARN', 'run.liveCandleDropped', { time: rates.liveFrom });
   for (const gap of rates.missing) log.add('WARN', 'run.dataMissing', { from: gap.from, to: gap.to, reason: gap.reason });
 
-  const zone: ZoneDict = { ...input.zone, is_active: true };
+  const zone: ZoneDict = { ...input.zone, symbol, is_active: true };
   const info = { ...snapshot.info, name: symbol };
   const broker = new PathBroker({
     info,

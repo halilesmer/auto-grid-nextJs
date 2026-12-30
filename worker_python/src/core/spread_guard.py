@@ -8,6 +8,7 @@ from src.core import clock
 from src.core.broker_clock import QUOTE_AGE_SEC, BrokerClock, tick_stamp
 from src.core.state_files import CORRUPT_SUFFIX, CorruptFile, read_state_file
 from src.utils.atomic_json import UnreadableFile
+from src.utils.symbol_name import symbol_pending
 from src.utils.zone_magic import zone_magic
 
 WINDOW = 86400
@@ -95,11 +96,13 @@ class SpreadGuard:
         return self.broker_clock.offset
 
     def configure(self, zones, infos, points=None):
-        self.zones = {zone_magic(z, i): (i, z) for i, z in enumerate(zones)}
+        # Sembolü çözülemeyen bölge öğrenmez, kilidi de olduğu gibi kalır (1227-A3.48)
+        waiting = {zone_magic(z, i) for i, z in enumerate(zones) if symbol_pending(z)}
+        self.zones = {zone_magic(z, i): (i, z) for i, z in enumerate(zones) if not symbol_pending(z)}
         self.infos = infos
         self.points = points or {}
         for magic in set(self.status) | set(self.latches):
-            if magic not in self.zones:
+            if magic not in self.zones and magic not in waiting:
                 self.status.pop(magic, None)
                 self.latches.pop(magic, None)
                 self.recovery.pop(magic, None)
@@ -354,7 +357,7 @@ def _clear_blocked(mt5, guard):
     if orders is None:
         return
     for order in orders:
-        if guard.status.get(order.magic, {}).get("blocked") and order.symbol == guard.zones[order.magic][1]["symbol"]:
+        if order.magic in guard.zones and guard.status.get(order.magic, {}).get("blocked") and order.symbol == guard.zones[order.magic][1]["symbol"]:
             cancel_order(mt5, order)
 
 
@@ -385,7 +388,7 @@ def refresh_spread_guard(mt5, zones, infos):
         guard.load()
     elif guard.path is None:
         return  # koruma bu oturumda hiç kullanılmadı
-    symbols = {z["symbol"] for z in zones if (z.get("spread_guard") or {}).get("enabled")}
+    symbols = {z["symbol"] for z in zones if (z.get("spread_guard") or {}).get("enabled") and not symbol_pending(z)}
     guard.configure(zones, infos, {s: _symbol_point(mt5, s, infos) for s in symbols})
     reads = {s: _read_spread(mt5, s, infos) for s in symbols}
     spreads = {s: spread for s, (spread, _) in reads.items()}

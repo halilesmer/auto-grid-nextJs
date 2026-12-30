@@ -146,7 +146,7 @@ def test_stream_symbol_auch_aus_settings_ohne_motorname(tmp_path):
     (tmp_path / "configs").mkdir(exist_ok=True)
     (tmp_path / "configs" / "settings_1001.json").write_text(json.dumps({"ZONES": [{"symbol": "usousd"}]}))
     (tmp_path / "configs" / "settings_1001_Other.json").write_text(json.dumps({"ZONES": [{"symbol": "XAUUSD"}]}))
-    assert ws.first_zone_symbol(str(tmp_path), "1001") == "USOUSD"
+    assert ws.first_zone_symbol(str(tmp_path), "1001") == "usousd"
 
 
 # --------------------------------------------------------------------------- LOG-05

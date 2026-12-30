@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 
 import { ComboboxAutocomplete } from "@/components/ui/combobox";
+import { brokerSymbol } from "@/lib/symbolName";
 import { cn } from "@/lib/utils";
 import { SymbolDetail } from "@/store/types";
 import { useT } from "@/i18n";
@@ -18,7 +19,6 @@ interface SymbolAutoCompleteProps {
   symbolDetails: Record<string, SymbolDetail>;
   className?: string;
   hasError?: boolean;
-  preserveCase?: boolean;
   /** Für Felder ohne sichtbares Label (InputField) */
   "aria-label"?: string;
 }
@@ -32,7 +32,6 @@ export default function SymbolAutoComplete({
   symbolDetails,
   className = "",
   hasError = false,
-  preserveCase = false,
   "aria-label": ariaLabel,
 }: SymbolAutoCompleteProps) {
   const t = useT();
@@ -54,19 +53,18 @@ export default function SymbolAutoComplete({
   const handleInputChange = useCallback(
     (val: string) => {
       setSearchTerm(val);
-      onChange(preserveCase ? val.trim() : val.toUpperCase().trim());
+      onChange(brokerSymbol(val, symbolDetails));
     },
-    [onChange, preserveCase],
+    [onChange, symbolDetails],
   );
 
   const handleSelectSymbol = useCallback(
     (sym: SymbolDetail) => {
-      const normalized = preserveCase ? sym.name.trim() : sym.name.toUpperCase().trim();
-      setSearchTerm(normalized);
-      onChange(normalized);
-      onCommit?.(normalized);
+      setSearchTerm(sym.name);
+      onChange(sym.name);
+      onCommit?.(sym.name);
     },
-    [onChange, onCommit, preserveCase],
+    [onChange, onCommit],
   );
 
   return (
@@ -76,7 +74,7 @@ export default function SymbolAutoComplete({
       items={filteredSymbols}
       getKey={(sym) => sym.name}
       onSelect={handleSelectSymbol}
-      onBlur={onCommit && (() => onCommit(preserveCase ? searchTerm.trim() : searchTerm.toUpperCase().trim()))}
+      onBlur={onCommit && (() => onCommit(brokerSymbol(searchTerm, symbolDetails)))}
       renderItem={(sym) => (
         <div className="flex flex-col">
           <span className="font-mono font-semibold text-foreground">{sym.name}</span>

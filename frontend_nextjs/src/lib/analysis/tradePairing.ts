@@ -9,6 +9,7 @@
  *   Alles andere aus dem Robot-Bereich ist „Zone unbekannt“, nie geraten. Magic 200000 ist ausgeschlossen.
  * Zeiten sind MT5-Zeit (Sekunden); nur der Vergleich mit dem Register (echte Uhr) braucht den Broker-Abstand.
  */
+import { sameSymbol } from '@/lib/symbolName';
 
 /** Ein Deal wie market_db.read_deals (Zeit in MT5-Sekunden). */
 export interface Deal {
@@ -373,7 +374,7 @@ export function pairTrades(deals: Deal[], registry: ZoneRegistryEntry[], offsetS
 
 /** Gehört ein Trade/Einstieg in den Chart dieser Zone? Eigene Zone und „Zone unbekannt“ (gleiches Symbol). */
 export function belongsToZoneView(item: { symbol: string; zone: ZoneMatch }, symbol: string, magic: number | undefined): boolean {
-  if (item.symbol.toUpperCase() !== symbol.toUpperCase()) return false;
+  if (!sameSymbol(item.symbol, symbol)) return false;
   if (item.zone.kind === 'unknown') return true;
   return item.zone.kind === 'zone' && magic !== undefined && item.zone.magic === magic;
 }

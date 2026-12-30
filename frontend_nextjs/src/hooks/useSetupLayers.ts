@@ -16,6 +16,7 @@ import { useBotRuntimeStore, useSettingsStore, useWebSocketManager } from '@/sto
 import type { AnalysisPrefs } from '@/store/useAnalysisPrefsStore';
 import type { ZoneSettings } from '@/store/types';
 import { useFormat, useT, type MessageKey } from '@/i18n';
+import { sameSymbol } from '@/lib/symbolName';
 
 /** MT5 ORDER_TYPE_* → Kurzname wie im Terminal */
 const ORDER_TYPES: Record<number, string> = {
@@ -152,7 +153,7 @@ export function useSetupLayers({
   // Live-Preis nur für dieses Konto und Symbol, bei offenem Markt und sicherer Uhr
   const streamMatches = Boolean(
     symbol &&
-      metrics.symbol?.toUpperCase() === symbol &&
+      sameSymbol(metrics.symbol, symbol, symbolDetails) &&
       (!metrics.account_id || String(metrics.account_id) === accountId),
   );
   const lastClose = data && data.bars.length > 0 ? data.bars[data.bars.length - 1].close : null;
@@ -166,7 +167,7 @@ export function useSetupLayers({
     [isConnected, streamMatches, plausible, offsetSec, data?.liveFrom, metrics.market_open, metrics.price],
   );
   // Der Stream zeigt die erste Zone des Kontos: bei anderem Symbol gehören die Live-Werte nicht zu dieser Zone
-  const symbolMismatch = Boolean(symbol && metrics.symbol && metrics.symbol.toUpperCase() !== symbol);
+  const symbolMismatch = Boolean(symbol && metrics.symbol && !sameSymbol(metrics.symbol, symbol, symbolDetails));
   // Stufen gelten für den aktuellen Kurs: Live-Preis, sonst der Schluss der laufenden Kerze; bei einem
   // Zeitraum in der Vergangenheit keine Stufen (sie lägen um einen alten Kurs)
   const candleClose = data?.liveFrom != null ? lastClose : null;
@@ -174,12 +175,12 @@ export function useSetupLayers({
 
   const botRunning = liveData.bot_running === true;
   const positions = useMemo(
-    () => (botRunning && zone ? (liveData.positions ?? []).filter((p) => p.magic === zone.magic && p.symbol.toUpperCase() === symbol) : []),
-    [botRunning, zone, symbol, liveData.positions],
+    () => (botRunning && zone ? (liveData.positions ?? []).filter((p) => p.magic === zone.magic && sameSymbol(p.symbol, symbol, symbolDetails)) : []),
+    [botRunning, zone, symbol, symbolDetails, liveData.positions],
   );
   const orders = useMemo(
-    () => (botRunning && zone ? (liveData.orders ?? []).filter((o) => o.magic === zone.magic && o.symbol.toUpperCase() === symbol) : []),
-    [botRunning, zone, symbol, liveData.orders],
+    () => (botRunning && zone ? (liveData.orders ?? []).filter((o) => o.magic === zone.magic && sameSymbol(o.symbol, symbol, symbolDetails)) : []),
+    [botRunning, zone, symbol, symbolDetails, liveData.orders],
   );
 
   const pricePoint = data?.point && data.digits != null ? { point: data.point, digits: data.digits } : null;

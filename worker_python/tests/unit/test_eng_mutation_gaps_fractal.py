@@ -23,7 +23,7 @@ def test_gleich_hoch_und_tief_beim_zweiten_linken_nachbarn_ist_ein_fraktal():
 
 
 # Schritt 0,1, Maximum 0,2, Handrechnung Wilder (kurz): Start SAR 100, EP 98.
-# Die 2. neue Tief (95) hebt den Faktor auf 0,2 = Maximum; jedes weitere Tief darf ihn nicht erhöhen.
+# Das erste neue Tief (95) hebt den Faktor auf 0,2 = Maximum; jedes weitere Tief darf ihn nicht erhöhen.
 SHORT = [(100, 99), (99, 98), (96, 95), (93, 92), (90, 89)]
 SHORT_SAR = [100, 100, 99, 97.6, 95.88]  # 97,6 = 99 + 0,2 × (92 − 99); 95,88 = 97,6 + 0,2 × (89 − 97,6)
 

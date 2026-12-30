@@ -419,6 +419,8 @@ export interface FormationLayerProps {
   workspaceKey?: string;
   /** FRM-78: Kennzeichen „İşleme girdim“ des gewählten Treffers; `info` null: nichts zu kennzeichnen (Karte nicht klickbar) */
   entered?: { info: PillInfo | null; onOpen: (x: number, y: number) => void };
+  /** Bild für Telegram (FRM-93): ohne Verhältniszahlen und ihre Linien */
+  plain?: boolean;
 }
 
 /** FRM-78: Dicke der Eingangslinie eines gekennzeichneten Handels (Prototyp: 2 px gegen 1 px; hier über der größten Stileinstellung sichtbar) */
@@ -447,7 +449,7 @@ function textWidthOf(el: Element): TextWidth | undefined {
 }
 
 /** Zeichnungen der Erkennung als SVG über dem Chart (für `renderOverlay` jedes `ChartView`); das Overlay endet vor der Preisachse. */
-export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, points, running, asOf, active, onActive, onCapture, onPriceBottom, visible, rsiVisible, others = NO_HITS, onSelectHit, atr, symbol, entered }: FormationLayerProps) {
+export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, points, running, asOf, active, onActive, onCapture, onPriceBottom, visible, rsiVisible, others = NO_HITS, onSelectHit, atr, symbol, entered, plain }: FormationLayerProps) {
   const t = useT();
   const locale = useLocale();
   const { number, dateTime } = useFormat();
@@ -608,6 +610,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       const stack = d.badges.length > 1 ? { left: Math.min(...d.badges.map((b) => b.bx)), top: Math.min(...d.badges.map((b) => b.by)), bottom: Math.max(...d.badges.map((b) => b.by + b.h)) } : null;
       const drawingsOf = (h: ScanHit, added = false) => layoutDrawings({
         added,
+        plain,
         candidate: h.candidate,
         form: h.form,
         width,
@@ -686,7 +689,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
     // ChartCore baut den Chart beim Unmount vor diesem Effekt ab
     const unregister = binding.onDispose(dispose);
     return () => { unregister(); dispose(); };
-  }, [binding, rsi, bars, points, shown, tf, others, atr, symbol, locale, t, number, onPriceBottom, entry, rules, markedText, exitedText, dateTime]);
+  }, [binding, rsi, bars, points, shown, tf, others, atr, symbol, locale, t, number, onPriceBottom, entry, rules, markedText, exitedText, dateTime, plain]);
 
   // Die Preisachse kann sich mit der laufenden Kerze oder den Einstellungen ändern: Zeichnungen folgen im nächsten Frame
   useEffect(() => {

@@ -5,6 +5,7 @@ from src.core.grid_helpers import (
     get_current_market_price,
     get_mt5_timeframe,
 )
+from src.utils.symbol_name import clean_symbol
 
 
 def is_zone_exited(
@@ -70,7 +71,8 @@ def exit_follows_entry(
 
 
 def zone_symbol_of(zone: dict) -> str:
-    return str(zone.get("symbol", "")).upper().strip()
+    """Bölgenin sembolü, brokerın yazdığı gibi (ad ayarlar okunurken çevrildi, symbol_name.SymbolResolver)."""
+    return clean_symbol(zone.get("symbol"))
 
 
 def zone_contains_price(mt5, zone):

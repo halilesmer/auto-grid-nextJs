@@ -8,8 +8,9 @@ import { pyRound } from './pyRound';
 import type { EngineState } from './state';
 import type { Broker, Position, ZoneDict } from './types';
 
+/** Symbol der Zone in der Schreibweise des Brokers; der Runner setzt sie vor dem Lauf ein, wie der Bot beim Lesen der Einstellungen */
 export function zoneSymbolOf(zone: ZoneDict): string {
-  return String(zget(zone, 'symbol', '')).toUpperCase().trim();
+  return String(zget(zone, 'symbol', '') ?? '').trim();
 }
 
 /** Schlusskurs der letzten geschlossenen Kerze des Ausstiegs-Zeitrahmens; ohne Kerze `fallback` */
