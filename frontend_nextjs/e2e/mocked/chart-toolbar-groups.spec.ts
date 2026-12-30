@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { DEMO_ID, test, expect } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
 import { confirmReset } from '../fixtures/reset';
+import { readDockLayout, readWorkspace } from '../fixtures/workspace-storage';
 
 // Taşınabilir araç grupları (UI-16, 1105-A5.8, journal 2026-11-05-toolbar-groups). UI-17 (1106-A1, S2) ile paketler yuvalara taşındı:
 // bu dosya UI-16'nın davranışını (tutamaç, menü, sürükle-bırak, serbest alan, 375 px) yeni modelde doğrular; yuva ve ok menüsü testleri chart-dock.spec.ts'te.
@@ -13,7 +14,7 @@ test.use({ viewport: { width: 1440, height: 900 } });
 const group = (page: Page, id: string) => page.locator(`[data-dock-pkg="${id}"]`);
 const handle = (page: Page, id: string) => page.getByTestId(`dock-handle-${id}`);
 const row = (page: Page, zone: 'row1' | 'bottom') => page.getByTestId(`dock-row-${zone}`);
-const stored = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}').dockLayout ?? null, storageKey);
+const stored = readDockLayout;
 async function open(page: Page) {
   await page.goto(URL);
   await expect(page.getByTestId('chart-workspace')).toBeVisible();
@@ -119,10 +120,9 @@ test('"Yerleşimi sıfırla" ayarlar diyaloğunda ve tutamaç menüsünde varsay
   await reset.click();
   await confirmReset(page);
   await expect(reset).toBeDisabled();
-  // Die Speicherung läuft nach dem Klick asynchron (persist): abwarten statt sofort lesen
-  const readStored = () => page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}'), storageKey);
-  await expect.poll(async () => (await readStored()).toolbarLayout).toEqual({});
-  expect((await readStored()).dockLayout.row1).not.toContain('edit');
+  const saved = await readWorkspace(page);
+  expect(saved.toolbarLayout).toEqual({});
+  expect(saved.dockLayout.row1).not.toContain('edit');
   await page.getByRole('button', { name: msg('cw.cancel'), exact: true }).click();
   await expect(row(page, 'bottom').locator('[data-dock-pkg="edit"]')).toBeVisible();
   // Menüdeki sıfırlama

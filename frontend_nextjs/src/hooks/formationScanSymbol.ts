@@ -31,13 +31,26 @@ export const asRecord = (t: ApiTrade): HistoryRecord => {
   return rec as HistoryRecord;
 };
 
-export function scanInWorker(worker: Worker | null, request: HistoryScanRequest): Promise<HistoryScanResponse> {
+/**
+ * Mit `signal`: Abbruch wirft sofort `AbortError`. Der Aufrufer beendet dann den Web Worker, und ein beendeter Worker antwortet nie: ohne den Abbruch
+ * bliebe das Warten für immer offen und mit ihm die Sperre des Verlaufs (FRM-55: „Geçmiş“ stand danach auf „yükleniyor“, auch in anderen Tabs).
+ */
+export function scanInWorker(worker: Worker | null, request: HistoryScanRequest, signal?: AbortSignal): Promise<HistoryScanResponse> {
+  if (signal?.aborted) return Promise.reject(new DOMException('aborted', 'AbortError'));
   if (!worker) return new Promise((resolve) => setTimeout(() => resolve(runHistoryScan(request)), 0));
-  return new Promise((resolve) => {
-    const done = (res: HistoryScanResponse) => {
+  return new Promise((resolve, reject) => {
+    const release = () => {
       worker.removeEventListener('message', onMessage);
       worker.removeEventListener('error', onError);
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const done = (res: HistoryScanResponse) => {
+      release();
       resolve(res);
+    };
+    const onAbort = () => {
+      release();
+      reject(new DOMException('aborted', 'AbortError'));
     };
     const onMessage = (e: MessageEvent<HistoryScanResponse>) => {
       if (e.data.id === request.id) done(e.data);
@@ -45,6 +58,7 @@ export function scanInWorker(worker: Worker | null, request: HistoryScanRequest)
     const onError = () => done({ id: request.id, ok: false, ms: 0 });
     worker.addEventListener('message', onMessage);
     worker.addEventListener('error', onError);
+    signal?.addEventListener('abort', onAbort, { once: true });
     worker.postMessage(request);
   });
 }
@@ -90,7 +104,7 @@ export async function scanSymbol(p: {
   // Der Kursor rückt nur bis zum Beginn der ersten Lücke (3.7)
   const completeTo = Math.min(to, ...holes);
   const open = p.open.filter((r) => forms.includes(r.form));
-  const res = await scanInWorker(p.worker, { id: p.id, symbol, input, from, to, trend: settings.trend, entryRule: settings.entryRule, rules: settings.rules, open, forms });
+  const res = await scanInWorker(p.worker, { id: p.id, symbol, input, from, to, trend: settings.trend, entryRule: settings.entryRule, rules: settings.rules, open, forms }, signal);
   if (!res.ok) throw new Error('scan failed');
   if (signal.aborted) throw new DOMException('aborted', 'AbortError');
   const body = { set_key: setKey, settings: storedSettings(settings), symbol, versions: versions(forms) };

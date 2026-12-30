@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { DEMO_ID, LIVE_ID, test, expect } from '../fixtures/test';
+import { readWorkspace } from '../fixtures/workspace-storage';
 
 // UI-24: the height of an oscillator pane (RSI, EWO) that the user dragged stays per product after a reload.
 test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('chartfo-formation-sidebar', JSON.stringify({ open: false, tab: 'conditions' }))));
@@ -39,6 +40,8 @@ test('Gezogene Oszillator-Höhe bleibt je Produkt nach dem Neuladen', { tag: '@U
   await dragSeparator(page, 1, 60);
   await expect.poll(async () => (await paneHeights(page))[1]).toBeLessThan(before[1] - 30);
   const dragged = await paneHeights(page);
+  // The page reads the new heights one frame after the release and then saves them; a reload before that brings the old heights back
+  await expect.poll(async () => Object.values((await readWorkspace(page)).documents ?? {}).some(doc => !!(doc as { paneHeights?: unknown }).paneHeights)).toBe(true);
   await page.reload();
   await expect.poll(async () => (await paneHeights(page)).length).toBe(dragged.length);
   await expect.poll(async () => Math.abs((await paneHeights(page))[1] - dragged[1])).toBeLessThan(4);
@@ -49,7 +52,6 @@ test('Gezogene Oszillator-Höhe bleibt je Produkt nach dem Neuladen', { tag: '@U
 });
 
 test('Gezogene Oszillator-Höhe gilt im Standard-Modus in jedem Produkt (USR-17)', { tag: ['@UI-24', '@USR-17'] }, async ({ page, worker }) => {
-  void worker;
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.goto(`/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=last7`);
   await expect.poll(async () => (await paneHeights(page)).length).toBeGreaterThan(1);
@@ -58,6 +60,8 @@ test('Gezogene Oszillator-Höhe gilt im Standard-Modus in jedem Produkt (USR-17)
   await dragSeparator(page, 1, 60);
   await expect.poll(async () => (await paneHeights(page))[1]).toBeLessThan(before[1] - 30);
   const dragged = await paneHeights(page);
+  // Standard mode: the heights belong to the user and are saved on the worker, one frame after the release. A reload before the request brings the old heights back
+  await expect.poll(() => (worker.userPrefs.admin?.chart_osc_standard as { paneHeights?: unknown } | undefined)?.paneHeights).toBeTruthy();
   await page.reload();
   await expect.poll(async () => (await paneHeights(page)).length).toBe(dragged.length);
   await expect.poll(async () => Math.abs((await paneHeights(page))[1] - dragged[1])).toBeLessThan(4);

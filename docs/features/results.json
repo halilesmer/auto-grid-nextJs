@@ -1,7 +1,7 @@
 {
   "ACC-01": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-27",
       "status": "passed",
       "tests": 2
     },
@@ -18,7 +18,7 @@
   },
   "ACC-02": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 10
     },
@@ -30,7 +30,7 @@
   },
   "ACC-03": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-27",
       "status": "passed",
       "tests": 1
     },
@@ -42,7 +42,7 @@
   },
   "ACC-04": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-27",
       "status": "passed",
       "tests": 2
     },
@@ -54,7 +54,7 @@
   },
   "ACC-05": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 5
     },
@@ -85,21 +85,21 @@
   },
   "ACC-08": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-27",
       "status": "passed",
       "tests": 5
     }
   },
   "ACC-09": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-27",
       "status": "passed",
       "tests": 1
     }
   },
   "ACC-10": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-27",
       "status": "passed",
       "tests": 6
     },
@@ -116,16 +116,16 @@
   },
   "ACC-11": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 38
     }
   },
   "ACC-12": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-27",
       "status": "passed",
-      "tests": 53
+      "tests": 28
     },
     "e2e": {
       "datum": "2026-12-27",
@@ -156,7 +156,7 @@
   },
   "ACC-16": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-27",
       "status": "passed",
       "tests": 1
     },
@@ -189,14 +189,14 @@
   },
   "ANA-04": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 52
+      "tests": 45
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 15
+      "tests": 14
     }
   },
   "ANA-05": {
@@ -213,16 +213,16 @@
       "tests": 1
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 2
     }
   },
   "ANA-07": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 16
+      "tests": 7
     }
   },
   "ANA-08": {
@@ -241,7 +241,7 @@
   },
   "ANA-10": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 11
     },
@@ -267,7 +267,7 @@
   },
   "ANA-13": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 18
     },
@@ -277,9 +277,9 @@
       "tests": 1
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 14
+      "tests": 10
     }
   },
   "ANA-14": {
@@ -347,7 +347,7 @@
   },
   "ANA-23": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 6
     }
@@ -396,9 +396,9 @@
   },
   "BKT-01": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
-      "tests": 104
+      "tests": 96
     }
   },
   "BKT-02": {
@@ -417,7 +417,7 @@
   },
   "BKT-04": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 2
     },
@@ -427,14 +427,14 @@
       "tests": 102
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-17",
       "status": "passed",
       "tests": 4
     }
   },
   "BKT-05": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 58
     },
@@ -472,9 +472,9 @@
       "tests": 65
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-17",
       "status": "passed",
-      "tests": 51
+      "tests": 46
     }
   },
   "BKT-10": {
@@ -486,9 +486,9 @@
   },
   "BKT-11": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 34
+      "tests": 28
     },
     "e2e": {
       "datum": "2026-12-29",
@@ -512,7 +512,7 @@
   },
   "BKT-14": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 32
     },
@@ -524,7 +524,7 @@
   },
   "BKT-15": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 7
     },
@@ -557,7 +557,7 @@
   },
   "BKT-19": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 11
     },
@@ -569,7 +569,7 @@
   },
   "BKT-20": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 7
     },
@@ -579,14 +579,14 @@
       "tests": 12
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-17",
       "status": "passed",
       "tests": 8
     }
   },
   "BKT-21": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 3
     },
@@ -596,14 +596,14 @@
       "tests": 22
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-17",
       "status": "passed",
-      "tests": 16
+      "tests": 15
     }
   },
   "BKT-22": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 7
     },
@@ -613,14 +613,14 @@
       "tests": 17
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-17",
       "status": "passed",
       "tests": 10
     }
   },
   "BKT-23": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 14
     },
@@ -630,14 +630,14 @@
       "tests": 10
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-17",
       "status": "passed",
       "tests": 10
     }
   },
   "BKT-24": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 14
     },
@@ -647,7 +647,7 @@
       "tests": 11
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-17",
       "status": "passed",
       "tests": 16
     }
@@ -738,7 +738,7 @@
   },
   "BKT-37": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-13",
       "status": "passed",
       "tests": 1
     },
@@ -748,14 +748,14 @@
       "tests": 24
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-13",
       "status": "passed",
-      "tests": 7
+      "tests": 4
     }
   },
   "BKT-38": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-13",
       "status": "passed",
       "tests": 4
     },
@@ -773,11 +773,6 @@
     }
   },
   "BOT-01": {
-    "api": {
-      "datum": "2026-12-30",
-      "status": "passed",
-      "tests": 1
-    },
     "live": {
       "datum": "2026-11-09",
       "status": "skipped",
@@ -792,13 +787,8 @@
     }
   },
   "BOT-03": {
-    "api": {
-      "datum": "2026-12-30",
-      "status": "passed",
-      "tests": 4
-    },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 5
     }
@@ -811,34 +801,24 @@
     }
   },
   "BOT-05": {
-    "api": {
-      "datum": "2026-12-30",
-      "status": "passed",
-      "tests": 2
-    },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 4
     }
   },
   "BOT-06": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 3
     }
   },
   "BOT-07": {
-    "api": {
-      "datum": "2026-12-30",
-      "status": "passed",
-      "tests": 2
-    },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 14
+      "tests": 6
     }
   },
   "BOT-08": {
@@ -857,28 +837,28 @@
   },
   "ENG-01": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
-      "tests": 19
+      "tests": 6
     }
   },
   "ENG-02": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 5
     }
   },
   "ENG-03": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 2
     }
   },
   "ENG-04": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 7
     }
@@ -890,16 +870,16 @@
       "tests": 1
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 17
+      "tests": 8
     }
   },
   "ENG-06": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 7
+      "tests": 6
     }
   },
   "ENG-07": {
@@ -909,179 +889,164 @@
       "tests": 1
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 1
     }
   },
   "ENG-08": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 9
+      "tests": 6
     }
   },
   "ENG-09": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 2
     }
   },
   "ENG-10": {
-    "api": {
-      "datum": "2026-12-30",
-      "status": "passed",
-      "tests": 1
-    },
     "live": {
       "datum": "2026-11-09",
       "status": "skipped",
       "tests": 1
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
-      "tests": 47
+      "tests": 44
     }
   },
   "ENG-11": {
-    "api": {
-      "datum": "2026-12-30",
-      "status": "passed",
-      "tests": 1
-    },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 13
+      "tests": 2
     }
   },
   "ENG-12": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 10
     }
   },
   "ENG-13": {
-    "api": {
-      "datum": "2026-12-30",
-      "status": "passed",
-      "tests": 5
-    },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
-      "tests": 29
+      "tests": 1
     }
   },
   "ENG-14": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 19
+      "tests": 4
     }
   },
   "ENG-15": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 43
     }
   },
   "ENG-16": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 1
     }
   },
   "ENG-17": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 14
+      "tests": 9
     }
   },
   "ENG-18": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 12
     }
   },
   "ENG-19": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 6
     }
   },
   "ENG-20": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 6
     }
   },
   "ENG-21": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 6
     }
   },
   "ENG-22": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 13
+      "tests": 12
     }
   },
   "ENG-23": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 4
     }
   },
   "ENG-24": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 30
     }
   },
   "ENG-25": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 6
+      "tests": 4
     }
   },
   "ENG-26": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 9
     }
   },
   "ENG-27": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 11
+      "tests": 10
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 23
+      "tests": 14
     }
   },
   "ENG-29": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 3
     },
@@ -1091,14 +1056,14 @@
       "tests": 5
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 6
     }
   },
   "ENG-30": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 3
     },
@@ -1108,14 +1073,14 @@
       "tests": 4
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 54
     }
   },
   "ENG-31": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 16
     },
@@ -1125,14 +1090,14 @@
       "tests": 13
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 103
     }
   },
   "ENG-32": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 2
     }
@@ -1144,28 +1109,28 @@
       "tests": 1
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 1
     }
   },
   "ENG-34": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 1
     }
   },
   "ENG-35": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 21
     }
   },
   "ENG-36": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 19
     },
@@ -1175,9 +1140,9 @@
       "tests": 15
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
-      "tests": 21
+      "tests": 19
     }
   },
   "FRM-01": {
@@ -1364,9 +1329,9 @@
   },
   "FRM-28": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-13",
       "status": "passed",
-      "tests": 20
+      "tests": 10
     },
     "e2e": {
       "datum": "2026-12-13",
@@ -1376,7 +1341,7 @@
   },
   "FRM-29": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-18",
       "status": "passed",
       "tests": 7
     },
@@ -1386,7 +1351,7 @@
       "tests": 43
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-18",
       "status": "passed",
       "tests": 2
     }
@@ -1533,7 +1498,7 @@
   },
   "FRM-52": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-13",
       "status": "passed",
       "tests": 1
     },
@@ -1552,7 +1517,7 @@
   },
   "FRM-54": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-13",
       "status": "passed",
       "tests": 35
     },
@@ -1562,16 +1527,16 @@
       "tests": 403
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-13",
       "status": "passed",
-      "tests": 35
+      "tests": 32
     }
   },
   "FRM-55": {
     "e2e": {
-      "datum": "2026-12-13",
+      "datum": "2026-12-30",
       "status": "passed",
-      "tests": 15
+      "tests": 23
     }
   },
   "FRM-56": {
@@ -1691,11 +1656,6 @@
       "datum": "2026-12-15",
       "status": "passed",
       "tests": 10
-    },
-    "unit": {
-      "datum": "2026-12-30",
-      "status": "passed",
-      "tests": 29
     }
   },
   "FRM-74": {
@@ -1714,7 +1674,7 @@
   },
   "FRM-77": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-17",
       "status": "passed",
       "tests": 17
     },
@@ -1733,9 +1693,9 @@
   },
   "FRM-79": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-17",
       "status": "passed",
-      "tests": 18
+      "tests": 16
     },
     "e2e": {
       "datum": "2026-12-29",
@@ -1743,33 +1703,16 @@
       "tests": 15
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-17",
       "status": "passed",
-      "tests": 9
-    }
-  },
-  "FRM-80": {
-    "api": {
-      "datum": "2026-12-30",
-      "status": "passed",
-      "tests": 4
-    },
-    "unit": {
-      "datum": "2026-12-30",
-      "status": "passed",
-      "tests": 11
+      "tests": 8
     }
   },
   "FRM-81": {
-    "api": {
-      "datum": "2026-12-30",
-      "status": "passed",
-      "tests": 4
-    },
     "unit": {
       "datum": "2026-12-30",
       "status": "passed",
-      "tests": 52
+      "tests": 2
     }
   },
   "FRM-82": {
@@ -1786,7 +1729,7 @@
     "unit": {
       "datum": "2026-12-30",
       "status": "passed",
-      "tests": 71
+      "tests": 4
     }
   },
   "FRM-83": {
@@ -1802,20 +1745,10 @@
     }
   },
   "FRM-84": {
-    "api": {
-      "datum": "2026-12-30",
-      "status": "passed",
-      "tests": 6
-    },
     "e2e": {
       "datum": "2026-12-20",
       "status": "passed",
       "tests": 18
-    },
-    "unit": {
-      "datum": "2026-12-30",
-      "status": "passed",
-      "tests": 1
     }
   },
   "FRM-85": {
@@ -1860,14 +1793,14 @@
     "unit": {
       "datum": "2026-12-30",
       "status": "passed",
-      "tests": 34
+      "tests": 1
     }
   },
   "FRM-91": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
-      "tests": 26
+      "tests": 16
     }
   },
   "FRM-92": {
@@ -1898,7 +1831,7 @@
   },
   "LOG-01": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 3
     },
@@ -1915,9 +1848,9 @@
   },
   "LOG-02": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 3
+      "tests": 2
     },
     "e2e": {
       "datum": "2026-11-15",
@@ -1927,7 +1860,7 @@
   },
   "LOG-03": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 1
     },
@@ -1946,21 +1879,21 @@
   },
   "LOG-05": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 1
     }
   },
   "LOG-06": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 1
     }
   },
   "LOG-07": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 2
     },
@@ -1970,7 +1903,7 @@
       "tests": 3
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 4
     }
@@ -1996,9 +1929,9 @@
   },
   "MET-03": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-27",
       "status": "passed",
-      "tests": 7
+      "tests": 2
     },
     "live": {
       "datum": "2026-11-09",
@@ -2006,35 +1939,35 @@
       "tests": 1
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 9
+      "tests": 7
     }
   },
   "MET-04": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 11
     }
   },
   "NWS-01": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 4
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-27",
       "status": "passed",
       "tests": 20
     }
   },
   "NWS-02": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 30
+      "tests": 20
     },
     "e2e": {
       "datum": "2026-12-29",
@@ -2051,7 +1984,7 @@
   },
   "SET-01": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 3
     },
@@ -2082,26 +2015,26 @@
   },
   "SET-04": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 2
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 1
     }
   },
   "SET-05": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
-      "tests": 17
+      "tests": 15
     }
   },
   "SET-06": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 4
     }
@@ -2115,7 +2048,7 @@
   },
   "SET-08": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 11
     },
@@ -2127,9 +2060,9 @@
   },
   "SYM-01": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 6
+      "tests": 4
     },
     "live": {
       "datum": "2026-11-09",
@@ -2137,7 +2070,7 @@
       "tests": 1
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 6
     }
@@ -2158,7 +2091,7 @@
   },
   "SYM-04": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 2
     },
@@ -2168,7 +2101,7 @@
       "tests": 1
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 1
     }
@@ -2194,7 +2127,7 @@
   },
   "SYS-03": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 2
     },
@@ -2211,7 +2144,7 @@
   },
   "SYS-04": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 8
     },
@@ -2228,7 +2161,7 @@
   },
   "SYS-05": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 14
     },
@@ -2240,12 +2173,12 @@
   },
   "SYS-06": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 1
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 31
     }
@@ -2313,23 +2246,9 @@
       "tests": 6
     }
   },
-  "SYS-19": {
-    "unit": {
-      "datum": "2026-12-30",
-      "status": "passed",
-      "tests": 1
-    }
-  },
-  "SYS-20": {
-    "unit": {
-      "datum": "2026-12-30",
-      "status": "passed",
-      "tests": 8
-    }
-  },
   "SYS-21": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-03",
       "status": "passed",
       "tests": 2
     }
@@ -2343,14 +2262,21 @@
   },
   "SYS-23": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 19
     }
   },
+  "SYS-24": {
+    "e2e": {
+      "datum": "2026-12-30",
+      "status": "passed",
+      "tests": 2
+    }
+  },
   "TLS-01": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-17",
       "status": "passed",
       "tests": 4
     },
@@ -2621,7 +2547,7 @@
   },
   "UPD-01": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 2
     },
@@ -2638,9 +2564,9 @@
       "tests": 2
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 5
+      "tests": 3
     }
   },
   "UPD-03": {
@@ -2652,26 +2578,26 @@
   },
   "UPD-05": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 4
+      "tests": 3
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 3
     }
   },
   "UPD-06": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 2
     }
   },
   "UPD-07": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 1
     },
@@ -2681,28 +2607,28 @@
       "tests": 14
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 55
     }
   },
   "USR-01": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 5
     }
   },
   "USR-02": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
-      "tests": 35
+      "tests": 30
     }
   },
   "USR-03": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 64
     },
@@ -2714,21 +2640,21 @@
   },
   "USR-04": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 17
     }
   },
   "USR-05": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 8
     }
   },
   "USR-06": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-29",
       "status": "passed",
       "tests": 2
     }
@@ -2749,9 +2675,9 @@
   },
   "USR-09": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-13",
       "status": "passed",
-      "tests": 39
+      "tests": 1
     },
     "e2e": {
       "datum": "2026-11-15",
@@ -2768,9 +2694,9 @@
   },
   "USR-11": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 13
+      "tests": 8
     },
     "e2e": {
       "datum": "2026-12-20",
@@ -2827,7 +2753,7 @@
       "tests": 3
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 1
     }
@@ -2839,7 +2765,7 @@
       "tests": 2
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 1
     }
@@ -2853,9 +2779,9 @@
   },
   "VPS-05": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 15
+      "tests": 14
     }
   },
   "VPS-07": {
@@ -2865,21 +2791,21 @@
       "tests": 2
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 12
     }
   },
   "VPS-08": {
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 6
+      "tests": 5
     }
   },
   "VPS-09": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
       "tests": 5
     },
@@ -2896,9 +2822,9 @@
       "tests": 2
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-11-15",
       "status": "passed",
-      "tests": 16
+      "tests": 3
     }
   },
   "VPS-11": {
@@ -2915,7 +2841,7 @@
       "tests": 11
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-27",
       "status": "passed",
       "tests": 3
     }
@@ -2971,9 +2897,9 @@
   },
   "ZON-08": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
-      "tests": 11
+      "tests": 6
     },
     "e2e": {
       "datum": "2026-12-28",
@@ -2986,7 +2912,7 @@
       "tests": 2
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 4
     }
@@ -3007,19 +2933,14 @@
   },
   "ZON-11": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
-      "tests": 19
+      "tests": 18
     },
     "e2e": {
       "datum": "2026-12-29",
       "status": "passed",
       "tests": 5
-    },
-    "unit": {
-      "datum": "2026-12-30",
-      "status": "passed",
-      "tests": 2
     }
   },
   "ZON-12": {
@@ -3064,14 +2985,14 @@
       "tests": 1
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 3
     }
   },
   "ZON-19": {
     "api": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 15
     },
@@ -3081,7 +3002,7 @@
       "tests": 2
     },
     "unit": {
-      "datum": "2026-12-30",
+      "datum": "2026-12-28",
       "status": "passed",
       "tests": 4
     }

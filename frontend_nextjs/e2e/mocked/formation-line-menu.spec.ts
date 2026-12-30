@@ -73,7 +73,7 @@ async function openSettings(page: Page, section?: string) {
 
 test('Rechtsklick auf den Zickzack öffnet das Menü: Dicke 3, Typ durchgezogen, Escape schließt, Stil bleibt nach dem Neuladen', { tag: '@FRM-47' }, async ({ page, worker }) => {
   await openPage(page, worker);
-  expect(await legs(page).count()).toBeGreaterThan(1);
+  await expect.poll(() => legs(page).count()).toBeGreaterThan(1);
   await expect(menu(page)).toHaveCount(0);
   await rightClick(page);
   await expect(menu(page)).toBeVisible();
@@ -84,6 +84,8 @@ test('Rechtsklick auf den Zickzack öffnet das Menü: Dicke 3, Typ durchgezogen,
   for (const leg of await legs(page).all()) await expect(leg).not.toHaveAttribute('stroke-dasharray', /.+/);
   await page.keyboard.press('Escape');
   await expect(menu(page)).toHaveCount(0);
+  // Der Stil geht als PUT an den Worker; ein Neuladen vorher bricht ihn ab, und der alte Stand des Workers gewinnt
+  await expect.poll(() => (worker.userPrefs.admin?.formation_style as { style?: { zigzag?: unknown } } | undefined)?.style?.zigzag).toMatchObject({ width: 3, style: 'solid' });
   await reloadKeepingStorage(page);
   for (const leg of await legs(page).all()) {
     await expect(leg).toHaveAttribute('stroke-width', '3');
@@ -142,6 +144,7 @@ test('Einstellung „Linienmenü“: nur Rechtsklick, nur Doppelklick, aus; blei
   await expect(menu(page)).toHaveCount(0);
   await doubleClick(page);
   await expect(menu(page)).toHaveCount(0);
+  await expect.poll(() => (worker.userPrefs.admin?.chart_appearance as { appearance?: { lineMenu?: string } } | undefined)?.appearance?.lineMenu).toBe('off');
   await reloadKeepingStorage(page);
   await rightClick(page);
   await expect(menu(page)).toHaveCount(0);

@@ -66,6 +66,7 @@ test.describe('BKT Backtest-Reiter', () => {
     expect(param(page, 'range')).toBe('last7');
 
     // Die Grid-Seite schreibt ihre Parameter, ohne den Reiter zu verlieren
+    await expect(page.getByTestId('bt-setup')).toBeVisible(); // kommt das Setup nach dem Klick, ist das Panel wieder zu (backtest-exact-range)
     await page.getByTestId('range-trigger').click();
     await page.getByTestId('range-preset-last30').click();
     await expect.poll(() => param(page, 'range')).toBe('last30');

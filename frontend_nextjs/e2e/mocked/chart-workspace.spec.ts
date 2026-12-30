@@ -9,6 +9,7 @@ import { formationRequests } from '../../src/lib/formation/requests';
 import { openCardTab } from '../fixtures/card';
 import { chartReady } from '../fixtures/chart-ready';
 import { confirmReset } from '../fixtures/reset';
+import { readWorkspace } from '../fixtures/workspace-storage';
 
 // These tests are about the chart itself. The side bar of the one chart starts open from 1024 px and takes 288 px (1107-A21, U4-4a): closed, the chart has its old width
 // `range=7d` was no preset: it fell back to the default range (30 days), which is "All" since 1107-A21. The tests mean seven days: `range=last7`.
@@ -226,6 +227,7 @@ test('Indikatorinstanzen und Parameter bleiben je Symbol getrennt', { tag: '@ANA
   // Adding opens the settings of the new indicator; OK keeps it
   await page.locator('[data-indicator="SMA"]').getByRole('spinbutton', { name: msg('cw.period'), exact: true }).fill('10');
   await page.getByRole('button', { name: msg('ind.ok'), exact: true }).click();
+  await readWorkspace(page); // the write that OK started is on the disk before the reload
   await page.reload();
   await expect(page.getByTestId('workspace-indicator-values')).toContainText('SMA');
   await page.getByRole('button', { name: msg('cw.indicators'), exact: true }).click();
@@ -470,7 +472,11 @@ async function openOscillatorChart(page: Page) {
   const context = (await page.getByTestId('chart-workspace').getAttribute('data-context'))!;
   // UI-18: the system RSI is an indicator of its own now. These tests are about user panes, so they start from a document with
   // the layer RSI off and a user RSI(14) + EWO (the former default); the system RSI stays at the start of the stored list and is left out by `storedDocument`.
-  await page.evaluate(key => {
+  // The seed is written while the next page loads, before the app starts, and only once. Written into the running page it could be lost: the page
+  // saves its own document a moment later (preferences of the worker arrive, then a write in the Web Lock), CI run 52191371760.
+  await page.addInitScript(key => {
+    if (sessionStorage.getItem('e2e-oscillator-seed')) return;
+    sessionStorage.setItem('e2e-oscillator-seed', '1');
     const state = JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{"version":2}');
     state.version = 2;
     state.documents = { ...state.documents, [key]: { drawings: '[]', images: {}, alarms: [], overlays: { rsi: false }, indicators: [{ id: 'user-rsi', kind: 'RSI' }, { id: 'user-ewo', kind: 'EWO' }] } };
@@ -482,10 +488,10 @@ async function openOscillatorChart(page: Page) {
   await expect(page.getByTestId('analysis-chart')).toHaveAttribute('data-system-panes', '1');
   return { controls, context };
 }
-const storedDocument = (page: Page, key: string) => page.evaluate(k => {
-  const state = JSON.parse(localStorage.getItem('chartfo-chart-workspaces-v1') || '{}');
-  return state.documents[k] as { indicators: StoredIndicator[]; alarms: StoredAlarm[] };
-}, key).then(doc => ({ ...doc, indicators: doc.indicators.filter(item => item.id !== 'system-rsi') }));
+const storedDocument = async (page: Page, key: string) => {
+  const doc = (await readWorkspace(page)).documents[key] as { indicators: StoredIndicator[]; alarms: StoredAlarm[] };
+  return { ...doc, indicators: doc.indicators.filter(item => item.id !== 'system-rsi') };
+};
 /** Height of the price pane and of each user pane in pixels, price pane first. Lightweight Charts draws one table row per pane. No system pane is left since the Wave pane was removed (UI-11); the filter below keeps the hook for a future one. */
 const SYSTEM_PANES = 0;
 const paneHeights = (page: Page) => page.getByTestId('chart-workspace').locator('table').first().evaluate(table =>
