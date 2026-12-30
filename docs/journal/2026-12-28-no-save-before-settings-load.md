@@ -47,7 +47,7 @@ A reload of an account that was loaded before can fail. Then the gate stays open
 Not verified: a real worker and a real account.
 
 ## Open points
-- [ ] Findings 9 and 46 (two writers of the full zone list) stay open. They are a later step.
+- [x] Findings 9 (PR 947) and 46 (PR 964) (two writers of the full zone list) are closed.
 - [ ] A failed reload of an account that was loaded before stays silent on the dashboard. The reference for "changed" is then the value in the store. Unsaved changes from before show as saved, and the save button is off until the next change. The code before this change did the same.
 - [ ] The symbol counter shows 0 after a failed load.
 

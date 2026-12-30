@@ -44,5 +44,5 @@ An old browser tab keeps the old code after the deploy. It writes the full list 
 Not verified: a real worker and a real account.
 
 ## Open points
-- [ ] Finding 46 stays open. "Save all" still writes the full list from the page, with no version check. An other device or an old page can put back an old state. The new route removes this only for pause, start and card save.
+- [x] (closed by `2026-12-29-settings-revision-and-ui-state.md`) Finding 46. "Save all" still writes the full list from the page, with no version check. An other device or an old page can put back an old state. The new route removes this only for pause, start and card save.
 - [ ] The engine command (`/ui-state`) still uses the position of the zone from a read before the command. An other save between read and command can move the positions.
