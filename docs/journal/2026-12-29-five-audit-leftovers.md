@@ -27,7 +27,7 @@ Repair finding 48 of `2026-12-27-software-audit-two-passes.md` and four open poi
 |---|---|
 | `worker_python/src/utils/symbol_name.py` | `match_symbol`: exact name first, then a match without case, only if there is one. `SymbolResolver` keeps the found names. It asks at most once in 60 s for a name that is not in the list |
 | `core/wrappers.py`, `core/startup.py` | The bot puts the broker name into its copy of the zones when it reads the settings. The other modules compare names exactly |
-| `core/grid_orchestrator.py`, `core/grid_order_manager.py`, `core/spread_guard.py` | Skip a zone whose name is not resolved |
+| `core/grid_orchestrator.py`, `core/grid_order_manager.py`, `core/spread_guard.py`, `core/loop.py` | Skip a zone whose name is not resolved. If the user stops the zone, its orders are deleted as usual |
 | `api/ws_server.py`, `utils/mt5_market.py` | The stream and the broker clock use the same rule. The stream message keeps the name of the settings |
 | `lib/symbolName.ts` | The same rule for the page and the twin. All details, prices and comparisons of the grid pages go through it |
 | `core/indicator_calc.py` | RSI: no loss → 100, no gain and no loss → 50 |
@@ -43,7 +43,6 @@ Repair finding 48 of `2026-12-27-software-audit-two-passes.md` and four open poi
 | Order comments, magic numbers and file names do not change | They do not contain the symbol, or (keys in the fractal and spread files) they change only for names that did not work before |
 | Two setups of one symbol with different spelling: a new setup and a rename take the spelling of the card | The worker groups setups by the saved name. Two cards for one symbol would result |
 | RSI 50 and 100 | This is the rule of the RSI example that MT5 ships (`MQL5/Indicators/Examples/RSI.mq5`). We read it in public copies of the file. The branch for 50 was visible, the value 100 was not visible in the search result. An older version in the MQL5 code base has no such branch |
-
 | A name that the broker list does not resolve stops only its zone | Before, the capital letters gave one spelling without the list. Now the list can be missing (no connection). A raw name would then look like an other symbol: orders deleted, fractals traded again, learned spread lost. The zone waits: no new orders, its orders and records stay, one log line. Only the symbol comparison waits. If the user switches the zone off or stops it (or it is stopped after an exit), its orders are deleted as usual, also when it is the only zone. The next turn asks for the list again. A name that is not in a list that was read: the start of the bot fails as before |
 | The backtest twin has no waiting zone | The run always has the symbol data of the broker |
 
@@ -59,7 +58,7 @@ Three tests held the old rule (capital letters). The coordinator session approve
 The two worker functions do not ask MT5. The bot and the stream resolve the name before they use it.
 
 ## Precheck
-The correction for a waiting zone that the user stopped was committed while the precheck was in the lock queue. That run tested the corrected code and was red for two defects of this PR: the main loop used a set operation on `active_symbols` (three tests of `test_bot_turns_api.py` give a list), and `BacktestView.tsx` declared `zoneSymbol` two times (tsc and build). Both are corrected in the code, not in the tests. The second run was green for the catalog, worker, lint and tsc. In e2e, 7278 tests passed and 1 failed: the FRM-25 line in the table above.
+The correction for a waiting zone that the user stopped was committed while the precheck was in the lock queue. That run tested the corrected code and was red for two defects of this PR: the main loop used a set operation on `active_symbols` (three tests of `test_bot_turns_api.py` give a list), and `BacktestView.tsx` declared `zoneSymbol` two times (tsc and build). Both are corrected in the code, not in the tests. The second run was green for the catalog, worker, lint and tsc. In e2e, 7278 tests passed and 1 failed: the FRM-25 line in the table above. The third run, with that line changed, was green: 2433 worker tests and 7292 e2e tests passed. After it, `main` was merged again and only one log text, one docstring and this file changed.
 
 ## Rules
 - A zone with `symbol_pending(zone)` must not write a record with its symbol. It must not lose a record or an order because of a symbol comparison. The checks of `is_active` and of the zone state (PAUSE, AUTO_CLEAR, CLEAR) always apply.

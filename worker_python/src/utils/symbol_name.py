@@ -33,7 +33,7 @@ _PENDING = "symbol_pending"
 
 
 def symbol_pending(zone) -> bool:
-    """Bölge bekliyor: emir koymaz, emirlerine ve kalıcı kayıtlarına dokunulmaz (ham adla kayıt açılmasın)."""
+    """Bölge bekliyor: emir koymaz, durdurulmadıkça emirlerine ve kalıcı kayıtlarına dokunulmaz (ham adla kayıt açılmasın)."""
     return isinstance(zone, dict) and bool(zone.get(_PENDING))
 
 
@@ -97,7 +97,7 @@ class SymbolResolver:
                 if log and wanted not in self._pending_logged:
                     self._pending_logged.add(wanted)
                     log(f"Sembol ({wanted}) brokerın listesinden çözülemedi: bölge bekliyor, yeni emir konmaz, "
-                        "var olan emirlerine dokunulmaz", "WARN")
+                        "durdurulmadıkça var olan emirlerine dokunulmaz", "WARN")
             elif found:
                 self._pending_logged.discard(wanted)
             result.append(zone)
