@@ -34,7 +34,57 @@ export interface AlarmEntry {
   at: number;
 }
 
+/** Eingeladene Empfänger (worker_python/src/api/telegram.py, FRM-95); Zeiten in Unix-Sekunden */
+export type GuestState = 'active' | 'paused' | 'unreachable' | 'left';
+
+export interface GuestPerson {
+  id: number;
+  /** Telegram-Name; kann leer sein */
+  name: string;
+  state: GuestState;
+  since: number;
+  updated_at: number;
+}
+
+export interface GuestInvite {
+  id: number;
+  created_at: number;
+  expires_at: number;
+}
+
+export interface Guests {
+  sender_name: string | null;
+  limit: number;
+  /** belegte Plätze: Personen außer „ausgetreten“ und offene Einladungen */
+  used: number;
+  persons: GuestPerson[];
+  invites: GuestInvite[];
+}
+
+/** Die Adresse steht nur in dieser Antwort: der Worker hält nur ihren Hash */
+export interface NewInvite extends GuestInvite {
+  url: string;
+}
+
 export const telegramApi = {
+  async guests(): Promise<Guests> {
+    return (await axiosInstance.get<Guests>('/me/telegram/recipients')).data;
+  },
+  async invite(senderName?: string): Promise<NewInvite> {
+    return (await axiosInstance.post<NewInvite>('/me/telegram/invites', senderName === undefined ? {} : { sender_name: senderName })).data;
+  },
+  async cancelInvite(id: number): Promise<void> {
+    await axiosInstance.delete(`/me/telegram/invites/${id}`);
+  },
+  async setSenderName(senderName: string): Promise<void> {
+    await axiosInstance.put('/me/telegram/sender-name', { sender_name: senderName });
+  },
+  async setPaused(id: number, paused: boolean): Promise<void> {
+    await axiosInstance.post(`/me/telegram/recipients/${id}/${paused ? 'pause' : 'resume'}`);
+  },
+  async removeGuest(id: number): Promise<void> {
+    await axiosInstance.delete(`/me/telegram/recipients/${id}`);
+  },
   async get(signal?: AbortSignal): Promise<TelegramInfo> {
     return (await axiosInstance.get<TelegramInfo>('/me/telegram', { signal })).data;
   },

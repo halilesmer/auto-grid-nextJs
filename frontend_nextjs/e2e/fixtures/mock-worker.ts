@@ -350,7 +350,25 @@ export class MockWorker {
     codes: [] as string[],
     tests: 0,
     entries: {} as Record<number, Json>,
+    /**
+     * FRM-95/96: Spiegel der Empfänger-Wege. `guests = false`: älterer Worker ohne diese Wege (404). `acceptInvite` = jemand hat im Bot auf Start gedrückt.
+     * Zeiten in Unix-Sekunden.
+     */
+    guests: true,
+    senderName: null as string | null,
+    limit: 10,
+    inviteTtlSec: 86400,
+    persons: [] as { id: number; name: string; state: 'active' | 'paused' | 'unreachable' | 'left'; since: number; updated_at: number }[],
+    invites: [] as { id: number; created_at: number; expires_at: number }[],
+    seq: 0,
   };
+  /** Die älteste offene Einladung wird angenommen (die Person drückt im Bot auf Start) */
+  acceptInvite(name: string): void {
+    const tg = this.telegram;
+    tg.invites.shift();
+    const at = Math.floor(Date.now() / 1000);
+    tg.persons.push({ id: ++tg.seq, name, state: 'active', since: at, updated_at: at });
+  }
   /**
    * FRM-84: Spiegel des Meldungsverlaufs im Worker (GET/DELETE /me/formation-alarm/history) und der WebSocket-Nachricht `formation_alarm`.
    * Der Zustand ist ein Objekt, das `linkDevice` zwischen zwei Mock-Workern teilt: zwei Browser („Geräte“) desselben Benutzers sehen denselben Verlauf.
@@ -1110,6 +1128,58 @@ export class MockWorker {
         else if (tg.blocked) state = 'blocked';
         else if (tg.linked) state = 'linked';
         return ok({ state, configured: tg.configured, linked: state === 'linked', blocked: state === 'blocked', bot_username: tg.configured ? tg.botUsername : null, linked_at: tg.linked ? tg.linkedAt : null, code_pending: tg.codePending });
+      }
+      const gone: Reply = { status: 404, body: { detail: 'Not Found' } };
+      if (seg[2] === 'recipients' || seg[2] === 'invites' || seg[2] === 'sender-name') {
+        if (!tg.guests) return gone;
+        const now = Math.floor(Date.now() / 1000);
+        // wie der Worker: GET und Anlegen zählen abgelaufene nicht; DELETE findet sie, bis aufgeräumt wird
+        if (method !== 'DELETE') tg.invites = tg.invites.filter((i) => i.expires_at > now);
+        const used = () => tg.persons.filter((x) => x.state !== 'left').length + tg.invites.length;
+        const clean = (v: unknown) => {
+          const name = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
+          return name && name.length <= 40 ? name : null;
+        };
+        const badName: Reply = { status: 422, body: { detail: 'sender name must have 1 to 40 characters' } };
+        if (seg[2] === 'recipients' && seg.length === 3 && method === 'GET') return ok({ sender_name: tg.senderName, limit: tg.limit, used: used(), persons: tg.persons, invites: tg.invites });
+        if (seg[2] === 'sender-name' && method === 'GET') return ok({ sender_name: tg.senderName });
+        if (seg[2] === 'sender-name' && method === 'PUT') {
+          const name = clean(body?.sender_name);
+          if (!name) return badName;
+          tg.senderName = name;
+          return ok({ sender_name: name });
+        }
+        if (seg[2] === 'invites' && seg.length === 3 && method === 'POST') {
+          if (!tg.configured) return { status: 503, body: { detail: 'telegram is not set up' } };
+          if (!tg.linked || tg.blocked) return { status: 409, body: { detail: 'telegram is not linked' } };
+          const name = body?.sender_name === undefined || body.sender_name === null ? null : clean(body.sender_name);
+          if (body?.sender_name != null && !name) return badName;
+          if (!name && !tg.senderName) return { status: 422, body: { detail: 'sender name required' } };
+          if (used() >= tg.limit) return { status: 409, body: { detail: 'recipient limit reached' } };
+          if (name) tg.senderName = name;
+          const invite = { id: ++tg.seq, created_at: now, expires_at: now + tg.inviteTtlSec };
+          tg.invites.push(invite);
+          return ok({ ...invite, url: `https://t.me/${tg.botUsername}?start=inv-ornek-${invite.id}` });
+        }
+        if (seg[2] === 'invites' && method === 'DELETE') {
+          const before = tg.invites.length;
+          tg.invites = tg.invites.filter((i) => i.id !== Number(seg[3]));
+          return tg.invites.length < before ? ok({ cancelled: true }) : { status: 404, body: { detail: 'invitation not found' } };
+        }
+        if (seg[2] === 'recipients') {
+          const person = tg.persons.find((x) => x.id === Number(seg[3]));
+          if (!person) return { status: 404, body: { detail: 'recipient not found' } };
+          if (method === 'DELETE') {
+            tg.persons = tg.persons.filter((x) => x !== person);
+            return ok({ removed: true, notified: person.state === 'active' || person.state === 'paused' });
+          }
+          const [before, after] = seg[4] === 'pause' ? (['active', 'paused'] as const) : (['paused', 'active'] as const);
+          if (person.state !== before) return { status: 409, body: { detail: 'recipient is not in a state for this action' } };
+          person.state = after;
+          person.updated_at = now;
+          return ok({ state: after });
+        }
+        return gone;
       }
       if (!tg.configured) return { status: 503, body: { detail: 'telegram is not set up' } };
       if (seg[2] === 'link' && method === 'POST') {
