@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
     ];
   },
   experimental: {
+    // Next 16.5: `next dev` varsayılan olarak AGENTS.md'ye yükseltme hatırlatıcısı bloğu yazar; ana checkout kirlenir ve otomatik güncelleme durur.
+    // Paket açıkları `npm audit` ile izlenir.
+    agentUpgrade: false,
     serverActions: {
       allowedOrigins: ["localhost:3000"],
     },
