@@ -54,6 +54,8 @@ Database `formation_alarm.sqlite`, schema 7: columns `tg_invite.nonce` and `tg_i
 - After a change of the bot token, and for invitations made before schema 7, the link cannot be shown. Only "Tekrar davet et" operates.
 - When a different device renews the invitation, an open panel sees a new `created_at` and reads the new link.
 
+- An expired row can be old, because the page does not poll without an open invitation. Thus "Tekrar davet et" on such a row reads the list first. If a different device renewed the invitation, the page asks before it replaces that link.
+
 ## Open
 
 - Check on the VPS after the update: close an invitation, open it again, and accept it with a second Telegram account.

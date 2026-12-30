@@ -149,6 +149,14 @@ export function InvitePanel({ invite, remainingSec, senderName, busy, extended, 
     if (await onLabel(next)) setSavedLabel(next);
     else setLabel(savedLabel);
   };
+  // erst die Notiz speichern: die Antwort auf das Erneuern bringt sonst die alte zurück
+  const [leaving, setLeaving] = useState(false);
+  const renew = async () => {
+    setLeaving(true);
+    await commitLabel();
+    setLeaving(false);
+    onRenew();
+  };
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(invite.url);
@@ -218,7 +226,7 @@ export function InvitePanel({ invite, remainingSec, senderName, busy, extended, 
             {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
             {copied ? t('sdlg.tg.copied') : t('sdlg.tg.g.copy')}
           </Button>
-          <p className="text-[13px] text-muted-foreground">{t('sdlg.tg.g.scan')}</p>
+          <p className="text-[13px] text-muted-foreground">{t(extended ? 'sdlg.tg.g.scan' : 'sdlg.tg.g.scan.once')}</p>
         </div>
         <Tooltip content={t('sdlg.tg.g.qr.hint')}>
           <TelegramQr url={invite.url} label={t('sdlg.tg.g.qr.aria')} dim={expired} />
@@ -234,15 +242,15 @@ export function InvitePanel({ invite, remainingSec, senderName, busy, extended, 
       </div>
       <div className="flex flex-wrap gap-2">
         {expired && (
-          <Button variant="primary" onClick={onRenew} loading={busy} hint={t('sdlg.tg.g.again.expired.hint')} data-testid="telegram-invite-new">
+          <Button variant="primary" onClick={() => void renew()} loading={busy || leaving} hint={t('sdlg.tg.g.again.expired.hint')} data-testid="telegram-invite-new">
             {t('sdlg.tg.g.again')}
           </Button>
         )}
-        <Button onClick={onClose} hint={t('sdlg.tg.g.close.hint')} data-testid="telegram-invite-close">
+        <Button onClick={onClose} hint={t(extended ? 'sdlg.tg.g.close.hint' : 'sdlg.tg.g.close.once.hint')} data-testid="telegram-invite-close">
           {t('common.close')}
         </Button>
         {!expired && extended && (
-          <Button onClick={onRenew} disabled={busy} hint={t('sdlg.tg.g.again.hint')} data-testid="telegram-invite-renew">
+          <Button onClick={() => void renew()} disabled={busy || leaving} hint={t('sdlg.tg.g.again.hint')} data-testid="telegram-invite-renew">
             {t('sdlg.tg.g.again')}
           </Button>
         )}

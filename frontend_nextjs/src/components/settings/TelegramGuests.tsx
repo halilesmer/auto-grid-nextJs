@@ -154,6 +154,20 @@ export default function TelegramGuests({ guests, linked }: { guests: ReturnType<
   const create = (name?: string, label?: string) => load(() => telegramApi.invite(name, label), 'sdlg.tg.g.error.invite');
   const view = (id: number) => load(() => telegramApi.inviteLink(id), 'sdlg.tg.g.error.view');
   const renew = (id: number) => load(() => telegramApi.renewInvite(id), 'sdlg.tg.g.error.invite');
+  // Die Zeile kann veraltet sein: hat ein anderes Gerät die Einladung schon erneuert, wäre dessen Link ohne Rückfrage ungültig
+  const renewLapsed = async (id: number) => {
+    setBusy(true);
+    let reopened = false;
+    try {
+      reopened = (await telegramApi.guests()).invites.some((i) => i.id === id);
+    } catch {
+      // den Fehler meldet das Erneuern selbst
+    }
+    setBusy(false);
+    if (!reopened) return renew(id);
+    await refresh();
+    setRenewing(id);
+  };
   const inviteAgain = (person: GuestPerson) => {
     if (data?.sender_name) void create(undefined, Array.from(person.name).slice(0, INVITE_LABEL_MAX).join(''));
     else setNaming(true);
@@ -329,7 +343,7 @@ export default function TelegramGuests({ guests, linked }: { guests: ReturnType<
                 statusClass="text-warning"
                 testId={`telegram-expired-${i.id}`}
                 state="expired"
-                actions={canInvite && <AgainButton onClick={() => void renew(i.id)} testId={`telegram-expired-again-${i.id}`} hint="sdlg.tg.g.again.expired.hint" busy={busy} full={full} />}
+                actions={canInvite && <AgainButton onClick={() => void renewLapsed(i.id)} testId={`telegram-expired-again-${i.id}`} hint="sdlg.tg.g.again.expired.hint" busy={busy} full={full} />}
               >
                 <Button size="sm" variant="ghost" onClick={() => void cancel(i.id)} disabled={busy} hint={t('sdlg.tg.g.delete.hint')} data-testid={`telegram-expired-delete-${i.id}`}>
                   {t('sdlg.tg.g.delete')}
@@ -394,7 +408,7 @@ export default function TelegramGuests({ guests, linked }: { guests: ReturnType<
         onLabel={(label) => relabel(open.id, label)}
         onRenew={() => {
           if (data.expired === undefined) void create();
-          else if (expired) void renew(open.id);
+          else if (expired) void renewLapsed(open.id);
           else setRenewing(open.id);
         }}
         onClose={() => {
