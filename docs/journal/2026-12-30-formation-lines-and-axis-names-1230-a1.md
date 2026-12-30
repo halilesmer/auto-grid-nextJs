@@ -32,6 +32,7 @@ Halil asked for three things on 2026-12-30. The names Stop, Giriş and Hedef mus
 | The entry label stays on the axis when the entry line is off. | Stop and target already did this (1223-A1). The draft shows the same behavior for the three names. |
 | When a hidden role gets one line back, the other lines of this role stay off, in each formation. | The user asked for one line only. |
 | Targets that the chart draws before the entry (reversal candle) and target 3 of an AB=CD with divergence are on the axis too. | A name leaves its line only when the axis has its price. Without them these lines had no name. |
+| The count of visible lines (for example 1/2) shows only when a part of the lines is off (1230-A2.1, Halil 2026-12-30). | When all lines are on or all are off, the count adds nothing to the check mark. |
 
 ## Cause of a related defect
 
