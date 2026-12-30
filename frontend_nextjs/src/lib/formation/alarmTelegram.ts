@@ -8,6 +8,7 @@ import { DEFAULT_LOCALE, isLocale, type Locale } from '@/i18n/config';
 import { translate, type MessageKey } from '@/i18n/translate';
 import { eventName, hitKey, MY_EVENTS, type AlarmEvent, type AlarmNotice } from './alarm';
 import type { ScanFormation, ScanHit } from './scan';
+import type { Trade } from './types';
 import { telegramSummary, type TelegramState } from './telegramReady';
 
 export type TelegramKind = 'notice' | 'many' | 'outage_stopped' | 'outage_resumed' | 'test' | 'linked' | 'unlinked' | 'help' | 'code_invalid' | 'not_linked' | 'chat_taken';
@@ -44,10 +45,19 @@ export interface TelegramJob {
   failures?: number;
 }
 
-/** Handelsblock eines Treffers (A1.5): Einstieg, Stop, Ziel (TP1); nur Werte, die es gibt; nach einem Stop der Stop, der auslöste (`stopNow`, kann nachgezogen sein; am Docht der Not-SL) */
+/**
+ * Was die Meldung über den Preis in `stop` sagt (1229-A3.12): `onClose` = er wirkt mit dem Kerzenschluss, `closedBeyond` = eine Kerze hat jenseits davon
+ * geschlossen, `touched` = es ist der Not-Stop und der Kurs hat ihn berührt. Fehlt es (alter Eintrag, beendeter Handel, Schließung in MT5), steht nur der Preis da.
+ */
+export type NoticeStopState = 'onClose' | 'closedBeyond' | 'touched';
+
+/** Handelsblock eines Treffers (A1.5): Einstieg, Stop, Not-Stop, Ziel (TP1); nur Werte, die es gibt. `stop` ist der geltende Stop, nach einem Stop der, der auslöste */
 export interface NoticeTrade {
   entry?: number;
   stop?: number;
+  stopState?: NoticeStopState;
+  /** Nur bei laufendem Handel vor TP1: danach gilt der Not-Stop nicht mehr */
+  emergency?: number;
   target?: number;
 }
 
@@ -62,12 +72,29 @@ export function noticeTrade(hit: ScanHit | undefined): NoticeTrade | null {
   if (!trade || trade.blocked) return null;
   const out: NoticeTrade = {};
   if (num(trade.entry)) out.entry = trade.entry;
-  const ended = trade.status?.kind === 'stopped' ? trade.status : null;
-  // Docht am Not-SL (`stopBy: wick`): der Handel endete am Not-SL, sonst am Schluss-Stop, der zuletzt galt
-  const stop = ended ? ((ended.stopBy === 'wick' ? trade.emergencyStop : null) ?? ended.stopNow) : trade.stop;
-  if (num(stop)) out.stop = stop;
+  Object.assign(out, stopOf(trade));
   if (num(trade.tp1)) out.target = trade.tp1;
   return Object.keys(out).length > 0 ? out : null;
+}
+
+/**
+ * Stop-Werte der Meldung (1229-A3.12), wie der Handelsblock im Chart: nach dem Nachziehen (TP1, Engulf) gilt `stopNow`. Ein Handel, der anders als am Stop
+ * endete (`endIdx`), bekommt nur den Preis: über eine geschlossene Position gibt es nichts anzukündigen.
+ */
+function stopOf(trade: Trade): Pick<NoticeTrade, 'stop' | 'stopState' | 'emergency'> {
+  const status = trade.status;
+  if (status?.kind === 'stopped') {
+    // Docht am Not-Stop (`stopBy: wick`): der Handel endete dort, sonst am Schluss-Stop, der zuletzt galt
+    if (status.stopBy === 'wick' && num(trade.emergencyStop)) return { stop: trade.emergencyStop, stopState: 'touched' };
+    return num(status.stopNow) ? { stop: status.stopNow, ...(status.stopBy === 'close' ? { stopState: 'closedBeyond' } : {}) } : {};
+  }
+  if (status && status.endIdx !== undefined) return num(trade.stop) ? { stop: trade.stop } : {};
+  const stop = status?.stopMovedIdx !== undefined ? status.stopNow : trade.stop;
+  const beforeTp1 = !status || status.kind === 'open';
+  return {
+    ...(num(stop) ? { stop, stopState: 'onClose' } : {}),
+    ...(beforeTp1 && num(trade.emergencyStop) ? { emergency: trade.emergencyStop } : {}),
+  };
 }
 
 /** Hängt jeder Meldung den Handelsblock ihres Treffers an (nur der Worker; die Meldungen des Browsers bleiben, wie sie sind) */
@@ -111,6 +138,13 @@ export function chartUrl(appUrl: string | undefined, entryId: number | undefined
 
 const price = (v: number) => String(Number(v.toPrecision(10)));
 
+const STOP_KEYS: Record<NoticeStopState | 'plain', string> = {
+  plain: 'formation.alarm.telegram.stop',
+  onClose: 'formation.alarm.telegram.stop.onClose',
+  closedBeyond: 'formation.alarm.telegram.stop.closedBeyond',
+  touched: 'formation.alarm.telegram.emergency.touched',
+};
+
 export function formatTelegram(job: TelegramJob): TelegramMessage {
   const locale: Locale = isLocale(job.locale) ? job.locale : DEFAULT_LOCALE;
   const t = (key: string, params?: Record<string, string | number>) => translate(locale, key as MessageKey, params);
@@ -127,7 +161,8 @@ export function formatTelegram(job: TelegramJob): TelegramMessage {
       if (Number.isFinite(job.brokerTime)) lines.push(t('formation.alarm.telegram.time', { time: brokerClock(job.brokerTime as number) }));
       const trade = job.trade;
       if (trade && Number.isFinite(trade.entry)) lines.push(t('formation.alarm.telegram.entry', { price: price(trade.entry as number) }));
-      if (trade && Number.isFinite(trade.stop)) lines.push(t('formation.alarm.telegram.stop', { price: price(trade.stop as number) }));
+      if (trade && Number.isFinite(trade.stop)) lines.push(t(STOP_KEYS[trade.stopState ?? 'plain'] ?? STOP_KEYS.plain, { price: price(trade.stop as number), tf: n.tf }));
+      if (trade && Number.isFinite(trade.emergency)) lines.push(t('formation.alarm.telegram.emergency', { price: price(trade.emergency as number) }));
       if (trade && Number.isFinite(trade.target)) lines.push(t('formation.alarm.telegram.target', { price: price(trade.target as number) }));
       const url = chartUrl(job.appUrl, job.entryId);
       return { text: lines.join('\n'), button: url ? { text: t('formation.alarm.telegram.open'), url } : null };

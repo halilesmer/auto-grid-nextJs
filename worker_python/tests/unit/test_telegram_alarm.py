@@ -152,8 +152,9 @@ TRADE = {"entry": 1.105, "stop": 1.1, "emergencyStop": None, "tp1": 1.12, "reaso
 
 
 @pytest.mark.parametrize("trade,want", [
-    (TRADE, {"entry": 1.105, "stop": 1.1, "target": 1.12}),
-    ({**TRADE, "entry": None, "reason": {"entry": "LIB-04"}}, {"stop": 1.1, "target": 1.12}),  # nur vorhandene Werte
+    (TRADE, {"entry": 1.105, "stop": 1.1, "stopState": "onClose", "target": 1.12}),
+    ({**TRADE, "entry": None, "reason": {"entry": "LIB-04"}}, {"stop": 1.1, "stopState": "onClose", "target": 1.12}),  # nur vorhandene Werte
+    ({**TRADE, "emergencyStop": 1.095}, {"entry": 1.105, "stop": 1.1, "stopState": "onClose", "emergency": 1.095, "target": 1.12}),
     ({**TRADE, "blocked": {"by": "crv"}}, None),  # Handel ohne Einstieg („İşlem yok“): kein Block
     (None, None),  # Formation ohne Handelswerte
 ])
@@ -173,8 +174,9 @@ def test_the_trade_block_of_the_hit_goes_into_history_queue_and_text(h, tg, trad
     bot = tb.TelegramBot(formatter=lambda job: h.svc.call("format", **job), locale_fn=lambda uid: "en")
     assert bot.process_outbox_once(time.time() + 10) == 1
     lines = tg.sent(CHAT)[-1]["text"].splitlines()
-    trade_lines = [x for x in lines if x.startswith(("Entry:", "Stop:", "Target:"))]
-    assert trade_lines == [f"{k}: {want[key]}" for k, key in (("Entry", "entry"), ("Stop", "stop"), ("Target", "target")) if want and key in want]
+    trade_lines = [x for x in lines if x.startswith(("Entry:", "Stop:", "Emergency stop:", "Target:"))]
+    text = {"entry": "Entry: {}", "stop": "Stop: {} (on H1 candle close)", "emergency": "Emergency stop: {} (on price touch)", "target": "Target: {}"}
+    assert trade_lines == [line.format(want[key]) for key, line in text.items() if want and key in want]
 
 
 def test_more_than_three_notices_of_one_turn_become_one_summary(h, tg):  # noqa: F811
