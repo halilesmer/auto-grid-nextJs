@@ -33,10 +33,10 @@ import type { TrendModel } from './trd';
 import { earlierIndexOf, tradeSearchOf } from './tradeSelect';
 import { TIMEFRAME_SEC } from '../analysis/candles';
 import { buildEnv, dirSide, envFor, higherTrendTf, lowerTfOf, neighborTf, type Env } from './reasons';
-import { reversalAt, reversalCandlesAt } from './reversal';
+import { reversalAt, reversalCandlesAt, type ReversalCandle } from './reversal';
 import { divergenceOf, rsiExtreme, tradeSideOf } from './sig';
 import { exemptFor, settle } from './settle';
-import { TRADE_RULES, type Anchor, type Candidate, type Check, type CheckState, type Drawing, type FormationBar, type RuleKind, type RuleStatus, type Verdict } from './types';
+import { TRADE_RULES, type Anchor, type Candidate, type Check, type CheckState, type Drawing, type FormationBar, type RuleKind, type RuleStatus, type Side, type Verdict } from './types';
 
 const N = FRZ_PARAMS.neighbors;
 
@@ -137,7 +137,7 @@ function evaluate(env: Env, tf: ContextTimeframe, s: CdtFirstShape, withTradeBlo
   if (h2 && core.c12 === 'unmet') {
     const full = reversalAt(env, tf, side, h2, lowerTf ? [tf, lowerTf] : [tf]);
     if (confirm) reversal = confirm.usable ? 'met' : 'unmet';
-    else if (reversalCandlesAt(env, tf, side, h2, lowerTf ? [tf, lowerTf] : [tf]).length > 0) reversal = 'met';
+    else if (closedConfirms(env, tf, side, h2, lowerTf ? [tf, lowerTf] : [tf]).length > 0) reversal = 'met';
     else reversal = full === 'unmeasurable' ? full : 'unmet';
   } else if (h2) reversal = reversalAt(env, tf, side, h2, lowerTf ? [tf, lowerTf] : [tf]);
   add('CDT-13', reversal, undefined, core.c12 === 'unmet' ? 'required' : 'bonus');
@@ -232,10 +232,27 @@ interface Geometry {
  * nachdem, welche zuerst schließt. Einstiegskerze = die Formationskerze, in der die Engulf-Kerze schließt; H2 (äußerster Docht bis dahin) und N liegen ab ihr fest.
  * `usable` ist falsch, wenn der Schluss das Ziel erreicht oder jenseits des Stops liegt: dann kein Einstieg. Ein CRV unter 1 sperrt das Einstiegs-Tor (1214-A2.2.1; vorher Einstieg
  * mit Hinweis HDL-02, 1205-B1.1); einen zweiten Einstieg mit einer weiteren Umkehrkerze gibt es hier nicht, dieser Einstieg ist schon eine Umkehrkerze.
+ * In der offenen Formationskerze zählt die Bestätigung noch nicht (`closedConfirms`): Einstieg und Einstiegskerze ändern sich später nicht.
  */
 interface Confirmation {
   geo: Geometry;
   usable: boolean;
+}
+
+/**
+ * Umkehrkerzen (`reversalCandlesAt`), deren Formationskerze geschlossen ist, mit ihrem Index (1229-A5.8.1, wie `firstTurn` der Harmoniken): die Suche läuft auch in der offenen
+ * Formationskerze und kennt schon tiefere Kerzen daraus. Die zählen erst mit ihrem Schluss, sonst stünde der Einstieg bis dahin an der Kerze davor. Fehlt die Formationskerze
+ * (Datenlücke), zählen sie nicht.
+ */
+function closedConfirms(env: Env, tf: ContextTimeframe, side: Side, h2: CdtPoint, scans: readonly CandleTimeframe[]) {
+  const { bars } = env.views.get(tf)!;
+  const out: { hit: ReversalCandle; idx: number }[] = [];
+  for (const hit of reversalCandlesAt(env, tf, side, h2, scans)) {
+    let idx = bars.length - 1;
+    while (idx > 0 && bars[idx].time > hit.time!) idx--;
+    if (hit.time! < bars[idx].time + TIMEFRAME_SEC[tf]) out.push({ hit, idx });
+  }
+  return out;
 }
 
 function confirmGeometry(env: Env, tf: ContextTimeframe, first: CdtPoint, h1: CdtPoint, es: ZoneSide, touch: Geometry): Confirmation | null {
@@ -258,10 +275,8 @@ function confirmGeometry(env: Env, tf: ContextTimeframe, first: CdtPoint, h1: Cd
     let end = k + 1;
     while (end < bars.length && outward(es, wickEnd(bars[end], es)) <= outward(es, h2!.price)) end++;
     let best: { close: number; closeAt: number; idx: number; by: 'touch' | 'close' } | null = null;
-    for (const hit of reversalCandlesAt(env, tf, side, h2!, scans)) {
+    for (const { hit, idx } of closedConfirms(env, tf, side, h2!, scans)) {
       const x = hit.tf as CandleTimeframe;
-      let idx = bars.length - 1;
-      while (idx > 0 && bars[idx].time > hit.time!) idx--;
       if (idx < k || idx >= end) continue;
       const closeAt = hit.time! + TIMEFRAME_SEC[x];
       if (best === null || closeAt < best.closeAt) best = { close: hit.close!, closeAt, idx, by: x === tf || closeAt === bars[idx].time + sec ? 'close' : 'touch' };

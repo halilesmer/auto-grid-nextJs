@@ -3,6 +3,7 @@ import { groupZones, makeZone } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
 import { fixtureTrend, seedFixtureTrend } from '../fixtures/formation-trend';
 import { DEMO_ID, ZONE_ID, expect, test } from '../fixtures/test';
+import { readDockLayout } from '../fixtures/workspace-storage';
 
 // Serbest paket yerleşimi, S4: ürün ve aksiyon paketleri, hesap çapası (UI-17, plan 1106-A1 ve karar 1106-A4.1). Tek grafik (1107-A21, U4-4a): mod paketi yok;
 // üç adres (form=, zone=, symbol=) aynı sayfayı açar, testler eski bağlantıların hepsinde çalışır.
@@ -21,7 +22,7 @@ test.beforeEach(({ page, worker }) => {
 const pkg = (page: Page, id: string) => page.locator(`[data-dock-pkg="${id}"]`);
 const handle = (page: Page, id: string) => page.getByTestId(`dock-handle-${id}`);
 const row = (page: Page, zone: 'row1' | 'row2' | 'bottom') => page.getByTestId(`dock-row-${zone}`);
-const stored = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}').dockLayout ?? null, storageKey);
+const stored = readDockLayout;
 const wrapOrder = (page: Page, zone: 'row1' | 'row2') => row(page, zone).locator('> [data-dock-wrap]').evaluateAll(els => els.map(e => (e as HTMLElement).dataset.dockWrap));
 async function go(page: Page, url: string) {
   await page.goto(url);

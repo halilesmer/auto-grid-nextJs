@@ -1,6 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 import { E2E_API_KEY, E2E_PORT, MOCK_API } from './e2e/fixtures/env';
+import { removeNewerNodeGlobals } from './e2e/fixtures/node-globals';
 import { SCAN_HEAVY_GLOBS, SCAN_LATE_GLOBS } from './e2e/fixtures/scan-heavy';
+
+// Tests ohne Browser laufen auf jedem Node wie in CI (Node 22, ohne `localStorage`), SYS-24. Jeder Worker-Prozess lädt diese Datei vor der ersten Testdatei
+removeNewerNodeGlobals();
 
 /**
  * Oberflächentests (Funktionskatalog docs/features/features.yaml, Ebenen „e2e“ und „live“).

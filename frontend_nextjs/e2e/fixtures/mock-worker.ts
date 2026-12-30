@@ -314,6 +314,16 @@ export class MockWorker {
   userPrefsDelayMs = 0;
   /** USR-13: Verzögerung der Antwort auf GET /me/prefs in ms (Ladezustand prüfen) */
   userPrefsGetDelayMs = 0;
+  private userPrefsGetHold: Promise<void> | null = null;
+  /**
+   * GET /me/prefs antwortet erst nach dem Aufruf der zurückgegebenen Funktion. Für Prüfungen „bevor die Einstellungen da sind“: eine feste
+   * Verzögerung ist auf einem vollen Runner schon vorbei, bevor die Prüfung läuft (FRM-65)
+   */
+  holdUserPrefs(): () => void {
+    let release = () => {};
+    this.userPrefsGetHold = new Promise((resolve) => { release = resolve; });
+    return release;
+  }
   /** Verzögerung (ms) der GET-Antworten der Aufzeichnung (/formation-history), 1207-A3.3 */
   formationHistoryGetDelayMs = 0;
   /** Verzögerung (ms) der POST-Antworten /formation-history/{Konto}/sync (BKT-37: Rückwärts-Scan sichtbar machen, Anhalten prüfen) */
@@ -639,6 +649,7 @@ export class MockWorker {
     }
     if (method === 'GET' && url.pathname === '/api/me/prefs') {
       if (this.userPrefsGetDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.userPrefsGetDelayMs));
+      if (this.userPrefsGetHold) await this.userPrefsGetHold;
       if (this.userPrefsGetFailures > 0) {
         this.userPrefsGetFailures -= 1;
         return this.reply(route, { status: 500, body: { detail: 'user prefs unavailable' } });

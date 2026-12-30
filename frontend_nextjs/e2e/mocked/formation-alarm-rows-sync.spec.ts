@@ -156,13 +156,13 @@ test.describe('FRM-52 Zeilen im Worker', () => {
     test.slow();
     setup(worker);
     worker.userPrefs.admin = { [PREF]: { [DEMO_ID]: { rows: { US30: 4 } } } };
-    // Der Klick muss vor dem Ende des Lesens liegen: unter Last braucht openMatrix allein mehr als 6 s (1208-A2).
-    // Unter PUT_TIMEOUT_MS (15 s) des Lesens bleiben, sonst bricht die App das Lesen ab und versucht es erneut.
-    worker.userPrefsGetDelayMs = 12_000;
+    // Der Klick muss vor dem Ende des Lesens liegen: unter Last braucht openMatrix allein mehr als 6 s (1208-A2)
+    const release = worker.holdUserPrefs();
     await page.goto(URL);
     await openMatrix(page);
     await page.getByTestId('alarm-cell-EURUSD-sound').click();
     await expect(page.getByText(msg('prefs.toast.notloaded'))).toBeVisible();
+    release();
     await expect(page.getByTestId('alarm-row-US30')).toBeVisible({ timeout: 35_000 });
     expect(puts(worker)).toHaveLength(0);
     expect(onWorker(worker)).toEqual({ [DEMO_ID]: { rows: { US30: 4 } } });

@@ -3,6 +3,7 @@ import { groupZones, makeZone } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
 import { fixtureTrend, seedFixtureTrend } from '../fixtures/formation-trend';
 import { DEMO_ID, ZONE_ID, expect, test } from '../fixtures/test';
+import { readDockLayout } from '../fixtures/workspace-storage';
 
 // Serbest paket yerleşimi, S5: telefon (dikey, 30rem altı) ve yatay telefon (UI-17, plan 1106-A1.5; telefon testleri UI-08). Tek grafik (1107-A21, U4-4a):
 // mod paketi/anahtarı yok; üç adres (form=, zone=, symbol=) aynı sayfayı açar, testler eski bağlantıların hepsinde çalışır.
@@ -24,17 +25,21 @@ test.beforeEach(({ page, worker }) => {
 const pkg = (page: Page, id: string) => page.locator(`[data-dock-pkg="${id}"]`);
 const handle = (page: Page, id: string) => page.getByTestId(`dock-handle-${id}`);
 const row = (page: Page, zone: 'row1' | 'row2' | 'bottom') => page.getByTestId(`dock-row-${zone}`);
-const stored = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}').dockLayout ?? null, storageKey);
+const stored = readDockLayout;
 const wrapOrder = (page: Page, zone: 'row1' | 'row2') => row(page, zone).locator('> [data-dock-wrap]').evaluateAll(els => els.map(e => (e as HTMLElement).dataset.dockWrap));
 const DEFAULT_LAYOUT = { row1: ['symbol', 'account', 'actions'], row2: ['timeframes', 'formations'], bottom: ['view', 'indicators', 'edit', 'window'], free: {}, pos: {} };
 const handles = (page: Page) => page.locator('[data-dock-handle]').count();
+/** Telefon çerçevesi (UI-39): 640 px altı ya da 480 px'e kadar yükseklikte 1024 px altı; orada tutamaç yoktur */
+const isPhone = (page: Page) => { const v = page.viewportSize()!; return v.width < 640 || (v.height <= 480 && v.width < 1024); };
 async function go(page: Page, url: string) {
   await page.goto(url);
   await expect(page.getByTestId('chart-topbar')).toBeVisible();
+  // Paketler başlıktan bir an sonra dizilir; o ana kadar kutuları ölçüsüzdür (`boundingBox()` null)
+  if (!isPhone(page)) await expect(handle(page, 'symbol')).toBeVisible();
 }
 const scrollW = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
 /** Paket düzeni: tutamaçlar var; telefon düzeni: tutamaç ve ok menüsü yok */
-const expectPackages = async (page: Page, why: string) => { await expect(row(page, 'row1'), why).toBeVisible(); expect(await handles(page), why).toBeGreaterThan(0); };
+const expectPackages = async (page: Page, why: string) => { await expect(row(page, 'row1'), why).toBeVisible(); await expect(page.locator('[data-dock-handle]'), why).not.toHaveCount(0); };
 const expectPhone = async (page: Page, why: string) => {
   await expect(page.getByTestId('chart-topbar'), why).toBeVisible();
   await expect.poll(() => handles(page), { message: why }).toBe(0);
@@ -176,8 +181,10 @@ test('656 × 800, Satır 1\'de beş paket: Satır 1 taşmaz, Ürün kutusu açı
   await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({ version: 1, dockLayout: { row1: ['symbol', 'account', 'actions', 'edit', 'window'], row2: ['timeframes', 'formations'], bottom: ['view', 'indicators'], free: {}, pos: {} } })), storageKey);
   await page.setViewportSize({ width: 812, height: 800 });
   await go(page, FORMATION);
+  // Kutular yerleşince ölçülür (CI 52122257873)
+  await expect(page.getByTestId('dock-account')).toBeVisible();
+  await expect.poll(() => boxWidth(page)).toBe(176);
   const anchor812 = (await page.getByTestId('dock-account').boundingBox())!.width;
-  expect(await boxWidth(page)).toBe(176);
   await page.setViewportSize({ width: 656, height: 800 });
   await expect.poll(async () => (await boxWidth(page)) < 176).toBe(true);
   const measure = () => row(page, 'row1').evaluate(r => ({ scroll: r.scrollWidth, client: r.clientWidth, row: r.getBoundingClientRect().width, sum: [...r.querySelectorAll(':scope > [data-dock-wrap]')].reduce((s, w) => s + w.getBoundingClientRect().width, 0), n: r.querySelectorAll(':scope > [data-dock-wrap]').length }));

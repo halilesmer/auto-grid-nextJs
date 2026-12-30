@@ -92,7 +92,7 @@ test.describe('USR-15 Formasyon alarmı: Einstellungen und Chart-Menü', () => {
 
   test('Ohne Verbindung zum Worker sind die Felder gesperrt (nichts wird vorgemerkt)', { tag: '@USR-15' }, async ({ page, worker, dashboard }) => {
     worker.userPrefs.admin = { formation_alarm: { active: true, events: { valid: true, target: true }, forms: ['ABCD'], system: false, sound: false } };
-    worker.userPrefsGetDelayMs = 4000;
+    worker.holdUserPrefs(); // die Antwort kommt in diesem Test nie
     await dashboard.open(DEMO_ID);
     await page.getByTestId('settings-open').click();
     await page.getByTestId('settings-nav-notifications').click();

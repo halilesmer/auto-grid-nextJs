@@ -1187,51 +1187,51 @@
   },
   "FRM-05": {
     "e2e": {
-      "datum": "2026-12-17",
+      "datum": "2026-12-30",
       "status": "passed",
       "tests": 1
     }
   },
   "FRM-06": {
     "e2e": {
-      "datum": "2026-12-13",
+      "datum": "2026-12-30",
       "status": "passed",
-      "tests": 71
+      "tests": 25
     }
   },
   "FRM-07": {
     "e2e": {
-      "datum": "2026-12-13",
+      "datum": "2026-12-30",
       "status": "passed",
-      "tests": 477
+      "tests": 209
     }
   },
   "FRM-08": {
     "e2e": {
-      "datum": "2026-12-23",
+      "datum": "2026-12-30",
       "status": "passed",
-      "tests": 1
+      "tests": 17
     }
   },
   "FRM-09": {
     "e2e": {
-      "datum": "2026-12-23",
+      "datum": "2026-12-30",
       "status": "passed",
-      "tests": 5
+      "tests": 21
     }
   },
   "FRM-10": {
     "e2e": {
-      "datum": "2026-12-23",
+      "datum": "2026-12-30",
       "status": "passed",
-      "tests": 26
+      "tests": 21
     }
   },
   "FRM-11": {
     "e2e": {
-      "datum": "2026-12-13",
+      "datum": "2026-12-30",
       "status": "passed",
-      "tests": 134
+      "tests": 62
     }
   },
   "FRM-12": {
@@ -1250,9 +1250,9 @@
   },
   "FRM-14": {
     "e2e": {
-      "datum": "2026-12-13",
+      "datum": "2026-12-30",
       "status": "passed",
-      "tests": 163
+      "tests": 1
     }
   },
   "FRM-15": {
@@ -1419,9 +1419,9 @@
   },
   "FRM-39": {
     "e2e": {
-      "datum": "2026-12-13",
+      "datum": "2026-12-30",
       "status": "passed",
-      "tests": 294
+      "tests": 1
     }
   },
   "FRM-40": {
@@ -1534,9 +1534,9 @@
       "tests": 35
     },
     "e2e": {
-      "datum": "2026-12-13",
+      "datum": "2026-12-30",
       "status": "passed",
-      "tests": 334
+      "tests": 403
     },
     "unit": {
       "datum": "2026-12-13",
@@ -1546,9 +1546,9 @@
   },
   "FRM-55": {
     "e2e": {
-      "datum": "2026-12-13",
+      "datum": "2026-12-30",
       "status": "passed",
-      "tests": 15
+      "tests": 23
     }
   },
   "FRM-56": {
@@ -1675,6 +1675,13 @@
       "datum": "2026-12-15",
       "status": "passed",
       "tests": 9
+    }
+  },
+  "FRM-75": {
+    "e2e": {
+      "datum": "2026-12-30",
+      "status": "passed",
+      "tests": 1
     }
   },
   "FRM-77": {
@@ -2256,6 +2263,13 @@
       "datum": "2026-12-29",
       "status": "passed",
       "tests": 19
+    }
+  },
+  "SYS-24": {
+    "e2e": {
+      "datum": "2026-12-30",
+      "status": "passed",
+      "tests": 2
     }
   },
   "TLS-01": {

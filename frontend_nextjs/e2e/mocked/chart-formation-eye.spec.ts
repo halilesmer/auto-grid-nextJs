@@ -46,7 +46,7 @@ test.describe('UI-34 Formationsauge', () => {
     await expect(name(page, 'GAR')).toHaveAttribute('aria-pressed', 'true');
     await expect(eye(page, 'GAR')).toHaveAttribute('aria-pressed', 'true');
     await expect(eye(page, 'ABCD')).toHaveAttribute('aria-pressed', 'false');
-    expect(await selectedDrawings(page).count()).toBeGreaterThan(0);
+    await expect(selectedDrawings(page)).not.toHaveCount(0);
     await expect(added(page)).toHaveCount(0);
     // No check mark on a valid formation: the name button has no icon, the green badge says the state
     await expect(name(page, 'GAR').locator('svg')).toHaveCount(0);
@@ -61,7 +61,7 @@ test.describe('UI-34 Formationsauge', () => {
     await expect(eye(page, 'CRB')).toHaveAttribute('aria-pressed', 'true');
     await expect(added(page)).toHaveCount(1);
     await expect(name(page, 'GAR')).toHaveAttribute('aria-pressed', 'true'); // the selection stays
-    expect(await selectedDrawings(page).count()).toBeGreaterThan(0);
+    await expect(selectedDrawings(page)).not.toHaveCount(0);
     // the added underline is 2 px and grey, the hidden one is 1 px
     expect(await page.getByTestId('formation-underline-CRB').evaluate((e) => e.getBoundingClientRect().height)).toBe(2);
     await expect(page).not.toHaveURL(/form=/);
@@ -96,7 +96,7 @@ test.describe('UI-34 Formationsauge', () => {
     await name(page, 'GAR').click();
     await expect(page).not.toHaveURL(/hide=1/);
     await expect(added(page)).toHaveCount(0);
-    expect(await selectedDrawings(page).count()).toBeGreaterThan(0);
+    await expect(selectedDrawings(page)).not.toHaveCount(0);
   });
 
   test('keine gültige Formation: keine gewählt, Chart leer, Karte sagt es; Auge fügt trotzdem hinzu', { tag: '@UI-34' }, async ({ page, worker }) => {
@@ -145,7 +145,7 @@ test.describe('UI-34 Formationsauge', () => {
     // back on the first product the entry rule picks the leftmost valid formation again, not the old CRB
     await expect(name(page, 'GAR')).toHaveAttribute('aria-pressed', 'true');
     await expect(name(page, 'CRB')).toHaveAttribute('aria-pressed', 'false');
-    expect(await selectedDrawings(page).count()).toBeGreaterThan(0);
+    await expect(selectedDrawings(page)).not.toHaveCount(0);
   });
 
   test('D-Abzeichen einer hinzugefügten Formation wählt sie, die bisherige bleibt im Chart (1215-A1.8)', { tag: '@UI-34' }, async ({ page, worker }) => {
@@ -159,7 +159,7 @@ test.describe('UI-34 Formationsauge', () => {
     await expect(name(page, 'GAR')).toHaveAttribute('aria-pressed', 'false');
     await expect(eye(page, 'GAR')).toHaveAttribute('aria-pressed', 'true'); // the old selection stays on the chart as an added one
     await expect(added(page)).toHaveCount(1);
-    expect(await selectedDrawings(page).count()).toBeGreaterThan(0);
+    await expect(selectedDrawings(page)).not.toHaveCount(0);
   });
 
   // 1216-A6.4: das Abzeichen einer hinzugefügten Formation (kein Giriş-Schild, keine Karte) bleibt einzeln und lässt sich nach allen Seiten ziehen; eine gestrichelte Linie führt zum Ring
