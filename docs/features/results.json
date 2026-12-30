@@ -1846,6 +1846,18 @@
       "tests": 15
     }
   },
+  "FRM-95": {
+    "api": {
+      "datum": "2026-12-30",
+      "status": "passed",
+      "tests": 7
+    },
+    "unit": {
+      "datum": "2026-12-30",
+      "status": "passed",
+      "tests": 103
+    }
+  },
   "FRM-96": {
     "e2e": {
       "datum": "2026-12-30",

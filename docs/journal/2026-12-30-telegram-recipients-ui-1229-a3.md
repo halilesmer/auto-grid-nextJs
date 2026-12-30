@@ -2,7 +2,7 @@
 date: 2026-12-30
 author: Claude
 type: change
-status: open
+status: done
 pr: [983]
 features: [FRM-96]
 areas: [frontend, tests]
@@ -33,6 +33,4 @@ Plan and decisions: `2026-12-29-telegram-invited-recipients-plan.md`. Routes: `2
 - The design has the sender name only in the invitation panel. With a full list, no panel opens, so the name cannot change then.
 - The section is after the status steps (FRM-89). The design did not show these steps.
 
-## Open
-
-- Step 4: live test with a second Telegram account.
+Step 4 (live test) is done; its limits are in the plan entry.
