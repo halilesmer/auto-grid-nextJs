@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { parseFixture } from '../../src/lib/formation/fixture';
 import { groupZones, makeZone } from '../fixtures/data';
+import { chartInteractive } from '../fixtures/chart-ready';
 import { msg } from '../fixtures/i18n';
 import { named, seedFixtureTrend, trendOf } from '../fixtures/formation-trend';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
@@ -23,6 +24,7 @@ async function openPage(page: Page, worker: MockWorker) {
   await seedFixtureTrend(page, trendOf(bars), true);
   await page.goto(URL);
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  await chartInteractive(page);
 }
 
 /**
@@ -62,6 +64,7 @@ async function reloadKeepingStorage(page: Page) {
   await page.addInitScript(json => { for (const [k, v] of Object.entries(JSON.parse(json) as Record<string, string>)) localStorage.setItem(k, v); }, saved);
   await page.reload();
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
+  await chartInteractive(page);
 }
 
 async function openSettings(page: Page, section?: string) {

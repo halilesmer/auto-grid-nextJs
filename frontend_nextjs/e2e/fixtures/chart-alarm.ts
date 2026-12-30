@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+import { chartInteractive } from './chart-ready';
 
 /**
  * Rechtsklick auf die freie Zeichenfläche des Formation-Charts (1202-A3): sucht einen Punkt, an dem wirklich die Chart-Leinwand oben liegt
@@ -9,6 +10,7 @@ import { expect, test } from '@playwright/test';
 export async function rightClickChartCanvas(page: Page) {
   // Der Chart kennt sein Produkt, erst dann öffnet der Rechtsklick das Alarm-Menü
   await expect(page.getByTestId('free-chart-panel')).not.toHaveAttribute('data-alarm-symbol', '');
+  await chartInteractive(page);
   const point = await page.evaluate(() => {
     const rect = document.querySelector('[data-testid="formation-chart"]')!.getBoundingClientRect();
     // Nur der Kursbereich (oberes Drittel bis Mitte): darunter liegen RSI und EWO mit eigenen Linien-Menüs, rechts die Preisachse
