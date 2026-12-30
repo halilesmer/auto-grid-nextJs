@@ -3,7 +3,7 @@ date: 2026-12-30
 author: Claude
 type: feature
 status: open
-pr: []
+pr: [986]
 features: [FRM-97, FRM-98, UI-43, FRM-87, ANA-28]
 areas: [frontend, tests]
 ---
