@@ -66,7 +66,7 @@ Limits of this measurement:
 
 ## Open points
 - [x] VPS: measure time and memory.
-- [ ] VPS: measure again with the chart page, also during an alarm scan.
+- [x] VPS: measure again with the chart page, also during an alarm scan.
 - [ ] A real message on the phone of the owner.
 
 ## Second step: chart page and message (1229-A2.2 to A2.5)
@@ -94,3 +94,21 @@ Assumptions that Claude made (the owner gave full authority on 2026-12-29):
 | Notices of a summary message removed the image of a different user from the memory. | More than the limit of single notices in one turn: the entries of this turn go away. |
 | On a computer with a high load, a short image had only one memory sample, from the start of the browser. The peak was then 0 MB. | `close()` takes one more sample before it stops the browser. |
 | `psutil` can give `SystemError` for a process that is about to end (seen on macOS). The error stopped the watch thread. | The search ignores such a process. The tests passed 30 of 30 times with 10 copies at the same time. |
+
+## Result on the VPS with the chart page (2026-12-30, after PR 974)
+Nine images of real products (light and dark, 4 formations). All nine were made while an alarm scan was active: four in the first scan after the restart, five in the scan of 07:00.
+
+| Value | Result |
+|---|---|
+| Time for one image | 2.5 s to 3.6 s (limit: 25 s) |
+| Sum of RSS | 824 MB to 838 MB, 15 processes |
+| Lowest free memory | 3267 MB (limit before the start: 1500 MB) |
+
+| Alarm scan (14 products) | Duration |
+|---|---|
+| 06:00, no image | 68 s |
+| 07:00, five images one after the other | 90 s |
+
+The 07:00 scan stayed far below its limit of 15 minutes. The difference of 22 s is a high estimate: each measurement also does its own formation search, and a usual message does not. One pair of scans is not a statistic.
+
+Four of the nine images were examined by eye: the numbers are only entry, targets, stop, pips and the price axis; there is no account data.
