@@ -1,7 +1,8 @@
 """FRM-82: Telegram bağlantısı (plan 1219-A1, Faz 2). Arayüz Faz 3'tedir; bu uçlar yalnız mantıktır.
 
 Her uç isteği yapan kullanıcıya bağlıdır (kimlik anahtardan gelir, yoldan değil). Sohbet kimliği ve bot anahtarı yanıtlara girmez.
-FRM-95 davetliler: `/me/telegram/{recipients,invites,sender-name}`; başkasının kayıt numarası 404. Davet bağlantısı yalnız oluşturma cevabındadır.
+FRM-95 davetliler: `/me/telegram/{recipients,invites,sender-name}`; başkasının kayıt numarası 404. Davet bağlantısı yalnız
+oluşturma, yenileme ve `invites/{id}/link` cevabındadır (`no-store`); listede yalnız `viewable` vardır (1230-A1).
 """
 import asyncio
 import secrets
@@ -96,6 +97,11 @@ class SenderName(BaseModel):
 
 class Invite(BaseModel):
     sender_name: str | None = None
+    label: str | None = None
+
+
+class InviteLabel(BaseModel):
+    label: str
 
 
 def _username() -> str:
@@ -109,7 +115,7 @@ def _username() -> str:
 
 @router.get("/me/telegram/recipients")
 async def list_recipients(principal: Principal = Depends(get_principal)):
-    return await asyncio.to_thread(guests.overview, _uid(principal))
+    return await asyncio.to_thread(guests.overview, _uid(principal), None, bot.token())
 
 
 @router.get("/me/telegram/sender-name")
@@ -125,25 +131,68 @@ async def put_sender_name(body: SenderName, principal: Principal = Depends(get_p
         raise HTTPException(status_code=422, detail=str(exc))
 
 
-def _make_invite(uid: str, name: str | None) -> dict:
-    username = _username()
-    code = guests.new_invite_code()
+def _with_url(info: dict, username: str) -> dict:
+    """Kod yalnız adresin içinde döner. `remaining`: istemcinin saatinden bağımsız kalan saniye."""
+    out = {k: v for k, v in info.items() if k != "code"}
+    return {**out, "remaining": max(0, info["expires_at"] - int(time.time())), "url": f"https://t.me/{username}?start={info['code']}"}
+
+
+def _guest_call(fn, *args, **kwargs):
     try:
-        info = guests.create_invite(uid, code, name=name)
+        return fn(*args, **kwargs)
     except guests.NotLinked:
         raise HTTPException(status_code=409, detail="telegram is not linked")
     except guests.LimitReached:
         raise HTTPException(status_code=409, detail="recipient limit reached")
+    except guests.NotShown:
+        raise HTTPException(status_code=409, detail="link cannot be shown")
     except guests.BadName as exc:
         raise HTTPException(status_code=422, detail=str(exc))
-    return {**info, "url": f"https://t.me/{username}?start={code}"}
+
+
+def _make_invite(uid: str, name: str | None, label: str | None) -> dict:
+    username = _username()
+    nonce = guests.new_nonce()
+    code = guests.derive_code(bot.token(), nonce)
+    info = _guest_call(guests.create_invite, uid, code, name=name, nonce=nonce, label=label)
+    return _with_url({**info, "code": code}, username)
+
+
+def _existing_invite(fn, uid: str, invite_id: int) -> dict:
+    username = _username()
+    info = _guest_call(fn, uid, invite_id, bot.token())
+    if info is None:
+        raise HTTPException(status_code=404, detail="invitation not found")
+    return _with_url(info, username)
 
 
 @router.post("/me/telegram/invites")
 async def create_invite(body: Invite, response: Response, principal: Principal = Depends(get_principal)):
-    result = await asyncio.to_thread(_make_invite, _uid(principal), body.sender_name)
+    result = await asyncio.to_thread(_make_invite, _uid(principal), body.sender_name, body.label)
     response.headers["Cache-Control"] = "no-store"
     return result
+
+
+@router.get("/me/telegram/invites/{invite_id}/link")
+async def show_invite(invite_id: int, response: Response, principal: Principal = Depends(get_principal)):
+    result = await asyncio.to_thread(_existing_invite, guests.open_link, _uid(principal), invite_id)
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.post("/me/telegram/invites/{invite_id}/renew")
+async def renew_invite(invite_id: int, response: Response, principal: Principal = Depends(get_principal)):
+    result = await asyncio.to_thread(_existing_invite, guests.renew_invite, _uid(principal), invite_id)
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.put("/me/telegram/invites/{invite_id}/label")
+async def label_invite(invite_id: int, body: InviteLabel, principal: Principal = Depends(get_principal)):
+    found, label = await asyncio.to_thread(_guest_call, guests.set_invite_label, _uid(principal), invite_id, body.label)
+    if not found:
+        raise HTTPException(status_code=404, detail="invitation not found")
+    return {"label": label}
 
 
 @router.delete("/me/telegram/invites/{invite_id}")

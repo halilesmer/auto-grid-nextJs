@@ -706,7 +706,7 @@ def test_a_version_5_file_is_upgraded_without_loss_and_a_broken_off_upgrade_runs
     due = tdb.due_messages(NOW + 1)
     assert [(d["payload"]["kind"], d["recipient_id"], d["guest"]) for d in due] == [("test", None, 0)]
     assert tdb.get_link(OWNER)["chat_id"] == OWNER_CHAT
-    assert tdb._read(lambda c: c.execute("PRAGMA user_version").fetchone()[0]) == db.SCHEMA_VERSION == 6
+    assert tdb._read(lambda c: c.execute("PRAGMA user_version").fetchone()[0]) == db.SCHEMA_VERSION == 7
     db._initialized.discard(str(alarm_file))
     assert len(tdb.due_messages(NOW + 1)) == 1
     invite()
@@ -801,3 +801,87 @@ def test_an_invited_person_gets_text_and_never_uses_the_picture_of_the_owner(bot
     # auch eine Gastzeile mit `entry` fragt nie nach dem Bild
     assert tb.TelegramBot._photo({"guest": 1, "user_id": OWNER, "payload": {"kind": "notice", "entry": 7}}, {"text": "x"}) is None
     assert asked == [7]
+
+
+# ---------------------------------------------------------------- 1230-A1: Link wieder zeigen, erneut einladen
+BOT_KEY = "123:bot-token"
+
+
+def shown_invite(label=None, now=NOW):
+    tg_guests.set_sender_name(OWNER, "Halil")
+    nonce = tg_guests.new_nonce()
+    code = tg_guests.derive_code(BOT_KEY, nonce)
+    return code, tg_guests.create_invite(OWNER, code, now, nonce=nonce, label=label)["id"]
+
+
+def test_the_file_alone_does_not_give_the_link(alarm_file):
+    link()
+    code, iid = shown_invite()
+    assert tg_guests.is_invite_code(code) and tdb.CODE_RE.fullmatch(code)
+    assert tg_guests.open_link(OWNER, iid, BOT_KEY, NOW)["code"] == code
+    tdb._read(lambda conn: conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone())
+    raw = alarm_file.read_bytes()
+    assert code.encode() not in raw and code[4:].encode() not in raw and BOT_KEY.encode() not in raw
+    with pytest.raises(tg_guests.NotShown):
+        tg_guests.open_link(OWNER, iid, "", NOW)
+
+
+def test_an_invitation_of_the_previous_version_can_only_be_renewed():
+    link()
+    old, info = invite()
+    assert tg_guests.overview(OWNER, NOW, BOT_KEY)["invites"][0]["viewable"] is False
+    with pytest.raises(tg_guests.NotShown):
+        tg_guests.open_link(OWNER, info["id"], BOT_KEY, NOW)
+    new = tg_guests.renew_invite(OWNER, info["id"], BOT_KEY, NOW + 5)
+    assert new["code"] != old and new["expires_at"] == NOW + 5 + DAY
+    assert tg_guests.accept_invite(old, ANNA, "Anna", "de", NOW + 6)[0] == "invalid"
+    assert tg_guests.accept_invite(new["code"], ANNA, "Anna", "de", NOW + 6)[0] == "joined"
+
+
+def test_an_expired_invitation_stays_seven_days_without_a_place_and_can_be_renewed():
+    link()
+    code, iid = shown_invite("Ayşe")
+    late = NOW + DAY
+    tg_guests.prune(late)
+    view = tg_guests.overview(OWNER, late, BOT_KEY)
+    assert view["invites"] == [] and view["used"] == 0
+    assert view["expired"] == [{"id": iid, "label": "Ayşe", "created_at": NOW, "expires_at": NOW + DAY}]
+    assert tg_guests.accept_invite(code, ANNA, "Anna", "de", late)[0] == "invalid"
+    assert tg_guests.open_link(OWNER, iid, BOT_KEY, late) is None
+    assert tg_guests.set_invite_label(OWNER, iid, "Ayşe K.", late) == (True, "Ayşe K.")
+    renewed = tg_guests.renew_invite(OWNER, iid, BOT_KEY, late)
+    view = tg_guests.overview(OWNER, late, BOT_KEY)
+    assert view["used"] == 1 and view["expired"] == [] and view["invites"][0]["label"] == "Ayşe K."
+    assert tg_guests.accept_invite(renewed["code"], ANNA, "Anna", "de", late)[0] == "joined"
+
+    _, second = shown_invite(now=NOW)
+    tg_guests.prune(NOW + 8 * DAY - 1)
+    assert [e["id"] for e in tg_guests.overview(OWNER, NOW + 8 * DAY - 1)["expired"]] == [second]
+    assert tg_guests.overview(OWNER, NOW + 8 * DAY)["expired"] == []  # auch vor dem Aufräumen
+    assert tg_guests.renew_invite(OWNER, second, BOT_KEY, NOW + 8 * DAY) is None
+    tg_guests.prune(NOW + 8 * DAY)
+    assert tdb._read(lambda c: c.execute("SELECT COUNT(*) FROM tg_invite").fetchone()[0]) == 0
+
+
+def test_a_full_list_blocks_renewing_an_expired_invitation_but_not_an_open_one():
+    link()
+    _, old = shown_invite()
+    late = NOW + DAY
+    ids = [shown_invite(now=late)[1] for _ in range(10)]
+    with pytest.raises(tg_guests.LimitReached):
+        tg_guests.renew_invite(OWNER, old, BOT_KEY, late)
+    assert tg_guests.renew_invite(OWNER, ids[0], BOT_KEY, late)["id"] == ids[0]
+    assert tg_guests.overview(OWNER, late)["used"] == 10
+
+
+def test_a_version_6_file_keeps_its_open_invitations(alarm_file):
+    conn = sqlite3.connect(alarm_file)
+    conn.execute("CREATE TABLE tg_invite (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE, "
+                 "created_at REAL NOT NULL, expires_at REAL NOT NULL)")
+    code = tg_guests.new_invite_code()
+    conn.execute("INSERT INTO tg_invite (user_id, code_hash, created_at, expires_at) VALUES ('admin', ?, ?, ?)", (tdb.hash_code(code), NOW, NOW + DAY))
+    conn.execute("PRAGMA user_version = 6")
+    conn.commit()
+    conn.close()
+    assert [(i["label"], i["viewable"]) for i in tg_guests.overview(OWNER, NOW, BOT_KEY)["invites"]] == [(None, False)]
+    assert tg_guests.accept_invite(code, ANNA, "Anna", "de", NOW)[0] == "joined"

@@ -8,7 +8,7 @@
 - `entered_orders` (1222-A6.2): işaretli emir; `data` boş = tarama onu girişten önce gördü, dolu = worker'ın gördüğü dolum (işlem kopyası).
 - `tg_*` (FRM-82, Faz 2): Telegram bağlantısı, bağlama kodu (yalnız hash), yoklama offset'i ve giden kuyruk. Mantığı `telegram_db.py`'dedir;
   tablolar burada durur, çünkü bildirim kuyruğa hafıza ve geçmişle AYNI işlemde yazılır (`extra` geri çağrısı): çökme bildirimi kaybettirmez.
-  FRM-95 (1229-A3): `tg_sender` (davetlinin gördüğü ad), `tg_invite` (yalnız kod özeti), `tg_recipient` (davetli kişiler; mantığı
+  FRM-95 (1229-A3): `tg_sender` (davetlinin gördüğü ad), `tg_invite` (kod özeti, `nonce` ve not; kodun kendisi hiç), `tg_recipient` (davetli kişiler; mantığı
   `telegram_guests.py`) ve `tg_outbox.recipient_id` / `guest`.
 Hafıza ile bildirimler aynı işlemde yazılır: yeniden başlatmada aynı bildirim ikinci kez çıkmaz.
 Hesap numarası (`account_id`) yalnız bu dosyada durur; loga, mesaja ve günlüğe yazılmaz.
@@ -21,7 +21,7 @@ from typing import Any
 
 from src.utils.paths import get_formation_alarm_db_path, safe_user_id
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 HISTORY_LIMIT = 100  # tarayıcıdaki HISTORY_LIMIT (alarmHistory.ts)
 
 _write_lock = threading.RLock()  # RLock: `_transaction` tutarken ilk `_connect` şemayı aynı kilitle kurar
@@ -105,7 +105,9 @@ CREATE TABLE IF NOT EXISTS tg_invite (
     user_id TEXT NOT NULL,
     code_hash TEXT NOT NULL UNIQUE,
     created_at REAL NOT NULL,
-    expires_at REAL NOT NULL
+    expires_at REAL NOT NULL,
+    nonce TEXT,
+    label TEXT
 );
 CREATE TABLE IF NOT EXISTS tg_recipient (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -148,6 +150,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE tg_outbox ADD COLUMN recipient_id INTEGER")
     if "guest" not in outbox:
         conn.execute("ALTER TABLE tg_outbox ADD COLUMN guest INTEGER NOT NULL DEFAULT 0")
+    # Sürüm 7 (1230-A1): `nonce` boş = eski davet, bağlantısı yeniden gösterilemez
+    invite = {r[1] for r in conn.execute("PRAGMA table_info(tg_invite)")}
+    for column in ("nonce", "label"):
+        if column not in invite:
+            conn.execute(f"ALTER TABLE tg_invite ADD COLUMN {column} TEXT")
 
 
 def _connect() -> sqlite3.Connection:

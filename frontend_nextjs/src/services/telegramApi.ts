@@ -48,6 +48,10 @@ export interface GuestPerson {
 
 export interface GuestInvite {
   id: number;
+  /** Notiz des Benutzers („Kimin için?“); fehlt bei einem älteren Worker */
+  label?: string | null;
+  /** Der Worker kann den Link wieder zeigen (1230-A1); sonst hilft nur „Tekrar davet et“ */
+  viewable?: boolean;
   created_at: number;
   expires_at: number;
 }
@@ -59,19 +63,32 @@ export interface Guests {
   used: number;
   persons: GuestPerson[];
   invites: GuestInvite[];
+  /** Abgelaufen in den letzten 7 Tagen, ohne Platz. Fehlt bei einem Worker, der Links nicht wieder zeigen kann (1230-A1). */
+  expired?: GuestInvite[];
 }
 
-/** Die Adresse steht nur in dieser Antwort: der Worker hält nur ihren Hash */
+/** Die Adresse steht nur in den Antworten auf Anlegen, Ansehen und Erneuern: der Worker hält nur ihren Hash und rechnet sie neu aus */
 export interface NewInvite extends GuestInvite {
   url: string;
+  /** Restzeit in Sekunden nach der Uhr des Workers */
+  remaining?: number;
 }
 
 export const telegramApi = {
   async guests(): Promise<Guests> {
     return (await axiosInstance.get<Guests>('/me/telegram/recipients')).data;
   },
-  async invite(senderName?: string): Promise<NewInvite> {
-    return (await axiosInstance.post<NewInvite>('/me/telegram/invites', senderName === undefined ? {} : { sender_name: senderName })).data;
+  async invite(senderName?: string, label?: string): Promise<NewInvite> {
+    return (await axiosInstance.post<NewInvite>('/me/telegram/invites', { ...(senderName !== undefined && { sender_name: senderName }), ...(label && { label }) })).data;
+  },
+  async inviteLink(id: number): Promise<NewInvite> {
+    return (await axiosInstance.get<NewInvite>(`/me/telegram/invites/${id}/link`)).data;
+  },
+  async renewInvite(id: number): Promise<NewInvite> {
+    return (await axiosInstance.post<NewInvite>(`/me/telegram/invites/${id}/renew`)).data;
+  },
+  async setInviteLabel(id: number, label: string): Promise<string | null> {
+    return (await axiosInstance.put<{ label: string | null }>(`/me/telegram/invites/${id}/label`, { label })).data.label;
   },
   async cancelInvite(id: number): Promise<void> {
     await axiosInstance.delete(`/me/telegram/invites/${id}`);

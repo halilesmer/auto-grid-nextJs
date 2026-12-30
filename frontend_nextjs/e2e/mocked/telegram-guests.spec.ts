@@ -66,7 +66,7 @@ test.describe('FRM-96 Telegram: eingeladene Empfänger', () => {
     expect(worker.callsTo('GET', '/api/me/telegram/recipients')).toHaveLength(asked);
   });
 
-  test('„Kapat“ verwirft die Adresse; die Einladung bleibt als wartende Zeile und lässt sich abbrechen; nach Neuladen ebenso', TAG, async ({ page, worker, dashboard }) => {
+  test('„Kapat“ schließt das Feld; die Einladung bleibt als wartende Zeile und lässt sich abbrechen; nach Neuladen ebenso', TAG, async ({ page, worker, dashboard }) => {
     linked(worker);
     worker.telegram.senderName = 'Örnek Ad';
     await dashboard.open(DEMO_ID);
@@ -85,7 +85,7 @@ test.describe('FRM-96 Telegram: eingeladene Empfänger', () => {
     expect(worker.telegram.invites).toHaveLength(0);
   });
 
-  test('Abgelaufene Einladung: QR blass, „Yeni davet“ macht eine neue', TAG, async ({ page, worker, dashboard }) => {
+  test('Abgelaufene Einladung: QR blass, „Tekrar davet et“ erneuert sie ohne Rückfrage', TAG, async ({ page, worker, dashboard }) => {
     linked(worker);
     worker.telegram.senderName = 'Örnek Ad';
     worker.telegram.inviteTtlSec = 3;
@@ -98,7 +98,8 @@ test.describe('FRM-96 Telegram: eingeladene Empfänger', () => {
     await expect(page.getByTestId('telegram-invite-copy')).toBeDisabled();
     worker.telegram.inviteTtlSec = 86400;
     await page.getByTestId('telegram-invite-new').click();
-    await expect(page.getByTestId('telegram-invite-url')).toContainText('inv-ornek-2');
+    await expect(page.getByTestId('telegram-invite-url')).toContainText('inv-ornek-1-1');
+    await expect(page.getByRole('dialog').filter({ hasText: msg('sdlg.tg.g.again.title') })).toHaveCount(0);
     await expect(page.getByTestId('telegram-invite')).not.toHaveAttribute('data-expired', 'true');
     await page.getByTestId('telegram-invite-cancel').click();
     await expect(page.getByTestId('telegram-guests-empty')).toBeVisible();
@@ -253,5 +254,134 @@ test.describe('FRM-96 Telegram: eingeladene Empfänger', () => {
     await page.getByTestId('telegram-guest-delete-2').dblclick();
     await expect(page.getByTestId('telegram-guest-2')).toHaveCount(0);
     expect(worker.callsTo('DELETE', '/api/me/telegram/recipients/2')).toHaveLength(1);
+  });
+
+  test('„Daveti gör“ zeigt nach Schließen und Neuladen denselben Link und QR-Code; die Notiz steht in der Zeile (1230-A1)', TAG, async ({ page, worker, dashboard }) => {
+    linked(worker);
+    worker.telegram.senderName = 'Örnek Ad';
+    await dashboard.open(DEMO_ID);
+    await openTab(page);
+    await page.getByTestId('telegram-invite-open').click();
+    await expect(page.getByTestId('telegram-invite-url')).toHaveText('t.me/ornek_bot?start=inv-ornek-1');
+    const qr = await page.getByTestId('telegram-qr').locator('path').getAttribute('d');
+    await page.getByTestId('telegram-invite-label').fill(' Ayşe ');
+    await page.getByTestId('telegram-invite-label').press('Enter');
+    await expect.poll(() => worker.telegram.invites[0].label).toBe('Ayşe');
+    await page.getByTestId('telegram-invite-close').click();
+    await expect(page.getByTestId('telegram-pending-1')).toContainText(msg('sdlg.tg.g.pending.for', { name: 'Ayşe' }));
+    await page.reload();
+    await openTab(page);
+    const row = page.getByTestId('telegram-pending-1');
+    await expect(row.getByTestId('telegram-pending-cancel-1')).toHaveText(msg('sdlg.tg.g.cancel'));
+    await page.getByTestId('telegram-pending-view-1').hover();
+    await expect(page.getByRole('tooltip')).toContainText(msg('sdlg.tg.g.view.hint'));
+    await page.getByTestId('telegram-pending-view-1').click();
+    await expect(page.getByTestId('telegram-invite-url')).toHaveText('t.me/ornek_bot?start=inv-ornek-1');
+    expect(await page.getByTestId('telegram-qr').locator('path').getAttribute('d')).toBe(qr);
+    await expect(page.getByTestId('telegram-invite-label')).toHaveValue('Ayşe');
+    expect(posts(worker, '/api/me/telegram/invites')).toHaveLength(1);
+    expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href]))).not.toContain('inv-ornek');
+    worker.acceptInvite('Ayşe K.');
+    await expect(page.getByTestId('telegram-guests-list')).toContainText('Ayşe K.', { timeout: 15_000 });
+  });
+
+  test('„Tekrar davet et“ fragt nach und ersetzt den Link in derselben Zeile; ein anderes Gerät ersetzt den gezeigten Link (1230-A1)', TAG, async ({ page, worker, dashboard }) => {
+    linked(worker);
+    worker.telegram.senderName = 'Örnek Ad';
+    const now = Math.floor(Date.now() / 1000);
+    worker.telegram.invites = [{ id: 5, created_at: now - 80000, expires_at: now + 6400 }];
+    worker.telegram.seq = 9;
+    await dashboard.open(DEMO_ID);
+    await openTab(page);
+    const confirm = page.getByRole('dialog').filter({ hasText: msg('sdlg.tg.g.again.title') });
+    await page.getByTestId('telegram-pending-again-5').click();
+    await expect(confirm).toContainText(msg('sdlg.tg.g.again.text'));
+    await confirm.getByRole('button', { name: msg('common.cancel') }).click();
+    expect(posts(worker, '/api/me/telegram/invites/5/renew')).toHaveLength(0);
+    await page.getByTestId('telegram-pending-again-5').click();
+    await confirm.getByRole('button', { name: msg('sdlg.tg.g.again') }).dblclick();
+    await expect(page.getByTestId('telegram-invite-url')).toHaveText('t.me/ornek_bot?start=inv-ornek-5-1');
+    expect(posts(worker, '/api/me/telegram/invites/5/renew')).toHaveLength(1);
+    await expect(page.getByTestId('telegram-invite-countdown')).toContainText(msg('sdlg.tg.g.time.hm', { h: 24, m: 0 }));
+    await expect(confirm).toHaveCount(0);
+    expect(worker.telegram.invites).toHaveLength(1);
+    // anderes Gerät
+    Object.assign(worker.telegram.invites[0], { created_at: worker.telegram.invites[0].created_at + 60, expires_at: worker.telegram.invites[0].expires_at + 60, rev: 2 });
+    await expect(page.getByTestId('telegram-invite-url')).toHaveText('t.me/ornek_bot?start=inv-ornek-5-2', { timeout: 15_000 });
+    await page.getByTestId('telegram-invite-renew').click();
+    await confirm.getByRole('button', { name: msg('sdlg.tg.g.again') }).click();
+    await expect(page.getByTestId('telegram-invite-url')).toHaveText('t.me/ornek_bot?start=inv-ornek-5-3');
+  });
+
+  test('Abgelaufene Einladung bleibt ohne Platz in der Liste; Ausgetretene und Nicht-Erreichbare lassen sich erneut einladen (1230-A1)', TAG, async ({ page, worker, dashboard }) => {
+    linked(worker);
+    worker.telegram.senderName = 'Örnek Ad';
+    const now = Math.floor(Date.now() / 1000);
+    worker.telegram.persons = [person(1, 'Elif', 'left'), person(2, 'Deniz A.', 'unreachable'), person(3, 'Cem', 'active')];
+    worker.telegram.invites = [
+      { id: 5, created_at: now - 90000, expires_at: now - 3600, label: 'Ayşe' },
+      { id: 6, created_at: now - 90000, expires_at: now - 3600 },
+    ];
+    worker.telegram.seq = 20;
+    await dashboard.open(DEMO_ID);
+    await openTab(page);
+    await expect(page.getByTestId('telegram-expired-5')).toContainText(msg('sdlg.tg.g.expired.state'));
+    await expect(page.getByTestId('telegram-guests-count')).toHaveText(msg('sdlg.tg.g.count', { used: 2, limit: 10 }));
+    await expect(page.getByTestId('telegram-guest-again-3')).toHaveCount(0);
+    await page.getByTestId('telegram-expired-delete-6').click();
+    await expect(page.getByTestId('telegram-expired-6')).toHaveCount(0);
+    await page.getByTestId('telegram-expired-again-5').click();
+    await expect(page.getByTestId('telegram-invite-url')).toHaveText('t.me/ornek_bot?start=inv-ornek-5-1');
+    await expect(page.getByTestId('telegram-invite-label')).toHaveValue('Ayşe');
+    await page.getByTestId('telegram-invite-close').click();
+    await expect(page.getByTestId('telegram-pending-5')).toBeVisible();
+    await page.getByTestId('telegram-guest-again-1').click();
+    await expect(page.getByTestId('telegram-invite-label')).toHaveValue('Elif');
+    await page.getByTestId('telegram-invite-close').click();
+    await expect(page.getByTestId('telegram-guest-again-2')).toBeEnabled();
+    worker.telegram.limit = 4;
+    await expect(page.getByTestId('telegram-guest-again-2')).toBeDisabled({ timeout: 15_000 });
+    await expect(page.getByTestId('telegram-pending-again-5')).toBeEnabled();
+  });
+
+  test('Einladung der Vorgängerversion: nur „Tekrar davet et“; älterer Worker und fehlende eigene Verbindung: keine neuen Knöpfe (1230-A1)', TAG, async ({ page, worker, dashboard }) => {
+    linked(worker);
+    worker.telegram.senderName = 'Örnek Ad';
+    const now = Math.floor(Date.now() / 1000);
+    worker.telegram.invites = [{ id: 5, created_at: now, expires_at: now + 86400, viewable: false }];
+    await dashboard.open(DEMO_ID);
+    await openTab(page);
+    await expect(page.getByTestId('telegram-pending-again-5')).toBeVisible();
+    await expect(page.getByTestId('telegram-pending-view-5')).toHaveCount(0);
+    worker.telegram.inviteAgain = false;
+    await expect(page.getByTestId('telegram-pending-again-5')).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByTestId('telegram-pending-cancel-5')).toBeVisible();
+    await page.getByTestId('telegram-invite-open').click();
+    await expect(page.getByTestId('telegram-invite-url')).toBeVisible();
+    await expect(page.getByTestId('telegram-invite-label')).toHaveCount(0);
+    await expect(page.getByTestId('telegram-invite-renew')).toHaveCount(0);
+    worker.telegram.inviteAgain = true;
+    worker.telegram.linked = false;
+    await page.reload();
+    await openTab(page);
+    await expect(page.getByTestId('telegram-pending-5')).toBeVisible();
+    await expect(page.getByTestId('telegram-pending-again-5')).toHaveCount(0);
+  });
+
+  test('Ist die Einladung beim Ansehen schon angenommen, meldet die Seite es und liest die Liste neu (1230-A1)', TAG, async ({ page, worker, dashboard }) => {
+    linked(worker);
+    worker.telegram.senderName = 'Örnek Ad';
+    const now = Math.floor(Date.now() / 1000);
+    worker.telegram.invites = [{ id: 5, created_at: now, expires_at: now + 86400 }];
+    worker.telegram.seq = 9;
+    await dashboard.open(DEMO_ID);
+    await openTab(page);
+    await expect(page.getByTestId('telegram-pending-view-5')).toBeVisible();
+    worker.overrides.set('GET /api/me/telegram/invites/5/link', { status: 404, body: { detail: 'invitation not found' } });
+    worker.acceptInvite('Ayşe K.');
+    await page.getByTestId('telegram-pending-view-5').click();
+    await expect(page.getByText(msg('sdlg.tg.g.error.gone'))).toBeVisible();
+    await expect(page.getByTestId('telegram-guests-list')).toContainText('Ayşe K.');
+    await expect(page.getByTestId('telegram-invite')).toHaveCount(0);
   });
 });

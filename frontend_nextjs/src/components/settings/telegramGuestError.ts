@@ -16,6 +16,7 @@ export function guestError(err: unknown, fallback: MessageKey): number | null {
   else if (status === 503) text = t('sdlg.tg.g.error.bot');
   else if (status === 409 && detail === 'telegram is not linked') text = t('sdlg.tg.g.locked');
   else if (status === 409 && detail === 'recipient limit reached') text = t('sdlg.tg.g.error.limit');
+  else if (status === 409 && detail === 'link cannot be shown') text = t('sdlg.tg.g.error.show');
   else if (status === 409) text = t('sdlg.tg.g.error.state');
   else if (status !== null) text = `${t(fallback)} ${t('error.http', { status })}`;
   toast.error(text);

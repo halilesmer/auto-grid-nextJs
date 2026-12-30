@@ -42,6 +42,8 @@ All routes are below `/api/me/telegram`. The key selects the user. An id of a di
 - A sender name has 1 to 40 characters. Control characters are removed.
 - `GET /api/me/telegram` did not change.
 
+Later change (1230-A1): the link can be shown again, and the answers have more fields. See `2026-12-30-telegram-invite-view-again-1230-a1.md`.
+
 ## Choices made in this step
 
 - Decision 1229-A3.13.8 (coordinator, 2026-12-30): an invited person gets text only in this step. The formation picture (1229-A2) goes only to the user. A queue row of an invited person never asks for the picture, so it cannot use or delay the picture of the user.

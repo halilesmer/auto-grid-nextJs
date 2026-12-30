@@ -11,11 +11,15 @@ import { cn } from '@/lib/utils';
 import { TelegramQr } from './TelegramQr';
 
 export const SENDER_NAME_MAX = 40;
+export const INVITE_LABEL_MAX = 40;
 
 /** Offene Einladung dieser Sitzung. Die Adresse lebt nur hier im Speicher der Komponente, nie in Store, Speicher des Browsers oder Protokoll. */
 export interface OpenInvite {
   id: number;
   url: string;
+  label: string;
+  /** Ändert sich beim Erneuern: daran erkennt die Seite, dass ein anderes Gerät den Link ersetzt hat */
+  createdAt: number;
   ttlSec: number;
   deadlineMs: number;
   /** Stand der Abfragen beim Anlegen: erst eine später gestartete Antwort kennt die Einladung */
@@ -99,14 +103,18 @@ interface PanelProps {
   remainingSec: number;
   senderName: string;
   busy: boolean;
+  /** Der Worker kennt Notiz, Ansehen und Erneuern (1230-A1) */
+  extended: boolean;
   onRename: (name: string) => Promise<boolean>;
-  onNew: () => void;
+  onLabel: (label: string) => Promise<boolean>;
+  /** „Tekrar davet et“: abgelaufen sofort, offen erst nach Rückfrage */
+  onRenew: () => void;
   onClose: () => void;
   onCancel: () => void;
 }
 
 /** Offene Einladung: Name, Adresse, QR, Restzeit (FRM-96, Entwurf 1229-A3) */
-export function InvitePanel({ invite, remainingSec, senderName, busy, onRename, onNew, onClose, onCancel }: PanelProps) {
+export function InvitePanel({ invite, remainingSec, senderName, busy, extended, onRename, onLabel, onRenew, onClose, onCancel }: PanelProps) {
   const t = useT();
   const time = useInviteTime();
   const [draft, setDraft] = useState(senderName);
@@ -114,6 +122,8 @@ export function InvitePanel({ invite, remainingSec, senderName, busy, onRename, 
   const [invalid, setInvalid] = useState(false);
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [label, setLabel] = useState(invite.label);
+  const [savedLabel, setSavedLabel] = useState(invite.label);
   const expired = remainingSec <= 0;
   if (seen !== senderName) {
     setSeen(senderName);
@@ -132,6 +142,12 @@ export function InvitePanel({ invite, remainingSec, senderName, busy, onRename, 
     setSaved(false);
     if (await onRename(name)) setSaved(true);
     else setDraft(senderName);
+  };
+  const commitLabel = async () => {
+    const next = label.trim();
+    if (next === savedLabel) return;
+    if (await onLabel(next)) setSavedLabel(next);
+    else setLabel(savedLabel);
   };
   const copy = async () => {
     try {
@@ -165,6 +181,32 @@ export function InvitePanel({ invite, remainingSec, senderName, busy, onRename, 
         />
         {saved && <p className="mt-1 text-xs text-success" role="status" data-testid="telegram-guest-name-saved">{t('sdlg.tg.g.name.saved')}</p>}
       </div>
+      {extended && (
+        <div
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape' || label === savedLabel) return;
+            claimEscape(e);
+            setLabel(savedLabel);
+          }}
+        >
+          <InputField label={t('sdlg.tg.g.for')} hint={t('sdlg.tg.g.for.hint')} className="max-w-sm">
+            <input
+              type="text"
+              value={label}
+              maxLength={INVITE_LABEL_MAX}
+              data-testid="telegram-invite-label"
+              onChange={(e) => setLabel(e.target.value)}
+              onBlur={() => void commitLabel()}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                void commitLabel();
+              }}
+              className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </InputField>
+        </div>
+      )}
       <div className="flex flex-wrap items-start gap-5">
         <div className={cn('flex min-w-48 flex-1 flex-col items-start gap-2.5 transition-opacity', expired && 'opacity-40')}>
           <Tooltip content={t('sdlg.tg.g.link.hint')} className="w-full">
@@ -191,13 +233,17 @@ export function InvitePanel({ invite, remainingSec, senderName, busy, onRename, 
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        {expired ? (
-          <Button variant="primary" onClick={onNew} loading={busy} hint={t('sdlg.tg.g.new.hint')} data-testid="telegram-invite-new">
-            {t('sdlg.tg.g.new')}
+        {expired && (
+          <Button variant="primary" onClick={onRenew} loading={busy} hint={t('sdlg.tg.g.again.expired.hint')} data-testid="telegram-invite-new">
+            {t('sdlg.tg.g.again')}
           </Button>
-        ) : (
-          <Button onClick={onClose} hint={t('sdlg.tg.g.close.hint')} data-testid="telegram-invite-close">
-            {t('common.close')}
+        )}
+        <Button onClick={onClose} hint={t('sdlg.tg.g.close.hint')} data-testid="telegram-invite-close">
+          {t('common.close')}
+        </Button>
+        {!expired && extended && (
+          <Button onClick={onRenew} disabled={busy} hint={t('sdlg.tg.g.again.hint')} data-testid="telegram-invite-renew">
+            {t('sdlg.tg.g.again')}
           </Button>
         )}
         <Button variant="ghost" onClick={onCancel} disabled={busy} hint={t('sdlg.tg.g.cancel.hint')} data-testid="telegram-invite-cancel">
