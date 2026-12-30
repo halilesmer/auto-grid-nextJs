@@ -745,7 +745,7 @@
     "e2e": {
       "datum": "2026-12-29",
       "status": "passed",
-      "tests": 19
+      "tests": 24
     },
     "unit": {
       "datum": "2026-12-13",
@@ -1674,7 +1674,7 @@
     "e2e": {
       "datum": "2026-12-29",
       "status": "passed",
-      "tests": 25
+      "tests": 29
     }
   },
   "FRM-78": {
@@ -1701,7 +1701,24 @@
       "tests": 8
     }
   },
+  "FRM-81": {
+    "unit": {
+      "datum": "2026-12-30",
+      "status": "passed",
+      "tests": 2
+    }
+  },
   "FRM-82": {
+    "api": {
+      "datum": "2026-12-30",
+      "status": "passed",
+      "tests": 7
+    },
+    "e2e": {
+      "datum": "2026-12-30",
+      "status": "passed",
+      "tests": 10
+    },
     "unit": {
       "datum": "2026-12-29",
       "status": "passed",
@@ -1713,6 +1730,11 @@
       "datum": "2026-12-20",
       "status": "passed",
       "tests": 8
+    },
+    "unit": {
+      "datum": "2026-12-30",
+      "status": "passed",
+      "tests": 5
     }
   },
   "FRM-84": {
@@ -1722,11 +1744,28 @@
       "tests": 18
     }
   },
+  "FRM-85": {
+    "e2e": {
+      "datum": "2026-12-30",
+      "status": "passed",
+      "tests": 15
+    },
+    "unit": {
+      "datum": "2026-12-30",
+      "status": "passed",
+      "tests": 6
+    }
+  },
   "FRM-86": {
     "e2e": {
-      "datum": "2026-12-22",
+      "datum": "2026-12-30",
       "status": "passed",
-      "tests": 17
+      "tests": 22
+    },
+    "unit": {
+      "datum": "2026-12-30",
+      "status": "passed",
+      "tests": 60
     }
   },
   "FRM-87": {
@@ -1734,6 +1773,20 @@
       "datum": "2026-12-23",
       "status": "passed",
       "tests": 9
+    }
+  },
+  "FRM-89": {
+    "unit": {
+      "datum": "2026-12-30",
+      "status": "passed",
+      "tests": 3
+    }
+  },
+  "FRM-90": {
+    "unit": {
+      "datum": "2026-12-30",
+      "status": "passed",
+      "tests": 1
     }
   },
   "FRM-91": {

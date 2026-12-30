@@ -29,6 +29,7 @@ import { scanFormations, type ScanFormation } from '../../src/lib/formation/scan
 import { enteredTrade, pointsKey, tradeKey } from '../../src/lib/formation/shownTrade';
 import type { FormationBar } from '../../src/lib/formation/types';
 import { D1, H4, barsOf, mirror, patched, plain, zig, type Row } from '../fixtures/formation-rows';
+import { dailyOf } from '../fixtures/formation-cypher';
 import { CHART_TREND_HL2, FIXTURE_TREND, named, trendOf } from '../fixtures/formation-trend';
 import { XAUUSD_M15_0925_1008 } from '../fixtures/formation-ghost-xau-rows';
 import { EURUSD_H1_0817_0831, EURUSD_H4_0720_0914, type VanishRow } from '../fixtures/formation-vanish-rows';
@@ -344,17 +345,6 @@ test.describe('Formationsverlauf: Aufzeichnung (1202-A3)', () => {
  * Cypher. Alle 110 Fixtures wurden gesucht, mit Fixture-Trend und mit `DEFAULT_TREND_SETTINGS`; ohne D1 ist CYP-02 nicht messbar, also nie gültig.
  * Das D1 hier ist aus den echten H4-Kerzen des Fixtures zu UTC-Tagen zusammengesetzt (der letzte, unvollständige Tag entfällt); es gibt keine echte D1-Reihe zu diesem Zeitraum.
  */
-const dailyOf = (bars: readonly FormationBar[]): FormationBar[] => {
-  const out: FormationBar[] = [];
-  for (const b of bars) {
-    const day = Math.floor(b.time / 86400) * 86400;
-    const last = out[out.length - 1];
-    if (last && last.time === day) Object.assign(last, { high: Math.max(last.high, b.high), low: Math.min(last.low, b.low), close: b.close });
-    else out.push({ time: day, open: b.open, high: b.high, low: b.low, close: b.close });
-  }
-  return out.slice(0, -1);
-};
-
 test.describe('Formationsverlauf: Cypher auf echten Kerzen (1202-A3)', () => {
   history('cyp-buy-h4-01: Handelsbuch → historyTrades → toRecord liefert den gültigen, beendeten Kauf-Cypher mit den erwarteten Feldern', () => {
     const path = 'e2e/fixtures/formation/cyp-buy-h4-01.json';

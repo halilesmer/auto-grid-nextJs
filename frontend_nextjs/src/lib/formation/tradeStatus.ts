@@ -61,6 +61,11 @@ export interface TradeStatus {
    * die Seite braucht die Eingaben aber für „İşleme girdim“ (FRM-77: Kopie des Handels beim Worker, später `recheck`).
    */
   run?: TradeRun;
+  /**
+   * Nach der Einstiegskerze fehlen Kerzen: dieser Stand rechnet über die Lücke und taugt nicht als gespeicherter Ausgang (1227-A3.40). Wie `run` nur von der Suche gesetzt
+   * (`scanRun.ts`); fehlt, wenn nichts fehlt.
+   */
+  gapAfterEntry?: true;
 }
 
 /** Stop-Ausnahme als Daten (1203-P1.7): `kind` nennt die mit `defineStopException` gebundene Regel, `params` ihre Zahlen; so rechnet `recheck` sie nach */

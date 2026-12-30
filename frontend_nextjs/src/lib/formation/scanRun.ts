@@ -29,11 +29,14 @@ export function runScan(request: ScanRequest): ScanResponse {
   try {
     const context = new FormationContext(request.symbol, request.input, { trend: request.trend, entryRule: request.entryRule, rules: request.rules });
     const hits = scanFormations(context, request.at);
-    // FRM-77: die Zuordnung Stand → Eingaben überlebt das Kopieren aus dem Web Worker nicht; sie reist als Feld des Stands mit
+    // FRM-77: die Zuordnung Stand → Eingaben überlebt das Kopieren aus dem Web Worker nicht; sie reist als Feld des Stands mit.
+    // 1227-A3.40: ebenso, ob nach dem Einstieg Kerzen fehlen (der Stand rechnet darüber hinweg)
     for (const hit of hits) {
       const status = hit.candidate.trade?.status;
       const run = status && runOf(status);
       if (status && run) status.run = run;
+      const entry = status?.entryTime;
+      if (status && entry !== undefined && context.series(hit.tf)?.missing.some((m) => m.to > entry && m.from < request.at)) status.gapAfterEntry = true;
     }
     const atr: ScanAtr = {};
     for (const tf of context.timeframes()) {

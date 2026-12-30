@@ -366,7 +366,7 @@ frm85('Die Telegram-Meldung eines Stops nennt den Stop, der auslöste', () => {
   Object.assign(wick.candidate.trade!, { emergencyStop: 1.08 });
   Object.assign(wick.candidate.trade!.status!, { stopBy: 'wick' });
   expect(noticeTrade(wick)?.stop).toBe(1.08);
-  expect(noticeTrade(traded('open'))).toEqual({ entry: 1.1, stop: 1.09, target: 1.12 });
+  expect(noticeTrade(traded('open'))).toEqual({ entry: 1.1, stop: 1.09, stopState: 'onClose', target: 1.12 });
 });
 
 /* ——— „İşlemdekiler“ (FRM-86, 1222-A2): TP1, TP2 und Stop eigener Handel ——— */

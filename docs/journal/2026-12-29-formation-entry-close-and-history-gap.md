@@ -54,6 +54,7 @@ Repair findings 17, 40 and 47 of the software audit (`2026-12-27-software-audit-
 
 ## Open points
 - The pause until the next M15 candle also applies when the worker only loads the missing candles (`syncing`). The next try can be up to 15 minutes later, although the candles come in some seconds. This follows the decision of the coordinator.
+- The next three points are continued in `2026-12-29-entered-trades-candle-gap.md`.
 - Records that already have a wrong result stay. The next scan of the range replaces a record only when the rule version of its formation is higher.
 - The live path of entered trades and their alarms (`enteredAlarm.ts`, `useEnteredTradesSync.ts`, `enteredTrade.ts` with `recheckLive`) does not look at missing candles. It has the same pattern as finding 40.
 - The trade selection of the search (`tradeSelect.ts`) also calculates the state of earlier trades across a gap. It decides which trade is shown, not what is written.

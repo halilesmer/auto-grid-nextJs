@@ -148,12 +148,12 @@ function enteredCheck(job: Job) {
   const now = need(Number.isFinite(job.serverNow), 'serverNow', job.serverNow as number);
   const pages = need(Array.isArray(job.pages), 'pages', job.pages as RatesPage[]);
   const items = need(Array.isArray(job.items), 'items', job.items as { mark: EnteredMark; seen: EnteredSeen | null; rule: AlarmRule }[]);
-  const { bars } = mergePages(pages, TIMEFRAME_SEC[tf]);
+  const { bars, missing } = mergePages(pages, TIMEFRAME_SEC[tf]);
   return {
     bars: bars.length,
     settled: settled(tf, bars, now),
     results: items.map(({ mark, seen, rule }) => {
-      const result = checkEntered(mark, bars, now, seen, rule);
+      const result = checkEntered(mark, bars, now, seen, rule, missing);
       return result && { key: mark.key, ...result };
     }),
   };
