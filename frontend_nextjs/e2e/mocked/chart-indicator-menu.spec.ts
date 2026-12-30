@@ -5,6 +5,7 @@
 import type { Page } from '@playwright/test';
 import { DEMO_ID, test, expect } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
+import { chartReady } from '../fixtures/chart-ready';
 
 const CHART_URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
 const STORE_KEY = 'chartfo-chart-workspaces-v1';
@@ -31,6 +32,7 @@ async function openChart(page: Page) {
   await page.goto(CHART_URL);
   await expect(page.getByTestId('oscillator-controls')).toBeVisible();
   await expect.poll(async () => (await page.locator('[data-indicator-value="RSI"]').innerText()).length).toBeGreaterThan(0);
+  await chartReady(page);
 }
 
 /** Sucht die RSI-Linie unter der Maus (Treffer meldet das Fadenkreuz; ANA-22 macht es genauso) und gibt den Punkt zurück */
@@ -64,6 +66,7 @@ async function setMenuMode(page: Page, mode: string) {
   await page.reload();
   await expect(page.getByTestId('oscillator-controls')).toBeVisible();
   await expect.poll(async () => (await page.locator('[data-indicator-value="RSI"]').innerText()).length).toBeGreaterThan(0);
+  await chartReady(page);
 }
 
 test('Rechtsklick auf die RSI-Linie öffnet das Menü; Farbe, Dicke und Typ wirken im Chart und bleiben nach dem Neuladen', { tag: '@ANA-24' }, async ({ page, worker }) => {

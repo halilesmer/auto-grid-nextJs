@@ -10,7 +10,7 @@ import { parseFixture } from '../../src/lib/formation/fixture';
 import { groupZones, makeZone } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
 import { noPriceClock } from '../fixtures/no-price-clock';
-import { chartReady } from '../fixtures/chart-ready';
+import { chartInteractive, chartReady } from '../fixtures/chart-ready';
 import { named, seedFixtureTrend, trendOf } from '../fixtures/formation-trend';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
 
@@ -30,6 +30,7 @@ async function openPage(page: Page, worker: MockWorker, c: { fixture: typeof fix
   await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&form=${form}&tf=H4`);
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
   await expect(page.getByTestId('formation-d-arrow')).toBeVisible();
+  await chartInteractive(page);
 }
 
 /**
@@ -47,6 +48,7 @@ async function reloadWithStorage(page: Page) {
   await page.reload();
   await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/);
   await expect(page.getByTestId('formation-d-arrow')).toBeVisible();
+  await chartInteractive(page);
 }
 
 /** Klickpunkt auf einer Treffer-Linie, an dem sie obenauf liegt */
