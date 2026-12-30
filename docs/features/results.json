@@ -1727,9 +1727,9 @@
       "tests": 10
     },
     "unit": {
-      "datum": "2026-12-29",
+      "datum": "2026-12-30",
       "status": "passed",
-      "tests": 2
+      "tests": 71
     }
   },
   "FRM-83": {
@@ -1760,7 +1760,7 @@
     "unit": {
       "datum": "2026-12-30",
       "status": "passed",
-      "tests": 6
+      "tests": 4
     }
   },
   "FRM-86": {
@@ -1810,9 +1810,9 @@
       "tests": 3
     },
     "unit": {
-      "datum": "2026-12-29",
-      "status": "passed",
-      "tests": 26
+      "datum": "2026-12-30",
+      "status": "failed",
+      "tests": 27
     }
   },
   "FRM-93": {
@@ -1824,9 +1824,9 @@
   },
   "FRM-94": {
     "unit": {
-      "datum": "2026-12-29",
+      "datum": "2026-12-30",
       "status": "passed",
-      "tests": 15
+      "tests": 2
     }
   },
   "LOG-01": {
