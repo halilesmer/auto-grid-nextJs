@@ -48,17 +48,18 @@ Repair finding 48 of `2026-12-27-software-audit-two-passes.md` and four open poi
 | The backtest twin has no waiting zone | The run always has the symbol data of the broker |
 
 ## Contract change
-Two tests held the old rule (capital letters). The coordinator approved the change of one line in each test.
+Three tests held the old rule (capital letters). The coordinator session approved the change of one line in each test, with the authority that Halil gave to it.
 
 | Test | Before | Now |
 |---|---|---|
 | `test_eng_config_levels.py` `test_ohne_sync_gelten_eigene_sell_werte_und_magic_je_zone` | `extract_zone_config` gives `USOUSD` for `usousd` | gives `usousd` |
 | `test_metrics_logs_safety.py` `test_stream_symbol_auch_aus_settings_ohne_motorname` | `first_zone_symbol` gives `USOUSD` for `usousd` | gives `usousd` |
+| `formation-page.spec.ts` FRM-25 `Fokus und Verlassen starten bei Brokernamen in Kleinschreibung keine neue Suche` | the product field shows `EURUSDM` for the broker name `EURUSDm` | shows `EURUSDm` |
 
-These functions do not ask MT5. The bot and the stream resolve the name before they use it.
+The two worker functions do not ask MT5. The bot and the stream resolve the name before they use it.
 
 ## Precheck
-The correction for a waiting zone that the user stopped was committed while the precheck was in the lock queue. That run tested the corrected code and was red for two defects of this PR: the main loop used a set operation on `active_symbols` (three tests of `test_bot_turns_api.py` give a list), and `BacktestView.tsx` declared `zoneSymbol` two times (tsc and build). Both are corrected in the code, not in the tests.
+The correction for a waiting zone that the user stopped was committed while the precheck was in the lock queue. That run tested the corrected code and was red for two defects of this PR: the main loop used a set operation on `active_symbols` (three tests of `test_bot_turns_api.py` give a list), and `BacktestView.tsx` declared `zoneSymbol` two times (tsc and build). Both are corrected in the code, not in the tests. The second run was green for the catalog, worker, lint and tsc. In e2e, 7278 tests passed and 1 failed: the FRM-25 line in the table above.
 
 ## Rules
 - A zone with `symbol_pending(zone)` must not write a record with its symbol. It must not lose a record or an order because of a symbol comparison. The checks of `is_active` and of the zone state (PAUSE, AUTO_CLEAR, CLEAR) always apply.
