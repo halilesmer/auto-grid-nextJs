@@ -85,11 +85,11 @@ async def delete_user(user_id: str):
         os.remove(get_user_prefs_path(user_id))
     except (OSError, ValueError):
         pass
-    # FRM-82: Telegram bağlantısı, bekleyen kod ve kuyruktaki mesajları da gider (silinen kullanıcının sohbeti artık yanıt almaz)
+    # FRM-82/93: Telegram bağlantısı, bekleyen kod, davetler, davetliler ve kuyruktaki mesajlar da gider (silinen kullanıcıdan mesaj gitmez)
     try:
         from src.utils import telegram_db
 
-        await asyncio.to_thread(telegram_db.unlink, user_id)
+        await asyncio.to_thread(telegram_db.delete_user, user_id)
     except Exception as exc:  # noqa: BLE001
         print(f"⚠️ [USERS] Telegram bağlantısı silinemedi: {type(exc).__name__}")
     # Hesaplar ve çalışan botlar kalır; sahipsiz (yöneticiye ait) olurlar

@@ -5,6 +5,10 @@
   olur (zincirleme yok), loglar yalnız hata türünü yazar.
 - Yoklama thread'i: `getUpdates` uzun yoklama (webhook ile birlikte çalışmaz: başlangıçta `deleteWebhook`; dışarıya uç açılmaz).
   Offset kalıcıdır (`tg_kv`). `/start <kod>` bağlar, `/stop` çözer, bağlı sohbetin başka mesajı kısa yardım alır. Grup ve kanallar yok sayılır.
+- Davetliler (FRM-95, `telegram_guests.py`): `/start <davet>` sohbeti gönderenin listesine ekler (ChartFo hesabı gerekmez). `/stop` tek kaynakta
+  hemen ayrılır, birden çok kaynakta (kendi bağlantısı dahil) düğme gösterir (`callback_query`). Düğme verisi yalnız basan sohbetin kayıtlarında
+  iş görür ve yalnız düğme gösterilirken var olanlara dokunur. Davetli satırı gönderim anında yeniden denetlenir (kişi alıyor, kullanıcının
+  bağlantısı etkin); 403 yalnız o kişiyi "ulaşılamıyor" yapar.
 - Yanıt thread'i (FRM-90, 1228-A7.2): bağlanamayan özel sohbete üç yanıttan biri (kod geçersiz, sohbet bağlı değil, sohbet başka kullanıcıda).
   Kullanıcısı yoktur: `tg_outbox` satırı yazılmaz, yeniden deneme yok. Sohbet başına dakikada bir, hepsi için dakikada en çok `REPLY_GLOBAL_MAX`
   (yabancılar botun Telegram kotasını tüketip formasyon mesajlarını geciktirmesin). Dil mesajın `from.language_code`'undan.
@@ -20,6 +24,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import threading
 import time
 import urllib.error
@@ -27,6 +32,7 @@ import urllib.request
 from collections import OrderedDict, deque
 
 from src.utils import telegram_db as tdb
+from src.utils import telegram_guests as guests
 from src.utils.worker_obs import obs_log
 
 API_BASE = "https://api.telegram.org"
@@ -43,6 +49,8 @@ REPLY_GLOBAL_MAX = 20  # pencere başına bütün sohbetler
 REPLY_QUEUE_MAX = 20  # bekleyen yanıtlar; dolunca yenisi düşer
 REPLY_CHAT_MEMORY = 1000  # sohbet sınırının belleği; dolunca en eski düşer
 REPLY_LOCALES = ("tr", "en", "de")
+# /stop düğmesi: `s:r:<kişi kaydı>:<an>` | `s:o:<an>` (kendi bağlantısı) | `s:a:<an>` (hepsi); Telegram sınırı 64 bayt
+BUTTON_RE = re.compile(r"s:(?:r:(\d{1,12})|(o)|(a)):(\d{1,12})")
 
 
 def token() -> str:
@@ -168,6 +176,14 @@ def _default_state(user_id: str) -> dict | None:
     }
 
 
+def _person_name(message: dict) -> str:
+    """Davetlinin Telegram adı: kullanıcının listesinde görünür, loga girmez."""
+    sender = message.get("from")
+    if not isinstance(sender, dict):
+        return ""
+    return " ".join(str(sender.get(key) or "") for key in ("first_name", "last_name"))
+
+
 def _reply_locale(message: dict) -> str:
     sender = message.get("from")
     code = sender.get("language_code") if isinstance(sender, dict) else None
@@ -234,7 +250,7 @@ class TelegramBot:
     def poll_once(self, timeout: int = POLL_TIMEOUT_SEC) -> int:
         """Bir `getUpdates` turu; dönen: işlenen güncelleme sayısı. Offset her güncellemeden sonra kalıcıdır."""
         raw = tdb.get_kv("offset")
-        params: dict = {"timeout": timeout, "allowed_updates": ["message"]}
+        params: dict = {"timeout": timeout, "allowed_updates": ["message", "callback_query"]}
         if raw is not None:
             params["offset"] = int(raw)
         updates = call_api("getUpdates", params, timeout=timeout + 10) or []
@@ -249,6 +265,10 @@ class TelegramBot:
         return len(updates)
 
     def handle_update(self, update: dict) -> None:
+        query = update.get("callback_query")
+        if isinstance(query, dict):
+            self._handle_button(update["update_id"], query)
+            return
         message = update.get("message")
         if not isinstance(message, dict):
             return
@@ -264,6 +284,9 @@ class TelegramBot:
         now = self._clock()
         update_id = update["update_id"]
         with_code = command == "/start" and len(parts) == 2
+        if with_code and guests.is_invite_code(parts[1]):
+            self._accept(chat_id, parts[1], message, update_id, now)
+            return
         if with_code:
             result, user_id = tdb.consume_code(parts[1], chat_id, now) if tdb.CODE_RE.fullmatch(parts[1]) else ("invalid", None)
             if result == "linked" and user_id:
@@ -274,6 +297,17 @@ class TelegramBot:
                 self._queue_reply(chat_id, "chat_taken", _reply_locale(message))
                 return
         link = tdb.link_by_chat(chat_id)
+        sources = guests.sources_for_chat(chat_id)
+        if command == "/stop" and sources:
+            if link is None and len(sources) == 1:
+                self._leave(chat_id, sources, _reply_locale(message), update_id, now)
+            else:
+                self._ask_which(chat_id, link, sources, _reply_locale(message), update_id, now)
+            self.wake()
+            return
+        if link is None and sources and not with_code:
+            self._queue_reply(chat_id, "guest_help", _reply_locale(message))
+            return
         if link is None:
             # süresi geçmiş, kullanılmış ve hiç var olmamış kod aynı yanıtı alır (kodun var olup olmadığı anlaşılmaz)
             self._queue_reply(chat_id, "code_invalid" if with_code else "not_linked", _reply_locale(message))
@@ -287,6 +321,57 @@ class TelegramBot:
             tdb.enqueue(user_id, f"upd:{update_id}", {"kind": "unlinked"}, chat_id=chat_id, now=now)
         else:
             tdb.enqueue(user_id, f"upd:{update_id}", {"kind": "help"}, chat_id=chat_id, now=now)
+        self.wake()
+
+    # ------------------------------------------------------------ davetliler (FRM-95)
+    def _accept(self, chat_id: int, code: str, message: dict, update_id: int, now: float) -> None:
+        locale = _reply_locale(message)
+        result = guests.accept_invite(code, chat_id, _person_name(message), locale, now, dedupe=f"upd:{update_id}")[0] if tdb.CODE_RE.fullmatch(code) else "invalid"
+        if result == "joined":
+            self.wake()  # karşılama kabul ile aynı işlemde kuyruğa girdi
+        else:
+            self._queue_reply(chat_id, f"invite_{result}", locale)
+
+    def _leave(self, chat_id: int, sources: list[dict], locale: str, update_id: int, now: float) -> None:
+        gone = [s for s in sources if guests.leave(chat_id, s["id"], now)]
+        if not gone:
+            return
+        payload = {"kind": "left", "senders": [s["sender"] for s in gone], "remaining": [s["sender"] for s in guests.sources_for_chat(chat_id)], "locale": locale}
+        tdb._transaction(lambda conn: tdb.enqueue_in(conn, gone[0]["user_id"], f"left:{update_id}", payload, now, chat_id=chat_id, guest=True))
+
+    def _ask_which(self, chat_id: int, link: dict | None, sources: list[dict], locale: str, update_id: int, now: float) -> None:
+        issued = int(now)
+        choices = [[f"s:o:{issued}", None]] if link else []
+        choices += [[f"s:r:{s['id']}:{issued}", s["sender"]] for s in sources]
+        choices.append([f"s:a:{issued}", False])
+        uid = link["user_id"] if link else sources[0]["user_id"]
+        payload = {"kind": "stop_choice", "choices": choices, "locale": locale}
+        tdb._transaction(lambda conn: tdb.enqueue_in(conn, uid, f"upd:{update_id}", payload, now, chat_id=chat_id, guest=True))
+
+    def _handle_button(self, update_id: int, query: dict) -> None:
+        message = query.get("message")
+        chat = message.get("chat") if isinstance(message, dict) else None
+        if not isinstance(chat, dict) or chat.get("type") != "private" or not isinstance(chat.get("id"), int):
+            return
+        chat_id = chat["id"]
+        if isinstance(query.get("id"), str):
+            try:  # düğmedeki bekleme işaretini kapatır; başarısızlığı işlemi durdurmaz
+                call_api("answerCallbackQuery", {"callback_query_id": query["id"]}, timeout=5.0)
+            except TelegramApiError as exc:
+                obs_log.info("[telegram] answerCallbackQuery failed: %s", exc.kind)
+        data = query.get("data")
+        match = BUTTON_RE.fullmatch(data) if isinstance(data, str) else None
+        if match is None:
+            return
+        person, own, everything, issued = match.group(1), match.group(2), match.group(3), int(match.group(4))
+        now = self._clock()
+        # Yalnız bu sohbetin, düğme gösterildiğinde var olan kayıtları: eski ya da uydurulmuş düğme başka bir şeye dokunmaz
+        sources = [s for s in guests.sources_for_chat(chat_id) if int(s["since"]) <= issued and (everything or person == str(s["id"]))]
+        link = tdb.link_by_chat(chat_id) if own or everything else None
+        if link is not None and int((tdb.get_link(link["user_id"]) or {}).get("linked_at", issued + 1)) <= issued:
+            tdb.unlink(link["user_id"])
+            tdb.enqueue(link["user_id"], f"upd:{update_id}", {"kind": "unlinked"}, chat_id=chat_id, now=now)
+        self._leave(chat_id, sources, _reply_locale(query), update_id, now)
         self.wake()
 
     # ------------------------------------------------------------ kullanıcısız yanıtlar (FRM-90)
@@ -365,9 +450,16 @@ class TelegramBot:
     def wake(self) -> None:
         self._wake_event.set()
 
-    def _render(self, row: dict) -> dict:
+    def _render(self, row: dict, gate: dict | None = None) -> dict:
         payload = row["payload"]
-        job: dict = {"kind": payload["kind"], "locale": self._locale_fn(row["user_id"])}
+        # Davetlinin dili kendi Telegram dilidir; kullanıcının ayarı yalnız kendi mesajlarında
+        locale = gate["locale"] if gate else payload.get("locale") or self._locale_fn(row["user_id"])
+        job: dict = {"kind": payload["kind"], "locale": locale}
+        job.update({key: payload[key] for key in ("sender", "senders", "remaining") if key in payload})
+        if payload["kind"] == "stop_choice":
+            out = self._formatter(job)
+            labels = {None: out.get("own"), False: out.get("all")}  # None: kendi bağlantısı, False: hepsi
+            return {"text": out.get("text"), "keyboard": [[str(labels.get(sender, sender) or "—"), data] for data, sender in payload["choices"]]}
         if payload["kind"] == "linked":
             try:
                 state = self._state_fn(row["user_id"])
@@ -387,6 +479,10 @@ class TelegramBot:
         elif payload["kind"].startswith("outage_"):
             job["accountName"] = payload.get("account_name") or ""
             job.update({k: payload[k] for k in ("last_ok", "failures", "until") if k in payload})
+        if gate:  # 1229-A3.6: davetlide hesap adı, düğme ve uygulama bağlantısı yok
+            job["sender"] = gate["sender"]
+            for key in ("accountName", "appUrl", "entryId"):
+                job.pop(key, None)
         return self._formatter(job)
 
     def process_outbox_once(self, now: float | None = None) -> int:
@@ -399,7 +495,14 @@ class TelegramBot:
                 obs_log.info("[telegram] message too old, dropped")
                 continue
             chat_id = row["chat_id"]
-            if chat_id is None:
+            gate = None
+            if row["recipient_id"] is not None:
+                gate = guests.deliverable(row["recipient_id"])
+                if gate is None:  # duraklatıldı, ayrıldı, çıkarıldı ya da kullanıcının bağlantısı etkin değil
+                    tdb.mark(row["id"], "dropped", now)
+                    continue
+                chat_id = gate["chat_id"]
+            elif chat_id is None:
                 link = tdb.get_link(row["user_id"])
                 if link is None or not link["active"]:
                     tdb.mark(row["id"], "dropped", now)  # bağlantı kalktı ya da bot engellendi
@@ -408,7 +511,7 @@ class TelegramBot:
             if self._chat_free_at.get(chat_id, 0.0) > now:
                 continue
             try:
-                message = self._render(row)
+                message = self._render(row, gate)
             except Exception as exc:  # noqa: BLE001
                 obs_log.warning("[telegram] format failed: %s", type(exc).__name__)
                 self._retry(row, None, now, FORMAT_RETRY_BASE_SEC)  # sohbetin suçu değil: öteki mesajları beklemez
@@ -431,6 +534,8 @@ class TelegramBot:
         params: dict = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
         if isinstance(button, dict) and button.get("url"):
             params["reply_markup"] = {"inline_keyboard": [[{"text": str(button.get("text") or ""), "url": str(button["url"])}]]}
+        elif message.get("keyboard"):
+            params["reply_markup"] = {"inline_keyboard": [[{"text": label, "callback_data": data}] for label, data in message["keyboard"]]}
         for second_try in (False, True):
             try:
                 call_api("sendMessage", params)
@@ -442,11 +547,17 @@ class TelegramBot:
                     obs_log.info("[telegram] rate limited, wait %ss", int(wait))
                     return False
                 if exc.kind == "forbidden" or (exc.kind == "bad_request" and "chat not found" in exc.description):
-                    tdb.set_active(chat_id, False)  # kullanıcı botu engelledi: bağlantı pasif
+                    # Engelleyen kim olarak alıyorsa yalnız o kayıt değişir: davetlinin hatası kullanıcının bağlantısına dokunmaz ve tersi
+                    if row["recipient_id"] is not None:
+                        guests.set_unreachable(row["recipient_id"], now)
+                    elif row["guest"]:
+                        guests.set_unreachable_chat(row["user_id"], chat_id, now)  # karşılama satırı: davetli kaydı sohbetten bulunur
+                    else:
+                        tdb.set_active(chat_id, False)  # kullanıcı botu engelledi: bağlantı pasif
                     tdb.mark(row["id"], "dropped", now)
-                    obs_log.info("[telegram] chat unreachable, link inactive")
+                    obs_log.info("[telegram] chat unreachable")
                     return False
-                if exc.kind == "bad_request" and "reply_markup" in params and not second_try:
+                if exc.kind == "bad_request" and "url" in params.get("reply_markup", {}).get("inline_keyboard", [[{}]])[0][0] and not second_try:
                     # Düğme adresi reddedildi (örn. localhost): düğmesiz, adres metnin altında yeniden dene
                     url = params.pop("reply_markup")["inline_keyboard"][0][0]["url"]
                     params["text"] = f"{text}\n{url}"
@@ -496,6 +607,7 @@ class TelegramBot:
                 now = self._clock()
                 if now - last_prune > 3600:
                     tdb.prune(now)
+                    guests.prune(now)
                     last_prune = now
                 tdb.release_held(now, before=now - HELD_RELEASE_SEC)  # yarıda kalan alarm turunun artığı
                 self.process_outbox_once(now)
