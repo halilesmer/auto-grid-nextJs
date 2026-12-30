@@ -55,7 +55,7 @@ Repair findings 46, 51, 52 and 53 of the software audit (`2026-12-27-software-au
 Not verified: a real worker and a real account.
 
 ## Open points
-- [ ] A single-zone save from an old page still writes its zone. It can put back a zone that an other device deleted. This is the decision for `POST /zone`.
+- [x] (closed by `2026-12-29-five-audit-leftovers.md`) A single-zone save from an old page still writes its zone. It can put back a zone that an other device deleted. This is the decision for `POST /zone`.
 - [ ] An old worker gives no revision: there is no check until the VPS has the new version.
 - [ ] A tab that was open before this change cannot "save all" after the worker update. It shows the English text of the worker until a reload.
 

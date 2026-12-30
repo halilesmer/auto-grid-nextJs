@@ -2,7 +2,7 @@
 date: 2026-12-28
 author: Claude
 type: fix
-status: open
+status: done
 pr: [939]
 features: [SET-05, USR-02]
 areas: [worker, tests]
@@ -52,13 +52,13 @@ Not verified: a real file lock on Windows. The tests raise `PermissionError` fro
 ## Open points
 The same pattern exists at these places. This change does not repair them.
 
-- [ ] `api/ui_state.py` (`update_ui_state`): an unreadable state file counts as empty. The write keeps only the new zone state.
-- [ ] `api/user_prefs.py` and `api/ui_prefs.py`: damaged JSON counts as empty on purpose. The next `PUT` drops all other keys.
-- [ ] `utils/account_media.py` (`_read_index`): an unreadable index counts as empty. The next upload writes an index without the old items. `claim_account` deletes the media folder when it cannot read the index, also on a short lock.
-- [ ] `utils/bot_watchdog.py` (`load_persisted`): a damaged `watched_bots.json` counts as empty. The next `watch()` writes only one account.
-- [ ] `api/users.py` (`list_users`): a damaged `users.json` gives an empty list with status 200. It writes nothing.
-- [ ] `api/settings.py`: `POST` does not unwrap an old nested `{"settings": {...}}` file, but `GET` does. By code reading, a later `GET` does not show the new values. No test.
-- [ ] Findings 38 and 63 of the audit are known and stay open.
+- [x] (closed by `2026-12-29-unreadable-files-leftovers.md`) `api/ui_state.py` (`update_ui_state`): an unreadable state file counts as empty. The write keeps only the new zone state.
+- [x] (closed by `2026-12-29-unreadable-files-leftovers.md`) `api/user_prefs.py` and `api/ui_prefs.py`: damaged JSON counts as empty on purpose. The next `PUT` drops all other keys.
+- [x] (closed by `2026-12-29-unreadable-files-leftovers.md`) `utils/account_media.py` (`_read_index`): an unreadable index counts as empty. The next upload writes an index without the old items. `claim_account` deletes the media folder when it cannot read the index, also on a short lock.
+- [x] (closed by `2026-12-29-unreadable-files-leftovers.md`) `utils/bot_watchdog.py` (`load_persisted`): a damaged `watched_bots.json` counts as empty. The next `watch()` writes only one account.
+- [x] (closed by `2026-12-29-unreadable-files-leftovers.md`) `api/users.py` (`list_users`): a damaged `users.json` gives an empty list with status 200. It writes nothing.
+- [x] (closed by `2026-12-29-unreadable-files-leftovers.md`) `api/settings.py`: `POST` does not unwrap an old nested `{"settings": {...}}` file, but `GET` does. By code reading, a later `GET` does not show the new values. No test.
+- [x] Findings 38 (PR 943) and 63 (PR 955) of the audit are closed.
 
 ## Lessons
 A function that reads for a decision and a function that reads before a write need different results for an unreadable file.
