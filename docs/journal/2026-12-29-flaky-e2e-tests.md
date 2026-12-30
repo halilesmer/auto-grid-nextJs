@@ -3,7 +3,7 @@ date: 2026-12-29
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [973]
 features: [SYS-24, FRM-55, UI-39, FRM-65, FRM-49, FRM-47, UI-16, UI-17, UI-24, UI-34, ANA-17, ANA-20, BKT-15]
 areas: [frontend, tests, ci]
 ---
