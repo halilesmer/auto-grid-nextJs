@@ -38,7 +38,9 @@ The checks, the time limits and the number of retries did not change. The produc
 ## Verification
 | Run | Result |
 |---|---|
-| The four changed groups, 10 repeats, `scripts/features/run.sh e2e` | 600 passed, 0 failed |
+| `chart-indicator-menu`, `formation-line-menu`, `formation-entry-ui` and the FRM-27 tests, 10 repeats, `scripts/features/run.sh e2e` | 600 passed, 0 failed |
+| `formation-alarm-matrix` (it uses `chart-alarm.ts`), 10 repeats | 220 passed, 0 failed |
+| `scripts/features/precheck.sh` | worker 2482 passed; e2e 7316 passed, 0 flaky, 0 failed |
 | First measurement on `0f8793b6`, CPU 6 times slower | 24 of 24 menus opened. This does not answer the question: the probe asked the page two more questions before the click, and the chart was ready in each attempt |
 | The same probe with the repair | 24 of 24 menus opened. For the same reason, this does not prove the repair |
 | Second measurement on `0f8793b6`: right click directly after the RSI value | 18 of 18 menus opened. The time gap was there in each load, but each click arrived after its end |
