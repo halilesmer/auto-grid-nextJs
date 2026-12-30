@@ -3,7 +3,7 @@ date: 2026-12-30
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [980]
 features: [ANA-24, FRM-47, FRM-49, FRM-27, FRM-52, FRM-53, FRM-85, FRM-86]
 areas: [frontend, tests]
 ---
