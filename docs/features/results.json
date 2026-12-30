@@ -1805,14 +1805,28 @@
   },
   "FRM-92": {
     "api": {
-      "datum": "2026-12-29",
+      "datum": "2026-12-30",
       "status": "passed",
       "tests": 3
     },
     "unit": {
+      "datum": "2026-12-30",
+      "status": "passed",
+      "tests": 28
+    }
+  },
+  "FRM-93": {
+    "e2e": {
       "datum": "2026-12-29",
       "status": "passed",
       "tests": 16
+    }
+  },
+  "FRM-94": {
+    "unit": {
+      "datum": "2026-12-30",
+      "status": "passed",
+      "tests": 15
     }
   },
   "LOG-01": {

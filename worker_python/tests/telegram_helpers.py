@@ -16,15 +16,18 @@ class FakeTelegram:
 
     def __init__(self, username="grid_test_bot"):
         self.calls: list[tuple[str, dict]] = []
+        self.photos: list[bytes] = []
         self.script: dict[str, list] = {}
         self.updates: list[dict] = []
         self.username = username
 
-    def post(self, url, payload, timeout):
+    def post(self, url, payload, timeout, photo=None):
         prefix = f"{tb.API_BASE}/bot{TOKEN}/"
         assert url.startswith(prefix), "request must go to the Bot API with the token"
         method = url[len(prefix):]
         self.calls.append((method, json.loads(json.dumps(payload))))  # Kopie: der Bot ändert sein Dict danach
+        if photo is not None:
+            self.photos.append(photo)
         queued = self.script.get(method)
         if queued:
             item = queued.pop(0)
