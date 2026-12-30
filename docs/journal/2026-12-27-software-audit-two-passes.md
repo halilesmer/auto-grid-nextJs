@@ -303,20 +303,51 @@ Second pass. The temporary tests are not in the repository. They are in `researc
 cd worker_python && .venv/bin/python -m pytest -p tests.conftest -p no:cacheprovider --rootdir <folder> <folder>/test_x.py -q
 ```
 
+## Status of the findings (2026-12-30)
+
+The repairs are in separate PRs. Each PR has its own journal entry with the cause, the decision and the tests.
+
+| Findings | PR | Journal entry |
+|---|---|---|
+| 1, 6 | 945 | `2026-12-28-stops-survive-automatic-restart.md` |
+| 2, 43 | 956 | `2026-12-28-take-profit-zero-and-money-distance.md` |
+| 3, 5 | 952 | `2026-12-28-zone-exit-after-entry.md` |
+| 4, 14, 15, 41, 42 | 950 | `2026-12-28-broker-clock-and-spread-guard.md` |
+| 7 | 944 | `2026-12-28-grid-step-zero-not-accepted.md` |
+| 8, 39, 49, 50 | 941 | `2026-12-28-no-save-before-settings-load.md` |
+| 9 | 947 | `2026-12-28-single-zone-save.md` |
+| 10, 18, 33 | 940 | `2026-12-28-account-access-three-fixes.md` |
+| 11 | 942 | `2026-12-28-account-check-before-each-order.md` |
+| 12, 19 | 939 | `2026-12-28-unreadable-files-not-overwritten.md` |
+| 13, 38 | 943 | `2026-12-28-alarm-scan-short-history-and-favorites.md` |
+| 16, 28, 29, 64, 65 | 961 | `2026-12-29-backtest-twin-follows-the-bot.md` |
+| 17, 40, 47 | 965, 969 (40, entered trades) | `2026-12-29-formation-entry-close-and-history-gap.md`, `2026-12-29-entered-trades-candle-gap.md` |
+| 20 to 24, 35, 36, 60 | 953 | `2026-12-28-data-layer-audit-findings.md` |
+| 25 to 27, 31, 32, 34, 54 to 56, 62, 63 | 955 | `2026-12-28-process-and-connection-findings.md` |
+| 30, 37, 61 | 959 | `2026-12-29-telegram-queue-stop-once.md` |
+| 44 | none | No change (decision 1227-A3.44) |
+| 45 | 958 | `2026-12-29-phone-start-keeps-safety-pause.md` |
+| 46, 51, 52, 53 | 964 | `2026-12-29-settings-revision-and-ui-state.md` |
+| 48 | 975 | `2026-12-29-five-audit-leftovers.md` |
+| 57, 58 | 963 | `2026-12-29-api-limits-and-open-routes.md` |
+| 59 | none | Open: it needs a real terminal |
+
+Work that the repairs started:
+
+| Topic | PR | Journal entry |
+|---|---|---|
+| Other files that the code read as empty when it could not read them | 960, 962 | `2026-12-29-unreadable-files-leftovers.md`, `2026-12-29-engine-state-files-unreadable.md` |
+| Double top and double bottom: the confirmation counts at the close of the formation candle | 971 | `2026-12-30-double-top-confirmation-open-candle.md` |
+| `next`, `axios` and other packages. The target `next` 16.4.1 in "Other results" was too low: the advisory includes 16.4.4 | 972 | `2026-12-29-frontend-dependency-upgrade.md` |
+| Flaky e2e tests | 973 | `2026-12-29-flaky-e2e-tests.md` |
+| Tests for the 12 mutations that survived | 977 | `2026-12-30-mutation-test-gaps.md` |
+
 ## Open points
-- [ ] The owner decides the expected behavior for findings 1, 2, 3 and 5.
-- [ ] After each decision: add `bekannter_fehler` and an `xfail(strict=True)` test, or the fix (`hooks/RULES.md` §7.5). Finding 4 needs no decision.
-- [ ] Read `AUTO_UPDATE_MINUTES` on the VPS.
-- [ ] Send a pending order with a TP at its entry price on the DEMO account, and record the answer of the terminal.
-- [ ] The owner decides the items 41 to 47.
-- [ ] Repair findings 6 to 13 first. They can place orders that nobody wants, lose zones, bypass an access check, or lose alarms. Note: findings 12 and 19 are done (`2026-12-28-unreadable-files-not-overwritten.md`).
-- [ ] Repair findings 10 and 18. The details go into this journal in the same PR as each fix.
-- [ ] For each confirmed finding: a failing test in the repository first, then the fix. Findings 49 to 65 need a test before a fix.
+- [ ] Finding 59: examine the last second of a piece of ticks with a real terminal.
 - [ ] Read `abcdChecks.ts` and `tdfChecks.ts` in a separate pass, then the other files in "Scope of the second pass".
+- [ ] Read `AUTO_UPDATE_MINUTES` on the VPS.
 - [ ] Count the products on the VPS with a history that is shorter than the scan window (finding 13).
 - [ ] Examine on the VPS: the code page of Python (finding 27), `trade_tick_value` (item 43), symbol names with small letters (finding 48).
-- [ ] Upgrade `next` and `axios` in a separate PR.
-- [ ] Add tests for the 12 mutations that survived. Start with the trailing stop of the fractal entry.
 
 ## Lessons
 A test double hides a defect when it copies an assumption of the code. `FakeMT5` gives tick times in UTC and accepts a TP at the entry price; the code makes the same two assumptions.
