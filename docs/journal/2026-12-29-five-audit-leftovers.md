@@ -2,7 +2,7 @@
 date: 2026-12-29
 author: Claude
 type: fix
-status: done
+status: open
 pr: [975]
 features: [ENG-36, ENG-37, MET-03, ANA-05, ZON-11, SET-08]
 areas: [worker, frontend, tests]
