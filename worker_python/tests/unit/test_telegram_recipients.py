@@ -2,6 +2,7 @@
 
 Falsches Telegram-HTTP; der Formatierer ist nachgemacht (die echten Texte: test_telegram_recipient_texts.py, echtes Deno)."""
 import hashlib
+import json
 import sqlite3
 import threading
 
@@ -710,3 +711,73 @@ def test_a_version_5_file_is_upgraded_without_loss_and_a_broken_off_upgrade_runs
     assert len(tdb.due_messages(NOW + 1)) == 1
     invite()
     assert tg_guests.overview(OWNER, NOW)["used"] == 1
+
+
+# ---------------------------------------------------------------- Annahme ohne eigene Verbindung (1229-A3.13.9)
+@pytest.mark.parametrize("lose", ["blocked", "unlinked"])
+def test_accepting_while_the_owner_is_not_linked_sends_no_notices_until_the_owner_links_again(bot, tg, clock, lose):  # noqa: F811
+    link()
+    tg_guests.set_sender_name(OWNER, "Halil")
+    code = invite()[0]
+    tdb.set_active(OWNER_CHAT, False) if lose == "blocked" else tdb.unlink(OWNER)
+    bot.handle_update(message(1, ANNA, f"/start {code}"))
+    flush(bot, clock)
+    deliver(clock, [notice()], turn="turn-1")
+    flush(bot, clock)
+    assert kinds(tg, ANNA) == ["invite_welcome"]
+    link(code="own-code-3", now=clock.now)
+    flush(bot, clock)
+    assert kinds(tg, ANNA) == ["invite_welcome"]  # nichts Altes wird nachgeholt
+    deliver(clock, [notice("GBPUSD")], ids=[2], turn="turn-2")
+    flush(bot, clock)
+    assert kinds(tg, ANNA) == ["invite_welcome", "notice"]
+
+
+# ---------------------------------------------------------------- ein Produkt auf zwei Konten (1229-A3.13.10)
+PRICES = {"entry": 1.1, "stop": 1.09, "target": 1.12}
+
+
+def keyed(events=("valid",), trade=PRICES, key="EURUSD|ABCD|H1|buy|100-200-300", symbol="EURUSD"):
+    return {**notice(symbol, events, trade), "key": key}
+
+
+def two_accounts(clock, first, second):
+    """Zwei Konten: je eigener Verlaufseintrag, eigene Sendezeit."""
+    deliver(clock, [first], ids=[1], turn="turn-1")
+    tdb._transaction(lambda conn: tdb.enqueue_notices(conn, OWNER, [2], [second], "Zweites Konto", BROKER + 30, clock.now, "turn-2"))
+    tdb.release_held(clock.now)
+
+
+def guest_rows():
+    return [json.loads(r["payload"]) for r in rows("recipient_id IS NOT NULL AND status != 'merged'")]
+
+
+@pytest.mark.parametrize("second,want", [
+    (keyed(), 1),
+    (keyed(trade={**PRICES, "entry": 1.1002}), 2),
+    (keyed(events=("target",)), 2),
+    (keyed(events=("valid", "target")), 2),
+    (keyed(key="EURUSD|ABCD|H1|buy|400-500-600"), 2),
+])
+def test_an_invited_person_gets_the_same_signal_of_two_accounts_once(bot, clock, second, want):  # noqa: F811
+    link()
+    join(bot)
+    two_accounts(clock, keyed(), second)
+    assert len(guest_rows()) == want
+    assert len(rows("recipient_id IS NULL AND guest = 0")) == 2  # der Besitzer behält beide
+
+
+def test_the_same_signal_without_prices_is_sent_once(bot, clock):  # noqa: F811
+    link()
+    join(bot)
+    two_accounts(clock, keyed(("watch",), None), keyed(("watch",), None))
+    assert len(guest_rows()) == 1
+
+
+def test_the_summary_of_an_invited_person_names_each_signal_once(bot, clock):  # noqa: F811
+    link()
+    join(bot)
+    batch = [keyed(key=f"{s}|ABCD|H1|buy|1", symbol=s) for s in ("EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "XAUUSD")]
+    deliver(clock, batch + batch, turn="turn-1")
+    summaries = [p for p in guest_rows() if p["kind"] == "many"]
+    assert [(p["count"], len(p["symbols"])) for p in summaries] == [(5, 5)]

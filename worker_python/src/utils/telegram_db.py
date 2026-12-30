@@ -170,7 +170,8 @@ def enqueue(user_id: str, dedupe: str, payload: dict, chat_id: int | None = None
 
 def enqueue_notices(conn, user_id: str, ids: list[int], notices: list[dict], account_name: str, broker_time: int, now: float, batch_key: str) -> int:
     """`save_result`'ın `extra`'sı: Telegram kanalı açık bildirimler (bağlı sohbet varsa), `held` olarak: turun sonunda `release_held` sayıya göre
-    tek tek ya da tek özet mesaj olarak bırakır. Alan her davetli (FRM-95) kendi satırını ve `dedupe` anahtarını alır. Dönen: kullanıcının
+    tek tek ya da tek özet mesaj olarak bırakır. Alan her davetli (FRM-95) kendi satırını ve `dedupe` anahtarını alır (kullanıcının
+    anahtarı geçmiş kaydına, davetlininki sinyale bağlıdır). Dönen: kullanıcının
     kendi kuyruğuna yazılan sayı."""
     guests = [r["id"] for r in conn.execute("SELECT id FROM tg_recipient WHERE user_id = ? AND state = 'active' ORDER BY id", (user_id,))]
     count = 0
@@ -190,8 +191,10 @@ def enqueue_notices(conn, user_id: str, ids: list[int], notices: list[dict], acc
         # Olayların bir kısmı kişisel işlemdense işlem değerleri de ondandır: gitmez
         if n.get("trade") and len(events) == len(n["events"]):
             theirs["trade"] = n["trade"]
+        # 1229-A3.13.10: davetli hesap adını görmez; aynı formasyon (`key`), aynı olaylar ve aynı fiyatlar ona hesap sayısı kadar değil bir kez gider
+        signal = f"signal:{hash_code(_json([n['key'], sorted(n['events']), n.get('trade')]))}" if n.get("key") else f"notice:{entry_id}"
         for rid in guests:
-            enqueue_in(conn, user_id, f"notice:{entry_id}:r{rid}", theirs, now, batch_key=batch_key, recipient_id=rid)
+            enqueue_in(conn, user_id, f"{signal}:r{rid}", theirs, now, batch_key=batch_key, recipient_id=rid)
     return count
 
 
