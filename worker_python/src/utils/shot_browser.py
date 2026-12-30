@@ -94,7 +94,7 @@ def _marked(mark: str) -> list[psutil.Process]:
         try:
             if p.pid != os.getpid() and any(arg.startswith("--user-data-dir=") and mark in arg for arg in p.cmdline()) and p.status() != psutil.STATUS_ZOMBIE:
                 found.append(p)
-        except (psutil.Error, OSError):
+        except (psutil.Error, OSError, SystemError):  # psutil (macOS): kapanmakta olan süreç
             continue
     return found
 

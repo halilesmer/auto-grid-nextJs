@@ -92,3 +92,5 @@ Assumptions that Claude made (the owner gave full authority on 2026-12-29):
 | A restart of the worker during an image left the browser and its folder. | The worker removes them at the start and before each memory check. |
 | Telegram answer 429 ("wait") made the image go away and sent the text at once. | The message waits and keeps its image. |
 | Notices of a summary message removed the image of a different user from the memory. | More than the limit of single notices in one turn: the entries of this turn go away. |
+| On a computer with a high load, a short image had only one memory sample, from the start of the browser. The peak was then 0 MB. | `close()` takes one more sample before it stops the browser. |
+| `psutil` can give `SystemError` for a process that is about to end (seen on macOS). The error stopped the watch thread. | The search ignores such a process. The tests passed 30 of 30 times with 10 copies at the same time. |

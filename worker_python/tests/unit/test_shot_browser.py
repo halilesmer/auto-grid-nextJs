@@ -247,6 +247,21 @@ def test_a_process_that_only_mentions_the_folder_name_stays_alive(ready):
         other.wait()
 
 
+def test_a_process_that_cannot_be_read_does_not_stop_the_search(ready, monkeypatch):
+    # psutil (macOS): kapanmakta olan sürecin komut satırı `SystemError` verebilir; izleyici ölürse takılan tarayıcıyı kesen kalmaz
+    class Closing:
+        pid = -1
+
+        def cmdline(self):
+            raise SystemError("returned a result with an exception set")
+
+    every = sb.psutil.process_iter
+    monkeypatch.setattr(sb.psutil, "process_iter", lambda: iter([Closing(), *every()]))
+    ready("chrome()")
+    picture, info = sb.render(PAYLOAD)
+    assert picture == PNG and info["processes"] >= 1
+
+
 def test_a_browser_left_by_an_interrupted_picture_is_ended(ready, tmp_path):
     left = sb.subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", f"--user-data-dir={tmp_path}/{sb.PROFILE_PREFIX}old/profile"])
     try:
