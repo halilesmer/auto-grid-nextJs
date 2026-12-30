@@ -182,12 +182,15 @@ class _Browser:
                 current = {*_tree(psutil.Process(self._child.pid)), *marked}
             except psutil.Error:
                 current = set(marked)
-            self._seen |= current
-            self.peak, self.count = max(self.peak, _memory_mb(current)), max(self.count, len(current))
-            self.free_low = min(self.free_low, free_memory_mb())
+            self._sample(current)
             if now > self.deadline + GRACE_SEC:
                 _kill(current)  # takılan tarayıcı soketi okumazsa gönderme `left()`e hiç dönmez: bağlantı böyle kopar
             self._stop.wait(SAMPLE_SEC)
+
+    def _sample(self, current: set[psutil.Process]) -> None:
+        self._seen |= current
+        self.peak, self.count = max(self.peak, _memory_mb(current)), max(self.count, len(current))
+        self.free_low = min(self.free_low, free_memory_mb())
 
     def left(self) -> float:
         rest = self.deadline - time.monotonic()
@@ -220,7 +223,8 @@ class _Browser:
             last = _tree(psutil.Process(self._child.pid))  # son örnekten sonra açılan alt süreçler
         except psutil.Error:
             last = []
-        _kill({*self._seen, *last, *_marked(self.folder.name)})
+        self._sample({*last, *_marked(self.folder.name)})  # kısa resimde izleyicinin tek örneği açılış anına denk gelebilir
+        _kill(self._seen)
         if self._child.poll() is None:
             self._child.kill()
         self._child.wait(timeout=5)

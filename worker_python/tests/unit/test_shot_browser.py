@@ -91,6 +91,13 @@ def test_render_returns_the_picture_of_the_shot_page_and_leaves_no_profile(ready
     assert not [p for p in tmp_path.iterdir() if p.name.startswith("chartfo-shot-")]
 
 
+def test_a_picture_that_ends_before_the_first_sample_is_still_measured(ready, monkeypatch):
+    ready("chrome()")
+    monkeypatch.setattr(sb._Browser, "_watch", lambda self: None)  # yüklü makinede izleyiciye sıra gelmeden biten resim
+    _, info = sb.render(PAYLOAD)
+    assert info["peak_mb"] > 0 and info["processes"] >= 1
+
+
 @pytest.mark.parametrize(("body", "text"), [
     ("chrome(shot={'ok': False, 'error': 'bad input'})", "made no picture"),
     ("chrome(shot=None)", "made no picture"),
