@@ -76,12 +76,13 @@ test.describe('BKT Geriye tarama şeridi', () => {
 
   test('Vor dem Lesen der Einstellungen ist „Uygula“ zu und nichts wird gesucht; danach geht er auf', { tag: '@FRM-65' }, async ({ page, worker }) => {
     seed(worker);
-    worker.userPrefsGetDelayMs = 3000;
+    const release = worker.holdUserPrefs();
     await page.goto(url(100));
     // Der Satz wird erst nach dem Lesen der Einstellungen gelesen: bis dahin ist „Uygula“ gesperrt, es geht nichts an den Worker
     await page.waitForTimeout(1500);
     await expect(page.getByTestId('bt-apply')).toBeDisabled();
     expect(worker.formationHistorySyncs).toHaveLength(0);
+    release();
     await expect(page.getByTestId('bt-apply')).toBeEnabled({ timeout: 20_000 });
     expect(worker.formationHistorySyncs).toHaveLength(0);
   });

@@ -239,10 +239,15 @@ test('Vergrößerter Bereich: die Zeile liegt unter Symbol und Preiszeile', TAG,
   await expect.poll(async () => (await box(rsi(page).locator('button'))).y).toBeGreaterThanOrEqual(title.y + title.height - 0.5);
   const c = await box(page.getByTestId('analysis-chart'));
   const cdp = await page.context().newCDPSession(page);
+  // Die Uhr der Seite steht, solange der Finger liegt: nach 240 ms kommt das Fadenkreuz, nach 500 ms das Menü, und das schließt es wieder.
+  // Mit laufender Uhr kam das Abheben auf einem ausgelasteten Rechner erst nach dem Menü (CI 52118228052)
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: c.x + 80, y: c.y + c.height / 2 }] });
+  await page.clock.runFor(300);
   const price = page.getByTestId('phone-crosshair-row');
   await expect(price).toBeVisible();
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.clock.resume();
   const p = await box(price);
   await expect.poll(async () => (await box(rsi(page).locator('button'))).y).toBeGreaterThanOrEqual(p.y + p.height - 0.5);
 });

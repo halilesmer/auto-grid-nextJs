@@ -1534,9 +1534,9 @@
   },
   "FRM-55": {
     "e2e": {
-      "datum": "2026-12-13",
+      "datum": "2026-12-30",
       "status": "passed",
-      "tests": 15
+      "tests": 23
     }
   },
   "FRM-56": {
@@ -2251,6 +2251,13 @@
       "datum": "2026-12-29",
       "status": "passed",
       "tests": 19
+    }
+  },
+  "SYS-24": {
+    "e2e": {
+      "datum": "2026-12-30",
+      "status": "passed",
+      "tests": 2
     }
   },
   "TLS-01": {

@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, ZONE_ID, expect, test } from '../fixtures/test';
 import { fixtureTrend, seedFixtureTrend } from '../fixtures/formation-trend';
+import { readDockLayout } from '../fixtures/workspace-storage';
 
 // Serbest paket yerleşimi, S3: Satır 2, zaman dilimleri ve formasyonlar paket (UI-17, plan 1106-A1, journal 2026-11-06-free-package-layout). Tek grafik (1107-A21, U4-4a): mod paketi yok
 const URL = `/chart?account=${DEMO_ID}&zone=${ZONE_ID}&form=GAR`;
@@ -15,7 +16,7 @@ test.beforeEach(({ page }) => seedFixtureTrend(page, fixtureTrend('gar-buy-h4-01
 const pkg = (page: Page, id: string) => page.locator(`[data-dock-pkg="${id}"]`);
 const handle = (page: Page, id: string) => page.getByTestId(`dock-handle-${id}`);
 const row = (page: Page, zone: 'row1' | 'row2' | 'bottom') => page.getByTestId(`dock-row-${zone}`);
-const stored = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}').dockLayout ?? null, storageKey);
+const stored = readDockLayout;
 async function open(page: Page) {
   await page.goto(URL);
   await expect(page.getByTestId('chart-topbar')).toBeVisible();

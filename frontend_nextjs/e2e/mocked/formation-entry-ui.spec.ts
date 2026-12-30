@@ -32,7 +32,16 @@ async function openPage(page: Page, worker: MockWorker, c: { fixture: typeof fix
   await expect(page.getByTestId('formation-d-arrow')).toBeVisible();
 }
 
-async function reloadKeepingStorage(page: Page) {
+/**
+ * Erst neu laden, wenn der Worker die Einstellung hat: `formation_style` geht als PUT hinaus, ein Neuladen direkt nach dem Klick bricht ihn ab und
+ * der alte Stand des Workers gewinnt.
+ */
+async function reloadKeepingStorage(page: Page, worker: MockWorker, saved: Record<string, unknown>) {
+  await expect.poll(() => (worker.userPrefs.admin?.formation_style as { entry?: unknown } | undefined)?.entry).toMatchObject(saved);
+  await reloadWithStorage(page);
+}
+
+async function reloadWithStorage(page: Page) {
   const saved = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.entries(localStorage))));
   await page.addInitScript((json) => { for (const [k, v] of Object.entries(JSON.parse(json) as Record<string, string>)) localStorage.setItem(k, v); }, saved);
   await page.reload();
@@ -290,7 +299,7 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
     await menu(page).getByRole('menuitemcheckbox', { name: msg('formation.entry.source'), exact: true }).click();
     await page.keyboard.press('Escape');
     await expect(level(page)).toContainText(/^Giriş$/);
-    await reloadKeepingStorage(page);
+    await reloadKeepingStorage(page, worker, { source: false });
     await expect(level(page)).toContainText(/^Giriş$/);
     await dbl(page, page.getByTestId('entry-hit'));
     await menu(page).getByRole('menuitem', { name: msg('formation.entry.reset.mark'), exact: true }).click();
@@ -337,7 +346,7 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
     await dialog.getByRole('button', { name: msg('cw.overlays'), exact: true }).click();
     await dialog.getByRole('button', { name: msg('formation.entry.status.pill'), exact: true }).click();
     await dialog.getByRole('button', { name: msg('cw.apply'), exact: true }).click();
-    await reloadKeepingStorage(page);
+    await reloadKeepingStorage(page, worker, { status: 'pill' });
     await expect(page.getByTestId('formation-d-pill')).toHaveCount(1);
     await expect(tag(page)).toHaveCount(0);
   });

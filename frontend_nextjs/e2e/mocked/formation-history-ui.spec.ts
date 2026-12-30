@@ -66,6 +66,15 @@ async function open(page: Page, worker: MockWorker) {
 }
 const history = (page: Page) => page.getByTestId('formation-history');
 const toggle = (page: Page) => page.getByTestId('fav-history').click();
+/**
+ * Wartet, bis keine Suche der Aufzeichnung mehr läuft oder wartet. Liste und Fenster suchen nacheinander (Web Lock) und teilen sich `data-status`:
+ * „ready“ der einen heißt nicht, dass die andere fertig ist.
+ */
+const HISTORY_LOCK = 'grid-formation-history'; // LOCK_NAME in useFormationHistorySync.ts
+const searchesDone = (page: Page) => expect.poll(() => page.evaluate(async (name) => {
+  const { held = [], pending = [] } = await navigator.locks.query();
+  return [...held, ...pending].filter((lock) => lock.name?.startsWith(name)).length;
+}, HISTORY_LOCK)).toBe(0);
 
 test.beforeEach(({ page }) => noPriceClock(page));
 
@@ -295,6 +304,7 @@ test.describe('FRM-55 Geçmiş', () => {
     await open(page, worker);
     await toggle(page);
     await expect(history(page)).toHaveAttribute('data-status', 'ready');
+    await searchesDone(page);
     const set = worker.state.formationHistory[DEMO_ID][SET];
     const gar = set.cursors.find((c) => c.form === 'GAR')!;
     gar.rule_version -= 1;
@@ -310,6 +320,32 @@ test.describe('FRM-55 Geçmiş', () => {
     expect(body.scanned_to - body.scanned_from).toBeGreaterThanOrEqual(9 * DAY);
     expect(set.cursors.find((c) => c.form === 'GAR')!.rule_version).toBe(RULE_VERSION.GAR);
     expect(JSON.stringify(set.cursors.filter((c) => c.form !== 'GAR'))).toBe(others);
+  });
+
+  // Die Aufräumfunktion beendet den Such-Worker; auf dessen Antwort wartete die Suche für immer und behielt den Web Lock: das Fenster blieb bis zum Neuladen auf „loading“
+  test('Während der Suche geschlossen und wieder geöffnet: die abgebrochene Suche gibt den Platz frei, die neue wird fertig', { tag: '@FRM-55' }, async ({ page, worker }) => {
+    seed(worker, []);
+    worker.state.formationHistory[DEMO_ID] = {};
+    // Der erste Auftrag der Aufzeichnung (Bereich `from`/`to`, Formationen `forms`) kommt nicht beim Such-Worker an: die Suche läuft, bis der Test sie abbricht
+    await page.addInitScript(() => {
+      const w = window as unknown as { heldScans: number };
+      w.heldScans = 0;
+      const post = Worker.prototype.postMessage as (this: Worker, message: unknown, options?: unknown) => void;
+      Worker.prototype.postMessage = function (this: Worker, message: unknown, options?: unknown) {
+        if (w.heldScans === 0 && message && typeof message === 'object' && 'forms' in message && 'from' in message) { w.heldScans += 1; return; }
+        post.call(this, message, options);
+      } as Worker['postMessage'];
+    });
+    await page.clock.setFixedTime(new Date(NOW * 1000));
+    await open(page, worker);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { heldScans: number }).heldScans)).toBe(1);
+    await page.getByTestId('chart-rail-favorites').click();
+    await expect(page.getByTestId('fav-history')).toHaveCount(0);
+    await openCardTab(page, 'favorites');
+    await toggle(page);
+    await expect(history(page)).toHaveAttribute('data-status', 'ready');
+    await searchesDone(page);
+    expect(worker.callsTo('POST', /formation-history\/.*\/sync$/).length).toBeGreaterThan(0);
   });
 
   test('Karte: beendete gültige Formation zeigt „bitti · stop“ statt „geçerli“, mit Zeichen und Wort', { tag: '@FRM-55' }, async ({ page, worker }) => {

@@ -131,18 +131,17 @@ test.describe('FRM-65 Formationsregeln: Speicherung und Schlüssel', () => {
 
   test('Vor dem Lesen der Einstellungen sucht weder die Seite noch das Verlaufsfenster', { tag: '@FRM-65' }, async ({ page, worker }) => {
     seed(worker, RULES);
-    worker.userPrefsGetDelayMs = 3000;
+    const release = worker.holdUserPrefs();
     await page.clock.setFixedTime(new Date(NOW * 1000));
     await seedFixtureTrend(page, TREND, true);
-    const start = Date.now();
     await page.goto(URL);
-    await expect(page.getByTestId('chart-page')).toBeVisible();
-    // Solange die Antwort aussteht: keine fertige Suche, kein Schreiben in einen Satz
+    // Solange die Antwort aussteht: der Chart steht mit seinen Kerzen (ab hier könnte die Suche beginnen), aber keine fertige Suche und kein Schreiben in einen Satz
+    await expect(page.getByTestId('analysis-chart')).toHaveAttribute('data-bars', /^[1-9]\d*$/);
     await page.waitForTimeout(1500);
-    expect(Date.now() - start).toBeLessThan(3000);
     await expect(page.getByTestId('chart-page')).not.toHaveAttribute('data-scan-ms', /^\d+$/);
     expect(syncs(worker)).toEqual([]);
     // Danach läuft sie, mit den gelesenen Regeln
+    release();
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', /^\d+$/, { timeout: 20_000 });
   });
 });

@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { DEMO_ID, test, expect } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
 import { confirmReset } from '../fixtures/reset';
+import { readDockLayout } from '../fixtures/workspace-storage';
 
 // Serbest paket yerleşimi, S2: yuvalar, ok menüsü, yumuşak bırakma, klavye (UI-17, plan 1106-A1, journal 2026-11-06-free-package-layout)
 const URL = `/chart?account=${DEMO_ID}&symbol=EURUSD&tf=H1&range=7d`;
@@ -11,7 +12,7 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 const group = (page: Page, id: string) => page.locator(`[data-dock-pkg="${id}"]`);
 const handle = (page: Page, id: string) => page.getByTestId(`dock-handle-${id}`);
-const stored = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}').dockLayout ?? null, storageKey);
+const stored = readDockLayout;
 async function open(page: Page) {
   await page.goto(URL);
   await expect(page.getByTestId('chart-workspace')).toBeVisible();
