@@ -692,7 +692,8 @@ class FormationAlarmWorker:
                     batch = "many" if len(notices) > MAX_SINGLE_NOTICES else "single"
                     scope = f"{acc_id}|{symbol}"
                     self._deliver(u.uid, accounts[acc_id], acc_id, server_now, notices, lambda extra: db.save_result(u.uid, acc_id, scope, pkey, out["memory"], notices, batch, extra=extra),
-                                  lambda ids: _keep_shots(u.uid, self._turn_key, ids, notices, out.get("places") or [], symbol, scan, read["pages"]))
+                                  lambda ids: _keep_shots(u.uid, self._turn_key, ids, notices, out.get("places") or [], symbol, scan, read["pages"]),
+                                  muted=out.get("muted") or [])
                 self._done[(u.uid, acc_id, symbol)] = slot
 
             for u, acc_id in todo:
@@ -700,9 +701,9 @@ class FormationAlarmWorker:
 
         guarded(run)
 
-    def _deliver(self, uid: str, account: dict, acc_id: str, server_now: float, notices: list[dict], save, saved=None) -> None:
+    def _deliver(self, uid: str, account: dict, acc_id: str, server_now: float, notices: list[dict], save, saved=None, muted: list[dict] | None = None) -> None:
         """Hafıza + geçmiş + Telegram kuyruğu tek işlemde (`save(extra)`), sonra `saved(kayıtlar)`, WebSocket ve durum listesi."""
-        tg_extra = self._notice_extra(uid, account, server_now, notices, self._turn_key)
+        tg_extra = self._notice_extra(uid, account, server_now, notices, self._turn_key, muted or [])
         written: list[int] = []
 
         def capture(conn, ids):
@@ -718,13 +719,13 @@ class FormationAlarmWorker:
             self._recent.append({"user": uid, "account": account_label(acc_id), "symbol": n["symbol"], "form": n["form"], "tf": n["tf"], "side": n["side"], "events": n["events"], "at": int(time.time())})
 
     @staticmethod
-    def _notice_extra(uid: str, account: dict, server_now: float, notices: list[dict], turn_key: str):
+    def _notice_extra(uid: str, account: dict, server_now: float, notices: list[dict], turn_key: str, muted: list[dict]):
         """FRM-82: Telegram kanalı açık bildirimler hafıza ve geçmişle aynı işlemde kuyruğa gider (anahtar yoksa hiçbir şey). Satırlar `held`
         bekler; tur sonunda `release_held` kullanıcının bu turdaki sayısına göre tek tek ya da tek özet mesaj olarak bırakır."""
-        if not telegram_bot.configured() or not any((n.get("channels") or {}).get("telegram") for n in notices):
+        if not telegram_bot.configured() or not any((n.get("channels") or {}).get("telegram") for n in [*notices, *muted]):
             return None
         name = str(account.get("account_name") or "")
-        return lambda conn, ids: telegram_db.enqueue_notices(conn, uid, ids, notices, name, int(server_now), time.time(), turn_key)
+        return lambda conn, ids: telegram_db.enqueue_notices(conn, uid, ids, notices, name, int(server_now), time.time(), turn_key, muted)
 
     @staticmethod
     def _release_telegram() -> None:

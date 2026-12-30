@@ -168,34 +168,43 @@ def enqueue(user_id: str, dedupe: str, payload: dict, chat_id: int | None = None
     return _transaction(lambda conn: enqueue_in(conn, uid, dedupe, payload, t, chat_id))
 
 
-def enqueue_notices(conn, user_id: str, ids: list[int], notices: list[dict], account_name: str, broker_time: int, now: float, batch_key: str) -> int:
+def enqueue_notices(conn, user_id: str, ids: list[int], notices: list[dict], account_name: str, broker_time: int, now: float, batch_key: str, muted: list[dict] | None = None) -> int:
     """`save_result`'ın `extra`'sı: Telegram kanalı açık bildirimler (bağlı sohbet varsa), `held` olarak: turun sonunda `release_held` sayıya göre
     tek tek ya da tek özet mesaj olarak bırakır. Alan her davetli (FRM-95) kendi satırını ve `dedupe` anahtarını alır (kullanıcının
-    anahtarı geçmiş kaydına, davetlininki sinyale bağlıdır). Dönen: kullanıcının
+    anahtarı geçmiş kaydına, davetlininki sinyale bağlıdır). `muted` (1229-A3.13.11):
+    kullanıcıda "İşlemdekiler · Stop" yüzünden Stop'u düşmüş bildirimlerin tam hâli; yalnız davetlilere gider. Dönen: kullanıcının
     kendi kuyruğuna yazılan sayı."""
     guests = [r["id"] for r in conn.execute("SELECT id FROM tg_recipient WHERE user_id = ? AND state = 'active' ORDER BY id", (user_id,))]
     count = 0
     for entry_id, n in zip(ids, notices):
         if not (n.get("channels") or {}).get("telegram"):
             continue
-        base = {key: n[key] for key in ("symbol", "form", "tf", "side", "events")}
-        payload = {"kind": "notice", "entry": entry_id, "account_name": account_name, "broker_time": broker_time, "notice": base}
+        payload = {"kind": "notice", "entry": entry_id, "account_name": account_name, "broker_time": broker_time, "notice": _base(n)}
         if n.get("trade"):
             payload["trade"] = n["trade"]
         if enqueue_in(conn, user_id, f"notice:{entry_id}", payload, now, batch_key=batch_key):
             count += 1
+    if not guests:
+        return count
+    full = {n["key"]: n for n in muted or []}
+    theirs = [(entry_id, full.pop(n.get("key"), n)) for entry_id, n in zip(ids, notices)]
+    for entry_id, n in [*theirs, *((None, n) for n in full.values())]:
         events = [e for e in n["events"] if e in GUEST_EVENTS]
-        if not guests or not events:
+        if not (n.get("channels") or {}).get("telegram") or not events:
             continue
-        theirs = {"kind": "notice", "broker_time": broker_time, "notice": {**base, "events": events}}
+        message = {"kind": "notice", "broker_time": broker_time, "notice": {**_base(n), "events": events}}
         # Olayların bir kısmı kişisel işlemdense işlem değerleri de ondandır: gitmez
         if n.get("trade") and len(events) == len(n["events"]):
-            theirs["trade"] = n["trade"]
+            message["trade"] = n["trade"]
         # 1229-A3.13.10: davetli hesap adını görmez; aynı formasyon (`key`), aynı olaylar ve aynı fiyatlar ona hesap sayısı kadar değil bir kez gider
         signal = f"signal:{hash_code(_json([n['key'], sorted(n['events']), n.get('trade')]))}" if n.get("key") else f"notice:{entry_id}"
         for rid in guests:
-            enqueue_in(conn, user_id, f"{signal}:r{rid}", theirs, now, batch_key=batch_key, recipient_id=rid)
+            enqueue_in(conn, user_id, f"{signal}:r{rid}", message, now, batch_key=batch_key, recipient_id=rid)
     return count
+
+
+def _base(notice: dict) -> dict:
+    return {key: notice[key] for key in ("symbol", "form", "tf", "side", "events")}
 
 
 def enqueue_outage(conn, user_id: str, kind: str, dedupe: str, account_name: str, now: float, info: dict | None = None) -> bool:

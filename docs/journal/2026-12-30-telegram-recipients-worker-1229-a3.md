@@ -48,6 +48,7 @@ All routes are below `/api/me/telegram`. The key selects the user. An id of a di
 - Decision 1229-A3.13.9 (coordinator, 2026-12-30): a person can accept an open invitation while the own link of the user is not active. The person gets the welcome message. No notices go out then. Notices start when the user links again, and old notices do not follow.
 - Decision 1229-A3.13.10 (coordinator, 2026-12-30): when two accounts report the same signal, an invited person gets it once. The `dedupe` key of an invited person is built from the formation key (product, formation, timeframe, side, anchor times), the events and the trade prices. Different prices or events give a second message. The send time is not in the key. The user still gets one message per account.
 - Limit of 13.10: when the two accounts report different event sets (for example `valid, target` and `valid`), both messages go out.
+- Decision 1229-A3.13.11 (coordinator, 2026-12-30; second PR): an invited person always gets the formation stop. When the user marked the trade and switched on "İşlemdekiler: Stop", the own stage stop stays silent (FRM-86: no message, history, WebSocket or sound). `evaluate` of the scan service then gives the full notice in `muted`, and `enqueue_notices` uses it only for invited persons. The guest row is written in the same transaction as the memory. It has the same content and `dedupe` key as a stop that is not muted, so it tells nothing about the mark. The stop stage and the Telegram channel of the alarm row still apply.
 - The language of an invited person is the Telegram language at acceptance (tr, de, en; else en).
 - When a person who is already in the list opens a new invitation, the invitation stays open.
 - A chat that becomes the own link of a user leaves the list of this user.
@@ -56,5 +57,4 @@ All routes are below `/api/me/telegram`. The key selects the user. An id of a di
 
 ## Open
 
-- When the user marked a trade and switched on "İşlemdekiler: Stop", the worker suppresses the formation stop of this trade (FRM-86). The invited persons then get no stop message for this formation.
 - Step 3 (settings) and step 4 (live test with a second Telegram account).
