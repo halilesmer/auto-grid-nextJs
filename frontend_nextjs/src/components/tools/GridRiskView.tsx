@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils';
 import { fetchCalcContext, type CalcContext } from '@/services/marketApi';
 import { useAccountStore } from '@/store';
 import { selectAccount } from '@/store/utils/selectAccount';
+import { symbolDetailOf } from '@/lib/symbolName';
 
 type Key = 'p0' | 'floor' | 'lot' | 'step' | 'capital' | 'contract' | 'leverage' | 'swap' | 'days' | 'marginLot';
 type Overrides = Partial<Record<Key, number>>;
@@ -126,7 +127,7 @@ export default function GridRiskView() {
     if (accounts.length === 0) fetchAccounts();
   }, [accounts.length, fetchAccounts]);
 
-  const info = symbol ? symbolDetails[symbol] : undefined;
+  const info = symbolDetailOf(symbolDetails, symbol);
   const key = `${accountId}|${symbol}`;
 
   // Konto/Symbol-Daten (nur lesend). Bei Symbolwechsel gilt der alte Kontext nie (key).

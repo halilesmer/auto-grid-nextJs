@@ -17,6 +17,7 @@ from src.utils.bot_manager import is_bot_running
 from src.utils.bot_watchdog import account_lock
 from src.utils.mt5_connection import safe_log
 from src.utils.paths import get_ui_state_path
+from src.utils.symbol_name import clean_symbol
 from src.utils.zone_magic import remap_ui_states, zone_magic, zone_magics
 from src.core.spread_guard import validate_spread_guard
 from src.core.grid_execution.config import invalid_saved_steps
@@ -30,6 +31,7 @@ _save_locks: dict[str, asyncio.Lock] = {}
 
 # SET-08: kayıt reddinin kodu metnin başındadır. Arayüz koda bakar; eski sekme metni olduğu gibi gösterir
 SETTINGS_CHANGED = "SETTINGS_CHANGED: the settings were changed elsewhere; nothing was saved. Reload the page."
+ZONE_MISSING = "ZONE_MISSING: this setup was deleted elsewhere; nothing was saved. Reload the page."
 UI_OUTDATED = "UI_OUTDATED: reload the page (F5); nothing was saved."
 
 
@@ -116,7 +118,7 @@ def _check_steps(previous, incoming) -> None:
     for zone in symbol_setups.settings_zones(incoming):
         if not isinstance(zone, dict):
             continue
-        symbol = str(zone.get("symbol", "")).upper().strip()
+        symbol = clean_symbol(zone.get("symbol"))
         seen[symbol] = seen.get(symbol, 0) + 1
         invalid = invalid_saved_steps(sanitize_settings(zone))
         if not invalid:
@@ -254,6 +256,8 @@ async def update_zone(account_id: str, payload: ZonePayload):
         zones = copy.deepcopy(symbol_setups.settings_zones(previous))
         found = [i for i, zone in enumerate(zones) if isinstance(zone, dict) and zone.get("id") == payload.id]
         if payload.zone is not None:
+            if payload.existing and not found:
+                raise HTTPException(status_code=409, detail=ZONE_MISSING)
             zone = {k: v for k, v in payload.zone.items() if k != symbol_setups.INDEX_KEY}
             for i in found:
                 zones[i] = dict(zone)

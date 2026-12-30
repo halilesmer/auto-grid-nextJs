@@ -14,6 +14,7 @@ from src.utils import formation_alarm
 from src.utils.bot_manager import is_bot_running, log_step
 import src.utils.mt5_connection as mt5_connection
 from src.utils.paths import get_metrics_path
+from src.utils.symbol_name import SymbolResolver, clean_symbol, match_symbol
 from src.utils.symbol_setups import settings_zones
 
 try:
@@ -181,6 +182,10 @@ def fetch_mt5_data(symbols_by_login: dict[int, str]):
         mt5_connection._MT5_LOCK.release()
 
 
+# Hesap (login) → ayardaki sembol adı → brokerın adı
+_symbol_names: dict[int | None, SymbolResolver] = {}
+
+
 def _fetch_mt5_data_locked(symbols_by_login: dict[int, str]):
     term_info = mt5.terminal_info()
     if term_info is None or not getattr(term_info, "connected", False):
@@ -188,9 +193,11 @@ def _fetch_mt5_data_locked(symbols_by_login: dict[int, str]):
 
     acc_info = mt5.account_info()
     login = int(acc_info.login) if acc_info is not None else None
-    symbol = symbols_by_login.get(login)
-    if not symbol:
+    requested = symbols_by_login.get(login)
+    if not requested:
         return None
+    # Ayardaki ad başka yazılmış olabilir; akışa istenen ad döner (hangi hesabın verisi olduğu onunla eşlenir)
+    symbol = _symbol_names.setdefault(login, SymbolResolver()).resolve(mt5, requested)
 
     rates = mt5.copy_rates_from_pos(symbol, mt5.TIMEFRAME_M15, 0, 100)
     if rates is None or len(rates) == 0:
@@ -228,7 +235,7 @@ def _fetch_mt5_data_locked(symbols_by_login: dict[int, str]):
 
     return {
         "login": login,
-        "symbol": symbol,
+        "symbol": requested,
         "df": df,
         "price": current_price,
         "profit": round(profit, 2),
@@ -263,8 +270,9 @@ def read_bot_metrics(acc_id: str, symbol: str = ""):
     # current_price botun alfabetik ilk sembolüdür; akışın sembolü başka olabilir. Fiyat ile sembol
     # her zaman aynı sembole ait olsun (grafik canlı mumu başka sembolün fiyatıyla güncellemesin)
     prices = metrics.get("symbol_prices") if isinstance(metrics.get("symbol_prices"), dict) else {}
-    if symbol and prices.get(symbol):
-        price = prices[symbol]
+    known = match_symbol(symbol, prices)
+    if known and prices[known]:
+        price = prices[known]
     elif prices:
         symbol = sorted(prices)[0]
         price = prices[symbol]
@@ -351,7 +359,7 @@ def first_zone_symbol(base_dir: str, acc_id: str) -> str:
         settings_data = settings_data["settings"]
     zones = settings_zones(settings_data)
     if zones and isinstance(zones[0], dict) and "symbol" in zones[0]:
-        return str(zones[0]["symbol"]).upper().strip()
+        return clean_symbol(zones[0]["symbol"])
     return ""
 
 

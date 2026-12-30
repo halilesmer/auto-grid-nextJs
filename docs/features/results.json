@@ -395,6 +395,11 @@
     }
   },
   "BKT-01": {
+    "e2e": {
+      "datum": "2026-12-29",
+      "status": "passed",
+      "tests": 1
+    },
     "unit": {
       "datum": "2026-12-28",
       "status": "passed",
@@ -1145,6 +1150,13 @@
       "tests": 19
     }
   },
+  "ENG-37": {
+    "e2e": {
+      "datum": "2026-12-29",
+      "status": "passed",
+      "tests": 6
+    }
+  },
   "FRM-01": {
     "e2e": {
       "datum": "2026-12-13",
@@ -1308,7 +1320,7 @@
   },
   "FRM-25": {
     "e2e": {
-      "datum": "2026-12-13",
+      "datum": "2026-12-30",
       "status": "passed",
       "tests": 7
     }
@@ -2055,7 +2067,7 @@
     "e2e": {
       "datum": "2026-12-29",
       "status": "passed",
-      "tests": 6
+      "tests": 7
     }
   },
   "SYM-01": {
@@ -2940,7 +2952,7 @@
     "e2e": {
       "datum": "2026-12-29",
       "status": "passed",
-      "tests": 5
+      "tests": 1
     }
   },
   "ZON-12": {

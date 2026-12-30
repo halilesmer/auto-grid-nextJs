@@ -178,3 +178,55 @@ def test_reversed_price_range_is_logged_once_until_it_changes(fake_mt5, robot_lo
     zone.update(min_price=limits[0], max_price=limits[1])  # yeniden bozuldu
     engine.tick()
     assert len(errors()) == 3
+
+
+# --------------------------------------------------------------------------- Sayı olmayan ayar (1227-A3 kalanı)
+@pytest.mark.feature("ENG-36")
+@pytest.mark.parametrize(
+    "field, value",
+    [("min_price", "abc"), ("max_price", ""), ("max_price", None), ("min_price", "nan"),
+     ("take_profit", "abc"), ("stop_loss", None), ("pullback_distance", "1,5"), ("levels_below", "x"),
+     ("max_positions", "x")],
+)
+def test_text_in_a_number_field_is_logged_once_and_stops_only_that_zone(fake_mt5, robot_log, field, value):
+    def errors():
+        return [line for line in robot_log() if "[ERROR]" in line]
+
+    broken = make_zone(id="a", magic=200001)
+    healthy = make_zone(id="b", magic=200002, symbol="XAUUSD", min_price=1900.0, max_price=2100.0, grid_step=1.0)
+    good = broken[field]
+    fake_mt5.add_symbol("XAUUSD", bid=2000.0, ask=2000.1, point=0.01, digits=2)
+    broken[field] = value
+    engine = EngineHarness(fake_mt5, [broken, healthy])
+    for _ in range(4):
+        engine.tick()
+    assert {o.magic for o in fake_mt5.robot_orders()} == {200002}
+    assert len(errors()) == 1 and field in errors()[0]
+    if field in ("min_price", "max_price"):
+        assert 200001 not in state_of_entries()
+
+    broken[field] = good
+    engine.tick()
+    assert {o.magic for o in fake_mt5.robot_orders()} == {200001, 200002} and len(errors()) == 1
+
+
+def state_of_entries():
+    from src.core.state import state
+
+    return state.entered_zones
+
+
+@pytest.mark.feature("ENG-36")
+def test_zone_already_running_survives_a_text_price(fake_mt5, robot_log):
+    """Fiyat metne dönerse: bölge girilmiş kalır, çıkış sayılmaz, emirleri durur, öteki turlar sürer."""
+    zone = make_zone(clear_on_exit=True, magic=200001)
+    engine = EngineHarness(fake_mt5, [zone])
+    engine.tick()
+    orders = len(fake_mt5.robot_orders())
+    assert orders > 0
+    zone["max_price"] = "abc"
+    for _ in range(3):
+        engine.tick()
+    assert len(fake_mt5.robot_orders()) == orders and engine.active_zones_state.get(0) != "AUTO_CLEAR"
+    assert 200001 in state_of_entries()
+    assert sum("[ERROR]" in line for line in robot_log()) == 1

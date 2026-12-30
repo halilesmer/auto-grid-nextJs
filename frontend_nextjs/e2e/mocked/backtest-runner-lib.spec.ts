@@ -122,6 +122,17 @@ function run(rates: LoadedRates, extra: Partial<RunInput> = {}) {
   });
 }
 
+test('Symbol in der Schreibweise des Brokers: der Lauf handelt wie mit einem Namen in Großbuchstaben (1227-A3.48)', { tag: ['@ENG-37', '@BKT-01'] }, () => {
+  const rates = candles([C1, C2]);
+  const small = { ...snapshot(), info: { ...snapshot().info, name: 'XAUUSDm' } };
+  const upper = run(rates);
+  expect(upper.trades.length).toBeGreaterThan(0);
+  for (const symbol of ['XAUUSDm', 'XAUUSDM']) {
+    const result = run(rates, { zone: { ...ZONE, symbol }, snapshot: small });
+    expect(result.trades.map((tr) => [tr.entryPrice, tr.exitPrice])).toEqual(upper.trades.map((tr) => [tr.entryPrice, tr.exitPrice]));
+  }
+});
+
 /** Kerze 1 (10:00): fällt von 2650,00 über das Hoch 2650,30 zum Tief 2648,40 und schließt bei 2648,60 */
 const T1 = WED + 10 * 3600;
 const C1 = [T1, 2650.0, 2650.3, 2648.4, 2648.6, 20];

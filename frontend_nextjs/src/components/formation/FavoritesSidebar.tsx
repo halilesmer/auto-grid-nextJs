@@ -26,6 +26,7 @@ import { StripRows } from '@/components/formation/FormationStrip';
 import type { ContextTimeframe } from '@/lib/formation/params';
 import type { FormedBySymbol, ScanFormation } from '@/lib/formation/scan';
 import { stripRows } from '@/lib/formation/stripRows';
+import { symbolDetailOf } from '@/lib/symbolName';
 
 function Change({ quote }: { quote: Quote | null | undefined }) {
   const format = useFormat();
@@ -244,9 +245,9 @@ export function FavoritesSidebar({ accountId, offsetSec = null, favorites, rows,
                         </span>
                         <span className="block truncate text-[10px] text-muted-foreground">
                           {ages?.[symbol]?.validAt != null && nowSec && (
-                            <span data-testid="favorites-row-age">{ageText(t, nowSec() - (ages[symbol].validAt ?? 0))}{details[symbol.toUpperCase()]?.description ? ' · ' : ''}</span>
+                            <span data-testid="favorites-row-age">{ageText(t, nowSec() - (ages[symbol].validAt ?? 0))}{symbolDetailOf(details, symbol)?.description ? ' · ' : ''}</span>
                           )}
-                          {details[symbol.toUpperCase()]?.description ?? ''}
+                          {symbolDetailOf(details, symbol)?.description ?? ''}
                         </span>
                       </span>
                       <span className="text-right tabular-nums">{quote ? format.price(quote.last, quote.digits) : '—'}</span>

@@ -6,6 +6,7 @@
  */
 import { computeStats, type TradeStats } from './stats';
 import type { Trade } from './tradePairing';
+import { sameSymbol } from '@/lib/symbolName';
 
 export type StatsScope = { kind: 'account' } | { kind: 'symbol'; symbol: string } | { kind: 'zone'; magic: number };
 
@@ -17,7 +18,7 @@ export type StatsScope = { kind: 'account' } | { kind: 'symbol'; symbol: string 
 export function inScope(tr: Trade, scope: StatsScope): boolean {
   if (scope.kind === 'account') return true;
   if (tr.zone.kind !== 'zone') return false;
-  if (scope.kind === 'symbol') return tr.symbol.toUpperCase() === scope.symbol.toUpperCase();
+  if (scope.kind === 'symbol') return sameSymbol(tr.symbol, scope.symbol);
   return tr.zone.magic === scope.magic;
 }
 

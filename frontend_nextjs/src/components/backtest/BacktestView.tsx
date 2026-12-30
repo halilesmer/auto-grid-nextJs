@@ -49,6 +49,7 @@ import { RunResultView } from './RunResultView';
 import { RunSettings } from './RunSettings';
 import { DEFAULT_RUN_SETTINGS, isDataTimeframe, type DataTimeframe, type RunSettingsValue } from '@/lib/backtest/runSettings';
 import { useRunText } from './runText';
+import { symbolDetailOf } from '@/lib/symbolName';
 
 /** Archiv für den Kommissionsvorschlag und das Margin-Modell: das letzte Jahr */
 const ARCHIVE_DAYS = 365;
@@ -178,7 +179,8 @@ export function BacktestView() {
 
   const symbolDetails = useSymbolDetails(accountKnown ? accountId : null);
   const symbolsLoading = useSettingsStore((s) => s.isLoadingSymbols);
-  const symbol = zone?.symbol ? (symbolDetails[zone.symbol.toUpperCase()] ?? null) : null;
+  const zoneSymbol = String(zone?.symbol ?? '');
+  const symbol = useMemo(() => symbolDetailOf(symbolDetails, zoneSymbol) ?? null, [symbolDetails, zoneSymbol]);
 
   // Datenquelle (B5b): wählbar sind nur Serien (Server + Symbol + Zeitrahmen, 1107-A5.2) mit dem Symbol des Setups und
   // einem Zeitrahmen des Laufs; der Worker liefert für ein anderes Symbol oder einen anderen Zeitrahmen nichts
@@ -211,7 +213,6 @@ export function BacktestView() {
     : null;
   const deals = useDealsHistory(archive, false);
   const archiveReady = archive !== null && !deals.loading;
-  const zoneSymbol = String(zone?.symbol ?? '');
   const proposal = useMemo(() => {
     if (!archiveReady || !zoneSymbol) return undefined;
     return deals.data ? proposeCommission(deals.data.deals, zoneSymbol) : null;

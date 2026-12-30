@@ -16,6 +16,7 @@
  * Ergebnis ist positiv für Kosten (MT5 bucht die Kommission negativ). Ohne passende Positionen: null.
  */
 import { DEAL_BUY, DEAL_SELL, ENTRY_IN, ENTRY_OUT, type Deal } from '../analysis/tradePairing';
+import { sameSymbol } from '@/lib/symbolName';
 
 const EPS = 1e-9;
 
@@ -36,10 +37,9 @@ interface PositionSum {
 }
 
 export function proposeCommission(deals: readonly Deal[], symbol: string): CommissionProposal | null {
-  const wanted = symbol.toUpperCase();
   const byPosition = new Map<number, PositionSum>();
   for (const d of deals) {
-    if (d.symbol?.toUpperCase() !== wanted || (d.type !== DEAL_BUY && d.type !== DEAL_SELL) || !d.position_id) continue;
+    if (!sameSymbol(d.symbol, symbol) || (d.type !== DEAL_BUY && d.type !== DEAL_SELL) || !d.position_id) continue;
     let p = byPosition.get(d.position_id);
     if (!p) {
       p = { inVolume: 0, outVolume: 0, commission: 0, invalid: false };

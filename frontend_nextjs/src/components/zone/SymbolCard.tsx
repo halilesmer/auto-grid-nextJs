@@ -12,6 +12,7 @@ import type { LiveData, SymbolDetail } from '@/store/types';
 import { cn } from '@/lib/utils';
 import { getSymbolConfig } from '@/utils/zoneHelpers';
 import { SymbolLogsContext, type SymbolLogsContextValue } from './SymbolLogs';
+import { sameSymbol, symbolDetailOf, valueOfSymbol } from '@/lib/symbolName';
 
 interface SymbolCardProps {
   symbol: string;
@@ -64,7 +65,7 @@ function SymbolField({ symbol, symbolDetails, validateSymbol, onRenameSymbol }: 
   );
 
   // Sembolün ondalık basamakları desen olarak, ör. digits=2 → "0,00" (tr/de) veya "0.00" (en)
-  const digits = symbolDetails[symbol.toUpperCase()]?.digits;
+  const digits = symbolDetailOf(symbolDetails, symbol)?.digits;
   const symbolLabel =
     digits === undefined
       ? t('zone.field.symbol')
@@ -72,10 +73,10 @@ function SymbolField({ symbol, symbolDetails, validateSymbol, onRenameSymbol }: 
           pattern: fmt.number(0, { minimumFractionDigits: digits, maximumFractionDigits: digits }),
         });
 
-  // Das Feld liefert immer Großbuchstaben: Fokus und Verlassen ohne Eingabe ändert ein gespeichertes
-  // „XAUUSDm“ nicht
+  // Das Feld liefert den Namen des Brokers: Fokus und Verlassen ohne Eingabe ändert einen anders
+  // geschriebenen gespeicherten Namen (alte Dateien: Großbuchstaben) nicht
   const commit = (value: string) => {
-    if (value !== symbol.toUpperCase().trim()) onRenameSymbol(value);
+    if (!sameSymbol(value, symbol, symbolDetails)) onRenameSymbol(value);
   };
 
   return (
@@ -202,7 +203,7 @@ export function SymbolCard({
     if (!isControl(e.target, e.currentTarget)) toggle();
   };
 
-  const symbolPositions = (liveData.positions ?? []).filter((p) => p.symbol.toUpperCase() === key);
+  const symbolPositions = (liveData.positions ?? []).filter((p) => sameSymbol(p.symbol, symbol, symbolDetails));
   // Auf Cent runden, damit Rundungsreste (5e-17) nicht grün als „+$0,00“ erscheinen
   const pnl = liveData.positions
     ? Math.round(symbolPositions.reduce((sum, p) => sum + (p.profit ?? 0), 0) * 100) / 100
@@ -210,7 +211,7 @@ export function SymbolCard({
   const states = marketIndexes.map((i) => liveData.zone_states?.[String(i)]);
   const status = statusOf(isGlobalRunning, liveData.remote_paused, states);
 
-  const price = liveData.symbol_prices?.[symbol.toUpperCase()];
+  const price = valueOfSymbol(liveData.symbol_prices, symbol);
   const marketIndex = marketIndexes.find((i) => liveData.zone_market_open?.[String(i)] !== undefined);
   const marketOpen = marketIndex === undefined ? undefined : liveData.zone_market_open?.[String(marketIndex)];
   const marketHours = marketIndex === undefined ? undefined : liveData.zone_market_hours?.[String(marketIndex)];

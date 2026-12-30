@@ -3,6 +3,7 @@
 import { useCallback } from 'react';
 import type { ZoneSettings, SymbolDetail } from '@/store/types';
 import { getSymbolConfig, normalizeLot, parseFloatCustom } from '@/utils/zoneHelpers';
+import { symbolDetailOf } from '@/lib/symbolName';
 
 export interface UseZoneFieldHandlersReturn {
   handleChange: (
@@ -36,9 +37,7 @@ export function useZoneFieldHandlers(
     (symbol: string): boolean => {
       if (Object.keys(symbolDetails).length === 0) return true;
       if (!symbol) return true;
-      return Object.keys(symbolDetails).some(
-        (k) => k.toUpperCase() === symbol.toUpperCase().trim()
-      );
+      return symbolDetailOf(symbolDetails, symbol) !== undefined;
     },
     [symbolDetails]
   );

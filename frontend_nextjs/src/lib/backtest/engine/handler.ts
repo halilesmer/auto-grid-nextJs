@@ -88,15 +88,14 @@ export function handleSlidingGrid(
     placeMissingOrders(broker, config, levels, existing, zoneIdx, infos, state);
     return true;
   } catch (e) {
-    if (e instanceof InvalidZoneConfigError && (e.code === 'config.badStep' || e.code === 'config.noTickValue')) {
+    if (e instanceof InvalidZoneConfigError) {
       // Nicht jeden Durchlauf: nur beim ersten Mal oder wenn sich der Grund ändert
-      const reason = JSON.stringify(e.params);
+      const reason = `${e.code}|${JSON.stringify(e.params)}`;
       if (state.invalidStepLogged.get(zoneIdx) !== reason) {
         state.invalidStepLogged.set(zoneIdx, reason);
         state.log('ERROR', e.code, e.params);
       }
-    } else if (e instanceof InvalidZoneConfigError) state.log('ERROR', e.code, e.params);
-    else state.log('ERROR', 'engine.zoneError', { zone: zoneIdx + 1, error: e instanceof Error ? e.name : 'unknown' });
+    } else state.log('ERROR', 'engine.zoneError', { zone: zoneIdx + 1, error: e instanceof Error ? e.name : 'unknown' });
     return false;
   }
 }
