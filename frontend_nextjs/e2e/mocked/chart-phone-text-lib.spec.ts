@@ -15,7 +15,7 @@ const MOUSE = { tr: /tıkla|(?<!\p{L})tık(?!\p{L})|fareyle/iu, en: /click|with 
 const params = (s: string) => [...s.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort().join(',');
 
 /** Texte, die auf /chart im Telefon nicht erscheinen: andere Seiten, Fenster, die dort Blätter ohne Griff sind (`FloatingWindow`), Griffe der Werkzeugleisten */
-const NOT_ON_PHONE_CHART = /^(btf\.|zone\.|vps\.|media\.|logs\.|sdlg\.delay\.desc|cw\.tbHandle\.hint$|ui\.window\.move\.hint$|formation\.alarm\.move\.hint$)/;
+const NOT_ON_PHONE_CHART = /^(btf\.|zone\.|vps\.|media\.|logs\.|sdlg\.delay\.desc|cw\.tbHandle\.hint$|ui\.window\.move\.hint$|ui\.menu\.move\.hint$|formation\.alarm\.move\.hint$)/;
 
 test('Telefon-Texte: jede Sprache hat dieselben Schlüssel und Platzhalter wie der normale Text und nennt keine Maus', TAG, () => {
   const keys = Object.keys(PHONE_TEXT.tr).sort();
