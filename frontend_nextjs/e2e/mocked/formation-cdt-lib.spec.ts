@@ -13,7 +13,7 @@ import { parseFixture } from '../../src/lib/formation/fixture';
 import { analyzeCdt, CDT_CHECK_IDS, checkCdtCandidate } from '../../src/lib/formation/cdtChecks';
 import type { ContextTimeframe } from '../../src/lib/formation/params';
 import type { Anchor, Candidate, CheckState } from '../../src/lib/formation/types';
-import { D1, END, H4, M15, barsOf, mirror, plain, zig, type Row } from '../fixtures/formation-rows';
+import { D1, END, H1, H4, M15, barsOf, mirror, plain, zig, type Row } from '../fixtures/formation-rows';
 import { expectTradeShape } from '../fixtures/formation-trade';
 import { FIXTURE_TREND, named, trendOf } from '../fixtures/formation-trend';
 
@@ -575,6 +575,55 @@ test.describe('CDT: Einstieg mit der Bestätigungskerze (CDT-13, 1205-B1.1)', ()
     expect(state(c, 'CDT-13')).toBe(N);
     expect(c.trade?.entry).toBeNull();
     expect(c.trade?.reason.entry).toBe('CDT-13');
+  });
+
+  // 1229-A5.8.1: die Bestätigungskerze der tieferen Zeiteinheit zählt erst mit dem Schluss der Formationskerze, in der sie schließt (wie `firstTurn` der Harmoniken).
+  // Vorher stand der Einstieg in der offenen Kerze 36 an der Kerze 35 und wanderte mit dem Schluss: anderer Schlüssel für Markierung und Meldung
+  test.describe('Bestätigungskerze in der offenen Formationskerze (1229-A5.8.1)', () => {
+    const TOP = chop(zig([120, 100, 130, 112, 129.85], 8, 0), 11, 17);
+    /** Die Bestätigungskerze schließt in dieser Kerze; 35 ist die letzte geschlossene davor */
+    const K = 36;
+    const HIGHER: Row[] = [...TOP, plain(129.6, 128), [128, 129.7, 122.5, 123], plain(123, 122.8), plain(122.8, 122.6)];
+    const PAIRS = [['D1', 'H4', D1, H4], ['H4', 'H1', H4, H1], ['H1', 'M15', H1, M15]] as const;
+    /** `per` tiefere Kerzen je Formationskerze; Engulf (Schluss `close`) in der zweiten tieferen Kerze von Kerze 36 */
+    const lowerOf = (close: number, per: number): Row[] => {
+      const rows = Array.from({ length: HIGHER.length * per }, (_, i) => plain(HIGHER[Math.floor(i / per)][0], HIGHER[Math.floor(i / per)][0]));
+      rows[K * per] = [126.5, 129.7, 126.4, 129.6];
+      rows[K * per + 1] = [129.6, 129.7, close - 0.1, close];
+      return rows;
+    };
+    /** Kandidat je Schluss einer tieferen Kerze, in Schritten ab dem Schluss von Kerze 35; `hole` entfernt eine Formationskerze */
+    const timeline = (tf: 'D1' | 'H4' | 'H1', lower: 'H4' | 'H1' | 'M15', sec: number, lowerSec: number, close = 123, hole: number | null = null) => {
+      const bars = { [tf]: barsOf(HIGHER, sec).filter((_, i) => i !== hole), [lower]: barsOf(lowerOf(close, sec / lowerSec), lowerSec) } as ContextInput;
+      return (step: number): Candidate =>
+        analyzeCdt(new FormationContext('TEST', bars, { trend: FIXTURE_TREND }), K * sec + step * lowerSec).find((a) => a.tf === tf)!.candidate;
+    };
+    const waits = (c: Candidate, label: string) => {
+      expect([state(c, 'CDT-12'), state(c, 'CDT-13')], label).toEqual([N, N]);
+      expect([c.verdict, c.trade?.entry, c.trade?.reason.entry, c.trade?.status], label).toEqual(['forming', null, 'CDT-13', undefined]);
+    };
+
+    for (const [tf, lower, sec, lowerSec] of PAIRS) {
+      test(`${tf} mit ${lower}: kein Einstieg, solange Kerze 36 offen ist; mit ihrem Schluss Einstieg 123 in Kerze 36, danach unverändert`, { tag: ['@FRM-06', '@FRM-54'] }, () => {
+        const at = timeline(tf, lower, sec, lowerSec);
+        const per = sec / lowerSec;
+        for (let step = 0; step < per; step++) waits(at(step), `offen, Schritt ${step}`);
+        for (let step = per; step <= 2 * per; step++) {
+          const c = at(step);
+          expect([state(c, 'CDT-13'), c.verdict, c.trade?.entry, c.trade?.entryIdx, c.trade?.status?.entryTime], `geschlossen, Schritt ${step}`).toEqual([M, 'valid', 123, K, K * sec]);
+        }
+      });
+    }
+
+    test('Engulf am Ziel in der offenen Kerze: ebenso im Aufbau, vor und nach dem Schluss kein Einstieg', { tag: ['@FRM-06', '@FRM-54'] }, () => {
+      const at = timeline('H4', 'H1', H4, H1, 105);
+      for (const step of [0, 1, 2, 3, 4, 5]) waits(at(step), `Schritt ${step}`);
+    });
+
+    test('fehlt die Formationskerze der Bestätigung, zählt sie nie: kein Einstieg in der Kerze davor', { tag: ['@FRM-06', '@FRM-54'] }, () => {
+      const at = timeline('H4', 'H1', H4, H1, 123, K);
+      for (const step of [2, 3, 4, 6, 8, 12]) expect([at(step).trade?.entry, at(step).trade?.entryIdx], `Schritt ${step}`).toEqual([null, undefined]);
+    });
   });
 
   // CDT-13 ☑ und „kein Einstieg: CDT-13“ stehen nie zusammen (CDT-13 und der Einstieg messen denselben Ort): auf allen Fixtures und den Reihen oben, zu jedem 5. Schluss
