@@ -103,7 +103,12 @@ function clockWith(startMs: number, state: Partial<PriceClockState> = {}) {
 test('Die Uhr stellt sich direkt unter dem Preislabel an und hat keine feste Koordinate', { tag: '@ANA-28' }, () => {
   const t = clockWith(Date.UTC(2026, 10, 23, 11, 30, 0));
   try {
-    const view = t.clock.priceAxisViews()[0];
+    const views = t.clock.priceAxisViews();
+    const view = views[0];
+    // The library remembers the aligned place per array: the same one until the views are updated
+    expect(t.clock.priceAxisViews()).toBe(views);
+    t.clock.updateAllViews();
+    expect(t.clock.priceAxisViews()).not.toBe(views);
     expect(view.fixedCoordinate?.()).toBeUndefined();
     expect(view.coordinate()).toBeGreaterThan(100);
     expect(view.coordinate()).toBeLessThan(100.01);

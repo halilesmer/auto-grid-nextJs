@@ -300,9 +300,11 @@ test.describe('FRM-49 Giriş çizgisi ve D oku auf der Seite', () => {
     await expect(menu(page)).toContainText(msg('formation.entry.mark.entry'));
     await menu(page).getByRole('menuitemcheckbox', { name: msg('formation.entry.source'), exact: true }).click();
     await page.keyboard.press('Escape');
-    await expect(level(page)).toContainText(/^Giriş$/);
+    // Kaynaksız „Giriş“ çizgide yazmaz, eksendeki fiyatın yanında durur (1230-A1.1)
+    await expect(level(page)).toHaveText('');
+    await expect(page.getByTestId('formation-overlay')).toHaveAttribute('data-axis-names', /Giriş/);
     await reloadKeepingStorage(page, worker, { source: false });
-    await expect(level(page)).toContainText(/^Giriş$/);
+    await expect(level(page)).toHaveText('');
     await dbl(page, page.getByTestId('entry-hit'));
     await menu(page).getByRole('menuitem', { name: msg('formation.entry.reset.mark'), exact: true }).click();
     await confirmReset(page);

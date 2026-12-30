@@ -122,6 +122,7 @@ export class PriceClock implements ISeriesPrimitive<Time> {
   private state: PriceClockState = { offsetSec: null, backColor: '#000', fontSize: 12, lastBarTime: null, timeframe: 'H1', dayUnit: 'd' };
   private readonly view: ISeriesPrimitiveAxisView;
   private readonly fill: IPrimitivePaneView;
+  private axisViews: readonly ISeriesPrimitiveAxisView[] = [];
   constructor(private readonly chart: IChartApi, private readonly series: ISeriesApi<'Candlestick'>, private readonly host: HTMLElement, private readonly now: () => number = Date.now) {
     this.view = {
       coordinate: () => this.publishY(),
@@ -131,6 +132,7 @@ export class PriceClock implements ISeriesPrimitive<Time> {
       visible: () => this.open(),
       tickVisible: () => false,
     };
+    this.updateAllViews();
     this.fill = {
       zOrder: () => 'bottom',
       renderer: () => ({ draw: (target) => this.drawFill(target) }),
@@ -138,7 +140,12 @@ export class PriceClock implements ISeriesPrimitive<Time> {
   }
   attached(p: SeriesAttachedParameter<Time>) { this.param = p; this.sync(); }
   detached() { this.stop(); this.param = null; this.host.removeAttribute('data-price-clock'); this.host.removeAttribute('data-price-clock-y'); this.host.removeAttribute('data-price-label-y'); }
-  priceAxisViews(): readonly ISeriesPrimitiveAxisView[] { return [this.view]; }
+  /**
+   * The library keeps the aligned place of a label only while it gets the same array: a new array on each call loses the place between the alignment and
+   * the drawing, and the clock covers the price. A new array for each update of the views makes it read the coordinate and the text again.
+   */
+  priceAxisViews(): readonly ISeriesPrimitiveAxisView[] { return this.axisViews; }
+  updateAllViews() { this.axisViews = [this.view]; }
   priceAxisPaneViews(): readonly IPrimitivePaneView[] { return [this.fill]; }
   paneViews(): readonly IPrimitivePaneView[] { return []; }
   update(state: PriceClockState) { this.state = state; this.sync(); }

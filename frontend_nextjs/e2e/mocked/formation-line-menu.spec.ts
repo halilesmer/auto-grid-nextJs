@@ -329,7 +329,7 @@ test('Menü-Rollen: Farb-, Typ- und Dickenwahl sind menuitemradio mit aria-check
   const radios = menu(page).getByRole('menuitemradio');
   // 7 Farben + 3 Typen + 4 Dicken
   await expect(radios).toHaveCount(14);
-  await expect(menu(page).locator('button:not([role])')).toHaveCount(0);
+  await expect(menu(page).locator('button:not([role]):not([data-window-grip])')).toHaveCount(0);
   await expect(menu(page).getByRole('menuitemradio', { checked: true })).toHaveCount(3);
   await menu(page).getByRole('menuitemradio', { name: msg('lineStyle.width.option', { n: 3 }), exact: true }).click();
   await expect(menu(page).getByRole('menuitemradio', { name: msg('lineStyle.width.option', { n: 3 }), exact: true })).toHaveAttribute('aria-checked', 'true');

@@ -40,6 +40,7 @@ When a role was hidden, its texts stayed on the chart without a line. The texts 
 ## Lessons
 
 - A price axis view with `fixedCoordinate` is not part of the label alignment of lightweight-charts. Other labels can then be below it.
+- lightweight-charts keeps the aligned place of a primitive label only while `priceAxisViews()` returns the same array. Return a new array only in `updateAllViews()`.
 - A new drawing in a `*Checks.ts` file needs a row in `lineList.ts`. `formation-lines-lib.spec.ts` fails without it.
 
 ## Open points
