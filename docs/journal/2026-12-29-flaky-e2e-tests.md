@@ -88,6 +88,7 @@ All runs: `scripts/features/run.sh e2e <filter>`, 3 local workers, no retry, oth
 | `backtest-exact-range`, `backtest-tabs`, `chart-phone-legend`, RSI line | 30 | 210 passed |
 | Dock files, `chart-formation-eye`, the files with `holdUserPrefs` | 10 | 1467 passed, 3 failed: `chart-dock-s5` (1, cause above, repaired) and `chart-formation-eye` (2, see Open points) |
 | `chart-dock-s5`, `chart-formation-eye` after the repair | 10 | 720 passed, 0 failed |
+| `scripts/features/precheck.sh` (one retry permitted, as in CI) | 1 | 7280 passed, 0 flaky, 0 failed |
 
 ## Open points
 - `chart-formation-eye`: two tests failed at the same time in one of ten repeats. The trace shows a machine that stood still: answers of the mock worker that usually take some milliseconds took 5 s, and the search started when the 7 s of the check were at the end. This is not a defect of the test or of the page. A longer time limit is not a repair, thus no change.
