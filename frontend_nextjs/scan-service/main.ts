@@ -9,7 +9,7 @@
  *   ping  -> { version, deno }
  *   plan  { symbol, serverNow, offsetSec } -> { requests: [{ tf, from, to, since }] }  (the windows the worker reads, MT5 seconds, per timeframe; missing candles before `since` do not change the search)
  *   prepare { trend?, rules? } -> { trend, rules, key }  (the raw user settings as the browser reads them: sanitized; key = trend fingerprint + rules suffix, FRM-81)
- *   evaluate { accountId, symbol, prefs: { formation_alarm?, formation_alarm_rows? }, favoriteSymbols, hits, memory } -> { ruled, notices, memory }
+ *   evaluate { accountId, symbol, prefs: { formation_alarm?, formation_alarm_rows? }, favoriteSymbols, hits, memory } -> { ruled, notices, places, memory }
  *     (FRM-81: the browser's `compareAlarm`; FRM-82: a notice gets `trade` {entry?, stop?, target?} from its hit; memory null = no remembered state = silent baseline; no row applies = ruled false, nothing changes)
  *     `enteredStops` (FRM-86): trade keys the user entered and watches with "İşlemdekiler" Stop; the stage "stop" of such a trade is not reported a second time
  *   enteredPlan { prefs, accounts: [{ id, favorites, serverNow, offsetSec }], links: { [markKey]: accountId }, marks, orders? } -> { marks: [{ key, candidates: [{ accountId, rule, from, to }] }], orders: [{ key, accountIds }] }
@@ -119,7 +119,9 @@ export function evaluate(job: Job) {
   const own = new Set(hits.filter((hit) => mine.has(tradeKeyOf(hit, symbol) ?? '')).map((hit) => hitKey(symbol, hit)));
   const notices = result.notices.map((n) => (own.has(n.key) ? { ...n, events: n.events.filter((e) => e !== 'stop') } : n)).filter((n) => n.events.length > 0);
   // FRM-82 (A1.5): each notice carries the trade block of its hit (entry, stop, target) when it has one
-  return { ruled: true, notices: withTrades(symbol, hits, notices), memory: result.memory };
+  // FRM-94: for each notice the place of its hit in `hits`, so that the worker can draw the picture of the message; the notices stay those of the browser
+  const place = new Map(hits.map((hit, i) => [hitKey(symbol, hit), i]));
+  return { ruled: true, notices: withTrades(symbol, hits, notices), places: notices.map((n) => place.get(n.key) ?? null), memory: result.memory };
 }
 
 function enteredPlan(job: Job) {

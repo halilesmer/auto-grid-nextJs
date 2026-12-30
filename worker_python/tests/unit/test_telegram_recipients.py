@@ -781,3 +781,23 @@ def test_the_summary_of_an_invited_person_names_each_signal_once(bot, clock):  #
     deliver(clock, batch + batch, turn="turn-1")
     summaries = [p for p in guest_rows() if p["kind"] == "many"]
     assert [(p["count"], len(p["symbols"])) for p in summaries] == [(5, 5)]
+
+
+# ---------------------------------------------------------------- Bild (1229-A3.13.8): nur der Besitzer
+def test_an_invited_person_gets_text_and_never_uses_the_picture_of_the_owner(bot, tg, clock, monkeypatch):  # noqa: F811
+    from src.utils import telegram_shots
+
+    asked = []
+    monkeypatch.setattr(telegram_shots, "picture", lambda entry, prefs: asked.append(entry) or b"png")
+    link()
+    join(bot)
+    flush(bot, clock)
+    deliver(clock, [notice()], ids=[7])
+    flush(bot, clock)
+    assert asked == [7]  # einmal, für die Zeile des Besitzers
+    assert [m for m, p in tg.calls if m == "sendPhoto" and p["chat_id"] == ANNA] == []
+    assert [p["chat_id"] for m, p in tg.calls if m == "sendPhoto"] == [OWNER_CHAT]
+    assert kinds(tg, ANNA) == ["invite_welcome", "notice"]
+    # auch eine Gastzeile mit `entry` fragt nie nach dem Bild
+    assert tb.TelegramBot._photo({"guest": 1, "user_id": OWNER, "payload": {"kind": "notice", "entry": 7}}, {"text": "x"}) is None
+    assert asked == [7]

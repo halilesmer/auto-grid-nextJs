@@ -10,7 +10,8 @@ import { useConnectionDialogStore } from '@/store/useConnectionDialogStore';
 import { useConnectionStore } from '@/store/useConnectionStore';
 
 // Seiten, die ohne Worker-Verbindung funktionieren (die VPS-Seite spricht per SSH, nicht mit dem Worker)
-const OPEN_PATHS = ['/vps'];
+// und die Bildseite /shot (FRM-93): sie bekommt ihre Daten vom Worker gereicht und fragt nichts ab
+const OPEN_PATHS = ['/vps', '/shot'];
 
 /**
  * Zeigt statt der Seite eine Anleitung, solange kein Worker eingetragen ist. Ohne das würden

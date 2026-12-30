@@ -41,7 +41,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 
 from src.utils import formation_alarm_db as db
-from src.utils import entered_alarm, telegram_bot, telegram_db
+from src.utils import entered_alarm, telegram_bot, telegram_db, telegram_shots
 from src.utils.atomic_json import UnreadableFile
 from src.utils.worker_obs import obs_log
 
@@ -91,6 +91,19 @@ _notice_sink = None
 def set_notice_sink(fn) -> None:
     global _notice_sink
     _notice_sink = fn
+
+
+def _keep_shots(uid: str, turn: str, ids: list[int], notices: list[dict], places: list, symbol: str, scan: dict, pages: dict) -> None:
+    """FRM-94: Telegram'a giden formasyon bildirimlerinin resmi için formasyon ve mumları. Hata bildirimi etkilemez."""
+    try:
+        if not (telegram_db.get_link(uid) or {}).get("active"):
+            return
+        for entry_id, n, place in zip(ids, notices, places):
+            if (n.get("channels") or {}).get("telegram") and isinstance(place, int):
+                hit = scan["hits"][place]
+                telegram_shots.keep(entry_id, symbol, scan["at"], hit, pages[hit["tf"]], batch=f"{uid}|{turn}")
+    except Exception as exc:  # noqa: BLE001
+        obs_log.warning("[formation-alarm] picture data not kept: %s", type(exc).__name__)
 
 
 def _push_notices(uid: str, account_id: str, ids: list[int]) -> None:
@@ -678,7 +691,8 @@ class FormationAlarmWorker:
                     notices = out["notices"]
                     batch = "many" if len(notices) > MAX_SINGLE_NOTICES else "single"
                     scope = f"{acc_id}|{symbol}"
-                    self._deliver(u.uid, accounts[acc_id], acc_id, server_now, notices, lambda extra: db.save_result(u.uid, acc_id, scope, pkey, out["memory"], notices, batch, extra=extra))
+                    self._deliver(u.uid, accounts[acc_id], acc_id, server_now, notices, lambda extra: db.save_result(u.uid, acc_id, scope, pkey, out["memory"], notices, batch, extra=extra),
+                                  lambda ids: _keep_shots(u.uid, self._turn_key, ids, notices, out.get("places") or [], symbol, scan, read["pages"]))
                 self._done[(u.uid, acc_id, symbol)] = slot
 
             for u, acc_id in todo:
@@ -686,8 +700,8 @@ class FormationAlarmWorker:
 
         guarded(run)
 
-    def _deliver(self, uid: str, account: dict, acc_id: str, server_now: float, notices: list[dict], save) -> None:
-        """Hafıza + geçmiş + Telegram kuyruğu tek işlemde (`save(extra)`), sonra WebSocket ve durum listesi."""
+    def _deliver(self, uid: str, account: dict, acc_id: str, server_now: float, notices: list[dict], save, saved=None) -> None:
+        """Hafıza + geçmiş + Telegram kuyruğu tek işlemde (`save(extra)`), sonra `saved(kayıtlar)`, WebSocket ve durum listesi."""
         tg_extra = self._notice_extra(uid, account, server_now, notices, self._turn_key)
         written: list[int] = []
 
@@ -697,6 +711,8 @@ class FormationAlarmWorker:
                 tg_extra(conn, ids)
 
         save(capture)
+        if saved is not None and tg_extra is not None:
+            saved(written)
         _push_notices(uid, acc_id, written)  # FRM-84: nach dem Commit; die Verbindungen des Benutzers bekommen die Karte
         for n in notices:
             self._recent.append({"user": uid, "account": account_label(acc_id), "symbol": n["symbol"], "form": n["form"], "tf": n["tf"], "side": n["side"], "events": n["events"], "at": int(time.time())})

@@ -44,7 +44,7 @@ All routes are below `/api/me/telegram`. The key selects the user. An id of a di
 
 ## Choices made in this step
 
-- Decision 1229-A3.13.8 (coordinator, 2026-12-30): an invited person gets text only in this step. The formation picture (1229-A2) goes only to the user.
+- Decision 1229-A3.13.8 (coordinator, 2026-12-30): an invited person gets text only in this step. The formation picture (1229-A2) goes only to the user. A queue row of an invited person never asks for the picture, so it cannot use or delay the picture of the user.
 - Decision 1229-A3.13.9 (coordinator, 2026-12-30): a person can accept an open invitation while the own link of the user is not active. The person gets the welcome message. No notices go out then. Notices start when the user links again, and old notices do not follow.
 - Decision 1229-A3.13.10 (coordinator, 2026-12-30): when two accounts report the same signal, an invited person gets it once. The `dedupe` key of an invited person is built from the formation key (product, formation, timeframe, side, anchor times), the events and the trade prices. Different prices or events give a second message. The send time is not in the key. The user still gets one message per account.
 - Limit of 13.10: when the two accounts report different event sets (for example `valid, target` and `valid`), both messages go out.
