@@ -51,7 +51,11 @@ test('Menüden bir çizgi kapatılır: çizgi gider, sayı düşer, kayıt yaln�
   await expect(legs(page).first()).toBeAttached();
   await openPicker(page);
   await expect(chip(page, 'legs')).toHaveAttribute('aria-checked', 'true');
+  // Sayı yalnız grubun bir kısmı kapalıyken yazar (1230-A2.1)
+  const count = picker(page).locator('[data-group="shape"]').getByTestId('line-count');
+  await expect(count).toHaveCount(0);
   await chip(page, 'legs').click();
+  await expect(count).toHaveText('1/2');
   await expect(chip(page, 'legs')).toHaveAttribute('aria-checked', 'false');
   await expect(legs(page)).toHaveCount(0);
   await expect(picker(page).locator('[data-group="shape"]').getByRole('menuitemcheckbox').first()).toHaveAttribute('aria-checked', 'mixed');
@@ -59,6 +63,7 @@ test('Menüden bir çizgi kapatılır: çizgi gider, sayı düşer, kayıt yaln�
   await menu(page).getByRole('menuitem', { name: msg('formation.lines.showAll'), exact: true }).click();
   await expect(legs(page).first()).toBeAttached();
   await expect(menu(page)).toBeVisible();
+  await expect(picker(page).getByTestId('line-count')).toHaveCount(0);
 });
 
 test('Grup satırı hepsini birden kapatır; „Yalnız işlem kalsın“ formasyonun çizgilerini gizler; Geri önceki menüye döner', { tag: '@FRM-97' }, async ({ page, worker }) => {
@@ -67,6 +72,7 @@ test('Grup satırı hepsini birden kapatır; „Yalnız işlem kalsın“ formas
   const shape = picker(page).locator('[data-group="shape"]').getByRole('menuitemcheckbox').first();
   await shape.click();
   await expect(shape).toHaveAttribute('aria-checked', 'false');
+  await expect(picker(page).locator('[data-group="shape"]').getByTestId('line-count')).toHaveCount(0);
   await expect(legs(page)).toHaveCount(0);
   await menu(page).getByRole('menuitem', { name: msg('formation.lines.tradeOnly'), exact: true }).click();
   await expect(overlay(page).locator('line[data-role="ratio"], line[data-role="target"], rect[data-role="zone"]')).toHaveCount(0);

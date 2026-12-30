@@ -49,7 +49,13 @@ function useChoice(form: ScanFormation) {
   return (l: FormationLine) => isLineOn({ style, entry, hidden }, form, l);
 }
 
-/** Menüdeki satır „Formasyon çizgileri n/m ›“; alt sayfayı açar */
+/** Kaç çizgi açık (1230-A2.1): yalnız bir kısmı kapalıyken yazar; hepsi açık ya da hepsi kapalıyken sayı bir şey eklemez */
+function LineCount({ on, total, className }: { on: number; total: number; className?: string }) {
+  if (on === 0 || on === total) return null;
+  return <span data-testid="line-count" className={cn('font-mono text-xs text-muted-foreground', className)}>{on}/{total}</span>;
+}
+
+/** Menüdeki satır „Formasyon çizgileri ›“; alt sayfayı açar */
 export function FormationLinesItem({ lines, onOpen }: { lines: LineScope; onOpen: () => void }) {
   const t = useT();
   const isOn = useChoice(lines.form);
@@ -58,7 +64,7 @@ export function FormationLinesItem({ lines, onOpen }: { lines: LineScope; onOpen
     <div className="flex items-center gap-1 pr-2">
       <div className="min-w-0 flex-1">
         <ContextMenuItem hint={t('formation.lines.open.hint')} keepOpen onSelect={onOpen}>
-          <span data-testid="formation-lines-open" className="flex items-center gap-1.5">{t('formation.lines.title')}<span className="font-mono text-xs text-muted-foreground">{all.filter(isOn).length}/{all.length}</span><ChevronRight className="size-3.5 text-muted-foreground" aria-hidden="true" /></span>
+          <span data-testid="formation-lines-open" className="flex items-center gap-1.5">{t('formation.lines.title')}<LineCount on={all.filter(isOn).length} total={all.length} /><ChevronRight className="size-3.5 text-muted-foreground" aria-hidden="true" /></span>
         </ContextMenuItem>
       </div>
       <InfoHint hint={t('formation.lines.info')} />
@@ -116,7 +122,7 @@ export function FormationLinePicker({ form, drawn }: LineScope) {
                 <button type="button" {...check(state)} onClick={() => change(form, own.map((l) => l.id), !whole)} className={cn(sheetRow(inSheet), 'flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-sm text-foreground transition hover:bg-accent')}>
                   <span aria-hidden="true" className="w-3 shrink-0 text-xs">{mark}</span>
                   <span className="min-w-0 truncate"><Highlight text={label} /></span>
-                  <span className="ml-auto font-mono text-xs text-muted-foreground">{on}/{own.length}</span>
+                  <LineCount on={on} total={own.length} className="ml-auto" />
                 </button>
               </Tooltip>
               <InfoHint
