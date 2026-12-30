@@ -85,7 +85,7 @@ async def delete_user(user_id: str):
         os.remove(get_user_prefs_path(user_id))
     except (OSError, ValueError):
         pass
-    # FRM-82/93: Telegram bağlantısı, bekleyen kod, davetler, davetliler ve kuyruktaki mesajlar da gider (silinen kullanıcıdan mesaj gitmez)
+    # FRM-82/95: Telegram bağlantısı, bekleyen kod, davetler, davetliler ve kuyruktaki mesajlar da gider (silinen kullanıcıdan mesaj gitmez)
     try:
         from src.utils import telegram_db
 
