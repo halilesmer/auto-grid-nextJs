@@ -2,8 +2,11 @@
  * Fiyat eksenindeki Stop ve hedef etiketleri (FRM-87, 1222-B1): fiyatlar grafikte çizilenle aynıdır, giriş beklenirken de, her formasyonda.
  * Kaynak: çizimdeki `stop` / `target` yazılarının fiyatı ve işlem alanları (`trade.stop`, `tp1`, `tp2`). Saf fonksiyon, React ve grafik yok.
  */
-import { fibLevelPrice } from './drawingLayout';
-import type { Candidate } from './types';
+import type { Anchor, Candidate } from './types';
+
+/** Preis eines Fib-Levels: zwei Anker → Ende + Level × (Start − Ende); mit drittem Anker C (fibExt) → C + Level × (B − A) */
+export const fibLevelPrice = ([start, end, from]: [Anchor, Anchor, Anchor?], level: number): number =>
+  from ? from.price + level * (end.price - start.price) : end.price + level * (start.price - end.price);
 
 /** D formasyonlarının hedef (ve Cypher'de stop) fibleri */
 const TARGET_FIBS = new Set(['Z-ABCD-05', 'Z-GAR-06', 'Z-BAT-06', 'Z-BUT-05', 'Z-CRB-04', 'Z-CYP-03', 'Z-CYP-07']);
@@ -32,8 +35,9 @@ export function tradeAxisLevels(candidate: Candidate): AxisLevel[] {
     if (first && (second || d.label === 'stop')) drawnStop = first.price;
     else if (first && d.label === 'target') targets.push(first.price);
   }
-  // Dönüş mumuyla giriş: stop bölgenin ötesinde, işlemdeki değer geçerli; yoksa çizgi (TP1 sonrası taşınan stop) önce gelir
-  const stop = trade?.reversal && trade.stop !== null ? trade.stop : (drawnStop ?? trade?.stop ?? null);
+  // Taşınan stop (TP1, Engulf) her şeyden önce gelir: Trend devamının stop çizimi yoktur. Sonra dönüş mumuyla giriş (stop bölgenin ötesinde, işlemdeki değer), sonra çizgi
+  const first = trade?.reversal && trade.stop !== null ? trade.stop : (drawnStop ?? trade?.stop ?? null);
+  const stop = trade?.status?.stopMovedIdx !== undefined ? trade.status.stopNow : first;
   const out: AxisLevel[] = stop === null ? [] : [{ kind: 'stop', price: stop }];
   for (const price of targets) {
     if (price === null || price === undefined || out.some((l) => l.kind === 'target' && Math.abs(l.price - price) < 1e-9)) continue;

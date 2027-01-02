@@ -189,3 +189,71 @@ names('adlar: tek hedef „Hedef“, iki hedef „Hedef 1“ ve „Hedef 2“; g
   expect(axisNameWidth([], 12, () => 50)).toBe(0);
   expect(axisNameWidth(['a', 'bbb'], 12, (s) => s.length * 10)).toBe(41);
 });
+
+// ---- FRM-99 (0102-A3.1): D ile bitmeyen formasyonlarda giriş mumundan Giriş, Stop, Hedef çizgileri ----
+
+const tradeLine = (name: string, fn: () => void) => test(name, { tag: '@FRM-99' }, fn);
+const FIXED_FORMS: ScanFormation[] = ['CDT', 'LIB', 'OBO', 'TDF', '2618'];
+const ENTRY_AT = 100 * H4;
+const openStatus = { kind: 'open', entryTime: ENTRY_AT };
+/** Gerçek adayın çizimi vardır; çizimsiz aday eksende de etiket almaz (`tradeAxisLevels`) */
+const SHAPE = { id: 'Z-SHAPE', tool: 'zigzag', anchors: [], rules: ['TEST'] };
+/** Elle kurulan açık satış: CDT ve 2618 için hiçbir örnek dosyada işlem yok */
+const sold = (form: ScanFormation, trade: object = {}, verdict = 'valid'): Case => ({
+  hit: { form, candidate: { code: form, side: 'sell', verdict, drawings: [SHAPE], points: {}, checks: [], trade: { entry: 99, stop: 103, tp1: 96, tp2: 94, reason: {}, status: openStatus, ...trade } } as never },
+  last: { time: 120 * H4, close: 98 },
+  sec: H4,
+});
+const linesIn = (all: Prim[]) => all.filter((p): p is Extract<Prim, { kind: 'line' }> => p.kind === 'line');
+const textsIn = (all: Prim[]) => all.flatMap((p) => (p.kind === 'text' ? [p.text] : []));
+const draw = (key: string) => translate('tr', `formation.draw.${key}` as never);
+const Y = (price: number, close: number) => 300 - ((price - close) / close) * 6000;
+
+tradeLine('beş formasyonun açık işleminde Giriş, Stop ve Hedef çizgisi giriş mumundan adlara kadar', () => {
+  for (const form of FIXED_FORMS) {
+    const got = linesIn(prims(sold(form))).map((p) => [p.role, p.tone, p.x1, p.x2, p.y1, p.y2]);
+    const at = (role: string, tone: string, price: number) => [role, tone, 800 - 20 * 6, 900, Y(price, 98), Y(price, 98)];
+    expect(got, form).toEqual([at('entry', 'entry', 99), at('stop', 'stop', 103), at('takeProfit', 'profit', 96), at('takeProfit', 'profit', 94)]);
+  }
+});
+
+tradeLine('eksende ad varsa çizgide yazı yok, yoksa Giriş, Stop, Hedef yazısı çizgide', () => {
+  for (const form of FIXED_FORMS) {
+    expect(textsIn(prims(sold(form), { axisPrices: [99, 103, 96, 94] })), form).toEqual([]);
+    expect(textsIn(prims(sold(form))).sort(), form).toEqual([draw('entry'), draw('target1'), draw('target2'), draw('stop')].sort());
+    expect(textsIn(prims(sold(form, { tp2: undefined }))), form).toContain(draw('target'));
+  }
+});
+
+tradeLine('işlem açılmadıysa ya da formasyon geçersizse çizgi yok; D formasyonlarında ikinci bir çizgi çıkmaz', () => {
+  for (const form of FIXED_FORMS) {
+    expect(linesIn(prims(sold(form, { status: undefined }))), `${form} İşlem yok`).toEqual([]);
+    expect(linesIn(prims(sold(form, {}, 'invalid'))), `${form} geçersiz`).toEqual([]);
+    expect(linesIn(prims(sold(form), { opts: undefined })), `${form} ayarsız`).toEqual([]);
+  }
+  expect(linesIn(prims(sold('GAR')))).toEqual([]);
+});
+
+tradeLine('örnek mumların açık işlemlerinde çizgiler eksendeki fiyatlarda, Stop ve Hedef yazısı iki kez çıkmaz', () => {
+  const traded = allCases().filter((c) => FIXED_FORMS.includes(c.hit.form) && c.hit.candidate.verdict === 'valid' && c.hit.candidate.trade?.status?.entryTime !== undefined);
+  expect([...new Set(traded.map((c) => c.hit.form))].sort()).toEqual(['LIB', 'OBO', 'TDF']);
+  for (const c of traded) {
+    const all = prims(c);
+    const y = (price: number) => Y(price, c.last.close).toFixed(3);
+    const want = [['entry', y(c.hit.candidate.trade!.entry!)], ...tradeAxisLevels(c.hit.candidate).map((l) => [l.kind === 'stop' ? 'stop' : 'takeProfit', y(l.price)])];
+    const got = linesIn(all).filter((p) => ['entry', 'stop', 'takeProfit'].includes(p.role)).map((p) => [p.role, p.y1.toFixed(3)]);
+    expect(got, c.hit.form).toEqual(want);
+    for (const key of ['entry', 'stop']) expect(textsIn(all).filter((t) => t === draw(key)).length, `${c.hit.form} ${key}`).toBeLessThanOrEqual(1);
+  }
+});
+
+tradeLine('her çizgi kendi adının sol kenarında biter', () => {
+  const axisEnds = [{ price: 99, x: 861 }, { price: 103, x: 867 }, { price: 96, x: 850 }];
+  expect(linesIn(prims(sold('TDF'), { axisEnds })).map((p) => p.x2)).toEqual([861, 867, 850, 900]);
+});
+
+tradeLine('Hedef 1’den sonra Stop çizgisi ve eksendeki fiyat girişe taşınan stopta', () => {
+  const moved = sold('TDF', { status: { ...openStatus, kind: 'tp1', stopMovedIdx: 5, stopNow: 99 } });
+  expect(tradeAxisLevels(moved.hit.candidate).find((l) => l.kind === 'stop')?.price).toBe(99);
+  expect(linesIn(prims(moved)).find((p) => p.role === 'stop')?.y1).toBe(Y(99, 98));
+});
