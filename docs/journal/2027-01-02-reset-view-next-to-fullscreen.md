@@ -3,7 +3,7 @@ date: 2027-01-02
 author: Claude
 type: feature
 status: done
-pr: []
+pr: [989]
 features: [UI-16, FRM-45]
 areas: [frontend, tests]
 ---
