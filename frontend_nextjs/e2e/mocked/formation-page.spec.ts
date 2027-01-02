@@ -184,8 +184,29 @@ test.describe('FRM-18 Zeiteinheit- und Formationsleiste', () => {
     const list = page.getByTestId('formation-checklist');
     await expect(list.locator('[data-testid="check-row"][data-rule-id="TDF-16"]')).toHaveAttribute('data-state', 'met');
     await expect(list.locator('[data-testid="check-row"][data-rule-id="TDF-19"]')).toHaveAttribute('data-state', 'met');
-    await expect(list.locator('[data-testid="check-row"][data-rule-id="TDF-10"]')).toHaveAttribute('data-state', 'inactive');
+    // 0102-A4 B: die Zeilen der anderen Unterformen stehen eingeklappt am Ende der Gruppe; der Kartentitel nennt die Unterform
+    const title = `${msg('formation.form.TDF')} · ${msg('formation.sub.triangle.buy')}`;
+    await expect(page.getByText(title, { exact: true })).toBeVisible();
+    const flagRow = list.locator('[data-testid="check-row"][data-rule-id="TDF-10"]');
+    await expect(flagRow).toHaveCount(0);
+    const others = list.getByTestId('others-required');
+    await expect(others).toHaveAttribute('aria-expanded', 'false');
+    await expect(others).toHaveText(msg('formation.others', { count: 6 }));
+    await others.click();
+    await expect(flagRow).toHaveAttribute('data-state', 'inactive');
     await expect(page.getByTestId('formation-chart')).toHaveAttribute('data-final-point', 'done');
+  });
+
+  test('Trendfortsetzung Schale: 6/6 ohne die doppelte Zeile, Titel „Ters kase“', { tag: ['@FRM-18', '@FRM-11'] }, async ({ page, worker }) => {
+    const bars = named('e2e/fixtures/formation/tdf-bowl-h4-01.json', parseFixture(JSON.parse(readFileSync('e2e/fixtures/formation/tdf-bowl-h4-01.json', 'utf-8')))).bars;
+    await openPage(page, worker, `${URL}&form=TDF`, 1768910400, bars);
+    const list = page.getByTestId('formation-checklist');
+    await expect(list.getByTestId('score-required')).toContainText('6/6');
+    await expect(page.getByText(`${msg('formation.form.TDF')} · ${msg('formation.sub.bowl.sell')}`, { exact: true })).toBeVisible();
+    await expect(list.locator('[data-rule-id="TDF-22"]')).toHaveAttribute('data-state', 'met');
+    await list.getByTestId('others-required').click();
+    await expect(list.locator('[data-rule-id="TDF-10"]')).toHaveCount(1);
+    await expect(list.locator('[data-rule-id="TDF-03"]')).toHaveCount(0);
   });
 
   test('2618 steht in der Leiste: gültiges 2618 mit Badge, Checkliste und erreichter Berührung K', { tag: ['@FRM-18', '@FRM-08'] }, async ({ page, worker }) => {

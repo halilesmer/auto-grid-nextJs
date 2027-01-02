@@ -4,6 +4,7 @@ import { APP_NAME } from '@/lib/appName';
 import { ruleText } from './ruleTexts';
 import type { ScanHit } from './scan';
 import type { Check, RuleKind, Verdict } from './types';
+import { isRepeatedRow, subFormKey, tdfSubForm } from './tdfSubForm';
 
 export type ShotState = 'met' | 'unmet' | 'excluded' | 'clear' | 'unmeasurable' | 'inactive';
 
@@ -55,13 +56,17 @@ export function buildShotData(input: {
 }): ShotData {
   const { hit, symbol, stamp, locale, rules, t, number } = input;
   const { candidate } = hit;
-  const counted = candidate.checks.filter((c) => !c.inactive && !c.info);
+  // Trendfortsetzung (0102-A4): wie die Karte ohne die Zeilen der anderen Unterformen und ohne die doppelte Zeile der Schale
+  const subForm = hit.form === 'TDF' ? tdfSubForm(candidate.checks) : null;
+  const shown = subForm ? candidate.checks.filter((c) => !c.inactive && !isRepeatedRow(c, candidate.checks)) : candidate.checks;
+  const counted = shown.filter((c) => !c.inactive && !c.info);
   const required = counted.filter((c) => c.kind === 'required');
   const bonus = counted.filter((c) => c.kind === 'bonus');
   const unmeasurable = required.filter((c) => c.state === 'unmeasurable').length;
-  const form = t(`formation.form.${hit.form}` as MessageKey);
+  const name = t(`formation.form.${hit.form}` as MessageKey);
+  const form = subForm ? `${name} · ${t(subFormKey(subForm, candidate.side))}` : name;
   const requiredScore = `${t('formation.score.required')} ${required.filter((c) => c.state === 'met').length}/${required.length}`;
-  const hasInactive = candidate.checks.some((c) => c.inactive);
+  const hasInactive = shown.some((c) => c.inactive);
   const legendStates: ShotState[] = ['met', 'unmet', 'unmeasurable', 'excluded', ...(hasInactive ? ['inactive' as const] : [])];
   return {
     title: `${form} ${t(`formation.side.${candidate.side}` as MessageKey)} · ${symbol} · ${hit.tf}`,
@@ -73,7 +78,7 @@ export function buildShotData(input: {
       `${t('formation.score.bonus')} ${bonus.filter((c) => c.state === 'met').length}/${bonus.length}`,
     ],
     groups: GROUPS.flatMap((kind) => {
-      const rows = candidate.checks
+      const rows = shown
         // Die Veto-Zeile (A40.2) bleibt im Bild weg: dort fehlt die Marke, die sie vom Ausschluss unterscheidet
         .filter((c) => c.kind === kind && !c.veto)
         .map((c) => {

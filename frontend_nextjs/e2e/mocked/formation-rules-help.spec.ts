@@ -218,9 +218,32 @@ const ABCD_NO_NOTE = 1761192000;
 const CDT_INVALID = Date.UTC(2025, 9, 8) / 1000;
 
 test.describe('FRM-70 Einstiege in der Karte (1208-A7, E2)', { tag: '@FRM-70' }, () => {
-  test('„?“ an jeder Gruppe öffnet „Genel › Kural türleri“ und klappt die Gruppe nicht auf oder zu', async ({ page, worker }) => {
+  test('„?“ bei Ausschluss: Erklärung nur auf Klick, Klick daneben schließt, der Link öffnet „Kural türleri“', async ({ page, worker }) => {
     await openForm(page, worker, 'ABCD');
-    for (const kind of ['required', 'bonus', 'exclusion'] as const) {
+    const help = page.getByTestId('group-help-exclusion');
+    const tip = page.getByTestId('exclusion-help');
+    await help.hover();
+    await expect(tip).toBeHidden();
+    await help.click();
+    await expect(tip).toBeVisible();
+    await tip.getByText(msg('formation.exclHelp.what')).click();
+    await expect(tip).toBeVisible();
+    // daneben: auf die Grafik
+    await page.mouse.click(200, 300);
+    await expect(tip).toBeHidden();
+    await help.click();
+    await help.click();
+    await expect(tip).toBeHidden();
+    await expect(page.getByTestId('group-toggle-exclusion')).toHaveAttribute('aria-expanded', 'true');
+    await help.click();
+    await tip.getByRole('button', { name: msg('formation.exclHelp.all') }).click();
+    await atSection(page, 'types');
+    await expect(tip).toBeHidden();
+  });
+
+  test('„?“ bei Zorunlu und Takviye öffnet „Genel › Kural türleri“ und klappt die Gruppe nicht auf oder zu', async ({ page, worker }) => {
+    await openForm(page, worker, 'ABCD');
+    for (const kind of ['required', 'bonus'] as const) {
       const toggle = page.getByTestId(`group-toggle-${kind}`);
       await page.getByTestId(`group-help-${kind}`).click();
       await atSection(page, 'types');
