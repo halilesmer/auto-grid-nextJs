@@ -4,7 +4,7 @@
 > Aktualisieren: `scripts/features/run.sh` (oder in Claude Code `/feature-test`).
 > Manuelles Ergebnis eintragen: `scripts/features/run.sh sign ENG-13 bestanden`.
 
-**Stand:** 2027-01-02 · **307/376** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
+**Stand:** 2027-01-02 · **307/377** abgehakt · ❌ 0 mit Fehlern · 🐞 0 bekannte Fehler
 
 Legende: 🧪 unit · 🔌 api · 🖥️ e2e (gemockt) · 🌐 live (DEMO-Konto) · 👤 manuell — ✅ bestanden · ❌ fehlgeschlagen · 🐞 bekannter Fehler (xfail) · ⏭️ übersprungen · ⏳ noch kein Ergebnis
 
@@ -29,7 +29,7 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
 | 13 | **UI** – Oberfläche | 34/44 |
 | 14 | **ANA** – Analyse (Chart, Statistik, Backtest) | 26/30 |
 | 15 | **BKT** – Backtest (Musterlösungen, Nachbau, Rechner) | 28/39 |
-| 16 | **FRM** – Formationserkennung | 74/95 |
+| 16 | **FRM** – Formationserkennung | 74/96 |
 | 17 | **NWS** – Nachrichten (Wirtschaftskalender) | 1/3 |
 | 18 | **TLS** – Werkzeuge (Rechner) | 1/1 |
 
@@ -1647,6 +1647,10 @@ Häkchen = kein Fehler, mindestens ein bestandener Test bzw. manuelle Freigabe, 
   - 1230-A1.1 (Halil 2026-12-30). Der Name (Giriş, Stop, Hedef bzw. Hedef 1 und Hedef 2, B) steht als farbiges Schild direkt links am Preis der Achse. Name und Preis sind dasselbe Element der Bibliothek (`title` der Preislinie): schieben sich Schilder auseinander, wandern beide zusammen. Die Zeichnung endet vor der Spalte dieser Namen; die Schriften an der Linie entfallen. Ist „Preise an der Achse zeigen“ aus oder ist die Formation per Auge hinzugefügt, bleiben die Schriften an der Linie. Auch der Einstieg behält Name und Preis, wenn seine Linie aus ist.
   - **Prüfung:** Playwright e2e/mocked/formation-lines-lib.spec.ts und formation-lines-picker.spec.ts (@FRM-98) ausführen. → Auf /chart eine Formation mit offenem Handel ansehen: jeder Name steht auf der Höhe seines Preises, auch wenn zwei Preise nah beieinander liegen.
   - **Erwartet:** Die Tests @FRM-98 bestehen. Name und Preis stehen immer auf gleicher Höhe.
+- [ ] **FRM-99** Giriş-, Stop- und Hedef-Linie bei CDT, Libra, Kopf-Schulter, Trendfortsetzung und 2618 — 🖥️ e2e ⏳ · 👤 manuell ⏳
+  - 0102-A3.1 (Halil 2027-01-02). Bei den fünf Formationen, deren Endpunkt nicht D ist, zeichnet ein eröffneter Handel Giriş, Stop und Hedef als waagerechte Linie von der Einstiegskerze bis an das eigene Schild an der Achse, auf demselben Preis wie das Schild. Farbe, Muster, Dicke und Ein/Aus kommen aus den Rollen „Giriş“, „Stop“ und „Hedef“ (Gruppe „İşlem“ der Linienwahl). Ohne eröffneten Handel (wartend, „İşlem yok“, ungültig) keine Linie; beim Warten zeichnet wie bisher der D-Pfeil die Giriş çizgisi. Ist „Preise an der Achse zeigen“ aus oder ist die Formation per Auge hinzugefügt, steht der Name an der Linie. Die Boyama gibt es weiter nur bei den D-Formationen.
+  - **Prüfung:** Playwright e2e/mocked/formation-lines-lib.spec.ts (@FRM-99) ausführen. → Auf /chart eine Trendfortsetzung mit eröffnetem Handel ansehen: drei Linien ab der Einstiegskerze bis zu den Schildern; in der Linienwahl „Stop çizgisi“ aus- und einschalten.
+  - **Erwartet:** Die Tests @FRM-99 bestehen. Jede Linie steht auf der Höhe ihres Schilds und folgt der Linienwahl.
 - [x] **FRM-89** Telegram-Reiter: Schrittliste bis zur ersten Nachricht *(teilweise)* — 🧪 unit ✅ 2026-12-30 · 🖥️ e2e ⏳
   - 1228-A7.1/A7.3. Im verbundenen Telegram-Reiter steht unter der Verbindung eine zweite Zeile: „Mesaj gelmesi için“ mit den drei Schritten MT5-Konto, Produkt mit Alarm, Telegram-Häkchen; nur der nächste fehlende Schritt hat einen Knopf. Konto: keines → „Hesap ekle“ (vorhandenes Formular), mehrere ohne Wahl → ein Knopf je Konto, die Wahl gilt nur für den Alarm. Produkt, erster passender Grund: Hauptschalter aus, Zeile ohne Phase/Zeiteinheit/Formation, Favoriten an aber leer, Favoriten aus (ohne Frage nach der Browser-Erlaubnis), kein Produkt (Suche im Reiter). „Telegram’ı aç“ setzt das Häkchen in allen meldenden Zeilen des Kontos. Liste und Bot werten alle zugänglichen Konten aus: kann irgendeines in den Chat senden, steht „Mesajlar açık“ (bei mehreren Konten mit Kontoname je Produkt); geht vom Alarmkonto ein Teil nicht an Telegram, nennt die Zeile ihn ohne Warnung. Sendet keines, gelten die drei Schritte dem Alarmkonto. Produkte hinter der Grenze des Workers (50 Paare Konto/Produkt) zählen nicht als gesendet; melden nur Zeilen „İşlemdekiler“, nennen Liste und Bot allein die TP- und Stop-Meldungen. Suche auf dem Server aus: kurze Warnung; Einstellungen nicht lesbar: „Yeniden dene“. „Alarm tablosunu aç“ schließt die Einstellungen und öffnet die Glocke auf den Einstellungen. Die Meldungen „Alarm an“ und die /start-Antwort des Bots versprechen Telegram nur, wenn wirklich etwas an den Chat geht; der Bot zählt nur Konten, auf die der Nutzer Zugriff hat.
   - **Prüfung:** pytest tests/unit/test_telegram_bot.py ausführen (@FRM-89): der Bot gibt den Stand nur lesbar und nur für zugängliche Konten weiter. → Playwright e2e/mocked/telegram-ready-lib.spec.ts und telegram-ready.spec.ts (@FRM-89) ausführen: jeder Zustand der Liste und beide Fassungen der Meldungen.
