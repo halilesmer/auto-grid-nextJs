@@ -129,7 +129,9 @@ export function useMovableWindow({ elRef, windowId, kind, active, getParent, anc
     const headerBottom = hr ? Math.min(h, hr.bottom - er.top + el.scrollTop) : Math.min(h, 56);
     const shift = anchored ? appliedShift(el) : null;
     const base = shift ? { baseLeft: er.left - shift.dx, baseTop: er.top - shift.dy } : {};
-    return clampOffset(want, { vw, vh, w: el.offsetWidth, h, headerBottom, mode: kind === 'question' ? 'full' : 'header', ...base });
+    // Die Chartseite liegt als Ebene unter der App-Leiste und schneidet oben ab: dort endet auch das Ziehen (UI-45)
+    const minTop = anchored ? (el.closest('[data-chart-page]')?.getBoundingClientRect().top ?? 0) : 0;
+    return clampOffset(want, { vw, vh, w: el.offsetWidth, h, headerBottom, mode: kind === 'question' ? 'full' : 'header', minTop, ...base });
   }, [elRef, kind, anchored]);
 
   /** Bağlı pencerenin açılış yeri: kayma yatayda ekrana sığdırılır (1222-A1.5); ortalanan pencerelerde kayma olduğu gibi kalır */

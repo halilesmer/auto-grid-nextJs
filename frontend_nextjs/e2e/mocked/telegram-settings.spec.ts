@@ -1,6 +1,7 @@
 /**
  * Telegram-Registerkarte, Telegram-Spalte der Alarm-Matrix und der Link `/chart?alarm=` (FRM-83, Plan 1219-A1 Phase 3b; Entwurf 1219-A3).
  */
+import { openAlarm } from '../fixtures/alarm';
 import type { Page } from '@playwright/test';
 import { parseRows } from '../../src/lib/formation/alarmRows';
 import { groupZones, makeZone } from '../fixtures/data';
@@ -117,8 +118,7 @@ async function openMatrix(page: Page, worker: MockWorker) {
   worker.telegram.configured = true;
   await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}`);
   await expect(page.getByTestId('chart-topbar')).toBeVisible();
-  await page.getByTestId('formation-alarm').click();
-  await page.getByTestId('formation-alarm-panel').getByRole('tab', { name: msg('formation.alarm.tab.settings') }).click();
+  await openAlarm(page, 'settings');
   await expect(page.getByTestId('alarm-matrix')).toBeVisible();
 }
 
@@ -161,8 +161,7 @@ test.describe('FRM-83 Telegram-Spalte der Alarm-Matrix', () => {
     // Bindung weg (der Worker hat sie gelöst): Sperre, Häkchen gespeichert
     worker.telegram.linked = false;
     await page.reload();
-    await page.getByTestId('formation-alarm').click();
-    await page.getByTestId('formation-alarm-panel').getByRole('tab', { name: msg('formation.alarm.tab.settings') }).click();
+    await openAlarm(page, 'settings');
     await expect(page.getByTestId('alarm-cell-EURUSD-telegram')).toHaveAttribute('aria-disabled', 'true');
     await expect(page.getByTestId('alarm-cell-EURUSD-telegram')).toHaveAttribute('aria-checked', 'false');
     expect(rows(worker).rules[`${DEMO_ID}|EURUSD`]?.telegram).toBe(true);

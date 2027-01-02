@@ -31,6 +31,8 @@ function MenuPanel({ panelRef, popover, className, children, ...rest }: { panelR
 interface DropdownMenuProps {
   /** Name des Menüs (aria-label des Auslösers). */
   label: string;
+  /** Name des Panels, wenn es anders heißt als der Auslöser (UI-45: „Alarm ayarları“ öffnet das Fenster „Formasyon alarmı“) */
+  panelLabel?: string;
   hint: HintContent;
   icon: ReactNode;
   variant?: ButtonProps['variant'];
@@ -61,6 +63,7 @@ interface DropdownMenuProps {
  */
 export function DropdownMenu({
   label,
+  panelLabel = label,
   hint,
   icon,
   variant = 'outline',
@@ -204,7 +207,7 @@ export function DropdownMenu({
 
   const panel = <AnimatePresence>
         {open && sheet && (
-          <MenuPanel key="sheet" panelRef={panelRef} popover={false} className={cn(PHONE_SHEET, 'z-[58]')} tabIndex={-1} role="dialog" aria-label={label} data-phone-sheet="" data-phone-tools="">
+          <MenuPanel key="sheet" panelRef={panelRef} popover={false} className={cn(PHONE_SHEET, 'z-[58]')} tabIndex={-1} role="dialog" aria-label={panelLabel} data-phone-sheet="" data-phone-tools="">
             <PhoneSheetHeader title={<span className="block truncate">{label.replace(/\s*▸$/, '')}</span>} onClose={() => setOpen(false)} />
             <div className={PHONE_SHEET_BODY}>
               <PhoneSheetProvider value><CloseContext.Provider value={() => setOpen(false)}>{children}</CloseContext.Provider></PhoneSheetProvider>
@@ -216,7 +219,7 @@ export function DropdownMenu({
             panelRef={panelRef}
             popover={popover}
             className={cn('absolute z-50 w-56 overflow-hidden rounded-xl border border-border bg-popover shadow-2xl', side === 'top' ? 'bottom-full mb-2' : 'top-full mt-2', align === 'right' ? 'right-0' : 'left-0', panelClassName)}
-            {...(movable ? { role: 'dialog', 'aria-label': label, onPointerDown: move.handlers.onPointerDown, onDoubleClick: move.handlers.onDoubleClick } : {})}
+            {...(movable ? { role: 'dialog', 'aria-label': panelLabel, onPointerDown: move.handlers.onPointerDown, onDoubleClick: move.handlers.onDoubleClick } : {})}
           >
             {movable ? (
               <WindowControlsProvider value={move.controls}>

@@ -3,6 +3,7 @@
  * Aufräumen des alten Browser-Speichers, Warnung bei ausgeschalteter Alarm-Suche des Workers.
  * FRM-84 Meldungen vom Worker
  */
+import { openAlarm } from '../fixtures/alarm';
 import type { Page } from '@playwright/test';
 import { msg } from '../fixtures/i18n';
 import { DEMO_ID, expect, test } from '../fixtures/test';
@@ -110,8 +111,7 @@ test.describe('FRM-84 Meldungen vom Worker', () => {
     await expect(otherPage.getByText(gartley('EURUSD'))).toBeVisible();
     // Der Verlauf in beiden: die gleichen zwei Einträge
     for (const p of [page, otherPage]) {
-      await p.getByTestId('formation-alarm').click();
-      await p.getByRole('tab', { name: new RegExp(`^${msg('formation.alarm.tab.history')}`) }).click();
+      await openAlarm(p);
       await expect(p.getByTestId('formation-alarm-history-item')).toHaveCount(2);
     }
     await other.close();

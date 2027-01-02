@@ -2,6 +2,7 @@
  * Alarm-Menü als Matrix und Rechtsklick-Menüs (Plan 1202-A3, Entwürfe V05, M11, M12).
  * FRM-52 Alarm-Matrix und Takip als Stufe · FRM-53 Alarm per Rechtsklick
  */
+import { openAlarm } from '../fixtures/alarm';
 import type { Page } from '@playwright/test';
 import { parseRows } from '../../src/lib/formation/alarmRows';
 import { rightClickChartCanvas } from '../fixtures/chart-alarm';
@@ -22,13 +23,15 @@ async function open(page: Page, worker: MockWorker, local: Record<string, unknow
   }, [KEY, { enabled: [`${DEMO_ID}|US30`], rules: { [`${DEMO_ID}|US30`]: { events: { watch: true, valid: true, target: false }, system: true, sound: false } }, favoritesEnabled: [DEMO_ID], ...local }] as const);
   await page.goto(URL);
   await expect(page.getByTestId('chart-topbar')).toBeVisible();
-  await page.getByTestId('formation-alarm').click();
-  if (tab === 'settings') await page.getByTestId('formation-alarm-panel').getByRole('tab', { name: msg('formation.alarm.tab.settings') }).click();
+  await openAlarm(page, tab);
 }
 
 test.describe('FRM-52 Alarm-Matrix', () => {
-  test('Geschichte links, Einstellungen rechts; das Menü öffnet auf dem Verlauf und ist 970 px breit', { tag: '@FRM-52' }, async ({ page, worker }) => {
+  test('Geschichte links, Einstellungen rechts; das Menü der App-Leiste öffnet auf dem Verlauf und ist 970 px breit', { tag: '@FRM-52' }, async ({ page, worker }) => {
     await open(page, worker, {}, 'history');
+    // The menu with two tabs is the one of the app bar; /chart has the rail panel and the window (UI-45)
+    await page.goto(`/?account=${DEMO_ID}`);
+    await openAlarm(page);
     const tabs = page.getByTestId('formation-alarm-panel').getByRole('tab');
     await expect(tabs.first()).toContainText(msg('formation.alarm.tab.history'));
     await expect(tabs.last()).toContainText(msg('formation.alarm.tab.settings'));
@@ -128,8 +131,7 @@ test.describe('FRM-52 Alarm-Matrix', () => {
       expect(await inside()).toBe(false);
       await page.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
-      await page.getByTestId('formation-alarm').click();
-      await page.getByTestId('formation-alarm-panel').getByRole('tab', { name: msg('formation.alarm.tab.settings') }).click();
+      await openAlarm(page, 'settings');
       await expect.poll(inside).toBe(true);
     });
   }
@@ -193,8 +195,7 @@ test.describe('FRM-52 Alarm-Matrix', () => {
     await expect(page.getByTestId('alarm-row-favorites')).toHaveCount(0);
     await page.reload();
     await expect(page.getByTestId('formation-alarm')).toBeEnabled({ timeout: 30_000 });
-    await page.getByTestId('formation-alarm').click();
-    await page.getByTestId('formation-alarm-panel').getByRole('tab', { name: msg('formation.alarm.tab.settings') }).click();
+    await openAlarm(page, 'settings');
     await expect(page.getByTestId('alarm-section-extras')).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByTestId('alarm-row-US30')).toHaveCount(0);
     await page.getByTestId('alarm-section-extras').click();

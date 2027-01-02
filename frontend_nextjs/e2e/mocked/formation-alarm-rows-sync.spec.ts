@@ -4,6 +4,7 @@
  * Bits: Takip 1, Zorunlu şartlar 2, Hedef 4, Bildirim 8, Ses 16.
  * FRM-52 Alarm-Matrix
  */
+import { openAlarm } from '../fixtures/alarm';
 import type { Page } from '@playwright/test';
 import { groupZones, makeZone } from '../fixtures/data';
 import { msg } from '../fixtures/i18n';
@@ -38,8 +39,7 @@ const seed = (page: Page, value: Record<string, unknown>) =>
 
 async function openMatrix(page: Page) {
   await expect(page.getByTestId('formation-alarm')).toBeEnabled({ timeout: 30_000 });
-  await page.getByTestId('formation-alarm').click();
-  await page.getByTestId('formation-alarm-panel').getByRole('tab', { name: msg('formation.alarm.tab.settings') }).click();
+  await openAlarm(page, 'settings');
 }
 
 const favoritesSwitch = (page: Page) => page.getByRole('switch', { name: msg('formation.alarm.favorites') });

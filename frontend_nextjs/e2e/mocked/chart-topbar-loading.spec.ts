@@ -64,6 +64,7 @@ test.describe('UI-15 Kopfleiste beim Laden der Kontoliste', () => {
     await rangeButton.click({ force: true });
     await page.waitForTimeout(300);
     await expect(page.getByTestId('formation-alarm-panel')).toHaveCount(0);
+    await expect(page.getByTestId('formation-alarm-side')).toHaveCount(0);
     await expect(page.getByTestId('range-panel')).toHaveCount(0);
     const before = await xPositions(page, 'chart-topbar-timeframes-loading');
     const barBefore = await bar.evaluate((el) => Math.round(el.getBoundingClientRect().height));
@@ -85,10 +86,10 @@ test.describe('UI-15 Kopfleiste beim Laden der Kontoliste', () => {
     expect(Math.abs((await bar.evaluate((el) => Math.round(el.getBoundingClientRect().height))) - barBefore), 'Höhe der Leiste').toBeLessThanOrEqual(1);
     // Nach dem Laden öffnen beide Panels und bleiben offen
     await alarm.click();
-    await expect(page.getByTestId('formation-alarm-panel')).toBeVisible();
+    await expect(page.getByTestId('formation-alarm-side')).toBeVisible();
     await page.waitForTimeout(500);
-    await expect(page.getByTestId('formation-alarm-panel')).toBeVisible();
-    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('formation-alarm-side')).toBeVisible();
+    await alarm.click();
     await rangeButton.click();
     await expect(page.getByTestId('range-panel')).toBeVisible();
     await page.waitForTimeout(500);

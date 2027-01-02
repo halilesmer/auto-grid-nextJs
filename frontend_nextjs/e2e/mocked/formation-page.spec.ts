@@ -4,6 +4,7 @@
  * die der Mock-Worker fest ausliefert; die Reihe endet am 2025-11-17 12:00 (Brokerzeit).
  * FRM-51 Favoriten-Knopf Takip · FRM-37 Seitenleiste mit Reitern · FRM-18 Leisten und Badges · FRM-19 Liste und Checkliste · FRM-20 Chart-Overlay · FRM-21 Hintergrundsuche · FRM-22 schmale Ansicht · FRM-25 freie Produktwahl · FRM-26 Bild der Formation · FRM-27 Formationsalarm · FRM-28 Favoriten-Fahne · FRM-29 Favoriten-Suche und Seitenleiste · FRM-31 laufende Kerze · FRM-32 Meldungsverlauf · FRM-35 Wave-Unterfenster · FRM-45 Schalter Formasyon çizimleri
  */
+import { openAlarm as openAlarmUi } from '../fixtures/alarm';
 import { readFileSync } from 'node:fs';
 import { noPriceClock } from '../fixtures/no-price-clock';
 import { chartReady } from '../fixtures/chart-ready';
@@ -74,8 +75,7 @@ const cardReserve = async (page: Page) => {
 
 /** Das Alarmmenü öffnet auf dem Verlauf; Schalter, Formationen und Alarm-Produkte stehen auf dem Reiter Einstellungen */
 async function openAlarmSettings(page: Page) {
-  await page.getByTestId('formation-alarm').click();
-  await page.getByRole('tab', { name: new RegExp(`^${msg('formation.alarm.tab.settings')}`) }).click();
+  await openAlarmUi(page, 'settings');
 }
 
 test('Chart-Werkzeuge bleiben nach Formationswechsel ohne veraltete Chart-Zugriffe bedienbar', { tag: ['@ANA-17', '@FRM-20'] }, async ({ page, worker }) => {
@@ -1431,7 +1431,7 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
     await expect(page.getByTestId('timeframe-H4')).toHaveAttribute('aria-checked', 'true');
   });
 
-  test('Schließen die Favoriten, rückt die offene Karte an die Leiste; zwei Panels machen den Chart um 616 px schmaler (1201-A1.6, .7)', { tag: '@FRM-29' }, async ({ page, worker }) => {
+  test('Schließen die Favoriten, schließt die Karte mit (UI-45); zwei Panels machen den Chart um 616 px schmaler (1201-A1.7)', { tag: '@FRM-29' }, async ({ page, worker }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await storeSidebar(page, { open: true, tab: 'favorites' });
     await openWithFavorites(page, worker, ['EURUSD', 'GBPUSD']);
@@ -1440,9 +1440,11 @@ test.describe('FRM-29 Favoriten-Seitenleiste und Suche', () => {
     await favPick(page, 'GBPUSD').click();
     await expect(page.getByTestId('chart-panel')).toHaveCount(2);
     await expect.poll(mainWidth).toBe(1440 - 616);
+    // UI-45: closing the favorites closes the card too; reopened, it stands beside the rail
     await page.getByTestId('chart-rail-favorites').click();
     await expect(page.locator('[data-panel="favorites"]')).toHaveCount(0);
-    await expect(page.locator('[data-panel="card"]')).toHaveCount(1);
+    await expect(page.locator('[data-panel="card"]')).toHaveCount(0);
+    await page.getByTestId('chart-rail-card').click();
     await expect.poll(mainWidth).toBe(1440 - 328);
     const card = (await page.locator('[data-panel="card"]').boundingBox())!;
     const rail = (await page.getByTestId('chart-rail').boundingBox())!;
@@ -2390,8 +2392,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     // Erst der Chart des Kontos: davor steht die Seite ohne Konto (NoAccountChart), die Glocke ist beim Laden gesperrt
     // und ihr Panel hat ohne Konto keine Reiter (CI PR 603, Journal 2026-11-17-formation-scan-status-badge)
     await expect(page.getByTestId('timeframe-H4')).toBeVisible();
-    await page.getByTestId('formation-alarm').click();
-    await page.getByRole('tab', { name: new RegExp(`^${msg('formation.alarm.tab.history')}`) }).click();
+    await openAlarmUi(page);
   };
   const historyItems = (page: Page) => page.getByTestId('formation-alarm-history-item');
 
@@ -2400,9 +2401,10 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     serveFixture(worker, NOW);
     worker.seedAlarm(DEMO_ID, { ...history(), events: ['valid'] });
     await seed(page, { favoritesEnabled: [DEMO_ID], forms: [] });
-    await page.goto(`/chart?account=${DEMO_ID}`);
-    // Erst der Chart des Kontos: solange die Kontoliste lädt, ist die Glocke gesperrt (UI-15, 1119-A9.1)
-    await expect(page.getByTestId('timeframe-select')).toBeVisible();
+    // The menu with tabs is the one of the app bar; on /chart the rail panel shows the history itself (UI-45)
+    await page.goto(`/stats?account=${DEMO_ID}`);
+    // Solange die Kontoliste lädt, ist die Glocke gesperrt (UI-15, 1119-A9.1)
+    await expect(page.getByTestId('formation-alarm')).toBeEnabled();
     await page.getByTestId('formation-alarm').click();
     await expect(page.getByRole('tab', { name: new RegExp(`^${msg('formation.alarm.tab.history')}`) })).toHaveAttribute('aria-selected', 'true');
     await expect(historyItems(page)).toHaveCount(1);
@@ -2490,8 +2492,9 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     await openHistory(page);
     await historyItems(page).first().click();
     await expect(page).toHaveURL(new RegExp(`/chart\\?account=${DEMO_ID}&symbol=EURUSD&form=GAR&tf=H4`));
-    // Das Menü schließt, damit der gewählte Chart frei liegt
-    await expect(page.getByTestId('formation-alarm-panel')).toHaveCount(0);
+    // UI-45: the list in the rail stays open, the card opens beside it
+    await expect(page.getByTestId('formation-alarm-side')).toBeVisible();
+    await expect(page.locator('[data-testid="chart-panel"][data-panel="card"]')).toBeVisible();
   });
 
   test('Ohne Meldung sagt der Verlauf, dass noch nichts gemeldet wurde, und „Verlauf löschen“ ist aus', { tag: '@FRM-32' }, async ({ page, worker }) => {
@@ -2756,10 +2759,10 @@ test.describe('FRM-23 Werkzeugleiste des Charts liegt obenauf', () => {
 
   test.describe('Menü der Kopfleiste', () => {
     test.use({ viewport: { width: 1280, height: 900 }, appLocale: 'de' });
-    test('Das Alarm-Menü rechts in der Kopfleiste liegt obenauf und überschneidet die Werkzeugleiste nicht', { tag: '@FRM-23' }, async ({ page, worker }) => {
+    test('Das Alarm-Panel rechts liegt obenauf und überschneidet die Werkzeugleiste nicht', { tag: '@FRM-23' }, async ({ page, worker }) => {
       await openPage(page, worker, `${URL}&form=GAR`);
-      await page.getByTestId('formation-alarm').click();
-      const panel = page.getByTestId('formation-alarm-panel');
+      await openAlarmUi(page);
+      const panel = page.getByTestId('formation-alarm-side');
       await expect(panel).toBeVisible();
       await expect.poll(() => onTop(page, panel)).toBe(true);
       const p = (await panel.boundingBox())!;
@@ -2839,8 +2842,11 @@ test.describe('FRM-37 Seitenleiste mit Reitern Bedingungen und Favoriten (ab lg 
     await expect(page.getByTestId('favorites-add')).toBeVisible();
     await favoritesButton.click();
     await expect(page.getByTestId('favorites-add')).toHaveCount(0);
+    // UI-45: closing the favorites closes the card too
+    await expect(conditionsTab).toHaveCount(0);
+    // Der Knopf „Karte“ klappt das Panel auf, zu und wieder auf, der Reiter bleibt
+    await page.getByTestId('chart-rail-card').click();
     await expect(page.getByTestId('conditions-panel')).toBeVisible();
-    // Der Knopf „Karte“ klappt das Panel zu und wieder auf, der Reiter bleibt
     await page.getByTestId('chart-rail-card').click();
     await expect(page.getByTestId('chart-card-tab-conditions')).toHaveCount(0);
     await page.getByTestId('chart-rail-card').click();
@@ -2881,8 +2887,8 @@ test.describe('FRM-37 Seitenleiste mit Reitern Bedingungen und Favoriten (ab lg 
     await page.getByTestId('chart-rail-favorites').click();
     await page.reload();
     await expect(page.getByTestId('favorites-panel')).toBeVisible();
+    // UI-45: closes the card with it
     await page.getByTestId('chart-rail-favorites').click();
-    await page.getByTestId('chart-rail-card').click();
     await page.reload();
     await expect(page.getByTestId('chart-topbar')).toBeVisible();
     await expect(page.getByTestId('chart-card-tab-conditions')).toHaveCount(0);

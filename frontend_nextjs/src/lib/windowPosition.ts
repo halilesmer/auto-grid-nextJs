@@ -58,6 +58,8 @@ export interface ClampInput {
   mode: 'header' | 'full';
   /** Sol üst köşe kayma sıfırken (verilmezse ekranın ortası). Zile bağlı açılır paneller kendi yerini verir (1215-A1). */
   baseLeft?: number; baseTop?: number;
+  /** Oberste erlaubte Kante (px); ein Fenster auf der Chartseite darf nicht unter die App-Leiste (UI-45) */
+  minTop?: number;
 }
 
 /** Kaymayı kuralın içine çeker. Pencere ortalanmışken sol üst köşe ((vw − w) / 2, (vh − h) / 2) noktasındadır. */
@@ -78,7 +80,7 @@ export function clampOffset(o: WindowOffset, c: ClampInput): WindowOffset {
     minX = need - (baseLeft + c.w);
     maxX = c.vw - need - baseLeft;
     // Üst kenar hiçbir zaman ekranın üstünden çıkmaz (onaylı tasarım); yalnız alt ve yanlarda gövde taşabilir
-    minY = -baseTop;
+    minY = (c.minTop ?? 0) - baseTop;
     maxY = c.vh - (baseTop + c.headerBottom);
   }
   return { dx: Math.min(Math.max(o.dx, minX), Math.max(minX, maxX)), dy: Math.min(Math.max(o.dy, minY), Math.max(minY, maxY)) };

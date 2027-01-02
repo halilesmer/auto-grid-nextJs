@@ -26,6 +26,7 @@ import { MARK_OF_ROLE, type EntryMark } from '@/lib/formation/entryOptions';
 import { lineMenuAllows } from '@/lib/chart-workspace/lineMenu';
 import { isFinger } from '@/components/chart-workspace/touchEvents';
 import { nearestFormationLine } from '@/lib/formation/lineHit';
+import { useLineClick } from './useLineClick';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { usePhoneFrameStore } from '@/store/usePhoneFrameStore';
 import { FormationEntryMenu, FormationLineMenu } from './FormationLineMenu';
@@ -414,6 +415,8 @@ export interface FormationLayerProps {
   others?: readonly ScanHit[];
   /** Klick auf ein Abzeichen wählt die Formation */
   onSelectHit?: (hit: ScanHit) => void;
+  /** Ein Klick auf eine Formationslinie (UI-45): die Karte auf- oder zuklappen; ohne sie (unter 1024 px) tut der Klick nichts */
+  onLineClick?: () => void;
   visible: boolean;
   rsiVisible: boolean;
   /** Key of the chart document (one chart): its own look (e.g. the line menu setting) wins over the global one */
@@ -460,7 +463,7 @@ function axisTextWidth(layout: { fontSize: number; fontFamily: string }): (text:
 }
 
 /** Zeichnungen der Erkennung als SVG über dem Chart (für `renderOverlay` jedes `ChartView`); das Overlay endet vor der Preisachse. */
-export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, points, running, asOf, active, onActive, onCapture, onPriceBottom, visible, rsiVisible, others = NO_HITS, onSelectHit, atr, symbol, entered, plain }: FormationLayerProps) {
+export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, points, running, asOf, active, onActive, onCapture, onPriceBottom, visible, rsiVisible, others = NO_HITS, onSelectHit, onLineClick, atr, symbol, entered, plain }: FormationLayerProps) {
   const t = useT();
   const locale = useLocale();
   const { number, dateTime } = useFormat();
@@ -506,6 +509,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
     event.preventDefault();
     setLineMenu({ x: event.clientX, y: event.clientY, target: role });
   }, [lineMenuMode]);
+  const lineClick = useLineClick(onLineClick, lineMenuAllows(lineMenuMode, 'double'));
   // Liegen Formationslinie und Zeichnung nah beieinander, gewinnt die Linie, auf der der Zeiger steht (näher; Gleichstand: Zeichnung).
   // Dann geben die Trefferflächen der Formation den Zeiger an das Chart frei.
   const [onDrawing, setOnDrawing] = useState(false);
@@ -766,6 +770,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       </svg>
     )}
     <svg
+      {...lineClick}
       ref={overlayRef}
       data-testid="formation-overlay"
       data-axis-levels={visible ? axisSpecs.map((sp) => `${sp.kind}:${sp.price}`).join('|') : ''}
@@ -815,6 +820,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
     <svg
       ref={badgesRef}
       data-testid="formation-d-badges"
+      {...lineClick}
       className="absolute left-0 top-0 z-10 overflow-hidden"
       width={overlay.width}
       height={overlay.priceHeight}

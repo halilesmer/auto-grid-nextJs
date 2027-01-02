@@ -240,7 +240,7 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, worker, '&symbol=EURUSD');
     await expect(page.getByTestId('chart-floating-card')).toHaveCount(0);
-    await expect(page.getByTestId('chart-rail').getByRole('button')).toHaveCount(2);
+    await expect(page.getByTestId('chart-rail').getByRole('button')).toHaveCount(3);
     await expect(page.getByTestId('chart-rail-card')).toHaveAccessibleName(msg('chart.rail.card'));
     await expect(page.getByTestId('chart-rail-favorites')).toHaveAccessibleName(msg('chart.rail.favorites'));
     // The card button opens a panel with three tabs; favourites are no tab but the other button
@@ -294,7 +294,7 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await expect(cardTab(page, 'trades')).toHaveAttribute('aria-selected', 'true');
   });
 
-  test('Das X oben rechts im Favoritenpanel schließt nur die Favoriten (1215-A1.1)', { tag: '@UI-22' }, async ({ page, worker }) => {
+  test('Das X oben rechts im Favoritenpanel schließt die Favoriten und mit ihnen die Karte (UI-45)', { tag: '@UI-22' }, async ({ page, worker }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, worker, '&symbol=EURUSD');
     await page.getByTestId('chart-rail-favorites').click();
@@ -311,9 +311,9 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     expect(closeBox.x).toBeGreaterThanOrEqual(addBox.x + addBox.width);
     await close.click();
     await expect(favorites).toHaveCount(0);
-    await expect(page.getByTestId('chart-panel')).toHaveAttribute('data-panel', 'card');
+    await expect(page.getByTestId('chart-panel')).toHaveCount(0);
     await expect(page.getByTestId('chart-rail-favorites')).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByTestId('chart-rail-card')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('chart-rail-card')).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('Die Kopfzeilen von Karte und Favoriten sind gleich hoch, beide X stehen auf einer Linie (1215-A1.2)', { tag: '@UI-22' }, async ({ page, worker }) => {
