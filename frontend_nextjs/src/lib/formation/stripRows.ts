@@ -28,9 +28,9 @@ export function stripRows(hits: readonly FormedHit[] | undefined): StripRow[] {
   return rows;
 }
 
-/** Zählt wie das Badge: Takip zählt nicht */
+/** Zählt wie das Badge: nur gültige Formationen (alle Pflichtregeln erfüllt), je Formation und Zeiteinheit einmal; im Aufbau und Takip zählen nicht */
 export function stripTotals(rows: readonly StripRow[]): Record<ContextTimeframe, number> {
   const out = { D1: 0, H4: 0, H1: 0, M15: 0 } as Record<ContextTimeframe, number>;
-  for (const r of rows) for (const tf of STRIP_TIMEFRAMES) if (r.cells[tf] && r.cells[tf] !== 'watch') out[tf] += 1;
+  for (const r of rows) for (const tf of STRIP_TIMEFRAMES) if (r.cells[tf] === 'valid') out[tf] += 1;
   return out;
 }

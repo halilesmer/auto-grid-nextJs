@@ -834,18 +834,21 @@ test.describe('ANA-26 W1 und MN im freien Chart', () => {
         expect(p.get('timeframe')).toBe('D1');
         expect(Number(p.get('from'))).toBe(c.from);
       }
-      await expect(page.getByTestId(`timeframe-${c.tf}`)).toHaveAttribute('aria-checked', 'true');
+      // kein Favorit (UI-44): der Pfeil zeigt die Wahl
+      await expect(page.getByTestId('timeframe-more')).toHaveAttribute('data-value', c.tf);
       await expect(page.getByTestId('trend-toggle')).toBeDisabled();
     });
   }
 
   // Vorher kannte der Setup-Modus W1 nicht (Rückfall auf M15). Der eine Chart (UI-22) hat alle neun Zeiteinheiten, auch mit einem Link mit `zone`.
-  test('Ein Link mit zone kennt W1: tf=W1 wird gewählt, alle neun Zeiteinheiten stehen da', { tag: '@ANA-26' }, async ({ page, worker }) => {
+  test('Ein Link mit zone kennt W1: tf=W1 wird gewählt, alle neun Zeiteinheiten sind wählbar', { tag: '@ANA-26' }, async ({ page, worker }) => {
     void worker;
     await page.goto(`/chart?account=${DEMO_ID}&zone=${ZONE_ID}&tf=W1`);
-    await expect(page.getByTestId('timeframe-W1')).toHaveAttribute('aria-checked', 'true');
+    // W1 ist kein Favorit (UI-44): der Pfeil zeigt die Wahl
+    await expect(page.getByTestId('timeframe-more')).toHaveAttribute('data-value', 'W1');
     await expect(page.getByTestId('timeframe-M15')).toHaveAttribute('aria-checked', 'false');
-    await expect(page.getByTestId('timeframe-select').locator('[data-testid^="timeframe-"]')).toHaveCount(9);
+    await page.getByTestId('timeframe-more').click();
+    await expect(page.locator('[data-testid^="tf-menu-"]')).toHaveCount(9);
   });
 });
 

@@ -2,7 +2,7 @@
 date: 2026-12-30
 author: Claude
 type: change
-status: open
+status: done
 pr: [985, 988]
 features: [FRM-95, FRM-96]
 areas: [worker, frontend, tests]
@@ -57,6 +57,6 @@ Database `formation_alarm.sqlite`, schema 7: columns `tg_invite.nonce` and `tg_i
 - An expired row can be old, because the page does not poll without an open invitation. Thus "Tekrar davet et" on such a row reads the list first. If a different device renewed the invitation, the page asks before it replaces that link.
 - The worker tests searched the answers for the short chat number `888` (and `777`). On 2027-01-02 the time stamp `1798882662` contained `888`, and CI was red without a defect. The tests now use chat numbers with 13 digits, which are longer than a time stamp.
 
-## Open
+## Live check
 
-- Check on the VPS after the update: close an invitation, open it again, and accept it with a second Telegram account.
+2027-01-02, project owner, real Telegram: show the invitation again, invite again, accept with a second account. "Hepsi çalıştı".
