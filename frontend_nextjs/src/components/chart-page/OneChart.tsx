@@ -45,7 +45,7 @@ import { FormationRulesHelpWindow } from '@/components/formation/FormationRulesH
 import { FormationForms, type EmptyNote } from '@/components/formation/FormationForms';
 import { FormationStripCard } from '@/components/formation/FormationStrip';
 import { StripButton } from '@/components/formation/StripButton';
-import { stripRows } from '@/lib/formation/stripRows';
+import { stripRows, stripTotals } from '@/lib/formation/stripRows';
 import { FormationLayer } from '@/components/formation/FormationLayer';
 import { FormationLineTable } from '@/components/formation/FormationLineTable';
 import { FormationStatusChip } from '@/components/formation/FormationStatusChip';
@@ -662,15 +662,15 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
     setPicked(null);
     setView({ tf: next });
   };
-  const tfCounts = useMemo(() => Object.fromEntries(CONTEXT_TIMEFRAMES.map((x) => [x, hitsCount(hits, { tf: x })])) as Partial<Record<ChartTimeframe, number>>, [hits]);
-  const tfCountsCtx = tfCounts as Partial<Record<ContextTimeframe, number>>;
+  // Green badges: valid formations per timeframe, once per formation (as the cells of the card below). Forming ones do not count
+  const stripData = useMemo(() => stripRows(formedHits(hits)), [hits]);
+  const validTotals = useMemo(() => stripTotals(stripData), [stripData]);
+  const tfCounts = validTotals as Partial<Record<ChartTimeframe, number>>;
 
   // 1216-A12: card "Formasyonlar" (formation × timeframe strip of the product); stays open when the product changes, the content follows
   const [stripOpen, setStripOpen] = useState(false);
   const stripBtnRef = useRef<HTMLButtonElement>(null);
-  const stripData = useMemo(() => stripRows(formedHits(hits)), [hits]);
-  const stripTotal = CONTEXT_TIMEFRAMES.reduce((sum, x) => sum + (tfCounts[x] ?? 0), 0);
-  const stripTotals = { D1: tfCounts.D1 ?? 0, H4: tfCounts.H4 ?? 0, H1: tfCounts.H1 ?? 0, M15: tfCounts.M15 ?? 0 };
+  const stripTotal = CONTEXT_TIMEFRAMES.reduce((sum, x) => sum + validTotals[x], 0);
   /** A cell of the card: the chart goes to its timeframe and shows only this formation (as the history row and the formation name do) */
   const pickStripCell = (next: ScanFormation, tf: ContextTimeframe) => {
     setStripOpen(false);
@@ -839,7 +839,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   const conditionsNode = formationTf ? (
     <>
     <EnteredChoose symbol={scanSymbol} digits={scan.digits} />
-    <FormationConditions entered={enteredCandidates} price={enteredPrice} list={list} hit={hit} loading={scan.loading} tf={favTf} digits={scan.digits} active={active} onSelect={(h) => { setScaleFocus(viewKeyOf(h.tf)); setPicked(`${h.form}-${h.tf}`); }} onActive={setActive} nowSec={now} noneSelected={form === null && formsWithHits.length > 0} manual={scanSymbol ? { symbol: scanSymbol, tf: contextTf, states: tfStates, counts: tfCountsCtx, onSearch: (x) => searchTfs([x]) } : undefined} />
+    <FormationConditions entered={enteredCandidates} price={enteredPrice} list={list} hit={hit} loading={scan.loading} tf={favTf} digits={scan.digits} active={active} onSelect={(h) => { setScaleFocus(viewKeyOf(h.tf)); setPicked(`${h.form}-${h.tf}`); }} onActive={setActive} nowSec={now} noneSelected={form === null && formsWithHits.length > 0} manual={scanSymbol ? { symbol: scanSymbol, tf: contextTf, states: tfStates, counts: validTotals, onSearch: (x) => searchTfs([x]) } : undefined} />
     </>
   ) : (
     <p className="px-3 py-2 text-xs text-muted-foreground" data-testid="conditions-off-tf">{t('chart.formation.offTf')}</p>
@@ -1000,7 +1000,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
           {enteredCard.balloon && scanSymbol && <EnteredTradeAsk balloon={enteredCard.balloon} symbol={scanSymbol} digits={scan.digits} card={enteredCard} />}
           <FormationHistoryWindow open={historyOpen} onClose={() => setHistoryOpen(false)} accountId={accountId} symbols={favorites.symbols} offsetSec={offsetSec} onPick={openHistoryRow} />
           <ChartOverlays notices={notices} empty={!drawn}>{!wide && card}</ChartOverlays>
-          {stripOpen && accepted && <FormationStripCard symbol={accepted} rows={stripData} totals={stripTotals} onPick={pickStripCell} onClose={() => setStripOpen(false)} anchorRef={stripBtnRef} />}
+          {stripOpen && accepted && <FormationStripCard symbol={accepted} rows={stripData} totals={validTotals} onPick={pickStripCell} onClose={() => setStripOpen(false)} anchorRef={stripBtnRef} />}
           {/* Phone: the card starts closed; this button opens it (board 4). It sits outside the dock, so it does not take room from the tool packages */}
           {!phoneLayout && <div className="pointer-events-auto absolute right-3 top-[calc(var(--chart-top,0px)+0.5rem)] z-[51] lg:hidden"><Button size="icon-sm" variant="outline" className="bg-background" hint={t('chart.card.open.hint')} aria-label={t('chart.card.open')} aria-expanded={sidebar.open} data-testid="chart-card-open" onClick={() => sidebar.setOpen(!sidebar.open)}><PanelRight size={15} aria-hidden="true" /></Button></div>}
           {formationTf && (

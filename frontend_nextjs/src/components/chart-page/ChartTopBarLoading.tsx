@@ -3,7 +3,8 @@
 import { useInPhoneFrame } from './phone/PhoneFrameContext';
 import { useDock } from '@/components/chart-workspace/dock/DockProvider';
 import { useT } from '@/i18n';
-import { CHART_TIMEFRAMES } from '@/lib/analysis/candles';
+import { useAnalysisPrefsStore } from '@/store/useAnalysisPrefsStore';
+import { ChevronDown } from 'lucide-react';
 
 /**
  * Platzhalter der Kopfleiste, solange die Kontoliste lädt (1119-A9.1, Entwurf B). Sie haben dieselben Maße wie das Symbolfeld
@@ -17,6 +18,7 @@ export function SymbolPlaceholder() {
 
 export function TimeframesPlaceholder() {
   const t = useT();
+  const favorites = useAnalysisPrefsStore((s) => s.tfFavorites);
   return (
     <div
       role="status"
@@ -25,9 +27,10 @@ export function TimeframesPlaceholder() {
       data-testid="chart-topbar-timeframes-loading"
       className="flex h-7 max-w-full items-stretch overflow-hidden rounded-lg border border-border bg-card short:h-6 [&>span+span]:border-l [&>span+span]:border-border [&>span]:grow"
     >
-      {CHART_TIMEFRAMES.map((tf) => (
+      {favorites.map((tf) => (
         <span key={tf} aria-hidden="true" className="relative flex w-full min-w-8 animate-pulse items-center justify-center px-1 font-mono text-[11px] font-semibold text-muted-foreground/40 sm:min-w-9 sm:px-1.5">{tf}</span>
       ))}
+      <span aria-hidden="true" className="flex w-8 grow-0! animate-pulse items-center justify-center text-muted-foreground/40"><ChevronDown size={14} /></span>
     </div>
   );
 }
