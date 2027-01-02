@@ -3,7 +3,7 @@ date: 2027-01-02
 author: Claude
 type: fix
 status: open
-pr: []
+pr: [995]
 features: [FRM-87]
 areas: [frontend, tests]
 ---
