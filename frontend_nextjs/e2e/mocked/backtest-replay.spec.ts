@@ -59,6 +59,13 @@ async function openResult(page: import('@playwright/test').Page) {
   await expect(page.getByTestId('bt-chart').first()).toHaveAttribute('data-bars', '200');
 }
 
+// 0102-A1: the /chart toolbar holds the button in its window group; the backtest chart keeps only the one below the chart
+test('The backtest chart has exactly one reset view button', { tag: '@UI-16' }, async ({ page, worker }) => {
+  void worker;
+  await openResult(page);
+  await expect(page.getByTestId('bt-chart').first().getByRole('button', { name: msg('cw.fit'), exact: true })).toHaveCount(1);
+});
+
 test('A line right of the last candle stays visible without replay; the replay hides it until its end', { tag: ['@BKT-07', '@ANA-17'] }, async ({ page, worker }) => {
   void worker;
   await openResult(page);

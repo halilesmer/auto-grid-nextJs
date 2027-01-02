@@ -125,7 +125,7 @@ export interface ChartCoreProps {
   trendPath?: { segments: TrendSegment[]; axis: number[] };
   /** Schalter in der Kopfleiste des Charts, rechts neben den Indikatoren */
   toolbarActions?: React.ReactNode;
-  /** Symbolleisten-Schalter direkt hinter „Ansicht zurücksetzen“ (z. B. Formasyon çizimleri) */
+  /** Schalter der Werkzeuggruppe „Ansicht“ auf /chart (z. B. Formasyon çizimleri) */
   viewActions?: React.ReactNode;
   /** Zusatzzeilen unter dem Fadenkreuz je Kerzenzeit (z. B. Trades dieser Kerze) */
   notes?: Map<number, string[]>;
