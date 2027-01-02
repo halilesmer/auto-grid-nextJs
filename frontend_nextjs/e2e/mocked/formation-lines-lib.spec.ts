@@ -257,3 +257,10 @@ tradeLine('Hedef 1’den sonra Stop çizgisi ve eksendeki fiyat girişe taşına
   expect(tradeAxisLevels(moved.hit.candidate).find((l) => l.kind === 'stop')?.price).toBe(99);
   expect(linesIn(prims(moved)).find((p) => p.role === 'stop')?.y1).toBe(Y(99, 98));
 });
+
+tradeLine('çizili stopu olan formasyonda eksen fiyatı çizginin fiyatında kalır', () => {
+  // GAR, BAT, BUT, CRB, CYP: TP1'den sonra stop çizimi eski fiyatta durur; eksendeki ad ondan ayrılmamalı
+  const moved = sold('GAR', { status: { ...openStatus, kind: 'tp1', stopMovedIdx: 5, stopNow: 99 } });
+  (moved.hit.candidate.drawings as unknown[]).push({ id: 'Z-GAR-08', tool: 'label', anchors: [{ time: ENTRY_AT, price: 103 }], label: 'stop', rules: ['TEST'] });
+  expect(tradeAxisLevels(moved.hit.candidate).find((l) => l.kind === 'stop')?.price).toBe(103);
+});

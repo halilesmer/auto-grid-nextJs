@@ -35,9 +35,10 @@ export function tradeAxisLevels(candidate: Candidate): AxisLevel[] {
     if (first && (second || d.label === 'stop')) drawnStop = first.price;
     else if (first && d.label === 'target') targets.push(first.price);
   }
-  // Taşınan stop (TP1, Engulf) her şeyden önce gelir: Trend devamının stop çizimi yoktur. Sonra dönüş mumuyla giriş (stop bölgenin ötesinde, işlemdeki değer), sonra çizgi
+  // Dönüş mumuyla giriş: stop bölgenin ötesinde, işlemdeki değer geçerli; yoksa çizgi (TP1 sonrası taşınan stop) önce gelir
   const first = trade?.reversal && trade.stop !== null ? trade.stop : (drawnStop ?? trade?.stop ?? null);
-  const stop = trade?.status?.stopMovedIdx !== undefined ? trade.status.stopNow : first;
+  // Stop çizimi olmayan formasyonda (Trend devamı) taşınan stopu yalnız işlem bilir; çizimi olanda ad çizginin fiyatında kalır
+  const stop = drawnStop === null && trade?.status?.stopMovedIdx !== undefined ? trade.status.stopNow : first;
   const out: AxisLevel[] = stop === null ? [] : [{ kind: 'stop', price: stop }];
   for (const price of targets) {
     if (price === null || price === undefined || out.some((l) => l.kind === 'target' && Math.abs(l.price - price) < 1e-9)) continue;
