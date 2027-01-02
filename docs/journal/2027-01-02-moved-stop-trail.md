@@ -26,6 +26,8 @@ Reproduced with a failing test first (`formation-moved-stop-lib.spec.ts`). Gartl
 | 0102-A4.1 | `drawingLayout.ts` (`movedStop`, `tradeExtras`): if the stop moved, the layout draws one segment for each step. The current stop is dashed. Each earlier stop is faded and ends where the next one starts. The red area follows the same segments. There is no red area at the entry price, because there is no risk. The moved stop is painted after the entry line, because the two have the same price. |
 | 0102-A4.1 | `axisLevels.ts`: for the D formations the axis label follows `status.stopNow`. |
 | 0102-A4.2 | The same look for AB=CD and for the Engulf stop of the Bat. |
+| Review | A blocked trade (`trade.blocked`, „İşlem yok“) keeps the first stop: the trade card does not read its status, so the drawing must not read it too. |
+| Review | The moved stop at the entry price has no own click area. Without this, its 14 px hit line took the context menu of the entry line. |
 
 ## Why
 
@@ -39,4 +41,5 @@ Reproduced with a failing test first (`formation-moved-stop-lib.spec.ts`). Gartl
 
 ## Open points
 
+- [ ] AB=CD that the spread of the entry candle blocks: `drawingsOf` (`abcdChecks.ts`) has already used the status that is removed afterwards. If that status had moved the stop, the stop drawing and the axis stay at the moved stop, and the card shows the first stop. Seen in the code, not reproduced. This behaviour is older than this change.
 - [ ] Visual check by Halil with live data.

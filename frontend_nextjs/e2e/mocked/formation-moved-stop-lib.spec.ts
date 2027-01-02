@@ -131,6 +131,7 @@ test('BAT: Engulf stopu taşıyınca da aynı görünüm; ardından Hedef 1 iki 
   const one = stopParts(engulfed, 'BAT', moved);
   expect(one.stops.map((p) => [p.faded, p.moved, p.y1])).toEqual([[true, undefined, Y(trade.stop!)], [undefined, true, Y(103)]]);
   expect(one.stops[0].x2).toBeCloseTo(one.x(engulfTime), 6);
+  expect(one.stops[1].noHit, 'Engulf stopu girişte değil: kendi menüsü durur').toBeUndefined();
   // Risk sürüyor (103 girişin altında): eski boyama soluk, güncel boyama tam
   expect(one.fills.map((p) => p.faded)).toEqual([true, undefined]);
   expect(one.fills[1].x).toBeCloseTo(one.x(engulfTime), 6);
@@ -147,4 +148,26 @@ test('BAT: Engulf stopu taşıyınca da aynı görünüm; ardından Hedef 1 iki 
   expect(two.stops[1].x2).toBeCloseTo(two.x((rows.length - 1) * H4), 6);
   expect(two.fills.map((p) => p.faded)).toEqual([true, true]);
   expect(two.names.map((p) => p.tag)).toEqual([done.trade!.entry]);
+});
+
+test('engelli işlem („İşlem yok“): stop taşınmış çizilmez, kart gibi ilk stopta kalır', { tag: '@FRM-87' }, () => {
+  const c = CASES.find((k) => k.form === 'GAR')!;
+  const before = c.run(c.rows).trade!;
+  const rows: Row[] = [...c.rows, [before.entry! + 0.5, before.tp1! + 0.4, before.entry! + 0.2, before.tp1! + 0.2]];
+  const moved = c.run(rows);
+  expect(moved.trade!.status!.kind).toBe('tp1');
+  // 1214-A2.5.1: girişte geçersiz formasyon; durum nesnede kalır, kart onu yok sayar
+  const blocked: Candidate = { ...moved, verdict: 'invalid', trade: { ...moved.trade!, blocked: { by: 'invalid' } } };
+  const parts = stopParts(blocked, 'GAR', rows);
+  expect(parts.stops.map((p) => [p.faded, p.moved, p.y1])).toEqual([[undefined, undefined, Y(before.stop!)]]);
+  expect(parts.fills.map((p) => p.faded)).toEqual([undefined]);
+});
+
+test('girişe taşınan stop Giriş çizgisinin tıklama alanını kapatmaz; başka fiyattaki stopunki durur', { tag: '@FRM-87' }, () => {
+  const c = CASES.find((k) => k.form === 'GAR')!;
+  const before = c.run(c.rows).trade!;
+  const rows: Row[] = [...c.rows, [before.entry! + 0.5, before.tp1! + 0.4, before.entry! + 0.2, before.tp1! + 0.2]];
+  expect(stopParts(c.run(rows), 'GAR', rows).stops.map((p) => p.noHit)).toEqual([undefined, true]);
+  const open = stopParts(c.run(c.rows), 'GAR', c.rows);
+  expect(open.stops.map((p) => p.noHit)).toEqual([undefined]);
 });

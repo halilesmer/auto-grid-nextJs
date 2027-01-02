@@ -91,19 +91,21 @@ function PrimView({ prim, side, style, onMenu, toolActive, marked = false }: { p
             data-role={prim.role}
             data-expected-path={prim.role === 'expected' ? '' : undefined}
           />
-          <line
-            x1={prim.x1}
-            y1={prim.y1}
-            x2={prim.x2}
-            y2={prim.y2}
-            stroke="transparent"
-            strokeWidth={14}
-            style={{ pointerEvents: toolActive ? 'none' : 'stroke' }}
-            data-testid="line-hit"
-            data-hit-role={prim.role}
-            onContextMenu={e => onMenu('context', e, prim.role)}
-            onDoubleClick={e => onMenu('double', e, prim.role)}
-          />
+          {!prim.noHit && (
+            <line
+              x1={prim.x1}
+              y1={prim.y1}
+              x2={prim.x2}
+              y2={prim.y2}
+              stroke="transparent"
+              strokeWidth={14}
+              style={{ pointerEvents: toolActive ? 'none' : 'stroke' }}
+              data-testid="line-hit"
+              data-hit-role={prim.role}
+              onContextMenu={e => onMenu('context', e, prim.role)}
+              onDoubleClick={e => onMenu('double', e, prim.role)}
+            />
+          )}
         </>
       );
     }

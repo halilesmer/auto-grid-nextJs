@@ -19,7 +19,7 @@ export type Tone = 'side' | 'ratio' | 'target' | 'entry' | 'zone' | 'mark' | 'te
 interface PrimLine { keys?: readonly string[]; tag?: number }
 
 export type Prim = PrimLine & (
-  | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; tone: Tone; role: FormationLineRole; dashed?: boolean; width?: number; dotted?: boolean; /** Früherer Stop (0102-A4): blass */ faded?: true; /** Nachgezogener Stop: gestrichelt */ moved?: true }
+  | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; tone: Tone; role: FormationLineRole; dashed?: boolean; width?: number; dotted?: boolean; /** Früherer Stop (0102-A4): blass */ faded?: true; /** Nachgezogener Stop: gestrichelt */ moved?: true; /** Ohne eigene Klickfläche: liegt auf der Giriş çizgisi */ noHit?: true }
   | { kind: 'rect'; x: number; y: number; w: number; h: number; tone: Tone; role?: FormationLineRole; dashed?: boolean; /** Nur hafte Fläche, ohne Rand (Boyama zwischen Giriş, Stop und Hedef) */ fillOnly?: boolean; /** Risiko bis zum Nachziehen des Stops (0102-A4): blass */ faded?: true }
   | { kind: 'circle'; x: number; y: number; r: number; tone: Tone; open?: boolean; /** D? halkası: tıklanınca işaret menüsü açılır */ ring?: boolean }
   /** Pfeilspitze am Ende einer Linie zu Ziel oder Einstieg (1224-A20): `x`, `y` = Spitze, `angle` = Richtung der Linie */
@@ -385,7 +385,8 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
     const trade = candidate.trade;
     const steps = trade?.status && stopStepsOf(trade.status);
     const line = entryStartX();
-    if (!dForm || !trade || trade.stop === null || !steps || line === null) return null;
+    // „İşlem yok“ (`blocked`, 1214-A2.5.1): die Karte liest den Stand nicht, die Zeichnung also auch nicht
+    if (!dForm || !trade || trade.blocked || trade.stop === null || !steps || line === null) return null;
     // Cypher: die Linien beginnen an der D-Kerze, und der äußerste Docht D kann nach dem Einstieg liegen; die Spur beginnt spätestens an der Einstiegskerze
     const entered = trade.status?.entryTime === undefined ? null : x(trade.status.entryTime);
     const x0 = entered === null ? line : Math.min(line, Math.max(entered, 0));
@@ -416,7 +417,9 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
     const prims: Prim[] = segments.flatMap((s) => {
       const py = y(s.price);
       if (py === null) return [];
-      return [{ kind: 'line', x1: s.x1, y1: py, x2: s.x2, y2: py, tone: 'stop', role: 'stop', keys, ...(s.past ? { faded: true as const } : { moved: true as const }) }];
+      // Liegt der geltende Stop am Einstieg, bleibt die Klickfläche die der Giriş çizgisi darunter (ihr Menü); den Stop-Namen trägt die Spur
+      const onEntry = candidate.trade?.entry != null && Math.abs(s.price - candidate.trade.entry) < 1e-9;
+      return [{ kind: 'line', x1: s.x1, y1: py, x2: s.x2, y2: py, tone: 'stop', role: 'stop', keys, ...(s.past ? { faded: true as const } : { moved: true as const, ...(onEntry ? { noHit: true as const } : {}) }) }];
     });
     const ny = y(now.price);
     if (ny !== null) prims.push({ kind: 'text', x: width - 6, y: ny - 4, text: text('formation.draw.stop'), tone: 'stop', anchor: 'end', role: 'stop', keys: nameKeys, tag: now.price });
