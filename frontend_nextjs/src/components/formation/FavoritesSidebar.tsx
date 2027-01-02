@@ -139,7 +139,7 @@ export function FavoritesSidebar({ accountId, offsetSec = null, favorites, rows,
     const now = nowSec ? nowSec() : null;
     const hasData = found[symbol] !== undefined;
     const states = Object.fromEntries(MANUAL_TFS.map((tf) => [tf, tfState(marks[markKey(manualSymbolKey(accountId, symbol), tf)], tf, now, hasData)])) as Record<ContextTimeframe, TfState>;
-    const counts = Object.fromEntries(MANUAL_TFS.map((tf) => [tf, (found[symbol] ?? []).filter((h) => h.tf === tf && !h.watchOnly).length])) as Record<ContextTimeframe, number>;
+    const counts = Object.fromEntries(MANUAL_TFS.map((tf) => [tf, (found[symbol] ?? []).filter((h) => h.tf === tf && !h.forming).length])) as Record<ContextTimeframe, number>;
     const searchedTfs = MANUAL_TFS.filter((tf) => states[tf] === 'done' || states[tf] === 'stale');
     const lastAt = Math.max(0, ...MANUAL_TFS.map((tf) => marks[markKey(manualSymbolKey(accountId, symbol), tf)]?.savedAt ?? 0));
     return { states, counts, searchedTfs, busy: MANUAL_TFS.some((tf) => states[tf] === 'scanning'), stale: MANUAL_TFS.some((tf) => states[tf] === 'stale'), total: searchedTfs.reduce((sum, tf) => sum + counts[tf], 0), lastAt: lastAt || null };

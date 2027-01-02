@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { CHART_TIMEFRAMES, type ChartTimeframe } from '@/lib/analysis/candles';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { DEFAULT_TREND_SETTINGS, type TrendSettings } from '@/lib/formation/params';
 import { sanitizeTrendSettings } from '@/lib/formation/trdPath';
@@ -83,6 +84,9 @@ interface AnalysisPrefsState extends AnalysisPrefs {
   switchFormationLines: (form: ScanFormation, ids: readonly string[], on: boolean) => void;
   /** S7: kullanıcı tercihlerinden (worker) gelen değeri uygular; kullanıcı eylemleri `writeChartPref` yolunu kullanır. */
   applyPrefs: (patch: { layers?: Partial<AnalysisPrefs> & { showTrend?: boolean }; trend?: unknown; formationRules?: unknown; trendTemplates?: unknown; formationStyle?: unknown; entrySettings?: unknown; hiddenLines?: unknown }) => void;
+  /** Favoriten der Zeiteinheiten (UI-44): stehen in der Leiste des Charts, die übrigen im Menü; Reihenfolge tief → hoch, je Gerät */
+  tfFavorites: readonly ChartTimeframe[];
+  toggleTfFavorite: (tf: ChartTimeframe) => void;
   previewBackup: AnalysisPrefs | null;
   /** Stil der Formationslinien beim Öffnen der Chart-Einstellungen: Abbrechen stellt ihn wieder her */
   styleBackup: FormationStyle | null;
@@ -108,6 +112,8 @@ export const layersOf = (s: AnalysisPrefs & { showTrend: boolean }): Record<stri
 const DEFAULTS_KEYS: AnalysisPrefs = { showZoneLines: true, showZoneCard: true, showLevels: true, showTrades: true, showOrders: true, showPauses: true, showHistory: true, showFractals: true, showGaps: true };
 
 export const ANALYSIS_PREFS_KEY = 'chartfo-analysis-prefs';
+/** Vorgabe: die vier Zeiteinheiten mit Formationssuche */
+const DEFAULT_TF_FAVORITES: readonly ChartTimeframe[] = ['M15', 'H1', 'H4', 'D1'];
 const DEFAULTS: AnalysisPrefs = {
   showZoneLines: true,
   showZoneCard: true,
@@ -183,6 +189,8 @@ export const useAnalysisPrefsStore = create<AnalysisPrefsState>()(
         const next = switchLines({ style: get().formationStyle, entry: get().entrySettings, hidden: get().hiddenLines }, form, ids, on);
         commitStyle(next.style, next.entry, next.hidden);
       },
+      tfFavorites: DEFAULT_TF_FAVORITES,
+      toggleTfFavorite: (tf) => set((s) => ({ tfFavorites: CHART_TIMEFRAMES.filter((x) => (x === tf) !== s.tfFavorites.includes(x)) })),
       previewBackup: null,
       styleBackup: null,
       entryBackup: null,
@@ -252,15 +260,17 @@ export const useAnalysisPrefsStore = create<AnalysisPrefsState>()(
       partialize: (s) => {
         const out = { ...DEFAULTS };
         for (const key of Object.keys(DEFAULTS) as (keyof AnalysisPrefs)[]) out[key] = (s.previewBackup ?? s)[key];
-        return { ...out, showTrend: s.showTrend, trend: s.trend, formationRules: s.formationRules, trendTemplates: s.trendTemplates, formationStyle: s.styleBackup ?? s.formationStyle, entrySettings: s.entryBackup ?? s.entrySettings, hiddenLines: s.hiddenBackup ?? s.hiddenLines };
+        return { ...out, tfFavorites: s.tfFavorites, showTrend: s.showTrend, trend: s.trend, formationRules: s.formationRules, trendTemplates: s.trendTemplates, formationStyle: s.styleBackup ?? s.formationStyle, entrySettings: s.entryBackup ?? s.entrySettings, hiddenLines: s.hiddenBackup ?? s.hiddenLines };
       },
       // Wie ThemeSync: erst nach der Hydration lesen (rehydrate() in OneChart und FormationScanRunner), sonst SSR-Abweichung
       skipHydration: true,
       // Nur bekannte boolesche Felder übernehmen (alter/kaputter Speicherstand)
       merge: (persisted, current) => {
-        const p = (persisted ?? {}) as Partial<Record<keyof AnalysisPrefs | 'showTrend' | 'trend' | 'formationRules' | 'trendTemplates' | 'formationStyle' | 'entrySettings' | 'hiddenLines', unknown>>;
+        const p = (persisted ?? {}) as Partial<Record<keyof AnalysisPrefs | 'tfFavorites' | 'showTrend' | 'trend' | 'formationRules' | 'trendTemplates' | 'formationStyle' | 'entrySettings' | 'hiddenLines', unknown>>;
         const next = { ...current };
         if (typeof p.showTrend === 'boolean') next.showTrend = p.showTrend;
+        const favorites = p.tfFavorites;
+        if (Array.isArray(favorites)) next.tfFavorites = CHART_TIMEFRAMES.filter((tf) => favorites.includes(tf));
         // Gleiche Werte: das Objekt bleibt, sonst startet jede Auswahlprüfung der Seite die Suche neu (R1-05)
         const stored = sanitizeTrendSettings(p.trend);
         next.trend = sameSettings(stored, current.trend) ? current.trend : stored;

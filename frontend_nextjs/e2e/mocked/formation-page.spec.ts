@@ -20,6 +20,7 @@ import { msg, type MessageKey } from '../fixtures/i18n';
 import { setLanguage } from '../fixtures/header';
 import { DEMO_ID, LIVE_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
 import { named, seedFixtureTrend, trendOf } from '../fixtures/formation-trend';
+import { pickTimeframe } from '../fixtures/timeframe';
 
 // Formationen rechnen auf dem Trendzug des Nutzers (FRM-41); die Fixtures zeigen ihre Formation mit FIXTURE_TREND
 test.beforeEach(({ page }) => seedFixtureTrend(page, trendOf(fixtureBars)));
@@ -94,12 +95,12 @@ test('Chart-Werkzeuge bleiben nach Formationswechsel ohne veraltete Chart-Zugrif
 });
 
 test.describe('FRM-18 Zeiteinheit- und Formationsleiste', () => {
-  test('Badges zählen gültige und im Aufbau stehende Treffer, ungültige zählen nicht', { tag: '@FRM-18' }, async ({ page, worker }) => {
+  test('Zeiteinheit-Badge zählt nur gültige Formationen, die Formationsreihe auch die im Aufbau', { tag: '@FRM-18' }, async ({ page, worker }) => {
     await openPage(page, worker);
     // Die Fixture liefert auf H4 eine gültige Gartley und eine Bat im Aufbau
     await expect(page.getByTestId('formation-form-GAR').getByTestId('hit-badge')).toHaveText('1');
     await expect(page.getByTestId('formation-form-BAT').getByTestId('hit-badge')).toHaveText('1');
-    await expect(page.getByTestId('timeframe-H4').getByTestId('hit-badge')).toBeVisible();
+    await expect(page.getByTestId('timeframe-H4').getByTestId('hit-badge')).toHaveText('1');
     await expect(page.getByTestId('timeframe-M15').getByTestId('hit-badge')).toHaveCount(0);
   });
 
@@ -2318,7 +2319,7 @@ test.describe('FRM-30 Alarm für Favoriten und Alarm-Produkte auf jeder Seite', 
     // Der Entwurf ist nicht angewendet und überlebt den Wechsel der Zeiteinheit
     expect((await storedTrend(page)).minSize).toBe(applied.minSize);
     await page.keyboard.press('Escape');
-    await page.getByTestId('timeframe-M5').click();
+    await pickTimeframe(page, 'M5');
     await page.getByTestId('timeframe-H4').click();
     await expect(page.getByTestId('trend-pending-dot')).toBeVisible();
     await page.getByTestId('trend-settings').click();
