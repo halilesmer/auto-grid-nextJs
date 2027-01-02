@@ -3,7 +3,7 @@ date: 2026-12-30
 author: Claude
 type: change
 status: open
-pr: [985]
+pr: [985, 988]
 features: [FRM-95, FRM-96]
 areas: [worker, frontend, tests]
 ---
@@ -25,7 +25,7 @@ Decision 1229-A3.1: the worker kept only the hash of the code. A link cannot be 
 | 1230-A1.1 | "Daveti gör" shows the same link and QR code, also after a reload and on a different device. "Daveti iptal et" stays as text in the row. |
 | 1230-A1.2 | "Tekrar davet et" on an open invitation asks first. Then the same row gets a new link for 24 hours, and the old link is not valid. |
 | 1230-A1.3 | An expired invitation stays in the list for 7 days and takes no place. It has "Tekrar davet et" without a question. Persons who left or are not reachable have it too. |
-| 1230-A1.4 | Optional note "Kimin için?" (max. 40 characters). Only the user sees it. |
+| 1230-A1.4 | Optional note "Kimin için?" (max. 40 characters). Only the user sees it. The label of the field says this too (added 2027-01-02; PR 985 did not have that part of the approved text). |
 | 1230-A1.5 | The code is `inv-` + the first 24 bytes of HMAC-SHA256(bot token, `nonce`). The database has the `nonce` and the hash. |
 
 Database `formation_alarm.sqlite`, schema 7: columns `tg_invite.nonce` and `tg_invite.label`.
@@ -55,6 +55,7 @@ Database `formation_alarm.sqlite`, schema 7: columns `tg_invite.nonce` and `tg_i
 - When a different device renews the invitation, an open panel sees a new `created_at` and reads the new link.
 
 - An expired row can be old, because the page does not poll without an open invitation. Thus "Tekrar davet et" on such a row reads the list first. If a different device renewed the invitation, the page asks before it replaces that link.
+- The worker tests searched the answers for the short chat number `888` (and `777`). On 2027-01-02 the time stamp `1798882662` contained `888`, and CI was red without a defect. The tests now use chat numbers with 13 digits, which are longer than a time stamp.
 
 ## Open
 

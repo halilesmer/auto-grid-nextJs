@@ -615,10 +615,7 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
         {document.fullscreenEnabled && <PhoneButton kind="bar" id="fullscreen" wrapperClassName="min-w-0 flex-1 basis-0" text={isFullscreen ? t('phone.fullscreen.exit') : undefined} icon={isFullscreen ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />} hint={t(isFullscreen ? 'analysis.chart.fullscreen.exit.hint' : 'analysis.chart.fullscreen.hint')} aria-label={t(isFullscreen ? 'analysis.chart.fullscreen.exit' : 'analysis.chart.fullscreen')} onClick={toggleFullscreen} />}
       </div>
     </PhoneSlot> : <DockSurface host={root} symbol={context.symbol} movable={overlayLayout} bottomRef={setToolbarCard} groups={{
-      view: overlayLayout && (appearance.navigation || viewActions) ? <>
-        {appearance.navigation && <Button size="icon-xs" variant="ghost" hint={t('cw.fit.hint')} aria-label={t('cw.fit')} onClick={() => { if (binding) resetView(binding); }}><Scan size={15} /></Button>}
-        {viewActions}
-      </> : null,
+      view: overlayLayout ? viewActions : null,
       indicators: <>
         {overlayLayout
           ? <Button size="icon-xs" variant="ghost" hint={t('cw.indicators.hint')} aria-label={t('cw.indicators')} onClick={() => setIndicatorsOpen(true)}><ChartSpline size={15} /></Button>
@@ -631,6 +628,8 @@ export function ChartWorkspace({ context, binding, interactionReady = true, bars
       </>,
       window: <>
         <Button size={iconSize} variant="ghost" hint={t('cw.settings.hint')} aria-label={t('cw.settings')} data-testid="workspace-settings" onClick={() => openSettings()}><Settings2 size={15} /></Button>
+        {/* 0102-A1: sıfırlama tüm ekranın hemen solunda; düz çubukta (backtest) grafiğin altındaki düğme yeter */}
+        {overlayLayout && appearance.navigation && <Button size={iconSize} variant="ghost" hint={t('cw.fit.hint')} aria-label={t('cw.fit')} onClick={() => { if (binding) resetView(binding); }}><Scan size={15} /></Button>}
         <Button size={iconSize} variant="ghost" hint={t(isFullscreen ? 'analysis.chart.fullscreen.exit.hint' : 'analysis.chart.fullscreen.hint')} aria-label={t(isFullscreen ? 'analysis.chart.fullscreen.exit' : 'analysis.chart.fullscreen')} onClick={toggleFullscreen}>{isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</Button>
       </>,
     }} />}

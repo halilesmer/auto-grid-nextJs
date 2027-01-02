@@ -45,6 +45,9 @@ def test_not_set_up_without_a_token(client, multi, monkeypatch):
     assert client.delete("/api/me/telegram", headers=multi["anna"]).status_code == 200
 
 
+CHAT = 7770001112223  # länger als ein Zeitstempel: „777“ kann zufällig in `linked_at` vorkommen
+
+
 def test_link_flow_state_test_and_unlink(client, multi, bot, tg):
     h = multi["anna"]
     state = client.get("/api/me/telegram", headers=h).json()
@@ -56,17 +59,17 @@ def test_link_flow_state_test_and_unlink(client, multi, bot, tg):
     assert client.get("/api/me/telegram", headers=h).json()["code_pending"] is True
     # ein zweiter Code macht den ersten ungültig
     second = client.post("/api/me/telegram/link", headers=h).json()["url"]
-    bot.handle_update(update(1, 777, "/start " + body["url"].split("start=")[1]))
+    bot.handle_update(update(1, CHAT, "/start " + body["url"].split("start=")[1]))
     assert client.get("/api/me/telegram", headers=h).json()["linked"] is False
-    bot.handle_update(update(2, 777, "/start " + second.split("start=")[1]))
+    bot.handle_update(update(2, CHAT, "/start " + second.split("start=")[1]))
     state = client.get("/api/me/telegram", headers=h).json()
     assert state["state"] == "linked" and state["linked"] is True and state["linked_at"] > 0 and state["code_pending"] is False
-    assert "777" not in str(state) and "chat" not in " ".join(state)  # keine Chat-Kennung nach außen
+    assert str(CHAT) not in str(state) and "chat" not in " ".join(state)  # keine Chat-Kennung nach außen
     # Test-Nachricht
     assert client.post("/api/me/telegram/test", headers=h).json() == {"queued": True}
     bot.process_outbox_once()
     bot.process_outbox_once(time.time() + 5)  # zwischen zwei Nachrichten an einen Chat liegt mindestens eine Sekunde
-    assert [m["text"].split("|")[0] for m in tg.sent(777)] == ["linked", "test"]
+    assert [m["text"].split("|")[0] for m in tg.sent(CHAT)] == ["linked", "test"]
     # Lösen
     assert client.delete("/api/me/telegram", headers=h).json() == {"linked": False, "was_linked": True}
     assert client.get("/api/me/telegram", headers=h).json()["state"] == "not_linked"

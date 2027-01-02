@@ -10,7 +10,7 @@ import { useDock } from './DockProvider';
 interface Props {
   host: RefObject<HTMLDivElement | null>;
   symbol: string;
-  /** Her paketin düğmeleri; null olan paket gösterilmez (ör. Görünüm, gezinme kapalı ve Formation modu değilken). */
+  /** Her paketin düğmeleri; null olan paket gösterilmez (ör. Görünüm, formasyonsuz zaman diliminde). */
   groups: Record<ToolbarGroupId, ReactNode | null>;
   /** Taşıma yalnız grafik sayfasının yüzen düzeninde (overlayLayout); değilse eski düz çubuk. */
   movable: boolean;
