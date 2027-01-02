@@ -25,7 +25,7 @@ Decision 1229-A3.1: the worker kept only the hash of the code. A link cannot be 
 | 1230-A1.1 | "Daveti gör" shows the same link and QR code, also after a reload and on a different device. "Daveti iptal et" stays as text in the row. |
 | 1230-A1.2 | "Tekrar davet et" on an open invitation asks first. Then the same row gets a new link for 24 hours, and the old link is not valid. |
 | 1230-A1.3 | An expired invitation stays in the list for 7 days and takes no place. It has "Tekrar davet et" without a question. Persons who left or are not reachable have it too. |
-| 1230-A1.4 | Optional note "Kimin için?" (max. 40 characters). Only the user sees it. |
+| 1230-A1.4 | Optional note "Kimin için?" (max. 40 characters). Only the user sees it. The label of the field says this too (added 2027-01-02; PR 985 did not have that part of the approved text). |
 | 1230-A1.5 | The code is `inv-` + the first 24 bytes of HMAC-SHA256(bot token, `nonce`). The database has the `nonce` and the hash. |
 
 Database `formation_alarm.sqlite`, schema 7: columns `tg_invite.nonce` and `tg_invite.label`.
