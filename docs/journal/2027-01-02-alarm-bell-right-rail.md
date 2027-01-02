@@ -41,6 +41,7 @@ The project owner: put the notification bell on the right, above "Favourites". T
 | A worktree that stayed open over a dependency update fails the e2e build with `Failed to type check` on `next.config.ts`. | `npm ci` in `frontend_nextjs`. |
 | The rail panel and its settings window both show the switch. Two switches with one `id` give one label both names. | `AlarmSwitch` takes an `id`; the window has its own. |
 | `ChartPage` cuts what goes above its top edge. A window dragged there loses its header. | `clampOffset` has `minTop`; the rail window also stores its place under its own key (`formation-alarm-rail`). |
+| A new text on `/chart` that says "click" fails `chart-phone-text-lib` (`@UI-39`), also when only the desktop rail shows it. | Add the touch wording to `i18n/messages/phoneText.ts`. A filtered `@UI-45` run does not find this. |
 | Many e2e tests opened the bell on `/chart` and then a tab. | `openAlarm(page, tab)` in `e2e/fixtures/alarm.ts` works for the rail and for the app bar. |
 
 ## Verification
@@ -49,3 +50,5 @@ The project owner: put the notification bell on the right, above "Favourites". T
 |---|---|
 | `e2e/mocked/formation-alarm-rail.spec.ts` (`@UI-45`) before the code | 7 failed. |
 | The same file after the code | 7 passed. |
+| Review: duplicate switch `id`, window dragged under the app bar | One test each: failed before the fix, passed after it. |
+| First `precheck.sh` | e2e 7367 of 7368 passed. The failed test was `chart-phone-text-lib` (the rail card hint had no touch wording). |
