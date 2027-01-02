@@ -10,6 +10,7 @@ from tests.telegram_helpers import tg, update  # noqa: F401
 pytestmark = pytest.mark.feature("FRM-95")
 
 BASE = "/api/me/telegram"
+CHAT = 8880001112223  # länger als ein Zeitstempel: „888“ kam zufällig in `since` vor (CI rot 2027-01-02)
 
 
 def make_invite(client, headers, name="Halil"):
@@ -46,12 +47,12 @@ def test_invite_accept_list_pause_resume_remove(client, multi, bot, tg):  # noqa
     open_ = overview(client, h)
     assert open_["sender_name"] == "Halil" and open_["used"] == 1
     assert open_["invites"] == [{"id": body["id"], "label": None, "viewable": True, "created_at": body["created_at"], "expires_at": body["expires_at"]}]
-    accept(bot, res, 888, 2)
+    accept(bot, res, CHAT, 2)
     view = overview(client, h)
     assert view["invites"] == [] and view["used"] == 1
     person = view["persons"][0]
     assert set(person) == {"id", "name", "state", "since", "updated_at"} and person["name"] == "Anna" and person["state"] == "active"
-    assert "888" not in str(view) and "hash" not in str(view) and body["url"].split("start=")[1] not in str(view)
+    assert str(CHAT) not in str(view) and "hash" not in str(view) and body["url"].split("start=")[1] not in str(view)
     pid = person["id"]
     assert client.post(f"{BASE}/recipients/{pid}/pause", headers=h).json() == {"state": "paused"}
     assert client.post(f"{BASE}/recipients/{pid}/pause", headers=h).status_code == 409
