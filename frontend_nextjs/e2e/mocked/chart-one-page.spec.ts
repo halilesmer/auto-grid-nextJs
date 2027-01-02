@@ -13,6 +13,7 @@ import { msg } from '../fixtures/i18n';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
 import { fixtureTrend, seedFixtureTrend } from '../fixtures/formation-trend';
 import { cardRoot } from '../fixtures/card';
+import { pickTimeframe } from '../fixtures/timeframe';
 
 // Formationen rechnen auf dem Trendzug des Nutzers (FRM-41); die Fixture zeigt ihre Formation mit ihrer Einstellung
 test.beforeEach(({ page }) => seedFixtureTrend(page, fixtureTrend('gar-buy-h4-01')));
@@ -90,7 +91,7 @@ test.describe('UI-14 Eine Seite Chart', () => {
     void worker;
     await page.goto(`/chart?account=${DEMO_ID}&symbol=EURUSD&tf=D1`);
     await expect(page.getByTestId('timeframe-D1')).toHaveAttribute('aria-checked', 'true');
-    await page.getByTestId('timeframe-M5').click();
+    await pickTimeframe(page, 'M5');
     await expect.poll(() => new URL(page.url()).searchParams.get('tf')).toBe('M5');
     expect(new URL(page.url()).searchParams.get('account')).toBe(DEMO_ID);
     expect(new URL(page.url()).searchParams.get('form')).toBeNull();

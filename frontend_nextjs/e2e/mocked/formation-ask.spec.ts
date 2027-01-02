@@ -31,7 +31,12 @@ test.describe('FRM-48 Formationssuche von Hand', () => {
     await expect(page.getByTestId('formation-scan')).toHaveAccessibleName(msg('formation.manual.search.aria', { symbol: 'EURUSD', tf: 'H4' }));
     for (const tf of ['M15', 'H1', 'H4', 'D1']) await expect(tfState(page, tf)).toHaveAttribute('data-state', 'none');
     // No rozet on the timeframes without a formation search
-    for (const tf of ['M1', 'M5', 'M30', 'W1', 'MN']) await expect(page.getByTestId(`timeframe-${tf}`).locator('[data-state]')).toHaveCount(0);
+    await page.getByTestId('timeframe-more').click();
+    for (const tf of ['M1', 'M5', 'M30', 'W1', 'MN']) {
+      await expect(page.getByTestId(`tf-menu-${tf}`)).toBeVisible();
+      await expect(page.getByTestId(`tf-menu-${tf}`).locator('[data-state]')).toHaveCount(0);
+    }
+    await page.keyboard.press('Escape');
     await page.waitForTimeout(1500);
     await expect(page.getByTestId('chart-page')).toHaveAttribute('data-scan-ms', '');
     // Only the candles of the chart (H4); the old question is gone

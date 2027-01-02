@@ -13,6 +13,7 @@ import { MOCK_API } from '../fixtures/env';
 import { DEMO_ID, ZONE_ID, expect, test, type MockWorker } from '../fixtures/test';
 import { fixtureTrend, seedFixtureTrend } from '../fixtures/formation-trend';
 import { PHONE_MAIN_TFS } from '../fixtures/phone';
+import { pickTimeframe } from '../fixtures/timeframe';
 
 // Formations compute on the user's trend line (FRM-41); the fixture shows its formation with its setting
 test.beforeEach(({ page }) => seedFixtureTrend(page, fixtureTrend('gar-buy-h4-01')));
@@ -56,8 +57,13 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
         await expect(select.locator('[data-testid^="timeframe-"]')).toHaveCount(PHONE_MAIN_TFS.length);
         await page.getByTestId('phone-tf-more').click();
         await expect(page.locator('[data-testid^="timeframe-"]:not([data-testid="timeframe-select"])')).toHaveCount(CHART_TIMEFRAMES.length);
-      } else await expect(select.locator('[data-testid^="timeframe-"]')).toHaveCount(CHART_TIMEFRAMES.length);
-      for (const tf of CHART_TIMEFRAMES) await expect(page.getByTestId(`timeframe-${tf}`)).toBeAttached();
+        for (const tf of CHART_TIMEFRAMES) await expect(page.getByTestId(`timeframe-${tf}`)).toBeAttached();
+      } else {
+        // Desktop (UI-44): die Favoriten in der Leiste, alle neun im Menü hinter dem Pfeil
+        for (const tf of PHONE_MAIN_TFS) await expect(select.getByTestId(`timeframe-${tf}`)).toBeVisible();
+        await page.getByTestId('timeframe-more').click();
+        for (const tf of CHART_TIMEFRAMES) await expect(page.getByTestId(`tf-menu-${tf}`)).toBeVisible();
+      }
       expect(await noOverflow(page)).toBe(true);
     });
   }
@@ -65,7 +71,7 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
   test('Ohne tf öffnet der Chart auf H4; ein Klick auf eine Zeiteinheit schreibt tf', { tag: '@UI-22' }, async ({ page, worker }) => {
     await open(page, worker, '&symbol=EURUSD');
     await expect(page.getByTestId('timeframe-H4')).toHaveAttribute('aria-checked', 'true');
-    await page.getByTestId('timeframe-W1').click();
+    await pickTimeframe(page, 'W1');
     await expect.poll(() => param(page, 'tf')).toBe('W1');
     await page.getByTestId('timeframe-H4').click();
     await expect.poll(() => param(page, 'tf')).toBeNull();
@@ -108,7 +114,7 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
     await expect(title).toHaveText(`EURUSD·${msg('formation.form.GAR')}`);
     await expect(title).not.toContainText('Setup');
     // M5 has no formations: the title is the symbol only
-    await page.getByTestId('timeframe-M5').click();
+    await pickTimeframe(page, 'M5');
     await expect(title).toHaveText('EURUSD');
     await expect(title.getByTestId('chart-card-form')).toHaveCount(0);
   });
@@ -167,7 +173,7 @@ test.describe('UI-22 Ein Chart ohne Modi', () => {
   test('Ein Zeitpunkt in der Vergangenheit (at) fällt weg, wenn die neue Zeiteinheit keine Formationen hat', { tag: '@UI-22' }, async ({ page, worker }) => {
     await open(page, worker, '&symbol=EURUSD&at=2025-10-23T04:00');
     expect(param(page, 'at')).toBe('2025-10-23T04:00');
-    await page.getByTestId('timeframe-M5').click();
+    await pickTimeframe(page, 'M5');
     await expect.poll(() => param(page, 'at')).toBeNull();
     await expect.poll(() => param(page, 'tf')).toBe('M5');
   });

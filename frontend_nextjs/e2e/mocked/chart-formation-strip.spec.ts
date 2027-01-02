@@ -31,7 +31,7 @@ async function open(page: Page, worker: MockWorker) {
 }
 
 test.describe('FRM-76 Formationsleiste', () => {
-  test('stripRows: Zeile je Formation, Zustand je Zeiteinheit, Summe ohne Takip', { tag: '@FRM-76' }, () => {
+  test('stripRows: Zeile je Formation, Zustand je Zeiteinheit, Summe nur der gültigen', { tag: '@FRM-76' }, () => {
     const hits: FormedHit[] = [
       { form: 'ABCD', tf: 'H4' },
       { form: 'ABCD', tf: 'D1', forming: true },
@@ -42,7 +42,7 @@ test.describe('FRM-76 Formationsleiste', () => {
     expect(rows.map((r) => r.form)).toEqual(['ABCD', 'GAR']);
     expect(rows[0].cells).toEqual({ H4: 'valid', D1: 'forming' });
     expect(rows[1].cells).toEqual({ M15: 'watch', H1: 'valid' });
-    expect(stripTotals(rows)).toEqual({ D1: 1, H4: 1, H1: 1, M15: 0 });
+    expect(stripTotals(rows)).toEqual({ D1: 0, H4: 1, H1: 1, M15: 0 });
     expect(stripRows(undefined)).toEqual([]);
   });
 
@@ -69,7 +69,9 @@ test.describe('FRM-76 Formationsleiste', () => {
     await expect(card.getByTestId('strip-cell-GAR-H4')).toHaveAttribute('data-state', 'valid');
     await expect(card.getByTestId('strip-cell-ABCD-H4')).toHaveAttribute('data-state', 'forming');
     await expect(card.getByTestId('strip-cell-GAR-M15')).toHaveAttribute('data-state', 'none');
-    await expect(card.getByTestId('strip-total-H4')).toHaveText(/^[1-9]/);
+    // Gartley gültig; ABCD, Bat und Crab sind nur im Aufbau und zählen nicht
+    await expect(card.getByTestId('strip-total-H4')).toHaveText('1');
+    await expect(page.getByTestId('timeframe-H4').getByTestId('hit-badge')).toHaveText('1');
     await expectTotalsUnderCells(card);
 
     // the card sits centered below the button

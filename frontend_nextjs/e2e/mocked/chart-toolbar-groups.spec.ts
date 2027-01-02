@@ -143,6 +143,10 @@ test('Sığmayan serbest grup alt çubuğa düşer, kayıt kalır; pencere büy�
   await expect(page.getByTestId('chart-panel')).toHaveCount(1);
   await page.getByTestId('chart-rail-favorites').click();
   await expect(page.getByTestId('chart-panel')).toHaveCount(2);
+  // Mit den vier Favoriten (UI-44) passt das Paket; mit allen neun Zeiteinheiten in der Leiste bleibt es zu breit
+  await page.getByTestId('timeframe-more').click();
+  for (const tf of ['M1', 'M5', 'M30', 'W1', 'MN']) await page.getByTestId(`tf-star-${tf}`).click();
+  await page.keyboard.press('Escape');
   await handle(page, 'timeframes').click();
   await page.getByTestId('dock-move-free').click();
   await expect(group(page, 'timeframes')).toHaveAttribute('data-zone', 'free');
