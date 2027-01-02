@@ -2,7 +2,7 @@ import { FormationContext, type ContextInput } from './context';
 import type { ContextTimeframe, TrendSettings } from './params';
 import type { FormationRules } from './rules';
 import { scanFormations, type ScanHit } from './scan';
-import { runOf } from './tradeStatus';
+import { runOf, stopStepsOf } from './tradeStatus';
 
 /** Auftrag der Suche (1114-A1.5): alles, was `FormationContext` und `scanFormations` brauchen, als reine Daten (Web Worker oder direkt) */
 export interface ScanRequest {
@@ -35,6 +35,9 @@ export function runScan(request: ScanRequest): ScanResponse {
       const status = hit.candidate.trade?.status;
       const run = status && runOf(status);
       if (status && run) status.run = run;
+      // 0102-A4: ebenso die Stufen des nachgezogenen Stops für die Zeichnung
+      const stopSteps = status && stopStepsOf(status);
+      if (status && stopSteps) status.stopSteps = stopSteps;
       const entry = status?.entryTime;
       if (status && entry !== undefined && context.series(hit.tf)?.missing.some((m) => m.to > entry && m.from < request.at)) status.gapAfterEntry = true;
     }

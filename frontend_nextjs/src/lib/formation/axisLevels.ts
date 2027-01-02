@@ -2,6 +2,7 @@
  * Fiyat eksenindeki Stop ve hedef etiketleri (FRM-87, 1222-B1): fiyatlar grafikte çizilenle aynıdır, giriş beklenirken de, her formasyonda.
  * Kaynak: çizimdeki `stop` / `target` yazılarının fiyatı ve işlem alanları (`trade.stop`, `tp1`, `tp2`). Saf fonksiyon, React ve grafik yok.
  */
+import { FINAL_POINT, type ScanFormation } from './scan';
 import type { Anchor, Candidate } from './types';
 
 /** Preis eines Fib-Levels: zwei Anker → Ende + Level × (Start − Ende); mit drittem Anker C (fibExt) → C + Level × (B − A) */
@@ -37,8 +38,9 @@ export function tradeAxisLevels(candidate: Candidate): AxisLevel[] {
   }
   // Dönüş mumuyla giriş: stop bölgenin ötesinde, işlemdeki değer geçerli; yoksa çizgi (TP1 sonrası taşınan stop) önce gelir
   const first = trade?.reversal && trade.stop !== null ? trade.stop : (drawnStop ?? trade?.stop ?? null);
-  // Stop çizimi olmayan formasyonda (Trend devamı) taşınan stopu yalnız işlem bilir; çizimi olanda ad çizginin fiyatında kalır
-  const stop = drawnStop === null && trade?.status?.stopMovedIdx !== undefined ? trade.status.stopNow : first;
+  // Taşınan stop: D formasyonlarında grafik de onu çizer (0102-A4, `layoutDrawings`); stop çizimi olmayan formasyonda (Trend devamı) zaten yalnız işlem bilir
+  const follows = drawnStop === null || FINAL_POINT[candidate.code as ScanFormation] === 'D';
+  const stop = follows && trade?.status?.stopMovedIdx !== undefined ? trade.status.stopNow : first;
   const out: AxisLevel[] = stop === null ? [] : [{ kind: 'stop', price: stop }];
   for (const price of targets) {
     if (price === null || price === undefined || out.some((l) => l.kind === 'target' && Math.abs(l.price - price) < 1e-9)) continue;

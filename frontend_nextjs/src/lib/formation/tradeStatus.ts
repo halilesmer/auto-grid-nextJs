@@ -66,7 +66,14 @@ export interface TradeStatus {
    * (`scanRun.ts`); fehlt, wenn nichts fehlt.
    */
   gapAfterEntry?: true;
+  /**
+   * Jedes Nachziehen des Stops mit der Öffnungszeit seiner Kerze, alt → neu (0102-A4): die Zeichnung zeigt frühere Stufen als blasse Spur. Wie `run` nur von der Suche gesetzt
+   * (`scanRun.ts`), damit Ergebnis und Aufzeichnung der Suche dieselben bleiben; gelesen mit `stopStepsOf`. Fehlt, solange der Stop steht.
+   */
+  stopSteps?: StopStep[];
 }
+
+export interface StopStep { time: number; price: number }
 
 /** Stop-Ausnahme als Daten (1203-P1.7): `kind` nennt die mit `defineStopException` gebundene Regel, `params` ihre Zahlen; so rechnet `recheck` sie nach */
 export interface StopException {
@@ -129,13 +136,18 @@ const runs = new WeakMap<TradeStatus, TradeRun>();
 /** Eingaben, mit denen `tradeStatusOf` diesen Stand rechnete; fehlt bei einem Stand, der nicht aus `tradeStatusOf` kommt */
 export const runOf = (status: TradeStatus): TradeRun | undefined => runs.get(status);
 
+/** Stufen des nachgezogenen Stops je Stand (0102-A4): neben dem Stand, wie `runs`, nicht in ihm */
+const moves = new WeakMap<TradeStatus, StopStep[]>();
+export const stopStepsOf = (status: TradeStatus): StopStep[] | undefined => status.stopSteps ?? moves.get(status);
+
 type StatusInput = Parameters<typeof statusOf>[0];
 
 export function tradeStatusOf(o: StatusInput): TradeStatus {
-  const raw = statusOf(o);
+  const { moved, ...raw } = statusOf(o);
   // Zeiten für die Anzeige im Handelsblock (1213-A30): wann der Einstieg kam und wann der Handel endete
   const endTime = raw.endIdx === undefined ? undefined : o.bars[raw.endIdx]?.time;
   const status: TradeStatus = { ...raw, entryTime: o.bars[o.entryIdx].time, ...(endTime === undefined ? {} : { endTime }) };
+  if (moved.length > 0) moves.set(status, moved);
   runs.set(status, {
     entryTime: o.bars[o.entryIdx].time,
     side: o.side,
@@ -182,7 +194,7 @@ function statusOf(
     /** Nachgezogener Stop (1209-A13.3) */
     tighten?: StopTighten;
   } & TargetInput,
-): TradeStatus {
+): TradeStatus & { moved: StopStep[] } {
   const { bars, side, entry, stop, emergencyStop, from, fixed } = o;
   const exempt = (() => {
     if (!o.stopException) return () => false;
@@ -212,6 +224,7 @@ function statusOf(
   let kind: TradeStatusKind = 'open';
   let stopNow = stop;
   let stopMovedIdx: number | undefined;
+  const moved: StopStep[] = [];
   let tp1Fill: number | undefined;
   let tp2Fill: number | undefined;
   let tp2Idx: number | undefined;
@@ -232,10 +245,12 @@ function statusOf(
     if (price === null || !(sell ? price < stopNow : price > stopNow)) return;
     stopNow = price;
     stopMovedIdx = k;
+    moved.push({ time: bars[k].time, price });
     stopMovedBy = 'engulf';
     tightened = true;
   };
-  const status = (extra: Partial<TradeStatus> = {}): TradeStatus => ({
+  const status = (extra: Partial<TradeStatus> = {}): TradeStatus & { moved: StopStep[] } => ({
+    moved,
     kind,
     stopNow,
     ...(stopMovedIdx === undefined ? {} : { stopMovedIdx }),
@@ -280,6 +295,7 @@ function statusOf(
         tp1Fill = tp1;
         stopNow = entry;
         stopMovedIdx = k;
+        moved.push({ time: b.time, price: entry });
         stopMovedBy = undefined;
         justTp1 = true;
         // Dieselbe Kerze: schließt sie jenseits des Einstiegs, ist der Rest am Einstieg ausgestoppt; sonst zählt TP2, falls berührt
