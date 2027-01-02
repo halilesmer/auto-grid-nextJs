@@ -2103,16 +2103,6 @@ kategorien:
           - "Playwright e2e/mocked/formation-lines-picker.spec.ts (@UI-43) ausführen."
           - "Rechtsklick auf eine Formationslinie, das Menü an der Titelzeile ziehen, schließen und neu öffnen."
         erwartet: "Die Tests @UI-43 bestehen. Das Menü folgt der Maus, bleibt im Bild und öffnet sich wieder am Zeiger."
-      - id: UI-45
-        titel: "Bildirimler in der rechten Leiste von /chart"
-        beschreibung: "0102-A1 (Halil 2027-01-02). Ab 1024 px steht die Glocke auf /chart oben in der rechten Leiste, über „Favoriten“, nicht in der App-Leiste; andere Seiten, die Kontowahl und schmalere Fenster behalten sie dort (UI-40). Die Glocke öffnet das Panel „Bildirimler“ (288 px, der Chart rückt) mit Schalter, Stand und Verlauf. Bildirimler und Favoriten teilen sich den Platz; beim Wechsel bleibt die Formationskarte. Schließt man eines der beiden (Knopf der Leiste oder X), schließt auch die Karte; die Linien der Formation bleiben. Die Regler-Taste im Panel öffnet das große Alarmfenster (verschiebbar) nur mit den Einstellungen, ohne Reiter. Ein Klick auf eine Meldung zeichnet die Formation und öffnet die Karte links neben dem Panel; die Liste bleibt. Ein Klick auf eine Formationslinie (Schenkel, Giriş, Stop, Hedef, Abstandspfeil) öffnet die Karte auf „Koşullar“, ein zweiter schließt sie; Trendzug und eigene Zeichnungen tun das nicht. Öffnet der Doppelklick das Linienmenü (Einstellung „Çizgi menüsü“), wartet der einfache Klick 0,3 s. In einem Vergangenheits-Stand ist die Glocke gesperrt und das Panel zu."
-        code: [frontend_nextjs/src/components/formation/AlarmRail.tsx, frontend_nextjs/src/components/formation/FormationAlarmMenu.tsx, frontend_nextjs/src/components/formation/AlarmBell.tsx, frontend_nextjs/src/components/chart-page/ChartSideRail.tsx, frontend_nextjs/src/components/chart-page/OneChart.tsx, frontend_nextjs/src/components/formation/FormationLayer.tsx, frontend_nextjs/src/hooks/useFormationSidebar.ts, frontend_nextjs/src/store/useChartBellStore.ts]
-        tiers: [e2e]
-        pruefung:
-          - "Playwright-Test e2e/mocked/formation-alarm-rail.spec.ts (@UI-45) ausführen."
-          - "Auf /chart bei 13 Zoll: Glocke in der rechten Leiste öffnen, eine Meldung anklicken, das Einstellungsfenster öffnen, eine Formationslinie zweimal anklicken."
-        erwartet: "Die Tests @UI-45 bestehen. Das Panel schiebt den Chart, die Karte steht links daneben, ein Klick auf eine Linie öffnet und schließt sie."
-
       - id: UI-44
         titel: "Favoriten der Zeiteinheiten"
         beschreibung: "Halil 2027-01-02 (wie TradingView). Auf dem Desktop stehen in der Zeiteinheit-Leiste nur die Favoriten (Vorgabe M15 H1 H4 D1), tief → hoch. Der Pfeil dahinter öffnet alle neun Zeiteinheiten in drei Gruppen mit Stern (nach unten; liegt die Leiste unten, nach oben); ein Klick auf die Zeile wählt, der Stern nimmt in die Leiste auf oder heraus (das Menü bleibt offen). Eine gewählte Zeiteinheit ohne Stern kommt nicht in die Leiste: der Pfeil ist wie ein gewähltes Feld markiert, sein Name nennt die Wahl. Hat eine Zeiteinheit außerhalb der Leiste eine gültige Formation, steht ein Punkt am Pfeil (grün; gelb, wenn alle solchen Ergebnisse alt sind). Die Wahl bleibt je Browser gemerkt. Am Telefon bleiben die festen Tasten (M15 H1 H4 D1 und „Diğer“)."
@@ -2122,6 +2112,16 @@ kategorien:
           - "Playwright e2e/mocked/chart-timeframe-favorites.spec.ts (@UI-44) ausführen."
           - "Auf /chart den Pfeil öffnen, einen Stern setzen und entfernen, M5 wählen, neu laden; hell und dunkel."
         erwartet: "Die Tests @UI-44 bestehen. Leiste, Menü und Pfeil verhalten sich wie beschrieben."
+
+      - id: UI-45
+        titel: "Bildirimler in der rechten Leiste von /chart"
+        beschreibung: "0102-A1 (Halil 2027-01-02). Ab 1024 px steht die Glocke auf /chart oben in der rechten Leiste, über „Favoriten“, nicht in der App-Leiste; andere Seiten, die Kontowahl und schmalere Fenster behalten sie dort (UI-40). Die Glocke öffnet das Panel „Bildirimler“ (288 px, der Chart rückt) mit Schalter, Stand und Verlauf. Bildirimler und Favoriten teilen sich den Platz; beim Wechsel bleibt die Formationskarte. Schließt man eines der beiden (Knopf der Leiste oder X), schließt auch die Karte; die Linien der Formation bleiben. Die Regler-Taste im Panel öffnet das große Alarmfenster (verschiebbar) nur mit den Einstellungen, ohne Reiter. Ein Klick auf eine Meldung zeichnet die Formation und öffnet die Karte links neben dem Panel; die Liste bleibt. Ein Klick auf eine Formationslinie (Schenkel, Giriş, Stop, Hedef, Abstandspfeil) öffnet die Karte auf „Koşullar“, ein zweiter schließt sie; Trendzug und eigene Zeichnungen tun das nicht. Öffnet der Doppelklick das Linienmenü (Einstellung „Çizgi menüsü“), wartet der einfache Klick 0,3 s. In einem Vergangenheits-Stand ist die Glocke gesperrt und das Panel zu."
+        code: [frontend_nextjs/src/components/formation/AlarmRail.tsx, frontend_nextjs/src/components/formation/FormationAlarmMenu.tsx, frontend_nextjs/src/components/formation/AlarmBell.tsx, frontend_nextjs/src/components/chart-page/ChartSideRail.tsx, frontend_nextjs/src/components/chart-page/OneChart.tsx, frontend_nextjs/src/components/formation/FormationLayer.tsx, frontend_nextjs/src/hooks/useFormationSidebar.ts, frontend_nextjs/src/store/useChartBellStore.ts]
+        tiers: [e2e]
+        pruefung:
+          - "Playwright-Test e2e/mocked/formation-alarm-rail.spec.ts (@UI-45) ausführen."
+          - "Auf /chart bei 13 Zoll: Glocke in der rechten Leiste öffnen, eine Meldung anklicken, das Einstellungsfenster öffnen, eine Formationslinie zweimal anklicken."
+        erwartet: "Die Tests @UI-45 bestehen. Das Panel schiebt den Chart, die Karte steht links daneben, ein Klick auf eine Linie öffnet und schließt sie."
 
   # ---------------------------------------------------------------------------
   - id: ANA
