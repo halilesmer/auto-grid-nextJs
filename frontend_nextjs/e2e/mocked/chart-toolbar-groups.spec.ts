@@ -46,6 +46,25 @@ test('Varsayılan yerleşim: bütün gruplar alt çubukta, tutamaçlı ve adlı'
   expect(await row(page, 'row1').locator('> [data-dock-wrap]').evaluateAll(els => els.map(e => (e as HTMLElement).dataset.dockWrap))).toEqual(['symbol', 'account', 'actions']);
 });
 
+// 0102-A1: „Görünümü sıfırla“ Pencere grubunda, tüm ekran düğmesinin hemen solunda
+const buttonNames = (page: Page, id: string) => group(page, id).getByRole('button').evaluateAll(els => els.map(e => e.getAttribute('aria-label')));
+const WINDOW_BUTTONS = [msg('cw.tbHandle'), msg('cw.settings'), msg('cw.fit'), msg('analysis.chart.fullscreen')];
+
+test('Görünümü sıfırla, tüm ekran düğmesinin hemen solunda; Görünüm grubunda yalnız formasyon çizimleri', { tag: '@UI-16' }, async ({ page, worker }) => {
+  void worker;
+  await open(page);
+  await expect.poll(() => buttonNames(page, 'window')).toEqual(WINDOW_BUTTONS);
+  expect(await buttonNames(page, 'view')).toEqual([msg('cw.tbHandle'), msg('cw.overlayFormations')]);
+});
+
+test('Formasyonsuz zaman diliminde (M5) Görünüm grubu görünmez, sıfırlama Pencere grubunda kalır', { tag: '@UI-16' }, async ({ page, worker }) => {
+  void worker;
+  await page.goto(URL.replace('tf=H1', 'tf=M5'));
+  await expect(page.getByTestId('chart-workspace')).toBeVisible();
+  await expect.poll(() => buttonNames(page, 'window')).toEqual(WINDOW_BUTTONS);
+  await expect(group(page, 'view')).toHaveCount(0);
+});
+
 test('Grubu Satır 1\'e sürükle: yenilemeden sonra yerinde', { tag: '@UI-16' }, async ({ page, worker }) => {
   void worker;
   await open(page);
