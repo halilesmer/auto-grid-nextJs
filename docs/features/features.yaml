@@ -2104,16 +2104,17 @@ kategorien:
           - "Rechtsklick auf eine Formationslinie, das Menü an der Titelzeile ziehen, schließen und neu öffnen."
         erwartet: "Die Tests @UI-43 bestehen. Das Menü folgt der Maus, bleibt im Bild und öffnet sich wieder am Zeiger."
 
-  # ---------------------------------------------------------------------------
       - id: UI-44
         titel: "Favoriten der Zeiteinheiten"
-        beschreibung: "Halil 2027-01-02 (wie TradingView). Auf dem Desktop stehen in der Zeiteinheit-Leiste nur die Favoriten (Vorgabe M15 H1 H4 D1), tief → hoch. Der Pfeil dahinter öffnet nach unten alle neun Zeiteinheiten in drei Gruppen mit Stern; ein Klick auf die Zeile wählt, der Stern nimmt in die Leiste auf oder heraus (das Menü bleibt offen). Eine gewählte Zeiteinheit ohne Stern kommt nicht in die Leiste: der Pfeil ist wie ein gewähltes Feld markiert, sein Name nennt die Wahl. Hat eine Zeiteinheit außerhalb der Leiste eine gültige Formation, steht ein Punkt am Pfeil (grün; gelb, wenn alle solchen Ergebnisse alt sind). Die Wahl bleibt je Browser gemerkt. Am Telefon bleiben die festen Tasten (M15 H1 H4 D1 und „Diğer“)."
+        beschreibung: "Halil 2027-01-02 (wie TradingView). Auf dem Desktop stehen in der Zeiteinheit-Leiste nur die Favoriten (Vorgabe M15 H1 H4 D1), tief → hoch. Der Pfeil dahinter öffnet alle neun Zeiteinheiten in drei Gruppen mit Stern (nach unten; liegt die Leiste unten, nach oben); ein Klick auf die Zeile wählt, der Stern nimmt in die Leiste auf oder heraus (das Menü bleibt offen). Eine gewählte Zeiteinheit ohne Stern kommt nicht in die Leiste: der Pfeil ist wie ein gewähltes Feld markiert, sein Name nennt die Wahl. Hat eine Zeiteinheit außerhalb der Leiste eine gültige Formation, steht ein Punkt am Pfeil (grün; gelb, wenn alle solchen Ergebnisse alt sind). Die Wahl bleibt je Browser gemerkt. Am Telefon bleiben die festen Tasten (M15 H1 H4 D1 und „Diğer“)."
         code: [frontend_nextjs/src/components/analysis/chart/TimeframeSelect.tsx, frontend_nextjs/src/store/useAnalysisPrefsStore.ts, frontend_nextjs/src/components/chart-page/ChartTopBarLoading.tsx, frontend_nextjs/e2e/mocked/chart-timeframe-favorites.spec.ts]
         tiers: [e2e, manuell]
         pruefung:
           - "Playwright e2e/mocked/chart-timeframe-favorites.spec.ts (@UI-44) ausführen."
           - "Auf /chart den Pfeil öffnen, einen Stern setzen und entfernen, M5 wählen, neu laden; hell und dunkel."
         erwartet: "Die Tests @UI-44 bestehen. Leiste, Menü und Pfeil verhalten sich wie beschrieben."
+
+  # ---------------------------------------------------------------------------
   - id: ANA
     titel: Analyse (Chart, Statistik, Backtest)
     features:
