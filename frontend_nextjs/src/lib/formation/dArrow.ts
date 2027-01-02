@@ -20,6 +20,7 @@ import type { EntrySettings } from './entrySettings';
 import { CHAR_PX, TAG_H } from './labelFit';
 import { FINAL_POINT, type ScanFormation } from './scan';
 import type { Candidate, Side } from './types';
+import { isRepeatedRow } from './tdfSubForm';
 
 export type DArrowState = 'wait' | 'near' | 'signal' | 'bBreak' | 'invalid' | 'open';
 
@@ -397,7 +398,7 @@ export function layoutDArrow(input: DArrowInput): DArrowModel | null {
   if (!spot) return null;
   const { price, x: dx, y: dy, pending } = spot;
   const ratio = dLevel && Math.abs(dLevel.price - price) < 1e-9 ? dLevel.ratio : null;
-  const missingRules = c.checks.filter((k) => k.kind === 'required' && k.state !== 'met' && (harmonic || !k.inactive)).map((k) => ruleName(k.id));
+  const missingRules = c.checks.filter((k) => k.kind === 'required' && k.state !== 'met' && (harmonic || !k.inactive) && !isRepeatedRow(k, c.checks)).map((k) => ruleName(k.id));
   // CDT: Zone berührt, Einstieg wartet (A3.3): kein Pfeil, kein Rest
   const waiting = pending?.waiting ?? null;
   // A1.3: Messpunkt = laufender Preis (Standard) oder letzter Schluss; der Pfeil beginnt auf dessen Höhe

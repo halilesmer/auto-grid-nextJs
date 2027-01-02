@@ -63,3 +63,14 @@ ui('reasonOf nennt zuerst den Ausschluss, sonst die erste fehlende Pflichtregel'
   expect(reasonOf(hit('invalid', req(5, 7)))).toEqual({ kind: 'missing', id: 'GAR-6' });
   expect(reasonOf(hit('valid', req(7, 7)))).toBeNull();
 });
+
+ui('reasonOf nennt keine Veto-Zeile: sie warnt nur und ändert das Urteil nicht', () => {
+  const veto: Check = { ...check('SIG-16', 'exclusion', 'met'), veto: true };
+  expect(reasonOf(hit('invalid', [...req(6, 7), veto]))).toEqual({ kind: 'missing', id: 'GAR-7' });
+  expect(reasonOf(hit('forming', [...req(7, 7), veto]))).toBeNull();
+});
+
+ui('eine ausgelöste Veto-Zeile macht aus 6/7 nicht „sonstige“: sie ändert das Urteil nicht', () => {
+  const veto: Check = { ...check('SIG-15', 'exclusion', 'met'), veto: true };
+  expect(hitState(hit('invalid', [...req(6, 7), veto]))).toBe('near');
+});

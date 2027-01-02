@@ -86,6 +86,7 @@ import { useFormationHistoryStore } from '@/store/useFormationHistoryStore';
 import { drawingPriceRange, drawsZigzag, targetLegendOf } from '@/lib/formation/drawingLayout';
 import { CANDLE_TIMEFRAMES, CONTEXT_TIMEFRAMES, RSI_PARAMS, type ContextTimeframe } from '@/lib/formation/params';
 import { favoriteSymbols, favoriteTarget, FINAL_POINT, formedSummary, formedHits, formState, hitsCount, newestValidAt, SCAN_FORMATIONS, withOpenTrades, type FavoritesScope, type OpenTrade, type ScanFormation, type ScanHit } from '@/lib/formation/scan';
+import { subFormKey, tdfSubForm } from '@/lib/formation/tdfSubForm';
 import { buildShotData, shotFileName } from '@/lib/formation/shotData';
 import { composeShot, shotBlob, type ChartPicture } from '@/lib/formation/shotImage';
 import { buildTrendPath, usableTrendSettings } from '@/lib/formation/trdPath';
@@ -820,7 +821,9 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
 
   // Card title: the symbol only, the formation shown on the chart beside it (1112-A1); with several setups the overview tab picks one
   const cardTitle = zone ? zone.symbol || '—' : (symbolKey ?? t('nav.chart'));
-  const cardForm = list.length > 0 && form ? t(`formation.form.${form}` as MessageKey) : undefined;
+  // Trendfortsetzung: die Unterform des gewählten Kandidaten steht mit im Titel (0102-A4)
+  const cardSub = hit?.form === 'TDF' ? tdfSubForm(hit.candidate.checks) : null;
+  const cardForm = list.length > 0 && form ? [t(`formation.form.${form}` as MessageKey), ...(hit && cardSub ? [t(subFormKey(cardSub, hit.candidate.side))] : [])].join(' · ') : undefined;
   const noSetup = symbolKey && zones ? <NoSetupNote symbol={symbolKey} /> : null;
   const enteredCandidates = {
     infoOf: enteredCard.infoOf,

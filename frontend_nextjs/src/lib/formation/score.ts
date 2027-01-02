@@ -1,8 +1,9 @@
+import { isRepeatedRow } from '@/lib/formation/tdfSubForm';
 import type { Candidate } from '@/lib/formation/types';
 
-/** Zähler der Checkliste: inaktive Regeln (gelten für diese Variante nicht) zählen nicht mit */
+/** Zähler der Checkliste: inaktive Regeln (gelten für diese Variante nicht) und die doppelte Zeile der Schale zählen nicht mit */
 export function checkScore(candidate: Candidate) {
-  const counted = candidate.checks.filter((c) => !c.inactive && !c.info);
+  const counted = candidate.checks.filter((c) => !c.inactive && !c.info && !isRepeatedRow(c, candidate.checks));
   const required = counted.filter((c) => c.kind === 'required');
   const bonus = counted.filter((c) => c.kind === 'bonus');
   return {
