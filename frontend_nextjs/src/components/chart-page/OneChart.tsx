@@ -533,10 +533,13 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
   );
   // From lg the card lives in the right rail and its panel (1107-A21.22); below lg it floats over the chart as before
   const wide = useMediaQuery('(min-width: 1024px)');
-  // 1201-A1.5: card and favorites open and close on their own; the button "Kart" reopens the card tab that was open last (stored in the sidebar state)
-  const toggleRail = (group: 'card' | 'favorites') => {
-    if (group === 'favorites') sidebar.setFavorites(!sidebar.favoritesOpen);
-    else sidebar.setCard(!sidebar.cardOpen);
+  // 1201-A1.5: the button "Kart" opens and closes only the card and reopens the tab that was open last (stored in the sidebar state).
+  // UI-45: "Favoriler" and "Bildirimler" share one place; closing either also closes the card
+  const toggleRail = (group: 'card' | 'favorites' | 'notifications') => {
+    if (group === 'card') sidebar.setCard(!sidebar.cardOpen);
+    else if (group === 'notifications' ? sidebar.notificationsOpen : sidebar.favoritesOpen) sidebar.closeSide();
+    else if (group === 'notifications') sidebar.openNotifications();
+    else sidebar.setFavorites(true);
   };
   const [formFilter, setFormFilter] = useState<ScanFormation | null>(null);
   const favTf: ContextTimeframe = contextTf ?? 'H4';
@@ -909,7 +912,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
       title={t('nav.chart')}
       testId="chart-page"
       pageProps={{ 'data-scan-ms': pendingChart ? '' : (scan.scanMs ?? ''), 'data-scan-runs': scan.scanRuns, 'data-rates-ready': scan.ratesReady ? 'true' : 'false', 'data-scan-memory': scan.fromMemory ? 'true' : 'false', 'data-favorites-scan-ms': favoritesScanMs ?? '' }}
-      panelCount={wide ? ((sidebar.cardOpen ? 1 : 0) + (sidebar.favoritesOpen ? 1 : 0)) as 0 | 1 | 2 : 0}
+      panelCount={wide ? ((sidebar.cardOpen ? 1 : 0) + (sidebar.favoritesOpen || (sidebar.notificationsOpen && pastAt === null) ? 1 : 0)) as 0 | 1 | 2 : 0}
       topBar={phoneLayout ? (
         <PhoneTopBar
           account={chrome.account}
@@ -984,7 +987,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
                         setScaleFocus(viewKeyOf(h.tf));
                         setView({ form: h.form, tf: h.tf });
                         setPicked(`${h.form}-${h.tf}`);
-                      }} atr={atr} symbol={accepted ?? urlSymbol} entered={hit ? { info: enteredCard.infoOf(hit), onOpen: (x, y) => enteredCard.openAt(hit, x, y) } : undefined} />
+                      }} onLineClick={wide ? () => sidebar.toggleCardTab('conditions') : undefined} atr={atr} symbol={accepted ?? urlSymbol} entered={hit ? { info: enteredCard.infoOf(hit), onOpen: (x, y) => enteredCard.openAt(hit, x, y) } : undefined} />
                     )
                   : undefined
               }
@@ -1031,6 +1034,7 @@ export function OneChart({ accountId, symbol: urlSymbol, zones, range, offsetSec
             form={cardForm}
             cardOpen={sidebar.cardOpen}
             favoritesOpen={sidebar.favoritesOpen}
+            alarm={{ accountId, pastView: pastAt !== null, open: sidebar.notificationsOpen, onOpen: sidebar.openNotifications, onOpenEntry: () => sidebar.showCard('conditions') }}
             tab={sidebar.cardTab}
             onToggle={toggleRail}
             onTab={sidebar.selectCardTab}

@@ -11,6 +11,9 @@ import { FormationAlarmMenu } from './FormationAlarmMenu';
 export function NavAlarmBell() {
   const chart = useChartBellStore((s) => s.chart);
   const alarm = useFormationAlarm(chart?.accountId ?? null);
+  // Ab 1024 px auf /chart steht die Glocke in der rechten Leiste (UI-45)
+  const rail = useChartBellStore((s) => s.rail);
+  if (rail) return null;
   return (
     <div className="shrink-0 max-sm:hidden">
       <FormationAlarmMenu alarm={alarm} pastView={chart?.past ?? false} loading={chart?.loading ?? false} />

@@ -2,6 +2,7 @@
  * Hauptschalter des Formationsalarms und nur lesende Trend-Zeile im Alarm-Menü (Plan 1105-A5, A5.3 / A5.4).
  * FRM-43 Formationsalarm: Hauptschalter und Trend-Zeile
  */
+import { openAlarm } from '../fixtures/alarm';
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { parseRows } from '../../src/lib/formation/alarmRows';
@@ -21,8 +22,7 @@ async function open(page: Page, worker: Parameters<Parameters<typeof test>[2]>[0
   }, stored);
   await page.goto(URL);
   await expect(page.getByTestId('chart-topbar')).toBeVisible();
-  await page.getByTestId('formation-alarm').click();
-  await page.getByTestId('formation-alarm-panel').getByRole('tab', { name: msg('formation.alarm.tab.settings') }).click();
+  await openAlarm(page, 'settings');
 }
 
 test.describe('FRM-43 Hauptschalter und Trend-Zeile', () => {
@@ -30,25 +30,32 @@ test.describe('FRM-43 Hauptschalter und Trend-Zeile', () => {
     await open(page, worker, false);
     const bell = page.getByTestId('formation-alarm');
     await expect(bell).toHaveAttribute('data-enabled', 'false');
-    await expect(page.getByTestId('formation-alarm-status')).toContainText(msg('formation.alarm.status.paused'));
+    // UI-45: the rail panel and the settings window both carry switch and status
+    // The window is a child of the panel in the DOM, so the two are taken by position
+    const statuses = page.getByTestId('formation-alarm-status');
+    await expect(statuses).toHaveCount(2);
+    const both = [statuses.nth(0), statuses.nth(1)];
+    const toggle = page.locator('#formation-alarm-window-active');
+    for (const status of both) await expect(status).toContainText(msg('formation.alarm.status.paused'));
     await expect(page.getByTestId('formation-alarm-settings')).toHaveAttribute('data-dimmed', 'true');
     await expect(page.getByTestId('formation-alarm-extra-GBPUSD')).toBeVisible();
     // gedimmt, aber bedienbar
     await page.getByTestId('formation-alarm-form-ABCD').click();
     await page.getByTestId('formation-alarm-form-ABCD').click();
-    await page.locator('#formation-alarm-active').click();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
     await expect(page.locator('#formation-alarm-active')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('formation-alarm-settings')).toHaveAttribute('data-dimmed', 'false');
     await expect(page.getByTestId('formation-alarm-extra-GBPUSD')).toBeVisible();
-    await expect(page.getByTestId('formation-alarm-status')).not.toContainText(msg('formation.alarm.status.paused'));
-    await page.locator('#formation-alarm-active').click();
+    for (const status of both) await expect(status).not.toContainText(msg('formation.alarm.status.paused'));
+    await toggle.click();
     await expect(bell).toHaveAttribute('data-enabled', 'false');
     expect(parseRows(worker.userPrefs.admin?.formation_alarm_rows).enabled).toHaveLength(2);
   });
 
   test('Trend-Zeile zeigt Regel, Größe und Schlüsse nur lesend, ohne eigenen Ayarlar-Knopf', { tag: '@FRM-43' }, async ({ page, worker }) => {
     await open(page, worker, true);
-    const row = page.getByTestId('formation-alarm-trend-text');
+    const row = page.getByTestId('formation-alarm-panel').getByTestId('formation-alarm-trend-text');
     // Standard seit 2026-11-12: EWO + Fibo 382 (ohne Größe, darum ohne „ATR“)
     await expect(row).toContainText(msg('cw.trend.rule.welle382'));
     // 1207-A1: der Knopf klappte das Trend-Panel im Menü auf und teilte das Fenster; entfernt

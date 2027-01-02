@@ -2,6 +2,7 @@
  * USR-15 · Formasyon alarmı ve „Kennzahlen angeheftet“ gehören dem Benutzer (Plan 1115-A9.2/A9.3, S6):
  * Übernahme aus dem Browser, Sekmesi in den Einstellungen, derselbe Wert im Alarm-Menü des Charts.
  */
+import { openAlarm } from '../fixtures/alarm';
 import type { Page } from '@playwright/test';
 import { DEMO_ID, expect, test } from '../fixtures/test';
 import { msg } from '../fixtures/i18n';
@@ -81,8 +82,7 @@ test.describe('USR-15 Formasyon alarmı: Einstellungen und Chart-Menü', () => {
 
     // Im Chart zeigt das Menü denselben Stand
     await page.goto(`/chart?account=${DEMO_ID}`);
-    await page.getByTestId('formation-alarm').click();
-    await page.getByTestId('formation-alarm-panel').getByRole('tab', { name: msg('formation.alarm.tab.settings') }).click();
+    await openAlarm(page, 'settings');
     await expect(page.getByTestId('formation-alarm-form-ABCD')).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByTestId('formation-alarm-form-GAR')).toHaveAttribute('aria-pressed', 'true');
     // Eine Änderung im Menü landet im Worker

@@ -57,6 +57,7 @@ export const SCAN_LIGHT_SPECS: readonly string[] = [
   'formation-entry-ui.spec.ts',
   'formation-harmonic-trade-ui.spec.ts',
   'formation-history-ui.spec.ts',
+  'formation-alarm-rail.spec.ts', // UI-45: one H4 fixture per test, the same page as formation-line-menu
   'formation-line-menu.spec.ts',
   'formation-obo-trade-ui.spec.ts',
   'formation-page.spec.ts',

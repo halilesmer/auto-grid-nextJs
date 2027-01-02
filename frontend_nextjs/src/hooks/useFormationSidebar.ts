@@ -16,13 +16,15 @@ const WIDE_QUERY = '(min-width: 1024px)';
 interface Stored {
   card: boolean;
   favorites: boolean;
+  /** Panel „Bildirimler“ ab lg (UI-45): teilt sich den Platz mit den Favoriten */
+  notifications: boolean;
   tab: Exclude<CardTab, 'favorites'>;
   /** Letzter Reiter der schwebenden Karte unter lg, auch „favorites“: `setOpen(true)` öffnet dort wieder (wie vor 1201-A1) */
   floatTab: CardTab;
 }
 
 /** Stand beim ersten Rendern, auf dem Server und bei der Hydration: zu (beide müssen übereinstimmen) */
-const SERVER_SNAPSHOT: Stored = { card: false, favorites: false, tab: 'conditions', floatTab: 'conditions' };
+const SERVER_SNAPSHOT: Stored = { card: false, favorites: false, notifications: false, tab: 'conditions', floatTab: 'conditions' };
 
 function readRaw(): string | null {
   try {
@@ -40,18 +42,18 @@ function parse(raw: string | null): Stored {
     const value = JSON.parse(raw ?? 'null') as (Partial<Stored> & { open?: unknown; tab?: unknown }) | null;
     if (value && typeof value.card === 'boolean' && typeof value.favorites === 'boolean' && isCardTab(value.tab)) {
       const fallback: CardTab = value.favorites && !value.card ? 'favorites' : value.tab;
-      return { card: value.card, favorites: value.favorites, tab: value.tab, floatTab: CARD_TABS.includes(value.floatTab as CardTab) ? (value.floatTab as CardTab) : fallback };
+      return { card: value.card, favorites: value.favorites, notifications: value.notifications === true && !value.favorites, tab: value.tab, floatTab: CARD_TABS.includes(value.floatTab as CardTab) ? (value.floatTab as CardTab) : fallback };
     }
     // Alte Form `{open, tab}` (ein einziges Panel): weiterlesen, damit niemand seinen Stand verliert
     if (value && typeof value.open === 'boolean' && CARD_TABS.includes(value.tab as CardTab)) {
       const onFavorites = (value.tab as string) === 'favorites';
-      return { card: value.open && !onFavorites, favorites: value.open && onFavorites, tab: isCardTab(value.tab) ? value.tab : 'conditions', floatTab: value.tab as CardTab };
+      return { card: value.open && !onFavorites, favorites: value.open && onFavorites, notifications: false, tab: isCardTab(value.tab) ? value.tab : 'conditions', floatTab: value.tab as CardTab };
     }
   } catch {
     // Beschädigter Eintrag: es gilt der Startwert
   }
   // Erster Besuch: ab lg offen auf „Bedingungen“, darunter zu
-  return { card: window.matchMedia(WIDE_QUERY).matches, favorites: false, tab: 'conditions', floatTab: 'conditions' };
+  return { card: window.matchMedia(WIDE_QUERY).matches, favorites: false, notifications: false, tab: 'conditions', floatTab: 'conditions' };
 }
 
 // useSyncExternalStore verlangt denselben Snapshot, solange sich der gespeicherte Text nicht ändert
@@ -74,7 +76,9 @@ function subscribe(listener: () => void) {
   };
 }
 
-function change(next: Stored) {
+function change(wanted: Stored) {
+  // Favoriten und Bildirimler teilen sich den Platz (UI-45)
+  const next = wanted.favorites ? { ...wanted, notifications: false } : wanted;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
@@ -94,6 +98,10 @@ export function useFormationSidebar() {
   /** Karte ab lg: ohne den Reiter zu ändern auf- oder zuklappen (Knopf „Karte“ in der Leiste) */
   const setCard = (card: boolean) => change({ ...state, card, floatTab: card ? state.tab : state.floatTab });
   const setFavorites = (favorites: boolean) => change({ ...state, favorites, floatTab: favorites ? 'favorites' : state.floatTab });
+  /** Panel „Bildirimler“ öffnen; die Favoriten weichen, die Karte bleibt */
+  const openNotifications = () => change({ ...state, notifications: true, favorites: false });
+  /** Favoriten oder Bildirimler schließen: die Formationskarte schließt mit (UI-45) */
+  const closeSide = () => change({ ...state, favorites: false, notifications: false, card: false });
   /** Karte öffnen und auf diesen Reiter stellen (Favoriten bleiben, wie sie sind) */
   const showCard = (tab: Stored['tab'] = state.tab) => change({ ...state, card: true, tab, floatTab: tab });
   const selectCardTab = (tab: Stored['tab']) => change({ ...state, tab, floatTab: tab });
@@ -108,5 +116,5 @@ export function useFormationSidebar() {
   };
   const selectTab = (tab: CardTab) => change(tab === 'favorites' ? { ...state, card: false, favorites: true, floatTab: tab } : { ...state, card: true, favorites: false, tab, floatTab: tab });
   const close = () => change({ ...state, card: false, favorites: false });
-  return { cardOpen: state.card, favoritesOpen: state.favorites, cardTab: state.tab, open, tab: activeTab, setCard, setFavorites, showCard, selectCardTab, toggleCardTab, setOpen, selectTab, close };
+  return { cardOpen: state.card, favoritesOpen: state.favorites, notificationsOpen: state.notifications, cardTab: state.tab, open, tab: activeTab, setCard, setFavorites, openNotifications, closeSide, showCard, selectCardTab, toggleCardTab, setOpen, selectTab, close };
 }

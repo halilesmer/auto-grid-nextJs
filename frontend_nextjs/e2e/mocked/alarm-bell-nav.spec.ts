@@ -1,5 +1,6 @@
 /**
- * UI-40 Glocke des Formationsalarms in der App-Leiste (1225-A1): links neben „Haberler“, auf jeder Seite.
+ * UI-40 Glocke des Formationsalarms in der App-Leiste (1225-A1): links neben „Haberler“, auf jeder Seite. Ab 1024 px steht sie auf
+ * /chart in der rechten Leiste (UI-45, formation-alarm-rail.spec.ts).
  * Die Kopfleiste des Charts trägt auf dem Desktop weder Glocke noch den Knopf „Koşullar“; die Bedingungen öffnet die rechte Leiste.
  */
 import type { Page } from '@playwright/test';
@@ -16,9 +17,9 @@ const seed = (worker: MockWorker) => {
 test.describe('UI-40 Glocke in der App-Leiste', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('Auf jeder Seite steht genau eine Glocke links neben „Haberler“ und öffnet das Alarm-Menü ganz im Fenster', { tag: '@UI-40' }, async ({ page, worker }) => {
+  test('Auf jeder Seite außer /chart steht genau eine Glocke links neben „Haberler“ und öffnet das Alarm-Menü ganz im Fenster', { tag: '@UI-40' }, async ({ page, worker }) => {
     seed(worker);
-    for (const path of [CHART, '/', `/stats?account=${DEMO_ID}`, '/backtest']) {
+    for (const path of ['/', `/stats?account=${DEMO_ID}`, '/backtest']) {
       await page.goto(path);
       await expect(bell(page), path).toHaveCount(1);
       const inNav = page.getByTestId('app-nav').getByTestId('formation-alarm');

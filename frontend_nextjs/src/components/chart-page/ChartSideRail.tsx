@@ -4,35 +4,38 @@ import { useId, type KeyboardEvent, type ReactNode } from 'react';
 import { Bookmark, LayoutList, X } from 'lucide-react';
 
 import { CardTitle } from '@/components/chart-page/CardTitle';
+import { PANEL_HEAD } from '@/components/chart-page/panelHead';
+import { AlarmRailButton, AlarmRailPanel } from '@/components/formation/AlarmRail';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useT } from '@/i18n';
 import { CARD_TABS, type CardTab } from '@/hooks/useFormationSidebar';
+import { useRailBell } from '@/store/useChartBellStore';
 import { cn } from '@/lib/utils';
 
 /** Reiter der Karte hinter dem Knopf „Karte“; Favoriten haben einen eigenen Knopf */
 export const RAIL_CARD_TABS = CARD_TABS.filter((x): x is Exclude<CardTab, 'favorites'> => x !== 'favorites');
 
-/** Header row of the card panel and of the favorites panel: the same height, so the two X are on one line (1215-A1.2) */
-const PANEL_HEAD = 'flex shrink-0 items-center gap-1 border-b border-border pl-3 pr-1';
-
 /**
  * Rechte Leiste und Seitenpanel der Chartseite ab lg (Halils Entwurf vom 2026-11-09, ersetzt die schwebende Karte, 1107-A21.22):
- * eine 40 px breite Leiste ganz rechts mit zwei Knöpfen (oben „Favoriten“, darunter „Karte“), daneben das Panel (288 px), wenn es offen ist.
- * Karte und Favoriten sind getrennte Panels (1201-A1): von links nach rechts Chart | Karte | Favoriten | Leiste; schließen die Favoriten, rückt die Karte an die Leiste.
+ * eine 40 px breite Leiste ganz rechts mit drei Knöpfen (oben die Glocke „Bildirimler“, UI-45, darunter „Favoriten“ und „Karte“), daneben das Panel (288 px), wenn es offen ist.
+ * Die Karte hat ihr eigenes Panel (1201-A1), Favoriten und Bildirimler teilen sich das Panel an der Leiste: von links nach rechts Chart | Karte | Favoriten oder Bildirimler | Leiste.
+ * Wer eines der beiden schließt, schließt auch die Karte (`onToggle`, UI-45).
  * Die Panels schieben den Chart zur Seite (`panelCount` in `ChartPage`: `right-10`, ein Panel `lg:right-82`, zwei `lg:right-154`), sie liegen nie über dem Chart
  * und nie über der Preisachse. Die Breiten w-10 und w-72 stehen in `ChartPage` als right-10, lg:right-82 und lg:right-154.
  */
-export function ChartSideRail({ title, form, cardOpen, favoritesOpen, tab, onToggle, onTab, conditions, favorites, favoritesAction, overview, trades, entered, enteredCount }: {
+export function ChartSideRail({ title, form, cardOpen, favoritesOpen, alarm, tab, onToggle, onTab, conditions, favorites, favoritesAction, overview, trades, entered, enteredCount }: {
   title: string;
   /** Name of the formation shown on the chart, beside the title (1112-A1) */
   form?: string;
   /** Karte und Favoriten sind getrennt auf/zu (1201-A1.5); die Karte steht links neben den Favoriten, ohne sie neben der Leiste */
   cardOpen: boolean;
   favoritesOpen: boolean;
+  /** Glocke und Panel „Bildirimler“ (UI-45): Konto der Seite, Vergangenheits-Stand (gesperrt) und offen/zu; `onOpenEntry` öffnet die Karte zur Meldung */
+  alarm: { accountId: string; pastView: boolean; open: boolean; onOpen: () => void; onOpenEntry: () => void };
   tab: Exclude<CardTab, 'favorites'>;
-  /** Klick auf einen Knopf der Leiste: öffnet oder schließt nur dieses Panel */
-  onToggle: (group: 'card' | 'favorites') => void;
+  /** Klick auf einen Knopf der Leiste oder sein X: öffnet oder schließt das Panel; „favorites“ und „notifications“ schließen die Karte mit */
+  onToggle: (group: 'card' | 'favorites' | 'notifications') => void;
   onTab: (tab: Exclude<CardTab, 'favorites'>) => void;
   conditions: ReactNode;
   favorites: ReactNode;
@@ -46,6 +49,9 @@ export function ChartSideRail({ title, form, cardOpen, favoritesOpen, tab, onTog
 }) {
   const t = useT();
   const base = useId();
+  useRailBell();
+  const notifications = alarm.open && !alarm.pastView;
+  const slotOpen = favoritesOpen || notifications;
   const railButton = (group: 'card' | 'favorites', on: boolean, label: string, hint: string, icon: ReactNode) => (
     <Tooltip content={hint} role="presentation">
       <button
@@ -73,12 +79,15 @@ export function ChartSideRail({ title, form, cardOpen, favoritesOpen, tab, onTog
   return (
     <>
       <div className="absolute inset-y-0 right-0 z-[60] flex w-10 flex-col items-center gap-1 border-l border-border bg-background pt-2" data-testid="chart-rail" role="toolbar" aria-orientation="vertical" aria-label={t('chart.rail.label')}>
+        <AlarmRailButton accountId={alarm.accountId} pastView={alarm.pastView} open={alarm.open} onOpen={alarm.onOpen} onClose={() => onToggle('notifications')} />
+        <span className="my-1 h-px w-6 shrink-0 bg-border" aria-hidden="true" />
         {railButton('favorites', favoritesOpen, t('chart.rail.favorites'), t('chart.rail.favorites.hint'), <Bookmark size={16} aria-hidden="true" className={cn(favoritesOpen && 'fill-primary')} />)}
         {railButton('card', cardOpen, t('chart.rail.card'), t('chart.rail.card.hint'), <LayoutList size={16} aria-hidden="true" />)}
       </div>
+      {notifications && <AlarmRailPanel accountId={alarm.accountId} onClose={() => onToggle('notifications')} onOpenEntry={alarm.onOpenEntry} />}
       {favoritesOpen && (
         <div className="absolute inset-y-0 right-10 z-[60] flex w-72 flex-col border-l border-border bg-background" data-testid="chart-panel" data-panel="favorites">
-          {/* The X on the far right closes only the favorites, like the button „Favoriten“ in the rail (1215-A1.1); the header is as high as the title row of the card, so both X are on one line (1215-A1.2) */}
+          {/* The X on the far right closes the favorites and the card, like the button „Favoriten“ in the rail (UI-45); the header is as high as the title row of the card, so both X are on one line (1215-A1.2) */}
           <div className={PANEL_HEAD}>
             <strong className="flex-1 py-1.5 text-xs">{t('chart.card.favorites')}</strong>
             {favoritesAction}
@@ -90,7 +99,7 @@ export function ChartSideRail({ title, form, cardOpen, favoritesOpen, tab, onTog
         </div>
       )}
       {cardOpen && (
-        <div className={cn('absolute inset-y-0 z-[60] flex w-72 flex-col border-l border-border bg-background', favoritesOpen ? 'right-82' : 'right-10')} data-testid="chart-panel" data-panel="card">
+        <div className={cn('absolute inset-y-0 z-[60] flex w-72 flex-col border-l border-border bg-background', slotOpen ? 'right-82' : 'right-10')} data-testid="chart-panel" data-panel="card">
           {/* The title of the setup stays visible, as in the header of the old floating card; the X on its right closes the card like the button „Karte“ in the rail (1215-A1) */}
           <div className={PANEL_HEAD}>
             <CardTitle title={title} form={form} className="flex-1 py-1.5 text-xs" testId="chart-panel-title" />

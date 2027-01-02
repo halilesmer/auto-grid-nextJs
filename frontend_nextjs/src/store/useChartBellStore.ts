@@ -11,8 +11,16 @@ export interface ChartBell {
   loading: boolean;
 }
 
-/** Null auf allen anderen Seiten. Wird nicht gespeichert */
-export const useChartBellStore = create<{ chart: ChartBell | null }>()(() => ({ chart: null }));
+/** `chart`: null auf allen anderen Seiten. `rail`: die rechte Leiste von /chart trägt die Glocke, die App-Leiste zeigt keine (UI-45). Wird nicht gespeichert */
+export const useChartBellStore = create<{ chart: ChartBell | null; rail: boolean }>()(() => ({ chart: null, rail: false }));
+
+/** Solange die rechte Leiste steht, gehört die Glocke ihr */
+export function useRailBell() {
+  useLayoutEffect(() => {
+    useChartBellStore.setState({ rail: true });
+    return () => useChartBellStore.setState({ rail: false });
+  }, []);
+}
 
 /** Meldet den Stand der Chartseite an die Glocke in der App-Leiste, solange die Seite offen ist */
 export function usePublishChartBell({ accountId, past, loading }: ChartBell) {

@@ -2,6 +2,7 @@
  * Formationsalarm: Zeiteinheiten in der Matrix und verschiebbares Fenster (Plan 1215-A1).
  * FRM-74 Zeiteinheiten-Spalten, Erbe und Kopie, „Hepsi“ unberührt, Fenster 970 px, gleiche Höhe, Verschieben
  */
+import { openAlarm } from '../fixtures/alarm';
 import type { Locator, Page } from '@playwright/test';
 import { parseRows } from '../../src/lib/formation/alarmRows';
 import { groupZones, makeZone } from '../fixtures/data';
@@ -13,7 +14,7 @@ const URL = `/chart?account=${DEMO_ID}&zone=${ZONE_ID}`;
 const TFS = ['M15', 'H1', 'H4', 'D1'] as const;
 const stored = (worker: MockWorker) => parseRows(worker.userPrefs.admin?.formation_alarm_rows);
 
-async function open(page: Page, worker: MockWorker, tab: 'history' | 'settings' = 'settings') {
+async function open(page: Page, worker: MockWorker, tab: 'history' | 'settings' = 'settings', path = URL) {
   await page.setViewportSize({ width: 1440, height: 900 });
   worker.state.settings[DEMO_ID] = { LOOP_INTERVAL_SECONDS: 2, SYMBOLS: groupZones([makeZone({ symbol: 'EURUSD' })]) };
   worker.state.favorites[DEMO_ID] = ['EURUSD'];
@@ -21,10 +22,10 @@ async function open(page: Page, worker: MockWorker, tab: 'history' | 'settings' 
   await page.addInitScript(([key, value]) => {
     if (!localStorage.getItem(key as string)) localStorage.setItem(key as string, JSON.stringify(value));
   }, [KEY, { enabled: [`${DEMO_ID}|US30`], rules: { [`${DEMO_ID}|US30`]: { events: { watch: true, valid: true, target: false }, system: false, sound: false } }, favoritesEnabled: [DEMO_ID] }] as const);
-  await page.goto(URL);
-  await expect(page.getByTestId('chart-topbar')).toBeVisible();
-  await page.getByTestId('formation-alarm').click();
-  if (tab === 'settings') await page.getByTestId('formation-alarm-panel').getByRole('tab', { name: msg('formation.alarm.tab.settings') }).click();
+  await page.goto(path);
+  if (path === URL) await expect(page.getByTestId('chart-topbar')).toBeVisible();
+  else await expect(page.getByTestId('formation-alarm')).toBeEnabled();
+  await openAlarm(page, tab);
 }
 
 const panel = (page: Page) => page.getByRole('dialog', { name: msg('formation.alarm.menu') });
@@ -92,7 +93,8 @@ test.describe('FRM-74 Zeiteinheiten im Formationsalarm', () => {
   });
 
   test('Fenster 970 px; Geschichte und Einstellungen gleich hoch', { tag: '@FRM-74' }, async ({ page, worker }) => {
-    await open(page, worker, 'history');
+    // The menu with the two tabs is the one of the app bar; on /chart the rail has no tabs (UI-45)
+    await open(page, worker, 'history', `/stats?account=${DEMO_ID}`);
     const p = panel(page);
     const history = await stableBox(p);
     expect(Math.round(history.width)).toBe(970);
@@ -122,7 +124,7 @@ test.describe('FRM-74 Zeiteinheiten im Formationsalarm', () => {
     expect(Math.abs(moved.y - (start.y + 80))).toBeLessThanOrEqual(2);
     // Der Tippen am Ende schließt nicht, das Menü bleibt offen
     await expect(p).toBeVisible();
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('chartfo-window-positions') ?? '{}')['formation-alarm'])).toEqual({ dx: home - 120, dy: 80 });
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('chartfo-window-positions') ?? '{}')['formation-alarm-rail'])).toEqual({ dx: home - 120, dy: 80 });
     // Doppelklick auf den Tutamak: zurück unter die Glocke (nicht in die Mitte)
     await grip.dblclick();
     const back = await stableBox(p);
