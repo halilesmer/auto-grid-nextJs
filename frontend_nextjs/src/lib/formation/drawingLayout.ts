@@ -417,7 +417,7 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
     const prims: Prim[] = segments.flatMap((s) => {
       const py = y(s.price);
       if (py === null) return [];
-      // Liegt der geltende Stop am Einstieg, bleibt die Klickfläche die der Giriş çizgisi darunter (ihr Menü); den Stop-Namen trägt die Spur
+      // Liegt der geltende Stop am Einstieg, bleibt die Klickfläche die der Giriş çizgisi darunter (ihr Menü); das Stop-Menü bleibt an der blassen Spur
       const onEntry = candidate.trade?.entry != null && Math.abs(s.price - candidate.trade.entry) < 1e-9;
       return [{ kind: 'line', x1: s.x1, y1: py, x2: s.x2, y2: py, tone: 'stop', role: 'stop', keys, ...(s.past ? { faded: true as const } : { moved: true as const, ...(onEntry ? { noHit: true as const } : {}) }) }];
     });
