@@ -38,5 +38,5 @@ Halil asked why an open Trend continuation trade showed the names Giriş and Sto
 - [ ] 0102-A3.2: the fill between entry, stop and target is still only for the formations that end at D. Halil decides.
 - [ ] "Beklenen kırılmaya giden yol": no example of a Trend continuation draws it. Not examined.
 - [ ] CDT: the target of the drawing `Z-CDT-05` follows the current fractal N, the target of the trade is fixed at the touch. If N moves after the target, the axis can show two targets. Seen in the code by the review, not reproduced. This behaviour is older than this change.
-- [ ] Gartley, Butterfly, Crab, Cypher (and Bat, if the stop moved at TP1 and not by Engulf): the stop drawing and the axis label stay at the first stop after TP1. `status.stopNow` is then the entry. Seen in the code, not reproduced. This behaviour is older than this change.
+- [x] Gartley, Butterfly, Crab, Cypher (and Bat, if the stop moved at TP1 and not by Engulf): the stop drawing and the axis label stayed at the first stop after TP1. Reproduced and repaired: `2027-01-02-moved-stop-trail.md`.
 - [ ] Visual check by Halil with live data.

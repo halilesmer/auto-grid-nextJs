@@ -57,6 +57,11 @@ const SIDE_COLOR = { buy: 'var(--success)', sell: 'var(--danger)' } as const;
 
 const toneColor = (tone: Tone, side: 'buy' | 'sell'): string => (tone === 'side' ? SIDE_COLOR[side] : TONE_COLOR[tone]);
 
+/** Boyama zwischen Giriş, Stop und Hedef; abgelöster Stop (0102-A4): Linie und Fläche blass */
+const FILL_OPACITY = 0.1;
+const PAST_FILL_OPACITY = 0.05;
+const PAST_LINE_OPACITY = 0.45;
+
 function PrimView({ prim, side, style, onMenu, toolActive, marked = false }: { prim: Prim; side: 'buy' | 'sell'; style: FormationStyle; onMenu: OpenLineMenu; toolActive: boolean; /** FRM-78: gekennzeichneter Handel: die Eingangslinie ist dick und dunkel (nur solange das Kennzeichen besteht) */ marked?: boolean }) {
   const color = toneColor(prim.tone, side);
   switch (prim.kind) {
@@ -65,6 +70,8 @@ function PrimView({ prim, side, style, onMenu, toolActive, marked = false }: { p
       const spec = style[prim.role];
       if (!spec.visible) return null;
       const mark = marked && prim.role === 'entry';
+      // 0102-A4: der nachgezogene Stop liegt am Einstieg auf der Giriş çizgisi: mindestens so dick wie sie, sonst geht er darin unter
+      const width = prim.moved ? Math.max(spec.width, style.entry.width) : spec.width;
       return (
         <>
           <line
@@ -73,10 +80,14 @@ function PrimView({ prim, side, style, onMenu, toolActive, marked = false }: { p
             x2={prim.x2}
             y2={prim.y2}
             stroke={mark ? 'var(--foreground)' : spec.color || color}
-            strokeWidth={mark ? MARKED_LINE_WIDTH : spec.width}
-            strokeDasharray={mark ? undefined : dashOf(spec.style)}
+            strokeWidth={mark ? MARKED_LINE_WIDTH : width}
+            // 0102-A4: nachgezogener Stop gestrichelt, frühere Stufe blass
+            strokeDasharray={mark ? undefined : dashOf(prim.moved ? 'dashed' : spec.style)}
+            strokeOpacity={prim.faded ? PAST_LINE_OPACITY : undefined}
+            data-moved={prim.moved ? 'true' : undefined}
+            data-faded={prim.faded ? 'true' : undefined}
             data-marked={mark ? 'true' : undefined}
-            data-width={mark ? MARKED_LINE_WIDTH : spec.width}
+            data-width={mark ? MARKED_LINE_WIDTH : width}
             data-role={prim.role}
             data-expected-path={prim.role === 'expected' ? '' : undefined}
           />
@@ -101,7 +112,7 @@ function PrimView({ prim, side, style, onMenu, toolActive, marked = false }: { p
       if (spec && !spec.visible) return null;
       const stroke = spec?.color || color;
       // Giriş–stop–hedef boyaması: yalnız hafif yüzey, kenarsız ve tıklanmaz
-      if (prim.fillOnly) return <rect x={prim.x} y={prim.y} width={prim.w} height={prim.h} fill={stroke} fillOpacity={0.1} stroke="none" pointerEvents="none" data-testid="entry-fill" data-role={prim.role} />;
+      if (prim.fillOnly) return <rect x={prim.x} y={prim.y} width={prim.w} height={prim.h} fill={stroke} fillOpacity={prim.faded ? PAST_FILL_OPACITY : FILL_OPACITY} stroke="none" pointerEvents="none" data-testid="entry-fill" data-role={prim.role} />;
       const small = prim.w <= 20;
       let strokeWidth = small ? 2 : 1;
       let dash = prim.dashed ? '4 3' : undefined;

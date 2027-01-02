@@ -9,6 +9,7 @@ import { TRADE_RULES, type Candidate, type Drawing } from './types';
 import { entryLevelOf, pendingEntryOf, type PendingEntry } from './entryLevel';
 import type { EntrySettings } from './entrySettings';
 import { CHAR_PX } from './labelFit';
+import { stopStepsOf } from './tradeStatus';
 import { ratioKey } from './lineList';
 import type { FormationLineRole } from './lineStyle';
 
@@ -18,8 +19,8 @@ export type Tone = 'side' | 'ratio' | 'target' | 'entry' | 'zone' | 'mark' | 'te
 interface PrimLine { keys?: readonly string[]; tag?: number }
 
 export type Prim = PrimLine & (
-  | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; tone: Tone; role: FormationLineRole; dashed?: boolean; width?: number; dotted?: boolean }
-  | { kind: 'rect'; x: number; y: number; w: number; h: number; tone: Tone; role?: FormationLineRole; dashed?: boolean; /** Nur hafte Fläche, ohne Rand (Boyama zwischen Giriş, Stop und Hedef) */ fillOnly?: boolean }
+  | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; tone: Tone; role: FormationLineRole; dashed?: boolean; width?: number; dotted?: boolean; /** Früherer Stop (0102-A4): blass */ faded?: true; /** Nachgezogener Stop: gestrichelt */ moved?: true }
+  | { kind: 'rect'; x: number; y: number; w: number; h: number; tone: Tone; role?: FormationLineRole; dashed?: boolean; /** Nur hafte Fläche, ohne Rand (Boyama zwischen Giriş, Stop und Hedef) */ fillOnly?: boolean; /** Risiko bis zum Nachziehen des Stops (0102-A4): blass */ faded?: true }
   | { kind: 'circle'; x: number; y: number; r: number; tone: Tone; open?: boolean; /** D? halkası: tıklanınca işaret menüsü açılır */ ring?: boolean }
   /** Pfeilspitze am Ende einer Linie zu Ziel oder Einstieg (1224-A20): `x`, `y` = Spitze, `angle` = Richtung der Linie */
   | { kind: 'head'; x: number; y: number; angle: number; tone: Tone; role?: FormationLineRole }
@@ -322,7 +323,7 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
       { kind: 'text', x: kx - 4, y: ky + (candidate.side === 'sell' ? -9 : 17), text: text('formation.point2618.touch'), tone: 'text', bold: true, keys: ['K-POINT'] },
     ] });
   }
-  return separateLabels(mergeLabels(chosen(out)));
+  return separateLabels(mergeLabels(chosen(movedStop(out))));
 
   /** Schlüssel einer Zeichnung; die Stufe des AB=CD wechselt mit der Verlängerung ihren Namen (Seviye 1, D 1,382, D 1,618) */
   function keyOf(d: Drawing): string {
@@ -371,19 +372,71 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
     return prims.length > 0 ? [{ id: 'TRADE-LINES', rules: TRADE_RULES, pane: 'price', prims }] : [];
   }
 
+  /** Beginn der Handelslinien und der Boyama: die Berührungskerze (Giriş çizgisi); Cypher: die D-Kerze im Marker Z-CYP-06 */
+  function entryStartX(): number | null {
+    const entryDrawing = candidate.drawings.find((d) => d.tool === 'hline' && d.label === 'entry');
+    const startTime = entryDrawing?.anchors[0]?.time ?? candidate.drawings.find((d) => d.id === 'Z-CYP-06')?.anchors[1]?.time;
+    const sx = startTime === undefined ? null : x(startTime);
+    return sx === null ? null : Math.min(width, Math.max(sx, 0));
+  }
+
+  /** Nachgezogener Stop einer D-Formation (0102-A4): je Stufe ein Abschnitt ab ihrer Kerze, der letzte gilt; null, solange der Stop steht */
+  function stopSegments(): { x1: number; x2: number; price: number; past: boolean }[] | null {
+    const trade = candidate.trade;
+    const steps = trade?.status && stopStepsOf(trade.status);
+    const line = entryStartX();
+    if (!dForm || !trade || trade.stop === null || !steps || line === null) return null;
+    // Cypher: die Linien beginnen an der D-Kerze, und der äußerste Docht D kann nach dem Einstieg liegen; die Spur beginnt spätestens an der Einstiegskerze
+    const entered = trade.status?.entryTime === undefined ? null : x(trade.status.entryTime);
+    const x0 = entered === null ? line : Math.min(line, Math.max(entered, 0));
+    const starts = [{ at: x0, price: trade.stop }];
+    for (const s of steps) {
+      const at = x(s.time);
+      if (at === null) return null;
+      starts.push({ at: Math.min(width, Math.max(at, 0)), price: s.price });
+    }
+    return starts.map((s, i) => {
+      const past = i < starts.length - 1;
+      return { x1: s.at, x2: past ? starts[i + 1].at : width - 6, price: s.price, past };
+    }).filter((s) => !s.past || s.x2 > s.x1);
+  }
+
+  /**
+   * Nachgezogener Stop (0102-A4, B): statt der Stop-Linie der Zeichnung die früheren Stufen blass bis zu ihrer Ablösung und der geltende Stop gestrichelt,
+   * mit einem Namen an seinem Preis; die Gruppe kommt nach hinten, damit sie über der Giriş çizgisi auf demselben Preis liegt
+   */
+  function movedStop(groups: DrawingGroup[]): DrawingGroup[] {
+    const segments = stopSegments();
+    const isStop = (p: Prim) => (p.kind === 'line' || p.kind === 'text') && p.role === 'stop';
+    const host = groups.find((g) => g.prims.some((p) => p.kind === 'line' && p.role === 'stop'));
+    if (!segments || !host) return groups;
+    const keys = host.prims.find(isStop)?.keys;
+    const nameKeys = groups.flatMap((g) => g.prims).find((p) => p.kind === 'text' && p.role === 'stop')?.keys ?? keys;
+    const now = segments[segments.length - 1];
+    const prims: Prim[] = segments.flatMap((s) => {
+      const py = y(s.price);
+      if (py === null) return [];
+      return [{ kind: 'line', x1: s.x1, y1: py, x2: s.x2, y2: py, tone: 'stop', role: 'stop', keys, ...(s.past ? { faded: true as const } : { moved: true as const }) }];
+    });
+    const ny = y(now.price);
+    if (ny !== null) prims.push({ kind: 'text', x: width - 6, y: ny - 4, text: text('formation.draw.stop'), tone: 'stop', anchor: 'end', role: 'stop', keys: nameKeys, tag: now.price });
+    const rest = groups.flatMap((g) => {
+      const kept = g.prims.filter((p) => !isStop(p));
+      return kept.length > 0 ? [{ ...g, prims: kept }] : [];
+    });
+    return [...rest, { ...host, prims }];
+  }
+
   /** Açık işlemde ek çizimler: Cypher girişi, D seviyesi ince gri çizgi (Butterfly, Crab), giriş–stop–hedef boyaması (A1.1, A1.5) */
   function tradeExtras(o: EntrySettings): DrawingGroup[] {
     const trade = candidate.trade;
     const entry = trade?.entry;
     if (!trade || entry === null || entry === undefined) return [];
     const entryDrawing = candidate.drawings.find((d) => d.tool === 'hline' && d.label === 'entry');
-    // Beginn der Linien: Berührungskerze (Giriş çizgisi); Cypher: die D-Kerze im Marker Z-CYP-06
-    const startTime = entryDrawing?.anchors[0]?.time ?? candidate.drawings.find((d) => d.id === 'Z-CYP-06')?.anchors[1]?.time;
-    const sx = startTime === undefined ? null : x(startTime);
+    const x1 = entryStartX();
     const ey = y(entry);
-    if (sx === null || ey === null) return [];
+    if (x1 === null || ey === null) return [];
     const extras: DrawingGroup[] = [];
-    const x1 = Math.min(width, Math.max(sx, 0));
     if (!entryDrawing && form === 'CYP') {
       extras.push({ id: 'D-ENTRY', rules: TRADE_RULES, pane: 'price', prims: [
         { kind: 'line', x1, y1: ey, x2: width - 6, y2: ey, tone: 'entry', role: 'entry' },
@@ -408,7 +461,13 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
         const py = price === null || price === undefined ? null : y(price);
         if (py !== null) prims.push({ kind: 'rect', x: x1, y: Math.min(ey, py), w: Math.max(0, width - 6 - x1), h: Math.max(1, Math.abs(ey - py)), tone, role, fillOnly: true });
       };
-      band(trade.stop, 'stop', 'stop');
+      const segments = stopSegments();
+      if (!segments) band(trade.stop, 'stop', 'stop');
+      // Nachgezogener Stop (0102-A4): Rot nur, solange Risiko war oder ist; abgelöste Stufen blass. Am Einstieg gibt es keines mehr
+      else for (const s of segments) {
+        const py = y(s.price);
+        if (py !== null && Math.abs(s.price - entry) > 1e-9) prims.push({ kind: 'rect', x: s.x1, y: Math.min(ey, py), w: Math.max(0, s.x2 - s.x1), h: Math.max(1, Math.abs(ey - py)), tone: 'stop', role: 'stop', fillOnly: true, ...(s.past ? { faded: true as const } : {}) });
+      }
       band(trade.tp2 ?? trade.tp1, 'profit', 'takeProfit');
       if (prims.length > 0) extras.push({ id: 'D-FILL', rules: TRADE_RULES, pane: 'price', prims });
     }
@@ -725,6 +784,10 @@ function separateLabels(groups: DrawingGroup[]): DrawingGroup[] {
 /** Preisspanne aller Zeichnungen im Kerzen-Pane (Zonen, Linien, Verhältnis-Level); der Chart weitet seine Preisachse darauf aus */
 export function drawingPriceRange(candidate: Candidate): { min: number; max: number } | null {
   const prices: number[] = [];
+  // Die blasse Spur des ersten Stops (0102-A4) bleibt im Preisbereich, auch wenn die Zeichnung schon auf dem neuen Stop steht
+  const status = candidate.trade?.status;
+  const first = status && stopStepsOf(status) && FINAL_POINT[candidate.code as ScanFormation] === 'D' ? candidate.trade!.stop : null;
+  if (first !== null && first !== undefined) prices.push(first);
   for (const d of candidate.drawings) {
     if (d.tool === 'rsi' || RSI_ZONES.has(d.id) || d.tool === 'wave') continue;
     if (d.tool === 'fib' || d.tool === 'fibExt') {
