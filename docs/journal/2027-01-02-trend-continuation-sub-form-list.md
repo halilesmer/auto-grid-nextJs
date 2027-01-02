@@ -3,6 +3,7 @@ date: 2027-01-02
 author: Claude
 type: feature
 status: done
+pr: [993]
 features: [FRM-11, FRM-18, FRM-19, FRM-70, UI-25]
 areas: [frontend, tests]
 ---
@@ -52,4 +53,7 @@ Veto rows exist in four formations: trend continuation, head and shoulders, doub
 | Check | Result |
 |---|---|
 | New tests before the change | 6 failed for the expected reasons (for example "required 7/7" instead of 6/6). |
+| The two veto tests before their fix | Failed: the menu named SIG-16; the state was "other" instead of "near". |
+| `precheck.sh` (2027-01-02, before the rebase on #992) | 7368 of 7368 e2e tests passed; catalog, worker, lint and tsc passed. |
+| Screenshots of a test build (light, dark, narrow) | As designed. |
 | Live app | Not verified. |
