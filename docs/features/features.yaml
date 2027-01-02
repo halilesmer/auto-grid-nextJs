@@ -3891,6 +3891,16 @@ kategorien:
           - "Auf /chart eine Formation mit offenem Handel ansehen: jeder Name steht auf der Höhe seines Preises, auch wenn zwei Preise nah beieinander liegen."
         erwartet: "Die Tests @FRM-98 bestehen. Name und Preis stehen immer auf gleicher Höhe."
 
+      - id: FRM-99
+        titel: "Giriş-, Stop- und Hedef-Linie bei CDT, Libra, Kopf-Schulter, Trendfortsetzung und 2618"
+        beschreibung: "0102-A3.1 (Halil 2027-01-02). Bei den fünf Formationen, deren Endpunkt nicht D ist, zeichnet ein eröffneter Handel Giriş, Stop und Hedef als waagerechte Linie von der Einstiegskerze bis an das eigene Schild an der Achse, auf demselben Preis wie das Schild. Farbe, Muster, Dicke und Ein/Aus kommen aus den Rollen „Giriş“, „Stop“ und „Hedef“ (Gruppe „İşlem“ der Linienwahl). Ohne eröffneten Handel (wartend, „İşlem yok“, ungültig) keine Linie; beim Warten zeichnet wie bisher der D-Pfeil die Giriş çizgisi. Ist „Preise an der Achse zeigen“ aus oder ist die Formation per Auge hinzugefügt, steht der Name an der Linie. Die Boyama gibt es weiter nur bei den D-Formationen."
+        code: [frontend_nextjs/src/lib/formation/drawingLayout.ts, frontend_nextjs/src/lib/formation/axisLevels.ts, frontend_nextjs/src/components/formation/FormationLayer.tsx, frontend_nextjs/e2e/mocked/formation-lines-lib.spec.ts]
+        tiers: [e2e, manuell]
+        pruefung:
+          - "Playwright e2e/mocked/formation-lines-lib.spec.ts (@FRM-99) ausführen."
+          - "Auf /chart eine Trendfortsetzung mit eröffnetem Handel ansehen: drei Linien ab der Einstiegskerze bis zu den Schildern; in der Linienwahl „Stop çizgisi“ aus- und einschalten."
+        erwartet: "Die Tests @FRM-99 bestehen. Jede Linie steht auf der Höhe ihres Schilds und folgt der Linienwahl."
+
       - id: FRM-89
         titel: "Telegram-Reiter: Schrittliste bis zur ersten Nachricht"
         beschreibung: "1228-A7.1/A7.3. Im verbundenen Telegram-Reiter steht unter der Verbindung eine zweite Zeile: „Mesaj gelmesi için“ mit den drei Schritten MT5-Konto, Produkt mit Alarm, Telegram-Häkchen; nur der nächste fehlende Schritt hat einen Knopf. Konto: keines → „Hesap ekle“ (vorhandenes Formular), mehrere ohne Wahl → ein Knopf je Konto, die Wahl gilt nur für den Alarm. Produkt, erster passender Grund: Hauptschalter aus, Zeile ohne Phase/Zeiteinheit/Formation, Favoriten an aber leer, Favoriten aus (ohne Frage nach der Browser-Erlaubnis), kein Produkt (Suche im Reiter). „Telegram’ı aç“ setzt das Häkchen in allen meldenden Zeilen des Kontos. Liste und Bot werten alle zugänglichen Konten aus: kann irgendeines in den Chat senden, steht „Mesajlar açık“ (bei mehreren Konten mit Kontoname je Produkt); geht vom Alarmkonto ein Teil nicht an Telegram, nennt die Zeile ihn ohne Warnung. Sendet keines, gelten die drei Schritte dem Alarmkonto. Produkte hinter der Grenze des Workers (50 Paare Konto/Produkt) zählen nicht als gesendet; melden nur Zeilen „İşlemdekiler“, nennen Liste und Bot allein die TP- und Stop-Meldungen. Suche auf dem Server aus: kurze Warnung; Einstellungen nicht lesbar: „Yeniden dene“. „Alarm tablosunu aç“ schließt die Einstellungen und öffnet die Glocke auf den Einstellungen. Die Meldungen „Alarm an“ und die /start-Antwort des Bots versprechen Telegram nur, wenn wirklich etwas an den Chat geht; der Bot zählt nur Konten, auf die der Nutzer Zugriff hat."

@@ -562,7 +562,14 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
       // 1230-A1.1: Giriş, Stop und Hedef stehen als Schild direkt am Preis der Achse (Canvas, unter diesem SVG): die Zeichnung endet vor der Spalte dieser Namen
       const named = axisOn && !!shown && shown.candidate.verdict !== 'invalid';
       const names = named ? axisNames(['entry', ...tradeAxisLevels(shown.candidate).map((l) => l.kind)], (key) => t(key as never)) : [];
-      const width = fullWidth - axisNameWidth(names, chart.options().layout.fontSize, axisTextWidth(chart.options().layout));
+      const { fontSize } = chart.options().layout;
+      const nameW = axisTextWidth(chart.options().layout);
+      const width = fullWidth - axisNameWidth(names, fontSize, nameW);
+      // Wo jedes Schild links beginnt (gleiche Reihenfolge wie `names`)
+      const axisEnds = named
+        ? [shown.candidate.trade?.entry, ...tradeAxisLevels(shown.candidate).map((l) => l.price)]
+          .flatMap((price, i) => (price == null ? [] : [{ price, x: fullWidth - axisNameWidth([names[i]], fontSize, nameW) }]))
+        : [];
       const panes = chart.panes();
       const top = panes[0]?.getHeight() ?? 0;
       const subHeight = panes.slice(1).reduce((sum, pane) => sum + pane.getHeight(), 0);
@@ -637,6 +644,7 @@ export function FormationLayer({ scene, hit, tf, selectedHidden = false, bars, p
         hidden: hiddenKeys(hiddenLines, h.form),
         hiddenRoles: new Set(hiddenRoleKey.split(',').filter(Boolean) as FormationLineRole[]),
         axisPrices: named && !added ? axisPrices : undefined,
+        axisEnds: added ? undefined : axisEnds,
         drawn: added ? undefined : drawn,
         candidate: h.candidate,
         form: h.form,
