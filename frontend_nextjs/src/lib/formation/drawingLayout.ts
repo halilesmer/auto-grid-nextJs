@@ -3,8 +3,9 @@
  * Reine Funktion: Koordinaten kommen als Funktionen herein (Zeit → x, Preis → y, RSI → y), Texte als Funktion.
  * Jede Gruppe trägt die Zeichnungs-ID und die Bedingungs-IDs, damit der Hover Zeile ↔ Zeichnung koppeln kann.
  */
+import { axisNames, fibLevelPrice, tradeAxisLevels } from './axisLevels';
 import { FINAL_POINT, type ScanFormation } from './scan';
-import { TRADE_RULES, type Anchor, type Candidate, type Drawing } from './types';
+import { TRADE_RULES, type Candidate, type Drawing } from './types';
 import { entryLevelOf, pendingEntryOf, type PendingEntry } from './entryLevel';
 import type { EntrySettings } from './entrySettings';
 import { CHAR_PX } from './labelFit';
@@ -64,6 +65,8 @@ export interface LayoutInput {
   hiddenRoles?: ReadonlySet<FormationLineRole>;
   /** Preise, die an der Achse ein Schild mit Namen tragen (1230-A1.1): Giriş, Stop und Hedef stehen dort, hier ohne ihre Schrift */
   axisPrices?: readonly number[];
+  /** Linker Rand jedes Schilds an der Achse (FRM-99): die Giriş-, Stop- und Hedef-Linie endet dort; die Namen sind verschieden breit */
+  axisEnds?: readonly { price: number; x: number }[];
   /** Sammelt die Schlüssel aller Linien, die diese Formation gerade hat, auch der ausgeblendeten */
   drawn?: Set<string>;
 }
@@ -75,10 +78,6 @@ const PASSED_LINES = new Set(['Z-ABCD-13', 'Z-ABCD-15']);
 
 /** Zonen im RSI-Pane: ihre „Preise“ sind RSI-Werte */
 const RSI_ZONES = new Set(['Z-CDT-04']);
-
-/** Preis eines Fib-Levels: zwei Anker → Ende + Level × (Start − Ende); mit drittem Anker C (fibExt) → C + Level × (B − A) */
-export const fibLevelPrice = ([start, end, from]: [Anchor, Anchor, Anchor?], level: number): number =>
-  from ? from.price + level * (end.price - start.price) : end.price + level * (start.price - end.price);
 
 /** Zeichnet die Erkennung einen Zickzack? Dieselbe Quelle wie `primsOf`; die Legende zeigt die Zickzack-Zeile nur dann */
 export const drawsZigzag = (c: Candidate): boolean => c.drawings.some((d) => d.tool === 'zigzag');
@@ -288,7 +287,7 @@ export function shortFromY(spot: RingSpot, side: Candidate['side']): number {
 }
 
 export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
-  const { candidate, form, width, lastBar, barSec, stack, x, y, yRsi, text, fmt, opts, live, added = false, plain = false, hidden, hiddenRoles, axisPrices = [], drawn } = input;
+  const { candidate, form, width, lastBar, barSec, stack, x, y, yRsi, text, fmt, opts, live, added = false, plain = false, hidden, hiddenRoles, axisPrices = [], axisEnds = [], drawn } = input;
   const off = (key: string) => hidden?.has(key) ?? false;
   const spot = barSec ? ringSpot({ candidate, form, width, lastBar, barSec, x, y, opts, live }) : null;
   // D oku 1201-A1.5: Stop rot, Hedefe grün, Boyama; nur Formationen, deren Endpunkt D ist, und nur mit `opts`
@@ -312,6 +311,7 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
     if (prims.length > 0) out.push({ id: d.id, rules: d.rules, pane: d.tool === 'rsi' || RSI_ZONES.has(d.id) ? 'rsi' : 'price', prims });
   }
   if (dForm && opts) out.push(...tradeExtras(opts));
+  else if (opts) out.push(...tradeLines());
   // 1218-A6.3: der Punkt K der 2618 (Berührung von 0,618) bekommt Ring und Namen wie die Punkte der Zickzacke; die Linie Z-2618-05 zeigte ihn bisher
   const kPoint = form === '2618' ? candidate.points.K : undefined;
   const kx = kPoint ? x(kPoint.time) : null;
@@ -337,6 +337,38 @@ export function layoutDrawings(input: LayoutInput): DrawingGroup[] {
       const prims = g.prims.filter((p) => !p.keys?.some(off) && !(p.tag !== undefined && axisPrices.some((a) => Math.abs(a - p.tag!) < 1e-9)) && !((p.kind === 'text' || p.kind === 'head') && p.role && hiddenRoles?.has(p.role)));
       return prims.length > 0 ? [{ ...g, prims }] : [];
     });
+  }
+
+  /** Endpunkt nicht D (CDT, Libra, Kopf-Schulter, Trendfortsetzung, 2618; 0102-A3.1): Giriş, Stop und Hedef ab der Einstiegskerze auf den Preisen der Schilder an der Achse */
+  function tradeLines(): DrawingGroup[] {
+    const trade = candidate.trade;
+    const start = trade?.status?.entryTime;
+    // Nur ein eröffneter Handel: „İşlem yok“ und die wartende Formation haben keine Einstiegskerze (beim Warten zeichnet der D-Pfeil die Giriş çizgisi)
+    if (candidate.verdict !== 'valid' || !trade || trade.entry === null || start === undefined) return [];
+    const sx = x(start);
+    if (sx === null) return [];
+    const x1 = Math.min(width, Math.max(sx, 0));
+    const labels = candidate.drawings.filter((d) => d.tool === 'label');
+    // Was eine Zeichnung schon beschriftet, bekommt keine zweite Schrift; der Stop der Umkehrkerze steht dort auf einem anderen Preis, darum zählt beim Stop die Rolle
+    const stopWritten = labels.some((d) => d.label === 'stop' || d.anchors.length > 1);
+    const written = (price: number) => labels.some((d) => d.anchors.some((a) => Math.abs(a.price - price) < 1e-9));
+    const levels: { price: number; role: FormationLineRole; tone: Tone; kind: 'entry' | 'stop' | 'target'; named: boolean }[] = [
+      { price: trade.entry, role: 'entry', tone: 'entry', kind: 'entry', named: false },
+      ...tradeAxisLevels(candidate).map((l) => (l.kind === 'stop'
+        ? { price: l.price, role: 'stop' as const, tone: 'stop' as const, kind: 'stop' as const, named: stopWritten }
+        : { price: l.price, role: 'takeProfit' as const, tone: 'profit' as const, kind: 'target' as const, named: written(l.price) })),
+    ];
+    // Eksendeki adlarla aynı: birden çok hedefte Hedef 1, Hedef 2
+    const names = axisNames(levels.map((l) => l.kind), text);
+    const prims: Prim[] = levels.flatMap((l, i) => {
+      const py = y(l.price);
+      if (py === null) return [];
+      // Bis an das eigene Schild; ohne Schild bis an den Rand der Zeichnung
+      const x2 = axisEnds.find((e) => Math.abs(e.price - l.price) < 1e-9)?.x ?? width;
+      const line: Prim = { kind: 'line', x1, y1: py, x2, y2: py, tone: l.tone, role: l.role };
+      return l.named ? [line] : [line, { kind: 'text', x: width - 6, y: py - 4, text: names[i], tone: l.tone, anchor: 'end', role: l.role, tag: l.price }];
+    });
+    return prims.length > 0 ? [{ id: 'TRADE-LINES', rules: TRADE_RULES, pane: 'price', prims }] : [];
   }
 
   /** Açık işlemde ek çizimler: Cypher girişi, D seviyesi ince gri çizgi (Butterfly, Crab), giriş–stop–hedef boyaması (A1.1, A1.5) */
